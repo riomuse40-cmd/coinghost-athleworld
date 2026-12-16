@@ -1,0 +1,104 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797263509014,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797263509014,
+      "tag": "0002_game_save_slot",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797309250509,
+      "tag": "0003_ghost_accrual_clock",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797321899515,
+      "tag": "0004_online_players_records_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797322063360,
+      "tag": "0005_online_player_secret_hash",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797325126934,
+      "tag": "0006_pvp_arena_weapons_battles",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797343849224,
+      "tag": "0007_trade_exchange_wallets_offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797347106938,
+      "tag": "0008_pvp_mode_team",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797347106938,
+      "tag": "0009_pvp_skin_duel_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797351389181,
+      "tag": "0010_pvp_rating_match",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797354189040,
+      "tag": "0011_pvp_arena_session",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797355420169,
+      "tag": "0012_account_name_timestamp_and_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797396545141,
+      "tag": "0013_ranking_pvp_wins_economy",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797399707710,
+      "tag": "0014_per_owner_save_slots",
+      "breakpoints": true
+    }
+  ]
+}

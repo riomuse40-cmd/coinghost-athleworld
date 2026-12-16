@@ -1,0 +1,26 @@
+# Muse runtime / local state — never publish these.
+# app.db holds the Muse build's saves and player data.
+node_modules/
+app.db
+app.db-shm
+app.db-wal
+audits/
+.space-build/
+.space-build-cvm/
+.harness/
+
+# build outputs
+client/dist/
+client/dist-cvm/
+server/dist/
+deploy/dist-client/
+deploy/dist-server/
+data/
+
+# secrets
+deploy/.env
+.env
+*.log
+*.tsbuildinfo
+*.tsbuildinfo.*
+.bun-cache/

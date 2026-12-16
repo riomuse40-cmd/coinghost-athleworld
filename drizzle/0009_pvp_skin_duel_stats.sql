@@ -1,0 +1,3 @@
+ALTER TABLE pvp_players ADD COLUMN atk INTEGER NOT NULL DEFAULT 0;
+--> statement-breakpoint
+ALTER TABLE pvp_players ADD COLUMN def INTEGER NOT NULL DEFAULT 0;

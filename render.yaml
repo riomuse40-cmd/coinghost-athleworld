@@ -1,0 +1,28 @@
+# Render Blueprint: the free route (see deploy/README.md).
+# In Render: New > Blueprint > pick this GitHub repository.
+# Render reads this file from the repository root and creates
+# the free web service below; it asks for the two Turso values
+# (sync: false keeps them out of the repository). Creating the
+# service by hand with the same settings also works:
+#   Runtime: Docker, Dockerfile path: deploy/Dockerfile,
+#   Instance type: Free, Health check path: /healthz
+services:
+  - type: web
+    name: coinghost-athleworld
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      # Turso database (free plan). Create it at turso.tech and
+      # paste the URL + token in Render's dashboard.
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      # Render's router is the reverse proxy in front of us.
+      - key: CG_TRUST_PROXY
+        value: "1"

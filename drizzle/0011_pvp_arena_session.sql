@@ -1,0 +1,1 @@
+ALTER TABLE pvp_players ADD COLUMN arena_session INTEGER NOT NULL DEFAULT 0;

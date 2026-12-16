@@ -1,0 +1,5854 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { OneScreen } from "@hatch/space-sdk/client";
+import { api, type ApiResponse } from "./api";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+import {
+ALL_COURSES,
+WEAPONS,
+bootsCost,
+featherCost,
+hpUpgradeCost,
+maxHpFor,
+isMelee,
+weaponById,
+weaponDamage,
+weaponUpgradeCost,
+EFFECTS,
+Game,
+HATS,
+OUTFITS,
+hatById,
+outfitById,
+PETS,
+SKINS,
+defaultSave,
+effectDataUrl,
+fmtMul,
+fmtRate,
+fmtShort,
+iconDataUrl,
+normalizeSave,
+petDataUrl,
+skinById,
+statsText,
+duelStatsText,
+type HudState,
+type OnlinePlayerView,
+type QualityMode,
+type RivalGhost,
+type SaveData,
+type SkinDef,
+type ArenaMode,
+type WeaponDef,
+type WeaponRule,
+WEAPON_RULE_LABEL,
+} from "./game";
+
+const FIELDS = actionFields<typeof Actions>();
+
+const fmtTime = (t: number) => {
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return m > 0 ? `${m}:${s.toFixed(2).padStart(5, "0")}` : `${s.toFixed(2)}秒`;
+};
+// every amount the player reads abbreviates to 万億兆京…
+// from a 万 up (fmtShort keeps exact digits below that);
+// spelled-out late-game numbers wrapped into walls of
+// digits that buried the HUD, tags and buttons
+const fmtCoins = fmtShort;
+const fmtPurse = fmtShort;
+const fmtPrice = fmtShort;
+
+// ---------- the account ----------
+// One account per device: a public id everyone sees, a
+// secret only this device and the server (as a hash) know,
+// the display name and the account settings. It is kept
+// locally in one blob AND in the legacy single keys, so
+// losing any one copy still restores the same account, and
+// reconciled with the server (accountSync) on load and on
+// every change. Name/settings carry their last-change
+// timestamp; the newer side wins, so a rename can never
+// roll back to an older name or a different account.
+interface AccountState {
+  id: string;
+  secret: string;
+  name: string;
+  nameAt: number;
+  online: boolean;
+  glideAuto: boolean;
+  settingsAt: number;
+  // true when any local copy survived; a brand-new account
+  // may still adopt the name kept in the save document
+  restoredFromLocal: boolean;
+}
+const ACCOUNT_KEY = "cg-account-v1";
+const makeAccountId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `fox-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
+const makeAccountSecret = () => {
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues)
+    crypto.getRandomValues(bytes);
+  else
+    for (let i = 0; i < bytes.length; i++)
+      bytes[i] = Math.floor(Math.random() * 256);
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+function writeAccountLocal(a: AccountState) {
+  try {
+    window.localStorage.setItem(
+      ACCOUNT_KEY,
+      JSON.stringify({ ...a, restoredFromLocal: true }),
+    );
+    window.localStorage.setItem("cg-player-id", a.id);
+    window.localStorage.setItem("cg-player-secret", a.secret);
+    window.localStorage.setItem("cg-player-name", a.name);
+    window.localStorage.setItem("cg-online", a.online ? "on" : "off");
+  } catch {
+    // storage unavailable: the account still applies this
+    // session and is registered on the server
+  }
+}
+function readAccountLocal(): AccountState {
+  const now = Date.now();
+  let blob: Partial<AccountState> | null = null;
+  try {
+    const raw = window.localStorage.getItem(ACCOUNT_KEY);
+    if (raw) blob = JSON.parse(raw) as Partial<AccountState>;
+  } catch {
+    blob = null;
+  }
+  const legacy = (key: string) => {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  const id =
+    (typeof blob?.id === "string" && blob.id) ||
+    legacy("cg-player-id") ||
+    makeAccountId();
+  const secret =
+    (typeof blob?.secret === "string" && blob.secret.length >= 16
+      ? blob.secret
+      : "") ||
+    ((legacy("cg-player-secret") ?? "").length >= 16
+      ? (legacy("cg-player-secret") as string)
+      : "") ||
+    makeAccountSecret();
+  const name =
+    (typeof blob?.name === "string" && blob.name) ||
+    legacy("cg-player-name") ||
+    `星狐${Math.floor(1000 + Math.random() * 9000)}`;
+  const account: AccountState = {
+    id,
+    secret,
+    name: name.slice(0, 12),
+    nameAt: typeof blob?.nameAt === "number" ? blob.nameAt : 0,
+    online:
+      typeof blob?.online === "boolean"
+        ? blob.online
+        : legacy("cg-online") !== "off",
+    glideAuto: blob?.glideAuto !== false,
+    settingsAt: typeof blob?.settingsAt === "number" ? blob.settingsAt : 0,
+    restoredFromLocal: Boolean(
+      blob || legacy("cg-player-id") || legacy("cg-player-name"),
+    ),
+  };
+  if (!account.nameAt) account.nameAt = now;
+  if (!account.settingsAt) account.settingsAt = now;
+  // heal every copy from whichever survived
+  writeAccountLocal(account);
+  // ask the browser not to evict the account under storage
+  // pressure; a refusal just leaves the copies as they are
+  try {
+    void navigator.storage?.persist?.().catch(() => undefined);
+  } catch {
+    // no storage manager on this device
+  }
+  return account;
+}
+
+// A little illustrated preview of a character look, drawn with the
+// same colours and ears the game paints on the canvas.
+function CharacterPreview({ skin }: { skin: SkinDef }) {
+  const ear = (() => {
+    if (skin.ear === "rabbit")
+      return (
+        <>
+          <ellipse cx="38" cy="18" rx="7" ry="17" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(-10 38 18)" />
+          <ellipse cx="62" cy="18" rx="7" ry="17" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(8 62 18)" />
+          <ellipse cx="38" cy="19" rx="3" ry="11" fill={skin.cheek} transform="rotate(-10 38 19)" />
+          <ellipse cx="62" cy="19" rx="3" ry="11" fill={skin.cheek} transform="rotate(8 62 19)" />
+        </>
+      );
+    if (skin.ear === "panda" || skin.ear === "tanuki")
+      return (
+        <>
+          <circle cx="32" cy="30" r="10" fill={skin.ear === "panda" ? skin.dark : skin.body} stroke={skin.outline} strokeWidth="2" />
+          <circle cx="68" cy="30" r="10" fill={skin.ear === "panda" ? skin.dark : skin.body} stroke={skin.outline} strokeWidth="2" />
+          {skin.ear === "tanuki" && <ellipse cx="52" cy="16" rx="10" ry="5" fill="#43a047" transform="rotate(-24 52 16)" />}
+        </>
+      );
+    if (skin.ear === "deer")
+      return (
+        <g stroke="#8d6e63" strokeWidth="4" strokeLinecap="round" fill="none">
+          <path d="M36 32 Q26 18 28 6 M31 20 L20 14" />
+          <path d="M64 32 Q74 18 72 6 M69 20 L80 14" />
+        </g>
+      );
+    if (skin.ear === "owl")
+      return (
+        <>
+          <path d="M28 36 L24 14 L42 28 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
+          <path d="M72 36 L76 14 L58 28 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
+        </>
+      );
+    if (skin.ear === "penguin")
+      return <path d="M50 8 l2.6 6.4 6.4 2.6 -6.4 2.6 -2.6 6.4 -2.6 -6.4 -6.4 -2.6 6.4 -2.6 Z" fill="#ffd93b" />;
+    return (
+      <>
+        <path d="M30 38 L36 12 L48 32 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M52 32 L64 12 L70 38 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M36 32 L38 20 L44 30 Z" fill={skin.ear === "cat" ? skin.cheek : skin.dark} />
+        <path d="M58 30 L63 20 L65 32 Z" fill={skin.ear === "cat" ? skin.cheek : skin.dark} />
+      </>
+    );
+  })();
+  return (
+    <svg viewBox="0 0 100 104" className="h-full w-full" aria-hidden="true">
+      {skin.ear === "fox" && (
+        <>
+          <ellipse cx="16" cy="82" rx="15" ry="8" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(28 16 82)" />
+          <ellipse cx="7" cy="88" rx="7" ry="5.5" fill={skin.cream} transform="rotate(28 7 88)" />
+        </>
+      )}
+      {skin.ear === "cat" && (
+        <path d="M28 88 Q8 86 10 64" fill="none" stroke={skin.body} strokeWidth="8" strokeLinecap="round" />
+      )}
+      {skin.ear === "rabbit" && <circle cx="24" cy="86" r="8" fill={skin.cream} stroke={skin.outline} strokeWidth="2" />}
+      {skin.ear === "squirrel" && (
+        <ellipse cx="18" cy="62" rx="12" ry="24" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(18 18 62)" />
+      )}
+      {(skin.ear === "wolf" || skin.ear === "tanuki") && (
+        <ellipse cx="16" cy="82" rx="15" ry="8" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(28 16 82)" />
+      )}
+      <ellipse cx="50" cy="84" rx="21" ry="17" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
+      <ellipse cx="56" cy="88" rx="11" ry="11" fill={skin.cream} />
+      {ear}
+      <circle cx="50" cy="46" r="23" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
+      {skin.ear === "panda" && <ellipse cx="61" cy="42" rx="7" ry="9" fill={skin.dark} transform="rotate(-18 61 42)" />}
+      {skin.ear === "tanuki" && <ellipse cx="58" cy="43" rx="13" ry="7.5" fill={skin.dark} transform="rotate(-8 58 43)" />}
+      {(skin.ear === "owl" || skin.ear === "penguin") && <ellipse cx="56" cy="46" rx="15" ry="16" fill={skin.cream} />}
+      <ellipse cx="62" cy="53" rx="11" ry="8" fill={skin.cream} />
+      <ellipse cx="44" cy="54" rx="6" ry="3.6" fill={skin.cheek} opacity="0.8" />
+      <ellipse cx="71" cy="50" rx="3.6" ry="3" fill={skin.ear === "rabbit" ? "#e5638c" : skin.ear === "penguin" || skin.ear === "owl" ? "#fb8c00" : "#263238"} />
+      <ellipse cx="59" cy="42" rx="3.4" ry="4.4" fill={skin.ear === "panda" ? "#ffffff" : "#263238"} />
+      {skin.ear === "panda" && <circle cx="60" cy="42" r="2.3" fill="#263238" />}
+      <circle cx="60.2" cy="40.4" r="1.3" fill="#ffffff" />
+      <rect x="34" y="64" width="32" height="10" rx="5" fill={skin.accent} stroke={skin.outline} strokeWidth="1.6" />
+      {skin.ear === "cat" && <circle cx="60" cy="76" r="5" fill="#ffd93b" stroke={skin.outline} strokeWidth="1.4" />}
+      {skin.id === "sakurausagi" && (
+        <>
+          <ellipse cx="62" cy="24" rx="8" ry="5" fill={skin.accent} transform="rotate(-24 62 24)" />
+          <ellipse cx="76" cy="24" rx="8" ry="5" fill={skin.accent} transform="rotate(24 76 24)" />
+          <circle cx="69" cy="25" r="3.6" fill={skin.accent} />
+        </>
+      )}
+      {(skin.id === "yorugitsune" || skin.id === "hoshipanda" || skin.id === "kingitsune") && (
+        <path d="M34 24 l2.2 5.4 5.4 2.2 -5.4 2.2 -2.2 5.4 -2.2 -5.4 -5.4 -2.2 5.4 -2.2 Z" fill="#ffd93b" />
+      )}
+    </svg>
+  );
+}
+
+// A drawn item icon (the same painter as the canvas blocks),
+// for HUD chips, pause lists and buttons.
+function ItemIcon({
+  id, size = 18, main = "#5d4037", accent = "#f57c00",
+}: {
+  id: string; size?: number; main?: string; accent?: string;
+}) {
+  return (
+    <img
+      src={iconDataUrl(id, main, accent)}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      style={{ width: size, height: size }}
+      className="shrink-0 select-none"
+    />
+  );
+}
+
+// One buyable/equippable gear card in the settings screen: the
+// picture, the name, its physical skill, and either its price,
+// a shortfall, or the equipped badge.
+function GearCard({
+  name, desc, stats, price, owned, selected, coins, onPick, children,
+}: {
+  name: string;
+  desc: string;
+  stats: string;
+  price: number;
+  owned: boolean;
+  selected: boolean;
+  coins: number;
+  onPick: () => void;
+  children: React.ReactNode;
+}) {
+  const afford = owned || coins >= price;
+  const hidden = !owned && price > 0;
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      aria-label={
+        owned
+          ? `${name}にする`
+          : `？？？をコイン${fmtPrice(price)}枚で買う（買うと名前が分かる）`
+      }
+      disabled={!afford}
+      onClick={onPick}
+      className={`relative rounded-3xl px-1.5 pb-2 pt-1.5 text-center active:scale-[0.97] disabled:opacity-70 ${
+        selected
+          ? "bg-[#fff3e0] ring-4 ring-[#f57c00]"
+          : "bg-[#eceff1] ring-2 ring-transparent"
+      }`}
+    >
+      <span className={`relative mx-auto flex h-16 w-16 items-center justify-center ${hidden ? "opacity-45 saturate-0" : ""}`}>
+        {children}
+        {hidden && (
+          <span className="absolute inset-0 flex items-center justify-center text-[26px] font-black text-[#37474f]/80">？</span>
+        )}
+      </span>
+      <span className="block text-[13px] font-black leading-tight text-[#1d2b45]">
+        {hidden ? "？？？" : name}
+      </span>
+      <span className="block text-[10.5px] font-bold leading-tight text-[#78909c]">
+        {hidden ? "買うと名前と説明が分かる" : desc}
+      </span>
+      <span className="mt-0.5 block text-[11px] font-black leading-tight text-[#e65100]">
+        {stats}
+      </span>
+      {selected ? (
+        <span className="absolute right-1.5 top-1.5 rounded-full bg-[#f57c00] px-2 py-0.5 text-[10px] font-black text-white">
+          選択中
+        </span>
+      ) : owned ? (
+        <span className="mt-1 inline-block rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-[#37474f]">
+          選ぶ
+        </span>
+      ) : (
+        <span
+          className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-black tabular-nums ${
+            afford ? "bg-[#ffd93b] text-[#5d4037]" : "bg-[#ffebee] text-[#c62828]"
+          }`}
+        >
+          <ItemIcon id="coin" size={14} />
+          {fmtPrice(price)}枚
+          {!afford && (
+            <span className="text-[10px]">
+              あと{fmtPrice(price - coins)}枚
+            </span>
+          )}
+        </span>
+      )}
+    </button>
+  );
+}
+
+const QUALITY_OPTIONS: { id: QualityMode; name: string; desc: string }[] = [
+  { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ暗で何も描かず、キャラも地形も単色の図形だけ、粒子もほぼなし。必要な文字は大きくくっきり" },
+  { id: "light", name: "軽量", desc: "見た目を残して軽く。背景とキャラ・ペットは描くが、装飾と粒子は控えめで解像度も絞る。ラグが気になる端末向け" },
+  { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。背景と装飾があり、粒子は控えめでなめらか" },
+  { id: "auto", name: "自動", desc: "事前描画の背景と静止画キャッシュで美しく軽く。重いときだけ解像度と物理を落としてなめらかさを守る" },
+  { id: "pretty", name: "きれいMAX", desc: "ゲーミングPC向け4K級超高画質。200%超解像・全エフェクト・動く多層背景。画質は一切落とさない" },
+];
+
+type RankingsData = ApiResponse<typeof api, "getRankings">;
+
+// one-tap stamps: a bubble over your fox that everyone in the
+// tower sees, no typing needed mid-run
+const STAMPS = [
+  "やっほー！",
+  "すごい！",
+  "がんばれ！",
+  "クリアした！",
+  "こっちだよ",
+  "ありがとう",
+  "もう少し…",
+  "やったー！",
+  "勝負だ！",
+  "ナイス！",
+  "まいった…",
+  "もう一回！",
+];
+
+
+// 武器の性能表記: 威力は単発（散弾は全弾合計も）、速さは
+// 1秒あたりの回数、射程・リーチはメートル換算（40px=1m）。
+// 以前は生のpxと「発/秒」表記で散弾の弾数も読めなかった。
+function weaponSpec(w: WeaponDef, lv: number): string {
+  const dmg = weaponDamage(w, lv);
+  const per = w.pellets > 1 ? `威力${fmtShort(dmg)}×${w.pellets}（合計${fmtShort(dmg * w.pellets)}）` : `威力${fmtShort(dmg)}`;
+  const rate = `${(1 / w.cd).toFixed(1)}回/秒`;
+  // range is the exact hit distance in px at 40px = 1m: the
+  // printed reach, the drawn arc / sight ring and the hit
+  // test are one and the same number
+  const reachM = (w.range / 40).toFixed(2).replace(/\.?0+$/, "");
+  const reach = `${isMelee(w) ? "リーチ" : "射程"}${reachM}m`;
+  const extra = [
+    isMelee(w) ? "エイム不要" : `弾速${Math.round(w.speed / 40)}m/秒`,
+    w.splash > 0
+      ? isMelee(w)
+        ? "広い弧"
+        : `爆発半径${(w.splash / 40).toFixed(1)}m`
+      : "",
+    w.slow > 0 ? "鈍足" : "",
+    w.knock >= 420 ? "強い吹き飛ばし" : "",
+  ].filter(Boolean).join(" ・ ");
+  return [per, rate, reach, extra].filter(Boolean).join(" ・ ");
+}
+// レートの称号: the band a rating sits in, for the lobby
+function ratingTitle(rating: number): string {
+  if (rating >= 2200) return "星冠マスター";
+  if (rating >= 2000) return "ダイヤ";
+  if (rating >= 1850) return "プラチナ";
+  if (rating >= 1700) return "金";
+  if (rating >= 1550) return "銀";
+  return "銅";
+}
+function weaponSpecNext(w: WeaponDef, lv: number): string {
+  const dmg = weaponDamage(w, lv + 1);
+  return w.pellets > 1 ? `威力→${fmtShort(dmg)}×${w.pellets}（合計${fmtShort(dmg * w.pellets)}）` : `威力→${fmtShort(dmg)}`;
+}
+
+// 武器屋の棚: 地図・決闘タブ・集いの広間の屋台で共用する。
+// 買う・装備する・強化する、の3つだけを並べる。
+function WeaponShop({
+  hud, dark, trial, onBuy, onEquip, onEquip2, onUpgrade,
+}: {
+  hud: HudState | null;
+  dark?: boolean;
+  // practice garden: every weapon can be tried, owned or
+  // not — no buying, no upgrading, no coins move
+  trial?: boolean;
+  onBuy: (id: string) => void;
+  onEquip: (id: string) => void;
+  onEquip2: (id: string) => void;
+  onUpgrade: (id: string) => void;
+}) {
+  return (
+    <div className="grid gap-1.5">
+      {WEAPONS.map((w) => {
+        const owned = hud?.ownedWeapons.includes(w.id) ?? false;
+        const lv = owned ? (hud?.weaponLv[w.id] ?? 0) : 0;
+        const equipped = hud?.weapon === w.id;
+        const carried = hud?.weapon2 === w.id;
+        const upCost = weaponUpgradeCost(w, lv);
+        const hidden = !owned && !trial;
+        return (
+          <div
+            key={w.id}
+            className={`flex items-center gap-2.5 rounded-2xl px-3 py-2 ${
+              dark
+                ? equipped ? "bg-[#ffd93b]/16 ring-2 ring-[#ffd93b]" : "bg-white/6"
+                : equipped ? "bg-[#fff3e0] ring-2 ring-[#f57c00]" : "bg-[#eceff1]"
+            }`}
+          >
+            <span className={hidden ? "opacity-40 saturate-0" : ""}>
+              <ItemIcon id={w.id} size={34} main={w.color} accent={w.glow} />
+            </span>
+            <div className="min-w-0 flex-1 text-left">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`text-[14px] font-black ${dark ? "text-white" : "text-[#1d2b45]"}`}>{hidden ? "？？？" : w.name}</span>
+                <span className={`rounded-full px-1.5 py-px text-[9.5px] font-black text-white ${isMelee(w) ? "bg-[#e53935]" : "bg-[#0277bd]"}`}>
+                  {isMelee(w) ? "近距離" : "遠距離"}
+                </span>
+                {owned ? (
+                  <span className={`text-[11px] font-black ${dark ? "text-[#ffe082]" : "text-[#e65100]"}`}>Lv{lv}</span>
+                ) : trial ? (
+                  <span className="rounded-full bg-[#00838f] px-1.5 py-px text-[9.5px] font-black text-white">未所持・試し使い</span>
+                ) : null}
+                {equipped && <span className="rounded-full bg-[#f57c00] px-1.5 py-px text-[9.5px] font-black text-white">手持ち</span>}
+                {carried && <span className="rounded-full bg-[#6a1b9a] px-1.5 py-px text-[9.5px] font-black text-white">背負い</span>}
+              </div>
+              <div className={`text-[11.5px] font-bold tabular-nums ${dark ? "text-white/72" : "text-[#607d8b]"}`}>
+                {weaponSpec(w, lv)}
+              </div>
+              <div className={`truncate text-[11px] font-bold ${dark ? "text-white/50" : "text-[#90a4ae]"}`}>{hidden ? "買うと名前と説明が分かる" : w.desc}</div>
+            </div>
+            {!owned && !trial ? (
+              <button
+                type="button"
+                aria-label={`？？？をコイン${fmtPrice(w.price)}枚で買う（買うと名前が分かる）`}
+                disabled={(hud?.coins ?? 0) < w.price}
+                onClick={() => onBuy(w.id)}
+                className="shrink-0 rounded-full bg-[#ffd93b] px-3 py-2 text-[12px] font-black tabular-nums text-[#5d4037] active:scale-[0.97] disabled:opacity-45"
+              >
+                {fmtCoins(w.price)}枚
+              </button>
+            ) : (
+              <span className="flex shrink-0 flex-col gap-1">
+                <button
+                  type="button"
+                  aria-label={trial ? `${w.name}を試し使いする` : `${w.name}を手に持つ`}
+                  disabled={equipped}
+                  onClick={() => onEquip(w.id)}
+                  className={`rounded-full px-3 py-1.5 text-[11.5px] font-black active:scale-[0.97] disabled:opacity-60 ${equipped ? "bg-[#f57c00] text-white" : dark ? "bg-white/14 text-white" : "bg-white text-[#37474f]"}`}
+                >
+                  {equipped ? "手持ち中" : trial && !owned ? "試し使い" : "手に持つ"}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${w.name}を背負う`}
+                  disabled={carried}
+                  onClick={() => onEquip2(w.id)}
+                  className={`rounded-full px-3 py-1.5 text-[11.5px] font-black active:scale-[0.97] disabled:opacity-60 ${carried ? "bg-[#6a1b9a] text-white" : dark ? "bg-white/10 text-white/85" : "bg-white/70 text-[#6a1b9a]"}`}
+                >
+                  {carried ? "背負い中" : "背負う"}
+                </button>
+              </span>
+            )}
+            {owned && !trial && (
+              <button
+                type="button"
+                aria-label={`${w.name}を強化する（コイン${fmtCoins(upCost)}枚）`}
+                disabled={(hud?.coins ?? 0) < upCost}
+                onClick={() => onUpgrade(w.id)}
+                className="shrink-0 rounded-2xl bg-[#6a1b9a] px-2.5 py-1.5 text-[11px] font-black tabular-nums text-white active:scale-[0.97] disabled:opacity-45"
+              >
+                強化 {fmtPrice(upCost)}枚
+                <span className="block text-[9.5px] font-bold text-white/80">{weaponSpecNext(w, lv)}</span>
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// 星屑大聖堂の断面図: a drawn map, not a list — every floor
+// laid out the way the game plays: move doors and workshop
+// on the LEFT (return always open, forward unlocks on the
+// floor clear), the sealed course in the middle, floor 1's
+// gathering hall on its LEFT side before the workshop, and
+// the arena muted in the crypt below.
+function CathedralMap({ hud }: { hud: HudState | null }) {
+  const discovered = hud?.discovered ?? [1];
+  const rows: { id: number; name: string; color: string; kind: string }[] = [
+    { id: 7, name: "星屑の秘回廊", color: "#8e4a7a", kind: "hidden" },
+    { id: 8, name: "頂上・星冠", color: "#a8841c", kind: "summit" },
+    ...[...ALL_COURSES].slice(0, 6).reverse().map((c) => ({
+      id: c.id, name: c.name, color: c.color, kind: "course",
+    })),
+    { id: 9, name: "決闘場", color: "#5a4a52", kind: "arena" },
+  ];
+  const rowH = 62;
+  const top = 34;
+  const H = top + rows.length * rowH + 30;
+  return (
+    <svg viewBox={`0 0 840 ${H}`} className="w-full" role="img"
+      aria-label="星屑大聖堂の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、取引所、試し跳びの庭、その右に強化の工房とアスレの順で、進むドアはアスレの囲いの屋根の上にある。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアはいつでも使えて、進むドアはその階の技を覚えるか、技のない階は一周クリアすると開く。決闘の門は3階の左端。頂上には星冠のゴール。地下は決闘場">
+      <defs>
+        <linearGradient id="mapWall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1b2350" />
+          <stop offset="1" stopColor="#0d1230" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="840" height={H} fill="url(#mapWall)" rx="14" />
+      <path d="M420 2 L438 34 L402 34 Z" fill="#c9a227" />
+      <circle cx="420" cy="8" r="4" fill="#e3c565" />
+      {[
+        [150, "移動ドア・工房"], [360, "アスレ"], [540, "東の間"], [680, "クリアで次の階へ"],
+      ].map(([x, label]) => (
+        <text key={label as string} x={x as number} y="26" textAnchor="middle"
+          fontSize="15" fontWeight="800" fill="#e8ddc4">{label}</text>
+      ))}
+      {rows.map((row, i) => {
+        const y = top + i * rowH;
+        // staircase: each floor sits further east
+        const rowOff = row.kind === "arena" ? 0
+          : row.kind === "summit" ? 180
+          : row.kind === "hidden" ? 210
+          : (row.id - 1) * 30;
+        const found = row.kind === "arena" || discovered.includes(row.id);
+        const here = hud?.floorId === row.id || (row.kind === "arena" && hud?.inArena);
+        const base = y + rowH - 10;
+        return (
+          <g key={row.id} opacity={found ? 1 : 0.45}
+            transform={`translate(${rowOff} 0)`}>
+            <rect x="58" y={y + 4} width="556" height={rowH - 8} rx="8"
+              fill={here ? "rgba(227,197,101,0.2)" : "rgba(255,255,255,0.05)"}
+              stroke={here ? "#e3c565" : "rgba(232,221,196,0.28)"}
+              strokeWidth={here ? 2.6 : 1.2} />
+            {/* アスレの囲いは地形としてだけ示す: 屋根の石 slab と
+                その上の進むドア。境界の線や赤い枠は描かない。
+                1階は左に集いの広間があるぶん右へ寄る */}
+            {(row.kind === "course" || row.kind === "hidden") && (() => {
+              const sx = row.id === 1 ? 308 : 188;
+              const sw = row.id === 1 ? 170 : 230;
+              return (
+              <g>
+                <rect x={sx} y={y + 24} width={sw} height="8" rx="3" fill="#8d9bb5" />
+                <rect x={sx + sw - 26} y={y + 4} width="16" height="20" rx="7"
+                  fill="rgba(227,197,101,0.75)" />
+              </g>
+              );
+            })()}
+            {[104, 250, 396, 520].map((ax) => (
+              <path key={ax}
+                d={`M${ax - 13} ${base} L${ax - 13} ${y + 22} Q${ax - 13} ${y + 8} ${ax} ${y + 7} Q${ax + 13} ${y + 8} ${ax + 13} ${y + 22} L${ax + 13} ${base} Z`}
+                fill={found ? row.color : "#3a4256"} opacity="0.4" />
+            ))}
+            <rect x="58" y={base} width="556" height="5" fill="#e8ddc4" />
+            <rect x="58" y={base + 5} width="556" height="2.4" fill="#c9a227" />
+            {row.kind === "course" && found && (() => {
+              const f1 = row.id === 1;
+              const doorXs = f1 ? [222] : [66, 90];
+              const blockXs = f1 ? [252, 272, 292] : [92, 128, 164];
+              const route = f1
+                ? `M76 ${base - 5} L240 ${base - 5} L330 ${base - 5} L400 ${y + 14} L452 ${base - 30}`
+                : `M76 ${base - 5} L150 ${base - 5} L210 ${base - 5} L300 ${y + 14} L386 ${base - 30}`;
+              const shelfX = f1 ? 372 : 286;
+              const goalX = f1 ? 414 : 322;
+              return (
+              <g>
+                {/* 主回廊: ドアと工房からアスレの入口へ、
+                    中を右へ進んでゴール橋へ */}
+                <path d={route}
+                  fill="none" stroke="#e3c565" strokeWidth="3" strokeDasharray="7 5" opacity="0.9" />
+                {blockXs.map((bx, bi) => (
+                  <path key={bx}
+                    d={`M${bx - 9} ${base - 14} L${bx - 9} ${base - 28} Q${bx} ${base - 40} ${bx + 9} ${base - 28} L${bx + 9} ${base - 14} Z`}
+                    fill={bi === 1 ? "#e3c565" : row.color} stroke="#c9a227" strokeWidth="1.4" />
+                ))}
+                <rect x={shelfX} y={base - 16} width="52" height="6" rx="3" fill="#e8ddc4" />
+                <rect x={goalX} y={base - 30} width="64" height="6" rx="3" fill="#e3c565" />
+                <path d={`M${goalX + 32} ${base - 30} L${goalX + 32} ${base - 44} L${goalX + 50} ${base - 39} L${goalX + 32} ${base - 34} Z`} fill="#c0392b" />
+                {/* 移動ドア: 戻る（常時）と進む（クリアで開く）。
+                    1階は進むドアだけ（戻る先はない） */}
+                {doorXs.map((dx, di) => (
+                  <rect key={dx} x={dx} y={base - 26} width="17" height="26" rx="8"
+                    fill={di === 0 && !f1 ? "rgba(227,197,101,0.25)" : "rgba(227,197,101,0.45)"}
+                    stroke="#e3c565" strokeWidth="2" />
+                ))}
+              </g>
+              );
+            })()}
+            {row.id === 3 && found && (
+              <g>
+                <rect x="66" y={base - 26} width="17" height="26" rx="8" fill="rgba(106,27,154,0.35)" stroke="#ce93d8" strokeWidth="2" />
+                <text x="92" y={base - 8} fontSize="11.5" fontWeight="800" fill="#e1bee7">決闘の門</text>
+              </g>
+            )}
+            {row.id === 1 && found && (
+              <g>
+                {/* 集いの広間は1階の左側: 鏡・ショップ・取引所・庭 */}
+                {[84, 120, 156, 192].map((fx) => (
+                  <rect key={fx} x={fx - 11} y={base - 24} width="22" height="24" rx="6"
+                    fill="rgba(255,224,130,0.22)" stroke="#ffe082" strokeWidth="1.8" />
+                ))}
+                <text x="138" y={base - 34} textAnchor="middle" fontSize="14.5"
+                  fontWeight="900" fill="#ffe082">集いの広間</text>
+                <text x="138" y={y + 16} textAnchor="middle" fontSize="11"
+                  fontWeight="700" fill="rgba(232,221,196,0.85)">鏡・ショップ・取引所・庭</text>
+              </g>
+            )}
+            {row.kind === "summit" && found && (
+              <g>
+                <path d={`M300 ${base - 8} L308 ${base - 30} L318 ${base - 16} L326 ${base - 34} L334 ${base - 16} L344 ${base - 30} L352 ${base - 8} Z`}
+                  fill="#e3c565" stroke="#a8841c" strokeWidth="1.6" />
+                <rect x="296" y={base - 8} width="60" height="8" fill="#c9a227" />
+                <path d={`M380 ${base} L380 ${base - 12} L420 ${base - 12} L420 ${base - 24} L460 ${base - 24} L460 ${base - 36} L500 ${base - 36}`}
+                  fill="none" stroke="#e8ddc4" strokeWidth="3.4" />
+                <rect x="508" y={base - 62} width="17" height="26" rx="8" fill="rgba(229,138,184,0.25)" stroke="#e58ab8" strokeWidth="2" />
+                <text x="516" y={base - 42} textAnchor="middle" fontSize="11.5" fontWeight="800" fill="#e58ab8">秘回廊へ</text>
+              </g>
+            )}
+            {row.kind === "arena" && (
+              <g>
+                <path d={`M120 ${base} L170 ${base - 16} L220 ${base - 16} M420 ${base - 16} L470 ${base - 16} L520 ${base}`}
+                  fill="none" stroke="#e8ddc4" strokeWidth="3.4" />
+                <rect x="312" y={base - 30} width="16" height="30" fill="#e8ddc4" />
+                <rect x="282" y={base - 38} width="76" height="7" rx="3" fill="#e3c565" />
+                <text x="492" y={y + 22} textAnchor="middle" fontSize="14"
+                  fontWeight="700" fill="rgba(232,221,196,0.55)">{hud?.duelUnlocked ? "⚔ CPU戦・オンライン戦（地下の寄り道）" : "🔒 決闘は3ステージに着いてから"}</text>
+              </g>
+            )}
+            <rect x={row.id === 1 ? 424 : row.kind === "course" ? 222 : 72} y={y + 4} width="190" height="46" rx="8"
+              fill="rgba(10,14,38,0.82)"
+              stroke={here ? "#e3c565" : "none"} strokeWidth="2" />
+            <text x={row.id === 1 ? 434 : row.kind === "course" ? 232 : 82} y={y + 27} fontSize="20" fontWeight="900"
+              fill={here ? "#e3c565" : "#f4ecd8"}>
+              {found ? row.name : "？？？"}
+            </text>
+            <text x={row.id === 1 ? 434 : row.kind === "course" ? 232 : 82} y={y + 46} fontSize="13.5" fontWeight="700" fill="rgba(232,221,196,0.66)">
+              {row.kind === "arena" ? "大聖堂の地下"
+                : row.kind === "summit" ? (hud?.crown ? "星冠を手にした" : "星冠が待っている")
+                : row.kind === "hidden" ? "短い周回で星屑どっさり"
+                : found ? `${row.id}階` : "下の階をクリアすると開く"}
+            </text>
+            {here && (
+              <g>
+                <rect x="96" y={y + 5} width="104" height="26" rx="13" fill="#e3c565" />
+                <circle cx="112" cy={y + 18} r="7" fill="#fff" stroke="#a8841c" strokeWidth="2" />
+                <text x="124" y={y + 24} fontSize="15" fontWeight="900" fill="#3d2f08">いまここ</text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+      <text x="420" y={H - 8} textAnchor="middle" fontSize="12.5" fontWeight="700" fill="rgba(232,221,196,0.75)">
+        1階は左が集いの広間、その右に工房とアスレ。工房の金棚から囲いの屋根を登ると進むドア。頂上は星冠のゴール
+      </text>
+    </svg>
+  );
+}
+
+export function App() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gameRef = useRef<Game | null>(null);
+  const saveTimer = useRef<number | null>(null);
+  const pendingSave = useRef<SaveData | null>(null);
+  const pendingSince = useRef(0); // when the queued save first queued
+  const [loaded, setLoaded] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [hasSave, setHasSave] = useState(false);
+  const [hud, setHud] = useState<HudState | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [offline, setOffline] = useState<number | null>(null);
+  const [help, setHelp] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const toastTimer = useRef<number | null>(null);
+  // autosave is the norm; the pause screen also offers a manual
+  // save and a full delete, with the last outcome shown beside them
+  const [saveStatus, setSaveStatus] = useState<
+    | { kind: "idle" }
+    | { kind: "saving" }
+    | { kind: "saved"; at: number }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+  const [settings, setSettings] = useState(false);
+  const [settingsFrom, setSettingsFrom] = useState<"hud" | "pause" | "title">("hud");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRebirth, setConfirmRebirth] = useState(false);
+  // bulk-buy selection awaiting its confirm step, so a
+  // stray tap never spends the whole purse at once
+  const [bulkConfirm, setBulkConfirm] = useState<
+    { kind: string; ref: string; count: number; total: number; next: number } | null
+  >(null);
+  const [rebirthFocus, setRebirthFocus] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deletedNotice, setDeletedNotice] = useState(false);
+  // three save slots (the pre-slot save is slot 1); the
+  // account — name, rating, wallet — is shared by all slots
+  const slotRef = useRef<number>(
+    (() => {
+      try {
+        const v = Number(window.localStorage.getItem("cg-save-slot"));
+        return v >= 1 && v <= 3 ? v : 1;
+      } catch { return 1; }
+    })(),
+  );
+  const [saveSlot, setSaveSlot] = useState(slotRef.current);
+  // share version: the same game opened where no server
+  // answers (a file shared through LINE and the like).
+  // Detected when the first save load cannot reach the
+  // server; from then on saves live in this browser only
+  // and every online feature stands down quietly instead
+  // of erroring. The server version is untouched.
+  const [shareMode, setShareMode] = useState(false);
+  const shareModeRef = useRef(false);
+  // the public server on a free plan sleeps when nobody is
+  // playing and takes about a minute to wake; while the first
+  // save load waits for it, the title says so instead of
+  // dropping into the share version
+  const [wakingServer, setWakingServer] = useState(false);
+  const [slotList, setSlotList] = useState<
+    { slot: number; exists: boolean; updatedAt: number | null;
+      coins: number; rebirths: number; cleared: number; crown: boolean }[]
+  >([]);
+  const [slotConfirm, setSlotConfirm] = useState<
+    { slot: number; kind: "new" | "delete" } | null
+  >(null);
+  const refreshSlots = useCallback(async () => {
+    if (shareModeRef.current) {
+      // share version: the slot list is read from this
+      // browser's own save mirrors
+      setSlotList([1, 2, 3].map((slot) => {
+        try {
+          const raw = window.localStorage.getItem(`cg-save-local-${slot}`);
+          if (!raw)
+            return { slot, exists: false, updatedAt: null,
+              coins: 0, rebirths: 0, cleared: 0, crown: false };
+          const sv = normalizeSave(JSON.parse(raw) as unknown);
+          return { slot, exists: true, updatedAt: sv.savedAt ?? null,
+            coins: sv.coins, rebirths: sv.rebirths,
+            cleared: sv.cleared.length, crown: sv.crown };
+        } catch {
+          return { slot, exists: false, updatedAt: null,
+            coins: 0, rebirths: 0, cleared: 0, crown: false };
+        }
+      }));
+      return;
+    }
+    try {
+      const res = await api.listSaves({ ownerSecret: secretRef.current });
+      setSlotList(res.slots);
+    } catch { /* slot list retries on next open */ }
+  }, []);
+  // every save write currently on its way to storage, not just the
+  // latest: overlapping writes (periodic + change + hide) can land
+  // in any order, so deletion waits for all of them
+  const saveInFlight = useRef(new Set<Promise<unknown>>());
+  // bumped when the save is deleted: any autosave queued or flushed
+  // for the old life carries the old generation and is dropped, so
+  // nothing can resurrect the deleted save (and its prices)
+  const saveGen = useRef(0);
+  // true only while a deletion is running: no new write may start
+  // in that window (a hide-flush then would carry the old life
+  // past the delete and resurrect it on the next load)
+  const deletingRef = useRef(false);
+  const startedRef = useRef(false);
+  const submitClearRef = useRef<
+    (courseId: number, time: number, rec: number[][]) => void
+  >(() => undefined);
+  const startRef = useRef<() => void>(() => undefined);
+  // the game asks for panels / greeting bubbles through these
+  // refs, so the callbacks handed to it at creation always reach
+  // the latest panel logic
+  const panelActionRef = useRef<
+    (kind: "shop" | "trade" | "wardrobe" | "arena") => void
+  >(() => undefined);
+  const emoteActionRef = useRef<(text: string) => void>(() => undefined);
+
+  // one writer for every autosave path (change, periodic, hide,
+  // pause, manual): generation-guarded so a deleted life can never
+  // be resurrected by a save that was already on its way
+  const lastStatusAt = useRef(0);
+  // writes are serialized and snapshotted at enqueue time:
+  // overlapping autosaves can no longer land out of order
+  // on the server and roll the save (or the account name
+  // inside it) back to an older state
+  const writeChain = useRef<Promise<unknown>>(Promise.resolve());
+  const writeSave = useCallback((save: SaveData, quiet = false) => {
+    if (deletingRef.current) return Promise.resolve();
+    const gen = saveGen.current;
+    const slot = slotRef.current;
+    save.savedAt = Date.now();
+    const data = JSON.stringify(save);
+    try {
+      window.localStorage.setItem(`cg-save-local-${slot}`, data);
+    } catch { /* local mirror is a fallback only */ }
+    // autosaves stay quiet: repainting the whole HUD for every
+    // "saving…/saved" flicker is exactly the kind of churn that
+    // makes a weak device stutter; the timestamp refreshes at
+    // most every ten seconds, manual saves always report
+    if (!quiet) setSaveStatus({ kind: "saving" });
+    const run = async () => {
+      if (gen !== saveGen.current) return;
+      if (shareModeRef.current) {
+        // share version: the local mirror written above
+        // IS the save — this browser, this device only
+        setHasSave(true);
+        if (!quiet || Date.now() - lastStatusAt.current > 10000) {
+          lastStatusAt.current = Date.now();
+          setSaveStatus({ kind: "saved", at: Date.now() });
+        }
+        return;
+      }
+      try {
+        await api.saveSave({ data, slot, ownerSecret: secretRef.current });
+        if (gen !== saveGen.current) return;
+        setHasSave(true);
+        if (!quiet || Date.now() - lastStatusAt.current > 10000) {
+          lastStatusAt.current = Date.now();
+          setSaveStatus({ kind: "saved", at: Date.now() });
+        }
+      } catch {
+        if (gen !== saveGen.current) return;
+        setSaveStatus({
+          kind: "error",
+          message: "自動保存に失敗した。ポーズ画面から保存し直して",
+        });
+      }
+    };
+    const p = writeChain.current.then(run, run);
+    writeChain.current = p.catch(() => undefined);
+    saveInFlight.current.add(p);
+    void p.finally(() => saveInFlight.current.delete(p));
+    return p;
+  }, []);
+
+  // autosave on change: coins, purchases, settings — anything the
+  // game marks dirty lands in storage within a second. The debounce
+  // has a ceiling: shadow-fox income marks the save dirty twice a
+  // second forever, and without a max wait the write (and its
+  // savedAt, which offline earnings are measured from) would be
+  // postponed indefinitely.
+  const persist = useCallback((save: SaveData) => {
+    if (deletingRef.current) return;
+    const gen = saveGen.current;
+    if (!pendingSave.current) pendingSince.current = Date.now();
+    pendingSave.current = save;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    const wait = Math.max(
+      0,
+      Math.min(800, pendingSince.current + 3000 - Date.now()),
+    );
+    saveTimer.current = window.setTimeout(() => {
+      if (gen !== saveGen.current) return; // deleted since queueing
+      const s = pendingSave.current;
+      if (!s) return;
+      pendingSave.current = null;
+      void writeSave(s, true);
+    }, wait);
+  }, [writeSave]);
+
+  // autosave a full snapshot right now (periodic / pause / hide)
+  const snapshotAutosave = useCallback(() => {
+    const game = gameRef.current;
+    if (!game || !startedRef.current || deletingRef.current) return;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    pendingSave.current = null;
+    void writeSave(game.snapshotSave(), true);
+  }, [writeSave]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let save = defaultSave();
+      try {
+        // A sleeping free-plan server answers 502/503/504 (or a
+        // loading page) for up to about a minute while it wakes.
+        // Retry only that shape of failure, so the public server
+        // version never mistakes its own wake-up for the share
+        // version; a shared file fails at once and still drops
+        // straight into share mode below.
+        let res: Awaited<ReturnType<typeof api.loadSave>> | null = null;
+        let lastError: unknown = null;
+        const wakeDeadline = Date.now() + 110_000;
+        for (;;) {
+          try {
+            res = await api.loadSave({
+              slot: slotRef.current,
+              ownerSecret: secretRef.current,
+            });
+            break;
+          } catch (e) {
+            lastError = e;
+            const status =
+              e && typeof e === "object" && "status" in e
+                ? Number((e as { status: unknown }).status)
+                : 0;
+            if (
+              cancelled ||
+              ![502, 503, 504].includes(status) ||
+              Date.now() > wakeDeadline
+            )
+              break;
+            if (!cancelled) setWakingServer(true);
+            await new Promise((r) => window.setTimeout(r, 4000));
+          }
+        }
+        if (!cancelled) setWakingServer(false);
+        if (!res) throw lastError ?? new Error("save load failed");
+        if (res.data) {
+          save = normalizeSave(JSON.parse(res.data) as unknown);
+          if (!cancelled) {
+            setHasSave(true);
+            if (res.updatedAt)
+              setSaveStatus({ kind: "saved", at: res.updatedAt });
+            // offline shadow-fox earnings, settled on the server
+            if (res.offlineAmount > 0)
+              window.setTimeout(() => {
+                if (!cancelled) setOffline(res.offlineAmount);
+              }, 700);
+          }
+        }
+      } catch {
+        // server unreachable: this is the share version —
+        // fall back to this slot's local mirror and stand
+        // every online feature down
+        shareModeRef.current = true;
+        if (!cancelled) setShareMode(true);
+        try {
+          const local = window.localStorage.getItem(
+            `cg-save-local-${slotRef.current}`,
+          );
+          if (local) {
+            save = normalizeSave(JSON.parse(local) as unknown);
+            if (!cancelled) setHasSave(true);
+          }
+        } catch { /* start fresh */ }
+      }
+      void refreshSlots();
+      if (cancelled || !canvasRef.current) return;
+      // The account name also lives in the save document,
+      // but the account itself is the authority: a restored
+      // local account keeps its (newer) name and rewrites
+      // the save's copy, so an old save can never roll a
+      // rename back. Only a brand-new account (local storage
+      // cleared) adopts the save document's name.
+      const account = accountRef.current as AccountState;
+      if (save.playerName && !account.restoredFromLocal) {
+        account.name = save.playerName.slice(0, 12);
+        account.nameAt = Date.now();
+        writeAccountLocal(account);
+        setPlayerName(account.name);
+      }
+      save.playerName = account.name;
+      // the account's glide switch likewise wins over the
+      // save copy once the account has been restored
+      if (account.restoredFromLocal) save.glideAuto = account.glideAuto;
+      setMuted(save.muted);
+      const game = new Game(canvasRef.current, save, {
+        onHud: (h) => setHud(h),
+        onToast: (msg) => {
+          setToast(msg);
+          if (toastTimer.current) window.clearTimeout(toastTimer.current);
+          toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+        },
+        onSave: persist,
+        onOffline: (amount) => setOffline(amount),
+        onCourseClear: (courseId, time, rec) =>
+          submitClearRef.current(courseId, time, rec),
+        onOpenPanel: (kind) => panelActionRef.current(kind),
+        onEmote: (text) => emoteActionRef.current(text),
+        onOpenRebirth: () => {
+          gameRef.current?.setPaused(true);
+          setConfirmDelete(false);
+          setConfirmRebirth(false);
+          setPaused(true);
+          setRebirthFocus(true);
+        },
+      });
+      gameRef.current = game;
+      game.setStarted(false);
+      game.start();
+      setLoaded(true);
+    })();
+    const onHide = () => {
+      if (deletingRef.current) return; // never flush the old life mid-delete
+      if (document.visibilityState === "visible" && pendingSave.current === null && !startedRef.current)
+        return;
+      // closing or backgrounding the game autosaves a full
+      // snapshot, so nothing since the last change is lost;
+      // tracked like any other save, so a delete right after
+      // returning waits for this flush instead of racing it
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      pendingSave.current = null;
+      const game = gameRef.current;
+      if (game && startedRef.current) void writeSave(game.snapshotSave(), true);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("beforeunload", onHide);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("beforeunload", onHide);
+      gameRef.current?.destroy();
+      gameRef.current = null;
+    };
+  }, [persist, writeSave, refreshSlots]);
+
+  // shadow-fox income is settled on the server every few
+  // seconds: it integrates the rate over real elapsed time and
+  // writes the coins into the stored save, so this device only
+  // interpolates the purse display and never autosaves the drip
+  const ghostPollInFlight = useRef(false);
+  const pollGhosts = useCallback(async (away: boolean) => {
+    const game = gameRef.current;
+    if (!game || deletingRef.current || ghostPollInFlight.current) return;
+    if (shareModeRef.current) {
+      game.settleGhostsLocally();
+      return;
+    }
+    const req = game.ghostSyncRequest();
+    if (!req) return;
+    ghostPollInFlight.current = true;
+    try {
+      const res = await api.accrueGhosts({
+          ...req, away, slot: slotRef.current,
+          ownerSecret: secretRef.current,
+        });
+      game.applyGhostAccrual(res.added, res.applied);
+    } catch {
+      // settlement retries on the next poll; the display drip
+      // keeps counting at the written rate meanwhile
+    } finally {
+      ghostPollInFlight.current = false;
+    }
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const t = window.setInterval(() => void pollGhosts(false), 5000);
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+      } else if (hiddenAt && Date.now() - hiddenAt > 10000) {
+        hiddenAt = 0;
+        void pollGhosts(true); // away time pays the offline rate
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [loaded, pollGhosts]);
+
+  // ---------- online play ----------
+  // Realtime presence (other foxes in the same tower), rankings,
+  // rival-ghost races and chat, all through the server actions.
+  // The account is per-device (public id + secret + name +
+  // settings, see readAccountLocal), so two people opening
+  // this tower are two players even though the save slot is
+  // shared, and re-entering restores the same account.
+  // Everything degrades quietly: if the network fails the
+  // game plays on offline and the status dot says so.
+  const accountRef = useRef<AccountState | null>(null);
+  if (!accountRef.current) accountRef.current = readAccountLocal();
+  const [playerId, setPlayerId] = useState<string>(accountRef.current.id);
+  // the secret token never leaves this device except to the
+  // server, which stores only its hash; the public playerId
+  // above is what rankings and presence show everyone
+  const secretRef = useRef<string>(accountRef.current.secret);
+  const playerIdRef = useRef(playerId);
+  playerIdRef.current = playerId;
+  const [playerName, setPlayerName] = useState<string>(
+    accountRef.current.name,
+  );
+  const [onlineEnabled, setOnlineEnabled] = useState<boolean>(
+    accountRef.current.online,
+  );
+  // what the server holds for this account (rating record,
+  // wallet), refreshed by every accountSync
+  const [accountInfo, setAccountInfo] = useState<{
+    rating: number;
+    ratedWins: number;
+    ratedLosses: number;
+    wallet: number;
+    createdAt: number;
+  } | null>(null);
+  const [onlinePanel, setOnlinePanel] = useState(false);
+  const [mapPanel, setMapPanel] = useState(false);
+  // 集いの広間 panels opened by walking up to a stall / board
+  const [lobbyPanel, setLobbyPanel] = useState<"shop" | "trade" | null>(null);
+  const [shopTab, setShopTab] = useState<
+    "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit"
+  >("weapon");
+  const lobbyPausedRef = useRef(false);
+  type TradeState = ApiResponse<typeof api, "tradeSync">;
+  const [trade, setTrade] = useState<TradeState | null>(null);
+  const [tradeBusy, setTradeBusy] = useState(false);
+  const [tradeError, setTradeError] = useState<string | null>(null);
+  const [depositAmt, setDepositAmt] = useState("");
+  const [withdrawAmt, setWithdrawAmt] = useState("");
+  const [sendAmt, setSendAmt] = useState("");
+  const [sendTo, setSendTo] = useState("");
+  const [postPrice, setPostPrice] = useState("");
+  const processedTradeEvents = useRef(new Set<number>());
+  const [cpuDifficulty, setCpuDifficulty] = useState(1);
+  const [teamSizeSel, setTeamSizeSel] = useState(2);
+  const [weaponRuleSel, setWeaponRuleSel] = useState<WeaponRule>("all");
+  const shopReturnRef = useRef<"trade" | null>(null);
+  // developer cheats: hidden until the dev code is entered
+  // in settings, then remembered on this device only
+  const [devUnlocked, setDevUnlocked] = useState(
+    () => typeof localStorage !== "undefined" && !!localStorage.getItem("dev-code"),
+  );
+  const [devCode, setDevCode] = useState("");
+  const [devError, setDevError] = useState("");
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const [onlineTab, setOnlineTab] = useState<"players" | "ranking" | "chat" | "arena">(
+    "players",
+  );
+  const [onlineStatus, setOnlineStatus] = useState<
+    "off" | "connecting" | "online" | "error"
+  >("connecting");
+  const [onlineCount, setOnlineCount] = useState(0);
+  const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerView[]>([]);
+  const [chatMessages, setChatMessages] = useState<
+    { id: number; playerId: string; name: string; text: string; at: number }[]
+  >([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [chatPreview, setChatPreview] = useState<string | null>(null);
+  const [chatUnread, setChatUnread] = useState(0);
+  const [rankings, setRankings] = useState<RankingsData | null>(null);
+  const [rankingsLoading, setRankingsLoading] = useState(false);
+  const [rankingCourse, setRankingCourse] = useState(0); // 0 = overall
+  const [rival, setRival] = useState<{
+    name: string;
+    time: number;
+    courseId: number;
+  } | null>(null);
+  const [rivalBusy, setRivalBusy] = useState(false);
+  const emoteRef = useRef({ text: "", seq: 0 });
+  const chatSinceRef = useRef(0);
+  const shotSinceRef = useRef(0);
+  const eventSinceRef = useRef(0);
+  const onlinePanelRef = useRef(false);
+  const onlineTabRef = useRef<"players" | "ranking" | "chat" | "arena">("players");
+  const syncInFlight = useRef(false);
+  const knownPlayersRef = useRef<Set<string> | null>(null);
+  const onlineEnabledRef = useRef(onlineEnabled);
+  onlineEnabledRef.current = onlineEnabled;
+  const playerNameRef = useRef(playerName);
+  playerNameRef.current = playerName;
+  const chatPreviewTimer = useRef<number | null>(null);
+  const bestsSubmittedRef = useRef(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  // Reconcile the account with the server: register it on
+  // first entry, restore name/settings/rating/wallet on
+  // re-entry, and push every rename or setting change the
+  // moment it happens. Calls coalesce — while one is in
+  // flight, later changes queue one more pass with the
+  // latest values, never a stale snapshot.
+  const accountSyncInFlight = useRef(false);
+  const accountSyncQueued = useRef(false);
+  const accountRestoredRef = useRef(false);
+  const syncAccount = useCallback(async (): Promise<void> => {
+    if (shareModeRef.current) return;
+    if (accountSyncInFlight.current) {
+      accountSyncQueued.current = true;
+      return;
+    }
+    accountSyncInFlight.current = true;
+    try {
+      let retriedFreshId = false;
+      for (;;) {
+        accountSyncQueued.current = false;
+        const a = accountRef.current as AccountState;
+        const res = await api.accountSync({
+          id: a.id,
+          secret: a.secret,
+          name: a.name,
+          nameAt: a.nameAt,
+          online: a.online,
+          glideAuto: a.glideAuto,
+          settingsAt: a.settingsAt,
+        });
+        if (!res.ok) {
+          // this public id belongs to another secret
+          // (storage partially cleared): take a fresh id
+          // once and register the same name/settings under
+          // it, instead of fighting over someone else's fox
+          if (retriedFreshId) break;
+          retriedFreshId = true;
+          a.id = makeAccountId();
+          a.nameAt = Date.now();
+          a.settingsAt = a.nameAt;
+          writeAccountLocal(a);
+          setPlayerId(a.id);
+          continue;
+        }
+        // the newer name/settings win, whichever side held
+        // them; the server already refused anything older
+        if (res.nameAt >= a.nameAt && res.name !== a.name) {
+          a.name = res.name;
+          setPlayerName(res.name);
+          gameRef.current?.setPlayerName(res.name);
+        }
+        a.nameAt = Math.max(a.nameAt, res.nameAt);
+        if (res.settingsAt >= a.settingsAt) {
+          if (res.online !== a.online) {
+            a.online = res.online;
+            setOnlineEnabled(res.online);
+          }
+          if (res.glideAuto !== a.glideAuto) {
+            a.glideAuto = res.glideAuto;
+            gameRef.current?.setGlideAuto(res.glideAuto);
+          }
+        }
+        a.settingsAt = Math.max(a.settingsAt, res.settingsAt);
+        writeAccountLocal(a);
+        setAccountInfo({
+          rating: res.rating,
+          ratedWins: res.ratedWins,
+          ratedLosses: res.ratedLosses,
+          wallet: res.wallet,
+          createdAt: res.createdAt,
+        });
+        gameRef.current?.applyAccountRating(
+          res.rating, res.ratedWins, res.ratedLosses,
+        );
+        if (!accountSyncQueued.current) break;
+      }
+    } catch {
+      // offline for now: the local copies stand, and the
+      // next change or entry reconciles with the server
+    } finally {
+      accountSyncInFlight.current = false;
+      accountRestoredRef.current = true;
+    }
+  }, []);
+
+  // one door for account changes: stamp, save locally at
+  // once, then push to the server immediately
+  const updateAccount = useCallback(
+    (patch: Partial<AccountState>, kind: "name" | "settings") => {
+      const a = accountRef.current as AccountState;
+      Object.assign(a, patch);
+      if (kind === "name") a.nameAt = Date.now();
+      else a.settingsAt = Date.now();
+      writeAccountLocal(a);
+      void syncAccount();
+    },
+    [syncAccount],
+  );
+
+  // register/restore the account as soon as the game loads,
+  // before any presence heartbeat, so the same fox returns
+  useEffect(() => {
+    if (loaded) void syncAccount();
+  }, [loaded, syncAccount]);
+
+  // the glide switch lives in the game (V key / HUD pill /
+  // settings): mirror every change into the account so it
+  // is saved locally and on the server like any setting
+  useEffect(() => {
+    if (!loaded || !hud || !accountRestoredRef.current) return;
+    const a = accountRef.current as AccountState;
+    if (a.glideAuto !== hud.glideAuto)
+      updateAccount({ glideAuto: hud.glideAuto }, "settings");
+  }, [loaded, hud?.glideAuto, updateAccount]);
+
+  const syncOnline = useCallback(async () => {
+    const game = gameRef.current;
+    if (shareModeRef.current) return;
+    if (!game || !startedRef.current || !onlineEnabledRef.current) return;
+    if (syncInFlight.current || document.visibilityState === "hidden")
+      return;
+    syncInFlight.current = true;
+    try {
+      const snap = game.onlineSnapshot();
+      game.setPlayerId(playerId);
+      const outbox = game.drainPvpOutbox();
+      const res = await api.onlineSync({
+        secret: secretRef.current,
+        me: {
+          id: playerId,
+          name: playerNameRef.current,
+          skin: snap.skin,
+          pet: snap.pet,
+          hat: snap.hat,
+          outfit: snap.outfit,
+          x: snap.x,
+          y: snap.y,
+          facing: snap.facing,
+          pose: snap.pose,
+          place: snap.place,
+          emote: emoteRef.current.text,
+          emoteSeq: emoteRef.current.seq,
+          emblems: snap.emblems,
+          seals: snap.seals,
+          rebirths: snap.rebirths,
+          altarLv: snap.altarLv,
+          crown: snap.crown,
+          discovered: snap.discovered,
+          weapon: snap.weapon,
+          weaponLv: snap.weaponLv,
+          maxHp: snap.maxHp,
+          inArena: snap.inArena,
+          arenaMode: snap.arenaMode,
+          arenaSession: snap.arenaSession,
+          ratedCancel: snap.ratedCancel,
+          duelAtk: snap.duelAtk,
+          duelDef: snap.duelDef,
+          ecoLog: snap.ecoLog,
+          ecoLabel: snap.ecoLabel,
+        },
+        chatSince: chatSinceRef.current,
+        shots: outbox.shots,
+        hits: outbox.hits,
+        shotSince: shotSinceRef.current,
+        eventSince: eventSinceRef.current,
+      });
+      if (!res.ok) {
+        // this device's id was claimed with another secret
+        // (storage partially cleared): take a fresh identity
+        // and carry on as a new fox
+        const fresh = makeAccountId();
+        const account = accountRef.current as AccountState;
+        account.id = fresh;
+        account.nameAt = Date.now();
+        account.settingsAt = account.nameAt;
+        writeAccountLocal(account);
+        void syncAccount();
+        knownPlayersRef.current = null;
+        chatSinceRef.current = 0;
+        shotSinceRef.current = 0;
+        eventSinceRef.current = 0;
+        bestsSubmittedRef.current = false;
+        setPlayerId(fresh);
+        return;
+      }
+      setOnlineStatus("online");
+      if (res.chatReset) {
+        setChatMessages([]);
+        setChatUnread(0);
+        setChatPreview(null);
+        chatSinceRef.current = res.chatLatest;
+      }
+      // chat lines older than 15 minutes vanish from view
+      setChatMessages((prev) =>
+        prev.filter((m) => res.serverNow - m.at < 15 * 60 * 1000),
+      );
+      shotSinceRef.current = res.pvp.shotLatest;
+      eventSinceRef.current = res.pvp.eventLatest;
+      game.applyPvpState(res.pvp, res.serverNow);
+      setOnlineCount(res.onlineCount);
+      setOnlinePlayers(res.players);
+      game.setOnlinePlayers(res.players);
+      // arrivals get a quiet hello; the first sync just learns
+      // who is already here
+      const ids = new Set(res.players.map((p) => p.id));
+      if (knownPlayersRef.current) {
+        for (const p of res.players)
+          if (!knownPlayersRef.current.has(p.id))
+            showToast(`${p.name}が塔に来た（いま${res.onlineCount}人）`);
+      }
+      knownPlayersRef.current = ids;
+      if (res.chat.length > 0) {
+        chatSinceRef.current = res.chatLatest;
+        setChatMessages((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          const fresh = res.chat.filter((m) => !seen.has(m.id));
+          return [...prev, ...fresh].slice(-80);
+        });
+        const lastOther = [...res.chat]
+          .reverse()
+          .find((m) => m.playerId !== playerId);
+        if (lastOther && !(onlinePanelRef.current && onlineTabRef.current === "chat"))
+          setChatUnread((n) => Math.min(99, n + res.chat.filter((m) => m.playerId !== playerId).length));
+        if (lastOther && res.serverNow - lastOther.at < 30000) {
+          setChatPreview(`${lastOther.name}：${lastOther.text}`);
+          if (chatPreviewTimer.current)
+            window.clearTimeout(chatPreviewTimer.current);
+          chatPreviewTimer.current = window.setTimeout(
+            () => setChatPreview(null),
+            6500,
+          );
+        }
+      } else if (res.chatLatest > chatSinceRef.current) {
+        chatSinceRef.current = res.chatLatest;
+      }
+    } catch {
+      setOnlineStatus("error");
+    } finally {
+      syncInFlight.current = false;
+    }
+  }, [playerId, showToast, syncAccount]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    if (!onlineEnabled) {
+      if (gameRef.current?.isInArena()) gameRef.current.leaveArena();
+      setOnlineStatus("off");
+      setOnlineCount(0);
+      setOnlinePlayers([]);
+      gameRef.current?.clearOnlinePlayers();
+      knownPlayersRef.current = null;
+      void api.onlineLeave({ id: playerId, secret: secretRef.current }).catch(() => undefined);
+      return;
+    }
+    setOnlineStatus("connecting");
+    void syncOnline();
+    const t = window.setInterval(() => void syncOnline(), hud?.inArena ? 200 : 650);
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        // mid-match, a brief hide (notification shade, app
+        // switch) must not forfeit on the spot: stay silent
+        // and let the heartbeat-age rule decide — back
+        // within seconds and the match continues
+        if (!gameRef.current?.onlineLocked())
+          void api.onlineLeave({ id: playerId, secret: secretRef.current }).catch(() => undefined);
+        knownPlayersRef.current = null;
+      } else {
+        void syncOnline();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [loaded, onlineEnabled, started, syncOnline, playerId, hud?.inArena]);
+
+  // submit every stored best once per session, so records set
+  // before online existed (or while it was off) join the ranking
+  const submitStoredBests = useCallback(async () => {
+    const game = gameRef.current;
+    if (shareModeRef.current) return;
+    if (!game || bestsSubmittedRef.current || !onlineEnabledRef.current)
+      return;
+    bestsSubmittedRef.current = true;
+    const save = game.snapshotSave();
+    for (const [key, best] of Object.entries(save.best)) {
+      const courseId = Number(key);
+      if (!courseId || !best || best.rec.length < 4) continue;
+      try {
+        await api.submitRecord({
+          playerId,
+          secret: secretRef.current,
+          name: playerNameRef.current,
+          skin: save.skin,
+          courseId,
+          time: best.time,
+          rec: best.rec
+            .slice(0, 2500)
+            .map(
+              (pt) =>
+                [pt[0] ?? 0, pt[1] ?? 0, pt[2] ?? 1] as [
+                  number,
+                  number,
+                  number,
+                ],
+            ),
+        });
+      } catch {
+        // ranking submission retries on the next clear
+      }
+    }
+  }, [playerId]);
+
+  const refreshRankings = useCallback(async () => {
+    if (shareModeRef.current) return;
+    setRankingsLoading(true);
+    try {
+      const res = await api.getRankings({ playerId });
+      setRankings(res);
+      if (!startedRef.current) setOnlineCount(res.onlineCount);
+    } catch {
+      setChatError("ランキングを読み込めなかった。通信を確認してね");
+    } finally {
+      setRankingsLoading(false);
+    }
+  }, [playerId]);
+
+  const onlinePausedGameRef = useRef(false);
+  const fetchChat = useCallback(async () => {
+    if (shareModeRef.current) return;
+    try {
+      const res = await api.getChatHistory({ since: chatSinceRef.current });
+      setChatMessages((prev) =>
+        prev.filter((m) => Date.now() - m.at < 15 * 60 * 1000),
+      );
+      if (res.chat.length > 0) {
+        chatSinceRef.current = res.chatLatest;
+        setChatMessages((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          return [...prev, ...res.chat.filter((m) => !seen.has(m.id))].slice(-80);
+        });
+      } else if (res.chatLatest > chatSinceRef.current) {
+        chatSinceRef.current = res.chatLatest;
+      }
+    } catch {
+      // chat retries on the next heartbeat
+    }
+  }, []);
+
+  const openOnline = useCallback(
+    (tab: "players" | "ranking" | "chat" | "arena" = "players") => {
+      setOnlineTab(tab);
+      onlineTabRef.current = tab;
+      onlinePanelRef.current = true;
+      if (tab === "chat") setChatUnread(0);
+      setOnlinePanel(true);
+      setChatPreview(null);
+      // reading rankings or typing chat must not cost a lap:
+      // freeze the fox while the sheet is up (presence keeps
+      // beating, so everyone still sees you standing there)
+      if (startedRef.current && gameRef.current) {
+        gameRef.current.setPaused(true);
+        onlinePausedGameRef.current = true;
+      }
+      void refreshRankings();
+      void fetchChat();
+      void syncOnline();
+    },
+    [refreshRankings, fetchChat, syncOnline],
+  );
+  const closeOnline = useCallback(() => {
+    onlinePanelRef.current = false;
+    setOnlinePanel(false);
+    if (onlinePausedGameRef.current) {
+      onlinePausedGameRef.current = false;
+      gameRef.current?.setPaused(false);
+    }
+  }, []);
+
+  // the tower map: one tap from anywhere, pauses the fox
+  // while it is read, and every destination on it is a
+  // working button — workshop, stage 1, arena, chat
+  const mapPausedGameRef = useRef(false);
+  const openMap = useCallback(() => {
+    setMapPanel(true);
+    if (startedRef.current && gameRef.current) {
+      gameRef.current.setPaused(true);
+      mapPausedGameRef.current = true;
+    }
+  }, []);
+  const closeMap = useCallback(() => {
+    setMapPanel(false);
+    if (mapPausedGameRef.current) {
+      mapPausedGameRef.current = false;
+      gameRef.current?.setPaused(false);
+    }
+  }, []);
+  // CPU戦 starts from the map, the title, or the arena tab;
+  // from the title it also starts the game itself
+  const startCpuBattle = useCallback(
+    (difficulty: number, mode: ArenaMode = "cpu", teamSize = 2) => {
+      setCpuDifficulty(difficulty);
+      if (!startedRef.current) startRef.current();
+      gameRef.current?.setPaused(false);
+      const ok = gameRef.current?.enterCpuArena(
+        difficulty, mode, teamSize, weaponRuleSel);
+      if (!ok) {
+        // refused (no sword for 剣だけ, locked, ...): stay in
+        // the lobby with the game still paused behind it
+        if (onlinePanelRef.current || mapPanel)
+          gameRef.current?.setPaused(true);
+        return;
+      }
+      setMapPanel(false);
+      mapPausedGameRef.current = false;
+      setLobbyPanel(null);
+      lobbyPausedRef.current = false;
+      closeOnline();
+      gameRef.current?.setPaused(false);
+    },
+    [closeOnline, weaponRuleSel, mapPanel],
+  );
+  // teleport to a cleared stage from the map, any time —
+  // from the title it also starts the game itself
+  const teleportToStage = useCallback((id: number) => {
+    if (gameRef.current?.onlineLocked()) {
+      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+      return;
+    }
+    setMapPanel(false);
+    mapPausedGameRef.current = false;
+    if (!startedRef.current) startRef.current();
+    gameRef.current?.setPaused(false);
+    gameRef.current?.teleportToStage(id);
+  }, [showToast]);
+  const startSpectate = useCallback(() => {
+    if (shareModeRef.current) {
+      showToast("共有版では観戦はできない。CPU戦を見てみてね");
+      return;
+    }
+    setMapPanel(false);
+    mapPausedGameRef.current = false;
+    setLobbyPanel(null);
+    lobbyPausedRef.current = false;
+    closeOnline();
+    if (!startedRef.current) startRef.current();
+    gameRef.current?.setPaused(false);
+    gameRef.current?.enterSpectate();
+  }, [closeOnline, showToast]);
+  const startOnlineBattle = useCallback(
+    (mode: ArenaMode = "online", teamSize = 2) => {
+      if (shareModeRef.current) {
+        showToast("共有版ではオンライン決闘はできない。CPU戦で腕試ししてね");
+        return;
+      }
+      if (!startedRef.current) startRef.current();
+      gameRef.current?.setPaused(false);
+      const ok = gameRef.current?.enterArena(
+        mode, teamSize, weaponRuleSel);
+      if (!ok) {
+        if (onlinePanelRef.current || mapPanel)
+          gameRef.current?.setPaused(true);
+        return;
+      }
+      setMapPanel(false);
+      mapPausedGameRef.current = false;
+      setLobbyPanel(null);
+      lobbyPausedRef.current = false;
+      closeOnline();
+      gameRef.current?.setPaused(false);
+    },
+    [closeOnline, weaponRuleSel, mapPanel, showToast],
+  );
+
+  // chat keeps arriving while the chat tab is open, even on
+  // the title screen or while the game is paused for typing
+  useEffect(() => {
+    if (!onlinePanel || onlineTab !== "chat") return;
+    void fetchChat();
+    const t = window.setInterval(() => void fetchChat(), 2000);
+    return () => window.clearInterval(t);
+  }, [onlinePanel, onlineTab, fetchChat]);
+  // and the log stays scrolled to the newest line
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el && onlinePanel && onlineTab === "chat")
+      el.scrollTop = el.scrollHeight;
+  }, [chatMessages, onlinePanel, onlineTab]);
+
+  // the title sheet shows how many foxes are in the tower
+  useEffect(() => {
+    if (loaded) void refreshRankings();
+  }, [loaded, refreshRankings]);
+
+  const sendStamp = useCallback(
+    (text: string) => {
+      emoteRef.current = { text, seq: emoteRef.current.seq + 1 };
+      gameRef.current?.showOwnEmote(text);
+      if (startedRef.current) {
+        void syncOnline();
+      } else {
+        // on the title screen there is no fox to carry the
+        // bubble, so the stamp goes out as a chat line instead
+        void api
+          .sendChat({
+            playerId,
+            secret: secretRef.current,
+            name: playerNameRef.current,
+            text,
+          })
+          .then(() => fetchChat())
+          .catch(() => undefined);
+      }
+    },
+    [syncOnline, playerId, fetchChat],
+  );
+
+  const sendChatMessage = useCallback(async (explicit?: string) => {
+    const text = (explicit ?? chatInput).trim();
+    if (!text) return;
+    setChatError(null);
+    try {
+      const res = await api.sendChat({
+        playerId,
+        secret: secretRef.current,
+        name: playerNameRef.current,
+        text,
+      });
+      if (!res.ok) {
+        setChatError(res.reason);
+        return;
+      }
+      setChatInput("");
+      void fetchChat();
+      void syncOnline();
+      // on the title screen there is no presence heartbeat, so
+      // pull the log through a rankings-style refresh instead
+      if (!startedRef.current) {
+        const sync = await api
+          .onlineSync({
+            secret: secretRef.current,
+            me: {
+              id: playerId,
+              name: playerNameRef.current,
+              skin: hud?.skin ?? "akagitsune",
+              pet: hud?.pet ?? "none",
+              hat: hud?.hat ?? "none",
+              outfit: hud?.outfit ?? "none",
+              x: 360,
+              y: 656,
+              facing: 1,
+              pose: "idle",
+              place: "タイトル",
+              emote: "",
+              emoteSeq: emoteRef.current.seq,
+              emblems: hud?.emblems ?? 0,
+              seals: hud?.sealsTotal ?? 0,
+              rebirths: hud?.rebirths ?? 0,
+              altarLv: hud?.altarLv ?? 0,
+              crown: hud?.crown ?? false,
+              discovered: hud?.discovered.length ?? 1,
+            },
+            chatSince: chatSinceRef.current,
+          })
+          .catch(() => null);
+        if (sync && sync.chat.length > 0) {
+          chatSinceRef.current = sync.chatLatest;
+          setChatMessages((prev) => {
+            const seen = new Set(prev.map((m) => m.id));
+            return [
+              ...prev,
+              ...sync.chat.filter((m) => !seen.has(m.id)),
+            ].slice(-80);
+          });
+        }
+      }
+    } catch {
+      setChatError("送信できなかった。通信を確認してね");
+    }
+  }, [chatInput, hud, playerId, syncOnline]);
+
+  const raceRival = useCallback(
+    async (courseId: number, targetPlayerId?: string) => {
+      setRivalBusy(true);
+      try {
+        const res = await api.getRivalGhost({
+          playerId,
+          courseId,
+          ...(targetPlayerId ? { targetPlayerId } : {}),
+        });
+        if (!res.found) {
+          showToast(
+            "このステージのライバルゴーストはまだいない。君の記録が最初の挑戦状になる",
+          );
+          return;
+        }
+        const ghost: RivalGhost = {
+          playerId: res.playerId,
+          name: res.name,
+          skin: res.skin,
+          courseId: res.courseId,
+          time: res.time,
+          rec: res.rec.map((pt) => [pt[0], pt[1], pt[2]]),
+        };
+        gameRef.current?.setRivalGhost(ghost);
+        setRival({ name: res.name, time: res.time, courseId: res.courseId });
+        closeOnline();
+        if (!startedRef.current) startRef.current();
+      } catch {
+        showToast("ライバルゴーストを読み込めなかった");
+      } finally {
+        setRivalBusy(false);
+      }
+    },
+    [playerId, showToast, closeOnline],
+  );
+
+  const clearRival = useCallback(() => {
+    gameRef.current?.setRivalGhost(null);
+    setRival(null);
+  }, []);
+
+  // a rename is saved the moment it is typed: locally at
+  // once, to the server account immediately (coalesced
+  // while typing), and into the save document on a short
+  // flush — blur / 決定 commits it without waiting
+  const nameFlushTimer = useRef<number | null>(null);
+  const flushNameSave = useCallback(() => {
+    if (nameFlushTimer.current)
+      window.clearTimeout(nameFlushTimer.current);
+    nameFlushTimer.current = null;
+    const game = gameRef.current;
+    if (game && !deletingRef.current)
+      void writeSave(game.snapshotSave(), true);
+  }, [writeSave]);
+  const changePlayerName = useCallback(
+    (name: string) => {
+      const clean = name.slice(0, 12);
+      setPlayerName(clean);
+      updateAccount({ name: clean }, "name");
+      gameRef.current?.setPlayerName(clean);
+      if (nameFlushTimer.current)
+        window.clearTimeout(nameFlushTimer.current);
+      nameFlushTimer.current = window.setTimeout(flushNameSave, 400);
+    },
+    [updateAccount, flushNameSave],
+  );
+  const commitPlayerName = useCallback(() => {
+    flushNameSave();
+    void syncAccount();
+    void syncOnline();
+  }, [flushNameSave, syncAccount, syncOnline]);
+
+  const toggleOnline = useCallback((on: boolean) => {
+    if (!on && gameRef.current?.onlineLocked()) {
+      showToast("試合中はオンラインを切れない。相手の切断か決着まで戦おう");
+      return;
+    }
+    setOnlineEnabled(on);
+    updateAccount({ online: on }, "settings");
+    if (on) bestsSubmittedRef.current = false;
+  }, [showToast, updateAccount]);
+
+  // periodic autosave while playing, so even a sudden close loses
+  // at most a few seconds
+  useEffect(() => {
+    if (!started) return;
+    const t = window.setInterval(() => {
+      if (!paused && !settings) snapshotAutosave();
+    }, 15000);
+    return () => window.clearInterval(t);
+  }, [started, paused, settings, snapshotAutosave]);
+
+  const start = () => {
+    gameRef.current?.unlockAudio();
+    gameRef.current?.setStarted(true);
+    startedRef.current = true;
+    setStarted(true);
+    setDeletedNotice(false);
+    void submitStoredBests();
+    void syncOnline();
+  };
+  startRef.current = start;
+
+  // 試し跳びの庭 from anywhere findable: title, pause, map,
+  // help. Refused mid-match like the shop.
+  const enterPracticeFromUi = () => {
+    if (inMatch) {
+      showToast("試合中は練習場へ行けない。決着がついてからね");
+      return;
+    }
+    if (!startedRef.current) start();
+    setPaused(false);
+    setMapPanel(false);
+    setHelp(false);
+    setOnlinePanel(false);
+    setLobbyPanel(null);
+    setSettings(false);
+    // the map/help sheets pause the game itself, not just
+    // the React state: unpause it here or the garden
+    // loads behind a frozen workshop frame
+    mapPausedGameRef.current = false;
+    onlinePausedGameRef.current = false;
+    gameRef.current?.setPaused(false);
+    gameRef.current?.enterPractice();
+  };
+
+  // a lap cleared: publish the time + ghost to the ranking and
+  // report the standing back as a toast
+  submitClearRef.current = (courseId, time, rec) => {
+    if (shareModeRef.current || !onlineEnabledRef.current) return;
+    const skin = gameRef.current?.onlineSnapshot().skin ?? "akagitsune";
+    void (async () => {
+      try {
+        const res = await api.submitRecord({
+          playerId,
+          secret: secretRef.current,
+          name: playerNameRef.current,
+          skin,
+          courseId,
+          time,
+          rec: rec
+            .slice(0, 2500)
+            .map(
+              (pt) =>
+                [pt[0] ?? 0, pt[1] ?? 0, pt[2] ?? 1] as [
+                  number,
+                  number,
+                  number,
+                ],
+            ),
+        });
+        if (res.accepted && res.isBest && res.total > 1)
+          showToast(
+            `オンライン記録更新！ ${(ALL_COURSES.find((c) => c.id === courseId)?.name ?? 'ステージ')} ${res.rank}位/${res.total}人（${time.toFixed(2)}秒）`,
+          );
+        else if (res.accepted && res.total === 1)
+          showToast("オンラインランキングに最初の記録を刻んだ！");
+        if (onlinePanel) void refreshRankings();
+      } catch {
+        // offline: the record joins on the next clear or start
+        bestsSubmittedRef.current = false;
+      }
+    })();
+  };
+
+  const manualSave = async () => {
+    const game = gameRef.current;
+    if (!game) return;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    pendingSave.current = null;
+    await writeSave(game.snapshotSave());
+  };
+
+  // developer cheats are authorized and applied on the
+  // server; this device only sends the code the developer
+  // typed (kept in localStorage after a successful check)
+  // and reloads so the granted save is what loads
+  const runDevCheat = async (
+    kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "shards",
+  ) => {
+    const code = localStorage.getItem("dev-code") ?? "";
+    if (!code) return;
+    await manualSave();
+    const res = await api.devCheat({
+          code, kind, slot: slotRef.current,
+          ownerSecret: secretRef.current,
+        }).catch(() => ({ ok: false }));
+    if (!res.ok) {
+      setDevError("チートに失敗した（コードを確認）");
+      return;
+    }
+    // block every autosave path so the old in-memory life
+    // cannot overwrite the granted save during reload
+    deletingRef.current = true;
+    saveGen.current += 1;
+    window.location.reload();
+  };
+
+  const deleteSaveData = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    deletingRef.current = true;
+    // from here on, autosaves belonging to the old life are void
+    saveGen.current += 1;
+    try {
+      // nothing queued or in flight may resurrect the deleted save:
+      // wait for every write already sent, then delete after them
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      pendingSave.current = null;
+      await Promise.allSettled([...saveInFlight.current]);
+      if (!shareModeRef.current)
+        await api.deleteSave({
+            slot: slotRef.current, ownerSecret: secretRef.current,
+          });
+      try {
+        window.localStorage.removeItem(`cg-save-local-${slotRef.current}`);
+      } catch { /* ignore */ }
+      void refreshSlots();
+      gameRef.current?.resetSave();
+      setHasSave(false);
+      startedRef.current = false;
+      setStarted(false);
+      setPaused(false);
+      setOffline(null);
+      setMuted(false);
+      setToast(null);
+      setConfirmDelete(false);
+      setSaveStatus({ kind: "idle" });
+      setDeletedNotice(true);
+    } catch {
+      setSaveStatus({ kind: "error", message: "削除に失敗した。もう一度試して" });
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
+  // switch save slot: the current slot is saved first, then
+  // the chosen slot loads (or starts fresh). Account name,
+  // rating and wallet are shared; progress is per slot.
+  const switchSlot = async (slot: number, fresh: boolean) => {
+    const game = gameRef.current;
+    if (!game || deletingRef.current) return;
+    if (slot === slotRef.current && !fresh) return;
+    await manualSave();
+    saveGen.current += 1;
+    deletingRef.current = true;
+    try {
+      let save = defaultSave();
+      let exists = false;
+      if (fresh) {
+        if (!shareModeRef.current)
+          await api.deleteSave({ slot, ownerSecret: secretRef.current })
+            .catch(() => undefined);
+        try { window.localStorage.removeItem(`cg-save-local-${slot}`); }
+        catch { /* ignore */ }
+      } else {
+        try {
+          const res = await api.loadSave({
+            slot, ownerSecret: secretRef.current,
+          });
+          if (res.data) {
+            save = normalizeSave(JSON.parse(res.data) as unknown);
+            exists = true;
+            if (res.offlineAmount > 0)
+              window.setTimeout(() => setOffline(res.offlineAmount), 700);
+          }
+        } catch {
+          try {
+            const local = window.localStorage.getItem(`cg-save-local-${slot}`);
+            if (local) {
+              save = normalizeSave(JSON.parse(local) as unknown);
+              exists = true;
+            }
+          } catch { /* fresh */ }
+        }
+      }
+      const account = accountRef.current as AccountState;
+      save.playerName = account.name;
+      if (account.restoredFromLocal) save.glideAuto = account.glideAuto;
+      slotRef.current = slot;
+      setSaveSlot(slot);
+      try { window.localStorage.setItem("cg-save-slot", String(slot)); }
+      catch { /* ignore */ }
+      game.replaceSave(save);
+      setHasSave(exists);
+      setMuted(save.muted);
+      startedRef.current = false;
+      setStarted(false);
+      setPaused(false);
+      setSlotConfirm(null);
+      setSaveStatus({ kind: "idle" });
+      showToast(fresh
+        ? `スロット${slot}で新しく始める`
+        : `スロット${slot}を読み込んだ`);
+      void refreshSlots();
+    } finally {
+      deletingRef.current = false;
+    }
+  };
+
+  const deleteSlot = async (slot: number) => {
+    if (slot === slotRef.current) {
+      setSlotConfirm(null);
+      await deleteSaveData();
+      return;
+    }
+    try {
+      if (!shareModeRef.current)
+          await api.deleteSave({ slot, ownerSecret: secretRef.current });
+      try { window.localStorage.removeItem(`cg-save-local-${slot}`); }
+      catch { /* ignore */ }
+      setSlotConfirm(null);
+      showToast(`スロット${slot}を消した`);
+      void refreshSlots();
+    } catch {
+      showToast("削除に失敗した。もう一度試して");
+    }
+  };
+
+  const slotPicker = (dark: boolean) => (
+    <div className={dark ? "mt-3 border border-white/20 bg-white/5 p-3" : "mt-4 rounded-2xl bg-[#eceff1] p-3"}>
+      <div className={`text-[13px] font-black ${dark ? "text-[#e8ddc4]" : "text-[#37474f]"}`}>
+        セーブスロット（いま スロット{saveSlot}）
+      </div>
+      <p className={`mt-0.5 text-[11.5px] font-bold leading-relaxed ${dark ? "text-white/60" : "text-[#78909c]"}`}>
+        {shareMode
+          ? "進行・コイン・技・転生はスロットごと。セーブはこの端末のブラウザの中だけに残る。"
+          : "進行・コイン・技・転生はスロットごと。アカウント名・レート・取引所の財布は全スロット共通。"}
+      </p>
+      <div className="mt-2 space-y-1.5">
+        {[1, 2, 3].map((slot) => {
+          const info = slotList.find((x) => x.slot === slot);
+          const current = slot === saveSlot;
+          const confirm = slotConfirm?.slot === slot ? slotConfirm.kind : null;
+          return (
+            <div key={slot} className={`flex items-center gap-2 px-2.5 py-2 ${dark ? "bg-white/8" : "bg-white/85"} ${current ? "ring-2 ring-[#e3c565]" : ""}`}>
+              <span className={`min-w-0 flex-1 text-[12.5px] font-black leading-tight ${dark ? "text-white" : "text-[#37474f]"}`}>
+                スロット{slot}{current ? "（使用中）" : ""}
+                <span className={`block text-[11px] font-bold ${dark ? "text-white/60" : "text-[#90a4ae]"}`}>
+                  {info?.exists
+                    ? `コイン${fmtCoins(info.coins)}枚 ・ 転生${info.rebirths}回 ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
+                    : "空きスロット"}
+                </span>
+              </span>
+              {confirm ? (
+                <>
+                  <button type="button" className="shrink-0 rounded-full bg-white px-2.5 py-1.5 text-[12px] font-black text-[#37474f] ring-1 ring-[#cfd8dc]"
+                    onClick={() => setSlotConfirm(null)}>やめる</button>
+                  <button type="button" className="shrink-0 rounded-full bg-[#c62828] px-2.5 py-1.5 text-[12px] font-black text-white"
+                    aria-label={`スロット${slot}を${confirm === "delete" ? "本当に消す" : "上書きして新規開始"}`}
+                    onClick={() => void (confirm === "delete" ? deleteSlot(slot) : switchSlot(slot, true))}>
+                    {confirm === "delete" ? "本当に消す" : "上書きする"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {!current && info?.exists && (
+                    <button type="button" className="shrink-0 rounded-full bg-[#f57c00] px-2.5 py-1.5 text-[12px] font-black text-white"
+                      aria-label={`スロット${slot}の続きから遊ぶ`}
+                      onClick={() => void switchSlot(slot, false)}>続きから</button>
+                  )}
+                  <button type="button" className={`shrink-0 rounded-full px-2.5 py-1.5 text-[12px] font-black ${dark ? "bg-white/15 text-white" : "bg-[#eceff1] text-[#37474f]"}`}
+                    aria-label={`スロット${slot}で新規開始`}
+                    onClick={() => info?.exists
+                      ? setSlotConfirm({ slot, kind: "new" })
+                      : void switchSlot(slot, true)}>新規</button>
+                  {info?.exists && (
+                    <button type="button" className={`shrink-0 rounded-full px-2.5 py-1.5 text-[12px] font-black ${dark ? "bg-white/15 text-white/80" : "bg-[#eceff1] text-[#78909c]"}`}
+                      aria-label={`スロット${slot}を削除`}
+                      onClick={() => setSlotConfirm({ slot, kind: "delete" })}>削除</button>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    gameRef.current?.setMuted(next);
+  };
+
+  const openPause = useCallback(() => {
+    const game = gameRef.current;
+    if (!game) return;
+    snapshotAutosave();
+    game.setPaused(true);
+    setConfirmDelete(false);
+    setConfirmRebirth(false);
+    setSlotConfirm(null);
+    void refreshSlots();
+    setPaused(true);
+  }, [snapshotAutosave, refreshSlots]);
+  const closePause = useCallback(() => {
+    gameRef.current?.setPaused(false);
+    setConfirmRebirth(false);
+    setPaused(false);
+  }, []);
+  const openSettings = useCallback((from: "hud" | "pause" | "title") => {
+    setSettingsFrom(from);
+    if (from === "hud") gameRef.current?.setPaused(true);
+    setSettings(true);
+  }, []);
+  const closeSettings = useCallback(() => {
+    snapshotAutosave();
+    setSettings(false);
+    // back to the game only when settings was opened over it;
+    // from the pause sheet or title, that sheet is still waiting
+    if (settingsFrom === "hud") gameRef.current?.setPaused(false);
+  }, [settingsFrom, snapshotAutosave]);
+
+  // ---------- 集いの広間: 武器屋・取引所・衣装の鏡・決闘の門 ----------
+  const tradeItemName = useCallback((kind: string, itemId: string) => {
+    if (kind === "hat") return hatById(itemId).name;
+    if (kind === "outfit") return outfitById(itemId).name;
+    return weaponById(itemId).name;
+  }, []);
+  const applyTradeState = useCallback(
+    (res: ApiResponse<typeof api, "tradeSync">) => {
+      setTrade(res);
+      if (!res.ok) {
+        setTradeError(res.reason || "取引所につながらなかった");
+        return;
+      }
+      setTradeError(null);
+      const fresh = res.events.filter(
+        (e) => !processedTradeEvents.current.has(e.id),
+      );
+      for (const e of fresh) {
+        processedTradeEvents.current.add(e.id);
+        if (e.kind === "sold") {
+          gameRef.current?.removeItem(e.itemKind, e.itemId);
+          showToast(
+            `${tradeItemName(e.itemKind, e.itemId)}が${e.otherName}に売れた（+${fmtCoins(e.coins)}枚が財布へ）`,
+          );
+        } else if (e.kind === "received") {
+          showToast(`${e.otherName}からコイン${fmtCoins(e.coins)}枚が財布に届いた`);
+        }
+      }
+      if (fresh.length > 0) {
+        void api
+          .tradeAck({
+            playerId,
+            secret: secretRef.current,
+            name: playerNameRef.current,
+            ids: fresh.map((e) => e.id),
+          })
+          .catch(() => undefined);
+      }
+    },
+    [playerId, showToast, tradeItemName],
+  );
+  const tradeAuthArgs = useCallback(
+    () => ({
+      playerId,
+      secret: secretRef.current,
+      name: playerNameRef.current,
+    }),
+    [playerId],
+  );
+  const syncTrade = useCallback(async () => {
+    if (shareModeRef.current) return;
+    try {
+      applyTradeState(await api.tradeSync(tradeAuthArgs()));
+    } catch {
+      setTradeError("取引所につながらなかった。通信を確認してね");
+    }
+  }, [applyTradeState, tradeAuthArgs]);
+  // sold / received notices arrive even away from the board
+  useEffect(() => {
+    if (!loaded || !started) return;
+    void syncTrade();
+    const t = window.setInterval(() => void syncTrade(), 20000);
+    return () => window.clearInterval(t);
+  }, [loaded, started, syncTrade]);
+
+  const parseCoins = (text: string): number | null => {
+    const n = Number(text.replace(/[^0-9]/g, ""));
+    if (!Number.isSafeInteger(n) || n < 1 || n > 1_000_000_000_000_000)
+      return null;
+    return n;
+  };
+  const runTrade = useCallback(
+    async (fn: () => Promise<ApiResponse<typeof api, "tradeSync">>) => {
+      if (tradeBusy) return;
+      setTradeBusy(true);
+      try {
+        applyTradeState(await fn());
+      } catch {
+        setTradeError("取引できなかった。通信を確認してね");
+      } finally {
+        setTradeBusy(false);
+      }
+    },
+    [applyTradeState, tradeBusy],
+  );
+  const doDeposit = () => {
+    const amount = parseCoins(depositAmt);
+    const game = gameRef.current;
+    if (!amount || !game) {
+      setTradeError("預ける額を入れてね（1枚から）");
+      return;
+    }
+    if (amount > game.purseCoins()) {
+      setTradeError("手持ちのコインが足りない");
+      return;
+    }
+    void runTrade(async () => {
+      const res = await api.walletDeposit({ ...tradeAuthArgs(), amount });
+      // the purse is only touched once the wallet has the coins;
+      // the panel pauses the game, so nothing races this
+      if (res.ok && !game.spendCoins(amount)) {
+        setTradeError("手持ちから引けなかった。引き出して戻してね");
+      }
+      if (res.ok) setDepositAmt("");
+      return res;
+    });
+  };
+  const doWithdraw = () => {
+    const amount = parseCoins(withdrawAmt);
+    const game = gameRef.current;
+    if (!amount || !game) {
+      setTradeError("引き出す額を入れてね（1枚から）");
+      return;
+    }
+    void runTrade(async () => {
+      const res = await api.walletWithdraw({ ...tradeAuthArgs(), amount });
+      if (res.ok) {
+        game.grantCoins(amount);
+        setWithdrawAmt("");
+      }
+      return res;
+    });
+  };
+  const doSend = () => {
+    const amount = parseCoins(sendAmt);
+    if (!amount || !sendTo) {
+      setTradeError("送り先と額を選んでね");
+      return;
+    }
+    void runTrade(async () => {
+      const res = await api.walletSend({
+        ...tradeAuthArgs(),
+        toId: sendTo,
+        amount,
+      });
+      if (res.ok) {
+        setSendAmt("");
+        showToast(`コイン${fmtCoins(amount)}枚を送った`);
+      }
+      return res;
+    });
+  };
+  const doPost = (kind: "hat" | "outfit" | "weapon", itemId: string) => {
+    const price = parseCoins(postPrice);
+    if (!price) {
+      setTradeError("出品価格を入れてね（1枚から）");
+      return;
+    }
+    void runTrade(async () => {
+      const res = await api.tradePost({
+        ...tradeAuthArgs(),
+        kind,
+        itemId,
+        price,
+      });
+      if (res.ok)
+        showToast(
+          `${tradeItemName(kind, itemId)}を${fmtCoins(price)}枚で出品した`,
+        );
+      return res;
+    });
+  };
+  const doBuyOffer = (offerId: number, kind: string, itemId: string) => {
+    const game = gameRef.current;
+    if (!game) return;
+    if (game.ownsItem(kind, itemId)) {
+      setTradeError(`${tradeItemName(kind, itemId)}はもう持っている`);
+      return;
+    }
+    void runTrade(async () => {
+      const res = await api.tradeBuy({ ...tradeAuthArgs(), offerId });
+      if (res.ok && res.boughtItemId) {
+        game.grantItem(res.boughtKind, res.boughtItemId);
+        showToast(
+          `${tradeItemName(res.boughtKind, res.boughtItemId)}を買った。ショップで装備できる`,
+        );
+      }
+      return res;
+    });
+  };
+  const doCancelOffer = (offerId: number) => {
+    void runTrade(() =>
+      api.tradeCancel({ ...tradeAuthArgs(), offerId }),
+    );
+  };
+
+  const openLobby = useCallback(
+    (kind: "shop" | "trade" | "wardrobe" | "arena") => {
+      if (kind === "arena") {
+        openOnline("arena");
+        return;
+      }
+      if ((kind === "shop" || kind === "wardrobe") &&
+          !gameRef.current?.shopUnlocked()) {
+        showToast("ショップは2階をクリアすると開放される（初回だけ。転生後も開放済みのまま）");
+        return;
+      }
+      if (kind === "wardrobe") {
+        setShopTab("hat");
+        setLobbyPanel("shop");
+        if (startedRef.current && gameRef.current) {
+          gameRef.current.setPaused(true);
+          lobbyPausedRef.current = true;
+        }
+        return;
+      }
+      if (kind === "shop") setShopTab("weapon");
+      setLobbyPanel(kind);
+      if (startedRef.current && gameRef.current) {
+        gameRef.current.setPaused(true);
+        lobbyPausedRef.current = true;
+      }
+      if (kind === "trade") void syncTrade();
+    },
+    [openOnline, syncTrade, showToast],
+  );
+  const closeLobby = useCallback(() => {
+    setLobbyPanel(null);
+    shopReturnRef.current = null;
+    if (lobbyPausedRef.current) {
+      lobbyPausedRef.current = false;
+      gameRef.current?.setPaused(false);
+    }
+  }, []);
+  // ショップは2階クリアで開放され、開放後はどこからでも:
+  // title, pause, settings, map, online, help, trade,
+  // mid-course — one door, B key too. Before the unlock and
+  // mid-duel-match (countdown included) it stays closed,
+  // with the reason on the button and in the toast.
+  const inMatch = !!hud?.inArena && hud.arenaMode !== "spectate";
+  const shopUnlocked = !!hud?.shopUnlocked;
+  const openShop = useCallback(
+    (tab: "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit" =
+      "weapon") => {
+      if (gameRef.current?.inMatch()) {
+        showToast("試合中はショップを使えない。決着がついてからね");
+        return;
+      }
+      if (!gameRef.current?.shopUnlocked()) {
+        showToast("ショップは2階をクリアすると開放される（初回だけ。転生後も開放済みのまま）");
+        return;
+      }
+      shopReturnRef.current = lobbyPanel === "trade" ? "trade" : null;
+      setShopTab(tab);
+      setLobbyPanel("shop");
+      // pause only if nothing else already holds the pause:
+      // closing the shop must return to exactly the screen
+      // (and pause state) it was opened from
+      const held = paused || onlinePanel || mapPanel || settings ||
+        help || lobbyPanel !== null;
+      if (startedRef.current && gameRef.current && !held) {
+        gameRef.current.setPaused(true);
+        lobbyPausedRef.current = true;
+      }
+    },
+    [lobbyPanel, paused, onlinePanel, mapPanel, settings, help,
+      showToast],
+  );
+  const closeShop = useCallback(() => {
+    if (shopReturnRef.current === "trade") {
+      shopReturnRef.current = null;
+      setLobbyPanel("trade");
+      return;
+    }
+    closeLobby();
+  }, [closeLobby]);
+  panelActionRef.current = openLobby;
+  emoteActionRef.current = sendStamp;
+
+  // the 転 block opens the pause screen already scrolled to the
+  // rebirth panel, so the altar and the panel are one place
+  useEffect(() => {
+    if (!paused || !rebirthFocus) return;
+    const t = window.setTimeout(() => {
+      document
+        .getElementById("rebirth-panel")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setRebirthFocus(false);
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [paused, rebirthFocus]);
+  const doRebirth = () => {
+    const game = gameRef.current;
+    if (!game) return;
+    if (game.rebirth()) {
+      setConfirmRebirth(false);
+      setOffline(null);
+      setPaused(false);
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (settings && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        closeSettings();
+        return;
+      }
+      if (onlinePanel && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        closeOnline();
+        return;
+      }
+      if (lobbyPanel && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        if (lobbyPanel === "shop") closeShop();
+        else closeLobby();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const typing = target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+      if (!typing && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        if (lobbyPanel === "shop") closeShop();
+        else openShop();
+        return;
+      }
+      if (mapPanel && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        closeMap();
+        return;
+      }
+      if (!started || help || settings || onlinePanel || mapPanel || lobbyPanel) return;
+      const k = e.key.toLowerCase();
+      if (k === "o") {
+        e.preventDefault();
+        openOnline("players");
+        return;
+      }
+      if (k === "t") {
+        e.preventDefault();
+        openOnline("chat");
+        return;
+      }
+      if (k === "m") {
+        e.preventDefault();
+        openMap();
+        return;
+      }
+      if (k === "p" || k === "escape") {
+        e.preventDefault();
+        if (paused) closePause();
+        else openPause();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop]);
+
+  const bulk =
+    started && !paused && !settings && !help && !onlinePanel &&
+    !mapPanel && !lobbyPanel
+      ? hud?.bulk ?? null
+      : null;
+  const bulkSel =
+    bulkConfirm && bulk &&
+    bulkConfirm.kind === bulk.kind && bulkConfirm.ref === bulk.ref
+      ? bulkConfirm
+      : null;
+  const touchBtn =
+    "flex items-center justify-center rounded-full bg-[#1d2b45]/55 text-white font-black active:bg-[#1d2b45]/80 select-none touch-none";
+  const bind = (name: "left" | "right" | "down" | "jump" | "dash" | "attack") => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.preventDefault();
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      gameRef.current?.touch(name, true);
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      e.preventDefault();
+      gameRef.current?.touch(name, false);
+    },
+    onPointerCancel: () => gameRef.current?.touch(name, false),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+
+  return (
+    <OneScreen className={hud?.quality === "pretty" ? "pretty-type bg-[#0d1230]" : "perf-light bg-[#0d1230]"} maxWidth="100%">
+      <OneScreen.Fill className="relative touch-none overflow-hidden select-none">
+        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label="コインゴースト アスレワールド ゲーム画面" />
+
+        {/* HUD: one compact panel at the top-left — purse,
+            place, objective, efficiency/timer and the
+            technique switches, nothing else. Lifetime stats
+            (shards, gear, rebirths, save time) live in the
+            pause/settings sheets: a tall always-on panel
+            covered the workshop's upper block row and its
+            price tags on every floor. */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 p-1.5 pt-safe">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 shrink items-center gap-1 rounded-full bg-[#141c3d]/72 py-1 pl-1.5 pr-2.5 text-white ring-1 ring-[#ffd93b]/60">
+              {hud?.quality !== "performance" && <ItemIcon id="coin" size={18} />}
+              <span
+                className={`whitespace-nowrap font-extrabold tabular-nums leading-none ${hud?.quality === "performance" ? "text-[clamp(14px,4vw,18px)]" : hud?.quality === "pretty" ? "text-[clamp(13px,3.6vw,17px)]" : "text-[clamp(11px,3.2vw,15px)]"}`}
+                title={hud ? `${fmtCoins(hud.coins)}枚` : undefined}
+              >
+                {hud ? fmtPurse(hud.coins) : "0"}
+              </span>
+              <span className="text-[10px] font-bold text-white/55">枚</span>
+            </div>
+            <div className="pointer-events-auto flex flex-wrap justify-end gap-1.5">
+              {started && (
+                <button
+                  type="button"
+                  aria-label="ポーズ"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#141c3d]/72 text-sm font-black text-white ring-1 ring-[#ffd93b]/50 active:bg-[#141c3d]"
+                  onClick={openPause}
+                >
+                  ❚❚
+                </button>
+              )}
+              {/* map and chat up front; the arena is a side
+                  diversion, so its button sits quiet at the end */}
+              <button
+                type="button"
+                aria-label="マップを開く"
+                className="h-8 rounded-full bg-[#141c3d]/72 px-2.5 text-[11px] font-black text-[#ffe082] ring-1 ring-[#ffd93b]/60 active:bg-[#141c3d]"
+                onClick={openMap}
+              >
+                地図
+              </button>
+              <button
+                type="button"
+                aria-label={`チャットを開く${chatUnread > 0 ? `（未読${chatUnread}件）` : ""}`}
+                className="relative flex h-9 items-center gap-1 rounded-full bg-[#141c3d]/72 px-2.5 text-[11px] font-black text-white ring-1 ring-white/35 active:bg-[#141c3d]"
+                onClick={() => openOnline("chat")}
+              >
+                チャット
+                {chatUnread > 0 && (
+                  <span className="rounded-full bg-[#e53935] px-1.5 py-0.5 text-[10px] font-black text-white">
+                    {chatUnread}
+                  </span>
+                )}
+              </button>
+              {hud?.inArena && !hud.onlineLocked && (
+                <button
+                  type="button"
+                  aria-label="決闘場を出る"
+                  className="h-8 rounded-full bg-[#6a1b9a]/70 px-2.5 text-[11px] font-black text-white active:bg-[#6a1b9a]"
+                  onClick={() => gameRef.current?.leaveArena()}
+                >
+                  決闘場を出る
+                </button>
+              )}
+              {hud?.inCourse && (
+                <button
+                  type="button"
+                  aria-label="工房に戻る"
+                  className="h-8 rounded-full bg-[#1d2b45]/38 px-2.5 text-[11px] font-black text-white/90 active:bg-[#1d2b45]/70"
+                  onClick={() => gameRef.current?.exitCourse()}
+                >
+                  やめる
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={inMatch ? "ショップは試合中使えない" : shopUnlocked ? "ショップを開く（Bキー）" : "ショップは2階をクリアすると開放される"}
+                className={`h-8 rounded-full px-2.5 text-[11px] font-black ring-1 ring-white/35 active:opacity-80 ${shopUnlocked && !inMatch ? "bg-[#f57c00]/85 text-white active:bg-[#f57c00]" : "bg-[#37474f]/80 text-white/70"}`}
+                onClick={() => openShop()}
+              >
+                {shopUnlocked ? "ショップ B" : "🔒 ？？？"}
+              </button>
+              {/* glide auto-open switch, shown only once glide
+                  is actually owned (or lent in the practice
+                  garden): an unowned technique gets no toggle */}
+              {(hud?.inPractice ||
+                (hud?.abilities ?? []).some((a) => a.id === "glide" && a.owned)) && (
+              <button
+                type="button"
+                aria-label={`滑空の自動発動は${hud?.glideAuto === false ? "OFF" : "ON"}。タップで切り替え（Vキー）`}
+                aria-pressed={hud?.glideAuto !== false}
+                className={`h-8 rounded-full px-2.5 text-[11px] font-black ring-1 active:opacity-80 ${
+                  hud?.glideAuto === false
+                    ? "bg-[#37474f]/72 text-white/55 ring-white/25"
+                    : "bg-[#0277bd]/80 text-white ring-[#80deea]/70"
+                }`}
+                onClick={() => gameRef.current?.toggleGlideAuto()}
+              >
+                滑空 {hud?.glideAuto === false ? "OFF" : "ON"}
+                <span className="ml-1 rounded bg-white/20 px-1 py-px text-[10px]">V</span>
+              </button>
+              )}
+              <button
+                type="button"
+                aria-label="設定"
+                className="h-8 rounded-full bg-[#141c3d]/72 px-2.5 text-[11px] font-black text-white ring-1 ring-white/35 active:bg-[#141c3d]"
+                onClick={() => openSettings(started ? "hud" : "title")}
+              >
+                設定
+              </button>
+              <button
+                type="button"
+                aria-label={muted ? "音を出す" : "音を消す"}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#141c3d]/72 text-base text-white ring-1 ring-white/35 active:bg-[#141c3d]"
+                onClick={toggleMute}
+              >
+                {muted ? "🔇" : "🔊"}
+              </button>
+              <button
+                type="button"
+                aria-label="遊び方"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#141c3d]/72 text-base font-black text-white ring-1 ring-white/35 active:bg-[#141c3d]"
+                onClick={() => setHelp(true)}
+              >
+                ?
+              </button>
+              <button
+                type="button"
+                aria-label={`決闘場を開く（CPU戦・オンライン戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
+                className="h-8 rounded-full bg-[#141c3d]/72 px-2.5 text-[11px] font-bold text-white/70 ring-1 ring-white/25 active:bg-[#141c3d]"
+                onClick={() => openOnline("arena")}
+              >
+                決闘
+              </button>
+            </div>
+          </div>
+
+          <div className={`max-w-[min(76vw,19rem)] rounded-lg px-2 py-1 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+              <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[15px]" : "text-[12px]"}`}>
+                {hud?.place ?? "翡翠の回廊"}
+              </span>
+              {hud && hud.fps > 0 && (
+                <span
+                  className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[12px] text-white/75" : "text-[9px] text-white/45"}`}
+                  aria-label={`フレームレート ${hud.fps} FPS`}
+                >
+                  {hud.fps} FPS
+                </span>
+              )}
+              {hud && (
+                <span className={`font-bold leading-tight ${hud.quality === "performance" ? "text-[13.5px] text-white/92" : "text-[11px] text-white/68"}`}>
+                  {hud.objective}
+                </span>
+              )}
+            </div>
+            {hud && !hud.inArena && hud.lapPerMin > 0 && (
+              <div className={`mt-0.5 font-bold tabular-nums ${hud.quality === "performance" ? "text-[12.5px] text-[#ffe082]" : "text-[10.5px] text-[#ffe082]/85"}`}>
+                周回効率 目安 約{fmtRate(hud.lapPerMin)}枚/分 ・ 1周 +{fmtPurse(hud.lapPayout)}枚
+                {hud.ghostsTotal > 0 ? ` ・ 影狐 約${fmtRate(hud.ghostRate)}枚/分` : ""}
+              </div>
+            )}
+            {hud?.inCourse && (
+              <div className="mt-0.5 text-white/88">
+                <span className="text-base font-extrabold tabular-nums">{fmtTime(hud.timer)}</span>
+                <span className="ml-1.5 text-[10.5px] font-bold text-white/58">
+                  {hud.best !== null ? `最速 ${fmtTime(hud.best)}` : ""}
+                  {hud.swift !== null ? ` ・ 韋駄天の印 ${hud.swift}秒以内` : ""}
+                  {hud.deaths > 0 ? ` ・ ミス${hud.deaths}回` : ""}
+                </span>
+                <span className="ml-2 inline-block h-1 w-20 max-w-full overflow-hidden rounded-full bg-white/18 align-middle">
+                  <div
+                    className="h-full rounded-full bg-[#ffd93b]/75"
+                    style={{ width: `${Math.round(hud.progress * 100)}%` }}
+                  />
+                </span>
+              </div>
+            )}
+            {(hud?.inArena || hud?.inPractice) && (
+              <div className="mt-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-black text-white/90">
+                    ⚔ {weaponById(hud.weapon).name} Lv{hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}
+                    {hud.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
+                    {hud.matchScore ? ` ・ ${hud.matchScore}` : ""}
+                    {hud.weaponRule !== "all"
+                      ? ` ・ ${WEAPON_RULE_LABEL[hud.weaponRule]}`
+                      : ""}
+                    {hud.arenaMode === "rated"
+                      ? hud.matchState === "waiting"
+                        ? ` ・ レート${hud.rating} 相手を探し中… あと${hud.waitIn}秒でCPU戦`
+                        : hud.opponentName
+                          ? ` ・ vs ${hud.opponentName}（レート${hud.opponentRating}）`
+                          : ""
+                      : ""}
+                    {hud.onlineLocked ? " ・ 決着まで退出不可" : ""}
+                  </span>
+                  <span className="text-[10.5px] font-bold tabular-nums text-white/70">
+                    {hud.pvpKills}勝{hud.pvpDeaths}敗 ・ {fmtCoins(hud.pvpScore)}
+                    {hud.pvpStreak >= 2 ? ` ・ ${hud.pvpStreak}連勝` : ""}
+                    {hud.arenaMode === "spectate"
+                      ? " ・ 👀観戦中"
+                      : hud.arenaMode === "cpu" || hud.arenaMode === "ffaCpu" || hud.arenaMode === "teamCpu"
+                        ? ` ・ CPU${hud.cpuCount}体（${["弱い", "ふつう", "強い", "鬼"][hud.cpuDifficulty] ?? ""}）`
+                        : ` ・ ${Math.max(1, hud.arenaCount)}人`}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <div className="h-2.5 w-32 max-w-full overflow-hidden rounded-full bg-white/20">
+                    <div
+                      className={`h-full rounded-full ${hud.hp / Math.max(1, hud.maxHp) > 0.5 ? "bg-[#66bb6a]" : hud.hp / Math.max(1, hud.maxHp) > 0.25 ? "bg-[#ffa726]" : "bg-[#ef5350]"}`}
+                      style={{ width: `${Math.round(Math.max(0, Math.min(1, hud.hp / Math.max(1, hud.maxHp))) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-black tabular-nums text-white/92">
+                    {hud.respawnIn > 0 ? `復活まで ${hud.respawnIn.toFixed(1)}秒` : `HP ${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}`}
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0">
+              <span className="flex flex-wrap items-center gap-x-1.5" aria-label="覚えた能力">
+                {(hud?.abilities ?? []).map((a, i) => a.owned && (
+                  <button
+                    key={a.name}
+                    type="button"
+                    title={`${a.name} ${a.on ? "ON" : "OFF"}（タップ／${i + 1}キーで切替）`}
+                    aria-label={`${a.name}は${a.on ? "ON" : "OFF"}。タップで切り替え（${i + 1}キー）`}
+                    aria-pressed={a.on}
+                    onClick={() => gameRef.current?.toggleTech(a.id)}
+                    className={`flex min-h-0 items-center gap-0.5 whitespace-nowrap rounded-full px-1 py-0.5 font-bold ${
+                      hud?.quality === "performance" ? "text-[12px]" : "text-[9.5px]"
+                    } ${a.on ? "text-white/90" : "text-white/40 line-through"}`}
+                  >
+                    {hud?.quality !== "performance" && <ItemIcon
+                      id={a.id}
+                      size={12}
+                      main={a.on ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.3)"}
+                      accent={a.on ? "rgba(255,224,130,0.8)" : "rgba(255,255,255,0.2)"}
+                    />}
+                    {a.name}
+                    <span className={a.on ? "text-[#80deea]" : "text-white/45"}>
+                      {a.on ? "ON" : "OFF"}
+                    </span>
+                  </button>
+                ))}
+              </span>
+              {saveStatus.kind === "error" && (
+                <span className="whitespace-nowrap text-[9.5px] font-bold text-[#ffb3ab]" role="status">
+                  自動保存に失敗
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* toast, under the same quiet panel; it is temporary,
+              so it may speak a little louder */}
+          {toast && (
+            <div className="max-w-[min(76vw,19rem)] rounded-lg bg-[#1d2b45]/72 px-2 py-1 text-left text-[11.5px] font-bold leading-tight text-white/94">
+              {toast}
+            </div>
+          )}
+        </div>
+
+        {/* vertical tower mini-map: tap to open the full map.
+            Discovered floors and the arena (always known, under
+            the tower foot) are marked; the rest stays secret */}
+        <button
+          type="button"
+          aria-label="ミニマップから全体マップを開く"
+          onClick={openMap}
+          className="absolute right-2.5 top-56 h-56 w-11 border border-[#c9a227]/70 bg-[#0d1230]/70 active:bg-[#0d1230]/90 [@media(max-height:560px)]:hidden"
+        >
+          <span className="absolute inset-x-0 top-1 text-center text-[11px] font-black text-[#e3c565]">地図</span>
+          {[
+            { at: 92, label: "", icon: "stardust", id: 7 },
+            { at: 81, label: "", icon: "crown", id: 8 },
+            { at: 68, label: "6", icon: "", id: 6 },
+            { at: 55, label: "5", icon: "", id: 5 },
+            { at: 42, label: "4", icon: "", id: 4 },
+            { at: 29, label: "3", icon: "", id: 3 },
+            { at: 16, label: "2", icon: "", id: 2 },
+            { at: 5, label: "1", icon: "", id: 1 },
+          ]
+            .filter((m) => hud?.discovered.includes(m.id) ?? m.id === 1)
+            .map((m) => (
+              <span
+                key={m.id}
+                className={`absolute left-1/2 flex h-4 w-4 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full text-[9px] font-black ${
+                  hud?.floorId === m.id
+                    ? "bg-[#ffd93b] text-[#4e2a00] ring-2 ring-white"
+                    : "bg-white/55 text-[#1d2b45]/80"
+                }`}
+                style={{ bottom: `${m.at}%` }}
+              >
+                {m.icon
+                  ? hud?.quality === "performance"
+                    ? m.id === 8 ? "頂" : "隠"
+                    : <ItemIcon id={m.icon} size={13} />
+                  : m.label}
+              </span>
+            ))}
+          <span
+            className={`absolute bottom-1 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full text-[10px] ${
+              hud?.inArena ? "bg-[#ffd93b] ring-2 ring-white" : "bg-white/25 text-white/70"
+            }`}
+          >
+            ⚔
+          </span>
+          {!hud?.inArena && (
+            <span
+              className="absolute left-1/2 h-3 w-3 -translate-x-1/2 translate-y-1/2 rounded-full bg-[#f57c00] ring-2 ring-white"
+              style={{ bottom: `${5 + Math.round((hud?.worldPos ?? 0) * 870) / 10}%` }}
+            />
+          )}
+        </button>
+
+        {/* latest chat line, quietly above the touch controls */}
+        {chatPreview && !onlinePanel && (
+          <button
+            type="button"
+            aria-label="チャットを開く"
+            onClick={() => openOnline("chat")}
+            className="absolute bottom-40 left-3 max-w-[52vw] truncate rounded-full bg-[#1d2b45]/68 px-3.5 py-2 text-left text-[12.5px] font-black text-white/94 active:bg-[#1d2b45]/85"
+          >
+            {chatPreview}
+          </button>
+        )}
+        {rival && started && !onlinePanel && (
+          <div className="pointer-events-none absolute bottom-40 right-3 max-w-[52vw] truncate rounded-full bg-[#6a1b9a]/72 px-3.5 py-2 text-[12px] font-black text-white/95">
+            ライバル {rival.name} {rival.time.toFixed(2)}秒
+          </div>
+        )}
+
+        {/* 扉・店のそばで出るボタンと、エモート */}
+        {started && hud?.interact && (
+          <button
+            type="button"
+            aria-label={`${hud.interact}（Eキー）`}
+            onClick={() => gameRef.current?.interact()}
+            className="absolute bottom-24 right-3 max-w-[62vw] truncate whitespace-nowrap rounded-full bg-[#ffd93b] px-5 py-3 text-[14px] font-black text-[#5d4037] shadow-lg ring-2 ring-white/70 active:scale-[0.97]"
+          >
+            {hud.interact}
+            <span className="ml-2 rounded-md bg-[#5d4037]/15 px-1.5 py-0.5 text-[11px]">E</span>
+          </button>
+        )}
+        {started && (
+          <button
+            type="button"
+            aria-label={`エモート「${hud?.emoteName ?? ""}」（Gキー）`}
+            title={hud?.emoteName}
+            onClick={() => gameRef.current?.playEmote()}
+            className={`absolute ${bulk ? "bottom-[12.75rem] sm:bottom-24" : "bottom-24"} left-3 flex h-12 items-center gap-1 rounded-full bg-[#00695c]/78 px-3.5 text-[12.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
+          >
+            <span aria-hidden="true" className="text-base leading-none text-[#ffd93b]">★</span>
+            エモート
+            <span className="rounded-md bg-white/20 px-1 py-px text-[10px]">G</span>
+          </button>
+        )}
+
+        {/* bulk buying by the speech bubble: x10 / x100 /
+            as many as affordable, each with its exact
+            sequential total and the next price, then a
+            confirm step before anything is spent */}
+        {bulk && (
+          <div className="absolute bottom-[5.9rem] left-1/2 w-[min(94vw,30rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 px-3 py-2 text-white ring-1 ring-[#ffd93b]/60 sm:bottom-[9.5rem]">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <span className="text-[12.5px] font-black text-[#ffe082]">
+                まとめ買い ・ {bulk.title}
+              </span>
+              <span className="text-[11px] font-bold tabular-nums text-white/70">
+                所持 {fmtCoins(bulk.purse)}枚
+              </span>
+            </div>
+            {bulkSel ? (
+              <div className="mt-1.5">
+                <div className="text-[12.5px] font-black leading-tight">
+                  ×{fmtCoins(bulkSel.count)} 合計{fmtCoins(bulkSel.total)}枚で買う？
+                  <span className="ml-1.5 text-[11px] font-bold tabular-nums text-white/70">
+                    残り{fmtCoins(Math.max(0, bulk.purse - bulkSel.total))}枚・次は{fmtCoins(bulkSel.next)}枚
+                  </span>
+                </div>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-label="まとめ買いをやめる"
+                    onClick={() => setBulkConfirm(null)}
+                    className="rounded-full bg-white/15 py-2 text-[13px] font-black text-white active:bg-white/30"
+                  >
+                    やめる
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${bulk.title}を${fmtCoins(bulkSel.count)}回ぶん、合計${fmtCoins(bulkSel.total)}枚で買う`}
+                    onClick={() => {
+                      gameRef.current?.buyBulk(bulkSel.kind, bulkSel.ref, bulkSel.count);
+                      setBulkConfirm(null);
+                    }}
+                    className="rounded-full bg-[#ffd93b] py-2 text-[13px] font-black text-[#5d4037] active:scale-[0.98]"
+                  >
+                    買う
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                {bulk.options.map((o) => {
+                  const isMax = o.count !== 10 && o.count !== 100;
+                  const label = isMax
+                    ? `買えるだけ ×${fmtCoins(o.count)}`
+                    : `×${o.count}`;
+                  return (
+                    <button
+                      key={`${o.count}-${isMax ? "max" : "fixed"}`}
+                      type="button"
+                      disabled={!o.affordable}
+                      aria-label={`${bulk.title}を${label}、合計${fmtCoins(o.total)}枚で買う。買ったあとの次は${fmtCoins(o.next)}枚`}
+                      onClick={() =>
+                        setBulkConfirm({
+                          kind: bulk.kind, ref: bulk.ref,
+                          count: o.count, total: o.total, next: o.next,
+                        })
+                      }
+                      className="rounded-xl bg-[#f57c00]/90 px-1.5 py-1.5 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45"
+                    >
+                      <span className="block text-[13px] font-black">{label}</span>
+                      <span className="block text-[10.5px] font-bold tabular-nums opacity-90">
+                        合計{fmtCoins(o.total)}枚
+                      </span>
+                      <span className="block text-[10px] font-bold tabular-nums opacity-75">
+                        {o.affordable
+                          ? `次は${fmtCoins(o.next)}枚`
+                          : o.count === 0
+                            ? "1回も買えない"
+                            : `あと${fmtCoins(o.total - bulk.purse)}枚不足`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* spectate camera bar: mode, follow target, zoom, exit.
+            Fighter touch pads hide while spectating — dragging
+            the screen pans the free camera instead */}
+        {started && hud?.arenaMode === "spectate" && (
+          <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-1.5 p-3 pb-safe">
+            <div className="flex overflow-hidden rounded-full bg-[#1d2b45]/78 ring-1 ring-white/35" role="radiogroup" aria-label="観戦カメラの視点">
+              {([
+                ["all", "全体"],
+                ["follow", "追従"],
+                ["free", "自由"],
+              ] as const).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={hud.specMode === mode}
+                  aria-label={`観戦カメラを${label}視点にする`}
+                  onClick={() => gameRef.current?.spectateSetMode(mode)}
+                  className={`px-3.5 py-2.5 text-[13px] font-black ${
+                    hud.specMode === mode
+                      ? "bg-[#ffd93b] text-[#4e2a00]"
+                      : "text-white active:bg-white/20"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-label="前の選手を追う（Qキー）"
+              onClick={() => gameRef.current?.spectateCycleTarget(-1)}
+              className="rounded-full bg-[#1d2b45]/78 px-3 py-2.5 text-[13px] font-black text-white ring-1 ring-white/35 active:bg-[#1d2b45]"
+            >
+              ◀選手
+            </button>
+            <span className="max-w-[26vw] truncate rounded-full bg-black/45 px-2.5 py-2 text-[12px] font-black text-[#ffe082]" aria-label="追従中の選手">
+              {hud.specMode === "follow" && hud.specTarget
+                ? hud.specTarget
+                : hud.specMode === "free" ? "自由視点" : "全体"}
+            </span>
+            <button
+              type="button"
+              aria-label="次の選手を追う（Tabキー）"
+              onClick={() => gameRef.current?.spectateCycleTarget(1)}
+              className="rounded-full bg-[#1d2b45]/78 px-3 py-2.5 text-[13px] font-black text-white ring-1 ring-white/35 active:bg-[#1d2b45]"
+            >
+              選手▶
+            </button>
+            <button
+              type="button"
+              aria-label="観戦カメラをズームアウトする"
+              onClick={() => gameRef.current?.spectateZoomBy(1 / 1.25)}
+              className="h-10 w-10 rounded-full bg-[#1d2b45]/78 text-[16px] font-black text-white ring-1 ring-white/35 active:bg-[#1d2b45]"
+            >
+              −
+            </button>
+            <span className="rounded-full bg-black/45 px-2 py-2 text-[11.5px] font-black tabular-nums text-white/90" aria-label={`観戦ズーム ${hud.specZoom}%`}>
+              {hud.specZoom}%
+            </span>
+            <button
+              type="button"
+              aria-label="観戦カメラをズームインする"
+              onClick={() => gameRef.current?.spectateZoomBy(1.25)}
+              className="h-10 w-10 rounded-full bg-[#1d2b45]/78 text-[16px] font-black text-white ring-1 ring-white/35 active:bg-[#1d2b45]"
+            >
+              ＋
+            </button>
+            <button
+              type="button"
+              aria-label="観戦をやめて決闘ロビーへ戻る"
+              onClick={() => {
+                if (gameRef.current?.leaveArena()) openOnline("arena");
+              }}
+              className="rounded-full bg-[#ffd93b] px-4 py-2.5 text-[13.5px] font-black text-[#4e2a00] shadow ring-2 ring-white/70 active:scale-[0.97]"
+            >
+              ロビーへ戻る
+            </button>
+          </div>
+        )}
+
+        {/* touch controls */}
+        {started && hud?.arenaMode !== "spectate" && (
+          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-3 pb-safe">
+            <div className="flex gap-2.5">
+              <button type="button" aria-label="左へ移動（←キー・Aキー）" className={`${touchBtn} flex h-16 w-16 flex-col items-center justify-center text-2xl leading-none`} {...bind("left")}>
+                ◀
+                <span className="mt-1 text-[10px] font-black tracking-wide opacity-90">← / A</span>
+              </button>
+              <button type="button" aria-label="右へ移動（→キー・Dキー）" className={`${touchBtn} flex h-16 w-16 flex-col items-center justify-center text-2xl leading-none`} {...bind("right")}>
+                ▶
+                <span className="mt-1 text-[10px] font-black tracking-wide opacity-90">→ / D</span>
+              </button>
+            </div>
+            <div className="flex items-end gap-2.5">
+              <button type="button" aria-label="下（↓キー・Sキー）" className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center text-lg leading-none`} {...bind("down")}>
+                ↓
+                <span className="mt-0.5 text-[9.5px] font-black opacity-90">↓ / S</span>
+              </button>
+              {hud?.inPractice && (
+                <button
+                  type="button"
+                  aria-label="次の武器を試し使いする（]キー）"
+                  className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center bg-[#00838f]/85 text-[11px] font-black leading-none active:bg-[#00838f]`}
+                  onClick={() => gameRef.current?.cycleTrialWeapon(1)}
+                >
+                  武器切替
+                  <span className="mt-1 text-[10px] font-black opacity-90">]キー</span>
+                </button>
+              )}
+              {(hud?.inArena || hud?.inPractice) && hud.weapon2 && (
+                <button
+                  type="button"
+                  aria-label="武器を持ち替える（Rキー）"
+                  className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center bg-[#6a1b9a]/80 text-[11px] font-black leading-none active:bg-[#6a1b9a]`}
+                  onClick={() => gameRef.current?.switchWeapon()}
+                >
+                  持ち替え
+                  <span className="mt-1 text-[10px] font-black opacity-90">Rキー</span>
+                </button>
+              )}
+              {(hud?.inArena || hud?.inPractice) && (
+                <button
+                  type="button"
+                  aria-label="攻撃（Fキー）"
+                  className={`${touchBtn} flex h-16 w-16 flex-col items-center justify-center bg-[#e53935]/80 text-[13px] font-black leading-none active:bg-[#e53935]`}
+                  {...bind("attack")}
+                >
+                  攻撃
+                  <span className="mt-1 text-[10px] font-black opacity-90">Fキー</span>
+                </button>
+              )}
+              {(hud?.inArena || hud?.inPractice ||
+                (hud?.abilities ?? []).some((a) => a.id === "dash" && a.owned)) && (
+              <button type="button" aria-label="ダッシュ（Shiftキー）" className={`${touchBtn} flex h-14 w-16 flex-col items-center justify-center text-[10px] font-black leading-none`} {...bind("dash")}>
+                <span className="text-[11px]">ダッシュ</span>
+                <span className="mt-1 text-[9.5px] font-black opacity-90">Shift</span>
+              </button>
+              )}
+              <button
+                type="button"
+                aria-label="ジャンプ（↑キー・Wキー・Space）"
+                className={`${touchBtn} flex h-[4.25rem] w-20 flex-col items-center justify-center bg-[#f57c00]/80 text-base leading-none active:bg-[#f57c00]`}
+                {...bind("jump")}
+              >
+                ↑ 跳ぶ
+                <span className="mt-1 text-[9.5px] font-black opacity-90">↑ / W / Space</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* title / start overlay */}
+        {!started && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#070b1e]/55 p-4">
+            <div className="max-h-full w-full max-w-md overflow-y-auto border border-[#c9a227]/80 bg-[#0d1230]/95 px-7 py-7 text-center text-white shadow-2xl">
+              <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
+                <span className="h-px w-12 bg-[#c9a227]/70" />
+                <span className="text-[13px] font-black tracking-[0.35em]">星屑大聖堂</span>
+                <span className="h-px w-12 bg-[#c9a227]/70" />
+              </div>
+              <div className="font-display text-[40px] font-black leading-[1.25]">
+                <span className="title-ink">コインゴースト</span>
+                <br />
+                <span className="title-ink">アスレワールド</span>
+              </div>
+              <p className="mt-3 text-[14.5px] font-bold leading-relaxed text-[#e8ddc4]/85">
+                1階は左が集いの広間、その右に工房とアスレ。ほかの階は左から移動ドア、強化の工房、アスレの順。
+                その階の技を覚えたら、工房の金棚から囲いの屋根を登って進むドアから次の階へ。星冠を目指そう。
+                周回を速くするほどコインが増え、影狐も速くなる。
+              </p>
+              {wakingServer && (
+                <div
+                  className="mx-auto mt-4 max-w-sm border border-[#e3c565]/70 bg-[#e3c565]/10 px-4 py-3 text-[13px] font-black leading-relaxed text-[#f4ecd8]"
+                  role="status"
+                >
+                  サーバーを起こしているよ…
+                  <br />
+                  誰も遊んでいないあいだ眠っているから、
+                  最初の1回だけ1分くらい待ってね。
+                </div>
+              )}
+              {shareMode && (
+                <div className="mx-auto mt-4 max-w-sm border border-[#80deea]/60 bg-[#80deea]/10 px-4 py-3 text-left text-[12.5px] font-bold leading-relaxed text-[#e0f7fa]">
+                  <div className="text-[13.5px] font-black text-[#80deea]">
+                    共有版で遊んでいるよ
+                  </div>
+                  塔・工房・転生・ショップ・試し跳びの庭・CPU決闘は
+                  全部そのまま遊べる。オンライン決闘・チャット・
+                  ランキング・取引所・レートはこの版にはない。
+                  セーブはこの端末のブラウザの中だけに残るから、
+                  別の端末とは引き継げないし、ブラウザのデータを
+                  消すとセーブも消える。サーバー版のURLから開けば
+                  オンラインも全部使えるよ。
+                </div>
+              )}
+              <div className="mx-auto mt-4 flex max-w-sm flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px] font-black text-[#e8ddc4]/80">
+                {["翡翠", "黄昏", "蒼氷", "深淵", "紫苑", "星冠階段"]
+                  .map((name, i) => ({ name, i }))
+                  .filter(({ i }) => hud?.discovered.includes(i + 1) ?? i === 0)
+                  .map(({ name, i }) => (
+                    <span key={name} className={(hud?.emblems ?? 0) > i ? "text-[#e3c565]" : ""}>
+                      {(hud?.emblems ?? 0) > i ? "◆" : "◇"} {name}
+                    </span>
+                  ))}
+                {(hud?.crown || hud?.discovered.includes(8)) && (
+                  <span className="text-[#e3c565]">◆ {hud?.crown ? "星冠" : "頂上"}</span>
+                )}
+                {hud?.hiddenFound && <span className="text-[#e58ab8]">◆ 秘回廊</span>}
+              </div>
+              {hud && hud.sealsTotal > 0 && (
+                <p className="mt-2 text-[13px] font-black text-white/55">
+                  集めた印 {hud.sealsTotal}個
+                  {hud.starShards > 0 ? ` ・ 星のかけら ${hud.starShards}個` : ""}
+                </p>
+              )}
+              {hud && (hud.rebirths > 0 || hud.rebirthGain > 0) && (
+                <p className="mx-auto mt-2 w-fit border border-[#a87fc4]/70 px-3.5 py-1.5 text-[13px] font-black text-[#d8c2ec]">
+                  {hud.rebirths > 0
+                    ? `転生${hud.rebirths}回 ・ 星の欠片${fmtCoins(hud.shards)}個 ・ すべてのコイン${fmtMul(hud.rebirthMul)}`
+                    : `転生できる：星の欠片+${fmtCoins(hud.rebirthGain)}個（ポーズ画面か工房の転生ブロックから）`}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={!loaded}
+                onClick={start}
+                className="font-display mt-6 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-4 text-[21px] font-black tracking-[0.2em] text-[#fff8e1] shadow-lg transition active:scale-[0.98] disabled:opacity-50"
+              >
+                {!loaded ? "読み込み中…" : hasSave ? `スロット${saveSlot}のつづきから遊ぶ` : "大聖堂へ入る"}
+              </button>
+              {loaded && slotPicker(true)}
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  aria-label="タイトルからマップを開く"
+                  onClick={openMap}
+                  className="border border-[#c9a227]/60 bg-white/8 py-3 text-[15px] font-black text-[#e8ddc4] active:scale-[0.97]"
+                >
+                  地図
+                  <span className="block text-[10.5px] font-bold text-white/65">大聖堂の断面図</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="タイトルからチャットを開く"
+                  onClick={() => openOnline("chat")}
+                  className="relative border border-[#c9a227]/60 bg-[#173a47] py-3 text-[15px] font-black text-white active:scale-[0.97]"
+                >
+                  チャット
+                  <span className="block text-[10.5px] font-bold text-white/75">
+                    {onlineCount > 0 ? `いま${onlineCount}人オンライン` : "みんなと話そう"}
+                  </span>
+                  {chatUnread > 0 && (
+                    <span className="absolute -right-1.5 -top-1.5 rounded-full bg-[#c0392b] px-2 py-0.5 text-[11px] font-black text-white">
+                      {chatUnread}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label="決闘場を開く（CPU戦・オンライン戦）"
+                  onClick={() => openOnline("arena")}
+                  className="border border-white/25 bg-white/5 py-3 text-[13px] font-bold text-white/70 active:scale-[0.97]"
+                >
+                  決闘場
+                  <span className="block text-[10.5px] font-bold text-white/50">地下の寄り道</span>
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => openSettings("title")}
+                  className="flex flex-1 items-center justify-center gap-2 border border-white/25 bg-white/8 py-2 pl-2 pr-3 text-[13px] font-black text-white active:scale-[0.98]"
+                >
+                  <span className="h-8 w-8 shrink-0">
+                    <CharacterPreview skin={skinById(hud?.skin ?? "akagitsune")} />
+                  </span>
+                  {playerName} ・ 設定
+                </button>
+                <button
+                  type="button"
+                  aria-label={hud?.shopUnlocked ? "タイトルからショップを開く" : "ショップは2階クリアで開放"}
+                  onClick={() => openShop()}
+                  className={hud?.shopUnlocked
+                    ? "shrink-0 border border-[#f57c00]/80 bg-[#f57c00]/85 px-4 py-2 text-[13px] font-black text-white active:scale-[0.98]"
+                    : "shrink-0 border border-white/35 bg-white/15 px-4 py-2 text-[13px] font-black text-white/70 active:scale-[0.98]"}
+                >
+                  {hud?.shopUnlocked ? "ショップ" : "🔒 ？？？"}
+                </button>
+                <button
+                  type="button"
+                  aria-label="試し跳びの庭へ行く"
+                  onClick={() => enterPracticeFromUi()}
+                  className="shrink-0 border border-emerald-300/70 bg-emerald-600/80 px-4 py-2 text-[13px] font-black text-white active:scale-[0.98]"
+                >
+                  試し跳びの庭
+                </button>
+                <button
+                  type="button"
+                  aria-label="ランキングを開く"
+                  onClick={() => openOnline("ranking")}
+                  className="shrink-0 border border-white/25 bg-white/8 px-4 py-2 text-[13px] font-black text-white active:scale-[0.98]"
+                >
+                  ランキング
+                </button>
+              </div>
+              {deletedNotice && (
+                <p className="mt-3 bg-[#f6dcdc] px-4 py-1.5 text-[13.5px] font-black text-[#8e2438]">
+                  セーブデータを消した。値段も最初に戻ったよ
+                </p>
+              )}
+              <p className="mt-3 text-[12.5px] font-bold text-white/50">
+                {[
+                  "←→ 移動", "↑長押しで跳び続ける", "↓ しゃがむ／なれ合い",
+                  ...(hud?.abilities.some((a) => a.id === "dash" && a.owned) ? ["Shift ダッシュ"] : []),
+                  ...(hud?.abilities.some((a) => a.owned)
+                    ? [`技ON/OFF ${hud.abilities.filter((a) => a.owned).map((a) => a.name).join("・")}`]
+                    : []),
+                  "E 扉と店",
+                  hud?.shopUnlocked ? "B ショップ" : "B ？？？（2階クリアで開放）",
+                  "G エモート", "M 地図", "T チャット",
+                ].join(" ・ ")}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* offline earnings */}
+        {offline !== null && started && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/45 p-4">
+            <div className="w-full max-w-sm rounded-[2rem] bg-white/97 p-6 text-center shadow-2xl">
+              <div className="flex justify-center">
+                <ItemIcon id="ghost" size={64} main="#0d3b4c" accent="#00acc1" />
+              </div>
+              <div className="mt-1 font-display text-[22px] font-black text-[#1d2b45]">影狐の持ち帰り</div>
+              <p className="mt-2 text-[15px] font-bold text-[#455a75]">
+                留守のあいだも影狐が走り続けて
+                <br />
+                （表示の速さの75%ぶん）
+              </p>
+              <div className="mt-1 text-4xl font-black tabular-nums text-[#0277bd]">コイン+{fmtPurse(offline)}枚</div>
+              <button
+                type="button"
+                className="mt-5 w-full rounded-full bg-[#039be5] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                onClick={() => setOffline(null)}
+              >
+                受け取る
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* pause */}
+        {paused && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
+              <div className="font-display text-[22px] font-black text-[#1d2b45]">ポーズ</div>
+              <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#607d8b]">
+                {hud ? `${hud.place} ・ ${hud.objective}` : ""}
+              </p>
+              {/* stuck escape first: visible without scrolling */}
+              <button
+                type="button"
+                aria-label="目覚めの場所へ戻る（コインと進み具合はそのまま）"
+                className="mt-3 w-full rounded-full bg-[#2d6a80] py-3 text-[14px] font-black text-white shadow active:scale-[0.98]"
+                onClick={() => {
+                  if (hud?.onlineLocked) {
+                    showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                    return;
+                  }
+                  closePause();
+                  gameRef.current?.returnToSpawn();
+                }}
+              >
+                目覚めの場所へ戻る
+              </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3 text-[13.5px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => {
+                    if (hud?.onlineLocked) {
+                      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                      return;
+                    }
+                    closePause();
+                    gameRef.current?.returnToWorkshop();
+                  }}
+                >
+                  {hud?.onlineLocked
+                    ? "試合中は抜けられない"
+                    : hud?.inArena ? "決闘場を出る" : "この階の工房へ戻る"}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3 text-[13.5px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => {
+                    if (hud?.onlineLocked) {
+                      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                      return;
+                    }
+                    closePause();
+                    gameRef.current?.returnToStage1();
+                  }}
+                >
+                  1ステージへ戻る
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label={inMatch ? "ショップは試合中使えない" : "ポーズからショップを開く"}
+                disabled={inMatch}
+                onClick={() => openShop()}
+                className="mt-2 w-full rounded-full bg-[#f57c00] py-3 text-[14px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+              >
+                {inMatch ? "ショップは試合中使えない" : "ショップを開く（どこからでも・Bキー）"}
+              </button>
+              <button
+                type="button"
+                aria-label={hud?.inPractice ? "試し跳びの庭の入口へ戻る" : "試し跳びの庭へ行く"}
+                disabled={inMatch}
+                onClick={() => {
+                  if (hud?.inPractice) {
+                    closePause();
+                    gameRef.current?.resetPractice();
+                  } else enterPracticeFromUi();
+                }}
+                className="mt-2 w-full rounded-full bg-emerald-600 py-3 text-[14px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+              >
+                {hud?.inPractice
+                  ? "試し跳びの庭の入口へ戻る（リセット）"
+                  : "試し跳びの庭で練習する（技は全部使える）"}
+              </button>
+              <div className="mt-3 flex flex-wrap gap-1.5" aria-label="覚えた技">
+                {(hud?.abilities ?? []).filter((a) => a.owned).length === 0 && (
+                  <span className="flex h-8 items-center whitespace-nowrap rounded-lg bg-[#eceff1] px-2 text-[12.5px] font-black text-[#90a4ae]">
+                    技はまだ覚えていない
+                  </span>
+                )}
+                {(hud?.abilities ?? []).filter((a) => a.owned).map((a) => (
+                  <button
+                    key={a.name}
+                    type="button"
+                    aria-label={`${a.name}は${a.on ? "ON" : "OFF"}。タップで切り替え`}
+                    aria-pressed={a.on}
+                    onClick={() => gameRef.current?.toggleTech(a.id)}
+                    className={`flex h-8 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[12.5px] font-black active:scale-[0.97] ${a.on ? "bg-[#ffd93b] text-[#5d4037]" : "bg-[#eceff1] text-[#90a4ae] line-through"}`}
+                  >
+                    <ItemIcon id={a.id} size={20} />
+                    {a.name} {a.on ? "ON" : "OFF"}
+                  </button>
+                ))}
+              </div>
+              {hud && (hud.starShards > 0 || hud.discovered.length > 1) && (
+                <p className="mt-2 text-[13px] font-black text-[#6a1b9a]">
+                  探索の記録：見つけた場所{hud.discovered.length}か所
+                  {hud.starShards > 0
+                    ? ` ・ 星のかけら${hud.starShards}個（すべてのコイン+${hud.starShards}%）`
+                    : ""}
+                </p>
+              )}
+              <p className="mt-3 text-[13.5px] font-bold leading-relaxed text-[#607d8b]">
+                技は新しい動きを覚えるもの。足の速さと跳ぶ高さは、
+                設定で買えるスキン・ペット・エフェクト・帽子・服装のスキルで少しずつ上がる。
+                {hud && (hud.gearSpeed > 0 || hud.gearJump > 0 || hud.gearCoin > 0)
+                  ? `いまの合計は移動+${hud.gearSpeed}%・跳躍+${hud.gearJump}%・コイン+${hud.gearCoin}%。`
+                  : ""}
+              </p>
+              <div className="mt-4 rounded-2xl bg-[#eceff1] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[14px] font-black text-[#37474f]">セーブデータ</span>
+                  <span
+                    className={`text-right text-[12.5px] font-bold ${
+                      saveStatus.kind === "error" ? "text-[#c62828]" : "text-[#607d8b]"
+                    }`}
+                    role="status"
+                  >
+                    {saveStatus.kind === "saving"
+                      ? "保存中…"
+                      : saveStatus.kind === "saved"
+                        ? `${shareMode ? "この端末に保存済み" : "保存済み"} ${new Date(saveStatus.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                        : saveStatus.kind === "error"
+                          ? saveStatus.message
+                          : "ふだんは自動で保存される"}
+                  </span>
+                </div>
+                {!confirmDelete ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      className="rounded-full bg-[#039be5] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                      disabled={saveStatus.kind === "saving"}
+                      onClick={() => void manualSave()}
+                    >
+                      今すぐ保存
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full bg-white py-3 text-[14.5px] font-black text-[#c62828] ring-2 ring-[#ef9a9a] active:scale-[0.98]"
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      セーブデータを消す
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2">
+                    <p className="text-[13.5px] font-black leading-relaxed text-[#c62828]">
+                      コイン・技・紋章・影狐・転生と星の欠片・スキン・ペット・エフェクト・帽子・服装、すべて消えて最初からになる。本当に消す？
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        className="rounded-full bg-white py-3 text-[14.5px] font-black text-[#37474f] ring-2 ring-[#cfd8dc] active:scale-[0.98]"
+                        disabled={deleting}
+                        onClick={() => setConfirmDelete(false)}
+                      >
+                        やめる
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-full bg-[#c62828] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                        disabled={deleting}
+                        onClick={() => void deleteSaveData()}
+                      >
+                        {deleting ? "消している…" : "本当に消す"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              {slotPicker(false)}
+              {/* rebirth: always on offer, never forced. The trade
+                  is spelled out and confirmed before anything is
+                  given up; shards and permanent blessings remain. */}
+              {hud && (
+                <div id="rebirth-panel" className="mt-4 rounded-2xl bg-[#f3e5f5] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[15px] font-black text-[#4a148c]">
+                      転生{hud.rebirths > 0 ? `（${hud.rebirths}回）` : ""}
+                    </span>
+                    <span className="text-right text-[12.5px] font-black text-[#6a1b9a]">
+                      星の欠片 {fmtCoins(hud.shards)}個 ・ コイン{fmtMul(hud.rebirthMul)}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[13px] font-bold leading-relaxed text-[#5e35b1]">
+                    いまの人生を手放して、塔のふもとから新しい人生を始める。
+                    コイン・技・工房の強化・刻印・影狐・紋章・印・星冠・最速記録はリセット。
+                    星の欠片と転生の特典は残り、欠片1個につきすべてのコインが永久に+20%になる。
+                    稼いだコイン・紋章・印・星冠・隠し回廊が多いほど、もらえる欠片は増える。
+                    転生はショップ開放（2階クリア）とは別で、最初からできる。
+                    条件は星の欠片が1個以上集まることだけ（紋章1つ、または生涯コイン400万枚で欠片1個）。
+                  </p>
+                  {!confirmRebirth ? (
+                    <button
+                      type="button"
+                      disabled={hud.rebirthGain <= 0}
+                      className="mt-2.5 w-full rounded-full bg-[#8e24aa] py-3 text-[15px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
+                      onClick={() => setConfirmRebirth(true)}
+                    >
+                      {hud.rebirthGain > 0
+                        ? `転生する（星の欠片+${fmtCoins(hud.rebirthGain)}個 → コイン${fmtMul(1 + 0.2 * (hud.totalShards + hud.rebirthGain))}）`
+                        : "まだ転生できない：星の欠片1個以上が条件（紋章1つ、または生涯400万枚。2階クリアは不要）"}
+                    </button>
+                  ) : (
+                    <div className="mt-2.5">
+                      <p className="text-[13.5px] font-black leading-relaxed text-[#6a1b9a]">
+                        本当に転生する？ いまの人生の進みはすべてリセットされて、
+                        星の欠片+{fmtCoins(hud.rebirthGain)}個と引き換えに{hud.rebirths + 2}周目が始まる。
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          className="rounded-full bg-white py-3 text-[14.5px] font-black text-[#37474f] ring-2 ring-[#cfd8dc] active:scale-[0.98]"
+                          onClick={() => setConfirmRebirth(false)}
+                        >
+                          やめる
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-full bg-[#8e24aa] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98]"
+                          onClick={doRebirth}
+                        >
+                          本当に転生する
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-3 space-y-2">
+                    <div className="text-[13px] font-black text-[#4a148c]">
+                      転生の特典（欠片で買う・一回限りのものと何段でも磨けるもの）
+                    </div>
+                    {hud.rebirthPerks.map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center gap-2.5 rounded-xl bg-white/85 px-3 py-2"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f3e5f5]">
+                          <ItemIcon id={p.id} size={26} main="#4a148c" accent="#8e24aa" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13.5px] font-black leading-tight text-[#37474f]">
+                            {p.name}{p.once ? "（一回限り）" : ` Lv${fmtCoins(p.lv)}`}
+                          </span>
+                          <span className="block text-[12px] font-bold leading-tight text-[#78909c]">
+                            {p.desc}
+                            {p.lv > 0 ? `（いま合計 ${p.total}）` : ""}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`${p.name}を星の欠片${fmtCoins(p.cost)}個で買う`}
+                          disabled={hud.shards < p.cost || (p.once && p.lv > 0)}
+                          className="shrink-0 whitespace-nowrap rounded-full bg-[#6a1b9a] px-3 py-2 text-[12.5px] font-black tabular-nums text-white shadow active:scale-[0.97] disabled:bg-[#b39ddb] disabled:opacity-70"
+                          onClick={() => gameRef.current?.buyRebirthPerk(p.id)}
+                        >
+                          {p.once && p.lv > 0 ? "購入済み" : `欠片${fmtCoins(p.cost)}個`}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3.5 text-[14px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => {
+                    closePause();
+                    setHelp(true);
+                  }}
+                >
+                  旅の手引き
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3.5 text-[14px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => openSettings("pause")}
+                >
+                  設定（スキン・ペット・エフェクト・帽子・服装）
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full bg-[#f57c00] py-3.5 text-[15px] font-black text-white shadow active:scale-[0.98]"
+                  onClick={closePause}
+                >
+                  つづける
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* settings: skins / pets / effects for coins, render quality, sound */}
+        {settings && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
+              <div className="font-display text-[22px] font-black text-[#1d2b45]">設定</div>
+              <div className="mt-3 rounded-2xl bg-[#f4ecd8] px-3.5 py-3 ring-1 ring-[#c9a227]/60">
+                <label htmlFor="account-name" className="text-[14px] font-black text-[#3d2f08]">
+                  アカウント名（オンライン・チャット・ランキングに表示）
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="account-name"
+                    value={playerName}
+                    maxLength={12}
+                    onChange={(e) => changePlayerName(e.target.value)}
+                    onBlur={() => {
+                      if (!playerName.trim()) changePlayerName("名無しの狐");
+                      commitPlayerName();
+                    }}
+                    aria-label="アカウント名"
+                    className="min-w-0 flex-1 rounded-full bg-white px-4 py-2.5 text-[15px] font-black text-[#1d2b45] outline-none ring-[#c9a227] focus:ring-2"
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full bg-[#a8841c] px-4 py-2.5 text-[13.5px] font-black text-white active:scale-[0.97]"
+                    onClick={() => {
+                      if (!playerName.trim()) changePlayerName("名無しの狐");
+                      commitPlayerName();
+                      showToast(`名前を「${playerName.trim() || "名無しの狐"}」にした`);
+                    }}
+                  >
+                    決定
+                  </button>
+                </div>
+                <p className="mt-1 text-[12px] font-bold text-[#8a7a4a]">
+                  変更はすぐ保存され、オンラインの表示にも反映される。
+                  再読み込み・再入場しても同じアカウントで戻れる。
+                </p>
+                <p className="mt-1 text-[12px] font-bold tabular-nums text-[#8a7a4a]">
+                  公開ID {playerId.slice(0, 8)}…
+                  {accountInfo
+                    ? ` ・ レート ${hud?.rating ?? accountInfo.rating}（${hud?.ratedWins ?? accountInfo.ratedWins}勝${hud?.ratedLosses ?? accountInfo.ratedLosses}敗） ・ 取引所 ${fmtCoins(accountInfo.wallet)}枚`
+                    : " ・ サーバーと照合中…"}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="ショップを開く"
+                onClick={() => openShop()}
+                className="mt-3 w-full rounded-full bg-[#f57c00] py-3 text-[15px] font-black text-white shadow active:scale-[0.98]"
+              >
+                ショップで武器・キャラ・装備を買う
+              </button>
+              <div className="mt-5 text-[15px] font-black text-[#37474f]">
+                星屑の祭壇（余ったコインの使い道）
+              </div>
+              <div className="mt-2 rounded-2xl bg-[#ede7f6] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[14.5px] font-black text-[#4527a0]">
+                    <ItemIcon id="hoshi" size={20} />
+                    {(hud?.altarLv ?? 0) > 0
+                      ? `祭壇 Lv${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
+                      : "まだ奉納していない"}
+                  </span>
+                  {(hud?.altarDonated ?? 0) > 0 && (
+                    <span className="text-right text-[11.5px] font-bold tabular-nums text-[#7e57c2]">
+                      累計 {fmtPurse(hud?.altarDonated ?? 0)}枚
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-[12.5px] font-bold leading-relaxed text-[#5e35b1]">
+                  余ったコインを奉納すると、大聖堂に灯火・旗・花火・金色のきらめきが増えて、
+                  すべてのコインが永久に+2%ずつ増える。値段は1段ごとに7倍で天井なし。
+                  転生しても祭壇と装飾は残る。
+                </p>
+                <button
+                  type="button"
+                  aria-label={`星屑の祭壇にコイン${fmtCoins(hud?.altarCost ?? 1000000)}枚を奉納する`}
+                  disabled={(hud?.coins ?? 0) < (hud?.altarCost ?? 1000000)}
+                  onClick={() => gameRef.current?.donateAltar()}
+                  className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
+                >
+                  {(hud?.coins ?? 0) >= (hud?.altarCost ?? 1000000)
+                    ? `奉納する（${fmtPurse(hud?.altarCost ?? 1000000)}枚 → Lv${(hud?.altarLv ?? 0) + 1}）`
+                    : `あと${fmtPurse((hud?.altarCost ?? 1000000) - (hud?.coins ?? 0))}枚で奉納できる`}
+                </button>
+              </div>
+              <div className="mt-5 text-[15px] font-black text-[#37474f]">
+                画質とラグ
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="画質">
+                {QUALITY_OPTIONS.map((q) => {
+                  const selected = (hud?.quality ?? "auto") === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={`画質を${q.name}にする`}
+                      onClick={() => gameRef.current?.setQuality(q.id)}
+                      className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
+                        selected
+                          ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                          : "bg-[#eceff1] text-[#37474f]"
+                      }`}
+                    >
+                      <span className="block text-[15px] font-black">{q.name}</span>
+                      <span className={`mt-0.5 block text-[10.5px] font-bold leading-snug ${selected ? "text-white/75" : "text-[#78909c]"}`}>
+                        {q.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[12px] font-bold leading-snug text-[#78909c]">
+                {hud && hud.fps > 0 ? `いま約${hud.fps}fps。` : ""}
+                {hud
+                  ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ms・更新${hud.updateMs.toFixed(1)}ms・静止画キャッシュ${hud.cacheTiles}枚。`
+                  : ""}
+                影狐の稼ぎと留守中の持ち帰りはサーバーで計算して保存するので、端末は描画と操作に集中できる。
+                低性能な端末では「軽量」か「パフォーマンス」がおすすめ。静止画はキャッシュ描画で、
+                重いときは解像度と装飾を自動で間引いてフレームレートを守る。
+              </p>
+              {hud?.quality === "pretty" && (
+                <div className="mt-2 rounded-2xl bg-[#e3f2fd] p-3">
+                  <div className="text-[13.5px] font-black text-[#1565c0]">
+                    きれいMAX：ゲーミングPC向け超高画質
+                  </div>
+                  <p className="mt-1 text-[12px] font-bold leading-relaxed text-[#455a75]">
+                    解像度は200%の超解像で固定した4K級描画。背景は霧・花びら・
+                    流れ星・オーロラ・光の筋まで全部動き、粒子・雲・影狐も
+                    一切削らない。重くても画質は落とさないので、ゲーミングPC向け。
+                    軽さが要る端末では「軽量」か「パフォーマンス」を選んでね。
+                    いま内部解像度{Math.round(hud.renderScale * 100)}%・
+                    描画{hud.drawMs.toFixed(1)}ms・更新{hud.updateMs.toFixed(1)}ms・
+                    静止画キャッシュ{hud.cacheTiles}枚。
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="超高画質で描き直す"
+                    onClick={() => gameRef.current?.resetRenderTuning()}
+                    className="mt-2 w-full rounded-full bg-[#1565c0] py-2.5 text-[13.5px] font-black text-white active:scale-[0.98]"
+                  >
+                    超高画質で描き直す
+                  </button>
+                </div>
+              )}
+              <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#eceff1] px-4 py-3">
+                <span className="text-[14.5px] font-black text-[#37474f]">効果音</span>
+                <button
+                  type="button"
+                  aria-label={muted ? "音を出す" : "音を消す"}
+                  onClick={toggleMute}
+                  className={`rounded-full px-4 py-2 text-[13.5px] font-black text-white shadow active:scale-[0.97] ${muted ? "bg-[#90a4ae]" : "bg-[#43a047]"}`}
+                >
+                  {muted ? "消えている" : "出ている"}
+                </button>
+              </div>
+              {(hud?.abilities ?? []).some((a) => a.owned) && (
+              <div className="mt-3 rounded-2xl bg-[#eceff1] px-4 py-3">
+                <span className="block text-[14.5px] font-black text-[#37474f]">
+                  技のON/OFF（1〜5キー・画面の技チップでも切替）
+                </span>
+                <span className="block text-[12px] font-bold leading-snug text-[#607d8b]">
+                  OFFにした技は発動しない。上長押しの跳び直しなど他の操作はそのまま。設定は保存される
+                </span>
+                <div className="mt-2 grid gap-1.5">
+                  {(hud?.abilities ?? []).map((a, i) => a.owned && (
+                    <div key={a.id} className="flex items-center justify-between gap-3">
+                      <span className="text-[13.5px] font-black text-[#37474f]">
+                        {a.name}
+                        <span className="ml-1.5 text-[11px] font-bold text-[#90a4ae]">
+                          {i + 1}キー{a.id === "glide" ? "・Vキー" : ""}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`${a.name}を${a.on ? "OFF" : "ON"}にする`}
+                        aria-pressed={a.on}
+                        onClick={() => gameRef.current?.toggleTech(a.id)}
+                        className={`shrink-0 rounded-full px-4 py-1.5 text-[13px] font-black text-white shadow active:scale-[0.97] ${a.on ? "bg-[#0277bd]" : "bg-[#90a4ae]"}`}
+                      >
+                        {a.on ? "ON" : "OFF"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              )}
+              <div className="mt-5 rounded-2xl bg-[#e8f5e9] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[14.5px] font-black text-[#2e7d32]">
+                    データの自動保存：オン
+                  </span>
+                  <span className="text-right text-[12px] font-bold text-[#558b2f]" role="status">
+                    {saveStatus.kind === "saving"
+                      ? "保存中…"
+                      : saveStatus.kind === "saved"
+                        ? `${shareMode ? "この端末に保存済み" : "保存済み"} ${new Date(saveStatus.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                        : saveStatus.kind === "error"
+                          ? saveStatus.message
+                          : "まだ保存されていない"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[12.5px] font-bold leading-relaxed text-[#558b2f]">
+                  コイン・技・スキン・ペット・エフェクト・画質が変わるたび、遊んでいるあいだ15秒ごと、
+                  ポーズや設定を閉じるとき、ゲームを閉じる直前に自動で保存される。
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 w-full rounded-full bg-[#43a047] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                  disabled={saveStatus.kind === "saving"}
+                  onClick={() => void manualSave()}
+                >
+                  今すぐ保存
+                </button>
+              </div>
+              <div className="mt-5 rounded-2xl bg-[#263238] p-3.5 text-white">
+                <div className="text-[14.5px] font-black">開発者専用</div>
+                {!devUnlocked ? (
+                  <>
+                    <p className="mt-1 text-[12px] font-bold leading-relaxed text-white/65">
+                      開発コードを入れるとチートが使える
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        {...FIELDS.devCheat.code}
+                        type="password"
+                        value={devCode}
+                        onChange={(e) => { setDevCode(e.target.value); setDevError(""); }}
+                        aria-label="開発コード"
+                        placeholder="開発コード"
+                        className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[13.5px] font-bold text-white placeholder:text-white/40 ring-1 ring-white/25"
+                      />
+                      <button
+                        type="button"
+                        aria-label="開発者モードを解錠する"
+                        className="shrink-0 rounded-full bg-[#ffd93b] px-4 py-2.5 text-[13.5px] font-black text-[#4e2a00] active:scale-[0.97]"
+                        onClick={() => {
+                          const code = devCode.trim();
+                          void api.devCheat({
+                            code, kind: "check", slot: slotRef.current,
+                            ownerSecret: secretRef.current,
+                          })
+                            .then((res) => {
+                              if (res.ok) {
+                                localStorage.setItem("dev-code", code);
+                                setDevUnlocked(true);
+                                setDevCode("");
+                              } else {
+                                setDevError("コードが違う");
+                              }
+                            })
+                            .catch(() => setDevError("確認できなかった"));
+                        }}
+                      >
+                        解錠
+                      </button>
+                    </div>
+                    {devError && <p className="mt-1.5 text-[12px] font-black text-[#ff8a80]">{devError}</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 text-[12px] font-bold leading-relaxed text-white/65">
+                      チート有効中。押すとセーブに直接書き込んで再読み込みする
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                      {([
+                        { label: "コイン+100万枚", kind: "coins1m" },
+                        { label: "コイン+1億枚", kind: "coins100m" },
+                        { label: "コイン+100億枚", kind: "coins10b" },
+                        { label: "全武器入手・全Lv+10", kind: "weapons" },
+                        { label: "HP強化+10・ブーツ/羽根最大", kind: "hp" },
+                        { label: "全ての技を習得", kind: "abilities" },
+                        { label: "全ステージ解放・クリア済み", kind: "unlock" },
+                        { label: "星の欠片+100・祭壇Lv+1", kind: "shards" },
+                      ] as const).map((c) => (
+                        <button
+                          key={c.label}
+                          type="button"
+                          aria-label={`チート：${c.label}`}
+                          onClick={() => void runDevCheat(c.kind)}
+                          className="min-h-11 rounded-xl bg-white/12 px-2 py-2 text-[12.5px] font-black text-white ring-1 ring-white/25 active:brightness-150"
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                    {devError && <p className="mt-1.5 text-[12px] font-black text-[#ff8a80]">{devError}</p>}
+                    <button
+                      type="button"
+                      aria-label="開発者モードを閉じる"
+                      className="mt-2 w-full rounded-full bg-white/10 py-2 text-[12px] font-black text-white/70 active:brightness-150"
+                      onClick={() => {
+                        localStorage.removeItem("dev-code");
+                        setDevUnlocked(false);
+                      }}
+                    >
+                      開発者モードを閉じる
+                    </button>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="mt-5 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                onClick={closeSettings}
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* online: presence, rankings, rival ghosts, chat */}
+        {mapPanel && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/80 p-3">
+            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-3xl bg-[#0d1230] p-4 text-white shadow-2xl ring-2 ring-[#c9a227]/80">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-[200px] flex-1">
+                  <h2 className="font-display whitespace-nowrap text-[24px] font-black leading-tight text-[#e8ddc4]">星屑大聖堂の地図</h2>
+                  <p className="mt-0.5 text-[13px] font-bold text-white/75">
+                    いまいる場所：{hud?.place ?? "翡翠の回廊"}
+                    {hud ? ` ・ 紋章 ${hud.emblems}/6 ・ 印 ${hud.sealsTotal}/18` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={inMatch ? "ショップは試合中使えない" : "マップからショップを開く"}
+                  disabled={inMatch}
+                  className="h-10 shrink-0 rounded-full bg-[#f57c00] px-4 text-sm font-black text-white active:brightness-110 disabled:opacity-40"
+                  onClick={() => openShop()}
+                >
+                  ショップ
+                </button>
+                <button
+                  type="button"
+                  aria-label="マップから試し跳びの庭へ行く"
+                  disabled={inMatch}
+                  className="h-10 shrink-0 rounded-full bg-emerald-600 px-4 text-sm font-black text-white active:brightness-110 disabled:opacity-40"
+                  onClick={() => enterPracticeFromUi()}
+                >
+                  試し跳びの庭
+                </button>
+                <button
+                  type="button"
+                  aria-label="マップを閉じる"
+                  className="h-10 shrink-0 rounded-full bg-white/10 px-4 text-sm font-black text-white ring-1 ring-[#c9a227]/70 active:bg-white/20"
+                  onClick={closeMap}
+                >
+                  ✕ 閉じる
+                </button>
+              </div>
+              <div className="mt-3">
+                <CathedralMap hud={hud} />
+              </div>
+              <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
+                <div className="text-[15px] font-black text-[#e3c565]">クリアしたステージへ移動</div>
+                <p className="mt-0.5 text-[12px] font-bold text-white/65">
+                  その階の技を取るとクリア扱い（技のない階はアスレ1周でクリア）。クリアした階へはいつでも工房へ直接移動できる
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {ALL_COURSES.map((c) => {
+                    const cleared = hud?.cleared.includes(c.id) ?? false;
+                    const found = hud?.discovered.includes(c.id) ?? c.id === 1;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        disabled={!cleared || !!hud?.onlineLocked}
+                        aria-label={cleared ? `${c.name}へ移動する` : `${found ? c.name : "未発見のステージ"}（未クリアのため移動できない）`}
+                        className={`h-11 rounded-xl px-2 text-[12.5px] font-black leading-tight ${
+                          cleared
+                            ? "bg-[#e3c565] text-[#3d2f08] active:brightness-110"
+                            : "bg-white/8 text-white/40"
+                        }`}
+                        onClick={() => teleportToStage(c.id)}
+                      >
+                        {found ? c.name : "？？？"}
+                        <span className="block text-[10px] font-bold opacity-75">
+                          {cleared ? "移動する" : "未クリア"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    disabled={!hud?.crown || !!hud?.onlineLocked}
+                    aria-label={hud?.crown ? "頂上へ移動する" : "頂上（星冠を取るまで移動できない）"}
+                    className={`h-11 rounded-xl px-2 text-[12.5px] font-black leading-tight ${
+                      hud?.crown
+                        ? "bg-[#e3c565] text-[#3d2f08] active:brightness-110"
+                        : "bg-white/8 text-white/40"
+                    }`}
+                    onClick={() => teleportToStage(8)}
+                  >
+                    頂上・星冠
+                    <span className="block text-[10px] font-bold opacity-75">
+                      {hud?.crown ? "移動する" : "未到達"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+              <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="text-[15px] font-black text-[#e3c565]">武器屋（全{WEAPONS.length}種）</div>
+                  <div className="text-[12px] font-black tabular-nums text-white/75">
+                    所持 {hud ? fmtPurse(hud.coins) : 0}枚
+                  </div>
+                </div>
+                <p className="mt-0.5 text-[12px] font-bold text-white/65">
+                  {shopUnlocked
+                    ? "1階・集いの広間のショップの武器棚。地図からでもそのまま買える。武器は2つまで持ててRキーで持ち替え"
+                    : "🔒 ショップは2階をクリアすると開放される（初回だけ。転生後も開放済みのまま）。試し跳びの庭では武器を試し使いできる"}
+                </p>
+                <div className="mt-2">
+                  {shopUnlocked && <WeaponShop hud={hud} dark trial={!!hud?.inPractice}
+                    onBuy={(id) => gameRef.current?.buyWeapon(id)}
+                    onEquip={(id) => gameRef.current?.equipWeapon(id)}
+                    onEquip2={(id) => gameRef.current?.equipWeapon2(id)}
+                    onUpgrade={(id) => gameRef.current?.upgradeWeapon(id)} />}
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
+                <span className="text-[12px] font-bold text-white/55">{hud?.duelUnlocked ? "地下の決闘場（寄り道）CPU：" : "🔒 決闘は3ステージに着いてから："}</span>
+                {["弱い", "ふつう", "強い", "鬼"].map((label, i) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-label={hud?.duelUnlocked ? `CPU戦（${label}）を始める` : `CPU戦（${label}）は3ステージ到達で解放`}
+                    disabled={!hud?.duelUnlocked}
+                    className={`h-9 rounded-full px-3 text-[12px] font-bold active:brightness-125 disabled:opacity-40 ${
+                      cpuDifficulty === i
+                        ? "bg-white/25 text-white"
+                        : "bg-white/8 text-white/65 ring-1 ring-white/25"
+                    }`}
+                    onClick={() => startCpuBattle(i)}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-label={hud?.duelUnlocked ? "オンラインで戦う" : "オンライン戦は3ステージ到達で解放"}
+                  disabled={!hud?.duelUnlocked}
+                  className="h-9 rounded-full bg-white/8 px-3 text-[12px] font-bold text-white/65 ring-1 ring-white/25 active:brightness-125 disabled:opacity-40"
+                  onClick={() => startOnlineBattle()}
+                >
+                  オンライン
+                </button>
+                <button
+                  type="button"
+                  aria-label={hud?.duelUnlocked ? "決闘を観戦する" : "観戦は3ステージ到達で解放"}
+                  disabled={!hud?.duelUnlocked}
+                  className="h-9 rounded-full bg-[#4a2a5a] px-3 text-[12px] font-bold text-[#e1bee7] ring-1 ring-[#ce93d8]/60 active:brightness-125 disabled:opacity-40"
+                  onClick={startSpectate}
+                >
+                  👀 観戦する
+                </button>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  className="h-11 rounded-full bg-white/10 text-[13px] font-black text-white ring-1 ring-[#c9a227]/60 active:bg-white/20 disabled:opacity-40"
+                  disabled={!started}
+                  onClick={() => {
+                    if (hud?.onlineLocked) {
+                      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                      return;
+                    }
+                    closeMap();
+                    gameRef.current?.returnToWorkshop();
+                  }}
+                >
+                  この階の工房へ
+                </button>
+                <button
+                  type="button"
+                  className="h-11 rounded-full bg-white/10 text-[13px] font-black text-white ring-1 ring-[#c9a227]/60 active:bg-white/20 disabled:opacity-40"
+                  disabled={!started}
+                  onClick={() => {
+                    if (hud?.onlineLocked) {
+                      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                      return;
+                    }
+                    closeMap();
+                    gameRef.current?.returnToStage1();
+                  }}
+                >
+                  1階へ戻る
+                </button>
+                <button
+                  type="button"
+                  className="h-11 rounded-full bg-[#2d6a80] text-[13px] font-black text-white active:brightness-125"
+                  onClick={() => {
+                    closeMap();
+                    openOnline("chat");
+                  }}
+                >
+                  チャット
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label="目覚めの場所へ戻る（コインと進み具合はそのまま）"
+                className="mt-2 h-11 w-full rounded-full bg-[#2d6a80] text-[13px] font-black text-white active:brightness-125 disabled:opacity-40"
+                disabled={!started}
+                onClick={() => {
+                  if (hud?.onlineLocked) {
+                    showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                    return;
+                  }
+                  closeMap();
+                  gameRef.current?.returnToSpawn();
+                }}
+              >
+                目覚めの場所へ戻る
+              </button>
+            </div>
+          </div>
+        )}
+
+        {onlinePanel && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-[2rem] bg-white/97 shadow-2xl">
+              <div className="p-5 pb-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-display text-[22px] font-black text-[#1d2b45]">
+                    オンライン
+                  </div>
+                  <span
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-black ${
+                      onlineStatus === "online"
+                        ? "bg-[#e8f5e9] text-[#2e7d32]"
+                        : onlineStatus === "error"
+                          ? "bg-[#ffebee] text-[#c62828]"
+                          : "bg-[#eceff1] text-[#607d8b]"
+                    }`}
+                    role="status"
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        onlineStatus === "online"
+                          ? "bg-[#43a047]"
+                          : onlineStatus === "error"
+                            ? "bg-[#e53935]"
+                            : "bg-[#90a4ae]"
+                      }`}
+                    />
+                    {shareMode
+                      ? "共有版"
+                      : !onlineEnabled
+                        ? "オフ"
+                      : onlineStatus === "online"
+                        ? `接続中・いま${Math.max(onlineCount, 1)}人`
+                        : onlineStatus === "error"
+                          ? "接続できない（オフラインで遊べる）"
+                          : started
+                            ? "接続中…"
+                            : "塔に入ると接続する"}
+                  </span>
+                </div>
+                {shareMode && (
+                  <p className="mt-3 rounded-2xl bg-[#e0f7fa] px-4 py-3 text-[12.5px] font-bold leading-relaxed text-[#006064]">
+                    いまは共有版。オンライン決闘・チャット・
+                    ランキング・取引所・レートはないけれど、
+                    塔とCPU決闘は全部遊べる。セーブはこの端末の
+                    ブラウザの中だけに残る。
+                  </p>
+                )}
+                <button
+                  type="button"
+                  aria-label={inMatch ? "ショップは試合中使えない" : "オンライン画面からショップを開く"}
+                  disabled={inMatch}
+                  onClick={() => openShop()}
+                  className="mt-3 w-full rounded-full bg-[#f57c00] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+                >
+                  {inMatch ? "ショップは試合中使えない" : "ショップを開く（Bキーでも開く）"}
+                </button>
+                <div className="mt-3 flex items-center gap-2">
+                  <label
+                    htmlFor="player-name"
+                    className="shrink-0 text-[13px] font-black text-[#37474f]"
+                  >
+                    名前
+                  </label>
+                  <input
+                    id="player-name"
+                    value={playerName}
+                    {...FIELDS.onlineSync.me.name}
+                    onChange={(e) => changePlayerName(e.target.value)}
+                    onBlur={() => {
+                      if (!playerName.trim())
+                        changePlayerName(
+                          `星狐${Math.floor(1000 + Math.random() * 9000)}`,
+                        );
+                      commitPlayerName();
+                    }}
+                    className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2 text-[14px] font-black text-[#1d2b45] outline-none ring-[#039be5] focus:ring-2"
+                    aria-label="オンラインでの名前"
+                  />
+                  <button
+                    type="button"
+                    aria-label={onlineEnabled ? "オンラインを切る" : "オンラインに接続する"}
+                    onClick={() => toggleOnline(!onlineEnabled)}
+                    className={`shrink-0 rounded-full px-3.5 py-2 text-[12.5px] font-black text-white shadow active:scale-[0.97] ${
+                      onlineEnabled ? "bg-[#43a047]" : "bg-[#90a4ae]"
+                    }`}
+                  >
+                    {onlineEnabled ? "オンライン中" : "オフライン"}
+                  </button>
+                </div>
+                <div
+                  className="mt-3 grid grid-cols-4 gap-1.5"
+                  role="tablist"
+                  aria-label="オンラインの画面"
+                >
+                  {(
+                    [
+                      ["players", "みんな"],
+                      ["arena", "決闘"],
+                      ["ranking", "ランキング"],
+                      ["chat", "チャット"],
+                    ] as const
+                  ).map(([tab, label]) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={onlineTab === tab}
+                      onClick={() => {
+                        setOnlineTab(tab);
+                        onlineTabRef.current = tab;
+                        if (tab === "chat") setChatUnread(0);
+                        if (tab === "ranking" || tab === "arena") void refreshRankings();
+                      }}
+                      className={`rounded-full py-2.5 text-[13.5px] font-black active:scale-[0.98] ${
+                        onlineTab === tab
+                          ? "bg-[#1d2b45] text-white"
+                          : "bg-[#eceff1] text-[#37474f]"
+                      }`}
+                    >
+                      {label}
+                      {tab === "chat" && chatUnread > 0 && (
+                        <span className="ml-1 rounded-full bg-[#e53935] px-1.5 py-0.5 text-[10px] font-black text-white">
+                          {chatUnread}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-3">
+
+                {onlineTab === "arena" && (
+                  <div className="space-y-3">
+                    <div className="rounded-2xl bg-gradient-to-b from-[#6e1430] to-[#311b4d] p-3.5 text-white ring-2 ring-[#ffd93b]/60">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[17px] font-black text-[#ffd93b]">決闘ロビー（大聖堂の地下）</div>
+                        <div className="shrink-0 text-[12px] font-bold text-white/75">
+                          {hud?.inArena
+                            ? hud.arenaMode === "cpu"
+                              ? `CPU戦（${["弱い", "ふつう", "強い", "鬼"][hud.cpuDifficulty] ?? ""}）`
+                              : `いま${Math.max(1, hud.arenaCount)}人が戦闘中`
+                            : "マップでも場所を確認できる"}
+                        </div>
+                      </div>
+                      <p className="mt-1 text-[12.5px] font-bold leading-relaxed text-white/85">
+                        武器はショップで買えて2つまで持てる（Rキーで持ち替え）。キャラの決闘性能も効く。
+                        試合は3・2・1のカウントダウンで始まり、右上のマップで全員の位置が見える。
+                        1対1は先に3KO、フリーフォーオールとチーム戦は先に5KOで決着し、勝者が表示されてから集いの広間へ戻る。
+                        {!hud?.duelUnlocked && "決闘は3ステージに着いてから解放される。まずは登って周回を速くしよう。"}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] font-black tabular-nums">
+                        <span>HP {hud ? `${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}` : "-"}</span>
+                        <span>{hud ? `${hud.pvpKills}勝 ${hud.pvpDeaths}敗` : ""}</span>
+                        <span>スコア {hud ? fmtCoins(hud.pvpScore) : 0}</span>
+                        {hud && hud.pvpStreak >= 2 && <span className="text-[#ffd93b]">{hud.pvpStreak}連勝中！</span>}
+                        {hud && <span>{skinById(hud.skin).name}：{duelStatsText(skinById(hud.skin))}</span>}
+                      </div>
+                      {hud?.inArena ? (
+                        <button
+                          type="button"
+                          aria-label={hud.onlineLocked ? "試合中は決闘場を出られない" : "決闘場を出る"}
+                          disabled={hud.onlineLocked}
+                          onClick={() => {
+                            if (gameRef.current?.leaveArena()) closeOnline();
+                          }}
+                          className="mt-3 w-full rounded-full bg-white py-3 text-[15px] font-black text-[#311b4d] shadow active:scale-[0.98] disabled:opacity-50"
+                        >
+                          {hud.onlineLocked
+                            ? "試合中は抜けられない（相手の切断か決着まで）"
+                            : hud.arenaMode === "rated" && hud.matchState === "waiting"
+                              ? "対戦相手を探し中…（ここから取りやめられる）"
+                              : "決闘場を出て塔へ戻る"}
+                        </button>
+                      ) : (
+                        <>
+                          <div className="mt-3 rounded-2xl bg-black/25 p-2.5 ring-1 ring-white/20">
+                            <div className="text-[13px] font-black">武器のルール</div>
+                            <div className="mt-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="武器のルール">
+                              {([
+                                ["all", "自由", "銃も剣も"],
+                                ["gun", "銃だけ", "遠距離のみ"],
+                                ["sword", "剣だけ", "近距離のみ"],
+                              ] as const).map(([rule, label, sub]) => (
+                                <button key={rule} type="button" role="radio"
+                                  aria-checked={weaponRuleSel === rule}
+                                  aria-label={`武器ルールを${label}にする`}
+                                  onClick={() => setWeaponRuleSel(rule)}
+                                  className={`rounded-2xl py-2.5 text-[14px] font-black shadow active:scale-[0.97] ${
+                                    weaponRuleSel === rule
+                                      ? "bg-[#ffd93b] text-[#4e2a00]"
+                                      : "bg-white/14 text-white ring-1 ring-white/30"
+                                  }`}>
+                                  {label}
+                                  <span className="block text-[10px] font-bold opacity-80">{sub}</span>
+                                </button>
+                              ))}
+                            </div>
+                            {weaponRuleSel === "sword" && (
+                              <p className="mt-2 text-[12px] font-bold leading-relaxed text-[#ffe082]">
+                                剣だけでは、装備の移動速度・跳躍・俊足ブーツ・跳躍の羽根などの身体能力強化スキルが無効になる（技とキャラの決闘性能はそのまま）。決着が長引かないためのルールだよ。近距離武器を1つも持っていないと入れない。
+                              </p>
+                            )}
+                            {weaponRuleSel === "gun" && (
+                              <p className="mt-2 text-[12px] font-bold leading-relaxed text-white/75">
+                                銃だけでは近距離武器へ持ち替えられない。手持ちも背負いも銃になる。
+                              </p>
+                            )}
+                            <div className="mt-3 rounded-2xl bg-gradient-to-r from-[#4a2a5a] to-[#6e1430] p-3 ring-1 ring-[#ffd93b]/50">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <div className="text-[15px] font-black text-[#ffd93b]">レートマッチ</div>
+                                <div className="text-[13px] font-black tabular-nums">
+                                  レート {hud?.rating ?? 1500}（{ratingTitle(hud?.rating ?? 1500)}）
+                                  <span className="ml-2 text-white/75">
+                                    {hud?.ratedWins ?? 0}勝 {hud?.ratedLosses ?? 0}敗
+                                  </span>
+                                </div>
+                              </div>
+                              <p className="mt-1 text-[12px] font-bold leading-relaxed text-white/80">
+                                レートの近い相手と1対1、先に3KOで決着。勝つとレートが上がり、負けると下がる（格上を倒すほど大きく動く）。相手を探しているあいだも自由に動けて、20秒見つからなければレートに合った強さのCPU戦になる（その場合はレートは変わらない）。相手が切断したら勝ちになる。試合中は退出もショップもできない。武器ルールは上の選択が効く。
+                              </p>
+                              <button type="button"
+                                disabled={!hud?.duelUnlocked || !onlineEnabled}
+                                aria-label={`レートマッチ（${WEAPON_RULE_LABEL[weaponRuleSel]}）を始める`}
+                                onClick={() => startOnlineBattle("rated")}
+                                className="mt-2 w-full rounded-2xl bg-[#ffd93b] py-3 text-[15px] font-black text-[#4e2a00] shadow active:scale-[0.97] disabled:opacity-40">
+                                レートマッチ開始（{WEAPON_RULE_LABEL[weaponRuleSel]}）
+                                <span className="block text-[10px] font-bold opacity-80">近いレート同士を優先して探す</span>
+                              </button>
+                            </div>
+                            <div className="mt-3 text-[13px] font-black">CPUの強さ</div>
+                            <div className="mt-2 grid grid-cols-4 gap-1.5">
+                              {["弱い", "ふつう", "強い", "鬼"].map((label, i) => (
+                                <button
+                                  key={label}
+                                  type="button"
+                                  aria-label={`CPUの強さを${label}にする`}
+                                  aria-pressed={cpuDifficulty === i}
+                                  onClick={() => setCpuDifficulty(i)}
+                                  className={`rounded-2xl py-2.5 text-[14px] font-black shadow active:scale-[0.97] ${
+                                    cpuDifficulty === i
+                                      ? "bg-[#ffd93b] text-[#4e2a00]"
+                                      : "bg-white/14 text-white ring-1 ring-white/30"
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="mt-3 grid grid-cols-2 gap-1.5">
+                              <button type="button" disabled={!hud?.duelUnlocked}
+                                aria-label="オンライン1対1を始める"
+                                onClick={() => startOnlineBattle("online")}
+                                className="rounded-2xl bg-[#26a69a] py-3 text-[14px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
+                                オンライン 1対1
+                                <span className="block text-[10px] font-bold opacity-80">先に3KO</span>
+                              </button>
+                              <button type="button" disabled={!hud?.duelUnlocked}
+                                aria-label="CPU1対1を始める"
+                                onClick={() => startCpuBattle(cpuDifficulty, "cpu")}
+                                className="rounded-2xl bg-white/16 py-3 text-[14px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
+                                CPU 1対1
+                                <span className="block text-[10px] font-bold opacity-80">先に3KO・報酬あり</span>
+                              </button>
+                              <button type="button" disabled={!hud?.duelUnlocked || !onlineEnabled}
+                                aria-label="フリーフォーオール（CPUなし）を始める"
+                                onClick={() => startOnlineBattle("ffa")}
+                                className="rounded-2xl bg-[#26a69a] py-3 text-[14px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
+                                フリーフォーオール
+                                <span className="block text-[10px] font-bold opacity-80">CPUなし・最大8人・先に5KO</span>
+                              </button>
+                              <button type="button" disabled={!hud?.duelUnlocked}
+                                aria-label="フリーフォーオール（CPUあり）を始める"
+                                onClick={() => startCpuBattle(cpuDifficulty, "ffaCpu")}
+                                className="rounded-2xl bg-white/16 py-3 text-[14px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
+                                フリーフォーオール
+                                <span className="block text-[10px] font-bold opacity-80">CPUあり・8人乱戦・先に5KO</span>
+                              </button>
+                            </div>
+                            <div className="mt-3 text-[13px] font-black">チーム戦の人数</div>
+                            <div className="mt-2 grid grid-cols-4 gap-1.5">
+                              {[1, 2, 3, 4].map((n) => (
+                                <button key={n} type="button"
+                                  aria-label={`チーム戦を${n}対${n}にする`}
+                                  aria-pressed={teamSizeSel === n}
+                                  onClick={() => setTeamSizeSel(n)}
+                                  className={`rounded-2xl py-2.5 text-[14px] font-black shadow active:scale-[0.97] ${
+                                    teamSizeSel === n
+                                      ? "bg-[#ffd93b] text-[#4e2a00]"
+                                      : "bg-white/14 text-white ring-1 ring-white/30"
+                                  }`}>
+                                  {n}対{n}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="mt-2 grid grid-cols-2 gap-1.5">
+                              <button type="button" disabled={!hud?.duelUnlocked || !onlineEnabled}
+                                aria-label={`チーム戦オンライン${teamSizeSel}対${teamSizeSel}を始める`}
+                                onClick={() => startOnlineBattle("team", teamSizeSel)}
+                                className="rounded-2xl bg-[#26a69a] py-3 text-[14px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
+                                チーム戦オンライン {teamSizeSel}対{teamSizeSel}
+                                <span className="block text-[10px] font-bold opacity-80">味方には当たらない・先に5KO</span>
+                              </button>
+                              <button type="button" disabled={!hud?.duelUnlocked}
+                                aria-label={`チーム戦CPU${teamSizeSel}対${teamSizeSel}を始める`}
+                                onClick={() => startCpuBattle(cpuDifficulty, "teamCpu", teamSizeSel)}
+                                className="rounded-2xl bg-white/16 py-3 text-[14px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
+                                チーム戦CPU {teamSizeSel}対{teamSizeSel}
+                                <span className="block text-[10px] font-bold opacity-80">味方CPUつき・先に5KO</span>
+                              </button>
+                            </div>
+                            {!hud?.duelUnlocked && (
+                              <p className="mt-2 text-[12px] font-black text-[#ffd93b]">🔒 決闘は3ステージに着くと解放される。門は3階の左端、移動ドアの並びにある。</p>
+                            )}
+                            {hud?.duelUnlocked && !onlineEnabled && (
+                              <p className="mt-2 text-[12px] font-bold text-white/70">オンラインをオンにすると対人戦できる。CPU戦はそのまま遊べる。</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={hud?.duelUnlocked ? "決闘を観戦する" : "観戦は3ステージ到達で解放"}
+                            disabled={!hud?.duelUnlocked}
+                            onClick={startSpectate}
+                            className="mt-2 w-full rounded-full bg-[#4a2a5a] py-3 text-[15px] font-black text-[#e1bee7] ring-1 ring-[#ce93d8]/70 shadow active:scale-[0.98] disabled:opacity-40"
+                          >
+                            👀 観戦する（観戦席から戦いを追う）
+                          </button>
+                        </>
+                      )}
+                      <p className="mt-2 text-[11.5px] font-bold leading-relaxed text-white/70">
+                        照準は自分で向ける：マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キー（Qでも左へ）で照準を回す。クリック／Fキー／攻撃ボタンでその向きに攻撃する（遠距離は撃ち、近距離は振る）。戦闘中はこの画面を閉じてね。
+                        決闘場には遮蔽の柱・射撃窓のある塔・王冠台・両端の昇降機・
+                        塔の屋根同士をつなぐ転送パッド・中央のトゲ床がある。
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#f4ecd8] px-3.5 py-2.5 ring-1 ring-[#c9a227]/70">
+                      <div className="text-[16px] font-black text-[#3d2f08]">
+                        ショップの武器棚 — コインで買える（所持 {hud ? fmtPurse(hud.coins) : 0}枚・全{WEAPONS.length}種）
+                      </div>
+                      <div className="text-[12px] font-bold text-[#8a7a4a]">
+                        {shopUnlocked
+                          ? "2つまで持てる。手持ちと背負いを選んで、Rキーで持ち替え。強化も何度でも。"
+                          : "🔒 ショップは2階をクリアすると開放される（初回だけ。転生後も開放済みのまま）"}
+                      </div>
+                    </div>
+                    {shopUnlocked && <WeaponShop hud={hud} trial={!!hud?.inPractice}
+                      onBuy={(id) => gameRef.current?.buyWeapon(id)}
+                      onEquip={(id) => gameRef.current?.equipWeapon(id)}
+                    onEquip2={(id) => gameRef.current?.equipWeapon2(id)}
+                      onUpgrade={(id) => gameRef.current?.upgradeWeapon(id)} />}
+
+                    <div className="text-[13px] font-black text-[#37474f]">体の強化（決闘場だけ）</div>
+                    <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
+                      {[
+                        {
+                          icon: "shield", name: "体力強化",
+                          desc: `最大HP ${hud?.maxHp ?? 100} → ${maxHpFor((hud?.hpLv ?? 0) + 1)}`,
+                          lv: hud?.hpLv ?? 0, max: 0,
+                          cost: hpUpgradeCost(hud?.hpLv ?? 0),
+                          buy: () => gameRef.current?.buyHpUpgrade(),
+                        },
+                        {
+                          icon: "dash", name: "俊足ブーツ",
+                          desc: `移動速度 +${(hud?.bootsLv ?? 0) * 5}% → +${((hud?.bootsLv ?? 0) + 1) * 5}%`,
+                          lv: hud?.bootsLv ?? 0, max: 0,
+                          cost: bootsCost(hud?.bootsLv ?? 0),
+                          buy: () => gameRef.current?.buyBoots(),
+                        },
+                        {
+                          icon: "glide", name: "跳躍の羽根",
+                          desc: `空中ジャンプ +${hud?.featherLv ?? 0}回 → +${(hud?.featherLv ?? 0) + 1}回`,
+                          lv: hud?.featherLv ?? 0, max: 0,
+                          cost: featherCost(hud?.featherLv ?? 0),
+                          buy: () => gameRef.current?.buyFeather(),
+                        },
+                      ].map((it) => {
+                        const maxed = it.max > 0 && it.lv >= it.max;
+                        return (
+                          <div key={it.name} className="rounded-2xl bg-[#f5f7fa] p-3">
+                            <div className="flex items-center gap-2">
+                              <ItemIcon id={it.icon} size={26} />
+                              <span className="text-[13.5px] font-black text-[#1d2b45]">{it.name}</span>
+                              <span className="text-[11px] font-black text-[#7e57c2]">Lv{it.lv}{it.max > 0 ? `/${it.max}` : ""}</span>
+                            </div>
+                            <div className="mt-1 text-[11.5px] font-bold text-[#607d8b]">{it.desc}</div>
+                            <button
+                              type="button"
+                              aria-label={`${it.name}を買う`}
+                              disabled={maxed || (hud?.coins ?? 0) < it.cost}
+                              onClick={it.buy}
+                              className="mt-2 w-full rounded-full bg-[#ffd93b] py-2 text-[12px] font-black tabular-nums text-[#5d4037] active:scale-[0.97] disabled:bg-[#eceff1] disabled:text-[#b0bec5]"
+                            >
+                              {maxed ? "最大まで強化済み" : `${fmtPrice(it.cost)}枚で強化`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11.5px] font-bold leading-relaxed text-[#90a4ae]">
+                      武器・体力・ブーツ・羽根と戦績は転生しても残る。セーブデータを消すと一緒に消える。
+                    </p>
+
+                    <div className="text-[13px] font-black text-[#37474f]">
+                      決闘ランキング
+                      {rankings && rankings.myPvpRank > 0 && (
+                        <span className="ml-2 text-[#7e57c2]">自分は{rankings.myPvpRank}位</span>
+                      )}
+                    </div>
+                    {rankings && rankings.pvp.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {rankings.pvp.map((r) => (
+                          <div
+                            key={r.playerId}
+                            className={`flex items-center gap-2.5 rounded-2xl px-3 py-2 ${r.isMe ? "bg-[#ede7f6] ring-1 ring-[#7e57c2]" : "bg-[#f5f7fa]"}`}
+                          >
+                            <span className="w-7 shrink-0 text-center text-[14px] font-black tabular-nums text-[#455a75]">{r.rank}位</span>
+                            <ItemIcon id={r.weapon} size={24} />
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[13.5px] font-black text-[#1d2b45]">
+                                {r.name}
+                                {r.inArena && <span className="ml-1.5 rounded-full bg-[#e53935] px-1.5 py-0.5 text-[9.5px] font-black text-white">戦闘中</span>}
+                                {r.online && !r.inArena && <span className="ml-1.5 text-[10px] font-black text-[#43a047]">オンライン</span>}
+                              </div>
+                              <div className="text-[11px] font-bold tabular-nums text-[#607d8b]">
+                                {weaponById(r.weapon).name} Lv{r.weaponLv} ・ PVP {r.wins}勝{r.losses}敗
+                                {r.wins + r.losses > 0
+                                  ? ` ・ 勝率${r.winRate}%`
+                                  : ""}
+                                {` ・ レート${r.rating} ・ ${r.kills}KO`}
+                                {r.ecoLabel
+                                  ? ` ・ 経済力 ${r.ecoLabel}枚`
+                                  : ""}
+                              </div>
+                            </div>
+                            <span className="shrink-0 text-[14px] font-black tabular-nums text-[#6a1b9a]">{fmtCoins(r.score)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-2xl bg-[#f5f7fa] p-3 text-[12.5px] font-bold text-[#607d8b]">
+                        まだ誰も戦っていない。最初の勝者になろう。
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {onlineTab === "players" && (
+                  <div>
+                    <p className="text-[13px] font-bold leading-relaxed text-[#607d8b]">
+                      同じ塔にいる狐は、そのまま画面に見える。名前と緑の輪が目印。
+                      スタンプを押すと自分の頭の上に吹き出しが出て、みんなに見えるよ。
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-1.5" aria-label="スタンプ">
+                      {STAMPS.map((stamp) => (
+                        <button
+                          key={stamp}
+                          type="button"
+                          aria-label={`スタンプ「${stamp}」を出す`}
+                          onClick={() => sendStamp(stamp)}
+                          className="rounded-full bg-[#fff3e0] px-3 py-2 text-[13px] font-black text-[#e65100] ring-1 ring-[#ffcc80] active:scale-[0.96]"
+                        >
+                          {stamp}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-4 space-y-1.5">
+                      <div className="flex items-center gap-2.5 rounded-2xl bg-[#e8f5e9] px-3 py-2">
+                        <span className="h-9 w-9 shrink-0">
+                          <CharacterPreview skin={skinById(hud?.skin ?? "akagitsune")} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14px] font-black text-[#1d2b45]">
+                            {playerName || "名無しの狐"}（自分）
+                            {hud?.crown ? " ★" : ""}
+                          </span>
+                          <span className="block text-[11.5px] font-bold text-[#607d8b]">
+                            {hud?.place ?? "塔のふもと"} ・ 紋章{hud?.emblems ?? 0}/6
+                          </span>
+                        </span>
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#43a047]" />
+                      </div>
+                      {onlinePlayers.map((p) => (
+                        <div
+                          key={p.id}
+                          className="flex items-center gap-2.5 rounded-2xl bg-[#eceff1] px-3 py-2"
+                        >
+                          <span className="h-9 w-9 shrink-0">
+                            <CharacterPreview skin={skinById(p.skin)} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[14px] font-black text-[#1d2b45]">
+                              {p.name}
+                              {p.crown ? " ★" : ""}
+                            </span>
+                            <span className="block text-[11.5px] font-bold text-[#607d8b]">
+                              {p.place || "塔のどこか"} ・ 紋章{p.emblems}/6
+                              {p.emote && p.emote !== "\u0001" ? ` ・ 「${p.emote}」` : ""}
+                            </span>
+                          </span>
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#43a047]" />
+                        </div>
+                      ))}
+                      {onlinePlayers.length === 0 && (
+                        <p className="rounded-2xl bg-[#eceff1] px-3.5 py-3 text-[13px] font-bold leading-relaxed text-[#607d8b]">
+                          {onlineEnabled
+                            ? "いま塔にいるのは自分だけ。友達が同じ塔を開くと、ここに名前が出て画面にも狐が見える。ランキングとライバルゴーストは、相手がオフラインでも競えるよ。"
+                            : "オンラインはオフになっている。上のボタンで接続すると、みんなの狐が見えるようになる。"}
+                        </p>
+                      )}
+                    </div>
+                    {rival && (
+                      <div className="mt-3 flex items-center gap-2 rounded-2xl bg-[#f3e5f5] px-3.5 py-2.5">
+                        <span className="min-w-0 flex-1 text-[13px] font-black text-[#6a1b9a]">
+                          ライバル競争中：
+                          {ALL_COURSES.find((c) => c.id === rival.courseId)?.name ?? ""}
+                          「{rival.name}」{rival.time.toFixed(2)}秒
+                        </span>
+                        <button
+                          type="button"
+                          onClick={clearRival}
+                          className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[12px] font-black text-[#6a1b9a] ring-1 ring-[#ce93d8] active:scale-[0.97]"
+                        >
+                          やめる
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {onlineTab === "ranking" && (
+                  <div>
+                    <div className="flex flex-wrap gap-1.5" aria-label="ランキングの種類">
+                      <button
+                        type="button"
+                        aria-pressed={rankingCourse === 0}
+                        onClick={() => setRankingCourse(0)}
+                        className={`rounded-full px-3 py-2 text-[12.5px] font-black active:scale-[0.97] ${
+                          rankingCourse === 0
+                            ? "bg-[#f57c00] text-white"
+                            : "bg-[#eceff1] text-[#37474f]"
+                        }`}
+                      >
+                        総合
+                      </button>
+                      {ALL_COURSES.filter(
+                        (c) =>
+                          c.id < 7 ||
+                          (hud?.hiddenFound ?? false) ||
+                          (hud?.discovered.includes(7) ?? false),
+                      ).map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-pressed={rankingCourse === c.id}
+                          onClick={() => setRankingCourse(c.id)}
+                          className={`rounded-full px-3 py-2 text-[12.5px] font-black active:scale-[0.97] ${
+                            rankingCourse === c.id
+                              ? "bg-[#f57c00] text-white"
+                              : "bg-[#eceff1] text-[#37474f]"
+                          }`}
+                        >
+                          {hud?.discovered.includes(c.id) || c.id === 1
+                            ? c.short
+                            : "？？？"}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => void refreshRankings()}
+                        className="rounded-full bg-[#e3f2fd] px-3 py-2 text-[12.5px] font-black text-[#1565c0] active:scale-[0.97]"
+                      >
+                        {rankingsLoading ? "読み込み中…" : "更新"}
+                      </button>
+                    </div>
+
+                    {rankingCourse === 0 ? (
+                      <div className="mt-3 space-y-1.5">
+                        {(rankings?.overall ?? []).map((e) => (
+                          <div
+                            key={e.playerId}
+                            className={`flex items-center gap-2.5 rounded-2xl px-3 py-2 ${
+                              e.isMe ? "bg-[#fff3e0] ring-2 ring-[#f57c00]" : "bg-[#eceff1]"
+                            }`}
+                          >
+                            <span
+                              className={`w-8 shrink-0 text-center text-[15px] font-black tabular-nums ${
+                                e.rank === 1
+                                  ? "text-[#f9a825]"
+                                  : e.rank === 2
+                                    ? "text-[#90a4ae]"
+                                    : e.rank === 3
+                                      ? "text-[#a1887f]"
+                                      : "text-[#607d8b]"
+                              }`}
+                            >
+                              {e.rank}
+                            </span>
+                            <span className="h-8 w-8 shrink-0">
+                              <CharacterPreview skin={skinById(e.skin)} />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[13.5px] font-black text-[#1d2b45]">
+                                {e.name}
+                                {e.crown ? " ★" : ""}
+                                {e.isMe ? "（自分）" : ""}
+                              </span>
+                              <span className="block truncate text-[11px] font-bold text-[#607d8b]">
+                                紋章{e.emblems}/6 ・ 印{e.seals} ・ 転生{e.rebirths}回
+                                {e.altarLv > 0 ? ` ・ 祭壇Lv${e.altarLv}` : ""}
+                              </span>
+                              <span className="block truncate text-[11px] font-bold tabular-nums text-[#7e57c2]">
+                                PVP {e.pvpWins}勝{e.pvpLosses}敗
+                                {e.pvpWins + e.pvpLosses > 0
+                                  ? ` ・ 勝率${e.pvpWinRate}%`
+                                  : ""}
+                                {` ・ レート${e.rating}`}
+                                {e.ecoLabel
+                                  ? ` ・ 経済力 ${e.ecoLabel}枚`
+                                  : ""}
+                              </span>
+                            </span>
+                            {e.online && (
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#43a047]" aria-label="オンライン中" />
+                            )}
+                            <span className="shrink-0 text-[14px] font-black tabular-nums text-[#37474f]">
+                              {fmtCoins(e.score)}
+                            </span>
+                          </div>
+                        ))}
+                        {rankings && rankings.overall.length === 0 && (
+                          <p className="rounded-2xl bg-[#eceff1] px-3.5 py-3 text-[13px] font-bold text-[#607d8b]">
+                            まだ誰もいない。塔に入ると自分の名前が刻まれる。
+                          </p>
+                        )}
+                        {rankings && (
+                          <p className="pt-1 text-[12px] font-bold text-[#78909c]">
+                            全{rankings.totalPlayers}人
+                            {rankings.myOverallRank > 0
+                              ? ` ・ 自分は${rankings.myOverallRank}位`
+                              : ""}
+                            。紋章・印・星冠・転生・祭壇で決まる総合順位。
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="mt-3 space-y-1.5">
+                        {(() => {
+                          const course = rankings?.courses.find(
+                            (c) => c.courseId === rankingCourse,
+                          );
+                          const def = ALL_COURSES.find(
+                            (c) => c.id === rankingCourse,
+                          );
+                          return (
+                            <>
+                              <div className="flex items-center gap-2">
+                                <p className="min-w-0 flex-1 text-[13px] font-black text-[#37474f]">
+                                  {def?.name ?? ""} 最速ランキング
+                                  {course && course.myRank > 0
+                                    ? ` ・ 自分${course.myRank}位（${course.myTime.toFixed(2)}秒）`
+                                    : ""}
+                                </p>
+                                <button
+                                  type="button"
+                                  disabled={rivalBusy}
+                                  onClick={() => void raceRival(rankingCourse)}
+                                  className="shrink-0 rounded-full bg-[#8e24aa] px-3.5 py-2 text-[12.5px] font-black text-white shadow active:scale-[0.97] disabled:opacity-60"
+                                >
+                                  {rivalBusy ? "呼び出し中…" : "最速のライバルと競争"}
+                                </button>
+                              </div>
+                              {(course?.entries ?? []).map((e) => (
+                                <div
+                                  key={e.playerId}
+                                  className={`flex items-center gap-2.5 rounded-2xl px-3 py-2 ${
+                                    e.isMe
+                                      ? "bg-[#fff3e0] ring-2 ring-[#f57c00]"
+                                      : "bg-[#eceff1]"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-8 shrink-0 text-center text-[15px] font-black tabular-nums ${
+                                      e.rank === 1
+                                        ? "text-[#f9a825]"
+                                        : e.rank === 2
+                                          ? "text-[#90a4ae]"
+                                          : e.rank === 3
+                                            ? "text-[#a1887f]"
+                                            : "text-[#607d8b]"
+                                    }`}
+                                  >
+                                    {e.rank}
+                                  </span>
+                                  <span className="h-8 w-8 shrink-0">
+                                    <CharacterPreview skin={skinById(e.skin)} />
+                                  </span>
+                                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-black text-[#1d2b45]">
+                                    {e.name}
+                                    {e.isMe ? "（自分）" : ""}
+                                  </span>
+                                  {e.online && (
+                                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#43a047]" aria-label="オンライン中" />
+                                  )}
+                                  <span className="shrink-0 text-[14.5px] font-black tabular-nums text-[#0277bd]">
+                                    {e.time.toFixed(2)}秒
+                                  </span>
+                                  {!e.isMe && (
+                                    <button
+                                      type="button"
+                                      disabled={rivalBusy}
+                                      aria-label={`${e.name}のゴーストと競争する`}
+                                      onClick={() =>
+                                        void raceRival(rankingCourse, e.playerId)
+                                      }
+                                      className="shrink-0 rounded-full bg-[#f3e5f5] px-2.5 py-1.5 text-[11.5px] font-black text-[#6a1b9a] ring-1 ring-[#ce93d8] active:scale-[0.96] disabled:opacity-60"
+                                    >
+                                      競争
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                              {course && course.entries.length === 0 && (
+                                <p className="rounded-2xl bg-[#eceff1] px-3.5 py-3 text-[13px] font-bold leading-relaxed text-[#607d8b]">
+                                  まだ記録がない。このステージをクリアすると、タイムと走りのゴーストが自動で登録される。
+                                </p>
+                              )}
+                              <p className="pt-1 text-[12px] font-bold leading-relaxed text-[#78909c]">
+                                「競争」を押すと、その人の走りが紫のライバルゴーストとしてコースに現れて、同時にスタートする。勝てば記録も更新されるかも。
+                              </p>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {onlineTab === "chat" && (
+                  <div>
+                    {!onlineEnabled && (
+                      <div className="mb-2 flex items-center justify-between gap-2 rounded-2xl bg-[#fff3e0] px-3 py-2 text-[12.5px] font-black text-[#e65100] ring-1 ring-[#ffcc80]">
+                        <span>オンラインがオフ。オンにすると塔のみんなと話せる</span>
+                        <button
+                          type="button"
+                          className="shrink-0 rounded-full bg-[#f57c00] px-3 py-1.5 text-xs font-black text-white active:scale-[0.97]"
+                          onClick={() => toggleOnline(true)}
+                        >
+                          オンにする
+                        </button>
+                      </div>
+                    )}
+                    <div
+                      ref={chatScrollRef}
+                      className="max-h-[42vh] space-y-1.5 overflow-y-auto pr-1"
+                      aria-label="チャットの履歴"
+                    >
+                      {chatMessages.map((m) => (
+                        <div
+                          key={m.id}
+                          className={`flex ${m.playerId === playerId ? "justify-end" : "justify-start"}`}
+                        >
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-3 py-2 ${
+                              m.playerId === playerId
+                                ? "bg-[#039be5] text-white"
+                                : "bg-[#eceff1] text-[#1d2b45]"
+                            }`}
+                          >
+                            <span
+                              className={`block text-[10.5px] font-black ${
+                                m.playerId === playerId ? "text-white/75" : "text-[#78909c]"
+                              }`}
+                            >
+                              {m.name} ・{" "}
+                              {new Date(m.at).toLocaleTimeString("ja-JP", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            <span className="block break-words text-[13.5px] font-bold leading-snug">
+                              {m.text}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                      {chatMessages.length === 0 && (
+                        <p className="rounded-2xl bg-[#eceff1] px-3.5 py-3 text-[13px] font-bold leading-relaxed text-[#607d8b]">
+                          まだ何も話されていない。最初の一言をどうぞ。塔にいる全員に届くよ。
+                        </p>
+                      )}
+                    </div>
+                                        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="定型文">
+                      {["こんにちは！", "決闘しよう！⚔", "CPU戦やってる", "新しい階見つけた！", "コイン貯まった！", "おつかれさま"].map((phrase) => (
+                        <button
+                          key={phrase}
+                          type="button"
+                          aria-label={`「${phrase}」を送る`}
+                          onClick={() => void sendChatMessage(phrase)}
+                          className="rounded-full bg-[#e3f2fd] px-3 py-2 text-[13px] font-black text-[#0277bd] ring-1 ring-[#90caf9] active:scale-[0.96]"
+                        >
+                          {phrase}
+                        </button>
+                      ))}
+                    </div>
+<div className="mt-3 flex flex-wrap gap-1.5" aria-label="スタンプ">
+                      {STAMPS.map((stamp) => (
+                        <button
+                          key={stamp}
+                          type="button"
+                          aria-label={`スタンプ「${stamp}」を出す`}
+                          onClick={() => sendStamp(stamp)}
+                          className="rounded-full bg-[#fff3e0] px-3 py-2 text-[13px] font-black text-[#e65100] ring-1 ring-[#ffcc80] active:scale-[0.96]"
+                        >
+                          {stamp}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {onlineTab === "chat" && (
+                <div className="p-5 pt-2">
+                  {chatError && (
+                    <p className="mb-2 text-[12.5px] font-black text-[#c62828]" role="alert">
+                      {chatError}
+                    </p>
+                  )}
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void sendChatMessage();
+                    }}
+                  >
+                    <input
+                      value={chatInput}
+                      {...FIELDS.sendChat.text}
+                      autoFocus
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="みんなにメッセージ…（Enterで送信）"
+                      aria-label="チャットメッセージ"
+                      className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-4 py-3 text-[14px] font-bold text-[#1d2b45] outline-none ring-[#039be5] focus:ring-2"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!chatInput.trim()}
+                      className="shrink-0 rounded-full bg-[#039be5] px-5 py-3 text-[14px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40"
+                    >
+                      送る
+                    </button>
+                  </form>
+                </div>
+              )}
+              <div className="p-5 pt-0">
+                <button
+                  type="button"
+                  className="w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                  onClick={closeOnline}
+                >
+                  閉じる
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+
+        {/* ショップ: 武器・キャラ・ペット・エフェクト・帽子・服装 */}
+        {lobbyPanel === "shop" && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-5 shadow-2xl">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="font-display text-[22px] font-black text-[#1d2b45]">ショップ</div>
+                <div className="text-[12.5px] font-black tabular-nums text-[#e65100]">
+                  所持 {hud ? fmtPurse(hud.coins) : 0}枚
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-1.5" role="tablist" aria-label="ショップの棚">
+                {([
+                  ["weapon", "武器"], ["skin", "キャラ"], ["pet", "ペット"],
+                  ["effect", "エフェクト"], ["hat", "帽子"], ["outfit", "服装"],
+                ] as const).map(([tab, label]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={shopTab === tab}
+                    aria-label={`ショップの${label}の棚`}
+                    onClick={() => setShopTab(tab)}
+                    className={`rounded-full py-2.5 text-[13.5px] font-black active:scale-[0.98] ${
+                      shopTab === tab ? "bg-[#1d2b45] text-white" : "bg-[#eceff1] text-[#37474f]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 rounded-2xl bg-[#1d2b45] px-3.5 py-3 ring-1 ring-[#c9a227]/70">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-[14.5px] font-black text-[#e3c565]">
+                    {hud?.secret.owned
+                      ? "秘密のアイテム「星冠の残光」入手済み"
+                      : hud?.secret.unlocked
+                        ? "秘密のアイテムが現れた！エフェクトの棚へ"
+                        : "秘密のアイテム ？？？"}
+                  </span>
+                  <span className="text-[11.5px] font-bold text-white/65">
+                    {hud?.secret.conditions.filter((c) => c.done).length ?? 0}/
+                    {hud?.secret.conditions.length ?? 6} 達成
+                  </span>
+                </div>
+                <div className="mt-1.5 grid gap-0.5">
+                  {(hud?.secret.conditions ?? []).map((c) => (
+                    <div key={c.label} className="flex items-center justify-between gap-2 text-[12px] font-bold">
+                      <span className={c.done ? "text-[#69f0ae]" : "text-white/70"}>
+                        {c.done ? "✓" : "・"} {c.label}
+                      </span>
+                      <span className="tabular-nums text-white/55">{c.detail}</span>
+                    </div>
+                  ))}
+                </div>
+                {!hud?.secret.unlocked && (
+                  <p className="mt-1 text-[11.5px] font-bold text-white/50">
+                    すべての条件を満たすと、ショップに秘密のアイテムが現れる
+                  </p>
+                )}
+              </div>
+              {shopTab === "weapon" && (
+                <>
+                  <p className="mt-3 text-[12.5px] font-bold leading-relaxed text-[#607d8b]">
+                    {hud?.inPractice
+                      ? "試し跳びの庭では全武器を試し使いできる。未所持でも手持ち・背負いにできて、コインも所持状態も変わらない。F攻撃、R持ち替え、[ ]で武器切替。東の的ダミーで間合いを確認しよう。"
+                      : "武器は2つまで持てる。手持ちと背負いを選んで、決闘中はRキー（スマホは持ち替えボタン）で持ち替える。"}
+                    いまは手持ち「{weaponById(hud?.weapon ?? "pachinko").name}」
+                    {hud?.weapon2 ? `・背負い「${weaponById(hud.weapon2).name}」` : "・背負いなし"}。
+                    威力は単発（散弾は全弾合計も）、射程とリーチはメートル表示。{hud?.inPractice ? "" : "強化は何度でも。" }
+                  </p>
+                  <div className="mt-3">
+                    <WeaponShop hud={hud} trial={!!hud?.inPractice}
+                      onBuy={(id) => gameRef.current?.buyWeapon(id)}
+                      onEquip={(id) => gameRef.current?.equipWeapon(id)}
+                      onEquip2={(id) => gameRef.current?.equipWeapon2(id)}
+                      onUpgrade={(id) => gameRef.current?.upgradeWeapon(id)} />
+                  </div>
+                </>
+              )}
+              {shopTab !== "weapon" && (<>
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-[#fff3e0] px-3.5 py-2.5">
+                <span className="flex items-center gap-1.5 text-[15px] font-black tabular-nums text-[#5d4037]">
+                  <ItemIcon id="coin" size={22} />
+                  {fmtPurse(hud?.coins ?? 0)}枚
+                </span>
+                <span className="text-[12.5px] font-black text-[#e65100]">
+                  スキル合計 移動+{hud?.gearSpeed ?? 0}% ・ 跳躍+{hud?.gearJump ?? 0}%
+                  ・ コイン+{hud?.gearCoin ?? 0}%
+                </span>
+              </div>
+              <p className="mt-1.5 text-[12.5px] font-bold leading-relaxed text-[#78909c]">
+                キャラ・ペット・エフェクト・帽子・服装はコインで買えて、それぞれ移動速度や
+                ジャンプ力などのスキルがついている。キャラには決闘の性能（HP・攻撃・被ダメージ）もついている。
+                買うとそのまま装備され、影狐の見た目もキャラに合わせて変わる。跳躍の合計は+8%まで、移動は+20%まで。
+              </p>
+                            </>)}
+              {shopTab === "skin" && (<>
+<div className="mt-4 text-[15px] font-black text-[#37474f]">
+                キャラ（スキン）
+              </div>
+              <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="キャラのスキン">
+                {SKINS.map((skin) => (
+                  <GearCard
+                    key={skin.id}
+                    name={skin.name}
+                    desc={skin.desc}
+                    stats={`${statsText(skin.stats)} ${duelStatsText(skin)}`}
+                    price={skin.price}
+                    owned={hud?.ownedSkins.includes(skin.id) ?? skin.price === 0}
+                    selected={(hud?.skin ?? "akagitsune") === skin.id}
+                    coins={hud?.coins ?? 0}
+                    onPick={() => gameRef.current?.buySkin(skin.id)}
+                  >
+                    <span className="block h-16 w-16">
+                      <CharacterPreview skin={skin} />
+                    </span>
+                  </GearCard>
+                ))}
+              </div>
+                            </>)}
+              {shopTab === "pet" && (<>
+<div className="mt-5 text-[15px] font-black text-[#37474f]">
+                ペット
+              </div>
+              <p className="mt-0.5 text-[13px] font-bold text-[#78909c]">
+                後ろをついてくる相棒。スキルはキャラと合算される。
+              </p>
+              <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="ペット">
+                {PETS.map((pet) => (
+                  <GearCard
+                    key={pet.id}
+                    name={pet.name}
+                    desc={pet.desc}
+                    stats={statsText(pet.stats)}
+                    price={pet.price}
+                    owned={hud?.ownedPets.includes(pet.id) ?? pet.price === 0}
+                    selected={(hud?.pet ?? "none") === pet.id}
+                    coins={hud?.coins ?? 0}
+                    onPick={() => gameRef.current?.buyPet(pet.id)}
+                  >
+                    {pet.id === "none" ? (
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[13px] font-black text-[#90a4ae]">
+                        なし
+                      </span>
+                    ) : (
+                      <img
+                        src={petDataUrl(pet.id)}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="h-16 w-16 select-none"
+                      />
+                    )}
+                  </GearCard>
+                ))}
+              </div>
+                            </>)}
+              {shopTab === "effect" && (<>
+<div className="mt-5 text-[15px] font-black text-[#37474f]">
+                エフェクト
+              </div>
+              <p className="mt-0.5 text-[13px] font-bold text-[#78909c]">
+                走った軌跡に残る光。こちらもスキル付き。
+              </p>
+              <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="エフェクト">
+                {EFFECTS.filter((fx) => !fx.secret || hud?.secret.unlocked || hud?.secret.owned).map((fx) => (
+                  <GearCard
+                    key={fx.id}
+                    name={fx.name}
+                    desc={fx.desc}
+                    stats={statsText(fx.stats)}
+                    price={fx.price}
+                    owned={hud?.ownedEffects.includes(fx.id) ?? fx.price === 0}
+                    selected={(hud?.effect ?? "none") === fx.id}
+                    coins={hud?.coins ?? 0}
+                    onPick={() => gameRef.current?.buyEffect(fx.id)}
+                  >
+                    {fx.id === "none" ? (
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[13px] font-black text-[#90a4ae]">
+                        なし
+                      </span>
+                    ) : (
+                      <img
+                        src={effectDataUrl(fx.id)}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="h-16 w-16 select-none"
+                      />
+                    )}
+                  </GearCard>
+                ))}
+              </div>
+                            </>)}
+              {shopTab === "hat" && (<>
+<div className="mt-5 text-[15px] font-black text-[#37474f]">
+                帽子
+              </div>
+              <p className="mt-0.5 text-[13px] font-bold text-[#78909c]">
+                どのキャラにもかぶれる飾り。スキル付きで、取引所でも売買できる。
+                いまは{hatById(hud?.hat ?? "none").name}。
+              </p>
+              <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="帽子">
+                {HATS.map((hat) => (
+                  <GearCard
+                    key={hat.id}
+                    name={hat.name}
+                    desc={hat.desc}
+                    stats={statsText(hat.stats)}
+                    price={hat.price}
+                    owned={hud?.ownedHats.includes(hat.id) ?? hat.price === 0}
+                    selected={(hud?.hat ?? "none") === hat.id}
+                    coins={hud?.coins ?? 0}
+                    onPick={() =>
+                      (hud?.ownedHats.includes(hat.id) ?? hat.price === 0)
+                        ? gameRef.current?.setHat(hat.id)
+                        : gameRef.current?.buyHat(hat.id)
+                    }
+                  >
+                    {hat.id === "none" ? (
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[13px] font-black text-[#90a4ae]">
+                        なし
+                      </span>
+                    ) : (
+                      <ItemIcon id={hat.id} size={56} main={hat.main} accent={hat.accent} />
+                    )}
+                  </GearCard>
+                ))}
+              </div>
+                            </>)}
+              {shopTab === "outfit" && (<>
+<div className="mt-5 text-[15px] font-black text-[#37474f]">
+                服装
+              </div>
+              <p className="mt-0.5 text-[13px] font-bold text-[#78909c]">
+                胴にまとう飾り。こちらもスキル付きで取引できる。
+                いまは{outfitById(hud?.outfit ?? "none").name}。
+              </p>
+              <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="服装">
+                {OUTFITS.map((outfit) => (
+                  <GearCard
+                    key={outfit.id}
+                    name={outfit.name}
+                    desc={outfit.desc}
+                    stats={statsText(outfit.stats)}
+                    price={outfit.price}
+                    owned={hud?.ownedOutfits.includes(outfit.id) ?? outfit.price === 0}
+                    selected={(hud?.outfit ?? "none") === outfit.id}
+                    coins={hud?.coins ?? 0}
+                    onPick={() =>
+                      (hud?.ownedOutfits.includes(outfit.id) ?? outfit.price === 0)
+                        ? gameRef.current?.setOutfit(outfit.id)
+                        : gameRef.current?.buyOutfit(outfit.id)
+                    }
+                  >
+                    {outfit.id === "none" ? (
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[13px] font-black text-[#90a4ae]">
+                        なし
+                      </span>
+                    ) : (
+                      <ItemIcon id={outfit.id} size={56} main={outfit.main} accent={outfit.accent} />
+                    )}
+                  </GearCard>
+                ))}
+              </div>
+              </>)}
+              <button
+                type="button"
+                className="mt-4 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                onClick={closeShop}
+              >
+                ショップを離れる
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 集いの広間: 取引所 */}
+        {lobbyPanel === "trade" && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-5 shadow-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-display text-[20px] font-black text-[#1d2b45]">取引所</div>
+                <button
+                  type="button"
+                  aria-label="取引所からショップを開く"
+                  onClick={() => openShop()}
+                  className="shrink-0 rounded-full bg-[#f57c00] px-4 py-2 text-[13px] font-black text-white shadow active:scale-[0.97]"
+                >
+                  ショップ
+                </button>
+              </div>
+              <p className="mt-1 text-[12.5px] font-bold leading-relaxed text-[#607d8b]">
+                財布に預けたコインは、ほかの狐へ送ったり、掲示板で帽子・服装・武器を
+                買い合ったりできる。手持ちとは別に数える。
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-2xl bg-[#fff3e0] px-3 py-2.5 ring-1 ring-[#ffcc80]">
+                  <div className="text-[11px] font-black text-[#e65100]">手持ち</div>
+                  <div className="text-[17px] font-black tabular-nums text-[#5d4037]">
+                    {hud ? fmtPurse(hud.coins) : 0}枚
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-[#e8f5e9] px-3 py-2.5 ring-1 ring-[#a5d6a7]">
+                  <div className="text-[11px] font-black text-[#2e7d32]">取引所の財布</div>
+                  <div className="text-[17px] font-black tabular-nums text-[#1b5e20]">
+                    {trade ? fmtPurse(trade.wallet) : "…"}枚
+                  </div>
+                </div>
+              </div>
+              {tradeError && (
+                <p className="mt-2 rounded-2xl bg-[#ffebee] px-3.5 py-2 text-[12.5px] font-black text-[#c62828]" role="alert">
+                  {tradeError}
+                </p>
+              )}
+
+              <div className="mt-4 grid gap-2 min-[480px]:grid-cols-2">
+                <form
+                  className="flex gap-1.5"
+                  onSubmit={(e) => { e.preventDefault(); doDeposit(); }}
+                >
+                  <input
+                    {...FIELDS.walletDeposit.amount}
+                    value={depositAmt}
+                    onChange={(e) => setDepositAmt(e.target.value)}
+                    placeholder="預ける額"
+                    aria-label="財布へ預けるコインの額"
+                    className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#43a047] focus:ring-2"
+                  />
+                  <button type="submit" disabled={tradeBusy}
+                    className="shrink-0 rounded-full bg-[#43a047] px-4 py-2.5 text-[13px] font-black text-white active:scale-[0.97] disabled:opacity-50">
+                    預ける
+                  </button>
+                </form>
+                <form
+                  className="flex gap-1.5"
+                  onSubmit={(e) => { e.preventDefault(); doWithdraw(); }}
+                >
+                  <input
+                    {...FIELDS.walletWithdraw.amount}
+                    value={withdrawAmt}
+                    onChange={(e) => setWithdrawAmt(e.target.value)}
+                    placeholder="引き出す額"
+                    aria-label="財布から引き出すコインの額"
+                    className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#f57c00] focus:ring-2"
+                  />
+                  <button type="submit" disabled={tradeBusy}
+                    className="shrink-0 rounded-full bg-[#f57c00] px-4 py-2.5 text-[13px] font-black text-white active:scale-[0.97] disabled:opacity-50">
+                    引き出す
+                  </button>
+                </form>
+              </div>
+
+              <div className="mt-5 text-[15px] font-black text-[#37474f]">コインを送る</div>
+              {onlinePlayers.filter((pl) => pl.id !== playerId).length === 0 ? (
+                <p className="mt-1 text-[12.5px] font-bold text-[#90a4ae]">
+                  いま塔にほかの狐がいない。誰か来たらここから送れる。
+                </p>
+              ) : (
+                <form
+                  className="mt-2 flex flex-wrap gap-1.5"
+                  onSubmit={(e) => { e.preventDefault(); doSend(); }}
+                >
+                  <select
+                    value={sendTo}
+                    onChange={(e) => setSendTo(e.target.value)}
+                    aria-label="送り先の狐"
+                    className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold text-[#1d2b45] outline-none ring-[#039be5] focus:ring-2"
+                  >
+                    <option value="">送り先を選ぶ</option>
+                    {onlinePlayers
+                      .filter((pl) => pl.id !== playerId)
+                      .map((pl) => (
+                        <option key={pl.id} value={pl.id}>
+                          {pl.name}（{pl.place}）
+                        </option>
+                      ))}
+                  </select>
+                  <input
+                    {...FIELDS.walletSend.amount}
+                    value={sendAmt}
+                    onChange={(e) => setSendAmt(e.target.value)}
+                    placeholder="額"
+                    aria-label="送るコインの額"
+                    className="w-28 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#039be5] focus:ring-2"
+                  />
+                  <button type="submit" disabled={tradeBusy || !sendTo}
+                    className="shrink-0 rounded-full bg-[#039be5] px-4 py-2.5 text-[13px] font-black text-white active:scale-[0.97] disabled:opacity-50">
+                    送る
+                  </button>
+                </form>
+              )}
+
+              <div className="mt-5 text-[15px] font-black text-[#37474f]">掲示板</div>
+              <div className="mt-2 grid gap-1.5">
+                {(trade?.offers ?? []).length === 0 && (
+                  <p className="rounded-2xl bg-[#eceff1] px-3.5 py-3 text-[12.5px] font-bold text-[#607d8b]">
+                    まだ出品がない。下から自分の品を出してみよう。
+                  </p>
+                )}
+                {(trade?.offers ?? []).map((offer) => (
+                  <div key={offer.id} className="flex items-center gap-2.5 rounded-2xl bg-[#f5f7fa] px-3 py-2">
+                    <ItemIcon
+                      id={offer.itemId}
+                      size={32}
+                      main={
+                        offer.kind === "hat" ? hatById(offer.itemId).main
+                        : offer.kind === "outfit" ? outfitById(offer.itemId).main
+                        : weaponById(offer.itemId).color
+                      }
+                      accent={
+                        offer.kind === "hat" ? hatById(offer.itemId).accent
+                        : offer.kind === "outfit" ? outfitById(offer.itemId).accent
+                        : weaponById(offer.itemId).glow
+                      }
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13.5px] font-black text-[#1d2b45]">
+                        {tradeItemName(offer.kind, offer.itemId)}
+                        <span className="ml-1.5 rounded-full bg-[#eceff1] px-1.5 py-px text-[9.5px] font-black text-[#607d8b]">
+                          {offer.kind === "hat" ? "帽子" : offer.kind === "outfit" ? "服装" : "武器"}
+                        </span>
+                      </div>
+                      <div className="text-[11.5px] font-bold text-[#90a4ae]">
+                        {offer.mine ? "自分の出品" : `${offer.sellerName}の出品`}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-[13px] font-black tabular-nums text-[#5d4037]">
+                      {fmtPrice(offer.price)}枚
+                    </div>
+                    {offer.mine ? (
+                      <button type="button" disabled={tradeBusy}
+                        aria-label={`${tradeItemName(offer.kind, offer.itemId)}の出品を取り下げる`}
+                        onClick={() => doCancelOffer(offer.id)}
+                        className="shrink-0 rounded-full bg-white px-3 py-2 text-[12px] font-black text-[#c62828] ring-1 ring-[#ef9a9a] active:scale-[0.97] disabled:opacity-50">
+                        取り下げる
+                      </button>
+                    ) : (
+                      <button type="button" disabled={tradeBusy || (trade?.wallet ?? 0) < offer.price}
+                        aria-label={`${tradeItemName(offer.kind, offer.itemId)}をコイン${fmtCoins(offer.price)}枚で買う`}
+                        onClick={() => doBuyOffer(offer.id, offer.kind, offer.itemId)}
+                        className="shrink-0 rounded-full bg-[#ffd93b] px-3.5 py-2 text-[12.5px] font-black text-[#5d4037] active:scale-[0.97] disabled:opacity-45">
+                        財布で買う
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-5 text-[15px] font-black text-[#37474f]">自分の品を出す</div>
+              <p className="mt-0.5 text-[12px] font-bold text-[#90a4ae]">
+                装備していない帽子・服装・武器だけ出せる（8つまで）。売れたら代金が財布へ入り、品は相手へ渡る。
+              </p>
+              <div className="mt-2 flex gap-1.5">
+                <input
+                  {...FIELDS.tradePost.price}
+                  value={postPrice}
+                  onChange={(e) => setPostPrice(e.target.value)}
+                  placeholder="出品価格（枚）"
+                  aria-label="出品価格"
+                  className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#8e24aa] focus:ring-2"
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(() => {
+                  const listed = new Set(
+                    (trade?.offers ?? [])
+                      .filter((o) => o.mine)
+                      .map((o) => `${o.kind}:${o.itemId}`),
+                  );
+                  const candidates: { kind: "hat" | "outfit" | "weapon"; id: string; name: string }[] = [
+                    ...(hud?.ownedHats ?? [])
+                      .filter((id) => id !== "none" && id !== hud?.hat && !listed.has(`hat:${id}`))
+                      .map((id) => ({ kind: "hat" as const, id, name: hatById(id).name })),
+                    ...(hud?.ownedOutfits ?? [])
+                      .filter((id) => id !== "none" && id !== hud?.outfit && !listed.has(`outfit:${id}`))
+                      .map((id) => ({ kind: "outfit" as const, id, name: outfitById(id).name })),
+                    ...(hud?.ownedWeapons ?? [])
+                      .filter((id) => id !== hud?.weapon && !listed.has(`weapon:${id}`))
+                      .map((id) => ({ kind: "weapon" as const, id, name: weaponById(id).name })),
+                  ];
+                  if (candidates.length === 0)
+                    return (
+                      <p className="text-[12.5px] font-bold text-[#90a4ae]">
+                        出せる品がない。帽子や服装、武器を買って、装備を外してから出そう。
+                      </p>
+                    );
+                  return candidates.map((c) => (
+                    <button
+                      key={`${c.kind}:${c.id}`}
+                      type="button"
+                      disabled={tradeBusy}
+                      aria-label={`${c.name}を出品する`}
+                      onClick={() => doPost(c.kind, c.id)}
+                      className="flex items-center gap-1.5 rounded-full bg-[#f3e5f5] py-1.5 pl-2 pr-3 text-[12.5px] font-black text-[#6a1b9a] ring-1 ring-[#ce93d8] active:scale-[0.97] disabled:opacity-50"
+                    >
+                      <ItemIcon id={c.id} size={20} />
+                      {c.name}を出す
+                    </button>
+                  ));
+                })()}
+              </div>
+
+              <div className="mt-5 rounded-2xl bg-[#ede7f6] px-3.5 py-3 ring-1 ring-[#b39ddb]">
+                <div className="text-[14px] font-black text-[#4527a0]">
+                  星の欠片の両替（いま{fmtCoins(hud?.shards ?? 0)}個）
+                </div>
+                <p className="mt-0.5 text-[12px] font-bold leading-relaxed text-[#5e35b1]">
+                  買い取りは安く、売値は高い。転生の欠片を金に換える最後の手段。
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button"
+                    aria-label={`星の欠片をコイン${fmtCoins(Game.SHARD_BUY)}枚で買う`}
+                    disabled={(hud?.coins ?? 0) < Game.SHARD_BUY}
+                    onClick={() => gameRef.current?.buyShard()}
+                    className="rounded-full bg-[#7b1fa2] py-2.5 text-[12.5px] font-black tabular-nums text-white active:scale-[0.97] disabled:opacity-45">
+                    買う {fmtPurse(Game.SHARD_BUY)}枚
+                  </button>
+                  <button type="button"
+                    aria-label={`星の欠片をコイン${fmtCoins(Game.SHARD_SELL)}枚で売る`}
+                    disabled={(hud?.shards ?? 0) < 1}
+                    onClick={() => gameRef.current?.sellShard()}
+                    className="rounded-full bg-white py-2.5 text-[12.5px] font-black tabular-nums text-[#6a1b9a] ring-1 ring-[#ce93d8] active:scale-[0.97] disabled:opacity-45">
+                    売る {fmtPurse(Game.SHARD_SELL)}枚
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="mt-4 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                onClick={closeLobby}
+              >
+                取引所を離れる
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* help */}
+        {help && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/50 p-4">
+            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
+              <div className="font-display text-[22px] font-black text-[#1d2b45]">旅の手引き</div>
+              <div className="mt-3 space-y-3 text-[15px] font-bold leading-relaxed text-[#455a75]">
+                <p><span className="text-[#f57c00]">塔の歩き方</span><br />
+                  塔は真上に積み重ならず、階ごとに右へずれる階段状。1階は左側が集いの広間で、その右に強化の工房、アスレの順。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアは最初からいつでも使えて、進むドアはアスレの囲いの屋根の上にあって、その階をクリアすると開く。登りはその階で覚えた技を使う短いアスレで、工房の金棚から囲いの屋根へ渡り、落ちても棚か屋根に戻るだけ。頂上には星冠のゴールがあって、着くたび報酬と記録が増える。
+                  アスレへは西の足元の入口からだけ入れて、東の壁と天井は抜けられない。
+                  クリアの定義は階ごとに決まっている：技が売っている階（1〜5階）は工房でその技を覚えること、技のない6階はアスレを一周すること。
+                  金棚と囲いの屋根を登って進むドアの前でEキー（スマホは画面のボタン）を押すと、次の階へ着く。
+                  周回が終わると結果画面は出ず、報酬を受け取ってそのまま次の
+                  周回が始まる。工房へ戻りたいときは「やめる」ボタンか、入口を
+                  左へ抜けよう。下の階へは工房の西端の扉から降りられるし、
+                  その階の技を取るとクリア扱いになり（技のない階はアスレ1周でクリア）、地図からいつでも直接移動できる。
+                  どこかで詰んだらポーズ画面から「この階の工房へ戻る」か
+                  「1ステージへ戻る」でいつでも抜け出せる。</p>
+                <p><span className="text-[#2e7d32]">集いの広間</span><br />
+                  1階の左側が集いの広間。左から衣装の鏡、ショップ、取引所、「試し跳びの庭」の順に並んでいて、その右に工房とアスレがある。ショップは2階をクリアすると開放され（初回だけの条件で、転生して1階に戻っても開放済みのまま）、開放後はBキーでどこからでも開ける（決闘試合中は不可）。
+                  近づいてEキーで開く。ショップでは武器・キャラ・ペット・エフェクト・帽子・服装を
+                  まとめて買って着替えられる。取引所では財布にコインを預けて、ほかの狐へ送ったり、
+                  帽子・服装・武器を掲示板で買い合ったりできる。
+                  試し跳びの庭では、まだ覚えていない技も武器も全部試せる。Bキーでショップを開くと未所持武器も試し使いできて（コインも所持も変わらない）、[ ]キーや武器切替ボタンでも全武器を順に試せる。F攻撃・R持ち替え、銃はマウス／ドラッグ／, .キーで照準、剣は近づいて振る。東の的ダミーで射程・リーチ・威力を確認できる。タイトル・ポーズ・地図・手引きのボタンからもすぐ行けて、戻る扉は西・中央・東にある。
+                  決闘の門は3階の左端、移動ドアの並びにあって、3ステージに着いてから開く。</p>
+                <p><span className="text-[#00695c]">エモート</span><br />
+                  Gキー（スマホは★エモートボタン）でエモートが出る。
+                  キャラ14種とペット10種の組み合わせで全140通り。回る・跳ねる・転がる・遠吠えなど、
+                  キャラごとに行動そのものが違い、走り方や立ち姿のモーションもキャラごとに違う。
+                  文字や吹き出しは出ず、動きだけで伝わる。オンラインの狐の画面でも同じ踊りを再演する。しゃがみ続けのなれ合いも同じで、名前や説明は出ない。</p>
+                <p><span className="text-[#ab47bc]">隠し要素</span><br />
+                  アスレの東の吹き抜けや頂上の段のまわりには、立て札、
+                  隠れたコインの山、そして「星のかけら」が隠れている。
+                  星のかけらは1個ごとに、すべてのコインが+1%増える。
+                  技を覚えてから戻った場所にも隠れていることがある。
+                  立て札は近づくと読める。トゲは赤い先端が目印で、触れると
+                  足場へ戻される（試練では中間地点かスタートへ）。
+                  アスレの中には金色の旗の中間地点があって、踏むと戻る場所が
+                  そこになる。</p>
+                <p><span className="text-[#f57c00]">工房の札</span><br />
+                  ブロックに近づくと札が開いて、技の効き目や使い方、値段、あと何枚足りないかが読める。
+                  ブロックの上には名前、下には値段。顔の絵で何の品か分かる。買うときは頭で叩く。
+                  何度も買える品のそばでは、画面の下にまとめ買いの札も開く。×10・×100・買えるだけの合計と、買ったあとの次の値段を見て、確認してから一気に買える。
+                  工房は移動ドア、強化ブロック、アスレの順（1階は広間の右）。地面の列には何度も買う品が並ぶ。その階の稼ぎを支える品、影狐の速さ、影狐、報酬の刻印の順で、周回から戻ってすぐ叩ける。技のブロックは金棚の上の列の東端にあり、ほかの小さな品と並ぶ。1階の金棚へは左端の雲の段から登れる。
+                  3階の決闘の門は移動ドアの並びにあり、地面の列とは離れているので、どちらもそのまま使える。
+                  コインは小さく始まる。最初のステージの周回報酬は18枚ほどで、
+                  報酬の刻印も15枚から。新しい技は高価で、二段ジャンプは1.2万枚。
+                  ステージが進むと報酬が跳ね上がるぶん、工房の値段もステージごとに
+                  インフレする。新しい場所を見つけるたび、工房全体の値段の水準が
+                  跳ね上がる。だから
+                  下のステージの値段のまま上の稼ぎで買い占めてすぐ終わることはない。
+                  刻印は1段ごとにそのステージの報酬が×1.5に増えていくから、
+                  刻印や影狐や小さな品を先にそろえて稼ぎ自体を育てながら、
+                  じっくり技の値段まで登っていこう。
+                  技を覚えること自体がその階のクリアになる。覚えたら工房の金棚から囲いの屋根を登って、屋根の上の進むドアから次の階へ。
+                  品は買うたびに値段が大きく上がっていく。強化の幅が大きい品ほど
+                  値上がりは激しく、報酬の刻印や値引きの札は特に跳ね上がる。
+                  同じステージの中では、稼ぎが増えても、ほかの品を買っても値段は
+                  上がらない。上がるのは、その品自身を買って段が進んだときと、
+                  新しいステージを見つけたときだけ。ブロックの下で↑を押し続ければ、跳び続けて
+                  何度でも買える。そのぶんその品の値段は段ごとに上がっていく。
+                  売り切れることはなく、何段でも磨き続けられる。転生すれば値段も
+                  元に戻る。セーブデータを消しても同じで、値段も塔の最初と同じ
+                  状態に戻る。</p>
+                <p><span className="text-[#f57c00]">技</span><br />
+                  {(() => {
+                    const how: Record<string, string> = {
+                      double: "二段ジャンプ：空中でもう一度↑。高い棚の向こうへ届く。",
+                      triple: "三段ジャンプ：空中で↑を2回。さらに高い場所へ届く。",
+                      dash: "ダッシュ：Shift／ダッシュボタンで横へ飛び出す。空中では1回まで、滑空中は何度でも使える（短い間隔が空く）。岩の下の長いトゲ床は、跳んで空中ダッシュで平らに一気に渡ろう。",
+                      glide: "滑空：落下が速くなってから↑を押すと翼が開く（二段・三段は頂点付近で押す）。滑空中に↓で急降下して速度をため、↑に切り替えると下降したぶんほぼそのまま大きく上昇できる。滑空中はダッシュも何度でも使えて、急降下でためた勢いのぶん急上昇できる。Vキー（画面上の「滑空 ON/OFF」ボタン）で自動発動を切ると、空中で↑を押しても翼が開かなくなる。",
+                      wallkick: "壁キック：刻みのある壁のそばで↑。押し続けて壁へ寄せると登り続け、離れる向きを押しながら蹴ると大きく跳ぶ。壁に張り付いて落ちると、ゆっくり滑り降りる。",
+                    };
+                    const owned = (hud?.abilities ?? []).filter((a) => a.owned);
+                    return owned.length === 0
+                      ? "技は工房で覚える。ブロックに近づくと札に効き目と使い方が書いてある。"
+                      : owned.map((a) => how[a.id] ?? a.name).join(" ");
+                  })()}
+                  技は一度覚えたら終わり。足の速さと跳ぶ高さは技では変わらず、
+                  スキン・ペット・エフェクト・帽子・服装のスキルで少しずつ上がる。
+                  次の階のコースは、前の階で覚えた技がないと物理的に
+                  越えられない形をしている。装備のスキルを最大まで積んでも、技なしでは越えられない。</p>
+                <p><span className="text-[#0277bd]">影狐と影狐の速さ</span><br />
+                  影狐はいつでも工房で呼べる（有料・呼ぶたび値段は上がるが、何体でも呼べる）。
+                  クリア前は目安タイムの走りで周回し、最速を出すとその走りをなぞるようになる。
+                  羽の絵のブロックで影狐自体の速さも上げられる。影狐の見た目は、いまのスキンと同じ姿になる。最速を塗り替えるほど影狐も速くなる。
+                  後半の強化は値が張る。影狐を増やしておくと、自分が走っていないあいだも
+                  コインが集まり、留守の持ち帰りも大きな助けになる。
+                  影狐の稼ぎは画面の「約○枚/分」の速さで、実時間どおりに少しずつ入る。
+                  ラグいときも、ポーズや設定を開いているあいだも、その速さは落ちない。
+                  ゲームを閉じているあいだだけ、表示の75%の速さになる（月影の札で増える）。</p>
+                <p><span className="text-[#f57c00]">速さの褒美と三つの印</span><br />
+                  速さの褒美は目安タイムの9割より速いぶんが大きく効く。
+                  速く周回するほど報酬が増え（最大で基礎報酬の+75%ぶん）、
+                  最速記録が速いほど影狐の稼ぎも増える。遅くても
+                  マイナスにはならない。左上の「周回効率」がいまの目安だ。
+                  印は各ステージ3つ（紋章／韋駄天＝表示秒数以内／無傷＝ミスなし）、全部で18。</p>
+                <p><span className="text-[#8e24aa]">転生</span><br />
+                  転生はショップ開放（2階クリア）とは別で、最初からできる。条件は星の欠片が1個以上集まることだけ（紋章1つ、または生涯コイン400万枚で欠片1個）。ポーズ画面、または最初の工房の上の転生ブロックから。スキン・ペット・エフェクト・帽子・服装・武器・決闘場の強化と戦績は転生しても残る。
+                  転生すると、コイン・技・工房の強化・刻印・影狐・紋章・印・星冠・最速記録は
+                  リセットされて、塔のふもとから新しい人生が始まる。その代わり、今生で稼いだ
+                  コイン・紋章・印・星冠・隠し回廊の発見に応じた「星の欠片」がもらえる。
+                  欠片は使う・使わないにかかわらず、累計1個につきすべてのコインが永久に+20%。
+                  欠片そのものは転生の特典（星の加護＝すべてのコイン+15%／影の記憶＝影狐の
+                  持ち帰り+15%／商いの記憶＝工房の値段が下がる）に使えて、特典も何段でも
+                  磨き続けられる。人生を重ねるほど稼ぎは跳ね上がって、塔の登り直しは
+                  どんどん速くなる。転生は強制じゃない。長く稼いでから大きくもらうも、
+                  早めに転生して倍率を積むも自由だ。</p>
+                <p><span className="text-[#f57c00]">ショップと装備</span><br />
+                  ショップはどこからでも開ける（画面の「ショップ B」ボタン、Bキー、タイトル・ポーズ・設定・地図・オンライン・この手引き・取引所の中からも）。ただし決闘の試合中だけは使えない。武器・キャラ・
+                  ペット・エフェクト・帽子・服装をコインで買って着替えられる。どれにも移動速度・
+                  ジャンプ力・コインのスキルがついていて、全部合算される
+                  （跳躍は+8%まで、移動は+20%まで）。キャラには決闘の性能
+                  （最大HP・攻撃・受けるダメージ）もついている。ペットは後ろをついてきて、
+                  エフェクトは走った軌跡に光を残す。キャラを変えると影狐の姿も同じになる。
+                  工房のブロックも、技・強化・影狐・刻印・転生で絵柄が違う。
+                  ラグが気になるときは設定の画質を「軽量」か「パフォーマンス」に。
+                  「軽量」は見た目を残して軽くしたモードで、背景・キャラ・ペットは描くが装飾と粒子は控えめ、解像度も絞る。
+                  「普通」はそれより上のグラフィックで、背景と装飾があり粒子は控えめ。
+                  「自動」は重いときだけ解像度と物理を落としてなめらかさを守る。
+                  重いときは解像度・装飾・粒子を自動で間引いて60FPSを守る。
+                  「パフォーマンス」はいちばん軽いモードで、背景を真っ暗にして一切描かず、キャラも
+                  地形も単色の図形だけ。ペット・粒子・装飾は消え（エモートとなれ合いのときだけ簡易表示）、
+                  遊ぶのに必要な文字（名前・値段・看板・報酬）と形だけが大きくくっきり残る。
+                  設定画面にはいまのfps・内部解像度・描画/更新のmsが出ている。
+                  各階の空・渓谷・氷晶・オーロラ・星空は「パフォーマンス」以外で見える。「きれいMAX」はゲーミングPC向けの
+                  4K級超高画質モード。解像度は200%の超解像で固定し、背景は霧・
+                  花びら・流れ星・オーロラ・光の筋まで全部動き、粒子・雲・影狐も
+                  一切削らない。文字もこの画質だけ大きく、グラデーションや縁取り付きで
+                  高解像度に描き直される。重い端末では「軽量」「パフォーマンス」へ。
+                  ジャンプ・二段・三段・ダッシュ・滑空・壁キックにはそれぞれ専用の
+                  モーションがあって、ペットも種類ごとに違う動きでついてくる。
+                  いまのフレームレートは画面左上の場所名の横に出ている。工房の強化には、自分のクリア報酬を1段ごとに×1.35ずつ増やす「まるもうけ袋」もあって、自分で周回する稼ぎが影狐任せよりずっと実る。</p>
+                <p><span className="text-[#7b1fa2]">星屑の祭壇（余ったコインの使い道）</span><br />
+                  設定画面の「星屑の祭壇」に余ったコインを奉納できる。1段目は100万枚で、
+                  値段は1段ごとに7倍、天井なし。奉納するたび塔に灯籠・旗・花火・
+                  金色のきらめきが増え、すべてのコインが永久に+2%ずつ増える。
+                  転生しても祭壇と装飾は残るから、稼ぎ切ったあとの目標になる。</p>
+                <p><span className="text-[#2e7d32]">オンライン</span><br />
+                  画面右上の「オンライン」から、同じ塔にいるみんなの狐が見える。
+                  名前と緑の輪が目印で、スタンプを押すと頭の上に吹き出しが出る。
+                  チャットは塔にいる全員に届き、未読は赤いバッジで分かる。
+                  スタンプは決闘のあいさつ用も増えた。ステージをクリアするとタイムと
+                  走りのゴーストが自動でランキングに登録されて、総合順位は
+                  紋章・印・星冠・転生・祭壇で決まる。ランキングの「競争」を押すと
+                  その人の走りが紫のライバルゴーストとしてコースに現れ、同時に
+                  スタートして競える。相手がオフラインでもゴーストとは競争できる。
+                  オンラインを切りたいときはオンライン画面のボタンでオフにできる
+                  （ゲーム自体はオフラインでも全部遊べる）。</p>
+                <p><span className="text-[#6a1b9a]">決闘場</span><br />
+                  塔の地下のコロッセウム。門は3階の左端、移動ドアの並びにあり、3ステージ到達で解放。
+                  上部の「決闘」ボタンやマップからもロビーへ行ける。
+                  形式は1対1、フリーフォーオール（CPUあり／なし）、チーム戦1対1〜4対4
+                  （オンライン／CPU）。CPUは弱い／ふつう／強い／鬼の4段階。
+                  試合は3・2・1のカウントダウンで始まり、右上のマップに全員の位置が出る。
+                  1対1は先に3KO、ほかは先に5KOで決着し、勝者が表示されてから集いの広間へ戻る。
+                  武器は2つまで持ててRキーで持ち替え。キャラの決闘性能も効く。
+                  体力強化・俊足ブーツ・跳躍の羽根も決闘場だけに効く。
+                  武器は遠距離と近距離の両方ある。近距離武器は塔の中でも
+                  体から刃を出したまま歩ける。刃先の届く先がそのまま
+                  当たる範囲で、弧を描いて振り、踏み込みながら当てるぶん
+                  威力と吹き飛ばしが大きい。振る・撃つときは体も腕も
+                  一緒に動き、銃は反動で跳ねて銃口が光る。
+                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒見つからなければレートに合った強さのCPU戦に切り替わり、レートは変わらない。CPUの強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
+                  バネで高所へ、巡回フェリーも乗りこなそう。
+                  倒すとコインとスコア（連勝・高難易度で増える）、倒されても2.2秒で復活する。</p>
+                <p><span className="text-[#0277bd]">共有版とサーバー版</span><br />
+                  このゲームには2つの遊び方がある。サーバー版は
+                  セーブがサーバーに残り、オンライン決闘・チャット・
+                  ランキング・取引所・レートが全部使える。LINEで
+                  サーバー版のURLを送れば、開いた人もそのまま
+                  オンラインで遊べる（セーブは開いた端末ごとに
+                  分かれる）。誰も遊んでいないあいだサーバーが
+                  眠っていることがあって、そのときは最初の1回だけ
+                  起きるまで1分くらい待つ。LINEなどで共有された
+                  ファイルから開く共有版は、塔・工房・転生・
+                  ショップ・試し跳びの庭・CPU決闘が全部遊べる
+                  代わりに、オンラインの機能はない。共有版の
+                  セーブは開いた端末のブラウザの中だけに残るので、
+                  別の端末へは引き継げず、ブラウザのデータを消すと
+                  セーブも消える。影狐の稼ぎはどちらの版でも
+                  書いてある速さで入る。</p>
+                <p><span className="text-[#0277bd]">地図と💬チャット</span><br />
+                  上部の「地図」で塔全体・現在地が一目で分かる（Mキー）。
+                  その階の技を取るとクリア扱いになり（技のない階はアスレ1周でクリア）、地図からいつでも直接移動できる。
+                  「チャット」で塔のみんなと話せる（Tキー）。定型文とスタンプも使える。
+                  チャットは15分たつか、塔に誰もいなくなると消える。
+                  アカウント名は保存され、次に開いてもそのまま使われる。</p>
+                <p><span className="text-[#e65100]">コースの仕掛け</span><br />
+                  アスレは石の囲いの中。次の階へは工房の金棚から囲いの屋根を登った先の進むドアから。
+                  技が要る仕掛けが階ごとに待っている。
+                  赤いバネは高く跳ねて空中ジャンプとダッシュも回復する。
+                  リフトは乗ると上がる。最速ラインを狙おう。</p>
+                <p><span className="text-[#f57c00]">操作</span><br />
+                  ←→/A・D 移動、↑/W とスペース/Z は跳ぶキー。↑を押し続けると、着地するたびに
+                  跳び直して永遠に跳び続ける（ブロックの下なら買い続ける）。短く押すと低く跳んで、
+                  ↑長押しでは滑空は開かず跳び続ける。滑空は落下が速くなってから↑を押し直したとき開き、滑空中の↓で急降下して速度をため、↓から↑で勢いよく大きく上昇できる（下降したぶんほぼそのまま登り返せる）。滑空中のダッシュでも、ためた勢いを使って急上昇できる。Vキーか画面上の「滑空 ON/OFF」ボタンで自動発動を切ると、空中で↑を押しても翼が開かず、二段・三段や上長押しの跳び直しだけになる。二段・三段ジャンプは跳びの頂点付近でもう一度押したとき出る。
+                  Shift/X ダッシュ、↓/S しゃがむ（地面で押し続けるとペットとなれ合いが深まる。ペットなしでも伸び・ほりほり・眠るなど。空中では早落下、水色の薄いガラス棚では一瞬押すと下へ抜ける。厚い石の床は抜けられない）、E 扉と店、B ショップ、G エモート、
+                  決闘中と試し跳びの庭ではF／左クリックで攻撃、Rで武器持ち替え（練習場では[ ]で全武器を試し使い切替）、それ以外のRはコースのやり直し、Esc／P ポーズ。スマホは画面の「↑ 跳ぶ」ボタンの長押しでも跳び続ける。
+                  進みは自動で保存される。コインや設定が変わるたび、遊んでいるあいだ15秒ごと、
+                  ゲームを閉じる直前にも保存されるから、保存し忘れはない。
+                  ポーズ画面では今すぐ保存と、セーブデータの削除もできる。</p>
+              </div>
+              <button
+                type="button"
+                aria-label="手引きから試し跳びの庭へ行く"
+                className="mt-5 w-full rounded-full bg-emerald-600 py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                onClick={() => enterPracticeFromUi()}
+              >
+                試し跳びの庭で練習する（技は全部使える）
+              </button>
+              <button
+                type="button"
+                aria-label="手引きからショップを開く"
+                className="mt-2 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                onClick={() => openShop()}
+              >
+                ショップを開く（Bキーでもどこからでも）
+              </button>
+              <button
+                type="button"
+                className="mt-2 w-full rounded-full bg-[#eceff1] py-3.5 text-base font-black text-[#37474f] active:scale-[0.98]"
+                onClick={() => setHelp(false)}
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        )}
+      </OneScreen.Fill>
+    </OneScreen>
+  );
+}

@@ -1,0 +1,134 @@
+/* Game fonts, reviewed as a set: M PLUS Rounded 1c for
+   everything readable (round, friendly, unmistakably a
+   game) and Zen Maru Gothic for display moments. Every
+   weight the UI and canvas actually ask for is loaded —
+   700 body, 800 tags, 900 headings/popups — because the
+   old 700/800-only load left every font-black (900) to
+   synthetic bold, which smeared exactly the biggest text.
+   Google Fonts serves Japanese in unicode-range subsets,
+   so only the glyphs on screen are fetched; system round
+   gothics remain the instant fallback. The @import must
+   come before the Tailwind import. */
+@import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&family=Shippori+Mincho+B1:wght@700;800&family=Zen+Old+Mincho:wght@700;900&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+/* Explicit content sources: the public server build
+   (deploy/build.ts) loads App.tsx through a bundler plugin,
+   which Tailwind's automatic detection then skips — without
+   these lines its CSS loses nearly every utility. The Muse
+   build scans the same files either way. */
+@source "./App.tsx";
+@source "./game.ts";
+@source "./main.tsx";
+
+@theme {
+  --font-sans: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN",
+    "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #0d1226;
+  --surface: #ffffff;
+  --text: #1d2b45;
+  --dim: #607d8b;
+  --border: #cfd8dc;
+  --accent: #f57c00;
+  --on-accent: #ffffff;
+  --radius: 16px;
+  font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN",
+    "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui,
+    sans-serif;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numbers that tick (purse, timer, prices) keep a fixed
+   width so the HUD never jitters as digits change. */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* きれいMAX lettering: at the highest quality every DOM
+   surface gets the display face for headings, a touch
+   more tracking, and crisper shadows — the canvas side
+   mirrors this with larger, higher-resolution text
+   sprites (see drawBubble / blockCard in game.ts). */
+.pretty-type {
+  letter-spacing: 0.012em;
+}
+.pretty-type .font-display {
+  letter-spacing: 0.03em;
+  text-shadow:
+    0 2px 0 rgba(29, 43, 69, 0.16),
+    0 6px 18px rgba(2, 119, 189, 0.22);
+}
+.pretty-type .title-ink {
+  background: linear-gradient(92deg, #f4ecd8 0%, #e8ddc4 40%, #e3c565 78%, #a8841c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 3px 0 rgba(29, 43, 69, 0.18));
+}
+
+/* Display lettering for the title and big headings: the
+   heaviest round gothic, tight tracking, a soft game-like
+   drop shadow. */
+.font-display {
+  font-family: "Zen Old Mincho", "Shippori Mincho B1",
+    "Hiragino Mincho ProN", "Yu Mincho", serif;
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 0 rgba(29, 43, 69, 0.14);
+}
+
+/* Gradient title ink, sky to sunset. */
+.title-ink {
+  background: linear-gradient(92deg, #f4ecd8 0%, #e8ddc4 42%, #e3c565 80%, #a8841c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 0 rgba(29, 43, 69, 0.16));
+}
+
+/* 軽量 quality: the HUD floats over a canvas that repaints every
+   frame, so drop shadows and transitions — compositing them over
+   the moving game is a steady tax on weak GPUs. */
+.perf-light *,
+.perf-light *::before,
+.perf-light *::after {
+  box-shadow: none !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}

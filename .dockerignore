@@ -1,0 +1,16 @@
+node_modules
+app.db
+app.db-shm
+app.db-wal
+audits
+.space-build
+.space-build-cvm
+.harness
+client/dist
+client/dist-cvm
+server/dist
+deploy/dist-client
+deploy/dist-server
+deploy/.env
+data
+*.log

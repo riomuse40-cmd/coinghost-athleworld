@@ -1,0 +1,2733 @@
+import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
+import { and, asc, desc, eq, gt, lt, ne, or } from "drizzle-orm";
+import * as schema from "./schema";
+
+// Shadow-fox income is settled here, on the server, instead of on
+// the player's device: the client reports its current coins-per-
+// second rate (and any not-yet-settled coins it already spent),
+// and the server integrates that rate over real elapsed time,
+// writes the coins into the stored save, and returns the net
+// amount added. Offline earnings are settled the same way on
+// load, from the rate and timestamp stored in the save. The
+// device only interpolates the purse display between settlements
+// and never autosaves the drip — rendering, input and physics
+// stay on the device, everything countable moves here.
+
+type SaveJson = Record<string, unknown>;
+
+// three save slots per owner; the pre-slot save lives in slot 1,
+// and each slot keeps its own shadow-fox accrual clock (same id)
+const slotArg = z.number().int().min(1).max(3).default(1);
+// the device account secret, sent with save actions so the public
+// server build (deploy/) can tell whose slots these are; inside
+// Muse the signed-in viewer decides instead (resolveSaveOwner)
+const ownerSecretArg = z.string().min(16).max(128).optional();
+
+function parseSave(data: string): SaveJson | null {
+  try {
+    const parsed: unknown = JSON.parse(data);
+    return parsed && typeof parsed === "object"
+      ? (parsed as SaveJson)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function num(obj: SaveJson, key: string): number {
+  const v = obj[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+// 月影の札 raises the away rate by 25% per level, as in the game
+function moonsealFactor(save: SaveJson): number {
+  const perks = save.perks;
+  const lv =
+    perks && typeof perks === "object"
+      ? num(perks as SaveJson, "moonseal")
+      : 0;
+  return 1 + 0.25 * Math.max(0, lv);
+}
+
+function creditSave(save: SaveJson, gross: number, net: number, now: number) {
+  save.coins = num(save, "coins") + net;
+  save.lifeEarned = num(save, "lifeEarned") + Math.max(0, gross);
+  const stats =
+    save.stats && typeof save.stats === "object"
+      ? (save.stats as SaveJson)
+      : {};
+  stats.earned = num(stats, "earned") + Math.max(0, gross);
+  save.stats = stats;
+  save.savedAt = now;
+}
+
+// ---------- online play ----------
+// Realtime presence, rankings, rival ghosts and chat all ride
+// on these actions: clients heartbeat their fox's position a
+// few times a second and receive everyone else who is in the
+// tower right now, plus any chat since their last poll. Best
+// times are submitted with their ghost recording, so another
+// player can race the exact run. The server sanity-checks
+// every record (a time no fox could run, or a recording that
+// does not match the time, is refused) so the ranking stays
+// honest even though the game itself runs on the device.
+
+const ONLINE_WINDOW_MS = 15000; // generous: a laggy device may stall seconds between heartbeats // heartbeat older than this = gone
+
+const playerIdSchema = z
+  .string()
+  .min(8)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
+const secretSchema = z.string().min(16).max(128);
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+// 'ok' secret matches, 'claim' row predates secrets and takes
+// this one, 'new' no row yet, 'bad' someone else's identity
+async function secretVerdict(
+  row: { secretHash: string } | undefined,
+  secret: string,
+): Promise<"ok" | "claim" | "new" | "bad"> {
+  if (!row) return "new";
+  if (!row.secretHash) return "claim";
+  return row.secretHash === (await sha256Hex(secret)) ? "ok" : "bad";
+}
+
+// Whose save slots an action touches, and who may adopt the
+// saves written before owners existed (owner '').
+//
+// Inside Muse the signed-in viewer is the owner, so the same
+// tower follows the player across devices exactly as the old
+// single save did. Only the space's verified owner may adopt
+// the legacy unowned rows; another viewer gets fresh slots of
+// their own and can never take the owner's tower by arriving
+// first. With no viewer at all (agent invocations, old
+// clients) the legacy slots answer directly, as before.
+//
+// On the public server build (deploy/, whose server marks
+// its ctx publicServer) there is no viewer, so the owner is a
+// hash of the device account secret the client sends —
+// unguessable, stable for that device, never stored in the
+// clear. A fresh public database has no unowned rows; if the
+// operator carries a database over and wants its legacy save
+// adopted, they set CG_CLAIM_LEGACY_SAVES=1 for the first
+// open by the save's owner, then unset it. Nobody else can
+// claim it.
+async function resolveSaveOwner(
+  ctx: Ctx,
+  ownerSecret: string | undefined,
+): Promise<string> {
+  const viewer = ctx.viewer as
+    | {
+        ownerUserId?: string;
+        userId?: string;
+        shareId?: string;
+        isOwner?: boolean;
+      }
+    | undefined;
+  // the public build's server marks its ctx (deploy/server.ts);
+  // inside Muse these flags are simply absent
+  const host = ctx as { publicServer?: boolean; claimLegacySaves?: boolean };
+  const publicServer = host.publicServer === true;
+  let owner = "";
+  let mayClaimLegacy = false;
+  if (viewer && (viewer.userId || viewer.shareId)) {
+    // key slots by the viewer themselves, not the space owner:
+    // a guest viewer must never land in the owner's slots
+    owner = `viewer:${viewer.userId ?? viewer.shareId}`;
+    mayClaimLegacy =
+      viewer.isOwner === true ||
+      (!!viewer.userId && viewer.userId === viewer.ownerUserId);
+  } else if (publicServer && ownerSecret) {
+    owner = `device:${await sha256Hex(ownerSecret)}`;
+    mayClaimLegacy = host.claimLegacySaves === true;
+  }
+  if (!owner || !mayClaimLegacy) return owner;
+  const db = ctx.db<typeof schema>();
+  const own = await db
+    .select({ id: schema.saves.id })
+    .from(schema.saves)
+    .where(eq(schema.saves.owner, owner))
+    .limit(1);
+  if (own.length === 0) {
+    await db
+      .update(schema.saves)
+      .set({ owner })
+      .where(eq(schema.saves.owner, ""));
+    await db
+      .update(schema.ghostAccrual)
+      .set({ owner })
+      .where(eq(schema.ghostAccrual.owner, ""));
+  }
+  return owner;
+}
+
+const cleanName = (raw: string) =>
+  raw.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 12) || "名無しの狐";
+const cleanText = (raw: string, max: number) =>
+  raw.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+const clampInt = (v: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(hi, Math.floor(v)));
+
+// overall standing: progress through the tower, weighted so a
+// crown and emblems outrank raw grinding, rebirths and the
+// altar keep counting forever
+function overallScore(p: {
+  emblems: number;
+  seals: number;
+  rebirths: number;
+  altarLv: number;
+  crown: number;
+  discovered: number;
+}): number {
+  return (
+    p.emblems * 1000 +
+    p.seals * 120 +
+    p.discovered * 150 +
+    (p.crown ? 2500 : 0) +
+    p.rebirths * 600 +
+    p.altarLv * 80
+  );
+}
+
+const presenceSchema = z.object({
+  id: playerIdSchema,
+  name: z.string().max(12),
+  skin: z.string().max(40),
+  pet: z.string().max(40),
+  hat: z.string().max(40).optional(),
+  outfit: z.string().max(40).optional(),
+  x: z.number().min(-200).max(6500), // staircase tower leans east
+  // the PvP arena sits one floor below the tower foot
+  y: z.number().min(-14500).max(8200),
+  facing: z.number(),
+  pose: z.string().max(16),
+  place: z.string().max(40),
+  emote: z.string().max(48),
+  emoteSeq: z.number().int().min(0).max(1e9),
+  emblems: z.number().int().min(0).max(100),
+  seals: z.number().int().min(0).max(1000),
+  rebirths: z.number().int().min(0).max(1e6),
+  altarLv: z.number().int().min(0).max(1e6),
+  crown: z.boolean(),
+  discovered: z.number().int().min(0).max(100),
+  // PvP loadout, reported with every heartbeat so the arena
+  // always knows what each fox is carrying
+  weapon: z.string().max(40).optional(),
+  weaponLv: z.number().int().min(0).max(80).optional(),
+  maxHp: z.number().int().min(100).max(100000).optional(),
+  inArena: z.boolean().optional(),
+  // duel format: "duel" | "ffa" | "team1".."team4" | "rated",
+  // with an optional weapon rule suffix "-gun" / "-sword"
+  arenaMode: z.string().max(16).optional(),
+  duelAtk: z.number().int().min(0).max(30).optional(),
+  duelDef: z.number().int().min(0).max(30).optional(),
+  arenaSession: z.number().int().min(0).max(1e9).optional(),
+  // rated search timed out client-side: drop the queue so
+  // the client can switch to a CPU fight. Honoured only
+  // while still waiting; a pairing that already landed
+  // simply starts the match instead.
+  ratedCancel: z.boolean().optional(),
+  // economic power for the ranking: log10 of the purse
+  // and its abbreviated label
+  ecoLog: z.number().min(0).max(100000).optional(),
+  ecoLabel: z.string().max(24).optional(),
+});
+
+// ---------- PvP arena ----------
+// Weapons are bought with coins on the client, but damage and
+// cooldown are refereed here from this table — a client can
+// claim any weapon level it likes and still only ever deal
+// this table's damage at this table's pace. Keep in step with
+// WEAPONS in client/src/game.ts.
+const PVP_WEAPONS: Record<
+  string,
+  { dmg: number; cd: number; pellets: number; speed: number;
+    range: number; melee?: boolean }
+> = {
+  pachinko: { dmg: 9, cd: 0.42, pellets: 1, speed: 640, range: 560 },
+  starbow: { dmg: 15, cd: 0.62, pellets: 1, speed: 900, range: 760 },
+  windshot: { dmg: 7, cd: 0.95, pellets: 5, speed: 700, range: 430 },
+  flamestaff: { dmg: 26, cd: 0.8, pellets: 1, speed: 620, range: 620 },
+  icespear: { dmg: 20, cd: 0.5, pellets: 1, speed: 980, range: 820 },
+  thunderrifle: { dmg: 34, cd: 1.15, pellets: 1, speed: 1400, range: 1000 },
+  dragoncannon: { dmg: 16, cd: 1.0, pellets: 3, speed: 680, range: 640 },
+  starcannon: { dmg: 55, cd: 1.5, pellets: 1, speed: 760, range: 700 },
+  mameppou: { dmg: 6, cd: 0.28, pellets: 1, speed: 700, range: 480 },
+  hanabi: { dmg: 14, cd: 0.9, pellets: 1, speed: 560, range: 540 },
+  shuriken: { dmg: 11, cd: 0.38, pellets: 1, speed: 1050, range: 620 },
+  mizudeppou: { dmg: 8, cd: 0.22, pellets: 2, speed: 760, range: 500 },
+  dokubari: { dmg: 13, cd: 0.55, pellets: 1, speed: 880, range: 700 },
+  jishaku: { dmg: 18, cd: 0.7, pellets: 1, speed: 700, range: 600 },
+  hikari: { dmg: 22, cd: 0.48, pellets: 1, speed: 1150, range: 680 },
+  ganseki: { dmg: 38, cd: 1.25, pellets: 1, speed: 540, range: 580 },
+  fubuki: { dmg: 9, cd: 0.8, pellets: 6, speed: 660, range: 460 },
+  coilgun: { dmg: 28, cd: 0.85, pellets: 1, speed: 1600, range: 1100 },
+  yougan: { dmg: 24, cd: 1.1, pellets: 2, speed: 600, range: 620 },
+  kagebari: { dmg: 30, cd: 0.6, pellets: 1, speed: 1200, range: 800 },
+  ryusei: { dmg: 64, cd: 1.7, pellets: 1, speed: 520, range: 520 },
+  arashi: { dmg: 18, cd: 1.2, pellets: 4, speed: 640, range: 660 },
+  tokidokei: { dmg: 42, cd: 1.0, pellets: 1, speed: 820, range: 760 },
+  ginga: { dmg: 72, cd: 1.6, pellets: 1, speed: 800, range: 780 },
+  shuuen: { dmg: 95, cd: 2.0, pellets: 1, speed: 720, range: 820 },
+  // 近距離武器: a swing travels the same shot stream; range
+  // is the arc's reach and speed only sets the hit window
+  bokken: { dmg: 14, cd: 0.38, pellets: 1, speed: 900, range: 108, melee: true },
+  tantou: { dmg: 17, cd: 0.27, pellets: 1, speed: 900, range: 100, melee: true },
+  ootsuchi: { dmg: 32, cd: 0.78, pellets: 1, speed: 900, range: 114, melee: true },
+  tsukikage: { dmg: 37, cd: 0.44, pellets: 1, speed: 900, range: 124, melee: true },
+  nagayari: { dmg: 45, cd: 0.55, pellets: 1, speed: 900, range: 158, melee: true },
+  ryuurin: { dmg: 72, cd: 0.95, pellets: 1, speed: 900, range: 122, melee: true },
+  sousei: { dmg: 54, cd: 0.32, pellets: 1, speed: 900, range: 114, melee: true },
+  oougama: { dmg: 90, cd: 0.85, pellets: 1, speed: 900, range: 148, melee: true },
+  shuuenken: { dmg: 135, cd: 1.1, pellets: 1, speed: 900, range: 140, melee: true },
+};
+const pvpWeapon = (id: string) =>
+  PVP_WEAPONS[id] ?? (PVP_WEAPONS.pachinko as (typeof PVP_WEAPONS)["pachinko"]);
+const pvpDamage = (id: string, lv: number) =>
+  Math.max(1, Math.round(pvpWeapon(id).dmg * Math.pow(1.1, Math.min(80, lv))));
+
+// arena format strings: base ("duel" | "ffa" | "team1".."team4"
+// | "rated") plus an optional weapon rule ("-gun" 銃だけ /
+// "-sword" 剣だけ). Each full string is its own slot pool, so
+// a gun-only duel never meets a sword-only one.
+function parseArenaMode(raw: string | undefined): {
+  mode: string; base: string; rule: string; teamSize: number;
+} {
+  const m = /^(duel|ffa|team([1-4])|rated)(?:-(gun|sword))?$/
+    .exec(raw ?? "");
+  if (!m) return { mode: "duel", base: "duel", rule: "all", teamSize: 1 };
+  return {
+    mode: m[0],
+    base: m[2] ? `team${m[2]}` : (m[1] as string),
+    rule: m[3] ?? "all",
+    teamSize: m[2] ? Number(m[2]) : 1,
+  };
+}
+const weaponFitsRule = (id: string, rule: string) =>
+  rule === "all" ||
+  (rule === "sword" ? !!pvpWeapon(id).melee : !pvpWeapon(id).melee);
+
+// レートマッチ resolution: Elo (K=32), written to both
+// fighters at once. Idempotent — a match already finished
+// (the other side resolved it first) is left alone, so a
+// disconnect seen from both heartbeats counts once.
+async function resolveRatedMatch(
+  ctx: Ctx, winnerId: string, loserId: string, now: number,
+): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.pvpPlayers)
+    .where(or(
+      eq(schema.pvpPlayers.playerId, winnerId),
+      eq(schema.pvpPlayers.playerId, loserId),
+    ))
+    .limit(2);
+  const winner = rows.find((r) => r.playerId === winnerId);
+  const loser = rows.find((r) => r.playerId === loserId);
+  if (!winner || !loser) return;
+  if (winner.matchState === "finished" ||
+      loser.matchState === "finished") return;
+  const expected = 1 /
+    (1 + Math.pow(10, (loser.rating - winner.rating) / 400));
+  const delta = Math.max(1, Math.round(32 * (1 - expected)));
+  await db.update(schema.pvpPlayers).set({
+    rating: winner.rating + delta,
+    ratedWins: winner.ratedWins + 1,
+    matchWins: winner.matchWins + 1,
+    matchState: "finished", matchResult: "win",
+    ratingDelta: delta, resolvedAt: now, updatedAt: now,
+  }).where(eq(schema.pvpPlayers.playerId, winnerId));
+  await db.update(schema.pvpPlayers).set({
+    rating: Math.max(0, loser.rating - delta),
+    ratedLosses: loser.ratedLosses + 1,
+    matchLosses: loser.matchLosses + 1,
+    matchState: "finished", matchResult: "loss",
+    ratingDelta: -delta, resolvedAt: now, updatedAt: now,
+  }).where(eq(schema.pvpPlayers.playerId, loserId));
+}
+
+const emptyPvp = {
+  hp: 100,
+  maxHp: 100,
+  kills: 0,
+  deaths: 0,
+  score: 0,
+  streak: 0,
+  respawnAt: 0,
+  invulnUntil: 0,
+  duelFull: false,
+  team: 0,
+  mode: "duel",
+  players: [] as {
+    id: string; name: string; hp: number; maxHp: number;
+    weapon: string; weaponLv: number; kills: number;
+    deaths: number; score: number; dead: boolean;
+    team: number; mode: string;
+  }[],
+  shots: [] as {
+    id: number; shooterId: string; weapon: string; weaponLv: number;
+    x: number; y: number; angle: number; at: number;
+  }[],
+  events: [] as {
+    id: number; kind: string; actorId: string; targetId: string;
+    actorName: string; targetName: string; dmg: number;
+    weapon: string; at: number;
+  }[],
+  shotLatest: 0,
+  eventLatest: 0,
+  rating: 1500,
+  ratedWins: 0,
+  ratedLosses: 0,
+  matchState: "",
+  opponentName: "",
+  opponentRating: 0,
+  ratingDelta: 0,
+  matchResult: "",
+  matchKills: 0,
+  opponentMatchKills: 0,
+};
+
+
+// ---------- 取引所 (exchange) ----------
+// Wallets and the trade board. Identity is the same
+// per-device id + secret as presence; a wallet row is
+// created on first use. Coin amounts are whole coins.
+const coinAmount = z.number().int().min(1).max(1_000_000_000_000_000);
+const tradeAuth = z.object({
+  playerId: playerIdSchema,
+  secret: secretSchema,
+  name: z.string().max(12).optional(),
+});
+async function tradePlayer(
+  ctx: Ctx, playerId: string, secret: string, name?: string,
+): Promise<{ ok: boolean; name: string }> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.onlinePlayers)
+    .where(eq(schema.onlinePlayers.id, playerId))
+    .limit(1);
+  const verdict = await secretVerdict(rows[0], secret);
+  if (verdict === "bad") return { ok: false, name: "" };
+  const now = Date.now();
+  if (verdict === "new") {
+    await db.insert(schema.onlinePlayers).values({
+      id: playerId,
+      name: cleanName(name ?? ""),
+      secretHash: await sha256Hex(secret),
+      createdAt: now,
+      lastSeen: 0,
+    });
+    return { ok: true, name: cleanName(name ?? "") };
+  }
+  if (verdict === "claim") {
+    await db
+      .update(schema.onlinePlayers)
+      .set({ secretHash: await sha256Hex(secret) })
+      .where(eq(schema.onlinePlayers.id, playerId));
+  }
+  return { ok: true, name: rows[0]?.name ?? cleanName(name ?? "") };
+}
+async function walletBalance(ctx: Ctx, playerId: string): Promise<number> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.wallets)
+    .where(eq(schema.wallets.playerId, playerId))
+    .limit(1);
+  return rows[0]?.coins ?? 0;
+}
+async function walletSet(ctx: Ctx, playerId: string, coins: number) {
+  const db = ctx.db<typeof schema>();
+  await db
+    .insert(schema.wallets)
+    .values({ playerId, coins, updatedAt: Date.now() })
+    .onConflictDoUpdate({
+      target: schema.wallets.playerId,
+      set: { coins, updatedAt: Date.now() },
+    });
+}
+const tradeOfferView = z.object({
+  id: z.number(),
+  sellerId: z.string(),
+  sellerName: z.string(),
+  kind: z.string(),
+  itemId: z.string(),
+  price: z.number(),
+  mine: z.boolean(),
+});
+const tradeEventView = z.object({
+  id: z.number(),
+  kind: z.string(),
+  otherName: z.string(),
+  itemKind: z.string(),
+  itemId: z.string(),
+  coins: z.number(),
+  at: z.number(),
+});
+const tradeState = z.object({
+  ok: z.boolean(),
+  reason: z.string(),
+  wallet: z.number(),
+  offers: z.array(tradeOfferView),
+  events: z.array(tradeEventView),
+});
+async function tradeStateOf(
+  ctx: Ctx, playerId: string,
+): Promise<z.infer<typeof tradeState>> {
+  const db = ctx.db<typeof schema>();
+  const offers = await db
+    .select()
+    .from(schema.tradeOffers)
+    .where(eq(schema.tradeOffers.status, "open"))
+    .orderBy(desc(schema.tradeOffers.id))
+    .limit(80);
+  const events = await db
+    .select()
+    .from(schema.tradeEvents)
+    .where(
+      and(
+        eq(schema.tradeEvents.playerId, playerId),
+        eq(schema.tradeEvents.seen, 0),
+      ),
+    )
+    .orderBy(asc(schema.tradeEvents.id))
+    .limit(40);
+  return {
+    ok: true,
+    reason: "",
+    wallet: await walletBalance(ctx, playerId),
+    offers: offers.map((o) => ({
+      id: o.id,
+      sellerId: o.sellerId,
+      sellerName: o.sellerName,
+      kind: o.kind,
+      itemId: o.itemId,
+      price: o.price,
+      mine: o.sellerId === playerId,
+    })),
+    events: events.map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      otherName: e.otherName,
+      itemKind: e.itemKind,
+      itemId: e.itemId,
+      coins: e.coins,
+      at: e.at,
+    })),
+  };
+}
+const tradeFail = (reason: string): z.infer<typeof tradeState> => ({
+  ok: false, reason, wallet: 0, offers: [], events: [],
+});
+
+export const Actions = {
+  listSaves: defineAction({
+    description:
+      "Lists the three save slots for コインゴースト アスレワールド with a small summary of each (coins, rebirths, cleared floors, crown, last saved), so the player can pick a slot to continue, start fresh, or delete.",
+    request: z.object({ ownerSecret: ownerSecretArg }),
+    response: z.object({
+      slots: z.array(z.object({
+        slot: z.number(),
+        exists: z.boolean(),
+        updatedAt: z.number().nullable(),
+        coins: z.number(),
+        rebirths: z.number(),
+        cleared: z.number(),
+        crown: z.boolean(),
+      })),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const owner = await resolveSaveOwner(ctx, args.ownerSecret);
+      const rows = await db
+        .select()
+        .from(schema.saves)
+        .where(eq(schema.saves.owner, owner));
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      return {
+        slots: [1, 2, 3].map((slot) => {
+          const row = byId.get(slot);
+          const save = row ? parseSave(row.data) : null;
+          return {
+            slot,
+            exists: !!row,
+            updatedAt: row ? row.updatedAt : null,
+            coins: save ? num(save, "coins") : 0,
+            rebirths: save ? num(save, "rebirths") : 0,
+            cleared: save && Array.isArray(save.cleared)
+              ? save.cleared.length : 0,
+            crown: !!(save && save.crown),
+          };
+        }),
+      };
+    },
+  }),
+
+  loadSave: defineAction({
+    description:
+      "Loads the saved game state for コインゴースト アスレワールド, settling shadow-fox offline earnings on the server first, or null when no save exists yet.",
+    request: z.object({ slot: slotArg, ownerSecret: ownerSecretArg }),
+    response: z.object({
+      data: z.string().nullable(),
+      updatedAt: z.number().nullable(),
+      offlineAmount: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const owner = await resolveSaveOwner(ctx, args.ownerSecret);
+      const rows = await db
+        .select()
+        .from(schema.saves)
+        .where(
+          and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+        )
+        .limit(1);
+      const row = rows[0];
+      if (!row) return { data: null, updatedAt: null, offlineAmount: 0 };
+      const now = Date.now();
+      // a fresh session starts the server's fox clock now; away
+      // time is paid by the offline settlement below, never twice
+      await db
+        .insert(schema.ghostAccrual)
+        .values({ owner, id: args.slot, lastAt: now, bank: 0 })
+        .onConflictDoUpdate({
+          target: [schema.ghostAccrual.owner, schema.ghostAccrual.id],
+          set: { lastAt: now, bank: 0 },
+        });
+      const save = parseSave(row.data);
+      if (!save) return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0 };
+      // offline earnings, settled server-side: 75% of the written
+      // rate for the whole time away (月影の札 raises it), once the
+      // game has been closed for at least a minute
+      const rate = num(save, "ghostRate");
+      const savedAt = num(save, "savedAt");
+      const elapsed = savedAt > 0 ? (now - savedAt) / 1000 : 0;
+      if (rate > 0 && elapsed >= 60) {
+        const amount = Math.floor(
+          rate * elapsed * 0.75 * moonsealFactor(save),
+        );
+        if (amount > 0) {
+          creditSave(save, amount, amount, now);
+          const data = JSON.stringify(save);
+          await db
+            .update(schema.saves)
+            .set({ data, updatedAt: now })
+            .where(
+              and(
+                eq(schema.saves.owner, owner),
+                eq(schema.saves.id, args.slot),
+              ),
+            );
+          return { data, updatedAt: now, offlineAmount: amount };
+        }
+      }
+      return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0 };
+    },
+  }),
+
+  accrueGhosts: defineAction({
+    description:
+      "Settles shadow-fox income on the server: integrates the reported coins-per-second rate over the real time since the last settlement, writes the coins into the stored save, and returns the net amount added.",
+    request: z.object({
+      // the coin economy inflates without a ceiling, so these
+      // caps sit far past any reachable rate — a tighter cap
+      // made late-game settlements fail validation outright
+      ratePerSec: z.number().min(0).max(1e30),
+      spent: z.number().min(0).max(1e30),
+      away: z.boolean(),
+      slot: slotArg,
+      ownerSecret: ownerSecretArg,
+    }),
+    response: z.object({ added: z.number(), applied: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const owner = await resolveSaveOwner(ctx, args.ownerSecret);
+      const now = Date.now();
+      const accrualRows = await db
+        .select()
+        .from(schema.ghostAccrual)
+        .where(
+          and(
+            eq(schema.ghostAccrual.owner, owner),
+            eq(schema.ghostAccrual.id, args.slot),
+          ),
+        )
+        .limit(1);
+      const accrual = accrualRows[0];
+      // a zero rate with nothing spent is the client's clock-reset
+      // signal (rebirth / fresh life): restart from now, bank empty
+      if (args.ratePerSec <= 0 && args.spent <= 0) {
+        await db
+          .insert(schema.ghostAccrual)
+          .values({ owner, id: args.slot, lastAt: now, bank: 0 })
+          .onConflictDoUpdate({
+            target: [schema.ghostAccrual.owner, schema.ghostAccrual.id],
+            set: { lastAt: now, bank: 0 },
+          });
+        return { added: 0, applied: true };
+      }
+      if (!accrual) {
+        await db
+          .insert(schema.ghostAccrual)
+          .values({ owner, id: args.slot, lastAt: now, bank: 0 });
+        return { added: 0, applied: false };
+      }
+      const saveRows = await db
+        .select()
+        .from(schema.saves)
+        .where(
+          and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+        )
+        .limit(1);
+      const saveRow = saveRows[0];
+      const save = saveRow ? parseSave(saveRow.data) : null;
+      if (!saveRow || !save) return { added: 0, applied: false };
+      const elapsed = Math.min(
+        7 * 24 * 3600,
+        Math.max(0, (now - accrual.lastAt) / 1000),
+      );
+      // while the game is open the written rate is paid in full;
+      // time with the tab hidden or the device asleep pays the
+      // offline 75% past the first two seconds, as the help says
+      const effective = args.away
+        ? Math.min(elapsed, 2) +
+          Math.max(0, elapsed - 2) * 0.75 * moonsealFactor(save)
+        : Math.min(elapsed, 180) +
+          Math.max(0, elapsed - 180) * 0.75 * moonsealFactor(save);
+      const gross = args.ratePerSec * effective;
+      const bank = accrual.bank + gross - args.spent;
+      const added = Math.trunc(bank);
+      creditSave(save, Math.round(gross), added, now);
+      save.ghostRate = args.ratePerSec;
+      await db
+        .update(schema.saves)
+        .set({ data: JSON.stringify(save), updatedAt: now })
+        .where(
+          and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+        );
+      await db
+        .update(schema.ghostAccrual)
+        .set({ lastAt: now, bank: bank - added })
+        .where(
+          and(
+            eq(schema.ghostAccrual.owner, owner),
+            eq(schema.ghostAccrual.id, args.slot),
+          ),
+        );
+      return { added, applied: true };
+    },
+  }),
+
+  saveSave: defineAction({
+    description:
+      "Persists the whole game state JSON for コインゴースト アスレワールド so progress, best times and ghosts survive reloads.",
+    request: z.object({
+      data: z.string().min(2).max(2_000_000),
+      slot: slotArg,
+      ownerSecret: ownerSecretArg,
+    }),
+    response: z.object({ ok: z.literal(true), savedAt: z.number() }),
+    async handler(ctx, args): Promise<{ ok: true; savedAt: number }> {
+      const db = ctx.db<typeof schema>();
+      const owner = await resolveSaveOwner(ctx, args.ownerSecret);
+      const now = Date.now();
+      await db
+        .insert(schema.saves)
+        .values({ owner, id: args.slot, data: args.data, updatedAt: now })
+        .onConflictDoUpdate({
+          target: [schema.saves.owner, schema.saves.id],
+          set: { data: args.data, updatedAt: now },
+        });
+      return { ok: true, savedAt: now };
+    },
+  }),
+
+  deleteSave: defineAction({
+    description:
+      "Deletes the saved game state for コインゴースト アスレワールド entirely, so the next load starts a brand-new tower.",
+    request: z.object({ slot: slotArg, ownerSecret: ownerSecretArg }),
+    response: z.object({ ok: z.literal(true) }),
+    async handler(ctx, args): Promise<{ ok: true }> {
+      const db = ctx.db<typeof schema>();
+      const owner = await resolveSaveOwner(ctx, args.ownerSecret);
+      await db
+        .delete(schema.saves)
+        .where(
+          and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+        );
+      await db
+        .delete(schema.ghostAccrual)
+        .where(
+          and(
+            eq(schema.ghostAccrual.owner, owner),
+            eq(schema.ghostAccrual.id, args.slot),
+          ),
+        );
+      return { ok: true };
+    },
+  }),
+  // Developer cheats: authorization and application both live
+  // here. The client only sends the code the developer typed;
+  // the expected value exists solely as a hash in this server
+  // module, never in client-visible source. A wrong code is a
+  // plain refusal, and nothing is written.
+  devCheat: defineAction({
+    description:
+      "Developer-only cheat for コインゴースト アスレワールド: verifies the developer code on the server and applies the requested grant (coins, weapons, HP, abilities, stage unlocks, shards) directly to the stored save.",
+    request: z.object({
+      code: z.string().min(1).max(64),
+      kind: z.enum([
+        "check", "coins1m", "coins100m", "coins10b",
+        "weapons", "hp", "abilities", "unlock", "shards",
+      ]),
+      slot: slotArg,
+      ownerSecret: ownerSecretArg,
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const expected =
+        "cdad86ca9450d1c143675a8436131cabaf55905c114fa4524bf6a9ec5662cad7";
+      if ((await sha256Hex(args.code.trim())) !== expected)
+        return { ok: false };
+      if (args.kind === "check") return { ok: true };
+      const db = ctx.db<typeof schema>();
+      const owner = await resolveSaveOwner(ctx, args.ownerSecret);
+      const rows = await db
+        .select()
+        .from(schema.saves)
+        .where(
+          and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+        )
+        .limit(1);
+      const row = rows[0];
+      const save = row ? parseSave(row.data) : null;
+      if (!row || !save) return { ok: false };
+      const rec = (key: string): SaveJson => {
+        const v = save[key];
+        const out =
+          v && typeof v === "object" && !Array.isArray(v)
+            ? (v as SaveJson)
+            : {};
+        save[key] = out;
+        return out;
+      };
+      switch (args.kind) {
+        case "coins1m":
+          save.coins = num(save, "coins") + 1_000_000;
+          break;
+        case "coins100m":
+          save.coins = num(save, "coins") + 100_000_000;
+          break;
+        case "coins10b":
+          save.coins = num(save, "coins") + 10_000_000_000;
+          break;
+        case "weapons": {
+          const ids = [
+            "pachinko", "starbow", "windshot", "flamestaff", "icespear",
+            "thunderrifle", "dragoncannon", "starcannon", "mameppou",
+            "hanabi", "shuriken", "mizudeppou", "dokubari", "jishaku",
+            "hikari", "ganseki", "fubuki", "coilgun", "yougan",
+            "kagebari", "ryusei", "arashi", "tokidokei", "ginga", "shuuen",
+            "bokken", "tantou", "ootsuchi", "tsukikage", "nagayari",
+            "ryuurin", "sousei", "oougama", "shuuenken",
+          ];
+          save.ownedWeapons = ids;
+          const lv = rec("weaponLv");
+          for (const id of ids) lv[id] = num(lv, id) + 10;
+          break;
+        }
+        case "hp":
+          save.hpLv = num(save, "hpLv") + 10;
+          save.bootsLv = 5;
+          save.featherLv = 2;
+          break;
+        case "abilities": {
+          const up = rec("upgrades");
+          for (const id of ["double", "triple", "dash", "glide", "wallkick"])
+            up[id] = 1;
+          break;
+        }
+        case "unlock":
+          save.discovered = [1, 2, 3, 4, 5, 6, 7, 8];
+          save.cleared = [1, 2, 3, 4, 5, 6, 7];
+          save.unlocked = [1, 2, 3, 4, 5, 6, 7];
+          save.crown = true;
+          save.hiddenFound = true;
+          break;
+        case "shards":
+          save.shards = num(save, "shards") + 100;
+          save.totalShards = num(save, "totalShards") + 100;
+          save.altarLv = num(save, "altarLv") + 1;
+          break;
+      }
+      const now = Date.now();
+      save.savedAt = now;
+      await db
+        .update(schema.saves)
+        .set({ data: JSON.stringify(save), updatedAt: now })
+        .where(
+          and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+        );
+      return { ok: true };
+    },
+  }),
+
+  // The account itself, apart from presence: the public id +
+  // secret the device keeps locally are registered here on
+  // first entry and reconciled on every load and every name
+  // or setting change, so re-entering restores the same
+  // account — name, rating record, wallet and settings —
+  // instead of minting a new fox. Name and settings carry
+  // the device timestamp of their last change; anything
+  // older (a stale tab, an out-of-order retry) is refused
+  // and the stored, newer values are returned for the
+  // client to adopt, so a rename can never roll back.
+  accountSync: defineAction({
+    description:
+      "Registers or restores this device's online account for コインゴースト アスレワールド (public id, display name, settings, rating record and wallet), refusing stale name/setting writes so renames never roll back.",
+    request: z.object({
+      id: playerIdSchema,
+      secret: secretSchema,
+      name: z.string().max(16),
+      nameAt: z.number().int().min(0),
+      online: z.boolean(),
+      glideAuto: z.boolean(),
+      settingsAt: z.number().int().min(0),
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      id: z.string(),
+      name: z.string(),
+      nameAt: z.number(),
+      online: z.boolean(),
+      glideAuto: z.boolean(),
+      settingsAt: z.number(),
+      rating: z.number(),
+      ratedWins: z.number(),
+      ratedLosses: z.number(),
+      wallet: z.number(),
+      createdAt: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const now = Date.now();
+      const fail = {
+        ok: false, id: args.id, name: "", nameAt: 0,
+        online: args.online, glideAuto: args.glideAuto,
+        settingsAt: args.settingsAt, rating: 1500,
+        ratedWins: 0, ratedLosses: 0, wallet: 0, createdAt: 0,
+      };
+      const rows = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.id))
+        .limit(1);
+      const prev = rows[0];
+      const verdict = await secretVerdict(prev, args.secret);
+      if (verdict === "bad") return fail;
+      const secretHash = await sha256Hex(args.secret);
+      const incomingName = cleanName(args.name);
+      const acceptName = !prev || args.nameAt >= prev.nameAt;
+      const name = acceptName ? incomingName : prev.name;
+      const nameAt = acceptName
+        ? Math.max(args.nameAt, prev?.nameAt ?? 0)
+        : prev.nameAt;
+      let storedSettings: {
+        online?: unknown; glideAuto?: unknown; at?: unknown;
+      } = {};
+      try {
+        const parsed: unknown = JSON.parse(prev?.settings || "{}");
+        if (parsed && typeof parsed === "object")
+          storedSettings = parsed as typeof storedSettings;
+      } catch { /* a corrupt settings blob just gets replaced */ }
+      const storedAt =
+        typeof storedSettings.at === "number" ? storedSettings.at : 0;
+      const acceptSettings = !prev || args.settingsAt >= storedAt;
+      const online = acceptSettings
+        ? args.online
+        : storedSettings.online !== false;
+      const glideAuto = acceptSettings
+        ? args.glideAuto
+        : storedSettings.glideAuto !== false;
+      const settingsAt = acceptSettings
+        ? Math.max(args.settingsAt, storedAt)
+        : storedAt;
+      const settings = JSON.stringify({ online, glideAuto, at: settingsAt });
+      if (!prev) {
+        await db.insert(schema.onlinePlayers).values({
+          id: args.id,
+          name,
+          nameAt,
+          settings,
+          secretHash,
+          createdAt: now,
+          lastSeen: 0, // presence heartbeat owns lastSeen
+        });
+      } else {
+        await db
+          .update(schema.onlinePlayers)
+          .set({ name, nameAt, settings, secretHash })
+          .where(eq(schema.onlinePlayers.id, args.id));
+        if (prev.name !== name) {
+          // rankings and open trade offers show the new name
+          // at once, not whenever they next happen to update
+          await db
+            .update(schema.onlineRecords)
+            .set({ name })
+            .where(eq(schema.onlineRecords.playerId, args.id));
+          await db
+            .update(schema.tradeOffers)
+            .set({ sellerName: name })
+            .where(
+              and(
+                eq(schema.tradeOffers.sellerId, args.id),
+                eq(schema.tradeOffers.status, "open"),
+              ),
+            );
+        }
+      }
+      // the rating record and wallet belong to the account:
+      // make sure both rows exist from first entry, so the
+      // restored account always carries them
+      const pvpRows = await db
+        .select()
+        .from(schema.pvpPlayers)
+        .where(eq(schema.pvpPlayers.playerId, args.id))
+        .limit(1);
+      if (!pvpRows[0])
+        await db.insert(schema.pvpPlayers).values({
+          playerId: args.id, updatedAt: now,
+        });
+      const walletRows = await db
+        .select()
+        .from(schema.wallets)
+        .where(eq(schema.wallets.playerId, args.id))
+        .limit(1);
+      if (!walletRows[0])
+        await db.insert(schema.wallets).values({
+          playerId: args.id, coins: 0, updatedAt: now,
+        });
+      const pvp = pvpRows[0];
+      return {
+        ok: true,
+        id: args.id,
+        name,
+        nameAt,
+        online,
+        glideAuto,
+        settingsAt,
+        rating: pvp?.rating ?? 1500,
+        ratedWins: pvp?.ratedWins ?? 0,
+        ratedLosses: pvp?.ratedLosses ?? 0,
+        wallet: walletRows[0]?.coins ?? 0,
+        createdAt: prev?.createdAt ?? now,
+      };
+    },
+  }),
+
+  onlineSync: defineAction({
+    description:
+      "Realtime online heartbeat for コインゴースト アスレワールド: publishes this fox's position, look, stamp and progress, referees PvP arena shots and hits, and returns every other player currently in the tower plus new chat messages and arena state.",
+    request: z.object({
+      me: presenceSchema,
+      secret: secretSchema,
+      chatSince: z.number().int().min(0),
+      // PvP: shots fired since the last heartbeat, hits the
+      // victim's client saw land, and the cursors for the
+      // shot / event streams coming back
+      shots: z
+        .array(
+          z.object({
+            x: z.number().min(-200).max(3000),
+            y: z.number().min(-14500).max(8200),
+            angle: z.number().min(-Math.PI * 2).max(Math.PI * 2),
+            ageMs: z.number().int().min(0).max(3000),
+            weapon: z.string().max(40).optional(),
+            weaponLv: z.number().int().min(0).max(80).optional(),
+          }),
+        )
+        .max(12)
+        .optional(),
+      hits: z
+        .array(
+          z.object({
+            shotId: z.number().int().min(1),
+            pellet: z.number().int().min(0).max(8),
+          }),
+        )
+        .max(24)
+        .optional(),
+      shotSince: z.number().int().min(0).optional(),
+      eventSince: z.number().int().min(0).optional(),
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      serverNow: z.number(),
+      onlineCount: z.number(),
+      players: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          skin: z.string(),
+          pet: z.string(),
+          hat: z.string(),
+          outfit: z.string(),
+          x: z.number(),
+          y: z.number(),
+          facing: z.number(),
+          pose: z.string(),
+          place: z.string(),
+          emote: z.string(),
+          emoteAt: z.number(),
+          emblems: z.number(),
+          crown: z.boolean(),
+        }),
+      ),
+      chat: z.array(
+        z.object({
+          id: z.number(),
+          playerId: z.string(),
+          name: z.string(),
+          text: z.string(),
+          at: z.number(),
+        }),
+      ),
+      chatLatest: z.number(),
+      chatReset: z.boolean().optional(),
+      pvp: z.object({
+        hp: z.number(),
+        maxHp: z.number(),
+        kills: z.number(),
+        deaths: z.number(),
+        score: z.number(),
+        streak: z.number(),
+        respawnAt: z.number(),
+        invulnUntil: z.number(),
+        duelFull: z.boolean().optional(),
+        team: z.number().optional(),
+        mode: z.string().optional(),
+        players: z.array(
+          z.object({
+            id: z.string(),
+            name: z.string(),
+            hp: z.number(),
+            maxHp: z.number(),
+            weapon: z.string(),
+            weaponLv: z.number(),
+            kills: z.number(),
+            deaths: z.number(),
+            score: z.number(),
+            dead: z.boolean(),
+            team: z.number().optional(),
+            mode: z.string().optional(),
+            ageMs: z.number().optional(),
+          }),
+        ),
+        shots: z.array(
+          z.object({
+            id: z.number(),
+            shooterId: z.string(),
+            weapon: z.string(),
+            weaponLv: z.number(),
+            x: z.number(),
+            y: z.number(),
+            angle: z.number(),
+            at: z.number(),
+          }),
+        ),
+        events: z.array(
+          z.object({
+            id: z.number(),
+            kind: z.string(),
+            actorId: z.string(),
+            targetId: z.string(),
+            actorName: z.string(),
+            targetName: z.string(),
+            dmg: z.number(),
+            weapon: z.string(),
+            at: z.number(),
+          }),
+        ),
+        shotLatest: z.number(),
+        eventLatest: z.number(),
+        rating: z.number().optional(),
+        ratedWins: z.number().optional(),
+        ratedLosses: z.number().optional(),
+        matchState: z.string().optional(),
+        opponentName: z.string().optional(),
+        opponentRating: z.number().optional(),
+        opponentId: z.string().optional(),
+        ratingDelta: z.number().optional(),
+        matchResult: z.string().optional(),
+        matchKills: z.number().optional(),
+        opponentMatchKills: z.number().optional(),
+      }),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const now = Date.now();
+      const me = args.me;
+      const name = cleanName(me.name);
+      const existing = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, me.id))
+        .limit(1);
+      const prev = existing[0];
+      const secretHash = await sha256Hex(args.secret);
+      if (prev && prev.secretHash && prev.secretHash !== secretHash) {
+        // someone else's public id without their secret: refuse
+        // quietly, publish nothing, reveal nothing
+        return {
+          ok: false,
+          serverNow: now,
+          onlineCount: 0,
+          players: [],
+          chat: [],
+          chatLatest: args.chatSince,
+          pvp: {
+            ...emptyPvp,
+            shotLatest: args.shotSince ?? 0,
+            eventLatest: args.eventSince ?? 0,
+          },
+        };
+      }
+      const emoteChanged = !prev || me.emoteSeq !== prev.emoteSeq;
+      // accountSync owns the display name once it has been
+      // timestamped: a heartbeat from a stale tab carrying
+      // the old name must not roll a rename back. Legacy
+      // rows (nameAt 0) still take the heartbeat's name.
+      const row = {
+        id: me.id,
+        name: prev && prev.nameAt > 0 ? prev.name : name,
+        skin: cleanText(me.skin, 40) || "akagitsune",
+        pet: cleanText(me.pet, 40) || "none",
+        hat: cleanText(me.hat ?? "none", 40) || "none",
+        outfit: cleanText(me.outfit ?? "none", 40) || "none",
+        x: me.x,
+        y: me.y,
+        facing: me.facing < 0 ? -1 : 1,
+        pose: cleanText(me.pose, 16) || "idle",
+        place: cleanText(me.place, 40),
+        emote: cleanText(me.emote, 48),
+        emoteSeq: me.emoteSeq,
+        emoteAt: emoteChanged && me.emote ? now : (prev?.emoteAt ?? 0),
+        emblems: clampInt(me.emblems, 0, 6),
+        seals: clampInt(me.seals, 0, 18),
+        rebirths: clampInt(me.rebirths, 0, 1e6),
+        altarLv: clampInt(me.altarLv, 0, 1e6),
+        crown: me.crown ? 1 : 0,
+        ecoLog: me.ecoLog ?? prev?.ecoLog ?? 0,
+        ecoLabel: cleanText(me.ecoLabel ?? "", 24) || prev?.ecoLabel || "",
+        discovered: clampInt(me.discovered, 0, 8),
+        secretHash,
+        createdAt: prev?.createdAt ?? now,
+        lastSeen: now,
+      };
+      await db
+        .insert(schema.onlinePlayers)
+        .values(row)
+        .onConflictDoUpdate({
+          target: schema.onlinePlayers.id,
+          set: row,
+        });
+      // keep record names in step with a rename, cheaply: only
+      // when the name actually changed
+      if (prev && prev.name !== row.name) {
+        await db
+          .update(schema.onlineRecords)
+          .set({ name: row.name })
+          .where(eq(schema.onlineRecords.playerId, me.id));
+      }
+      // ----- PvP arena refereeing -----
+      // This fox's fighter row: created on first heartbeat,
+      // healed on entering the arena, revived when its respawn
+      // time passes. Weapon and maxHp follow the loadout the
+      // client reports (bought with coins there); damage and
+      // cooldown are enforced from PVP_WEAPONS here.
+      const weaponId =
+        me.weapon && PVP_WEAPONS[me.weapon] ? me.weapon : "pachinko";
+      const weaponLv = clampInt(me.weaponLv ?? 0, 0, 80);
+      const maxHp = clampInt(me.maxHp ?? 100, 100, 100000);
+      const duelAtk = clampInt(me.duelAtk ?? 0, 0, 20);
+      const duelDef = clampInt(me.duelDef ?? 0, 0, 20);
+      let inArena = me.inArena ? 1 : 0;
+      let duelFull = false;
+      const parsedMode = parseArenaMode(me.arenaMode);
+      const arenaMode = parsedMode.mode;
+      const capacity = parsedMode.base === "ffa" ? 8
+        : parsedMode.base.startsWith("team")
+          ? parsedMode.teamSize * 2
+          : parsedMode.base === "rated" ? 999
+          : 2;
+      let assignedTeam = 0;
+      if (inArena === 1) {
+        // each format has its own slots: 1v1 two foxes, FFA
+        // eight, team twice the team size. A full format
+        // sends this fox back to the lobby.
+        const active = await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(
+            and(
+              eq(schema.pvpPlayers.inArena, 1),
+              eq(schema.pvpPlayers.mode, arenaMode),
+              gt(schema.pvpPlayers.updatedAt, now - ONLINE_WINDOW_MS),
+            ),
+          )
+          .limit(16);
+        const others = active.filter((f) => f.playerId !== me.id);
+        const mine = active.find((f) => f.playerId === me.id);
+        if (!mine && others.length >= capacity) {
+          inArena = 0;
+          duelFull = true;
+        }
+        if (parsedMode.base.startsWith("team")) {
+          assignedTeam = mine
+            ? mine.team
+            : others.filter((f) => f.team === 0).length <=
+                others.filter((f) => f.team === 1).length
+              ? 0
+              : 1;
+        }
+      }
+      const pvpRows = await db
+        .select()
+        .from(schema.pvpPlayers)
+        .where(eq(schema.pvpPlayers.playerId, me.id))
+        .limit(1);
+      let fighter = pvpRows[0];
+      if (!fighter) {
+        fighter = {
+          playerId: me.id, inArena, hp: maxHp, maxHp,
+          weapon: weaponId, weaponLv, kills: 0, deaths: 0,
+          score: 0, streak: 0, lastShotAt: 0, respawnAt: 0,
+          invulnUntil: inArena ? now + 1500 : 0,
+          mode: arenaMode, team: assignedTeam,
+          atk: duelAtk, def: duelDef, updatedAt: now,
+          rating: 1500, ratedWins: 0, ratedLosses: 0,
+          matchKey: "",
+          // a first-ever rated entry queues immediately,
+          // exactly like a re-entry does
+          queueAt: inArena === 1 && parsedMode.base === "rated"
+            ? now : 0,
+          matchKills: 0,
+          matchState: inArena === 1 && parsedMode.base === "rated"
+            ? "waiting" : "",
+          matchResult: "", ratingDelta: 0,
+          opponentId: "", resolvedAt: 0,
+          arenaSession: me.arenaSession ?? 0,
+          matchWins: 0, matchLosses: 0,
+        };
+        await db.insert(schema.pvpPlayers).values(fighter);
+      } else {
+        const sessionChanged =
+          me.arenaSession !== undefined && me.arenaSession > 0 &&
+          me.arenaSession !== fighter.arenaSession;
+        const entering =
+          inArena === 1 &&
+          (fighter.inArena !== 1 || fighter.mode !== arenaMode ||
+            sessionChanged);
+        // abandoning a matched rated game — leaving, moving
+        // to another format, or re-entering fresh — is a
+        // disconnect loss; the opponent never waits forever
+        if ((inArena === 0 || entering) &&
+            fighter.matchState === "matched" &&
+            fighter.opponentId) {
+          await resolveRatedMatch(ctx, fighter.opponentId, me.id, now);
+          const fresh = await db
+            .select()
+            .from(schema.pvpPlayers)
+            .where(eq(schema.pvpPlayers.playerId, me.id))
+            .limit(1);
+          if (fresh[0]) fighter = fresh[0];
+        }
+        const revived =
+          fighter.hp <= 0 && fighter.respawnAt > 0 && now >= fighter.respawnAt;
+        fighter = {
+          ...fighter,
+          inArena,
+          mode: arenaMode,
+          team: entering ? assignedTeam : fighter.team,
+          weapon: weaponId,
+          weaponLv,
+          maxHp,
+          atk: duelAtk,
+          def: duelDef,
+          hp:
+            entering || revived || inArena === 0
+              ? maxHp
+              : Math.min(fighter.hp, maxHp),
+          respawnAt: revived || entering || inArena === 0 ? 0 : fighter.respawnAt,
+          invulnUntil:
+            entering || revived ? now + 2200 : fighter.invulnUntil,
+          // rated queue: entering rated starts waiting;
+          // leaving the arena clears any queue/finished state
+          matchState: entering && parsedMode.base === "rated"
+            ? "waiting"
+            : entering || inArena === 0 ? "" : fighter.matchState,
+          queueAt: entering && parsedMode.base === "rated"
+            ? now
+            : inArena === 0 ? 0 : fighter.queueAt,
+          matchKey: entering || inArena === 0 ? "" : fighter.matchKey,
+          opponentId: entering || inArena === 0
+            ? "" : fighter.opponentId,
+          matchKills: entering ? 0 : fighter.matchKills,
+          matchResult: entering || inArena === 0
+            ? "" : fighter.matchResult,
+          ratingDelta: entering || inArena === 0
+            ? 0 : fighter.ratingDelta,
+          arenaSession: me.arenaSession ?? fighter.arenaSession,
+          updatedAt: now,
+        };
+        // Write only the fields this heartbeat owns. The
+        // old full-row write raced the opponent's
+        // heartbeat: a winner whose heartbeat was in flight
+        // while the victim's report resolved the match
+        // wrote its stale rating / matchState / matchKills
+        // back over the resolution, and the idempotent
+        // resolve then refused to pay the win out — the
+        // rating simply never rose. Rating, record and
+        // match kills are only ever written by the
+        // resolution / hit paths, never by a heartbeat.
+        const heartbeatSet: Partial<typeof fighter> = {
+          inArena: fighter.inArena,
+          mode: fighter.mode,
+          team: fighter.team,
+          weapon: fighter.weapon,
+          weaponLv: fighter.weaponLv,
+          maxHp: fighter.maxHp,
+          atk: fighter.atk,
+          def: fighter.def,
+          hp: fighter.hp,
+          respawnAt: fighter.respawnAt,
+          invulnUntil: fighter.invulnUntil,
+          arenaSession: fighter.arenaSession,
+          updatedAt: fighter.updatedAt,
+        };
+        if (entering || inArena === 0) {
+          heartbeatSet.matchState = fighter.matchState;
+          heartbeatSet.queueAt = fighter.queueAt;
+          heartbeatSet.matchKey = fighter.matchKey;
+          heartbeatSet.opponentId = fighter.opponentId;
+          heartbeatSet.matchKills = fighter.matchKills;
+          heartbeatSet.matchResult = fighter.matchResult;
+          heartbeatSet.ratingDelta = fighter.ratingDelta;
+        }
+        await db
+          .update(schema.pvpPlayers)
+          .set(heartbeatSet)
+          .where(eq(schema.pvpPlayers.playerId, me.id));
+      }
+      // rated queue cancel (search timed out, CPU fallback):
+      // only while still waiting — once matched, the match
+      // stands and leaving is a disconnect loss as before.
+      // Cancelling never touches rating or record.
+      if (me.ratedCancel && inArena === 1 &&
+          parsedMode.base === "rated" &&
+          fighter.matchState === "waiting") {
+        fighter = {
+          ...fighter, matchState: "cancelled", queueAt: 0,
+          matchKey: "", opponentId: "", updatedAt: now,
+        };
+        await db
+          .update(schema.pvpPlayers)
+          .set({
+            matchState: "cancelled", queueAt: 0,
+            matchKey: "", opponentId: "", updatedAt: now,
+          })
+          .where(eq(schema.pvpPlayers.playerId, me.id));
+      }
+      // レートマッチ: pair waiting fighters of the same rule
+      // by closest rating; the acceptable gap widens the
+      // longer either side has waited (100 + 25/s, cap 600)
+      if (inArena === 1 && parsedMode.base === "rated" &&
+          fighter.matchState === "waiting") {
+        const waiting = await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(and(
+            eq(schema.pvpPlayers.inArena, 1),
+            eq(schema.pvpPlayers.mode, arenaMode),
+            eq(schema.pvpPlayers.matchState, "waiting"),
+            gt(schema.pvpPlayers.updatedAt, now - 6000),
+          ))
+          .limit(24);
+        let best: (typeof waiting)[number] | undefined;
+        let bestDiff = Infinity;
+        for (const other of waiting) {
+          if (other.playerId === me.id) continue;
+          const waited = Math.max(
+            now - fighter.queueAt, now - other.queueAt) / 1000;
+          const tolerance = Math.min(600, 100 + waited * 25);
+          const diff = Math.abs(other.rating - fighter.rating);
+          if (diff <= tolerance && diff < bestDiff) {
+            best = other;
+            bestDiff = diff;
+          }
+        }
+        if (best) {
+          const matchKey = `${now}-${me.id}`;
+          const pairSet = {
+            matchKey, matchState: "matched", matchKills: 0,
+            matchResult: "", ratingDelta: 0, queueAt: 0,
+            invulnUntil: now + 3500, updatedAt: now,
+          };
+          await db.update(schema.pvpPlayers)
+            .set({ ...pairSet, opponentId: best.playerId,
+              hp: fighter.maxHp, respawnAt: 0 })
+            .where(eq(schema.pvpPlayers.playerId, me.id));
+          await db.update(schema.pvpPlayers)
+            .set({ ...pairSet, opponentId: me.id,
+              hp: best.maxHp, respawnAt: 0 })
+            .where(eq(schema.pvpPlayers.playerId, best.playerId));
+          fighter = {
+            ...fighter, ...pairSet, opponentId: best.playerId,
+            hp: fighter.maxHp, respawnAt: 0,
+          };
+        }
+      }
+      // a matched opponent who stopped heartbeating (or left)
+      // loses by disconnect; resolveRatedMatch is idempotent
+      if (inArena === 1 && parsedMode.base === "rated" &&
+          fighter.matchState === "matched" && fighter.opponentId) {
+        const oppRows = await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(eq(schema.pvpPlayers.playerId, fighter.opponentId))
+          .limit(1);
+        const opp = oppRows[0];
+        if (!opp || opp.inArena !== 1 ||
+            opp.updatedAt < now - 6000) {
+          await resolveRatedMatch(ctx, me.id, fighter.opponentId, now);
+          const fresh = await db
+            .select()
+            .from(schema.pvpPlayers)
+            .where(eq(schema.pvpPlayers.playerId, me.id))
+            .limit(1);
+          if (fresh[0]) fighter = fresh[0];
+        }
+      }
+      // shots fired since the last heartbeat: accepted only
+      // from a living fighter in the arena, at the weapon's
+      // own pace (20% tolerance for clock jitter)
+      if (inArena && fighter.hp > 0 && args.shots?.length &&
+          !(parsedMode.base === "rated" &&
+            fighter.matchState !== "matched")) {
+        for (const s of args.shots) {
+          // the weapon actually fired (two can be held)
+          const shotWeapon =
+            s.weapon && PVP_WEAPONS[s.weapon] ? s.weapon : weaponId;
+          // 銃だけ / 剣だけ: a rule-breaking weapon never fires
+          if (!weaponFitsRule(shotWeapon, parsedMode.rule)) continue;
+          const def = pvpWeapon(shotWeapon);
+          const shotAt = now - Math.min(3000, s.ageMs);
+          if (shotAt - fighter.lastShotAt < def.cd * 800) continue;
+          fighter.lastShotAt = shotAt;
+          // attacking ends spawn protection: the shield is
+          // for getting clear of the spawn, not firing from it
+          if (fighter.invulnUntil > now) fighter.invulnUntil = now;
+          await db.insert(schema.pvpShots).values({
+            shooterId: me.id, weapon: shotWeapon,
+            weaponLv: clampInt(s.weaponLv ?? weaponLv, 0, 80),
+            x: s.x, y: s.y, angle: s.angle, at: shotAt,
+          });
+        }
+        await db
+          .update(schema.pvpPlayers)
+          .set({
+            lastShotAt: fighter.lastShotAt,
+            invulnUntil: fighter.invulnUntil,
+          })
+          .where(eq(schema.pvpPlayers.playerId, me.id));
+      }
+      // hits this fox took: the victim's client reports what
+      // it saw land. Each pellet can hurt each victim once,
+      // the shot must be fresh enough to still be flying, and
+      // spawn protection is absolute.
+      if (inArena && fighter.hp > 0 && now >= fighter.invulnUntil && args.hits?.length) {
+        for (const h of args.hits) {
+          if (fighter.hp <= 0) break;
+          const shotRows = await db
+            .select()
+            .from(schema.pvpShots)
+            .where(eq(schema.pvpShots.id, h.shotId))
+            .limit(1);
+          const shot = shotRows[0];
+          if (!shot || shot.shooterId === me.id) continue;
+          const shooterFighter = await db
+            .select()
+            .from(schema.pvpPlayers)
+            .where(eq(schema.pvpPlayers.playerId, shot.shooterId))
+            .limit(1);
+          // a shot from another format or weapon rule never
+          // lands here (gun-only and sword-only are separate
+          // pools, and rated pairs only hurt each other)
+          if (!shooterFighter[0] ||
+              shooterFighter[0].mode !== fighter.mode ||
+              !weaponFitsRule(shot.weapon, parsedMode.rule)) continue;
+          if (parsedMode.base === "rated" &&
+              fighter.opponentId !== shot.shooterId) continue;
+          // no friendly fire in team formats
+          if (
+            fighter.mode.startsWith("team") &&
+            shooterFighter[0] &&
+            shooterFighter[0].mode === fighter.mode &&
+            shooterFighter[0].team === fighter.team
+          ) continue;
+          const def = pvpWeapon(shot.weapon);
+          if (h.pellet >= def.pellets) continue;
+          const flightMs = (def.range / def.speed) * 1000;
+          if (now - shot.at > flightMs + 2000) continue;
+          const dupe = await db
+            .select()
+            .from(schema.pvpHits)
+            .where(
+              and(
+                eq(schema.pvpHits.shotId, h.shotId),
+                eq(schema.pvpHits.pellet, h.pellet),
+                eq(schema.pvpHits.victimId, me.id),
+              ),
+            )
+            .limit(1);
+          if (dupe.length) continue;
+          await db.insert(schema.pvpHits).values({
+            shotId: h.shotId, pellet: h.pellet, victimId: me.id,
+          });
+          // balance cap: one volley never takes more than 45%
+          // of the victim's max HP (split across its pellets),
+          // so a huge strengthening gap still needs three
+          // clean volleys — never a one-shot
+          // skin duel performance: shooter's attack +% and
+          // victim's damage-taken -% bend the weapon damage
+          const bent = Math.max(1, Math.round(
+            pvpDamage(shot.weapon, shot.weaponLv) *
+              (1 + (shooterFighter[0]?.atk ?? 0) / 100) *
+              (1 - fighter.def / 100),
+          ));
+          const dmg = Math.min(
+            bent,
+            Math.max(1, Math.ceil((fighter.maxHp * 0.45) / def.pellets)),
+          );
+          fighter.hp = Math.max(0, fighter.hp - dmg);
+          const shooterRows = await db
+            .select()
+            .from(schema.onlinePlayers)
+            .where(eq(schema.onlinePlayers.id, shot.shooterId))
+            .limit(1);
+          const shooterName = shooterRows[0]?.name ?? "名無しの狐";
+          await db.insert(schema.pvpEvents).values({
+            kind: "hit", actorId: shot.shooterId, targetId: me.id,
+            actorName: shooterName, targetName: name,
+            dmg, weapon: shot.weapon, at: now,
+          });
+          if (fighter.hp <= 0) {
+            fighter.deaths += 1;
+            fighter.streak = 0;
+            fighter.respawnAt = now + 2200;
+            const sRows = await db
+              .select()
+              .from(schema.pvpPlayers)
+              .where(eq(schema.pvpPlayers.playerId, shot.shooterId))
+              .limit(1);
+            const shooter = sRows[0];
+            if (shooter) {
+              const streak = shooter.streak + 1;
+              const ratedKo = parsedMode.base === "rated" &&
+                shooter.matchState === "matched" &&
+                shooter.opponentId === me.id;
+              const duelKo = parsedMode.base === "duel" &&
+                shooter.inArena === 1 &&
+                shooter.matchState !== "finished" &&
+                fighter.matchState !== "finished";
+              const matchKills = ratedKo || duelKo
+                ? shooter.matchKills + 1
+                : shooter.matchKills;
+              await db
+                .update(schema.pvpPlayers)
+                .set({
+                  kills: shooter.kills + 1,
+                  streak,
+                  score: shooter.score + 100 + 25 * Math.min(8, streak - 1),
+                  matchKills,
+                  updatedAt: now,
+                })
+                .where(eq(schema.pvpPlayers.playerId, shot.shooterId));
+              // first to 3 KO takes a casual duel too: the
+              // win/loss lands in the ranking record once
+              if (duelKo && matchKills >= 3) {
+                await db.update(schema.pvpPlayers).set({
+                  matchWins: shooter.matchWins + 1,
+                  matchState: "finished", matchResult: "win",
+                  updatedAt: now,
+                }).where(eq(schema.pvpPlayers.playerId, shot.shooterId));
+                fighter = {
+                  ...fighter,
+                  matchLosses: fighter.matchLosses + 1,
+                  matchState: "finished", matchResult: "loss",
+                };
+                await db.update(schema.pvpPlayers).set({
+                  matchLosses: fighter.matchLosses,
+                  matchState: "finished", matchResult: "loss",
+                  updatedAt: now,
+                }).where(eq(schema.pvpPlayers.playerId, me.id));
+              }
+              // first to 3 KO takes the rated match
+              if (ratedKo && matchKills >= 3) {
+                await resolveRatedMatch(
+                  ctx, shot.shooterId, me.id, now);
+                const fresh = await db
+                  .select()
+                  .from(schema.pvpPlayers)
+                  .where(eq(schema.pvpPlayers.playerId, me.id))
+                  .limit(1);
+                if (fresh[0]) {
+                  fighter = {
+                    ...fresh[0],
+                    hp: fighter.hp, deaths: fighter.deaths,
+                    streak: fighter.streak,
+                    respawnAt: fighter.respawnAt,
+                  };
+                }
+              }
+            }
+            await db.insert(schema.pvpEvents).values({
+              kind: "ko", actorId: shot.shooterId, targetId: me.id,
+              actorName: shooterName, targetName: name,
+              dmg, weapon: shot.weapon, at: now,
+            });
+          }
+        }
+        await db
+          .update(schema.pvpPlayers)
+          .set({
+            hp: fighter.hp, deaths: fighter.deaths,
+            streak: fighter.streak, respawnAt: fighter.respawnAt,
+            updatedAt: now,
+          })
+          .where(eq(schema.pvpPlayers.playerId, me.id));
+      }
+      // arena roster, shot stream and event feed for this fox
+      const arenaRows = await db
+        .select()
+        .from(schema.pvpPlayers)
+        .where(
+          and(
+            eq(schema.pvpPlayers.inArena, 1),
+            gt(schema.pvpPlayers.updatedAt, now - ONLINE_WINDOW_MS),
+          ),
+        )
+        .limit(48);
+      const nameRows = await db
+        .select({ id: schema.onlinePlayers.id, name: schema.onlinePlayers.name })
+        .from(schema.onlinePlayers);
+      const nameOf = new Map(nameRows.map((r) => [r.id, r.name]));
+      const shotSince = args.shotSince ?? 0;
+      const shotRows = inArena
+        ? await db
+            .select()
+            .from(schema.pvpShots)
+            .where(
+              shotSince === 0
+                ? gt(schema.pvpShots.at, now - 3000)
+                : gt(schema.pvpShots.id, shotSince),
+            )
+            .orderBy(asc(schema.pvpShots.id))
+            .limit(80)
+        : [];
+      const eventSince = args.eventSince ?? 0;
+      const eventRows = await db
+        .select()
+        .from(schema.pvpEvents)
+        .where(
+          and(
+            eventSince === 0
+              ? gt(schema.pvpEvents.at, now - 15000)
+              : gt(schema.pvpEvents.id, eventSince),
+            or(
+              eq(schema.pvpEvents.kind, "ko"),
+              eq(schema.pvpEvents.actorId, me.id),
+              eq(schema.pvpEvents.targetId, me.id),
+            ),
+          ),
+        )
+        .orderBy(asc(schema.pvpEvents.id))
+        .limit(60);
+      // rolling cleanup, roughly every fiftieth heartbeat that
+      // sees a shot: old flights and feed entries go away
+      const lastShot = shotRows[shotRows.length - 1];
+      if (lastShot && lastShot.id % 50 === 0) {
+        await db
+          .delete(schema.pvpShots)
+          .where(lt(schema.pvpShots.at, now - 60000));
+        await db
+          .delete(schema.pvpEvents)
+          .where(lt(schema.pvpEvents.at, now - 180000));
+        await db
+          .delete(schema.pvpHits)
+          .where(lt(schema.pvpHits.shotId, lastShot.id - 4000));
+      }
+      // re-read my row before answering: the opponent's
+      // heartbeat may have resolved the rated match (and
+      // moved my rating) while this one was in flight, and
+      // the answer must carry the settled rating, not the
+      // stale copy read at the top
+      {
+        const fresh = await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(eq(schema.pvpPlayers.playerId, me.id))
+          .limit(1);
+        if (fresh[0]) fighter = fresh[0];
+      }
+      let opponentRow: typeof fighter | undefined;
+      if (fighter.opponentId) {
+        const oppRows = await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(eq(schema.pvpPlayers.playerId, fighter.opponentId))
+          .limit(1);
+        opponentRow = oppRows[0];
+      }
+      const pvp = {
+        duelFull,
+        team: fighter.team,
+        mode: fighter.mode,
+        hp: fighter.hp,
+        maxHp: fighter.maxHp,
+        kills: fighter.kills,
+        deaths: fighter.deaths,
+        score: fighter.score,
+        streak: fighter.streak,
+        respawnAt: fighter.respawnAt,
+        invulnUntil: fighter.invulnUntil,
+        players: arenaRows
+          .filter((p) => p.playerId !== me.id)
+          .map((p) => ({
+            id: p.playerId,
+            name: nameOf.get(p.playerId) ?? "名無しの狐",
+            hp: p.hp,
+            maxHp: p.maxHp,
+            weapon: p.weapon,
+            weaponLv: p.weaponLv,
+            kills: p.kills,
+            deaths: p.deaths,
+            score: p.score,
+            dead: p.hp <= 0,
+            team: p.team,
+            mode: p.mode,
+            ageMs: Math.max(0, now - p.updatedAt),
+          })),
+        shots: shotRows.map((s) => ({
+          id: s.id, shooterId: s.shooterId, weapon: s.weapon,
+          weaponLv: s.weaponLv, x: s.x, y: s.y, angle: s.angle, at: s.at,
+        })),
+        events: eventRows.map((e) => ({
+          id: e.id, kind: e.kind, actorId: e.actorId, targetId: e.targetId,
+          actorName: e.actorName, targetName: e.targetName,
+          dmg: e.dmg, weapon: e.weapon, at: e.at,
+        })),
+        rating: fighter.rating,
+        ratedWins: fighter.ratedWins,
+        ratedLosses: fighter.ratedLosses,
+        matchState: fighter.matchState,
+        opponentName: fighter.opponentId
+          ? (nameOf.get(fighter.opponentId) ?? "名無しの狐")
+          : "",
+        opponentRating: opponentRow?.rating ?? 0,
+        opponentId: fighter.opponentId,
+        ratingDelta: fighter.ratingDelta,
+        matchResult: fighter.matchResult,
+        matchKills: fighter.matchKills,
+        opponentMatchKills: opponentRow?.matchKills ?? 0,
+        shotLatest: lastShot ? lastShot.id : shotSince,
+        eventLatest: eventRows.length
+          ? (eventRows[eventRows.length - 1]?.id ?? eventSince)
+          : eventSince,
+      };
+      const others = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(
+          and(
+            ne(schema.onlinePlayers.id, me.id),
+            gt(schema.onlinePlayers.lastSeen, now - ONLINE_WINDOW_MS),
+          ),
+        )
+        .orderBy(desc(schema.onlinePlayers.lastSeen))
+        .limit(48);
+      // chat lives 15 minutes, and a room everyone left
+      // starts empty: if this fox was away and nobody else
+      // is here, the old conversation is cleared before it
+      // can be read again
+      await db
+        .delete(schema.onlineChat)
+        .where(lt(schema.onlineChat.at, now - 15 * 60 * 1000));
+      let chatReset = false;
+      const wasAway = !prev || prev.lastSeen < now - ONLINE_WINDOW_MS;
+      if (wasAway && others.length === 0) {
+        await db.delete(schema.onlineChat);
+        chatReset = true;
+      }
+      const chatRows = await db
+        .select()
+        .from(schema.onlineChat)
+        .where(
+          and(
+            gt(schema.onlineChat.id, args.chatSince),
+            gt(schema.onlineChat.at, now - 15 * 60 * 1000),
+          ),
+        )
+        .orderBy(asc(schema.onlineChat.id))
+        .limit(60);
+      // first poll (chatSince 0) gets only the recent tail, so a
+      // newcomer sees the conversation, not its whole history
+      const chat =
+        args.chatSince === 0 ? chatRows.slice(-24) : chatRows;
+      return {
+        ok: true,
+        serverNow: now,
+        onlineCount: others.length + 1,
+        players: others.map((p) => ({
+          id: p.id,
+          name: p.name,
+          skin: p.skin,
+          pet: p.pet,
+          hat: p.hat,
+          outfit: p.outfit,
+          x: p.x,
+          y: p.y,
+          facing: p.facing,
+          pose: p.pose,
+          place: p.place,
+          emote: now - p.emoteAt < 4000 ? p.emote : "",
+          emoteAt: p.emoteAt,
+          emblems: p.emblems,
+          crown: p.crown === 1,
+        })),
+        chat: chat.map((c) => ({
+          id: c.id,
+          playerId: c.playerId,
+          name: c.name,
+          text: c.text,
+          at: c.at,
+        })),
+        chatLatest: chatRows.length
+          ? (chatRows[chatRows.length - 1]?.id ?? args.chatSince)
+          : args.chatSince,
+        chatReset,
+        pvp,
+      };
+    },
+  }),
+
+  onlineLeave: defineAction({
+    description:
+      "Marks this player as having left the tower, so other players stop seeing their fox immediately instead of waiting for the heartbeat to expire.",
+    request: z.object({ id: playerIdSchema, secret: secretSchema }),
+    response: z.object({ ok: z.literal(true) }),
+    async handler(ctx, args): Promise<{ ok: true }> {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.id))
+        .limit(1);
+      const row = rows[0];
+      if (row && (!row.secretHash || row.secretHash === (await sha256Hex(args.secret)))) {
+        await db
+          .update(schema.onlinePlayers)
+          .set({ lastSeen: 0 })
+          .where(eq(schema.onlinePlayers.id, args.id));
+        const fRows = await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(eq(schema.pvpPlayers.playerId, args.id))
+          .limit(1);
+        const leaving = fRows[0];
+        if (leaving?.matchState === "matched" && leaving.opponentId) {
+          await resolveRatedMatch(
+            ctx, leaving.opponentId, args.id, Date.now());
+        }
+        await db
+          .update(schema.pvpPlayers)
+          .set({
+            inArena: 0, matchState: "", queueAt: 0,
+            opponentId: "", matchKey: "", updatedAt: Date.now(),
+          })
+          .where(eq(schema.pvpPlayers.playerId, args.id));
+      }
+      return { ok: true };
+    },
+  }),
+
+  submitRecord: defineAction({
+    description:
+      "Submits a course clear time with its ghost recording to the online ranking; only a faster time replaces the stored record, and implausible times or recordings are refused.",
+    request: z.object({
+      playerId: playerIdSchema,
+      secret: secretSchema,
+      name: z.string().max(12),
+      skin: z.string().max(40),
+      courseId: z.number().int().min(1).max(7),
+      time: z.number().min(0.2).max(3600),
+      rec: z
+        .array(z.tuple([z.number(), z.number(), z.number()]))
+        .max(2500),
+    }),
+    response: z.object({
+      accepted: z.boolean(),
+      isBest: z.boolean(),
+      rank: z.number(), // 1-based among all players, 0 when refused
+      total: z.number(),
+      bestTime: z.number(),
+      reason: z.string(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const refuse = (reason: string) => ({
+        accepted: false,
+        isBest: false,
+        rank: 0,
+        total: 0,
+        bestTime: 0,
+        reason,
+      });
+      const playerRows = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.playerId))
+        .limit(1);
+      const verdict = await secretVerdict(playerRows[0], args.secret);
+      if (verdict === "bad") return refuse("この名前では登録できない");
+      if (verdict === "new") {
+        const t0 = Date.now();
+        await db.insert(schema.onlinePlayers).values({
+          id: args.playerId,
+          name: cleanName(args.name),
+          skin: cleanText(args.skin, 40) || "akagitsune",
+          secretHash: await sha256Hex(args.secret),
+          createdAt: t0,
+          lastSeen: 0,
+        });
+      } else if (verdict === "claim") {
+        await db
+          .update(schema.onlinePlayers)
+          .set({ secretHash: await sha256Hex(args.secret) })
+          .where(eq(schema.onlinePlayers.id, args.playerId));
+      }
+      // A fox holding every technique laps the first course
+      // in 0.8s — a tenth of par — so there is no par-based
+      // floor under a record any more (the old par*0.32 rule
+      // refused every genuinely fast run). What still has to
+      // hold: the ghost recording (one sample every 0.08s)
+      // must cover the run it claims to be.
+      if (args.time < 0.2) return refuse("速すぎる記録は登録できない");
+      if (args.rec.length < Math.floor((args.time / 0.08) * 0.55))
+        return refuse("走りの記録が足りない");
+      for (const pt of args.rec) {
+        if (pt[0] < -200 || pt[0] > 6500 || pt[1] < -14500 || pt[1] > 1200)
+          return refuse("走りの記録が塔の外にある");
+      }
+      const now = Date.now();
+      const name = cleanName(args.name);
+      const prevRows = await db
+        .select()
+        .from(schema.onlineRecords)
+        .where(
+          and(
+            eq(schema.onlineRecords.playerId, args.playerId),
+            eq(schema.onlineRecords.courseId, args.courseId),
+          ),
+        )
+        .limit(1);
+      const prev = prevRows[0];
+      const isBest = !prev || args.time < prev.time;
+      if (isBest) {
+        const recJson = JSON.stringify(
+          args.rec.map((pt) => [
+            Math.round(pt[0]),
+            Math.round(pt[1]),
+            pt[2] < 0 ? -1 : 1,
+          ]),
+        );
+        await db
+          .insert(schema.onlineRecords)
+          .values({
+            playerId: args.playerId,
+            courseId: args.courseId,
+            name,
+            skin: cleanText(args.skin, 40) || "akagitsune",
+            time: args.time,
+            rec: recJson,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [
+              schema.onlineRecords.playerId,
+              schema.onlineRecords.courseId,
+            ],
+            set: {
+              name,
+              skin: cleanText(args.skin, 40) || "akagitsune",
+              time: args.time,
+              rec: recJson,
+              updatedAt: now,
+            },
+          });
+      }
+      const bestTime = isBest ? args.time : (prev?.time ?? args.time);
+      const faster = await db
+        .select({ playerId: schema.onlineRecords.playerId })
+        .from(schema.onlineRecords)
+        .where(
+          and(
+            eq(schema.onlineRecords.courseId, args.courseId),
+            lt(schema.onlineRecords.time, bestTime),
+          ),
+        );
+      const all = await db
+        .select({ playerId: schema.onlineRecords.playerId })
+        .from(schema.onlineRecords)
+        .where(eq(schema.onlineRecords.courseId, args.courseId));
+      return {
+        accepted: true,
+        isBest,
+        rank: faster.length + 1,
+        total: all.length,
+        bestTime,
+        reason: "",
+      };
+    },
+  }),
+
+  // courses were rebuilt on 2026-12-16; times set on the
+  // old stages no longer rank (and rival ghosts from them
+  // are not offered) — only new-stage times count
+  getRankings: defineAction({
+    description:
+      "Returns the online rankings: fastest times per course and the overall tower standing, with this player's own entries marked.",
+    request: z.object({ playerId: playerIdSchema }),
+    response: z.object({
+      courses: z.array(
+        z.object({
+          courseId: z.number(),
+          entries: z.array(
+            z.object({
+              rank: z.number(),
+              playerId: z.string(),
+              name: z.string(),
+              skin: z.string(),
+              time: z.number(),
+              isMe: z.boolean(),
+              online: z.boolean(),
+            }),
+          ),
+          myRank: z.number(),
+          myTime: z.number(),
+          total: z.number(),
+        }),
+      ),
+      overall: z.array(
+        z.object({
+          rank: z.number(),
+          playerId: z.string(),
+          name: z.string(),
+          skin: z.string(),
+          score: z.number(),
+          emblems: z.number(),
+          seals: z.number(),
+          rebirths: z.number(),
+          altarLv: z.number(),
+          crown: z.boolean(),
+          isMe: z.boolean(),
+          online: z.boolean(),
+          pvpWins: z.number(),
+          pvpLosses: z.number(),
+          pvpWinRate: z.number(),
+          rating: z.number(),
+          ecoLabel: z.string(),
+          ecoLog: z.number(),
+        }),
+      ),
+      myOverallRank: z.number(),
+      totalPlayers: z.number(),
+      onlineCount: z.number(),
+      // PvP arena standing: score from KOs (streaks pay more),
+      // all-time, with each fighter's current weapon
+      pvp: z.array(
+        z.object({
+          rank: z.number(),
+          playerId: z.string(),
+          name: z.string(),
+          skin: z.string(),
+          weapon: z.string(),
+          weaponLv: z.number(),
+          kills: z.number(),
+          deaths: z.number(),
+          score: z.number(),
+          isMe: z.boolean(),
+          online: z.boolean(),
+          inArena: z.boolean(),
+          wins: z.number(),
+          losses: z.number(),
+          winRate: z.number(),
+          rating: z.number(),
+          ecoLabel: z.string(),
+        }),
+      ),
+      myPvpRank: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const now = Date.now();
+      const players = await db.select().from(schema.onlinePlayers);
+      const onlineIds = new Set(
+        players
+          .filter((p) => now - p.lastSeen < ONLINE_WINDOW_MS)
+          .map((p) => p.id),
+      );
+      const COURSE_EPOCH = Date.UTC(2026, 11, 15, 15, 0, 0);
+      const records = (await db
+        .select()
+        .from(schema.onlineRecords)
+        .orderBy(asc(schema.onlineRecords.time)))
+        .filter((r) => r.updatedAt >= COURSE_EPOCH);
+      const courses = [1, 2, 3, 4, 5, 6, 7].map((courseId) => {
+        const rows = records.filter((r) => r.courseId === courseId);
+        const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+        return {
+          courseId,
+          entries: rows.slice(0, 10).map((r, i) => ({
+            rank: i + 1,
+            playerId: r.playerId,
+            name: r.name,
+            skin: r.skin,
+            time: r.time,
+            isMe: r.playerId === args.playerId,
+            online: onlineIds.has(r.playerId),
+          })),
+          myRank: myIdx >= 0 ? myIdx + 1 : 0,
+          myTime: myIdx >= 0 ? (rows[myIdx]?.time ?? 0) : 0,
+          total: rows.length,
+        };
+      });
+      const scored = players
+        .map((p) => ({ p, score: overallScore(p) }))
+        .sort((a, b) => b.score - a.score || a.p.createdAt - b.p.createdAt);
+      const myOverallIdx = scored.findIndex(
+        (s) => s.p.id === args.playerId,
+      );
+      const fighters = (await db.select().from(schema.pvpPlayers))
+        .filter((f) => f.kills + f.deaths + f.matchWins + f.matchLosses > 0)
+        .sort((a, b) => b.score - a.score || b.kills - a.kills);
+      const playerOf = new Map(players.map((p) => [p.id, p]));
+      const fighterOf = new Map(
+        (await db.select().from(schema.pvpPlayers))
+          .map((f) => [f.playerId, f]),
+      );
+      const winRate = (w: number, l: number) =>
+        w + l > 0 ? Math.round((w / (w + l)) * 1000) / 10 : 0;
+      const myPvpIdx = fighters.findIndex(
+        (f) => f.playerId === args.playerId,
+      );
+      return {
+        courses,
+        overall: scored.slice(0, 20).map((s, i) => ({
+          rank: i + 1,
+          playerId: s.p.id,
+          name: s.p.name,
+          skin: s.p.skin,
+          score: s.score,
+          emblems: s.p.emblems,
+          seals: s.p.seals,
+          rebirths: s.p.rebirths,
+          altarLv: s.p.altarLv,
+          crown: s.p.crown === 1,
+          isMe: s.p.id === args.playerId,
+          online: onlineIds.has(s.p.id),
+          pvpWins: fighterOf.get(s.p.id)?.matchWins ?? 0,
+          pvpLosses: fighterOf.get(s.p.id)?.matchLosses ?? 0,
+          pvpWinRate: winRate(
+            fighterOf.get(s.p.id)?.matchWins ?? 0,
+            fighterOf.get(s.p.id)?.matchLosses ?? 0),
+          rating: fighterOf.get(s.p.id)?.rating ?? 1500,
+          ecoLabel: s.p.ecoLabel,
+          ecoLog: s.p.ecoLog,
+        })),
+        myOverallRank: myOverallIdx >= 0 ? myOverallIdx + 1 : 0,
+        totalPlayers: players.length,
+        onlineCount: onlineIds.size,
+        pvp: fighters.slice(0, 20).map((f, i) => ({
+          rank: i + 1,
+          playerId: f.playerId,
+          name: playerOf.get(f.playerId)?.name ?? "名無しの狐",
+          skin: playerOf.get(f.playerId)?.skin ?? "akagitsune",
+          weapon: f.weapon,
+          weaponLv: f.weaponLv,
+          kills: f.kills,
+          deaths: f.deaths,
+          score: f.score,
+          isMe: f.playerId === args.playerId,
+          online: onlineIds.has(f.playerId),
+          inArena:
+            f.inArena === 1 && now - f.updatedAt < ONLINE_WINDOW_MS,
+          wins: f.matchWins,
+          losses: f.matchLosses,
+          winRate: winRate(f.matchWins, f.matchLosses),
+          rating: f.rating,
+          ecoLabel: playerOf.get(f.playerId)?.ecoLabel ?? "",
+        })),
+        myPvpRank: myPvpIdx >= 0 ? myPvpIdx + 1 : 0,
+      };
+    },
+  }),
+
+  getRivalGhost: defineAction({
+    description:
+      "Fetches another player's ghost recording for a course (the fastest rival, or a named one) so it can be raced side by side in the course.",
+    request: z.object({
+      playerId: playerIdSchema,
+      courseId: z.number().int().min(1).max(7),
+      targetPlayerId: z.string().max(64).optional(),
+    }),
+    response: z.object({
+      found: z.boolean(),
+      playerId: z.string(),
+      name: z.string(),
+      skin: z.string(),
+      courseId: z.number(),
+      time: z.number(),
+      rec: z.array(z.tuple([z.number(), z.number(), z.number()])),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const empty = {
+        found: false,
+        playerId: "",
+        name: "",
+        skin: "akagitsune",
+        courseId: args.courseId,
+        time: 0,
+        rec: [] as [number, number, number][],
+      };
+      let rows;
+      if (args.targetPlayerId) {
+        rows = await db
+          .select()
+          .from(schema.onlineRecords)
+          .where(
+            and(
+              eq(schema.onlineRecords.courseId, args.courseId),
+              eq(schema.onlineRecords.playerId, args.targetPlayerId),
+            ),
+          )
+          .limit(1);
+      } else {
+        rows = await db
+          .select()
+          .from(schema.onlineRecords)
+          .where(
+            and(
+              eq(schema.onlineRecords.courseId, args.courseId),
+              ne(schema.onlineRecords.playerId, args.playerId),
+            ),
+          )
+          .orderBy(asc(schema.onlineRecords.time))
+          .limit(20);
+      }
+      // old-stage times (before the 2026-12-16 rebuild)
+      // are not offered as rivals either
+      const row = rows.find(
+        (r) => r.updatedAt >= Date.UTC(2026, 11, 15, 15, 0, 0));
+      if (!row) return empty;
+      let rec: [number, number, number][] = [];
+      try {
+        const parsed: unknown = JSON.parse(row.rec);
+        if (Array.isArray(parsed)) {
+          rec = parsed
+            .filter(
+              (pt): pt is [number, number, number] =>
+                Array.isArray(pt) &&
+                pt.length >= 3 &&
+                pt.every((v) => typeof v === "number"),
+            )
+            .slice(0, 2500);
+        }
+      } catch {
+        rec = [];
+      }
+      if (rec.length < 2) return empty;
+      return {
+        found: true,
+        playerId: row.playerId,
+        name: row.name,
+        skin: row.skin,
+        courseId: row.courseId,
+        time: row.time,
+        rec,
+      };
+    },
+  }),
+
+  getChatHistory: defineAction({
+    description:
+      "Returns recent tower chat messages after the given id, so the chat can be read from the title screen before entering the tower.",
+    request: z.object({ since: z.number().int().min(0) }),
+    response: z.object({
+      chat: z.array(
+        z.object({
+          id: z.number(),
+          playerId: z.string(),
+          name: z.string(),
+          text: z.string(),
+          at: z.number(),
+        }),
+      ),
+      chatLatest: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const now = Date.now();
+      await db
+        .delete(schema.onlineChat)
+        .where(lt(schema.onlineChat.at, now - 15 * 60 * 1000));
+      const rows = await db
+        .select()
+        .from(schema.onlineChat)
+        .where(
+          and(
+            gt(schema.onlineChat.id, args.since),
+            gt(schema.onlineChat.at, now - 15 * 60 * 1000),
+          ),
+        )
+        .orderBy(asc(schema.onlineChat.id))
+        .limit(80);
+      const chat = args.since === 0 ? rows.slice(-40) : rows;
+      return {
+        chat: chat.map((c) => ({
+          id: c.id,
+          playerId: c.playerId,
+          name: c.name,
+          text: c.text,
+          at: c.at,
+        })),
+        chatLatest: rows.length
+          ? (rows[rows.length - 1]?.id ?? args.since)
+          : args.since,
+      };
+    },
+  }),
+
+  sendChat: defineAction({
+    description:
+      "Posts a short chat message to everyone currently in the tower; messages arrive with the next presence heartbeat.",
+    request: z.object({
+      playerId: playerIdSchema,
+      secret: secretSchema,
+      name: z.string().max(12),
+      text: z.string().min(1).max(80),
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      id: z.number(),
+      reason: z.string(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const text = cleanText(args.text, 80);
+      if (!text) return { ok: false, id: 0, reason: "空のメッセージは送れない" };
+      const playerRows = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.playerId))
+        .limit(1);
+      const verdict = await secretVerdict(playerRows[0], args.secret);
+      if (verdict === "bad")
+        return { ok: false, id: 0, reason: "この名前では送れない" };
+      if (verdict === "new") {
+        const t0 = Date.now();
+        await db.insert(schema.onlinePlayers).values({
+          id: args.playerId,
+          name: cleanName(args.name),
+          secretHash: await sha256Hex(args.secret),
+          createdAt: t0,
+          lastSeen: 0,
+        });
+      } else if (verdict === "claim") {
+        await db
+          .update(schema.onlinePlayers)
+          .set({ secretHash: await sha256Hex(args.secret) })
+          .where(eq(schema.onlinePlayers.id, args.playerId));
+      }
+      const now = Date.now();
+      const recent = await db
+        .select()
+        .from(schema.onlineChat)
+        .where(eq(schema.onlineChat.playerId, args.playerId))
+        .orderBy(desc(schema.onlineChat.id))
+        .limit(1);
+      if (recent[0] && now - recent[0].at < 1200)
+        return { ok: false, id: 0, reason: "少し待ってから送ってね" };
+      const inserted = await db
+        .insert(schema.onlineChat)
+        .values({
+          playerId: args.playerId,
+          name: cleanName(args.name),
+          text,
+          at: now,
+        })
+        .returning({ id: schema.onlineChat.id });
+      const id = inserted[0]?.id ?? 0;
+      // rolling log: keep roughly the last 400 messages
+      if (id > 400 && id % 20 === 0) {
+        await db
+          .delete(schema.onlineChat)
+          .where(lt(schema.onlineChat.id, id - 400));
+      }
+      return { ok: true, id, reason: "" };
+    },
+  }),
+  tradeSync: defineAction({
+    description:
+      "取引所の状態を返す：自分の財布の残高、掲示板の出品一覧、未読の取引通知（送金受領・自分の品が売れた等）。",
+    request: tradeAuth,
+    response: tradeState,
+    async handler(ctx, args) {
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return tradeFail("この名前では取引できない");
+      return tradeStateOf(ctx, args.playerId);
+    },
+  }),
+
+  tradeAck: defineAction({
+    description: "取引通知を受け取って処理したことを知らせ、既読にする。",
+    request: tradeAuth.extend({
+      ids: z.array(z.number().int().min(1)).max(40),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return { ok: false };
+      for (const id of args.ids) {
+        await db
+          .update(schema.tradeEvents)
+          .set({ seen: 1 })
+          .where(
+            and(
+              eq(schema.tradeEvents.id, id),
+              eq(schema.tradeEvents.playerId, args.playerId),
+            ),
+          );
+      }
+      return { ok: true };
+    },
+  }),
+
+  walletDeposit: defineAction({
+    description:
+      "手持ちのコインを取引所の財布へ預ける。クライアントは成功後に同額を手持ちから引く。",
+    request: tradeAuth.extend({ amount: coinAmount }),
+    response: tradeState,
+    async handler(ctx, args) {
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return tradeFail("この名前では取引できない");
+      const bal = await walletBalance(ctx, args.playerId);
+      await walletSet(ctx, args.playerId, bal + args.amount);
+      return tradeStateOf(ctx, args.playerId);
+    },
+  }),
+
+  walletWithdraw: defineAction({
+    description:
+      "取引所の財布からコインを引き出す。クライアントは成功後に同額を手持ちへ足す。",
+    request: tradeAuth.extend({ amount: coinAmount }),
+    response: tradeState,
+    async handler(ctx, args) {
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return tradeFail("この名前では取引できない");
+      const bal = await walletBalance(ctx, args.playerId);
+      if (bal < args.amount) return tradeFail("財布のコインが足りない");
+      await walletSet(ctx, args.playerId, bal - args.amount);
+      return tradeStateOf(ctx, args.playerId);
+    },
+  }),
+
+  walletSend: defineAction({
+    description: "財布のコインを別の狐の財布へ送る（送金・お金のやり取り）。",
+    request: tradeAuth.extend({
+      toId: playerIdSchema,
+      amount: coinAmount,
+    }),
+    response: tradeState,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return tradeFail("この名前では取引できない");
+      if (args.toId === args.playerId)
+        return tradeFail("自分には送れない");
+      const bal = await walletBalance(ctx, args.playerId);
+      if (bal < args.amount) return tradeFail("財布のコインが足りない");
+      const target = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.toId))
+        .limit(1);
+      if (!target[0]) return tradeFail("送り先の狐が見つからない");
+      await walletSet(ctx, args.playerId, bal - args.amount);
+      await walletSet(ctx, args.toId,
+        (await walletBalance(ctx, args.toId)) + args.amount,
+      );
+      await db.insert(schema.tradeEvents).values({
+        playerId: args.toId,
+        kind: "received",
+        otherName: me.name,
+        coins: args.amount,
+        at: Date.now(),
+      });
+      return tradeStateOf(ctx, args.playerId);
+    },
+  }),
+
+  tradePost: defineAction({
+    description:
+      "帽子・服装・武器を掲示板に出品する。売れたら代金が財布に入り、品は通知で手放す。",
+    request: tradeAuth.extend({
+      kind: z.enum(["hat", "outfit", "weapon"]),
+      itemId: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/),
+      price: coinAmount,
+    }),
+    response: tradeState,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return tradeFail("この名前では取引できない");
+      const mine = await db
+        .select()
+        .from(schema.tradeOffers)
+        .where(
+          and(
+            eq(schema.tradeOffers.sellerId, args.playerId),
+            eq(schema.tradeOffers.status, "open"),
+          ),
+        )
+        .limit(20);
+      if (mine.length >= 8)
+        return tradeFail("出品は8つまで。売れるか取り下げてから出してね");
+      if (mine.some((o) => o.kind === args.kind && o.itemId === args.itemId))
+        return tradeFail("その品はすでに出品中");
+      await db.insert(schema.tradeOffers).values({
+        sellerId: args.playerId,
+        sellerName: me.name,
+        kind: args.kind,
+        itemId: args.itemId,
+        price: args.price,
+        status: "open",
+        createdAt: Date.now(),
+      });
+      return tradeStateOf(ctx, args.playerId);
+    },
+  }),
+
+  tradeBuy: defineAction({
+    description:
+      "掲示板の出品を財布のコインで買う。代金は売り手の財布へ移り、品は買い手のものになる。",
+    request: tradeAuth.extend({ offerId: z.number().int().min(1) }),
+    response: tradeState.extend({
+      boughtKind: z.string(),
+      boughtItemId: z.string(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const fail = (reason: string) => ({
+        ...tradeFail(reason), boughtKind: "", boughtItemId: "",
+      });
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return fail("この名前では取引できない");
+      const rows = await db
+        .select()
+        .from(schema.tradeOffers)
+        .where(eq(schema.tradeOffers.id, args.offerId))
+        .limit(1);
+      const offer = rows[0];
+      if (!offer || offer.status !== "open")
+        return fail("その出品はもう終わっている");
+      if (offer.sellerId === args.playerId)
+        return fail("自分の出品は買えない");
+      const bal = await walletBalance(ctx, args.playerId);
+      if (bal < offer.price)
+        return fail("財布のコインが足りない。手持ちから預けてね");
+      await walletSet(ctx, args.playerId, bal - offer.price);
+      await walletSet(ctx, offer.sellerId,
+        (await walletBalance(ctx, offer.sellerId)) + offer.price,
+      );
+      await db
+        .update(schema.tradeOffers)
+        .set({
+          status: "sold",
+          buyerId: args.playerId,
+          closedAt: Date.now(),
+        })
+        .where(eq(schema.tradeOffers.id, offer.id));
+      const now = Date.now();
+      await db.insert(schema.tradeEvents).values([
+        {
+          playerId: offer.sellerId,
+          kind: "sold",
+          otherName: me.name,
+          itemKind: offer.kind,
+          itemId: offer.itemId,
+          coins: offer.price,
+          at: now,
+        },
+        {
+          playerId: args.playerId,
+          kind: "bought",
+          otherName: offer.sellerName,
+          itemKind: offer.kind,
+          itemId: offer.itemId,
+          coins: offer.price,
+          at: now,
+        },
+      ]);
+      const state = await tradeStateOf(ctx, args.playerId);
+      return { ...state, boughtKind: offer.kind, boughtItemId: offer.itemId };
+    },
+  }),
+
+  tradeCancel: defineAction({
+    description: "自分の出品を取り下げる。",
+    request: tradeAuth.extend({ offerId: z.number().int().min(1) }),
+    response: tradeState,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok) return tradeFail("この名前では取引できない");
+      await db
+        .update(schema.tradeOffers)
+        .set({ status: "cancelled", closedAt: Date.now() })
+        .where(
+          and(
+            eq(schema.tradeOffers.id, args.offerId),
+            eq(schema.tradeOffers.sellerId, args.playerId),
+            eq(schema.tradeOffers.status, "open"),
+          ),
+        );
+      return tradeStateOf(ctx, args.playerId);
+    },
+  }),
+
+} satisfies ActionsModule;
