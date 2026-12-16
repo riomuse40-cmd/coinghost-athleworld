@@ -254,6 +254,13 @@ export const SKINS: SkinDef[] = [
     outline: "#37474f", cheek: "#b0bec5", price: 2000000,
     stats: { speed: 12, jump: 2, coin: 0 },
     duel: { hp: 10, atk: 14, def: 0 } },
+  // the kart grand prix's own racer, visiting the tower:
+  // checkered scarf and goggles (drawn in drawCharacter)
+  { id: "racerfox", name: "レーサー狐", desc: "星屑カートグランプリのレーサー", ear: "fox",
+    body: "#ef5350", dark: "#c62828", cream: "#fff8e1", accent: "#263238",
+    outline: "#5f1212", cheek: "#ffb59d", price: 48000,
+    stats: { speed: 8, jump: 2, coin: 2 },
+    duel: { hp: 5, atk: 10, def: 2 } },
 ];
 export const skinById = (id: string): SkinDef =>
   SKINS.find((sk) => sk.id === id) ?? (SKINS[0] as SkinDef);
@@ -290,6 +297,7 @@ const MOTION: Record<string, MotionProfile> = {
   pengin: { bob: 0.7, lean: -0.02, leg: 0.55, arm: 1.8, idle: 3.2, sway: 0.14, squash: 1.1 },
   fukurou: { bob: 0.5, lean: 0.02, leg: 0.7, arm: 0.5, idle: 1.5, sway: 0.05, squash: 0.7 },
   ookami: { bob: 1.15, lean: 0.16, leg: 1.35, arm: 0.9, idle: 2.9, sway: 0.01, squash: 0.9 },
+  racerfox: { bob: 0.9, lean: 0.18, leg: 1.3, arm: 1.25, idle: 3.6, sway: 0.01, squash: 0.9 },
 };
 export const motionOf = (skinId: string): MotionProfile =>
   MOTION[skinId] ?? (MOTION.akagitsune as MotionProfile);
@@ -325,6 +333,8 @@ export const PETS: PetDef[] = [
     stats: { speed: 0, jump: 5, coin: 4 } },
   { id: "kame", name: "ほしかめ", desc: "甲羅に星を背負う亀", price: 1500000,
     stats: { speed: 0, jump: 0, coin: 14 } },
+  { id: "minikart", name: "ミニカート", desc: "星屑グランプリの小さなカート", price: 75000,
+    stats: { speed: 7, jump: 1, coin: 3 } },
 ];
 export const petById = (id: string): PetDef =>
   PETS.find((p) => p.id === id) ?? (PETS[0] as PetDef);
@@ -432,7 +442,7 @@ export const outfitById = (id: string): WardrobeDef =>
   OUTFITS.find((o) => o.id === id) ?? (OUTFITS[0] as WardrobeDef);
 
 // ---------- エモート (greeting choreography) ----------
-// 14 skins × 10 pets = 140 emotes, and no two of them move
+// 15 skins × 11 pets = 165 emotes, and no two of them move
 // alike. An emote is a four-figure routine, about three
 // seconds long: the first figure is the character's own
 // signature (the panda ground-rolls, the penguin waddles
@@ -452,7 +462,7 @@ export const outfitById = (id: string): WardrobeDef =>
 // chain without a pop. emoteChoreography is a pure
 // function of (skin, pet, progress): the local fox, its
 // pet and every remote fox online all read the same
-// routine from it, and the whole 140 can be checked for
+// routine from it, and the whole 165 can be checked for
 // duplicates by sampling it (see the layout/emote audit
 // notes in DATA-PLAN.md).
 export type EmotePose =
@@ -540,7 +550,7 @@ export const skinFlairOf = (skinId: string): [string, string] =>
 // the flourish it finishes with. The pet's formation is
 // warped by the same tempo and phase, and the pair's seed
 // mirrors, stretches and re-times the whole routine, so
-// no two of the 140 are the same dance with a new label:
+// no two of the 165 are the same dance with a new label:
 // they differ in trajectory, rhythm and silhouette, which
 // the sampling audit measures directly.
 interface DanceGrammar {
@@ -913,7 +923,7 @@ export function emoteChoreography(
 // everything stays low and close, and time (not a button)
 // drives it. Like the emote it is a pure function of
 // (skin, pet, crouch seconds), so the local pair and every
-// remote fox online replay the same 140 routines, and the
+// remote fox online replay the same 165 routines, and the
 // whole set can be sampled for duplicates. With no pet the
 // fox stretches, digs, looks around and finally sleeps —
 // still a different routine for every character.
@@ -1058,6 +1068,12 @@ function bondPet(petId: string, t: number, stage: number): EmotePetFrame {
       dy += -18 * play + Math.sin(t * 1.8) * 13 * play;
       sx = 1 + Math.sin(t * 3.6) * 0.14 * play;
       sy = 1 - Math.sin(t * 3.6) * 0.14 * play;
+      break;
+    case "minikart": // laps around the fox, flag flying
+      dx += Math.sin(t * 2.6) * 30 * play;
+      dy += 12 + Math.cos(t * 5.2) * 2.5 * play;
+      rot = 0.1 * Math.cos(t * 2.6) * play;
+      facing = Math.cos(t * 2.6) >= 0 ? 1 : -1;
       break;
     case "kame": // one slow lap of the feet, then a pillow
       dx = Math.sin(t * 0.65) * (stage >= 2 ? 30 : 44);
@@ -2307,6 +2323,10 @@ export interface HudState {
   // is standing by: exact sequential totals for x10 / x100 /
   // as-many-as-affordable, quoted before paying
   bulk: BulkInfo | null;
+  // the workshop speech bubble is on screen: DOM furniture
+  // at the right edge (the tower mini-map) steps aside so
+  // it never covers the bubble's words
+  bubble: boolean;
 }
 
 export interface BulkOption {
@@ -3604,13 +3624,13 @@ export function buildWorld(): Scene {
     // face and ears clear of the price pill hanging on the
     // block's lower edge, and a short hop — head rising
     // ~50px — bonks it. Cards (name tag, face, price pill)
-    // are capped at 104px wide in every quality mode, so
+    // are capped at 112px wide in every quality mode, so
     // even a 無量大数 price pill can never reach the next
     // block: the lower row's four blocks sit at a 120px
-    // pitch (312..672), leaving 16px between cards; the
-    // first card starts at x260, clear of the return door's
+    // pitch (312..672), leaving 8px between cards; the
+    // first card starts at x256, clear of the return door's
     // plate and of floor 3's duel gate and its plate, and
-    // the last ends at x724, clear of the seal wall (736)
+    // the last ends at x728, clear of the seal wall (736)
     // and its 入口 plaque. The upper row spreads over the
     // whole gallery at a pitch that widens as the row
     // thins — 128px on floor 1's five blocks, 160-200px on
@@ -4868,8 +4888,8 @@ export class Game {
     // scale then settles at the sharpest level that still holds
     // the frame rate, instead of plunging and staying there
     this.autoScale =
-      save.quality === "light" ? 0.55
-      : save.quality === "performance" ? 0.58
+      save.quality === "light" ? 0.62
+      : save.quality === "performance" ? 0.75
       : save.quality === "pretty" ? PRETTY_SCALE
       : 1;
     this.physics60 =
@@ -5099,10 +5119,10 @@ export class Game {
           // the climb back is just as eager when work is
           // light, so the picture is always as sharp as the
           // device can honestly hold. Floors stay readable:
-          // パフォーマンス may fall to 30% (its text is drawn
-          // big), 軽量 to 45%, 自動 to 55%. きれいMAX never
+          // パフォーマンス may fall to 40% (its text is drawn
+          // big), 軽量 to 52%, 自動 to 55%. きれいMAX never
           // enters this governor at all.
-          const floor = this.perf ? 0.3 : this.light ? 0.45
+          const floor = this.perf ? 0.4 : this.light ? 0.52
             : this.save.quality === "normal" ? 0.6 : 0.55;
           const work = this.drawEma + this.updateEma;
           const missing = this.frameEma > 0.0185;
@@ -5929,7 +5949,7 @@ export class Game {
     if (this.save.quality === q) return;
     this.save.quality = q;
     this.autoScale =
-      q === "light" ? 0.55
+      q === "light" ? 0.62
       : q === "performance" ? 1
       : q === "pretty" ? PRETTY_SCALE
       : 1;
@@ -5963,7 +5983,7 @@ export class Game {
   // lighter modes' adaptive scale to their starting point
   resetRenderTuning() {
     this.autoScale = this.save.quality === "pretty" ? PRETTY_SCALE
-      : this.light ? 0.55 : this.perf ? 1 : 1;
+      : this.light ? 0.62 : this.perf ? 1 : 1;
     if (this.save.quality === "pretty") this.save.prettyScale = PRETTY_SCALE;
     this.prettyTiles.clear();
     this.frameEma = 1 / 60;
@@ -10126,7 +10146,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・取引所・試し跳びの庭。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・カート展示・取引所・試し跳びの庭。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -12994,6 +13014,8 @@ export class Game {
       updateMs: Math.round(this.updateEma * 10000) / 10,
       cacheTiles: this.prettyTiles.size,
       bulk: this.bulkInfo(),
+      bubble: !!this.nearBlock && this.started &&
+        !this.activeCourseId && this.grounded,
       rebirthPerks: REBIRTH_PERKS.map((def) => {
         const lv = this.rebirthPerkLv(def.id);
         const combined = lv > 0 ? this.combinedPerkNote(def.id) : "";
@@ -13021,7 +13043,7 @@ export class Game {
       hud.ownedSkins.join(","), hud.ownedPets.join(","),
       hud.ownedEffects.join(","), hud.hat, hud.outfit,
       hud.ownedHats.join(","), hud.ownedOutfits.join(","),
-      hud.interact, hud.emoteName,
+      hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,
       Math.round(hud.fps / (this.flat ? 10 : 5)),
       hud.weapon, hud.ownedWeapons.join(","),
@@ -13080,8 +13102,8 @@ export class Game {
     let dpr = Math.max(0.3, Math.round(rawDpr * 100) / 100);
     if (q !== "pretty") {
       // hard pixel budgets per mode: パフォーマンス
-      // ~0.32MP (flat shapes, big text), 軽量 ~0.5MP with
-      // its backdrop and sprites, 普通 ~1.15MP, 自動
+      // ~0.4MP (flat shapes, big text), 軽量 ~0.6MP with
+      // its backdrop and sprites, 普通 ~1.3MP, 自動
       // ~1.6MP. A big Linux window at native resolution
       // was the single largest cost in 普通 — millions of
       // pixels of backdrop blit and translucent wash a
@@ -13089,9 +13111,9 @@ export class Game {
       // picture soft, never mosaic; the governor sheds
       // further if frames actually miss.
       const budget = Math.sqrt(
-        (q === "performance" ? 320_000
-          : q === "light" ? 500_000
-          : q === "normal" ? 1_150_000 : 1_600_000) /
+        (q === "performance" ? 400_000
+          : q === "light" ? 600_000
+          : q === "normal" ? 1_300_000 : 1_600_000) /
           Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
     }
@@ -13398,6 +13420,7 @@ export class Game {
     this.drawProps(viewW);
     this.drawSealHall(viewW);
     this.drawDoors(viewW);
+    this.drawKartDisplay(viewW);
     if (!this.perf && !this.light && this.camY + viewH > ARENA_Y - FLOOR_H) this.drawArenaDecor(viewW);
     if (!this.perf && !this.light && !this.shed) this.drawAltarDecor(viewW);
     this.drawGhosts();
@@ -13524,10 +13547,10 @@ export class Game {
       // under the buttons — gold is you, blue allies, red
       // enemies, orange everyone in a free-for-all
       {
-        const mw = 176;
-        const mh = 66;
+        const mw = 202;
+        const mh = 76;
         const mx = cssW - mw - 12;
-        const my = 118;
+        const my = 134;
         const sx = mw / FLOOR_W;
         const sy = mh / 1000;
         const topY = ARENA_Y - 1000;
@@ -13539,7 +13562,7 @@ export class Game {
         ctx.lineWidth = 1.6;
         roundRect(ctx, mx - 6, my - 22, mw + 12, mh + 44, 12);
         ctx.stroke();
-        ctx.font = `900 12px ${FONT}`;
+        ctx.font = `900 14.5px ${FONT}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#e3c565";
@@ -13559,7 +13582,7 @@ export class Game {
         const dot = (x: number, y: number, affil: Affiliation) => {
           this.drawAffilShape(
             mx + x * sx, my + (y - topY) * sy,
-            affil === "self" ? 5.2 : 4.4, affil);
+            affil === "self" ? 6 : 5.2, affil);
         };
         for (const b of this.bots) {
           if (b.dead) continue;
@@ -13575,7 +13598,7 @@ export class Game {
         if (!this.spectating)
           dot(this.px + PW / 2, this.py + PH / 2, "self");
         // legend under the map, in the same shapes
-        ctx.font = `900 10.5px ${FONT}`;
+        ctx.font = `900 13px ${FONT}`;
         ctx.textAlign = "left";
         const legend: [Affiliation, string][] =
           this.arenaMode === "team" || this.arenaMode === "teamCpu"
@@ -13583,10 +13606,10 @@ export class Game {
             : [["enemy", "敵"], ["self", "自分"]];
         let lx = mx;
         for (const [affil, label] of legend) {
-          this.drawAffilShape(lx + 5, my + mh + 9, 4.4, affil);
+          this.drawAffilShape(lx + 6, my + mh + 10, 5.2, affil);
           ctx.fillStyle = "#f4ecd8";
-          ctx.fillText(label, lx + 13, my + mh + 9.5);
-          lx += 13 + ctx.measureText(label).width + 12;
+          ctx.fillText(label, lx + 15, my + mh + 10.5);
+          lx += 15 + ctx.measureText(label).width + 14;
         }
         ctx.restore();
       }
@@ -13599,26 +13622,26 @@ export class Game {
         ctx.save();
         // below the DOM top bar (two rows on phones) and
         // never wider than the screen
-        let fs = 15;
+        let fs = 17.5;
         ctx.font = `900 ${fs}px ${FONT}`;
         if (ctx.measureText(text).width + 36 > cssW - 16) {
-          fs = 12.5;
+          fs = 14.5;
           ctx.font = `900 ${fs}px ${FONT}`;
         }
         const tw = Math.min(cssW - 16,
           ctx.measureText(text).width + 36);
         ctx.fillStyle = "rgba(49,27,77,0.85)";
-        const pillY = cssW < 560 ? 182 : 134;
-        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 36, 18);
+        const pillY = cssW < 560 ? 198 : 148;
+        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 42, 21);
         ctx.fill();
         ctx.strokeStyle = "#c9a227";
         ctx.lineWidth = 2;
-        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 36, 18);
+        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 42, 21);
         ctx.stroke();
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(text, cssW / 2, pillY + 19);
+        ctx.fillText(text, cssW / 2, pillY + 22);
         ctx.restore();
       }
       // 3, 2, 1 — big and centre, only for the count
@@ -13634,7 +13657,7 @@ export class Game {
         ctx.strokeText(String(n), cssW / 2, cssH / 2 - 40);
         ctx.fillStyle = "#ffd93b";
         ctx.fillText(String(n), cssW / 2, cssH / 2 - 40);
-        ctx.font = `900 20px ${FONT}`;
+        ctx.font = `900 23px ${FONT}`;
         ctx.fillStyle = "#ffffff";
         ctx.strokeText(this.modeLabel(), cssW / 2, cssH / 2 + 24);
         ctx.fillText(this.modeLabel(), cssW / 2, cssH / 2 + 24);
@@ -13642,17 +13665,17 @@ export class Game {
       }
       this.koFeed = this.koFeed.filter((f) => this.time < f.until);
       ctx.save();
-      ctx.font = `800 13px ${FONT}`;
+      ctx.font = `800 15.5px ${FONT}`;
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       this.koFeed.forEach((f, i) => {
         const w = ctx.measureText(f.text).width + 22;
-        const y = 222 + i * 30;
+        const y = 238 + i * 34;
         ctx.fillStyle = "rgba(49,27,77,0.78)";
-        roundRect(ctx, cssW - 12 - w, y, w, 25, 12);
+        roundRect(ctx, cssW - 12 - w, y, w, 30, 15);
         ctx.fill();
         ctx.fillStyle = "#ffffff";
-        ctx.fillText(f.text, cssW - 23, y + 13);
+        ctx.fillText(f.text, cssW - 23, y + 16);
       });
       ctx.restore();
     }
@@ -13661,29 +13684,29 @@ export class Game {
       const remain = this.bannerUntil - this.time;
       ctx.save();
       ctx.globalAlpha = Math.min(1, remain / 0.4);
-      const bannerPx = this.flat ? 30 : 36;
+      const bannerPx = this.flat ? 34 : 40;
       ctx.font = `900 ${bannerPx}px ${FONT_DISPLAY}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       // discovery banners are long; shrink to fit a phone width
       const rawW = ctx.measureText(this.banner).width;
       if (rawW + 56 > cssW - 24)
-        ctx.font = `900 ${Math.max(17, Math.floor((bannerPx * (cssW - 80)) / rawW))}px ${FONT_DISPLAY}`;
+        ctx.font = `900 ${Math.max(20, Math.floor((bannerPx * (cssW - 80)) / rawW))}px ${FONT_DISPLAY}`;
       const tw = ctx.measureText(this.banner).width + 56;
       // anchored to the left edge under the top-left HUD column
       // (taller in a course, with its timer), so written things
       // stay out of the centre of the screen
       const bannerY = Math.min(cssH - 190,
         cssW < 560
-          ? (this.activeCourseId ? 236 : 196)
-          : (this.activeCourseId ? 178 : 142));
+          ? (this.activeCourseId ? 256 : 214)
+          : (this.activeCourseId ? 194 : 156));
       ctx.fillStyle = "rgba(29,43,69,0.72)";
-      roundRect(ctx, 12, bannerY, tw, this.flat ? 52 : 60, 26);
+      roundRect(ctx, 12, bannerY, tw, this.flat ? 58 : 66, 29);
       ctx.fill();
       if (!this.flat) {
         ctx.strokeStyle = "rgba(255,217,59,0.85)";
         ctx.lineWidth = 2.5;
-        roundRect(ctx, 13.5, bannerY + 1.5, tw - 3, 57, 25);
+        roundRect(ctx, 13.5, bannerY + 1.5, tw - 3, 63, 28);
         ctx.stroke();
         const bg = ctx.createLinearGradient(40, 0, 40 + tw - 56, 0);
         bg.addColorStop(0, "#ffffff");
@@ -13693,7 +13716,7 @@ export class Game {
       } else {
         ctx.fillStyle = "#ffffff";
       }
-      ctx.fillText(this.banner, 40, bannerY + (this.flat ? 27 : 31));
+      ctx.fillText(this.banner, 40, bannerY + (this.flat ? 30 : 34));
       ctx.restore();
     }
   }
@@ -14364,7 +14387,7 @@ export class Game {
       // every course goal so the finish reads at a glance
       this.drawGoalFlag(SUMMIT_GOAL_X + 92, TOP_Y, "#e53935", "ゴール");
       if (this.perf) {
-        ctx.font = `900 19px ${FONT}`;
+        ctx.font = `900 23px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#ffffff";
@@ -14394,19 +14417,19 @@ export class Game {
       if (F < this.camY - 120 || top > this.camY + this.viewH + 160)
         continue;
       if (SX0 > left - 120 && SX0 < right + 120) {
-        ctx.font = `900 ${this.perf ? 20 : 18}px ${FONT}`;
+        ctx.font = `900 ${this.perf ? 23 : 21}px ${FONT}`;
         const gLabel = "入口";
-        const gw = this.textW(gLabel, ctx.font) + 28;
+        const gw = this.textW(gLabel, ctx.font) + 34;
         // plaque top at F-204: below the HUD band when the
         // fox stands at the gate, and clear of the lower
         // block card's top (F-168) beside it
         ctx.fillStyle = "rgba(29,43,69,0.82)";
-        roundRect(ctx, SX0 - gw - 14, F - 204, gw, 32, 16);
+        roundRect(ctx, SX0 - gw - 14, F - 210, gw, 38, 19);
         ctx.fill();
         ctx.fillStyle = "#e3c565";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 187);
+        ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 190);
       }
     }
     ctx.restore();
@@ -14594,6 +14617,132 @@ export class Game {
         ctx.restore();
       }
     }
+  }
+
+  // ----- 星屑カートグランプリ: the kart race that shares
+  // this world keeps a display kart in the gathering hall,
+  // between the shop and the exchange, under its checkered
+  // banner. Pure scenery — the tower's loop is untouched —
+  // but the racer skin and mini kart pet in the shop are
+  // its souvenirs. Drawn in every quality, flat shapes and
+  // big lettering, so it reads even in パフォーマンス.
+  private drawKartDisplay(viewW: number) {
+    if (this.inArena) return;
+    const ctx = this.ctx;
+    const cx = 474;
+    const fy = HUB_Y;
+    if (cx + 380 < this.camX || cx - 380 > this.camX + viewW) return;
+    if (fy < this.camY - 40 || fy - 300 > this.camY + this.viewH) return;
+    ctx.save();
+    // banner strung over the hall, clear of every door plate
+    const bx0 = 170, bx1 = 778, by = fy - 258;
+    ctx.strokeStyle = "rgba(38,50,56,0.65)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(bx0, by - 26);
+    ctx.quadraticCurveTo((bx0 + bx1) / 2, by - 8, bx1, by - 26);
+    ctx.stroke();
+    ctx.fillStyle = "#1d2b45";
+    roundRect(ctx, bx0, by - 24, bx1 - bx0, 52, 10);
+    ctx.fill();
+    ctx.strokeStyle = "#c9a227";
+    ctx.lineWidth = 3;
+    roundRect(ctx, bx0, by - 24, bx1 - bx0, 52, 10);
+    ctx.stroke();
+    // checkered edges, top and bottom
+    for (let i = 0; i < 38; i++)
+      for (const ey of [by - 24, by + 20]) {
+        ctx.fillStyle = i % 2 ? "#263238" : "#ffffff";
+        ctx.fillRect(bx0 + 6 + i * 15.8, ey + 2, 15.8, 6);
+      }
+    ctx.font = `900 27px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f4ecd8";
+    ctx.fillText("星屑カートグランプリ", (bx0 + bx1) / 2, by + 3);
+    // pedestal with a checkered front
+    ctx.fillStyle = "#37474f";
+    roundRect(ctx, cx - 48, fy - 16, 96, 16, 4);
+    ctx.fill();
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = i % 2 ? "#263238" : "#ffffff";
+      ctx.fillRect(cx - 44 + i * 7.4, fy - 12, 7.4, 8);
+    }
+    // the kart itself, parked facing east
+    const ky = fy - 16; // pedestal top
+    const wave = Math.sin(this.time * 6) * 2;
+    ctx.strokeStyle = "#546e7a";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 34, ky - 14);
+    ctx.lineTo(cx - 36, ky - 66);
+    ctx.stroke();
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++) {
+        ctx.fillStyle = (i + j) % 2 ? "#263238" : "#ffffff";
+        ctx.fillRect(cx - 36 - (i + 1) * 5.5,
+          ky - 66 + j * 6 + Math.sin(i * 1.1 + this.time * 7) * wave * 0.4,
+          5.5, 6);
+      }
+    // rear wing on struts
+    ctx.strokeStyle = "#37474f";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 30, ky - 26);
+    ctx.lineTo(cx - 36, ky - 44);
+    ctx.stroke();
+    ctx.fillStyle = "#263238";
+    roundRect(ctx, cx - 48, ky - 52, 34, 9, 3);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    for (let i = 0; i < 4; i++)
+      if (i % 2 === 0) ctx.fillRect(cx - 48 + i * 8.5, ky - 52, 8.5, 9);
+    // seat and body
+    ctx.fillStyle = "#37474f";
+    roundRect(ctx, cx - 34, ky - 46, 13, 34, 5);
+    ctx.fill();
+    ctx.fillStyle = "#e53935";
+    ctx.beginPath();
+    ctx.moveTo(cx - 38, ky - 8);
+    ctx.quadraticCurveTo(cx - 38, ky - 26, cx - 18, ky - 28);
+    ctx.lineTo(cx + 14, ky - 25);
+    ctx.quadraticCurveTo(cx + 38, ky - 22, cx + 42, ky - 12);
+    ctx.quadraticCurveTo(cx + 42, ky - 4, cx + 30, ky - 3);
+    ctx.lineTo(cx - 26, ky - 3);
+    ctx.quadraticCurveTo(cx - 38, ky - 3, cx - 38, ky - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(cx - 4, ky - 27, 10, 24); // racing stripe
+    ctx.fillStyle = "#ffd93b";
+    star4(ctx, cx + 24, ky - 14, 7);
+    // steering wheel
+    ctx.strokeStyle = "#263238";
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.ellipse(cx + 6, ky - 38, 8, 6, -0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + 1, ky - 27);
+    ctx.lineTo(cx + 6, ky - 38);
+    ctx.stroke();
+    // wheels on the pedestal
+    for (const [wx, wr] of [[cx - 24, 14], [cx + 27, 12]] as const) {
+      ctx.fillStyle = "#263238";
+      ctx.beginPath();
+      ctx.arc(wx, ky - wr, wr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#eceff1";
+      ctx.beginPath();
+      ctx.arc(wx, ky - wr, wr * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e53935";
+      ctx.beginPath();
+      ctx.arc(wx, ky - wr, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    this.drawTextSign("カート", cx, fy - 128);
   }
 
   // ----- online play: other foxes, rival ghost, own stamp -----
@@ -14824,7 +14973,7 @@ export class Game {
   ) {
     const ctx = this.ctx;
     ctx.save();
-    ctx.font = `800 13px ${FONT}`;
+    ctx.font = `800 16px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const key = `plate|${text}`;
@@ -14835,50 +14984,50 @@ export class Game {
       this.textWidths.set(key, w);
     }
     const label = text;
-    const pw = (affil ? w + 34 : w + 18);
+    const pw = (affil ? w + 40 : w + 24);
     if (text) {
     ctx.fillStyle = affil === "enemy"
       ? "rgba(74,20,20,0.78)"
       : affil === "ally" ? "rgba(13,42,84,0.78)"
       : "rgba(29,43,69,0.62)";
-    roundRect(ctx, cx - pw / 2, topY - 22, pw, 20, 10);
+    roundRect(ctx, cx - pw / 2, topY - 27, pw, 25, 12);
     ctx.fill();
     if (affil) {
       ctx.strokeStyle = AFFIL_COLOR[affil];
       ctx.lineWidth = 2.4;
-      roundRect(ctx, cx - pw / 2, topY - 22, pw, 20, 10);
+      roundRect(ctx, cx - pw / 2, topY - 27, pw, 25, 12);
       ctx.stroke();
-      this.drawAffilShape(cx - pw / 2 + 11, topY - 12, 5.2, affil);
+      this.drawAffilShape(cx - pw / 2 + 13, topY - 14.5, 6, affil);
     } else {
       ctx.fillStyle = accent;
       ctx.beginPath();
-      ctx.arc(cx - pw / 2 + 9, topY - 12, 3.4, 0, Math.PI * 2);
+      ctx.arc(cx - pw / 2 + 11, topY - 14.5, 4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(label, cx + (affil ? 8 : 4), topY - 11.5);
+    ctx.fillText(label, cx + (affil ? 10 : 5), topY - 14);
     }
     if (emote) {
-      ctx.font = `900 14px ${FONT}`;
+      ctx.font = `900 17px ${FONT}`;
       const ekey = `emote|${emote}`;
       let ew = this.textWidths.get(ekey);
       if (ew === undefined) {
         ew = ctx.measureText(emote).width;
         this.textWidths.set(ekey, ew);
       }
-      const bw = ew + 22;
-      const by = topY - 62;
+      const bw = ew + 28;
+      const by = topY - 72;
       ctx.fillStyle = "rgba(255,255,255,0.95)";
-      roundRect(ctx, cx - bw / 2, by, bw, 27, 13);
+      roundRect(ctx, cx - bw / 2, by, bw, 33, 16);
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(cx - 6, by + 26);
-      ctx.lineTo(cx + 6, by + 26);
-      ctx.lineTo(cx, by + 35);
+      ctx.moveTo(cx - 7, by + 32);
+      ctx.lineTo(cx + 7, by + 32);
+      ctx.lineTo(cx, by + 42);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = "#1d2b45";
-      ctx.fillText(emote, cx, by + 14);
+      ctx.fillText(emote, cx, by + 17.5);
     }
     ctx.restore();
   }
@@ -15284,11 +15433,11 @@ export class Game {
       }
       ctx.closePath();
       ctx.fill();
-      ctx.font = `900 12px ${FONT}`;
+      ctx.font = `900 15px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(g.name, ex, ey - 22);
+      ctx.fillText(g.name, ex, ey - 26);
       ctx.restore();
       return;
     }
@@ -15900,8 +16049,8 @@ export class Game {
       if (this.tagSprites.size > 90) this.tagSprites.clear();
       // きれいMAX paints its lettering at 4x so tags stay
       // razor sharp under 200% supersampling
-      const s = this.flat ? 2 : 4;
-      const [c, ctx] = makeCanvas(180 * s, 36 * s);
+      const s = this.flat ? 3 : 4;
+      const [c, ctx] = makeCanvas(270 * s, 46 * s);
       ctx.scale(s, s);
       const [w, h] = paint(ctx);
       hit = { c, w, h, s };
@@ -15938,9 +16087,9 @@ export class Game {
       // the arrow sits over the name tag (which spans
       // y-24..y-1 on the card), never underneath it
       ctx.beginPath();
-      ctx.moveTo(x + BLOCK / 2 - 9, y - 54 + bob);
-      ctx.lineTo(x + BLOCK / 2 + 9, y - 54 + bob);
-      ctx.lineTo(x + BLOCK / 2, y - 40 + bob);
+      ctx.moveTo(x + BLOCK / 2 - 10, y - 64 + bob);
+      ctx.lineTo(x + BLOCK / 2 + 10, y - 64 + bob);
+      ctx.lineTo(x + BLOCK / 2, y - 48 + bob);
       ctx.closePath();
       ctx.fill();
     }
@@ -15964,7 +16113,7 @@ export class Game {
       const card = this.blockCard(b, info);
       ctx.drawImage(
         card.c,
-        x + BLOCK / 2 - card.w / 2, y - 26, card.w, card.h,
+        x + BLOCK / 2 - card.w / 2, y - 34, card.w, card.h,
       );
       return;
     }
@@ -15994,26 +16143,26 @@ export class Game {
     // block. パフォーマンス always shows them, a third larger —
     // text is the one thing that mode keeps rich.
     if (this.flat && !this.perf && !near && Math.abs(b.x - this.px) > 560) return;
-    // tags are capped at 110px wide in every quality, so a
+    // tags are capped at 112px wide in every quality, so a
     // long name or price can never reach the next block
-    const tagScale = this.perf ? 1.35 : 1;
+    const tagScale = this.perf ? 1.3 : 1;
     // name tag above the block, price pill below it: what it is and
     // what it costs are readable before walking up to it
     const nameTag = this.tagSprite(`name:${info.label}`, (c2) => {
-      const font = `800 14px ${FONT}`;
+      const font = `800 17px ${FONT}`;
       c2.font = font;
-      const w = Math.ceil(c2.measureText(info.label).width) + 16;
+      const w = Math.ceil(c2.measureText(info.label).width) + 20;
       c2.fillStyle = "rgba(13,18,36,0.92)";
-      roundRect(c2, 0, 0, w, 21, 10);
+      roundRect(c2, 0, 0, w, 27, 13);
       c2.fill();
       c2.font = font;
       c2.textAlign = "center";
       c2.textBaseline = "middle";
       c2.fillStyle = "#f0e6cf";
-      c2.fillText(info.label, w / 2, 11.5);
-      return [w, 21];
+      c2.fillText(info.label, w / 2, 14.5);
+      return [w, 27];
     });
-    const nameScale = Math.min(tagScale, 104 / nameTag.w);
+    const nameScale = Math.min(tagScale, 112 / nameTag.w);
     ctx.drawImage(nameTag.c, 0, 0, nameTag.w * nameTag.s, nameTag.h * nameTag.s,
       x + BLOCK / 2 - (nameTag.w * nameScale) / 2,
       y - 8 - nameTag.h * nameScale,
@@ -16022,21 +16171,21 @@ export class Game {
       const label = fmtShort(info.cost);
       const afford = this.purse() >= info.cost;
       const pill = this.tagSprite(`price:${label}:${afford ? 1 : 0}:${this.perf ? 1 : 0}`, (c2) => {
-        const font = `800 16px ${FONT}`;
+        const font = `800 19px ${FONT}`;
         c2.font = font;
-        const w = Math.ceil(c2.measureText(label).width) + 34;
+        const w = Math.ceil(c2.measureText(label).width) + 40;
         c2.fillStyle = afford ? "rgba(240,230,207,0.96)" : "rgba(246,220,220,0.96)";
-        roundRect(c2, 0, 0, w, 24, 12);
+        roundRect(c2, 0, 0, w, 30, 15);
         c2.fill();
-        if (!this.perf) drawIcon(c2, "coin", 13, 12, 15, "#8d5a00", "#ffb300");
+        if (!this.perf) drawIcon(c2, "coin", 15, 15, 18, "#8d5a00", "#ffb300");
         c2.font = font;
         c2.textAlign = "center";
         c2.textBaseline = "middle";
         c2.fillStyle = afford ? "#5d4037" : "#c62828";
-        c2.fillText(label, w / 2 + (this.perf ? 0 : 7), 13);
-        return [w, 24];
+        c2.fillText(label, w / 2 + (this.perf ? 0 : 8), 16);
+        return [w, 30];
       });
-      const pillScale = Math.min(tagScale, 104 / pill.w);
+      const pillScale = Math.min(tagScale, 112 / pill.w);
       // the price pill hangs on the block's lower edge,
       // not below it: the block now sits 38px over the
       // fox's head, and a pill floating under it would
@@ -16065,44 +16214,44 @@ export class Game {
     if (this.blockCardSprites.size > 128) this.blockCardSprites.clear();
     // きれいMAX lettering: heavier, larger, outlined tags
     const nameTag = this.tagSprite(`name:${info.label}`, (c2) => {
-      const font = `900 14px ${FONT}`;
+      const font = `900 17px ${FONT}`;
       c2.font = font;
-      const w = Math.ceil(c2.measureText(info.label).width) + 18;
+      const w = Math.ceil(c2.measureText(info.label).width) + 22;
       c2.fillStyle = "rgba(13,18,36,0.94)";
-      roundRect(c2, 0, 0, w, 25, 12);
+      roundRect(c2, 0, 0, w, 31, 15);
       c2.fill();
       c2.strokeStyle = "rgba(201,162,39,0.85)";
       c2.lineWidth = 1.6;
-      roundRect(c2, 0.8, 0.8, w - 1.6, 23.4, 11);
+      roundRect(c2, 0.8, 0.8, w - 1.6, 29.4, 14);
       c2.stroke();
       c2.font = font;
       c2.textAlign = "center";
       c2.textBaseline = "middle";
       c2.fillStyle = "#f0e6cf";
-      c2.fillText(info.label, w / 2, 13.5);
-      return [w, 25];
+      c2.fillText(info.label, w / 2, 16.5);
+      return [w, 31];
     });
     let pill: { c: HTMLCanvasElement; w: number; h: number; s: number } | null = null;
     if (info.cost !== null) {
       const label = fmtShort(info.cost);
       pill = this.tagSprite(`price:${label}:${afford ? 1 : 0}:0`, (c2) => {
-        const font = `900 18px ${FONT}`;
+        const font = `900 21px ${FONT}`;
         c2.font = font;
-        const w = Math.ceil(c2.measureText(label).width) + 38;
+        const w = Math.ceil(c2.measureText(label).width) + 44;
         c2.fillStyle = afford ? "rgba(240,230,207,0.97)" : "rgba(246,220,220,0.97)";
-        roundRect(c2, 0, 0, w, 28, 14);
+        roundRect(c2, 0, 0, w, 34, 17);
         c2.fill();
         c2.strokeStyle = afford ? "rgba(201,162,39,0.9)" : "rgba(198,40,40,0.6)";
         c2.lineWidth = 1.6;
-        roundRect(c2, 0.8, 0.8, w - 1.6, 26.4, 13);
+        roundRect(c2, 0.8, 0.8, w - 1.6, 32.4, 16);
         c2.stroke();
-        drawIcon(c2, "coin", 14, 14, 17, "#8d5a00", "#ffb300");
+        drawIcon(c2, "coin", 16, 17, 20, "#8d5a00", "#ffb300");
         c2.font = font;
         c2.textAlign = "center";
         c2.textBaseline = "middle";
         c2.fillStyle = afford ? "#5d4037" : "#c62828";
-        c2.fillText(label, w / 2 + 8, 15);
-        return [w, 28];
+        c2.fillText(label, w / 2 + 9, 18);
+        return [w, 34];
       });
     }
     const spriteKey = `${b.kind}:${info.face}:${info.done ? 1 : 0}`;
@@ -16111,24 +16260,24 @@ export class Game {
       face = makeBlockSprite(b.kind, info.face, info.done);
       this.blockSprites.set(spriteKey, face);
     }
-    // The card is capped at 104px wide in every quality
+    // The card is capped at 112px wide in every quality
     // mode: an uncapped 無量大数 price pill used to stretch
-    // past 110px and eat the neighbouring block's card.
+    // past 112px and eat the neighbouring block's card.
     // Long tags scale down to fit instead of reaching.
-    const w = Math.min(104, Math.max(72, nameTag.w + 8, (pill?.w ?? 0) + 8));
+    const w = Math.min(112, Math.max(80, nameTag.w + 8, (pill?.w ?? 0) + 8));
     // name tag tight over the face, price pill hung on the
     // face's lower edge: the card ends 22px under the block
     // bottom, clear of the fox standing under the block,
     // and starts only 26px over it, so the upper row's
     // tags stay out from under the HUD
-    const h = 100;
+    const h = 114;
     const [c, g] = makeCanvas(w * 4, h * 4);
     g.scale(4, 4);
     const nameScale = Math.min(1, (w - 8) / nameTag.w);
     g.drawImage(nameTag.c, 0, 0, nameTag.w * nameTag.s, nameTag.h * nameTag.s,
       w / 2 - (nameTag.w * nameScale) / 2, 2,
       nameTag.w * nameScale, nameTag.h * nameScale);
-    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 26, BLOCK + 14, BLOCK + 14);
+    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 34, BLOCK + 14, BLOCK + 14);
     if (pill) {
       const pillScale = Math.min(1, (w - 8) / pill.w);
       const pillH = pill.h * pillScale;
@@ -16151,8 +16300,8 @@ export class Game {
     if (!b || !this.started || this.activeCourseId || !this.grounded) return;
     const ctx = this.ctx;
     const info = this.blockInfo(b);
-    const bw = cssW < 560 ? cssW - 32 : 340;
-    const pad = 10;
+    const bw = cssW < 560 ? cssW - 24 : 384;
+    const pad = 13;
     const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
       ctx.font = font;
       const out: string[] = [];
@@ -16172,18 +16321,18 @@ export class Game {
     // price / width, not sixty times a second
     // きれいMAX: larger type in a wider bubble, painted
     // at 3x below; パフォーマンス keeps its own big type
-    const titlePx = this.perf ? 20 : this.flat ? 17 : 19;
-    const bodyPx = this.perf ? 16.5 : this.flat ? 14.5 : 15.5;
-    const statusPx = this.perf ? 17.5 : this.flat ? 15 : 16.5;
-    const lh = this.perf ? 22 : this.flat ? 19 : 20;
-    const titleLh = this.perf ? 25 : this.flat ? 22 : 23;
-    const statusLh = this.perf ? 23 : this.flat ? 20 : 21;
+    const titlePx = this.perf ? 23 : this.flat ? 20 : 22;
+    const bodyPx = this.perf ? 19 : this.flat ? 17 : 18;
+    const statusPx = this.perf ? 20.5 : this.flat ? 18 : 19.5;
+    const lh = this.perf ? 26 : this.flat ? 23 : 24;
+    const titleLh = this.perf ? 29 : this.flat ? 26 : 27;
+    const statusLh = this.perf ? 27 : this.flat ? 24 : 25;
     const cacheKey = `${b.kind}:${b.ref}:${bw}:${this.save.quality}|${info.title}|${info.status}|${info.lines.join("~")}`;
     let layout = this.bubbleCache;
     if (!layout || layout.key !== cacheKey) {
       const title = wrap(
         info.title, `900 ${titlePx}px ${FONT}`,
-        bw - pad * 2 - (this.perf ? 0 : 40),
+        bw - pad * 2 - (this.perf ? 0 : 46),
       );
       const body = info.lines.flatMap((l) => wrap(l, `700 ${bodyPx}px ${FONT}`));
       const status = wrap(info.status, `900 ${statusPx}px ${FONT}`);
@@ -16227,16 +16376,16 @@ export class Game {
     const avoid: Rect[] = [
       { ...fox, weight: 40 },
       // HUD: top bar across, compact panel at the left
-      { x: 0, y: 0, w: cssW, h: phone ? 80 : 40, weight: 40 },
-      { x: 0, y: 0, w: 316, h: phone ? 196 : 132, weight: 40 },
+      { x: 0, y: 0, w: cssW, h: phone ? 96 : 52, weight: 40 },
+      { x: 0, y: 0, w: 356, h: phone ? 236 : 164, weight: 40 },
       // bottom controls: touch pads, emote, interact
-      { x: 0, y: cssH - 92, w: 160, h: 92, weight: 40 },
-      { x: cssW - 230, y: cssH - 92, w: 230, h: 92, weight: 40 },
-      { x: 8, y: cssH - 144, w: 132, h: 48, weight: 40 },
-      { x: cssW - 218, y: cssH - 144, w: 210, h: 48, weight: 40 },
+      { x: 0, y: cssH - 96, w: 164, h: 96, weight: 40 },
+      { x: cssW - 238, y: cssH - 96, w: 238, h: 96, weight: 40 },
+      { x: 8, y: cssH - 156, w: 148, h: 56, weight: 40 },
+      { x: cssW - 230, y: cssH - 156, w: 222, h: 56, weight: 40 },
       // the bulk-buy panel, bottom centre over the pads
       ...(b.kind !== "upgrade" && b.kind !== "rebirth"
-        ? [{ x: cssW / 2 - 240, y: cssH - 248, w: 480, h: 104, weight: 40 }]
+        ? [{ x: cssW / 2 - 256, y: cssH - 276, w: 512, h: 132, weight: 40 }]
         : []),
     ];
     for (const ob of this.scene.blocks) {
@@ -16244,10 +16393,10 @@ export class Game {
       const cy = (ob.y - this.camY) * scale;
       if (cx < -90 || cx > cssW + 90 || cy < -110 || cy > cssH + 110) continue;
       // the card itself: name tag top (y-26) to price
-      // pill bottom (y+74), 104px wide
+      // pill bottom (y+80), 112px wide
       avoid.push({
-        x: cx - 54 * scale, y: cy - 28 * scale,
-        w: 108 * scale, h: 104 * scale, weight: 20,
+        x: cx - 58 * scale, y: cy - 36 * scale,
+        w: 116 * scale, h: 118 * scale, weight: 20,
       });
     }
     for (const d of this.scene.doors) {
@@ -16258,10 +16407,10 @@ export class Game {
         : d.y - 152;
       const cy = (plateY - this.camY) * scale;
       if (cx < -110 || cx > cssW + 110 || cy < -60 || cy > cssH + 60) continue;
-      const pw = ([...d.label].length * 19 + 58) * scale;
+      const pw = ([...d.label].length * 23 + 66) * scale;
       avoid.push({
-        x: cx - pw / 2, y: cy - 22 * scale,
-        w: pw, h: 44 * scale, weight: 8,
+        x: cx - pw / 2, y: cy - 26 * scale,
+        w: pw, h: 52 * scale, weight: 8,
       });
     }
     // a few px of clearance around the bubble, so its
@@ -16353,7 +16502,7 @@ export class Game {
     const afford = info.cost === null || this.purse() >= info.cost;
     const spriteKey = `${layout.key}|${info.face}|${info.done ? 1 : 0}|${afford ? 1 : 0}`;
     if (!this.bubbleSprite || this.bubbleSprite.key !== spriteKey) {
-      const bs = this.flat ? 2 : 3;
+      const bs = this.flat ? 3 : 3;
       const [sc, g] = makeCanvas(Math.ceil(bw * bs), Math.ceil(bh * bs));
       g.scale(bs, bs);
       g.fillStyle = "rgba(255,255,255,0.98)";
@@ -16367,19 +16516,19 @@ export class Game {
       if (!this.perf) {
         g.fillStyle = "#fff8e1";
         g.beginPath();
-        g.arc(pad + 15, pad + 13, 16, 0, Math.PI * 2);
+        g.arc(pad + 17, pad + 15, 18, 0, Math.PI * 2);
         g.fill();
         g.strokeStyle = info.done ? "#8d6e63" : badgeColor;
         g.lineWidth = 2.6;
         g.stroke();
         drawIcon(
-          g, info.face, pad + 15, pad + 13, 26,
+          g, info.face, pad + 17, pad + 15, 30,
           "#5d4037", info.done ? "#8d6e63" : badgeColor,
         );
       }
       g.textAlign = "left";
       g.textBaseline = "alphabetic";
-      let ty = pad + (this.perf ? 22 : 20);
+      let ty = pad + (this.perf ? 26 : 24);
       if (!this.flat) {
         const tg = g.createLinearGradient(pad, 0, bw - pad, 0);
         tg.addColorStop(0, "#01579b");
@@ -16391,7 +16540,7 @@ export class Game {
       }
       g.font = `900 ${titlePx}px ${this.flat ? FONT : FONT_DISPLAY}`;
       for (const line of titleLines) {
-        g.fillText(line, pad + (this.perf ? 0 : 40), ty);
+        g.fillText(line, pad + (this.perf ? 0 : 46), ty);
         ty += titleLh;
       }
       ty += 4;
@@ -16432,9 +16581,9 @@ export class Game {
   // パフォーマンス route sign: words on a plain pill, no icon
   private drawTextSign(text: string, cx: number, cy: number) {
     const ctx = this.ctx;
-    const px = this.flat ? 17 : 19;
-    const w = this.textW(text, `900 ${px}px ${FONT}`) + 30;
-    const h = this.flat ? 34 : 38;
+    const px = this.perf ? 22 : this.flat ? 20 : 22;
+    const w = this.textW(text, `900 ${px}px ${FONT}`) + 38;
+    const h = this.flat ? 42 : 46;
     if (!this.flat) {
       ctx.shadowColor = "rgba(2,119,189,0.45)";
       ctx.shadowBlur = 10;
@@ -16859,6 +17008,7 @@ export class Game {
         this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 48);
       } else {
         ctx.drawImage(this.iconSprite(sign.icon), sign.x - 24, sign.y - 24, 48, 48);
+        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 50);
       }
     }
     for (const gt of this.scene.gates) {
@@ -16975,15 +17125,15 @@ export class Game {
       ctx.fillRect(gx - 4, gy - 210, 8, 210);
       ctx.fillStyle = color;
       ctx.fillRect(gx + 4, gy - 208, 88, 46);
-      ctx.font = `900 19px ${FONT}`;
-      const tw = this.textW(label, `900 19px ${FONT}`) + 30;
+      ctx.font = `900 22px ${FONT}`;
+      const tw = this.textW(label, `900 22px ${FONT}`) + 36;
       ctx.fillStyle = "rgba(255,255,255,0.96)";
-      roundRect(ctx, gx - tw / 2, gy - 152, tw, 32, 16);
+      roundRect(ctx, gx - tw / 2, gy - 156, tw, 38, 19);
       ctx.fill();
       ctx.fillStyle = "#1d2b45";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, gx, gy - 135);
+      ctx.fillText(label, gx, gy - 136);
       return;
     }
     // flag, checker strip and label painted once per wave
@@ -17018,19 +17168,19 @@ export class Game {
         g.fillStyle = i % 2 ? "#263238" : "#ffffff";
         g.fillRect(-66 + i * 22, -12, 22, 12);
       }
-      g.font = this.flat ? `800 15px ${FONT}` : `900 17px ${FONT}`;
-      const tw = g.measureText(label).width + 28;
+      g.font = this.flat ? `800 18px ${FONT}` : `900 20px ${FONT}`;
+      const tw = g.measureText(label).width + 34;
       g.fillStyle = "rgba(255,255,255,0.96)";
-      roundRect(g, -tw / 2, -154, tw, 30, 15);
+      roundRect(g, -tw / 2, -158, tw, 36, 18);
       g.fill();
       g.strokeStyle = "rgba(198,40,40,0.5)";
       g.lineWidth = 1.6;
-      roundRect(g, -tw / 2 + 0.8, -153.2, tw - 1.6, 28.4, 14);
+      roundRect(g, -tw / 2 + 0.8, -157.2, tw - 1.6, 34.4, 17);
       g.stroke();
       g.fillStyle = "#1d2b45";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(label, 0, -138);
+      g.fillText(label, 0, -139);
       sprite = c;
       this.goalSprites.set(key, sprite);
     }
@@ -17050,7 +17200,7 @@ export class Game {
       ctx.textBaseline = "middle";
       const cleared = this.save.cleared.includes(c.id);
       const seals = this.save.seals[String(c.id)] ?? 0;
-      ctx.font = `900 17px ${FONT}`;
+      ctx.font = `900 20px ${FONT}`;
       ctx.fillStyle = "#1d2b45";
       ctx.fillText(
         `${cleared ? "紋章あり" : "紋章なし"} ・ 印${[0, 1, 2].filter((i) => seals & (1 << i)).length}/3`,
@@ -19431,32 +19581,32 @@ export class Game {
     mine = false, affil?: Affiliation,
   ) {
     const ctx = this.ctx;
-    const w = 54;
+    const w = 62;
     const frac = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
     const side: Affiliation | undefined =
       affil ?? (mine ? "self" : undefined);
     ctx.save();
     ctx.fillStyle = "rgba(29,43,69,0.82)";
-    roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 11, 5);
+    roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 15, 7);
     ctx.fill();
     if (side) {
       ctx.strokeStyle = AFFIL_COLOR[side];
       ctx.lineWidth = 2.2;
-      roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 11, 5);
+      roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 15, 7);
       ctx.stroke();
-      this.drawAffilShape(cx - w / 2 - 10, topY + 3.5, 5.4, side);
+      this.drawAffilShape(cx - w / 2 - 11, topY + 5.5, 6, side);
     }
     ctx.fillStyle = frac > 0.5 ? "#66bb6a" : frac > 0.25 ? "#ffa726" : "#ef5350";
     if (mine && Date.now() < this.pvpInvulnUntil) ctx.fillStyle = "#4dd0e1";
     if (frac > 0) {
-      roundRect(ctx, cx - w / 2, topY, w * frac, 7, 3.5);
+      roundRect(ctx, cx - w / 2, topY, w * frac, 11, 5.5);
       ctx.fill();
     }
-    ctx.font = `900 10px ${FONT}`;
+    ctx.font = `900 13px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(`${Math.max(0, Math.ceil(hp))}`, cx, topY + 3.5);
+    ctx.fillText(`${Math.max(0, Math.ceil(hp))}`, cx, topY + 6);
     ctx.restore();
   }
 
@@ -19725,13 +19875,29 @@ export class Game {
     );
     roundRect(ctx, -15, -3.2, 16, 6.4, 3.2);
     ctx.fill(); outline(1.6);
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.fillRect(-14, -3.2, 3, 6.4);
-    ctx.fillRect(-8.5, -3.2, 3, 6.4);
+    if (skin.id === "racerfox") {
+      // checkered flag scarf, tail and band alike
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 5; i++)
+        for (let j = 0; j < 2; j++)
+          if ((i + j) % 2 === 0)
+            ctx.fillRect(-15 + i * 3.2, -3.2 + j * 3.2, 3.2, 3.2);
+    } else {
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillRect(-14, -3.2, 3, 6.4);
+      ctx.fillRect(-8.5, -3.2, 3, 6.4);
+    }
     ctx.restore();
     ctx.fillStyle = skin.accent;
     roundRect(ctx, -10.5, -2.5, 21, 7.5, 3.8);
     ctx.fill(); outline(1.8);
+    if (skin.id === "racerfox") {
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 6; i++)
+        for (let j = 0; j < 2; j++)
+          if ((i + j) % 2 === 0)
+            ctx.fillRect(-10.5 + i * 3.5, -2.5 + j * 3.75, 3.5, 3.75);
+    }
     if (skin.ear === "cat") {
       ctx.fillStyle = "#ffd93b";
       ctx.beginPath();
@@ -19988,6 +20154,27 @@ export class Game {
       ctx.beginPath();
       ctx.arc(1, -9, 14.2, Math.PI * 0.72, Math.PI * 1.28);
       ctx.stroke();
+    }
+    if (skin.id === "racerfox") {
+      // goggles pushed up on the forehead, strap around
+      ctx.strokeStyle = "#263238";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-12, -17);
+      ctx.quadraticCurveTo(1, -21.5, 13, -18.5);
+      ctx.stroke();
+      ctx.fillStyle = "#263238";
+      ctx.beginPath();
+      ctx.ellipse(7.5, -19, 6.4, 4.6, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#81d4fa";
+      ctx.beginPath();
+      ctx.ellipse(7.5, -19, 4.9, 3.3, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.ellipse(5.6, -20.2, 1.7, 1, -0.5, 0, Math.PI * 2);
+      ctx.fill();
     }
     // species extras: whiskers, ribbon, star / snow pins
     if (skin.ear === "cat") {
@@ -21012,8 +21199,8 @@ export class Game {
     }
     for (const p of this.popups) {
       ctx.globalAlpha = Math.min(1, p.life / 0.5);
-      const px = this.perf ? Math.round(p.size * 1.2)
-        : this.flat ? p.size : Math.round(p.size * 1.18);
+      const px = this.perf ? Math.round(p.size * 1.45)
+        : this.flat ? Math.round(p.size * 1.25) : Math.round(p.size * 1.35);
       ctx.font = `900 ${px}px ${FONT_DISPLAY}`;
       ctx.lineWidth = this.flat ? 6 : 8;
       ctx.lineJoin = "round";
@@ -22011,6 +22198,10 @@ export function drawPet(
       // the dome blooms wide, then settles
       ctx.translate(0, -hop * 7);
       ctx.scale(1 + hop * 0.3, 1 - hop * 0.22);
+    } else if (id === "minikart") {
+      // a wheelie, nose up
+      ctx.rotate(-hop * 0.42);
+      ctx.translate(0, -hop * 5);
     } else if (id === "kame") {
       // ducks into the shell, pops back out
       ctx.translate(0, hop * 3.5);
@@ -22029,7 +22220,7 @@ export function drawPet(
     const offsets: Record<string, number> = {
       hiyoko: 0, yukiusagi: 1.3, koneko: 2.1, dragon: 0.7,
       kujira: 2.8, kintori: 1.7, mimizuku: 3.4, kurage: 0.4,
-      kame: 4.1,
+      kame: 4.1, minikart: 2.6,
     };
     const cycle = (time + (offsets[id] ?? 0)) % 6;
     if (cycle < 1.1) {
@@ -22059,6 +22250,11 @@ export function drawPet(
       } else if (id === "kurage") {
         ctx.scale(1 + env * 0.22, 1 - env * 0.14);
         ctx.translate(0, -env * 8);
+      } else if (id === "minikart") {
+        // engine rev: a shiver, then a short hop forward
+        ctx.translate(env * 3 + Math.sin(v * Math.PI * 10) * 0.7 * env,
+          -env * 2.5);
+        ctx.rotate(-env * 0.14);
       } else if (id === "kame") {
         ctx.translate(0, env * 3);
         ctx.scale(1 + env * 0.07, 1 - env * 0.12);
@@ -22322,6 +22518,78 @@ export function drawPet(
     ctx.restore();
     eye(5, 1);
     cheek(1, 4);
+  } else if (id === "minikart") {
+    // the grand prix's smallest kart, flag and all; the
+    // wheels turn with the run and the exhaust puffs
+    const roll = phase * 2.2;
+    if (speed > 60) {
+      ctx.fillStyle = "rgba(176,190,197,0.55)";
+      for (let i = 0; i < 3; i++) {
+        const px = -16 - i * 5 - ((time * 26 + i * 4) % 5);
+        circle(px, 7 - i * 1.6, 2 + i * 0.9, "rgba(176,190,197,0.45)");
+      }
+    }
+    // flag pole and checkered flag, waving
+    ctx.strokeStyle = "#546e7a";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-12, -2);
+    ctx.lineTo(-13.5, -17);
+    ctx.stroke();
+    const wave = Math.sin(time * (speed > 60 ? 14 : 6)) * 1.6;
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++) {
+        ctx.fillStyle = (i + j) % 2 ? "#263238" : "#ffffff";
+        ctx.fillRect(-13.5 - (i + 1) * 3.1,
+          -17 + j * 3.1 + Math.sin(i * 1.2 + time * 8) * wave * 0.35,
+          3.1, 3.1);
+      }
+    // seat back and body
+    ctx.fillStyle = "#37474f";
+    roundRect(ctx, -13, -11, 6, 13, 2.5);
+    ctx.fill();
+    ctx.fillStyle = "#e53935";
+    ctx.beginPath();
+    ctx.moveTo(-14, 6);
+    ctx.quadraticCurveTo(-14, -3, -6, -3.5);
+    ctx.lineTo(6, -2.5);
+    ctx.quadraticCurveTo(15, -1.5, 16.5, 3);
+    ctx.quadraticCurveTo(16.5, 7, 11, 7.5);
+    ctx.lineTo(-9, 7.5);
+    ctx.quadraticCurveTo(-14, 7.5, -14, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-2, -3.2, 4.5, 10.4); // racing stripe
+    ctx.fillStyle = "#ffd93b";
+    star4(ctx, 9.5, 2.5, 3.4);
+    // steering wheel
+    ctx.strokeStyle = "#263238";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(3.5, -6.5, 3.6, 2.6, -0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(1.5, -3);
+    ctx.lineTo(3.5, -6.5);
+    ctx.stroke();
+    // wheels, spokes turning with the run
+    for (const [wx, wr] of [[-9, 5.6], [10.5, 4.8]] as const) {
+      circle(wx, 9, wr, "#263238");
+      circle(wx, 9, wr * 0.55, "#eceff1");
+      ctx.strokeStyle = "#90a4ae";
+      ctx.lineWidth = 1.6;
+      for (let k = 0; k < 3; k++) {
+        const a = roll + (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.moveTo(wx, 9);
+        ctx.lineTo(wx + Math.cos(a) * wr * 0.55,
+          9 + Math.sin(a) * wr * 0.55);
+        ctx.stroke();
+      }
+      circle(wx, 9, 1.5, "#e53935");
+    }
+    eye(13.5, 0.5); // headlight eye on the nose
   } else if (id === "kame") {
     // star turtle: paddles slowly, shell carries a star
     ell(-6, 10, 4.5, 2.6, 0.5 + Math.sin(phase * 2) * 0.3, "#66bb6a");
@@ -22418,6 +22686,16 @@ export function drawPet(
       star4(ctx, 0, -7, 2.8);
       star4(ctx, -8, 2, 2);
       star4(ctx, 8.5, 2.5, 2.2);
+    } else if (id === "minikart") {
+      // polished nose shine and a gold star on the seat
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(8, -1.6);
+      ctx.quadraticCurveTo(13, -0.6, 15.2, 2.4);
+      ctx.stroke();
+      ctx.fillStyle = "#ffd93b";
+      star4(ctx, -10, -7.5, 2.6);
     } else if (id === "kame") {
       ctx.strokeStyle = "rgba(27,94,32,0.6)";
       ctx.lineWidth = 1.3;
@@ -22437,7 +22715,7 @@ export function drawPet(
       koneko: ["star", "#ffb74d"], dragon: ["star", "#80cbc4"],
       kujira: ["bubble", "#81d4fa"], kintori: ["star", "#ffe082"],
       mimizuku: ["feather", "#d7ccc8"], kurage: ["bubble", "#ce93d8"],
-      kame: ["star", "#a5d6a7"],
+      kame: ["star", "#a5d6a7"], minikart: ["star", "#ef9a9a"],
     };
     const [shape, color] = aura[id] ?? ["star", "#ffd93b"];
     for (let i = 0; i < 3; i++) {
