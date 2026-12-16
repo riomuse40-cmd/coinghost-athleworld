@@ -229,7 +229,9 @@ export const pvpEvents = sqliteTable("pvp_events", {
 // buyer is granted the item by the accept response itself.
 export const wallets = sqliteTable("wallets", {
   playerId: text("player_id").primaryKey(),
-  coins: integer("coins").notNull().default(0),
+  // REAL, not INTEGER: purses pass 無量大数 (10^68) and the
+  // wallet must hold them (clamped to 1e300 server-side)
+  coins: real("coins").notNull().default(0),
   updatedAt: integer("updated_at").notNull().default(0),
 });
 
@@ -239,7 +241,7 @@ export const tradeOffers = sqliteTable("trade_offers", {
   sellerName: text("seller_name").notNull().default(""),
   kind: text("kind").notNull(), // "hat" | "outfit" | "weapon"
   itemId: text("item_id").notNull(),
-  price: integer("price").notNull(),
+  price: real("price").notNull(),
   status: text("status").notNull().default("open"), // open|sold|cancelled
   buyerId: text("buyer_id").notNull().default(""),
   createdAt: integer("created_at").notNull(),
@@ -257,7 +259,7 @@ export const tradeEvents = sqliteTable("trade_events", {
   otherName: text("other_name").notNull().default(""),
   itemKind: text("item_kind").notNull().default(""),
   itemId: text("item_id").notNull().default(""),
-  coins: integer("coins").notNull().default(0),
+  coins: real("coins").notNull().default(0),
   seen: integer("seen").notNull().default(0),
   at: integer("at").notNull(),
 });

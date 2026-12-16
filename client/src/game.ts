@@ -1351,12 +1351,12 @@ export const weaponDamage = (def: WeaponDef, lv: number) =>
 // (the free slingshot starts at 400), ×2.1 a level, no ceiling
 export const weaponUpgradeCost = (def: WeaponDef, lv: number) => {
   const raw = Math.max(2000, def.price * 0.5) * Math.pow(2.7, lv);
-  return Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
+  return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
 // 体力強化: +12 max HP a level in the arena, price doubling
 export const hpUpgradeCost = (lv: number) => {
   const raw = 5000 * Math.pow(2.6, lv);
-  return Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
+  return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
 // HP compounds at nearly the weapon-damage rate (+9%/level
 // plus a flat +12), and the server caps any single hit at
@@ -1372,7 +1372,7 @@ export const maxHpFor = (hpLv: number) =>
 // other enhancement they never cap out — the price simply
 // keeps rising. They never touch the tower's technique gates.
 const cappedCost = (raw: number) =>
-  Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
+  Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 export const bootsCost = (lv: number) => cappedCost(15000 * Math.pow(2.8, lv));
 export const featherCost = (lv: number) => cappedCost(100000 * Math.pow(4.5, lv));
 
@@ -1480,6 +1480,27 @@ export interface SaveData {
   // client having to stay awake to count them
   ghostRate: number;
 }
+
+// The coin economy has no purchase ceiling, so compounding
+// multipliers (stamps x1.5, まるもうけ袋 x1.35, rebirth
+// blessings) eventually overflow a double and the purse
+// read ∞ — and JSON.stringify(Infinity) is null, so the
+// saved purse silently became nothing. Every coin amount
+// therefore clamps to a finite ceiling far past any price
+// tag (prices cap at the same ceiling): the
+// purse can sit at the ceiling and keep buying forever,
+// but it can never become Infinity or NaN, in memory, in
+// the save document, or on screen.
+export const COIN_CAP = 1e300;
+export const clampCoin = (n: number): number =>
+  Number.isNaN(n) ? 0
+  : n === Infinity ? COIN_CAP
+  : n === -Infinity ? 0
+  : Math.min(COIN_CAP, Math.max(0, n));
+// multipliers clamp lower, so a capped multiplier times a
+// capped base still lands finite before clampCoin sees it
+export const clampMul = (n: number): number =>
+  Number.isNaN(n) || n <= 0 ? 1 : Math.min(1e290, n);
 
 export function defaultSave(): SaveData {
   return {
@@ -1742,9 +1763,16 @@ export function normalizeSave(raw: unknown): SaveData {
       if ((rawUpgrades[id] ?? 0) > 0) upgrades[id] = 1;
   }
   const legacyCoins = typeof r.coins === "number" ? r.coins : r.x;
-  let coins =
-    typeof legacyCoins === "number" && Number.isFinite(legacyCoins)
-      ? Math.max(0, Math.floor(legacyCoins))
+  // a purse that overflowed to Infinity was saved as JSON
+  // null (or, in a hand-carried code, the literal value):
+  // restore it at the finite ceiling instead of wiping the
+  // player's wealth to zero
+  const overflowed = (v: unknown) =>
+    v === null || v === Infinity;
+  let coins = overflowed(r.coins)
+    ? COIN_CAP
+    : typeof legacyCoins === "number" && Number.isFinite(legacyCoins)
+      ? Math.min(COIN_CAP, Math.max(0, Math.floor(legacyCoins)))
       : 0;
   coins += refund;
   if (oldVersion) {
@@ -1884,7 +1912,7 @@ export function normalizeSave(raw: unknown): SaveData {
           highestMain - 1
         ] ?? 1)
       : 1;
-  coins = Math.floor(coins / denomination);
+  coins = clampCoin(Math.floor(coins / denomination));
   const nonNegInt = (v: unknown) =>
     typeof v === "number" && Number.isFinite(v)
       ? Math.max(0, Math.floor(v))
@@ -1897,12 +1925,15 @@ export function normalizeSave(raw: unknown): SaveData {
         rebirthPerks[k] = lv;
     }
   }
-  const earnedTotal =
-    ((r.stats?.earned ?? 0) * (version < 10 ? 100 : 1)) / denomination;
-  const lifeEarned =
-    typeof r.lifeEarned === "number" && Number.isFinite(r.lifeEarned)
-      ? Math.max(0, Math.floor(r.lifeEarned / denomination))
-      : Math.max(0, Math.floor(earnedTotal));
+  const earnedTotal = overflowed(r.stats?.earned)
+    ? COIN_CAP
+    : clampCoin(
+        ((r.stats?.earned ?? 0) * (version < 10 ? 100 : 1)) / denomination);
+  const lifeEarned = overflowed(r.lifeEarned)
+    ? COIN_CAP
+    : typeof r.lifeEarned === "number" && Number.isFinite(r.lifeEarned)
+      ? clampCoin(Math.floor(r.lifeEarned / denomination))
+      : clampCoin(Math.floor(earnedTotal));
   const ownedList = (
     rawList: unknown, valid: (id: string) => boolean, always: string[],
   ): string[] => {
@@ -2141,7 +2172,7 @@ export function normalizeSave(raw: unknown): SaveData {
     savedAt: typeof r.savedAt === "number" ? r.savedAt : 0,
     ghostRate:
       typeof r.ghostRate === "number" && Number.isFinite(r.ghostRate)
-        ? Math.max(0, r.ghostRate)
+        ? clampCoin(r.ghostRate)
         : 0,
   };
 }
@@ -2554,7 +2585,7 @@ export const perksForStage = (stage: number): PerkDef[] =>
 // まるもうけ袋: each level multiplies the fox's own clear reward
 // by another x1.35, compounding — the active-play counterpart to
 // the per-stage stamp, which the shadow foxes share
-export const coinbagMul = (lv: number) => Math.pow(1.35, lv);
+export const coinbagMul = (lv: number) => clampMul(Math.pow(1.35, lv));
 
 // ---------- rebirth （転生） ----------
 
@@ -2590,13 +2621,13 @@ export const rebirthPerkCost = (def: RebirthPerkDef, lv: number) => {
   const raw = def.baseCost * Math.pow(def.growth, lv);
   return Number.isFinite(raw)
     ? Math.max(1, Math.ceil(raw))
-    : Number.MAX_SAFE_INTEGER;
+    : COIN_CAP;
 };
 
 // every shard ever earned permanently multiplies all coin income
 // by another +20% of the base — spending shards never lowers it
 export const rebirthMultiplier = (totalShards: number) =>
-  1 + 0.2 * totalShards;
+  clampMul(1 + 0.2 * totalShards);
 
 export function rebirthPerkTotalText(id: string, lv: number): string {
   switch (id) {
@@ -2914,7 +2945,7 @@ export const abilityRequiredFor = (stage: number): AbilityDef | null =>
 // hundreds once they are in the thousands and beyond.
 const growPrice = (base: number, rate: number, lv: number) => {
   const raw = base * Math.pow(rate, lv);
-  if (!Number.isFinite(raw)) return Number.MAX_SAFE_INTEGER;
+  if (!Number.isFinite(raw) || raw >= COIN_CAP) return COIN_CAP;
   if (raw < 100) return Math.max(1, Math.round(raw));
   if (raw < 1000) return Math.round(raw / 10) * 10;
   return Math.round(raw / 100) * 100;
@@ -2929,7 +2960,7 @@ const growPrice = (base: number, rate: number, lv: number) => {
 // technique gate is ever bought past.
 export const altarCost = (lv: number) => {
   const raw = 30_000_000 * Math.pow(7, lv);
-  return Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
+  return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
 export const ALTAR_TITLES = [
   "星屑の祭壇", "灯火の大聖堂", "旗はためく大聖堂", "花火の大聖堂",
@@ -2945,13 +2976,13 @@ export const altarTitle = (lv: number) =>
 // from the second level on (×3.1 a level, base rising with the
 // stage), and a level also raises every shadow fox's payout
 // with it.
-export const unitMul = (lv: number) => Math.pow(1.5, lv);
+export const unitMul = (lv: number) => clampMul(Math.pow(1.5, lv));
 export const unitCost = (courseId: number, lv: number) =>
   growPrice(120 * Math.pow(2.2, courseId - 1), 3.05 + 0.03 * courseId, lv);
 
 // shadow-fox speed: +20% replay speed per level, forever — a
 // wide enhancement, priced to inflate accordingly.
-export const ghostSpeedMul = (lv: number) => 1 + 0.2 * lv;
+export const ghostSpeedMul = (lv: number) => clampMul(1 + 0.2 * lv);
 export const ghostSpeedCost = (courseId: number, lv: number) =>
   growPrice(1000 * Math.pow(2.2, courseId - 1), 2.7 + 0.04 * courseId, lv);
 
@@ -4555,6 +4586,11 @@ export class Game {
   private charSprites = new Map<string, HTMLCanvasElement>();
   private petSprites = new Map<string, HTMLCanvasElement>();
   private ghostEcon = new Map<number, { lap: number; payout: number }>();
+  // bulk-buy quotes can sum thousands of prices; recomputing
+  // them on every HUD emit froze weak devices once thousands
+  // were affordable, so the panel quote is cached briefly
+  // (buyBulk always re-quotes exactly before spending)
+  private bulkCache: { key: string; at: number; info: BulkInfo } | null = null;
   private decorFloors: { y: number; theme: Theme }[] | null = null;
   // きれい fast renderer: the still scenery (tower decor and
   // every non-moving solid) is painted once into supersampled
@@ -4750,10 +4786,20 @@ export class Game {
   private ratedCancelAt = 0;
   // rated CPU fallback result waiting for the server to
   // settle the rating: carried on every heartbeat until the
-  // ack, so a dropped beat never loses the win/loss. Only
-  // the fallback match ever sets this — manual CPU, casual,
-  // FFA and team results are never reported.
-  private ratedCpuResult: "" | "win" | "loss" = "";
+  // ack, so a dropped beat never loses the win/loss. It is
+  // also kept in localStorage, so closing the tab on the
+  // result banner still reports it next visit instead of
+  // the pending match later reading as an abandonment.
+  // Only the fallback match ever sets this — manual CPU,
+  // casual, FFA and team results are never reported.
+  private ratedCpuResult: "" | "win" | "loss" = (() => {
+    try {
+      const kept = window.localStorage.getItem("cg-rated-cpu-result");
+      return kept === "win" || kept === "loss" ? kept : "";
+    } catch {
+      return "";
+    }
+  })();
   private ratedCpuPredicted = 0; // rating shown on the result
   private matchKills = new Map<string, number>(); // online, by player id
   private myMatchKills = 0; // CPU modes
@@ -5497,8 +5543,8 @@ export class Game {
     return true;
   }
   grantCoins(n: number) {
-    if (n <= 0) return;
-    this.save.coins += n;
+    if (!(n > 0)) return;
+    this.save.coins = clampCoin(this.save.coins + clampCoin(n));
     this.dirty();
     this.emitHud();
   }
@@ -6387,6 +6433,15 @@ export class Game {
       this.toast("試合中は抜けられない。相手の切断か決着まで戦おう");
       return false;
     }
+    if (this.ratedCpuFallback() && !this.matchOver) {
+      // switching formats mid-fallback would abandon the
+      // rated CPU match as a loss, silently: make the
+      // player leave through the door, where the forfeit
+      // is spelled out, or finish the match
+      this.toast("レートマッチCPU戦の途中だよ。決着まで戦うか、決闘場を出て棄権してね（棄権は負けになる）");
+      this.sfx("deny");
+      return false;
+    }
     if (!this.fitLoadout(rule)) {
       this.toast("剣だけには近距離武器が要る。ショップで木刀から買おう");
       this.sfx("deny");
@@ -6523,6 +6578,15 @@ export class Game {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
     if (this.onlineLocked()) {
       this.toast("試合中は抜けられない。相手の切断か決着まで戦おう");
+      return false;
+    }
+    if (this.ratedCpuFallback() && !this.matchOver) {
+      // switching formats mid-fallback would abandon the
+      // rated CPU match as a loss, silently: make the
+      // player leave through the door, where the forfeit
+      // is spelled out, or finish the match
+      this.toast("レートマッチCPU戦の途中だよ。決着まで戦うか、決闘場を出て棄権してね（棄権は負けになる）");
+      this.sfx("deny");
       return false;
     }
     if (!this.fitLoadout(rule)) {
@@ -6869,6 +6933,12 @@ export class Game {
   // before the ack lands
   private queueRatedCpuResult(won: boolean): number {
     this.ratedCpuResult = won ? "win" : "loss";
+    try {
+      window.localStorage.setItem(
+        "cg-rated-cpu-result", this.ratedCpuResult);
+    } catch {
+      // storage unavailable: the heartbeat resend still applies
+    }
     const expected = 1 / (1 + Math.pow(10,
       (this.cpuRatingEq - this.rating) / 400));
     const delta = won
@@ -7178,6 +7248,11 @@ export class Game {
       const predicted = this.ratedCpuPredicted;
       this.ratedCpuResult = "";
       this.ratedCpuPredicted = 0;
+      try {
+        window.localStorage.removeItem("cg-rated-cpu-result");
+      } catch {
+        // a stale kept result re-acks harmlessly next visit
+      }
       // the result screen already showed the predicted
       // rating; only speak up if the settled one differs
       if (predicted && predicted !== this.rating)
@@ -7362,7 +7437,16 @@ export class Game {
         this.sfx("hitmark");
       } else if (e.kind === "ko") {
         const mine = e.actorId === this.myPlayerId;
-        if (this.inArena && (this.onlineMode() || this.spectating)) {
+        // the event feed carries every KO in the arena: in a
+        // 1v1 (duel / rated) only KOs involving this fox
+        // count toward the match — another pair's third KO
+        // must never end my match as a loss and walk me out
+        // of a rated game I had not lost
+        const countsForMatch = this.spectating ||
+          this.arenaMode === "ffa" || this.arenaMode === "team" ||
+          mine || e.targetId === this.myPlayerId;
+        if (countsForMatch &&
+            this.inArena && (this.onlineMode() || this.spectating)) {
           this.matchKills.set(
             e.actorId, (this.matchKills.get(e.actorId) ?? 0) + 1,
           );
@@ -9436,7 +9520,10 @@ export class Game {
   // the game autosaves on its own, this is only for peace of mind
   snapshotSave(): SaveData {
     this.save.savedAt = Date.now();
-    this.save.ghostRate = this.ghostRate() / 60;
+    this.save.coins = clampCoin(this.save.coins);
+    this.save.lifeEarned = clampCoin(this.save.lifeEarned);
+    this.save.stats.earned = clampCoin(this.save.stats.earned);
+    this.save.ghostRate = clampCoin(this.ghostRate() / 60);
     return JSON.parse(JSON.stringify(this.save)) as SaveData;
   }
 
@@ -9639,9 +9726,9 @@ export class Game {
     // 持ち越しの袋 never caps: Lv20 keeps the whole purse,
     // and every level past that adds its 5% on top as a
     // bonus (Lv37 starts the next life with 185% of it)
-    const startCoins =
+    const startCoins = clampCoin(
       (perks["hajime"] ? 30000 : 0) +
-      Math.floor(this.save.coins * 0.05 * (perks["mochikoshi"] ?? 0));
+      Math.floor(clampCoin(this.save.coins) * 0.05 * (perks["mochikoshi"] ?? 0)));
     const startUpgrades: Record<string, number> = {};
     for (const tech of ["double", "triple", "dash", "glide", "wallkick"])
       if (perks[`waza-${tech}`]) startUpgrades[tech] = 1;
@@ -9779,7 +9866,7 @@ export class Game {
   }
   private coinPerkMul() {
     // 王冠の刻印・星屑の小判・紋章の加護 (stage) x 星の加護 (shards)
-    return (
+    return clampMul(
       (1 + 0.1 * this.perk("crownstamp")) *
       (1 + 0.12 * this.perk("stardust")) *
       (1 + 0.02 * this.perk("emblembonus") * this.emblems()) *
@@ -9788,7 +9875,7 @@ export class Game {
   }
   private ghostPerkMul() {
     // 影の鈴・影狐の巣・影分身の札・星狐の首輪 (stage) x 影の記憶 (shards)
-    return (
+    return clampMul(
       (1 + 0.1 * this.perk("shadowbell")) *
       (1 + 0.06 * this.perk("ghostnest")) *
       (1 + 0.08 * this.perk("shadowclone")) *
@@ -9829,8 +9916,8 @@ export class Game {
       this.priceLevel() *
       this.priceDiscountMul(merchantLv);
     return Number.isFinite(raw)
-      ? Math.max(1, Math.round(raw))
-      : Number.MAX_SAFE_INTEGER;
+      ? Math.min(COIN_CAP, Math.max(1, Math.round(raw)))
+      : COIN_CAP;
   }
   // techniques add new moves at a fixed strength; the body itself
   // is bent only by the equipped skin / pet / effect skills, and
@@ -9886,10 +9973,10 @@ export class Game {
     // stays the most efficient in the tower all the way up
     const base =
       courseId === 7 ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
-    return base * unitMul(this.unitLv(courseId));
+    return clampCoin(base * unitMul(this.unitLv(courseId)));
   }
   private coinMul() {
-    return (
+    return clampMul(
       // stage coin refinements x 星の加護, both always apply
       this.coinPerkMul() *
       // rebirth: every shard ever earned
@@ -9910,12 +9997,12 @@ export class Game {
     // the bag fattens those too. The shadow foxes' payout is
     // computed from stampBase alone, so the bag never inflates
     // their rate: it is purely the body's own strength
-    return Math.round(
+    return clampCoin(Math.round(
       this.stampBase(courseId) *
         coinbagMul(this.perk("coinbag")) *
         (1 + 0.08 * this.perk("fortune")) *
         this.coinMul(),
-    );
+    ));
   }
   // The speed bonus is the efficiency lever of the whole game:
   // beating nine-tenths of par pays, and every second shaved
@@ -9936,15 +10023,15 @@ export class Game {
     const c = courseById(id);
     const lap = this.save.best[String(id)]?.time ?? c.par;
     const base = this.clearBase(id);
-    const payout = Math.round(
+    const payout = clampCoin(Math.round(
       base *
         (1 +
           this.speedBonusRate(lap, c.par) *
             (1 + 0.15 * this.perk("timebonus") + 0.2 * this.perk("lapbell"))),
-    );
+    ));
     return {
       payout,
-      perMin: (payout * 60) / (Number.isFinite(lap) && lap > 0 ? lap : c.par),
+      perMin: clampCoin((payout * 60) / (Number.isFinite(lap) && lap > 0 ? lap : c.par)),
     };
   }
   // Shadow foxes replay the fastest run of their stage at
@@ -9975,7 +10062,7 @@ export class Game {
     return this.lapTime(courseId) / this.ghostMul(courseId);
   }
   private ghostPayout(courseId: number) {
-    return Math.max(
+    return clampCoin(Math.max(
       1,
       Math.round(
         this.stampBase(courseId) *
@@ -9986,7 +10073,7 @@ export class Game {
           this.ghostPerkMul() *
           this.coinMul(),
       ),
-    );
+    ));
   }
   // the technique the next stage needs that the player does not own
   private missingForNext(stage: number): AbilityDef | null {
@@ -10088,7 +10175,7 @@ export class Game {
         rate += (n * econ.payout * 60) / econ.lap;
       }
     }
-    return rate;
+    return clampCoin(rate);
   }
   private ghostsTotal() {
     return ALL_COURSES.reduce((s, c) => s + (this.save.ghosts[String(c.id)] ?? 0), 0);
@@ -10137,7 +10224,11 @@ export class Game {
   // refreshed on its own slower clock in blockInfo().
   private dirty(soft = false) {
     this.save.savedAt = Date.now();
-    this.save.ghostRate = this.ghostRate() / 60;
+    this.save.coins = clampCoin(this.save.coins);
+    this.save.lifeEarned = clampCoin(this.save.lifeEarned);
+    this.save.stats.earned = clampCoin(this.save.stats.earned);
+    this.save.altarDonated = clampCoin(this.save.altarDonated);
+    this.save.ghostRate = clampCoin(this.ghostRate() / 60);
     if (!soft) {
       // prices, levels and the purse may all have moved: cached
       // block descriptions are stale from here
@@ -10155,13 +10246,13 @@ export class Game {
   // what the player can actually spend: settled coins plus the
   // shadow-fox drip already shown in the purse
   private purse() {
-    return this.save.coins + Math.floor(this.ghostPending);
+    return clampCoin(this.save.coins + Math.floor(clampCoin(this.ghostPending)));
   }
   private spend(cost: number) {
     const fromPending = Math.min(cost, Math.floor(this.ghostPending));
-    this.ghostPending -= fromPending;
-    this.ghostSpent += fromPending;
-    this.save.coins -= cost - fromPending;
+    this.ghostPending = clampCoin(this.ghostPending - fromPending);
+    this.ghostSpent = clampCoin(this.ghostSpent + fromPending);
+    this.save.coins = clampCoin(this.save.coins - (cost - fromPending));
   }
   // the app polls this every few seconds and forwards it to the
   // server, which settles the income into the stored save
@@ -10184,11 +10275,11 @@ export class Game {
   }
   applyGhostAccrual(added: number, applied: boolean) {
     if (!applied) return;
-    const gross = Math.max(0, added + this.ghostSpent);
-    this.save.coins += added;
-    this.save.stats.earned += gross;
-    this.save.lifeEarned += gross;
-    this.ghostPending = Math.max(0, this.ghostPending - added);
+    const gross = clampCoin(Math.max(0, added + this.ghostSpent));
+    this.save.coins = clampCoin(this.save.coins + added);
+    this.save.stats.earned = clampCoin(this.save.stats.earned + gross);
+    this.save.lifeEarned = clampCoin(this.save.lifeEarned + gross);
+    this.ghostPending = clampCoin(Math.max(0, this.ghostPending - added));
     this.ghostSpent = 0;
     this.emitHud();
   }
@@ -10628,13 +10719,13 @@ export class Game {
     const purse = this.purse();
     let count = 0;
     let total = 0;
-    const cap = want ?? 5000;
+    const cap = want ?? 1_000_000;
     while (count < cap) {
       const cost = this.bulkPriceAt(b, start + count);
       if (want === null && total + cost > purse) break;
-      total += cost;
+      total = clampCoin(total + cost);
       count += 1;
-      if (!Number.isFinite(total)) { total = Number.MAX_SAFE_INTEGER; break; }
+      if (total >= COIN_CAP && want === null) break;
     }
     return {
       count,
@@ -10648,11 +10739,16 @@ export class Game {
     if (!b || !this.started || this.activeCourseId || this.inArena ||
         this.inPractice || b.kind === "upgrade" || b.kind === "rebirth")
       return null;
+    const key = `${b.kind}:${b.ref}:${this.bulkLevel(b)}`;
+    const now = performance.now();
+    if (this.bulkCache && this.bulkCache.key === key &&
+        now - this.bulkCache.at < 300)
+      return { ...this.bulkCache.info, purse: this.purse() };
     const info = this.blockInfo(b);
     const max = this.bulkQuote(b, null);
     const options = [this.bulkQuote(b, 10), this.bulkQuote(b, 100)];
     if (max.count !== 10 && max.count !== 100) options.push(max);
-    return {
+    const out: BulkInfo = {
       kind: b.kind,
       ref: b.ref,
       title: info.title,
@@ -10661,11 +10757,13 @@ export class Game {
       purse: this.purse(),
       options,
     };
+    this.bulkCache = { key, at: now, info: out };
+    return out;
   }
   buyBulk(kind: string, ref: string, count: number): boolean {
     const b = this.nearBlock;
     if (!b || b.kind !== kind || b.ref !== ref ||
-        !Number.isInteger(count) || count < 1 || count > 5000 ||
+        !Number.isInteger(count) || count < 1 || count > 1_000_000 ||
         this.activeCourseId || this.inArena || this.inPractice)
       return false;
     if (b.kind === "upgrade" || b.kind === "rebirth") return false;
@@ -20970,7 +21068,8 @@ const fmtExact = (n: number) => Math.round(n).toLocaleString("ja-JP");
 // into a wall of digits that covered half the screen and
 // buried the price tags and HUD under it.
 export const fmtShort = (n: number): string => {
-  if (!Number.isFinite(n)) return "∞";
+  if (Number.isNaN(n)) return "0";
+  if (!Number.isFinite(n)) return fmtShort(n > 0 ? COIN_CAP : -COIN_CAP);
   const sign = n < 0 ? "-" : "";
   const a = Math.abs(n);
   if (a < 10000) return sign + fmtExact(a);
@@ -20992,15 +21091,13 @@ export const fmtShort = (n: number): string => {
     v /= 1e4;
     u += 1;
   }
-  // past 無量大数 (10^68) the coefficient abbreviates too,
-  // but stacking the top unit twice （無量大数無量大数）
-  // reads as a bug, so higher powers print as 無量大数²,
-  // 無量大数³… with a coefficient under one 無量大数
+  // past 無量大数 (10^68) the top unit stacks:
+  // 10^136 reads 1無量大数無量大数, 10^204 reads
+  // 1無量大数無量大数無量大数, coefficient under one 無量大数
   if (u === units.length - 1 && v >= 1e68) {
     const power = Math.floor(Math.log10(a) / 68);
     const coeff = a / Math.pow(10, 68 * power);
-    const sup = String(power).split("").map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]).join("");
-    return `${sign}${fmtShort(Math.round(coeff))}無量大数${sup}`;
+    return `${sign}${fmtShort(Math.round(coeff))}${"無量大数".repeat(power)}`;
   }
   const body = v >= 10000 ? fmtShort(v)
     : v >= 100 ? fmtExact(v) : trim(v, v >= 10 ? 1 : 2);
@@ -21016,7 +21113,8 @@ export const fmtMul = (n: number): string =>
 // promises more than the foxes actually bring in; one decimal
 // while the rate is still small enough for it to matter
 export const fmtRate = (n: number) =>
-  n >= 10000
+  !Number.isFinite(n) ? fmtShort(n)
+  : n >= 10000
     ? fmtShort(Math.floor(n))
     : n >= 100
       ? Math.floor(n).toLocaleString("ja-JP")

@@ -3126,19 +3126,22 @@ export function App() {
   // "3兆") so a price read off a tag can be typed as read
   const parseCoins = (text: string): number | null => {
     const t = text.replace(/[\s,，]/g, "");
-    const m = /^([0-9]*\.?[0-9]+)(万|億|兆|京)?$/.exec(t);
+    const m = /^([0-9]*\.?[0-9]+)(万|億|兆|京|垓|𥝱|穣|溝|澗|正|載|極|恒河沙|阿僧祇|那由他|不可思議|(?:無量大数)+)?$/.exec(t);
     if (!m) return null;
     // a bare decimal ("1.5") is a typo, not 1 coin: decimals
     // only make sense with a unit ("1.5億")
     if (!m[2] && (m[1] ?? "").includes(".")) return null;
-    const mult = m[2] === "万" ? 1e4
-      : m[2] === "億" ? 1e8
-      : m[2] === "兆" ? 1e12
-      : m[2] === "京" ? 1e16
-      : 1;
+    const units: Record<string, number> = {
+      万: 1e4, 億: 1e8, 兆: 1e12, 京: 1e16, 垓: 1e20, 𥝱: 1e24,
+      穣: 1e28, 溝: 1e32, 澗: 1e36, 正: 1e40, 載: 1e44, 極: 1e48,
+      恒河沙: 1e52, 阿僧祇: 1e56, 那由他: 1e60, 不可思議: 1e64,
+    };
+    const unit = m[2] ?? "";
+    const mult = unit.startsWith("無量大数")
+      ? Math.pow(1e68, unit.length / 4)
+      : units[unit] ?? 1;
     const n = Math.floor(Number(m[1]) * mult);
-    if (!Number.isSafeInteger(n) || n < 1 || n > 1_000_000_000_000_000)
-      return null;
+    if (!Number.isFinite(n) || n < 1 || n > 1e300) return null;
     return n;
   };
   // "1.2億枚（123,456,789枚）": the short reading the game
@@ -3147,7 +3150,9 @@ export function App() {
     const n = parseCoins(text);
     if (!n) return null;
     return n >= 10000
-      ? `${fmtCoins(n)}枚（${n.toLocaleString("ja-JP")}枚）`
+      ? Number.isSafeInteger(n)
+        ? `${fmtCoins(n)}枚（${n.toLocaleString("ja-JP")}枚）`
+        : `${fmtCoins(n)}枚`
       : `${n.toLocaleString("ja-JP")}枚`;
   };
   const runTrade = useCallback(
@@ -3201,13 +3206,10 @@ export function App() {
   const doDepositAll = () => {
     const game = gameRef.current;
     if (!game) return;
-    // one deposit caps at 1000兆; a purse past that deposits
-    // the cap and says so instead of failing
+    // the whole purse goes in, however huge (the wallet
+    // holds up to the same 1e300 ceiling as the purse)
     const purse = Math.floor(game.purseCoins());
-    depositAmount(
-      Math.min(purse, 1_000_000_000_000_000),
-      purse > 1_000_000_000_000_000,
-    );
+    depositAmount(purse, false);
   };
   const doWithdraw = () => {
     const amount = parseCoins(withdrawAmt);

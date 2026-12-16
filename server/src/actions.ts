@@ -34,6 +34,16 @@ function parseSave(data: string): SaveJson | null {
   }
 }
 
+// coin ceiling shared with the client: far past
+// 無量大数無量大数無量大数 (10^204), still finite, so no
+// wallet, payout or save field can become Infinity/NaN
+const COIN_CAP = 1e300;
+const clampCoin = (n: number): number =>
+  Number.isNaN(n) ? 0
+  : n === Infinity ? COIN_CAP
+  : n === -Infinity ? 0
+  : Math.min(COIN_CAP, Math.max(0, n));
+
 function num(obj: SaveJson, key: string): number {
   const v = obj[key];
   return typeof v === "number" && Number.isFinite(v) ? v : 0;
@@ -50,13 +60,13 @@ function moonsealFactor(save: SaveJson): number {
 }
 
 function creditSave(save: SaveJson, gross: number, net: number, now: number) {
-  save.coins = num(save, "coins") + net;
-  save.lifeEarned = num(save, "lifeEarned") + Math.max(0, gross);
+  save.coins = clampCoin(num(save, "coins") + net);
+  save.lifeEarned = clampCoin(num(save, "lifeEarned") + Math.max(0, gross));
   const stats =
     save.stats && typeof save.stats === "object"
       ? (save.stats as SaveJson)
       : {};
-  stats.earned = num(stats, "earned") + Math.max(0, gross);
+  stats.earned = clampCoin(num(stats, "earned") + Math.max(0, gross));
   save.stats = stats;
   save.savedAt = now;
 }
@@ -451,6 +461,50 @@ async function resolveRatedMatch(
   ]);
 }
 
+// A rated pairing that dissolves before the fight really
+// starts — countdown exit, a heartbeat stall, a tab closed
+// on the pairing banner — is not a loss for anyone. While
+// neither side has a KO and the pairing is seconds old
+// (queueAt carries the pairing stamp), void it instead:
+// the leaver's match state clears and the other side goes
+// back to waiting, with no win, loss or rating movement.
+// Once a KO lands or the fight has run a while, leaving
+// is the disconnect loss resolveRatedMatch records.
+async function voidEarlyRatedMatch(
+  ctx: Ctx, leaverId: string, stayerId: string, now: number,
+): Promise<boolean> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.pvpPlayers)
+    .where(or(
+      eq(schema.pvpPlayers.playerId, leaverId),
+      eq(schema.pvpPlayers.playerId, stayerId),
+    ))
+    .limit(2);
+  const leaver = rows.find((r) => r.playerId === leaverId);
+  const stayer = rows.find((r) => r.playerId === stayerId);
+  if (!leaver || !stayer) return false;
+  if (leaver.matchState !== "matched" ||
+      stayer.matchState !== "matched") return false;
+  if (leaver.matchKills > 0 || stayer.matchKills > 0) return false;
+  const pairedAt = Math.max(leaver.queueAt, stayer.queueAt);
+  if (!pairedAt || now - pairedAt >= 8000) return false;
+  await Promise.all([
+    Promise.resolve(db.update(schema.pvpPlayers).set({
+      matchState: "", matchKey: "", opponentId: "", queueAt: 0,
+      matchResult: "", ratingDelta: 0, updatedAt: now,
+    }).where(eq(schema.pvpPlayers.playerId, leaverId))),
+    Promise.resolve(db.update(schema.pvpPlayers).set({
+      matchState: stayer.inArena === 1 ? "waiting" : "",
+      matchKey: "", opponentId: "",
+      queueAt: stayer.inArena === 1 ? now : 0,
+      matchResult: "", ratingDelta: 0, updatedAt: now,
+    }).where(eq(schema.pvpPlayers.playerId, stayerId))),
+  ]);
+  return true;
+}
+
 // レートマッチ CPU fallback resolution: no human opponent
 // was found in time, so the duel ran against a CPU tuned to
 // the player's own rating — the Elo expectation is even
@@ -555,7 +609,10 @@ const emptyPvp = {
 // Wallets and the trade board. Identity is the same
 // per-device id + secret as presence; a wallet row is
 // created on first use. Coin amounts are whole coins.
-const coinAmount = z.number().int().min(1).max(1_000_000_000_000_000);
+// not .int(): zod ints must be safe integers, and purses
+// pass that by 無量大数^3; handlers floor the amount
+const coinAmount = z.number().min(1).max(1e300);
+const coinAmt = (n: number) => clampCoin(Math.floor(n));
 const tradeAuth = z.object({
   playerId: playerIdSchema,
   secret: secretSchema,
@@ -598,9 +655,10 @@ async function walletBalance(ctx: Ctx, playerId: string): Promise<number> {
     .from(schema.wallets)
     .where(eq(schema.wallets.playerId, playerId))
     .limit(1);
-  return rows[0]?.coins ?? 0;
+  return clampCoin(rows[0]?.coins ?? 0);
 }
-async function walletSet(ctx: Ctx, playerId: string, coins: number) {
+async function walletSet(ctx: Ctx, playerId: string, rawCoins: number) {
+  const coins = clampCoin(rawCoins);
   const db = ctx.db<typeof schema>();
   await db
     .insert(schema.wallets)
@@ -773,9 +831,9 @@ export const Actions = {
       const savedAt = num(save, "savedAt");
       const elapsed = savedAt > 0 ? (now - savedAt) / 1000 : 0;
       if (rate > 0 && elapsed >= 60) {
-        const amount = Math.floor(
+        const amount = clampCoin(Math.floor(
           rate * elapsed * 0.75 * moonsealFactor(save),
-        );
+        ));
         if (amount > 0) {
           creditSave(save, amount, amount, now);
           const data = JSON.stringify(save);
@@ -802,8 +860,8 @@ export const Actions = {
       // the coin economy inflates without a ceiling, so these
       // caps sit far past any reachable rate — a tighter cap
       // made late-game settlements fail validation outright
-      ratePerSec: z.number().min(0).max(1e30),
-      spent: z.number().min(0).max(1e30),
+      ratePerSec: z.number().min(0).max(1e300),
+      spent: z.number().min(0).max(1e300),
       away: z.boolean(),
       slot: slotArg,
       ownerSecret: ownerSecretArg,
@@ -864,8 +922,9 @@ export const Actions = {
           Math.max(0, elapsed - 2) * 0.75 * moonsealFactor(save)
         : Math.min(elapsed, 180) +
           Math.max(0, elapsed - 180) * 0.75 * moonsealFactor(save);
-      const gross = args.ratePerSec * effective;
-      const bank = accrual.bank + gross - args.spent;
+      const gross = clampCoin(args.ratePerSec * effective);
+      const bank = clampCoin(accrual.bank + gross - args.spent) *
+        (accrual.bank + gross - args.spent < 0 ? -1 : 1);
       const added = Math.trunc(bank);
       creditSave(save, Math.round(gross), added, now);
       save.ghostRate = args.ratePerSec;
@@ -983,13 +1042,13 @@ export const Actions = {
       };
       switch (args.kind) {
         case "coins1m":
-          save.coins = num(save, "coins") + 1_000_000;
+          save.coins = clampCoin(num(save, "coins") + 1_000_000);
           break;
         case "coins100m":
-          save.coins = num(save, "coins") + 100_000_000;
+          save.coins = clampCoin(num(save, "coins") + 100_000_000);
           break;
         case "coins10b":
-          save.coins = num(save, "coins") + 10_000_000_000;
+          save.coins = clampCoin(num(save, "coins") + 10_000_000_000);
           break;
         case "weapons": {
           const ids = [
@@ -1627,22 +1686,48 @@ export const Actions = {
             (fighter.matchState !== "cancelled" &&
               fighter.matchState !== "waiting");
         } else if (entering && fighter.matchState === "cancelled") {
-          if (await settleRatedCpu(ctx, me.id, false, now)) {
-            const fresh = await db
-              .select()
-              .from(schema.pvpPlayers)
-              .where(eq(schema.pvpPlayers.playerId, me.id))
-              .limit(1);
-            if (fresh[0]) fighter = fresh[0];
+          // only a fresh pending CPU match counts as
+          // abandoned: a "cancelled" left over from an old
+          // session (its result report never landed, the
+          // tab closed on the result banner) must not turn
+          // into a loss days later — clear it unsettled.
+          // queueAt carries the cancel stamp; rows from
+          // before stamps existed read as stale.
+          const freshPending = fighter.queueAt > 0 &&
+            now - fighter.queueAt < 600_000;
+          if (freshPending) {
+            if (await settleRatedCpu(ctx, me.id, false, now)) {
+              const fresh = await db
+                .select()
+                .from(schema.pvpPlayers)
+                .where(eq(schema.pvpPlayers.playerId, me.id))
+                .limit(1);
+              if (fresh[0]) fighter = fresh[0];
+            }
+          } else {
+            fighter = {
+              ...fighter, matchState: "", queueAt: 0,
+              matchKey: "", opponentId: "",
+            };
+            queue(db.update(schema.pvpPlayers).set({
+              matchState: "", queueAt: 0, matchKey: "",
+              opponentId: "", updatedAt: now,
+            }).where(eq(schema.pvpPlayers.playerId, me.id)));
           }
         }
         // abandoning a matched rated game — leaving, moving
         // to another format, or re-entering fresh — is a
-        // disconnect loss; the opponent never waits forever
+        // disconnect loss; the opponent never waits forever.
+        // A pairing that dissolves in its first seconds
+        // with no KO yet is void instead (see
+        // voidEarlyRatedMatch), never a phantom loss.
         if ((inArena === 0 || entering) &&
             fighter.matchState === "matched" &&
             fighter.opponentId) {
-          await resolveRatedMatch(ctx, fighter.opponentId, me.id, now);
+          const voided = await voidEarlyRatedMatch(
+            ctx, me.id, fighter.opponentId, now);
+          if (!voided)
+            await resolveRatedMatch(ctx, fighter.opponentId, me.id, now);
           const fresh = await db
             .select()
             .from(schema.pvpPlayers)
@@ -1764,14 +1849,16 @@ export const Actions = {
       if (me.ratedCancel && inArena === 1 &&
           parsedMode.base === "rated" &&
           fighter.matchState === "waiting") {
+        // queueAt carries the cancel stamp, so a pending
+        // CPU settlement can be told fresh from stale
         fighter = {
-          ...fighter, matchState: "cancelled", queueAt: 0,
+          ...fighter, matchState: "cancelled", queueAt: now,
           matchKey: "", opponentId: "", updatedAt: now,
         };
         queue(db
           .update(schema.pvpPlayers)
           .set({
-            matchState: "cancelled", queueAt: 0,
+            matchState: "cancelled", queueAt: now,
             matchKey: "", opponentId: "", updatedAt: now,
           })
           .where(eq(schema.pvpPlayers.playerId, me.id)));
@@ -1947,7 +2034,7 @@ export const Actions = {
             eq(schema.pvpPlayers.inArena, 1),
             eq(schema.pvpPlayers.mode, arenaMode),
             eq(schema.pvpPlayers.matchState, "waiting"),
-            gt(schema.pvpPlayers.updatedAt, now - 6000),
+            gt(schema.pvpPlayers.updatedAt, now - 12000),
           ))
           .limit(24);
         let best: (typeof waiting)[number] | undefined;
@@ -1970,7 +2057,11 @@ export const Actions = {
           const spawnPair = Math.floor(Math.random() * 7);
           const pairSet = {
             matchKey, matchState: "matched", matchKills: 0,
-            matchResult: "", ratingDelta: 0, queueAt: 0,
+            matchResult: "", ratingDelta: 0,
+            // queueAt doubles as the pairing stamp while
+            // matched, so an early dissolve can be told
+            // from a real disconnect (voidEarlyRatedMatch)
+            queueAt: now,
             invulnUntil: now + 3500, updatedAt: now, spawnPair,
           };
           await Promise.all([
@@ -2003,9 +2094,17 @@ export const Actions = {
           .where(eq(schema.pvpPlayers.playerId, fighter.opponentId))
           .limit(1);
         const opp = oppRows[0];
+        // a laggy device heartbeats every 110ms but a free
+        // server round trip can stall seconds: only a long
+        // silence (or an explicit leave) is a disconnect,
+        // and a pairing dissolving in its first seconds
+        // with no KO is void, not a win/loss for anyone
         if (!opp || opp.inArena !== 1 ||
-            opp.updatedAt < now - 6000) {
-          await resolveRatedMatch(ctx, me.id, fighter.opponentId, now);
+            opp.updatedAt < now - 12000) {
+          const voided = await voidEarlyRatedMatch(
+            ctx, fighter.opponentId, me.id, now);
+          if (!voided)
+            await resolveRatedMatch(ctx, me.id, fighter.opponentId, now);
           const fresh = await db
             .select()
             .from(schema.pvpPlayers)
@@ -3022,7 +3121,7 @@ export const Actions = {
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
       if (!me.ok) return tradeFail("この名前では取引できない");
       const bal = await walletBalance(ctx, args.playerId);
-      await walletSet(ctx, args.playerId, bal + args.amount);
+      await walletSet(ctx, args.playerId, bal + coinAmt(args.amount));
       return tradeStateOf(ctx, args.playerId);
     },
   }),
@@ -3036,8 +3135,8 @@ export const Actions = {
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
       if (!me.ok) return tradeFail("この名前では取引できない");
       const bal = await walletBalance(ctx, args.playerId);
-      if (bal < args.amount) return tradeFail("財布のコインが足りない");
-      await walletSet(ctx, args.playerId, bal - args.amount);
+      if (bal < coinAmt(args.amount)) return tradeFail("財布のコインが足りない");
+      await walletSet(ctx, args.playerId, bal - coinAmt(args.amount));
       return tradeStateOf(ctx, args.playerId);
     },
   }),
@@ -3052,7 +3151,7 @@ export const Actions = {
       if (!me.ok)
         return { ...tradeFail("この名前では取引できない"), withdrawn: 0 };
       const bal = await walletBalance(ctx, args.playerId);
-      const withdrawn = Math.max(0, Math.floor(bal));
+      const withdrawn = clampCoin(Math.floor(bal));
       if (withdrawn > 0) await walletSet(ctx, args.playerId, 0);
       const state = await tradeStateOf(ctx, args.playerId);
       return { ...state, withdrawn };
@@ -3073,22 +3172,22 @@ export const Actions = {
       if (args.toId === args.playerId)
         return tradeFail("自分には送れない");
       const bal = await walletBalance(ctx, args.playerId);
-      if (bal < args.amount) return tradeFail("財布のコインが足りない");
+      if (bal < coinAmt(args.amount)) return tradeFail("財布のコインが足りない");
       const target = await db
         .select()
         .from(schema.onlinePlayers)
         .where(eq(schema.onlinePlayers.id, args.toId))
         .limit(1);
       if (!target[0]) return tradeFail("送り先の狐が見つからない");
-      await walletSet(ctx, args.playerId, bal - args.amount);
+      await walletSet(ctx, args.playerId, bal - coinAmt(args.amount));
       await walletSet(ctx, args.toId,
-        (await walletBalance(ctx, args.toId)) + args.amount,
+        (await walletBalance(ctx, args.toId)) + coinAmt(args.amount),
       );
       await db.insert(schema.tradeEvents).values({
         playerId: args.toId,
         kind: "received",
         otherName: me.name,
-        coins: args.amount,
+        coins: coinAmt(args.amount),
         at: Date.now(),
       });
       return tradeStateOf(ctx, args.playerId);
@@ -3127,7 +3226,7 @@ export const Actions = {
         sellerName: me.name,
         kind: args.kind,
         itemId: args.itemId,
-        price: args.price,
+        price: coinAmt(args.price),
         status: "open",
         createdAt: Date.now(),
       });

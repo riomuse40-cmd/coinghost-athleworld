@@ -120,6 +120,13 @@
       "when": 1797417427534,
       "tag": "0017_google_accounts_and_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797421031500,
+      "tag": "0018_wallet_huge_coins_real",
+      "breakpoints": true
     }
   ]
 }
