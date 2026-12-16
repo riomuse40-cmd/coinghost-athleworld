@@ -260,7 +260,7 @@ async function handleAction(req: Request): Promise<Response> {
   // the developer cheat stays off in public unless explicitly
   // enabled; answer as a plain refusal so the client behaves
   if (name === "devCheat" && process.env.CG_ALLOW_DEV_CHEAT !== "1")
-    return Response.json({ data: { ok: false } });
+    return Response.json({ data: { ok: false, disabled: true } });
   let args: unknown;
   try {
     args = definition.request.parse(body.args ?? {});

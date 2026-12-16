@@ -230,11 +230,81 @@ check(
   `slots ${ffaA.pvp.spawnSlot}/${ffaB.pvp.spawnSlot}`,
 );
 
+// rated CPU fallback: a timed-out rated queue settles its
+// CPU result into the rating (win up, loss down, saved),
+// a resent result never pays twice, a result with no
+// pending rated queue is ignored, and entering another
+// format with the CPU match unsettled is an abandonment loss
+const C = {
+  id: `smoke-c-${stamp}`,
+secret: <redacted>
+  name: "テスト狐C",
+};
+await action("accountSync", {
+  id: C.id, secret: C.secret, name: C.name, nameAt: Date.now(),
+  online: true, glideAuto: true, settingsAt: Date.now(),
+});
+const beatC = (me: any) => action("onlineSync", {
+  me: { ...presence(C, 480).me, weapon: "shuuen", weaponLv: 0,
+    maxHp: 100, arenaSession: 777002, ...me },
+secret: <redacted>
+  chatSince: 0,
+});
+let c = await beatC({ inArena: true, arenaMode: "rated" });
+check("rated queue waits alone", c.pvp.matchState === "waiting",
+  `state ${c.pvp.matchState}`);
+c = await beatC({ inArena: true, arenaMode: "rated", ratedCancel: true });
+check("rated timeout drops queue for CPU",
+  c.pvp.matchState === "cancelled", `state ${c.pvp.matchState}`);
+// CPU fight heartbeats report inArena false; the pending
+// settlement must survive them until the result lands
+c = await beatC({ inArena: false, arenaMode: "duel" });
+check("pending CPU settlement survives CPU heartbeats",
+  c.pvp.matchState === "cancelled" && c.pvp.rating === 1500,
+  `state ${c.pvp.matchState} rating ${c.pvp.rating}`);
+c = await beatC({ inArena: false, arenaMode: "duel",
+  ratedCpuResult: "win" });
+check("rated CPU win raises rating",
+  c.pvp.rating === 1516 && c.pvp.ratingDelta === 16 &&
+    c.pvp.matchResult === "win" && c.pvp.ratedCpuAck === true,
+  `rating ${c.pvp.rating} delta ${c.pvp.ratingDelta}`);
+c = await beatC({ inArena: false, arenaMode: "duel",
+  ratedCpuResult: "win" });
+check("resent rated CPU result never pays twice",
+  c.pvp.rating === 1516 && c.pvp.ratedCpuAck === true,
+  `rating ${c.pvp.rating}`);
+c = await beatC({ inArena: true, arenaMode: "rated" });
+c = await beatC({ inArena: true, arenaMode: "rated", ratedCancel: true });
+c = await beatC({ inArena: false, arenaMode: "duel",
+  ratedCpuResult: "loss" });
+check("rated CPU loss lowers rating",
+  c.pvp.rating === 1500 && c.pvp.ratingDelta === -16 &&
+    c.pvp.matchResult === "loss",
+  `rating ${c.pvp.rating} delta ${c.pvp.ratingDelta}`);
+c = await beatC({ inArena: false, arenaMode: "duel",
+  ratedCpuResult: "win" });
+check("CPU result without a rated queue is ignored",
+  c.pvp.rating === 1500, `rating ${c.pvp.rating}`);
+const acctC = await action("accountSync", {
+  id: C.id, secret: C.secret, name: C.name, nameAt: Date.now(),
+  online: true, glideAuto: true, settingsAt: Date.now(),
+});
+check("rated CPU record persists in account",
+  acctC.rating === 1500 && acctC.ratedWins === 1 &&
+    acctC.ratedLosses === 1,
+  `rating ${acctC.rating} W${acctC.ratedWins} L${acctC.ratedLosses}`);
+c = await beatC({ inArena: true, arenaMode: "rated" });
+c = await beatC({ inArena: true, arenaMode: "rated", ratedCancel: true });
+c = await beatC({ inArena: true, arenaMode: "duel" });
+check("abandoning rated CPU match is a loss",
+  c.pvp.rating === 1484, `rating ${c.pvp.rating}`);
+
 // the developer cheat must not work in public
 const cheat = await action("devCheat", {
-  code: "1021", kind: "check", slot: 1, ownerSecret: A.secret,
+  code: "1021021", kind: "check", slot: 1, ownerSecret: A.secret,
 });
-check("dev cheat refused in public", cheat.ok === false);
+check("dev cheat refused in public",
+  cheat.ok === false && cheat.disabled === true);
 
 console.log(failures === 0 ? "\nall checks passed" : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

@@ -2369,6 +2369,7 @@ export interface PvpStateView {
   opponentId?: string;
   ratingDelta?: number;
   matchResult?: string; // "win" | "loss" | ""
+  ratedCpuAck?: boolean; // rated CPU result received, stop resending
   matchKills?: number;
   opponentMatchKills?: number;
   // symmetric spawns, assigned by the server: my formation
@@ -4720,6 +4721,13 @@ export class Game {
   private waitSince = -1; // game time the search began
   private ratedCancelPending = false; // asked server to drop the queue
   private ratedCancelAt = 0;
+  // rated CPU fallback result waiting for the server to
+  // settle the rating: carried on every heartbeat until the
+  // ack, so a dropped beat never loses the win/loss. Only
+  // the fallback match ever sets this — manual CPU, casual,
+  // FFA and team results are never reported.
+  private ratedCpuResult: "" | "win" | "loss" = "";
+  private ratedCpuPredicted = 0; // rating shown on the result
   private matchKills = new Map<string, number>(); // online, by player id
   private myMatchKills = 0; // CPU modes
   private cpuMatchDeadline = 0; // CPU decision clock
@@ -6202,6 +6210,7 @@ export class Game {
       this.toast("まだクリアしていないステージへは移動できない");
       return false;
     }
+    this.abandonRatedCpu();
     this.inArena = false;
     this.projectiles = [];
     this.swings = [];
@@ -6226,6 +6235,7 @@ export class Game {
   // tower, from the pause screen — the guaranteed way out of
   // any stuck spot, however deep in the tower it happened.
   returnToStage1() {
+    this.abandonRatedCpu();
     this.inArena = false;
     this.projectiles = [];
     this.swings = [];
@@ -6358,7 +6368,7 @@ export class Game {
     this.bannerUntil = this.time + 2;
     this.toast(
       mode === "rated"
-        ? "レートの近い相手を探し中。待っている間も動けるよ。20秒見つからなければレート相当のCPU戦になる（レートは変わらない）"
+        ? "レートの近い相手を探し中。待っている間も動けるよ。20秒見つからなければレート相当のCPU戦になって、その勝敗でもレートが動く"
         : "マウスで狙って左クリック、Fキーか攻撃ボタンでも撃てる。Rキーで武器を持ち替え",
     );
     this.sfx("start");
@@ -6686,12 +6696,13 @@ export class Game {
     const b = table[hi] as number;
     return a + (b - a) * (s - lo);
   }
-  // No opponent found in time: the same duel, against CPU
-  // fighters tuned to the player's rating. A rated search
-  // that falls back never touches the rating — no win, no
-  // loss, the queue is cancelled server-side first (see
-  // ratedCancelPending) so a late pairing cannot turn the
-  // switch into a disconnect loss.
+  // No opponent found in time: the same duel, against a CPU
+  // tuned to the player's rating, and the result settles the
+  // rating on the server just like a rated win/loss (see
+  // ratedCpuResult). The queue is cancelled server-side
+  // first (see ratedCancelPending) so a late pairing cannot
+  // turn the switch into a disconnect loss; that cancelled
+  // queue is the pending settlement the result lands on.
   private startCpuFallback() {
     // rated matches only (casual online never falls back)
     this.arenaMode = "cpu";
@@ -6725,7 +6736,7 @@ export class Game {
     this.banner = this.modeLabel();
     this.bannerUntil = this.time + 2.4;
     this.toast(
-      `相手が見つからないので、レート${this.rating}相当のCPU戦にする。レートは変わらないよ`);
+      `相手が見つからないので、レート${this.rating}相当のCPU戦にする。勝てばレートが上がって、負ければ下がるよ`);
     this.sfx("start");
     this.emitHud();
   }
@@ -6756,7 +6767,7 @@ export class Game {
       ? "" : `・${WEAPON_RULE_LABEL[this.weaponRule]}`;
     switch (this.arenaMode) {
       case "cpu": return this.cpuRatingEq > 0
-        ? `1対1 CPU戦（レート${this.cpuRatingEq}相当）${rule}`
+        ? `レートマッチCPU戦（レート${this.cpuRatingEq}相当）${rule}`
         : `1対1 CPU戦（${["弱い", "ふつう", "強い", "鬼"][this.cpuDifficulty]}）${rule}`;
       case "ffa": return `フリーフォーオール${rule}`;
       case "ffaCpu": return this.cpuRatingEq > 0
@@ -6809,11 +6820,46 @@ export class Game {
     );
     return `${mine} - ${theirs}（先に${target}KO）`;
   }
+  // the rated CPU fallback is running: a rated search that
+  // timed out into a 1v1 CPU duel (cpuRatingEq is set only
+  // there, never for manual CPU / FFA / team)
+  private ratedCpuFallback(): boolean {
+    return this.inArena && this.arenaMode === "cpu" &&
+      this.cpuRatingEq > 0;
+  }
+  // queue the fallback result for the heartbeat to settle
+  // on the server; returns the Elo delta the server will
+  // apply (the CPU was tuned to my rating: an even match,
+  // K=32), so the result screen can show the new rating
+  // before the ack lands
+  private queueRatedCpuResult(won: boolean): number {
+    this.ratedCpuResult = won ? "win" : "loss";
+    const expected = 1 / (1 + Math.pow(10,
+      (this.cpuRatingEq - this.rating) / 400));
+    const delta = won
+      ? Math.max(1, Math.round(32 * (1 - expected)))
+      : -Math.max(1, Math.round(32 * expected));
+    this.ratedCpuPredicted = Math.max(0, this.rating + delta);
+    return delta;
+  }
+  // walking out of the fallback match before it ends is
+  // abandoning it: a loss, like a rated disconnect
+  private abandonRatedCpu(): boolean {
+    if (!this.ratedCpuFallback() || this.matchOver ||
+        this.ratedCpuResult) return false;
+    this.queueRatedCpuResult(false);
+    return true;
+  }
   // a match ends at the target KO count: back to the duel
   // lobby (the panel), not another silent respawn loop
   private endMatch(won: boolean, detail: string) {
     if (this.matchOver) return;
     this.matchOver = true;
+    if (this.ratedCpuFallback() && !this.ratedCpuResult) {
+      const delta = this.queueRatedCpuResult(won);
+      detail = `${detail}（レート ${this.ratedCpuPredicted}` +
+        `（${delta >= 0 ? "+" : ""}${delta}））`;
+    }
     // who won, written out, held on screen a few seconds —
     // then the fox flies to the gathering hall (the lobby)
     this.banner = won ? "勝利！" : "敗北…";
@@ -6849,15 +6895,6 @@ export class Game {
     this.bannerUntil = this.time + 1.8;
     this.emitHud();
   }
-  private cpuEndDetail(detail: string): string {
-    // a rated search that fell back to CPU never moves the
-    // rating; say so on the result itself, with the rating
-    // it left untouched, so a win here is never mistaken
-    // for a rated win that failed to pay out
-    return this.cpuRatingEq > 0
-      ? `${detail}（CPU戦のためレートは変わらない・現在${this.rating}）`
-      : detail;
-  }
   private checkCpuMatchEnd() {
     if (!this.cpuMode() || this.matchOver) return;
     const target = this.matchTarget();
@@ -6867,11 +6904,9 @@ export class Game {
         const champ = [...this.bots].sort((a, b) =>
           b.kills - a.kills)[0];
         if (champ && champ.kills > this.myMatchKills)
-          this.endMatch(false, this.cpuEndDetail(
-            `時間切れ。${champ.name}が${champ.kills}KOで制覇した`));
+          this.endMatch(false, `時間切れ。${champ.name}が${champ.kills}KOで制覇した`);
         else
-          this.endMatch(true, this.cpuEndDetail(
-            `時間切れ。${this.myMatchKills}KOで制覇！`));
+          this.endMatch(true, `時間切れ。${this.myMatchKills}KOで制覇！`);
         return;
       }
       const ally = this.myMatchKills +
@@ -6880,21 +6915,17 @@ export class Game {
       const enemy = this.bots.filter((b) => b.team === 1)
         .reduce((a, b) => a + b.kills, 0);
       if (enemy > ally)
-        this.endMatch(false, this.cpuEndDetail(
-          `時間切れ。${ally} - ${enemy} で負けた`));
+        this.endMatch(false, `時間切れ。${ally} - ${enemy} で負けた`);
       else
-        this.endMatch(true, this.cpuEndDetail(
-          `時間切れ。${ally} - ${enemy} で勝った！`));
+        this.endMatch(true, `時間切れ。${ally} - ${enemy} で勝った！`);
       return;
     }
     if (this.arenaMode === "ffaCpu") {
       if (this.myMatchKills >= target)
-        this.endMatch(true, this.cpuEndDetail(
-          `フリーフォーオール制覇！ ${this.myMatchKills}KO`));
+        this.endMatch(true, `フリーフォーオール制覇！ ${this.myMatchKills}KO`);
       else {
         const champ = this.bots.find((b) => b.kills >= target);
-        if (champ) this.endMatch(false, this.cpuEndDetail(
-          `${champ.name}が${champ.kills}KOで制覇した`));
+        if (champ) this.endMatch(false, `${champ.name}が${champ.kills}KOで制覇した`);
       }
       return;
     }
@@ -6903,9 +6934,9 @@ export class Game {
     const enemy = this.bots.filter((b) => b.team === 1)
       .reduce((a, b) => a + b.kills, 0);
     if (ally >= target)
-      this.endMatch(true, this.cpuEndDetail(`${ally} - ${enemy} で勝った！`));
+      this.endMatch(true, `${ally} - ${enemy} で勝った！`);
     else if (enemy >= target)
-      this.endMatch(false, this.cpuEndDetail(`${ally} - ${enemy} で負けた`));
+      this.endMatch(false, `${ally} - ${enemy} で負けた`);
   }
   private checkOnlineMatchEnd(actorId: string, actorName: string) {
     if (!this.onlineMode() || this.matchOver) return;
@@ -7043,6 +7074,8 @@ export class Game {
       this.sfx("deny");
       return false;
     }
+    // leaving the rated CPU fallback mid-match abandons it
+    const abandoned = this.abandonRatedCpu();
     this.inArena = false;
     this.bots = [];
     this.projectiles = [];
@@ -7066,7 +7099,10 @@ export class Game {
     this.ratedCancelPending = false;
     this.cpuRatingEq = 0;
     this.enemySeenThisMatch = false;
-    if (!quiet) this.toast("決闘場を出た");
+    if (!quiet)
+      this.toast(abandoned
+        ? `レートマッチCPU戦を棄権した。負けとしてレート ${this.ratedCpuPredicted} になるよ`
+        : "決闘場を出た");
     this.emitHud();
     return true;
   }
@@ -7096,6 +7132,23 @@ export class Game {
   }
   // the server's word on the fight, every heartbeat
   applyPvpState(state: PvpStateView, serverNow: number) {
+    // the settled rating record always lands, even mid-CPU
+    // fight: the rated fallback result settles through this
+    // same heartbeat, and its ack stops the resend
+    if (typeof state.rating === "number") this.rating = state.rating;
+    if (typeof state.ratedWins === "number") this.ratedWins = state.ratedWins;
+    if (typeof state.ratedLosses === "number")
+      this.ratedLosses = state.ratedLosses;
+    if (this.ratedCpuResult && state.ratedCpuAck) {
+      const predicted = this.ratedCpuPredicted;
+      this.ratedCpuResult = "";
+      this.ratedCpuPredicted = 0;
+      // the result screen already showed the predicted
+      // rating; only speak up if the settled one differs
+      if (predicted && predicted !== this.rating)
+        this.toast(`レート ${this.rating} で精算したよ`);
+      this.emitHud();
+    }
     // CPU fights are refereed locally; the server's arena
     // state must never overwrite a CPU fight's HP or score
     if (this.inArena && this.cpuMode()) return;
@@ -7116,14 +7169,11 @@ export class Game {
       this.mySpawnPair = state.spawnPair;
     if (typeof state.respawnPair === "number")
       this.myRespawnPair = state.respawnPair;
-    if (typeof state.rating === "number") this.rating = state.rating;
-    if (typeof state.ratedWins === "number") this.ratedWins = state.ratedWins;
-    if (typeof state.ratedLosses === "number")
-      this.ratedLosses = state.ratedLosses;
     if (this.inArena && this.arenaMode === "rated" && state.matchState) {
       if (state.matchState === "cancelled" && this.ratedCancelPending) {
-        // the queue is dropped server-side; the CPU takes
-        // over and the rating is untouched
+        // the queue is dropped server-side and held as the
+        // pending settlement; the CPU takes over and its
+        // result moves the rating
         this.startCpuFallback();
         return;
       }
@@ -14431,6 +14481,9 @@ export class Game {
       // queue (only honoured while still waiting — a pairing
       // that lands first simply starts the match)
       ratedCancel: this.ratedCancelPending,
+      // rated CPU fallback result, resent until the server
+      // acks the settlement (undefined in every other mode)
+      ratedCpuResult: this.ratedCpuResult || undefined,
       // economic power for the ranking: log10 of the purse
       // (plus lifetime earnings) and its short label
       ecoLog: Math.log10(Math.max(1, this.save.coins) +

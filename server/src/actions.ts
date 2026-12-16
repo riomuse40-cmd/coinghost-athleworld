@@ -237,6 +237,13 @@ const presenceSchema = z.object({
   // while still waiting; a pairing that already landed
   // simply starts the match instead.
   ratedCancel: z.boolean().optional(),
+  // the rated CPU fallback match ended: its result, settled
+  // server-side so the rating moves exactly like a rated
+  // win/loss. Honoured only while a timed-out rated queue is
+  // still unsettled (see settleRatedCpu) — a manual CPU
+  // fight, casual, FFA and team matches never carry this
+  // and never move the rating.
+  ratedCpuResult: z.enum(["win", "loss"]).optional(),
   // economic power for the ranking: log10 of the purse
   // and its abbreviated label
   ecoLog: z.number().min(0).max(100000).optional(),
@@ -384,6 +391,56 @@ async function resolveRatedMatch(
   }).where(eq(schema.pvpPlayers.playerId, loserId));
 }
 
+// レートマッチ CPU fallback resolution: no human opponent
+// was found in time, so the duel ran against a CPU tuned to
+// the player's own rating — the Elo expectation is even
+// (K=32, ±16) and only this player's row moves, exactly
+// like a rated win/loss. The pending state is the timed-out
+// queue itself: "cancelled" once the server dropped the
+// queue for the CPU switch, or a "waiting" queue long past
+// the 20s search limit when the switch happened offline and
+// the cancel never arrived. Settlement consumes that state
+// ("finished"), so a repeated report never pays twice, and
+// no other format can reach it — manual CPU, casual, FFA
+// and team fights never leave a timed-out rated queue
+// behind. Returns whether this call settled the match.
+async function settleRatedCpu(
+  ctx: Ctx, playerId: string, won: boolean, now: number,
+): Promise<boolean> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.pvpPlayers)
+    .where(eq(schema.pvpPlayers.playerId, playerId))
+    .limit(1);
+  const fighter = rows[0];
+  if (!fighter) return false;
+  const pending = fighter.matchState === "cancelled" ||
+    (fighter.matchState === "waiting" && fighter.queueAt > 0 &&
+      now - fighter.queueAt >= 18000);
+  if (!pending) return false;
+  // the CPU was tuned to this rating, so the expectation is
+  // even; written as the same Elo the human resolution uses
+  const cpuRating = fighter.rating;
+  const expected = 1 /
+    (1 + Math.pow(10, (cpuRating - fighter.rating) / 400));
+  const delta = won
+    ? Math.max(1, Math.round(32 * (1 - expected)))
+    : -Math.max(1, Math.round(32 * expected));
+  await db.update(schema.pvpPlayers).set({
+    rating: Math.max(0, fighter.rating + delta),
+    ratedWins: fighter.ratedWins + (won ? 1 : 0),
+    ratedLosses: fighter.ratedLosses + (won ? 0 : 1),
+    matchWins: fighter.matchWins + (won ? 1 : 0),
+    matchLosses: fighter.matchLosses + (won ? 0 : 1),
+    matchState: "finished",
+    matchResult: won ? "win" : "loss",
+    ratingDelta: delta, queueAt: 0, matchKey: "",
+    opponentId: "", resolvedAt: now, updatedAt: now,
+  }).where(eq(schema.pvpPlayers.playerId, playerId));
+  return true;
+}
+
 const emptyPvp = {
   hp: 100,
   maxHp: 100,
@@ -421,6 +478,7 @@ const emptyPvp = {
   opponentRating: 0,
   ratingDelta: 0,
   matchResult: "",
+  ratedCpuAck: false,
   matchKills: 0,
   opponentMatchKills: 0,
   spawnSlot: 0,
@@ -829,10 +887,16 @@ export const Actions = {
       slot: slotArg,
       ownerSecret: ownerSecretArg,
     }),
-    response: z.object({ ok: z.boolean() }),
+    response: z.object({
+      ok: z.boolean(),
+      // set only by the public server build, where cheats are
+      // disabled outright, so the client can say so instead
+      // of claiming the code was wrong
+      disabled: z.boolean().optional(),
+    }),
     async handler(ctx, args) {
       const expected =
-        "cdad86ca9450d1c143675a8436131cabaf55905c114fa4524bf6a9ec5662cad7";
+        "78ff1fb4a1429482194abd61e5d4b3a703da61ff895e8f7eba797a2076731c9b";
       if ((await sha256Hex(args.code.trim())) !== expected)
         return { ok: false };
       if (args.kind === "check") return { ok: true };
@@ -1218,6 +1282,10 @@ export const Actions = {
         opponentId: z.string().optional(),
         ratingDelta: z.number().optional(),
         matchResult: z.string().optional(),
+        // the rated CPU result this heartbeat carried was
+        // received and needs no resend (settled now, already
+        // settled, or nothing was pending)
+        ratedCpuAck: z.boolean().optional(),
         matchKills: z.number().optional(),
         opponentMatchKills: z.number().optional(),
         spawnSlot: z.number().optional(),
@@ -1378,6 +1446,7 @@ export const Actions = {
         : parsedMode.base.startsWith("team") ? freeSlot(4)
         : freeSlot(2);
       const assignedPair = Math.floor(Math.random() * 7);
+      let ratedCpuAck = false;
       const pvpRows = await db
         .select()
         .from(schema.pvpPlayers)
@@ -1417,6 +1486,43 @@ export const Actions = {
           inArena === 1 &&
           (fighter.inArena !== 1 || fighter.mode !== arenaMode ||
             sessionChanged);
+        // rated CPU fallback settlement, before any arena
+        // transition below can clear the pending state: a
+        // reported result settles as reported (win up, loss
+        // down, saved on the row the answer re-reads), and
+        // entering another format with the CPU match still
+        // unsettled is abandoning it — a loss, like a rated
+        // disconnect. Only a timed-out rated queue reaches
+        // this; manual CPU, casual, FFA and team fights never
+        // leave that state behind.
+        if (me.ratedCpuResult) {
+          const settled = await settleRatedCpu(
+            ctx, me.id, me.ratedCpuResult === "win", now);
+          if (settled) {
+            const fresh = await db
+              .select()
+              .from(schema.pvpPlayers)
+              .where(eq(schema.pvpPlayers.playerId, me.id))
+              .limit(1);
+            if (fresh[0]) fighter = fresh[0];
+          }
+          // ack unless the queue is merely young (a result
+          // reported before the search could have timed out
+          // is kept for resend, never silently dropped)
+          ratedCpuAck = settled ||
+            fighter.matchState === "finished" ||
+            (fighter.matchState !== "cancelled" &&
+              fighter.matchState !== "waiting");
+        } else if (entering && fighter.matchState === "cancelled") {
+          if (await settleRatedCpu(ctx, me.id, false, now)) {
+            const fresh = await db
+              .select()
+              .from(schema.pvpPlayers)
+              .where(eq(schema.pvpPlayers.playerId, me.id))
+              .limit(1);
+            if (fresh[0]) fighter = fresh[0];
+          }
+        }
         // abandoning a matched rated game — leaving, moving
         // to another format, or re-entering fresh — is a
         // disconnect loss; the opponent never waits forever
@@ -1457,22 +1563,27 @@ export const Actions = {
           respawnAt: revived || entering || inArena === 0 ? 0 : fighter.respawnAt,
           invulnUntil:
             entering || revived ? now + 2200 : fighter.invulnUntil,
-          // rated queue: entering rated starts waiting;
-          // leaving the arena clears any queue/finished state
-          matchState: entering && parsedMode.base === "rated"
-            ? "waiting"
-            : entering || inArena === 0 ? "" : fighter.matchState,
-          queueAt: entering && parsedMode.base === "rated"
-            ? now
-            : inArena === 0 ? 0 : fighter.queueAt,
+          // rated queue: entering rated starts waiting, and
+          // entering any format clears the previous match
+          // state. Merely leaving the arena does not: a rated
+          // CPU fallback reports inArena 0 for the whole CPU
+          // fight, and its pending settlement ("cancelled",
+          // or the timed-out "waiting" queue) must survive
+          // those heartbeats until the result lands. Pairing
+          // still requires inArena 1, so a preserved queue
+          // never matches anyone from outside the arena.
+          matchState: entering
+            ? parsedMode.base === "rated" ? "waiting" : ""
+            : fighter.matchState,
+          queueAt: entering
+            ? parsedMode.base === "rated" ? now : 0
+            : fighter.queueAt,
           matchKey: entering || inArena === 0 ? "" : fighter.matchKey,
           opponentId: entering || inArena === 0
             ? "" : fighter.opponentId,
           matchKills: entering ? 0 : fighter.matchKills,
-          matchResult: entering || inArena === 0
-            ? "" : fighter.matchResult,
-          ratingDelta: entering || inArena === 0
-            ? 0 : fighter.ratingDelta,
+          matchResult: entering ? "" : fighter.matchResult,
+          ratingDelta: entering ? 0 : fighter.ratingDelta,
           arenaSession: me.arenaSession ?? fighter.arenaSession,
           spawnSlot: entering ? assignedSlot : fighter.spawnSlot,
           spawnPair: entering ? assignedPair : fighter.spawnPair,
@@ -1515,14 +1626,16 @@ export const Actions = {
           heartbeatSet.spawnSlot = fighter.spawnSlot;
           heartbeatSet.spawnPair = fighter.spawnPair;
         }
-        if (entering || inArena === 0) {
+        if (entering) {
           heartbeatSet.matchState = fighter.matchState;
           heartbeatSet.queueAt = fighter.queueAt;
-          heartbeatSet.matchKey = fighter.matchKey;
-          heartbeatSet.opponentId = fighter.opponentId;
           heartbeatSet.matchKills = fighter.matchKills;
           heartbeatSet.matchResult = fighter.matchResult;
           heartbeatSet.ratingDelta = fighter.ratingDelta;
+        }
+        if (entering || inArena === 0) {
+          heartbeatSet.matchKey = fighter.matchKey;
+          heartbeatSet.opponentId = fighter.opponentId;
         }
         await db
           .update(schema.pvpPlayers)
@@ -1532,7 +1645,9 @@ export const Actions = {
       // rated queue cancel (search timed out, CPU fallback):
       // only while still waiting — once matched, the match
       // stands and leaving is a disconnect loss as before.
-      // Cancelling never touches rating or record.
+      // "cancelled" is the CPU match's pending settlement:
+      // the rating moves when its result is reported (see
+      // settleRatedCpu), not here.
       if (me.ratedCancel && inArena === 1 &&
           parsedMode.base === "rated" &&
           fighter.matchState === "waiting") {
@@ -1957,6 +2072,7 @@ export const Actions = {
         opponentId: fighter.opponentId,
         ratingDelta: fighter.ratingDelta,
         matchResult: fighter.matchResult,
+        ratedCpuAck,
         matchKills: fighter.matchKills,
         opponentMatchKills: opponentRow?.matchKills ?? 0,
         spawnSlot: fighter.spawnSlot,
@@ -2079,10 +2195,19 @@ export const Actions = {
           await resolveRatedMatch(
             ctx, leaving.opponentId, args.id, Date.now());
         }
+        // a rated CPU fallback in progress ("cancelled")
+        // keeps its pending settlement across a leave: this
+        // fires on a mere tab hide too, and the CPU match
+        // continues locally — its result settles on the next
+        // heartbeats, or as an abandonment loss when another
+        // format is entered without one
+        const cpuPending = leaving?.matchState === "cancelled";
         await db
           .update(schema.pvpPlayers)
           .set({
-            inArena: 0, matchState: "", queueAt: 0,
+            inArena: 0,
+            matchState: cpuPending ? "cancelled" : "",
+            queueAt: cpuPending ? (leaving?.queueAt ?? 0) : 0,
             opponentId: "", matchKey: "", updatedAt: Date.now(),
           })
           .where(eq(schema.pvpPlayers.playerId, args.id));

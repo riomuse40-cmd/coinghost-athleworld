@@ -1412,6 +1412,7 @@ export function App() {
           arenaMode: snap.arenaMode,
           arenaSession: snap.arenaSession,
           ratedCancel: snap.ratedCancel,
+          ratedCpuResult: snap.ratedCpuResult,
           duelAtk: snap.duelAtk,
           duelDef: snap.duelDef,
           ecoLog: snap.ecoLog,
@@ -2046,9 +2047,11 @@ export function App() {
     const res = await api.devCheat({
           code, kind, slot: slotRef.current,
           ownerSecret: secretRef.current,
-        }).catch(() => ({ ok: false }));
+        }).catch(() => ({ ok: false, disabled: false }));
     if (!res.ok) {
-      setDevError("チートに失敗した（コードを確認）");
+      setDevError(res.disabled
+        ? "公開版ではチートは使えないよ"
+        : "チートに失敗した（コードを確認）");
       return;
     }
     // block every autosave path so the old in-memory life
@@ -2057,6 +2060,54 @@ export function App() {
     saveGen.current += 1;
     window.location.reload();
   };
+
+  const unlockDev = () => {
+    const code = devCode.trim();
+    if (!code) {
+      setDevError("コードを入れてね");
+      return;
+    }
+    void api.devCheat({
+      code, kind: "check", slot: slotRef.current,
+      ownerSecret: secretRef.current,
+    })
+      .then((res) => {
+        if (res.ok) {
+          localStorage.setItem("dev-code", code);
+          setDevUnlocked(true);
+          setDevCode("");
+          setDevError("");
+        } else if (res.disabled) {
+          setDevError("公開版ではチートは使えないよ");
+        } else {
+          setDevError("コードが違う");
+        }
+      })
+      .catch(() => setDevError("確認できなかった"));
+  };
+
+  // a code remembered from before a code change must not
+  // leave the panel unlocked-but-useless: verify it once on
+  // load and drop it if the server no longer accepts it
+  const devVerifiedRef = useRef(false);
+  useEffect(() => {
+    if (!loaded || devVerifiedRef.current || shareModeRef.current)
+      return;
+    devVerifiedRef.current = true;
+    const code = localStorage.getItem("dev-code");
+    if (!code) return;
+    void api.devCheat({
+      code, kind: "check", slot: slotRef.current,
+      ownerSecret: secretRef.current,
+    })
+      .then((res) => {
+        if (!res.ok) {
+          localStorage.removeItem("dev-code");
+          setDevUnlocked(false);
+        }
+      })
+      .catch(() => undefined);
+  }, [loaded]);
 
   const deleteSaveData = async () => {
     if (deleting) return;
@@ -4319,8 +4370,11 @@ export function App() {
                       <input
                         {...FIELDS.devCheat.code}
                         type="password"
+                        inputMode="numeric"
+                        autoComplete="off"
                         value={devCode}
                         onChange={(e) => { setDevCode(e.target.value); setDevError(""); }}
+                        onKeyDown={(e) => { if (e.key === "Enter") unlockDev(); }}
                         aria-label="開発コード"
                         placeholder="開発コード"
                         className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[13.5px] font-bold text-white placeholder:text-white/40 ring-1 ring-white/25"
@@ -4329,23 +4383,7 @@ export function App() {
                         type="button"
                         aria-label="開発者モードを解錠する"
                         className="shrink-0 rounded-full bg-[#ffd93b] px-4 py-2.5 text-[13.5px] font-black text-[#4e2a00] active:scale-[0.97]"
-                        onClick={() => {
-                          const code = devCode.trim();
-                          void api.devCheat({
-                            code, kind: "check", slot: slotRef.current,
-                            ownerSecret: secretRef.current,
-                          })
-                            .then((res) => {
-                              if (res.ok) {
-                                localStorage.setItem("dev-code", code);
-                                setDevUnlocked(true);
-                                setDevCode("");
-                              } else {
-                                setDevError("コードが違う");
-                              }
-                            })
-                            .catch(() => setDevError("確認できなかった"));
-                        }}
+                        onClick={unlockDev}
                       >
                         解錠
                       </button>
@@ -4834,7 +4872,7 @@ export function App() {
                                 </div>
                               </div>
                               <p className="mt-1 text-[12px] font-bold leading-relaxed text-white/80">
-                                レートの近い相手と1対1、先に3KOで決着。勝つとレートが上がり、負けると下がる（格上を倒すほど大きく動く）。相手を探しているあいだも自由に動けて、20秒見つからなければレートに合った強さのCPU戦になる（その場合はレートは変わらない）。相手が切断したら勝ちになる。試合中は退出もショップもできない。武器ルールは上の選択が効く。
+                                レートの近い相手と1対1、先に3KOで決着。勝つとレートが上がり、負けると下がる（格上を倒すほど大きく動く）。相手を探しているあいだも自由に動けて、20秒見つからなければレートに合った強さのCPU戦になり、その勝敗でもレートが動く（通常のCPU戦では動かない）。相手が切断したら勝ちになる。試合中は退出もショップもできない。武器ルールは上の選択が効く。
                               </p>
                               <button type="button"
                                 disabled={!hud?.duelUnlocked || !onlineEnabled}
@@ -6187,7 +6225,7 @@ export function App() {
                   当たる範囲で、弧を描いて振り、踏み込みながら当てるぶん
                   威力と吹き飛ばしが大きい。振る・撃つときは体も腕も
                   一緒に動き、銃は反動で跳ねて銃口が光る。
-                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒見つからなければレートに合った強さのCPU戦に切り替わり、レートは変わらない。CPUの強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
+                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒見つからなければレートに合った強さのCPU戦に切り替わり、その勝敗でもレートが増減して保存される（通常のCPU戦・カジュアル・FFA・チーム戦ではレートは動かない）。途中で抜けると負けになる。CPUの強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
                   バネで高所へ、巡回フェリーも乗りこなそう。
                   倒すとコインとスコア（連勝・高難易度で増える）、倒されても2.2秒で復活する。</p>
                 <p><span className="text-[#0277bd]">共有版とサーバー版</span><br />
