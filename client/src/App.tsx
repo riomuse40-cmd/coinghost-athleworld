@@ -44,6 +44,11 @@ type WeaponDef,
 type WeaponRule,
 WEAPON_RULE_LABEL,
 } from "./game";
+import {
+decodeSaveCode,
+encodeSaveCode,
+type DecodedTransfer,
+} from "./savecode";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -779,6 +784,22 @@ export function App() {
   const [slotConfirm, setSlotConfirm] = useState<
     { slot: number; kind: "new" | "delete" } | null
   >(null);
+  // save-transfer codes (see savecode.ts): export the
+  // current slot as a copyable code, import a code into
+  // any of the three slots after an overwrite confirm.
+  // The code never carries account identity.
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [exportCode, setExportCode] = useState("");
+  const [exportSummary, setExportSummary] = useState("");
+  const [exportBusy, setExportBusy] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importDest, setImportDest] = useState(() => slotRef.current);
+  const [importError, setImportError] = useState("");
+  const [importPending, setImportPending] = useState<DecodedTransfer | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const importingRef = useRef(false);
+  const exportCodeRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
   const refreshSlots = useCallback(async () => {
     if (shareModeRef.current) {
       // share version: the slot list is read from this
@@ -2039,7 +2060,7 @@ export function App() {
   // rating and wallet are shared; progress is per slot.
   const switchSlot = async (slot: number, fresh: boolean) => {
     const game = gameRef.current;
-    if (!game || deletingRef.current) return;
+    if (!game || deletingRef.current || importingRef.current) return;
     if (slot === slotRef.current && !fresh) return;
     await manualSave();
     saveGen.current += 1;
@@ -2099,6 +2120,7 @@ export function App() {
   };
 
   const deleteSlot = async (slot: number) => {
+    if (importingRef.current) return;
     if (slot === slotRef.current) {
       setSlotConfirm(null);
       await deleteSaveData();
@@ -2115,6 +2137,289 @@ export function App() {
     } catch {
       showToast("削除に失敗した。もう一度試して");
     }
+  };
+
+  // ----- 引き継ぎコード: export / import -----
+  const exportTransfer = async () => {
+    const game = gameRef.current;
+    if (!game || exportBusy) return;
+    setExportBusy(true);
+    setCopiedCode(false);
+    try {
+      const snap = game.snapshotSave();
+      const code = await encodeSaveCode(snap, slotRef.current);
+      setExportCode(code);
+      setExportSummary(
+        `スロット${slotRef.current} ・ コイン${fmtCoins(snap.coins)}枚 ・ 転生${snap.rebirths}回 ・ クリア${snap.cleared.length}階${snap.crown ? " ・ 星冠" : ""}`,
+      );
+    } catch {
+      setExportSummary("コードを作れなかった。もう一度試してね。");
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const copyExportCode = async (dark: boolean) => {
+    if (!exportCode) return;
+    try {
+      await navigator.clipboard.writeText(exportCode);
+      setCopiedCode(true);
+      return;
+    } catch { /* clipboard refused: fall back to selection */ }
+    const el = exportCodeRefs.current[dark ? 0 : 1];
+    if (el) {
+      el.focus();
+      el.select();
+      try {
+        if (document.execCommand("copy")) setCopiedCode(true);
+      } catch { /* the selection stays for a manual copy */ }
+    }
+  };
+
+  // decode first, touch nothing: a broken or foreign code
+  // is refused here and the existing saves stay as they are
+  const checkImport = async () => {
+    if (importBusy) return;
+    setImportError("");
+    setImportPending(null);
+    try {
+      const decoded = await decodeSaveCode(importText);
+      setImportPending(decoded);
+      void refreshSlots();
+    } catch (e) {
+      setImportError(
+        e instanceof Error ? e.message : "コードを読み取れなかった。",
+      );
+    }
+  };
+
+  const applyImport = async () => {
+    const pending = importPending;
+    const game = gameRef.current;
+    if (!pending || !game || importBusy || deletingRef.current) return;
+    if (game.inMatch()) {
+      setImportError("試合中は読み込めない。決着がついてからね。");
+      return;
+    }
+    const dest = importDest;
+    const save = pending.save;
+    // identity stays with this environment's account: the
+    // code carried no name, and the importing account's
+    // name and glide switch win, exactly like a slot load
+    const account = accountRef.current as AccountState;
+    save.playerName = account.name;
+    if (account.restoredFromLocal) save.glideAuto = account.glideAuto;
+    save.savedAt = Date.now();
+    setImportBusy(true);
+    importingRef.current = true;
+    setImportError("");
+    try {
+      if (dest === slotRef.current) {
+        // overwriting the live slot: void every autosave of
+        // the old life first, like deletion does, so nothing
+        // queued can land after the import and undo it
+        deletingRef.current = true;
+        saveGen.current += 1;
+        if (saveTimer.current) window.clearTimeout(saveTimer.current);
+        pendingSave.current = null;
+        await Promise.allSettled([...saveInFlight.current]);
+        game.replaceSave(save);
+        deletingRef.current = false;
+        await writeSave(save);
+        setHasSave(true);
+        setMuted(save.muted);
+        startedRef.current = false;
+        setStarted(false);
+        setPaused(false);
+        setSettings(false);
+      } else {
+        // another slot: write it where it will be read back
+        // from — the server first (share version: the local
+        // mirror is the save), so a failed write changes
+        // nothing at all
+        const data = JSON.stringify(save);
+        if (!shareModeRef.current)
+          await api.saveSave({
+            data, slot: dest, ownerSecret: secretRef.current,
+          });
+        try {
+          window.localStorage.setItem(`cg-save-local-${dest}`, data);
+        } catch { /* mirror is a fallback only */ }
+      }
+      setImportPending(null);
+      setImportText("");
+      showToast(`スロット${dest}に引き継ぎコードを読み込んだ`);
+      void refreshSlots();
+    } catch {
+      deletingRef.current = false;
+      setImportError("読み込みに失敗した。セーブはそのまま残っているよ。もう一度試してね。");
+    } finally {
+      importingRef.current = false;
+      setImportBusy(false);
+    }
+  };
+
+  const transferPanel = (dark: boolean) => {
+    const destInfo = slotList.find((x) => x.slot === importDest);
+    const label = dark ? "text-[#e8ddc4]" : "text-[#37474f]";
+    const sub = dark ? "text-white/60" : "text-[#78909c]";
+    const field = dark
+      ? "bg-white/10 text-white placeholder:text-white/40 ring-white/25"
+      : "bg-white text-[#37474f] placeholder:text-[#b0bec5] ring-[#cfd8dc]";
+    return (
+      <div className={dark ? "mt-3 border border-white/20 bg-white/5 p-3" : "mt-4 rounded-2xl bg-[#eceff1] p-3"}>
+        <button
+          type="button"
+          aria-expanded={transferOpen}
+          aria-label="引き継ぎコードを開く"
+          className={`flex w-full items-center justify-between text-left text-[13px] font-black ${label}`}
+          onClick={() => {
+            setTransferOpen(!transferOpen);
+            if (!transferOpen) {
+              setImportDest(slotRef.current);
+              void refreshSlots();
+            }
+          }}
+        >
+          <span>引き継ぎコード（別の場所へセーブを移す）</span>
+          <span aria-hidden="true">{transferOpen ? "▲" : "▼"}</span>
+        </button>
+        {transferOpen && (
+          <div className="mt-2">
+            <p className={`text-[11.5px] font-bold leading-relaxed ${sub}`}>
+              いまのスロット{saveSlot}をコードにして、公開版や別の端末で
+              貼り付けると続きから遊べる。名前・レート・財布は移らないよ。
+            </p>
+            <button
+              type="button"
+              className="mt-2 w-full rounded-full bg-[#0277bd] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+              disabled={exportBusy || !loaded}
+              onClick={() => void exportTransfer()}
+            >
+              {exportBusy ? "コードを作っている…" : `スロット${saveSlot}のコードを作る`}
+            </button>
+            {exportSummary && (
+              <p className={`mt-1.5 text-[11.5px] font-black ${sub}`} role="status">
+                {exportSummary}
+              </p>
+            )}
+            {exportCode && (
+              <>
+                <textarea
+                  ref={(el) => { exportCodeRefs.current[dark ? 0 : 1] = el; }}
+                  readOnly
+                  value={exportCode}
+                  rows={3}
+                  aria-label="引き継ぎコード（書き出し）"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className={`mt-1.5 w-full break-all rounded-xl px-3 py-2 text-[11px] font-bold leading-relaxed ring-1 ${field}`}
+                />
+                <button
+                  type="button"
+                  className="mt-1.5 w-full rounded-full bg-[#43a047] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98]"
+                  onClick={() => void copyExportCode(dark)}
+                >
+                  {copiedCode ? "コピーした！" : "コードをコピー"}
+                </button>
+              </>
+            )}
+            <div className={`mt-3 border-t pt-3 ${dark ? "border-white/15" : "border-[#cfd8dc]"}`}>
+              <div className={`text-[12.5px] font-black ${label}`}>
+                コードを読み込む
+              </div>
+              <textarea
+                value={importText}
+                rows={3}
+                aria-label="引き継ぎコードを貼り付ける"
+                placeholder="ここに引き継ぎコードを貼ってね"
+                onChange={(e) => {
+                  setImportText(e.target.value);
+                  setImportPending(null);
+                  setImportError("");
+                }}
+                className={`mt-1.5 w-full break-all rounded-xl px-3 py-2 text-[11px] font-bold leading-relaxed ring-1 ${field}`}
+              />
+              <div className="mt-2 flex items-center gap-1.5" role="group" aria-label="読み込み先スロット">
+                <span className={`text-[11.5px] font-black ${sub}`}>読み込み先</span>
+                {[1, 2, 3].map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    aria-pressed={importDest === slot}
+                    aria-label={`スロット${slot}に読み込む`}
+                    className={`flex-1 rounded-full py-2 text-[12.5px] font-black active:scale-[0.97] ${
+                      importDest === slot
+                        ? "bg-[#f57c00] text-white shadow"
+                        : dark
+                          ? "bg-white/15 text-white"
+                          : "bg-white text-[#37474f] ring-1 ring-[#cfd8dc]"
+                    }`}
+                    onClick={() => setImportDest(slot)}
+                  >
+                    スロット{slot}
+                    {slot === saveSlot && (
+                      <span className="block text-[10px] font-bold opacity-80">使用中</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              {importError && (
+                <p className="mt-2 text-[12px] font-black leading-relaxed text-[#e53935]" role="alert">
+                  {importError}
+                </p>
+              )}
+              {!importPending ? (
+                <button
+                  type="button"
+                  className="mt-2 w-full rounded-full bg-[#f57c00] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                  disabled={!importText.trim() || importBusy}
+                  onClick={() => void checkImport()}
+                >
+                  コードを確認する
+                </button>
+              ) : (
+                <div className={`mt-2 rounded-xl p-2.5 ${dark ? "bg-white/8" : "bg-white/85"}`}>
+                  <p className={`text-[12px] font-black leading-relaxed ${label}`}>
+                    スロット{importPending.info.slot}のセーブ
+                    （コイン{fmtCoins(importPending.info.coins)}枚 ・
+                    転生{importPending.info.rebirths}回 ・
+                    クリア{importPending.info.cleared}階
+                    {importPending.info.crown ? " ・ 星冠" : ""}）を
+                    スロット{importDest}に読み込むよ。
+                    {destInfo?.exists
+                      ? `スロット${importDest}の今のセーブ（コイン${fmtCoins(destInfo.coins)}枚）は上書きされて消える。`
+                      : `スロット${importDest}は空きスロットだよ。`}
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      className={`rounded-full py-2.5 text-[13px] font-black ring-1 active:scale-[0.98] ${dark ? "bg-white/15 text-white ring-white/25" : "bg-white text-[#37474f] ring-[#cfd8dc]"}`}
+                      disabled={importBusy}
+                      onClick={() => setImportPending(null)}
+                    >
+                      やめる
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full bg-[#c62828] py-2.5 text-[13px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                      disabled={importBusy}
+                      aria-label={`スロット${importDest}に上書きして読み込む`}
+                      onClick={() => void applyImport()}
+                    >
+                      {importBusy
+                        ? "読み込んでいる…"
+                        : destInfo?.exists
+                          ? "上書きして読み込む"
+                          : "読み込む"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   const slotPicker = (dark: boolean) => (
@@ -3227,9 +3532,9 @@ export function App() {
                   全部そのまま遊べる。オンライン決闘・チャット・
                   ランキング・取引所・レートはこの版にはない。
                   セーブはこの端末のブラウザの中だけに残るから、
-                  別の端末とは引き継げないし、ブラウザのデータを
-                  消すとセーブも消える。サーバー版のURLから開けば
-                  オンラインも全部使えるよ。
+                  ブラウザのデータを消すとセーブも消える。
+                  下の引き継ぎコードを作れば、サーバー版や別の
+                  端末へセーブを移せるよ。
                 </div>
               )}
               <div className="mx-auto mt-4 flex max-w-sm flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px] font-black text-[#e8ddc4]/80">
@@ -3268,6 +3573,7 @@ export function App() {
                 {!loaded ? "読み込み中…" : hasSave ? `スロット${saveSlot}のつづきから遊ぶ` : "大聖堂へ入る"}
               </button>
               {loaded && slotPicker(true)}
+              {loaded && transferPanel(true)}
               <div className="mt-3 grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -3567,6 +3873,7 @@ export function App() {
                 )}
               </div>
               {slotPicker(false)}
+              {transferPanel(false)}
               {/* rebirth: always on offer, never forced. The trade
                   is spelled out and confirmed before anything is
                   given up; shards and permanent blessings remain. */}
@@ -5798,9 +6105,11 @@ export function App() {
                   ショップ・試し跳びの庭・CPU決闘が全部遊べる
                   代わりに、オンラインの機能はない。共有版の
                   セーブは開いた端末のブラウザの中だけに残るので、
-                  別の端末へは引き継げず、ブラウザのデータを消すと
-                  セーブも消える。影狐の稼ぎはどちらの版でも
-                  書いてある速さで入る。</p>
+                  ブラウザのデータを消すとセーブも消える。
+                  セーブスロットの下にある引き継ぎコードで、
+                  共有版・サーバー版・別の端末のあいだを
+                  セーブだけ移せる（名前・レート・財布は移らない）。
+                  影狐の稼ぎはどちらの版でも書いてある速さで入る。</p>
                 <p><span className="text-[#0277bd]">地図と💬チャット</span><br />
                   上部の「地図」で塔全体・現在地が一目で分かる（Mキー）。
                   その階の技を取るとクリア扱いになり（技のない階はアスレ1周でクリア）、地図からいつでも直接移動できる。

@@ -1,7 +1,8 @@
 // Stand-in for "@hatch/space-sdk/client" on the public server
 // build. The client only uses createActionClient (api.ts),
-// spaceQueryClient (main.tsx) and OneScreen (App.tsx); this shim
-// provides those three with the same behaviour, minus the Muse
+// spaceQueryClient (main.tsx), OneScreen (App.tsx) and
+// bytesToBase64 (savecode.ts); this shim
+// provides those with the same behaviour, minus the Muse
 // shell integration (host header, tab bar, query invalidation
 // bridge) that does not exist outside Muse. deploy/build.ts
 // aliases the SDK import to this file when bundling the public
@@ -144,3 +145,21 @@ function OneScreenFill({
 export const OneScreen = Object.assign(OneScreenRoot, {
   Fill: OneScreenFill,
 });
+
+// Same contract as the SDK's bytesToBase64, used by the
+// save-transfer code encoder (client/src/savecode.ts).
+// Chunked so a large save never spreads a whole byte array
+// into one call.
+export function bytesToBase64(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  // a multiple of 3, so no chunk but the last ever pads
+  const CHUNK = 0x7ffe;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const slice = bytes.subarray(i, i + CHUNK);
+    let bin = "";
+    for (let j = 0; j < slice.length; j++)
+      bin += String.fromCharCode(slice[j] as number);
+    parts.push(btoa(bin));
+  }
+  return parts.join("");
+}
