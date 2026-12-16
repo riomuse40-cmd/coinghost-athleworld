@@ -2577,7 +2577,7 @@ export const REBIRTH_PERKS: RebirthPerkDef[] = [
   { id: "kage", name: "影の記憶", desc: "影狐の持ち帰り +15%", baseCost: 1, growth: 2.3 },
   { id: "shonin", name: "商いの記憶", desc: "工房の値段が少しずつ下がる", baseCost: 2, growth: 2.5 },
   { id: "mochikoshi", name: "持ち越しの袋", desc: "転生のとき持っているコインの5%を持ち越せる（1段ごと・100%を超えた分は上乗せ）", baseCost: 2, growth: 2.2 },
-  { id: "kokuin", name: "刻印の記憶", desc: "転生直後から全階の報酬刻印が1段ついている（1段ごと）", baseCost: 3, growth: 2.6 },
+  { id: "kokuin", name: "刻印の記憶", desc: "全階の報酬刻印が1段つく（買った瞬間と転生直後、ステージで買った刻印に上乗せ）", baseCost: 3, growth: 2.6 },
   { id: "hajime", name: "はじまりの財布", desc: "一回限り。転生直後からコイン3万枚を持って始める", baseCost: 2, growth: 1, once: true },
   { id: "waza-double", name: "二段の記憶", desc: "一回限り。転生直後から二段ジャンプを覚えている", baseCost: 3, growth: 1, once: true },
   { id: "waza-triple", name: "三段の記憶", desc: "一回限り。転生直後から三段ジャンプを覚えている", baseCost: 6, growth: 1, once: true },
@@ -2609,7 +2609,7 @@ export function rebirthPerkTotalText(id: string, lv: number): string {
         ? `コインの${fmtShort(pct)}%を持ち越し`
         : `コインの${fmtShort(pct)}%を持ち越し（全額＋${fmtShort(pct - 100)}%上乗せ）`;
     }
-    case "kokuin": return `全階の報酬刻印 Lv${fmtShort(lv)}から開始`;
+    case "kokuin": return `全階の報酬刻印に +${fmtShort(lv)}段（ステージの刻印に上乗せ）`;
     case "hajime": return lv > 0 ? "転生直後にコイン3万枚" : "未購入";
     case "waza-double": return lv > 0 ? "二段ジャンプ習得済みで開始" : "未購入";
     case "waza-triple": return lv > 0 ? "三段ジャンプ習得済みで開始" : "未購入";
@@ -4222,6 +4222,13 @@ export function buildWorld(): Scene {
 // cumulative effect of a refinement at a level, for the bubble.
 // Nothing here stops growing: percentages keep adding up, and the
 // discount / luck figures approach their limit without reaching it.
+// combined discount percent for an already-multiplied factor
+const pctOffCombined = (factor: number) => {
+  const pct = (1 - factor) * 100;
+  return pct < 99.95
+    ? pct.toFixed(1)
+    : pct.toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0");
+};
 const pctOff = (perLevel: number, lv: number) => {
   const pct = (1 - discountFactor(perLevel, lv)) * 100;
   // never print a flat 100.0%: the discount approaches it
@@ -9563,6 +9570,16 @@ export class Game {
     if (this.save.shards < cost) return false;
     this.save.shards -= cost;
     this.save.rebirthPerks[id] = lv + 1;
+    if (id === "kokuin") {
+      // 刻印の記憶 applies the moment it is bought, on top
+      // of whatever stamps this life already bought in the
+      // workshops — and again at every rebirth (see
+      // rebirth()). Existing stamp levels are never reset
+      // or replaced by it; the two sources add.
+      for (const cid of [1, 2, 3, 4, 5, 6, 7])
+        this.save.unit[String(cid)] =
+          (this.save.unit[String(cid)] ?? 0) + 1;
+    }
     this.toast(def.once
       ? `${def.name}を手に入れた。${rebirthPerkTotalText(id, 1)}`
       : `${def.name} Lv${lv + 1}。${rebirthPerkTotalText(id, lv + 1)}`);
@@ -9748,6 +9765,59 @@ export class Game {
       level = Math.max(level, PRICE_LEVELS[id] ?? 1);
     return level;
   }
+  // Shard blessings and stage refinements of the same kind
+  // always stack multiplicatively — never either/or. These
+  // three helpers are the single source for both the real
+  // payout/price math and the combined totals the bubbles
+  // and rebirth panel print, so display and reward agree.
+  private priceDiscountMul(merchantLv = this.perk("merchant")) {
+    // 商いの札 (stage) x 商いの記憶 (shards)
+    return (
+      discountFactor(0.05, merchantLv) *
+      discountFactor(0.06, this.rebirthPerkLv("shonin"))
+    );
+  }
+  private coinPerkMul() {
+    // 王冠の刻印・星屑の小判・紋章の加護 (stage) x 星の加護 (shards)
+    return (
+      (1 + 0.1 * this.perk("crownstamp")) *
+      (1 + 0.12 * this.perk("stardust")) *
+      (1 + 0.02 * this.perk("emblembonus") * this.emblems()) *
+      (1 + 0.15 * this.rebirthPerkLv("hoshi"))
+    );
+  }
+  private ghostPerkMul() {
+    // 影の鈴・影狐の巣・影分身の札・星狐の首輪 (stage) x 影の記憶 (shards)
+    return (
+      (1 + 0.1 * this.perk("shadowbell")) *
+      (1 + 0.06 * this.perk("ghostnest")) *
+      (1 + 0.08 * this.perk("shadowclone")) *
+      (1 + 0.12 * this.perk("foxstar")) *
+      (1 + 0.15 * this.rebirthPerkLv("kage"))
+    );
+  }
+  // combined-total note for a stage refinement whose shard
+  // counterpart is owned (and vice versa in the rebirth
+  // panel), so the stacking is visible where it is bought
+  private combinedPerkNote(id: string): string {
+    const ghostIds = ["shadowbell", "ghostnest", "shadowclone", "foxstar"];
+    const coinIds = ["crownstamp", "stardust", "emblembonus"];
+    if (ghostIds.includes(id) && this.rebirthPerkLv("kage") > 0)
+      return `影の記憶 Lv${fmtNum(this.rebirthPerkLv("kage"))}と合わせて、影狐の持ち帰りは合計 ${fmtMul(this.ghostPerkMul())}（両方掛かる）`;
+    if (coinIds.includes(id) && this.rebirthPerkLv("hoshi") > 0)
+      return `星の加護 Lv${fmtNum(this.rebirthPerkLv("hoshi"))}と合わせて、すべてのコインは合計 ${fmtMul(this.coinPerkMul())}（両方掛かる）`;
+    if (id === "merchant" && this.rebirthPerkLv("shonin") > 0)
+      return `商いの記憶 Lv${fmtNum(this.rebirthPerkLv("shonin"))}と合わせて、工房の値段は合計 −${pctOffCombined(this.priceDiscountMul())}%（両方掛かる）`;
+    if (id === "kage" &&
+        ghostIds.some((g) => this.perk(g) > 0))
+      return `ステージの影狐強化と合わせて合計 ${fmtMul(this.ghostPerkMul())}（両方掛かる）`;
+    if (id === "hoshi" &&
+        coinIds.some((g) => this.perk(g) > 0))
+      return `ステージのコイン強化と合わせて合計 ${fmtMul(this.coinPerkMul())}（両方掛かる）`;
+    if (id === "shonin" && this.perk("merchant") > 0)
+      return `商いの札 Lv${fmtNum(this.perk("merchant"))}と合わせて合計 −${pctOffCombined(this.priceDiscountMul())}%（両方掛かる）`;
+    return "";
+  }
   private price(base: number, merchantLv = this.perk("merchant")) {
     // the item's own price at the current stage's price level,
     // bent down only by 商いの札 this life and 商いの記憶 from
@@ -9757,8 +9827,7 @@ export class Game {
     const raw =
       base *
       this.priceLevel() *
-      discountFactor(0.05, merchantLv) *
-      discountFactor(0.06, this.rebirthPerkLv("shonin"));
+      this.priceDiscountMul(merchantLv);
     return Number.isFinite(raw)
       ? Math.max(1, Math.round(raw))
       : Number.MAX_SAFE_INTEGER;
@@ -9821,12 +9890,10 @@ export class Game {
   }
   private coinMul() {
     return (
-      (1 + 0.1 * this.perk("crownstamp")) *
-      (1 + 0.12 * this.perk("stardust")) *
-      (1 + 0.02 * this.perk("emblembonus") * this.emblems()) *
-      // rebirth: every shard ever earned, plus 星の加護
+      // stage coin refinements x 星の加護, both always apply
+      this.coinPerkMul() *
+      // rebirth: every shard ever earned
       this.rebirthMul() *
-      (1 + 0.15 * this.rebirthPerkLv("hoshi")) *
       // skin / pet / effect coin skill
       (1 + this.gearStats().coin / 100) *
       // 星屑の祭壇 offerings: +2% a level, forever
@@ -9915,11 +9982,8 @@ export class Game {
           // 40% of the stamp base a lap: 25% starved the foxes,
           // 60% made them stronger than running yourself
           0.4 *
-          (1 + 0.1 * this.perk("shadowbell")) *
-          (1 + 0.06 * this.perk("ghostnest")) *
-          (1 + 0.08 * this.perk("shadowclone")) *
-          (1 + 0.12 * this.perk("foxstar")) *
-          (1 + 0.15 * this.rebirthPerkLv("kage")) *
+          // stage ghost refinements x 影の記憶, both always apply
+          this.ghostPerkMul() *
           this.coinMul(),
       ),
     );
@@ -12834,11 +12898,13 @@ export class Game {
       bulk: this.bulkInfo(),
       rebirthPerks: REBIRTH_PERKS.map((def) => {
         const lv = this.rebirthPerkLv(def.id);
+        const combined = lv > 0 ? this.combinedPerkNote(def.id) : "";
         return {
           id: def.id,
           name: def.name,
           desc: def.desc,
-          total: rebirthPerkTotalText(def.id, lv),
+          total: rebirthPerkTotalText(def.id, lv) +
+            (combined ? `。${combined}` : ""),
           lv,
           cost: rebirthPerkCost(def, lv),
           once: !!def.once,
@@ -15598,11 +15664,13 @@ export class Game {
       const def = perkById(b.ref);
       const lv = this.perk(def.id);
       const cost = this.price(perkCost(def, lv));
+      const combined = this.combinedPerkNote(def.id);
       return {
         title: `${def.name} Lv${lv}`,
         label: def.name,
         lines: [
           `${def.desc}。Lv${lv + 1}で合計 ${perkTotalText(def.id, lv + 1)}`,
+          ...(combined ? [combined] : []),
         ],
         face: def.id,
         done: false,
@@ -15622,6 +15690,9 @@ export class Game {
         label: "報酬の刻印",
         lines: [
           `「${c.name}」の報酬 約${fmtNum(this.clearBase(c.id))}枚→Lv${lv + 1}で約${fmtNum(nextBase)}枚`,
+          ...(this.rebirthPerkLv("kokuin") > 0
+            ? [`刻印の記憶 Lv${fmtNum(this.rebirthPerkLv("kokuin"))}ぶんも上乗せ済み（両方掛かる）`]
+            : []),
         ],
         face: "unit",
         done: false,

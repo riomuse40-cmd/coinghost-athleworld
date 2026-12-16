@@ -93,6 +93,11 @@ interface AccountState {
   // true when any local copy survived; a brand-new account
   // may still adopt the name kept in the save document
   restoredFromLocal: boolean;
+  // true while the secret is a credential a Google login
+  // minted (public server): logout revokes it, so it must
+  // never be the only identity this device holds — the
+  // device's own fox waits in the backup below
+  viaGoogle?: boolean;
 }
 const ACCOUNT_KEY = "cg-account-v1";
 const makeAccountId = () =>
@@ -174,6 +179,7 @@ function readAccountLocal(): AccountState {
     restoredFromLocal: Boolean(
       blob || legacy("cg-player-id") || legacy("cg-player-name"),
     ),
+    viaGoogle: blob?.viaGoogle === true,
   };
   if (!account.nameAt) account.nameAt = now;
   if (!account.settingsAt) account.settingsAt = now;
@@ -187,6 +193,67 @@ function readAccountLocal(): AccountState {
     // no storage manager on this device
   }
   return account;
+}
+
+// The device's own fox, parked while a Google login's fox
+// is adopted: adopting overwrites the account blob, so
+// without this copy the original secret would be gone and
+// logout (which revokes the Google credential) would leave
+// the device holding a dead identity whose saves land in
+// slots nobody reads. Logout restores this fox; a device
+// whose fox came from Google alone has no backup and asks
+// the server for a fresh device credential instead.
+const DEVICE_BACKUP_KEY = "cg-account-device-backup-v1";
+function readDeviceBackup(): AccountState | null {
+  try {
+    const raw = window.localStorage.getItem(DEVICE_BACKUP_KEY);
+    if (!raw) return null;
+    const blob = JSON.parse(raw) as Partial<AccountState>;
+    if (typeof blob.id !== "string" || !blob.id ||
+        typeof blob.secret !== "string" || blob.secret.length < 16)
+      return null;
+    return {
+      id: blob.id,
+      secret: blob.secret,
+      name: (typeof blob.name === "string" && blob.name
+        ? blob.name : "名無しの狐").slice(0, 12),
+      nameAt: typeof blob.nameAt === "number" ? blob.nameAt : 0,
+      online: blob.online !== false,
+      glideAuto: blob.glideAuto !== false,
+      settingsAt: typeof blob.settingsAt === "number" ? blob.settingsAt : 0,
+      rating: typeof blob.rating === "number" ? blob.rating : 1500,
+      ratedWins: typeof blob.ratedWins === "number" ? blob.ratedWins : 0,
+      ratedLosses:
+        typeof blob.ratedLosses === "number" ? blob.ratedLosses : 0,
+      restoredFromLocal: true,
+      viaGoogle: false,
+    };
+  } catch {
+    return null;
+  }
+}
+function writeDeviceBackup(a: AccountState | null) {
+  try {
+    if (a)
+      window.localStorage.setItem(DEVICE_BACKUP_KEY,
+        JSON.stringify({ ...a, viaGoogle: false, restoredFromLocal: true }));
+    else
+      window.localStorage.removeItem(DEVICE_BACKUP_KEY);
+  } catch {
+    // storage unavailable: the Google session still works,
+    // logout then falls back to a fresh device credential
+  }
+}
+// Local save mirrors belong to whichever fox wrote them;
+// switching foxes clears them so a server outage can never
+// resurrect another fox's tower in share mode.
+function clearSaveMirrors() {
+  try {
+    for (const slot of [1, 2, 3])
+      window.localStorage.removeItem(`cg-save-local-${slot}`);
+  } catch {
+    // mirrors are a fallback only
+  }
 }
 
 // A little illustrated preview of a character look, drawn with the
@@ -1194,6 +1261,11 @@ export function App() {
     name: string;
     email: string;
   } | null>(null);
+  // the held credential was revoked (logout elsewhere) and
+  // no device fox is parked: playing on would save into
+  // slots the account never reads, so start waits for a
+  // fresh Google login instead
+  const [googleReloginNeeded, setGoogleReloginNeeded] = useState(false);
   const [onlinePanel, setOnlinePanel] = useState(false);
   const [mapPanel, setMapPanel] = useState(false);
   // 集いの広間 panels opened by walking up to a stall / board
@@ -1276,32 +1348,83 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
+  // Flush every pending save write before an auth redirect
+  // or reload: linking copies the stored slots to the
+  // account key at callback time, and adoption reloads the
+  // page, so a debounced autosave still in flight would
+  // leave the account copy stale and strand the progress.
+  const flushSaveForAuth = useCallback(async () => {
+    if (shareModeRef.current) return;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    const pending = pendingSave.current;
+    pendingSave.current = null;
+    const game = gameRef.current;
+    if (game && startedRef.current)
+      await writeSave(game.snapshotSave(), true);
+    else if (pending)
+      await writeSave(pending, true);
+    await writeChain.current;
+  }, [writeSave]);
+
   // Google sign-in status + adoption. On the public server
   // /auth/status says whether Google login is configured and
   // whether this browser already holds a session; a session
   // for a different fox (or a fresh credential for this one)
   // is adopted as the device account and the page reloads
   // once, so saves, name, rating and wallet all load as
-  // that fox from the first frame. Inside Muse the route
-  // does not exist and this quietly does nothing.
+  // that fox from the first frame. The device's own fox is
+  // parked in the backup first, so logout can hand the
+  // device back to it. Inside Muse the route does not
+  // exist and this quietly stands down.
   useEffect(() => {
     let cancelled = false;
+    // never gate the title forever on a hung status fetch:
+    // after a few seconds play proceeds as the device fox
+    // (a late adoption still flushes before it reloads)
+    const gateTimer = window.setTimeout(() => {
+      if (!cancelled)
+        setGoogleAuth((g) => g ?? {
+          configured: false, loggedIn: false,
+          playerId: "", name: "", email: "",
+        });
+    }, 8000);
+    const standDown = () => {
+      if (!cancelled)
+        setGoogleAuth({
+          configured: false, loggedIn: false,
+          playerId: "", name: "", email: "",
+        });
+    };
     (async () => {
       try {
         const res = await fetch(new URL("auth/status", window.location.href), {
           credentials: "same-origin",
         });
         if (!res.ok || !(res.headers.get("content-type") ?? "")
-          .includes("application/json")) return;
+          .includes("application/json")) {
+          standDown(); // no auth route (Muse build)
+          return;
+        }
         const data = (await res.json()) as {
           google?: boolean; loggedIn?: boolean; playerId?: string;
           credential?: string; name?: string; email?: string;
         };
-        if (cancelled || typeof data.google !== "boolean") return;
+        if (cancelled || typeof data.google !== "boolean") {
+          standDown();
+          return;
+        }
         const account = accountRef.current as AccountState;
         if (data.loggedIn && data.playerId && data.credential &&
             (data.playerId !== account.id ||
               data.credential !== account.secret)) {
+          await flushSaveForAuth();
+          if (cancelled) return;
+          // park the device's own fox before adopting: only
+          // a non-Google identity is worth parking, and an
+          // existing backup survives switching Google
+          // accounts (it is still the device's own fox)
+          if (!account.viaGoogle) writeDeviceBackup(account);
+          if (data.playerId !== account.id) clearSaveMirrors();
           writeAccountLocal({
             ...account,
             id: data.playerId,
@@ -1313,10 +1436,58 @@ export function App() {
             rating: 1500,
             ratedWins: 0,
             ratedLosses: 0,
+            viaGoogle: true,
           });
           window.location.replace(window.location.pathname);
           return;
         }
+        if (!data.loggedIn && account.viaGoogle && data.google) {
+          // holding a Google-minted credential with no
+          // session: it may have been revoked (logout in
+          // another tab). Verify before playing on — a dead
+          // credential's saves land in slots the account
+          // never reads.
+          let valid: boolean | null = null;
+          try {
+            const vres = await fetch(
+              new URL("auth/verify", window.location.href), {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  playerId: account.id, secret: account.secret,
+                }),
+              });
+            if (vres.ok) {
+              const vdata = (await vres.json()) as { valid?: boolean };
+              if (typeof vdata.valid === "boolean") valid = vdata.valid;
+            }
+          } catch {
+            valid = null; // unreachable: keep playing, retry next load
+          }
+          if (cancelled) return;
+          if (valid === true) {
+            // session expired but the credential lives: it
+            // is this device's credential for the fox now
+            const settled = { ...account, viaGoogle: false };
+            accountRef.current = settled;
+            writeAccountLocal(settled);
+            writeDeviceBackup(settled);
+          } else if (valid === false) {
+            const backup = readDeviceBackup();
+            if (backup) {
+              if (backup.id !== account.id) clearSaveMirrors();
+              writeAccountLocal(backup);
+              window.location.replace(
+                `${window.location.pathname}?google=logout`);
+              return;
+            }
+            setGoogleReloginNeeded(true);
+            showToast(
+              "Googleのログインが切れている。もう一度ログインするとセーブの続きが遊べる");
+          }
+        }
+        if (cancelled) return;
         setGoogleAuth({
           configured: data.google,
           loggedIn: !!data.loggedIn,
@@ -1330,24 +1501,33 @@ export function App() {
           window.history.replaceState(null, "", window.location.pathname);
           showToast(
             outcome === "linked"
-              ? "Googleアカウントにこの狐を紐付けた。別の端末でも同じ狐で遊べる"
+              ? "Googleアカウントにこの狐を紐付けた。セーブも含めて別の端末でも同じ狐で遊べる"
               : outcome === "new"
-                ? "Googleアカウントの狐で始めた"
+                ? "Googleアカウントの狐で始めた。セーブはこのアカウントに残る"
                 : outcome === "ok"
-                  ? "Googleでログインした"
-                  : outcome === "unconfigured"
-                    ? "このサーバーではGoogleログインは未設定"
-                    : "Googleログインに失敗した。もう一度試してね",
+                  ? "Googleでログインした。セーブの続きが遊べる"
+                  : outcome === "logout"
+                    ? "Googleからログアウトした。この端末の狐とセーブはそのまま遊べる"
+                    : outcome === "unconfigured"
+                      ? "このサーバーではGoogleログインは未設定"
+                      : "Googleログインに失敗した。もう一度試してね",
           );
         }
       } catch {
-        // no auth route (Muse build) or offline: no panel
+        standDown(); // offline or share version: no panel
       }
     })();
-    return () => { cancelled = true; };
-  }, [showToast]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(gateTimer);
+    };
+  }, [showToast, flushSaveForAuth]);
 
   const googleLogin = useCallback(async () => {
+    // land the latest save first: linking copies the stored
+    // slots, so progress still in the autosave debounce
+    // would otherwise be left behind on the device key
+    await flushSaveForAuth();
     // tell the server which fox this device is, so a first
     // Google login links this very fox instead of a new one
     try {
@@ -1365,20 +1545,53 @@ export function App() {
     }
     window.location.href =
       new URL("auth/google", window.location.href).toString();
-  }, []);
+  }, [flushSaveForAuth]);
 
   const googleLogout = useCallback(async () => {
+    // save under the account first, then hand the device
+    // back to its own fox: the parked backup when there is
+    // one (the original secret, same or different fox), or
+    // a fresh device credential for this same fox when the
+    // fox came from Google alone. Either way the reload
+    // loads save/name/rating/wallet as the restored fox,
+    // and a later Google login lands on the account's fox
+    // with its save intact.
+    await flushSaveForAuth();
+    const account = accountRef.current as AccountState;
+    const backup = readDeviceBackup();
+    let credential = "";
     try {
-      await fetch(new URL("auth/logout", window.location.href), {
+      const res = await fetch(new URL("auth/logout", window.location.href), {
         method: "POST",
         credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ keepFox: !backup }),
       });
+      if (res.ok) {
+        const data = (await res.json()) as { credential?: string };
+        if (typeof data.credential === "string") credential = data.credential;
+      }
     } catch {
-      // the cookie may already be gone
+      // the cookie may already be gone; the verify-on-load
+      // path sorts out a credential that outlived its session
     }
-    setGoogleAuth((g) => g ? { ...g, loggedIn: false } : g);
-    showToast("Googleからログアウトした。この端末の狐はそのまま遊べる");
-  }, [showToast]);
+    if (backup) {
+      if (backup.id !== account.id) clearSaveMirrors();
+      writeAccountLocal(backup);
+    } else if (credential) {
+      const settled = { ...account, secret: credential, viaGoogle: false };
+      writeAccountLocal(settled);
+      writeDeviceBackup(settled);
+    } else {
+      // no backup and no fresh credential (old server or
+      // network failure): keep the identity flagged so the
+      // next load verifies it instead of silently diverging
+      setGoogleAuth((g) => g ? { ...g, loggedIn: false } : g);
+      showToast("Googleからログアウトした");
+      return;
+    }
+    window.location.replace(`${window.location.pathname}?google=logout`);
+  }, [flushSaveForAuth, showToast]);
 
   // Reconcile the account with the server: register it on
   // first entry, restore name/settings/rating/wallet on
@@ -1411,6 +1624,24 @@ export function App() {
           settingsAt: a.settingsAt,
         });
         if (!res.ok) {
+          // a Google-minted credential the server refuses
+          // was revoked: never mint a fresh fox over it —
+          // the account's save is still there, a re-login
+          // (or the parked device fox) is the way back
+          if (a.viaGoogle) {
+            const backup = readDeviceBackup();
+            if (backup) {
+              if (backup.id !== a.id) clearSaveMirrors();
+              writeAccountLocal(backup);
+              window.location.replace(
+                `${window.location.pathname}?google=logout`);
+            } else {
+              setGoogleReloginNeeded(true);
+              showToast(
+                "Googleのログインが切れている。もう一度ログインするとセーブの続きが遊べる");
+            }
+            break;
+          }
           // this public id belongs to another secret
           // (storage partially cleared): take a fresh id
           // once and register the same name/settings under
@@ -1466,7 +1697,7 @@ export function App() {
       accountSyncInFlight.current = false;
       accountRestoredRef.current = true;
     }
-  }, []);
+  }, [showToast]);
 
   // one door for account changes: stamp, save locally at
   // once, then push to the server immediately
@@ -2116,6 +2347,11 @@ export function App() {
   }, [started, paused, settings, snapshotAutosave]);
 
   const start = () => {
+    if (googleReloginNeeded) {
+      showToast(
+        "Googleのログインが切れている。もう一度ログインするとセーブの続きが遊べる");
+      return;
+    }
     gameRef.current?.unlockAudio();
     gameRef.current?.setStarted(true);
     startedRef.current = true;
@@ -3905,19 +4141,33 @@ export function App() {
               )}
               <button
                 type="button"
-                disabled={!loaded}
+                disabled={!loaded || googleAuth === null || googleReloginNeeded}
                 onClick={start}
                 className="font-display mt-4 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-3.5 text-[20px] font-black tracking-[0.2em] text-[#fff8e1] shadow-lg transition active:scale-[0.98] disabled:opacity-50"
               >
-                {!loaded ? "読み込み中…" : hasSave ? `スロット${saveSlot}のつづきから遊ぶ` : "大聖堂へ入る"}
+                {!loaded
+                  ? "読み込み中…"
+                  : googleAuth === null
+                    ? "ログイン確認中…"
+                    : googleReloginNeeded
+                      ? "Googleで再ログインしてね"
+                      : hasSave
+                        ? `スロット${saveSlot}のつづきから遊ぶ`
+                        : "大聖堂へ入る"}
               </button>
+              {googleReloginNeeded && (
+                <p className="mx-auto mt-2 max-w-sm text-[12.5px] font-bold leading-relaxed text-[#ffccbc]">
+                  Googleのログインが切れているよ。下のボタンで
+                  もう一度ログインすると、セーブの続きから遊べる。
+                </p>
+              )}
               {slotPicker(true)}
               {transferPanel(true)}
               {googleAuth?.configured && (
                 googleAuth.loggedIn ? (
                   <p className="mt-2 text-center text-[12px] font-bold text-[#a5d6a7]">
                     Googleログイン中{googleAuth.email ? `（${googleAuth.email}）` : ""}
-                    ・別の端末でも同じ狐で遊べる
+                    ・セーブもこのアカウントに残るから、別の端末でも続きが遊べる
                   </p>
                 ) : (
                   <button
@@ -4461,8 +4711,10 @@ export function App() {
                     <>
                       <p className="mt-0.5 text-[12px] font-bold leading-relaxed text-[#607d8b]">
                         {googleAuth.email || "Google"} でログイン中。
-                        別の端末でも同じGoogleで入れば、この狐
-                        （セーブ・名前・レート・財布）の続きが遊べる。
+                        セーブ（3スロット）・名前・レート・財布・取引は
+                        このアカウントに紐付いて保存される。別の端末でも
+                        同じGoogleで入れば続きが遊べる。ログアウトしても
+                        セーブは消えず、この端末の狐でそのまま遊べる。
                       </p>
                       <button
                         type="button"

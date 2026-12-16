@@ -302,7 +302,11 @@ async function handleAction(req: Request): Promise<Response> {
 // A login mints an extra credential (only its SHA-256 is
 // stored in account_credentials) which the actions accept
 // alongside the original device secret; neither replaces
-// the other. Save slots of a linked fox key on the player
+// the other. Logout revokes that session credential; a
+// device with no identity of its own asks logout for a
+// fresh device credential (keepFox) so its fox — save
+// included — keeps working logged out. Save slots of a
+// linked fox key on the player
 // (resolveSaveOwner in actions.ts), and linking copies the
 // device-keyed slots over so the tower follows the account.
 // Without the env vars every /auth route reports
@@ -641,8 +645,52 @@ async function handleAuth(
     }
   }
 
+  // Is this identity still valid for that fox? The client
+  // asks when it holds a Google-minted credential but no
+  // session (logged out in another tab, session expired):
+  // a revoked credential must never keep playing, or its
+  // saves would land in a device-keyed slot nobody reads.
+  if (url.pathname === "/auth/verify" && req.method === "POST") {
+    if (!googleConfigured)
+      return Response.json({ valid: false, reason: "unconfigured" });
+    let body: { playerId?: unknown; secret?: unknown };
+    try {
+      body = (await req.json()) as typeof body;
+    } catch {
+      return Response.json({ valid: false }, { status: 400 });
+    }
+    const playerId = typeof body.playerId === "string" ? body.playerId : "";
+    const secret = typeof body.secret === "string" ? body.secret : "";
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(playerId) ||
+        secret.length < 16 || secret.length > 128)
+      return Response.json({ valid: false });
+    const hash = await sha256HexAuth(secret);
+    const [player, cred] = await Promise.all([
+      dbx().select({ secretHash: schema.onlinePlayers.secretHash })
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, playerId))
+        .limit(1),
+      dbx().select({ playerId: schema.accountCredentials.playerId })
+        .from(schema.accountCredentials)
+        .where(eq(schema.accountCredentials.secretHash, hash))
+        .limit(1),
+    ]);
+    return Response.json({
+      valid: player[0]?.secretHash === hash ||
+        cred[0]?.playerId === playerId,
+    });
+  }
+
   if (url.pathname === "/auth/logout" && req.method === "POST") {
     const session = await readSession(req);
+    let keepFox = false;
+    try {
+      const body = (await req.json()) as { keepFox?: unknown };
+      keepFox = body.keepFox === true;
+    } catch {
+      // a bodyless logout is the plain kind
+    }
+    let credential = "";
     if (session) {
       const hash = await sha256HexAuth(session.cred);
       await dbx().delete(schema.accountCredentials)
@@ -650,9 +698,24 @@ async function handleAuth(
           eq(schema.accountCredentials.secretHash, hash),
           eq(schema.accountCredentials.playerId, session.playerId),
         ));
+      if (keepFox) {
+        // The device has no identity of its own to fall back
+        // to (its fox came from this Google login): hand it a
+        // fresh device credential for the same fox, so the
+        // save, name, rating and wallet keep working here
+        // after logout and a later Google login lands on the
+        // very same fox again. The revoked session credential
+        // stays revoked.
+        credential = randomToken(32);
+        await dbx().insert(schema.accountCredentials).values({
+          secretHash: await sha256HexAuth(credential),
+          playerId: session.playerId, kind: "device",
+          createdAt: Date.now(), lastUsedAt: Date.now(),
+        }).onConflictDoNothing();
+      }
     }
     return Response.json(
-      { ok: true },
+      credential ? { ok: true, credential } : { ok: true },
       { headers: { "set-cookie": setCookie("cg_session", "", 0, secure) } },
     );
   }
