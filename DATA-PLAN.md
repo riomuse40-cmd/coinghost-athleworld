@@ -980,3 +980,26 @@ title and pause did). No external service added.
   credential失効・元秘密は無事、誤秘密のlink拒否。
   未設定サーバーはgoogle:false。smoke test・決闘テスト
   全通過。実Googleでの確認はユーザーの環境変数設定後。
+
+## 2026-12-16 push・公開版反映・実測（全額/通信/Google）
+
+- GitHub riomuse40-cmd/coinghost-athleworld main へ12ファイル
+  push（commit 68fc03a0f7bec5fe20f8b05a80dec7725a1783ea）。
+  Render自動デプロイ後、公開版で確認：/auth/status が
+  {"google":false,"loggedIn":false}（新サーバー稼働、
+  Googleは環境変数未設定のため無効）、配信JSに
+  「全額引き出す」「Googleでログイン」「通信」表示を含む。
+- 公開版実測（このVMから、改善前→改善後）：
+  healthz 0.38〜1.29s→0.35〜1.26s、
+  getChatHistory 0.49〜1.07s→0.49〜1.13s、
+  getRankings 0.35〜0.91s→0.74〜1.56s、
+  /auth/status（新規）0.34〜0.67s。
+  このVM→シンガポールの経路とRender無料CPUが支配的で、
+  この測定点ではheartbeat改善（サーバー内往復15→3）は
+  数字に表れない。ユーザーの日本→シンガポール実測は
+  ゲーム内左上の「通信○○ms」表示で確認できる形にした。
+  初回だけ数十秒かかったのはRenderの起床。
+- 残るユーザー作業：Google Cloud ConsoleでOAuth
+  クライアント発行→Render環境変数 GOOGLE_CLIENT_ID /
+  GOOGLE_CLIENT_SECRET 貼り付け（deploy/README.md手順）。
+  設定後、タイトル/設定にGoogleボタンが出る。
