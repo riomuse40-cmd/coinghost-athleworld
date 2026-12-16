@@ -30,6 +30,8 @@ import { drizzle as drizzleLibsql } from "drizzle-orm/libsql";
 import { drizzle as drizzleBunSqlite } from "drizzle-orm/bun-sqlite";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { and, eq } from "drizzle-orm";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { Actions } from "../server/src/actions";
 import * as schema from "../server/src/schema";
 import type { Ctx } from "./sdk-shim";
@@ -283,6 +285,381 @@ async function handleAction(req: Request): Promise<Response> {
   }
 }
 
+
+// ---------- Googleアカウント連携 ----------
+// Optional Google sign-in for the public server. When
+// GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set (Render
+// env vars; see deploy/README.md for the Google Cloud
+// Console steps), /auth/google runs the OAuth authorization
+// code flow and links the Google account (`sub`) to a fox
+// identity (player_id):
+//   - first login from a device that already has a fox:
+//     the client first POSTs /auth/link with its current
+//     playerId + secret, so that very fox becomes the
+//     Google account's fox — name, rating, wallet, trade
+//     and save slots carry over, nothing is reset;
+//   - later logins on any device return the same fox.
+// A login mints an extra credential (only its SHA-256 is
+// stored in account_credentials) which the actions accept
+// alongside the original device secret; neither replaces
+// the other. Save slots of a linked fox key on the player
+// (resolveSaveOwner in actions.ts), and linking copies the
+// device-keyed slots over so the tower follows the account.
+// Without the env vars every /auth route reports
+// google:false and the game plays exactly as before.
+// GOOGLE_AUTH_URL / GOOGLE_TOKEN_URL / GOOGLE_USERINFO_URL
+// override Google's endpoints for local mock testing only.
+const googleClientId = process.env.GOOGLE_CLIENT_ID ?? "";
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET ?? "";
+const googleConfigured = !!(googleClientId && googleClientSecret);
+const sessionSecret =
+  process.env.SESSION_SECRET || googleClientSecret;
+const GOOGLE_AUTH_URL =
+  process.env.GOOGLE_AUTH_URL ??
+  "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_URL =
+  process.env.GOOGLE_TOKEN_URL ?? "https://oauth2.googleapis.com/token";
+const GOOGLE_USERINFO_URL =
+  process.env.GOOGLE_USERINFO_URL ??
+  "https://openidconnect.googleapis.com/v1/userinfo";
+const SESSION_MAX_AGE = 180 * 24 * 60 * 60; // 180 days
+
+type Db = LibSQLDatabase<typeof schema>;
+const dbx = () => db as Db;
+
+const b64url = (bytes: Uint8Array) =>
+  Buffer.from(bytes).toString("base64url");
+const randomToken = (n = 32) =>
+  b64url(crypto.getRandomValues(new Uint8Array(n)));
+
+async function sha256HexAuth(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function signPayload(payload: object): Promise<string> {
+  const body = b64url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(sessionSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign(
+    "HMAC", key, new TextEncoder().encode(body));
+  return `${body}.${b64url(new Uint8Array(sig))}`;
+}
+
+async function verifyPayload<T>(token: string): Promise<T | null> {
+  const dot = token.lastIndexOf(".");
+  if (dot < 1 || !sessionSecret) return null;
+  const body = token.slice(0, dot);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(sessionSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  let sig: Uint8Array;
+  try {
+    sig = new Uint8Array(Buffer.from(token.slice(dot + 1), "base64url"));
+  } catch {
+    return null;
+  }
+  const ok = await crypto.subtle.verify(
+    "HMAC", key, sig, new TextEncoder().encode(body));
+  if (!ok) return null;
+  try {
+    return JSON.parse(
+      Buffer.from(body, "base64url").toString("utf8")) as T;
+  } catch {
+    return null;
+  }
+}
+
+function cookieValue(req: Request, name: string): string {
+  const header = req.headers.get("cookie") ?? "";
+  for (const part of header.split(";")) {
+    const eqAt = part.indexOf("=");
+    if (eqAt > 0 && part.slice(0, eqAt).trim() === name)
+      return decodeURIComponent(part.slice(eqAt + 1).trim());
+  }
+  return "";
+}
+
+function publicOrigin(req: Request, url: URL): string {
+  const env = (process.env.PUBLIC_URL ?? "").replace(/\/+$/, "");
+  if (env) return env;
+  if (process.env.CG_TRUST_PROXY === "1") {
+    const proto = req.headers.get("x-forwarded-proto") ?? "https";
+    const host = req.headers.get("x-forwarded-host") ??
+      req.headers.get("host") ?? url.host;
+    return `${proto}://${host}`;
+  }
+  return url.origin;
+}
+
+function setCookie(
+  name: string, value: string, maxAge: number, secure: boolean,
+): string {
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; ` +
+    `SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
+}
+
+interface SessionPayload {
+  playerId: string;
+  sub: string;
+  cred: string;
+  exp: number;
+}
+interface LinkPayload {
+  playerId: string;
+  saveOwner: string;
+  exp: number;
+}
+
+async function readSession(req: Request): Promise<SessionPayload | null> {
+  const raw = cookieValue(req, "cg_session");
+  if (!raw) return null;
+  const payload = await verifyPayload<SessionPayload>(raw);
+  if (!payload || payload.exp < Date.now()) return null;
+  return payload;
+}
+
+function redirect(location: string, cookies: string[] = []): Response {
+  const headers = new Headers({ location });
+  for (const c of cookies) headers.append("set-cookie", c);
+  return new Response(null, { status: 302, headers });
+}
+
+async function handleAuth(
+  req: Request, url: URL,
+): Promise<Response> {
+  const origin = publicOrigin(req, url);
+  const secure = origin.startsWith("https://");
+  const redirectUri =
+    process.env.GOOGLE_REDIRECT_URI || `${origin}/auth/google/callback`;
+
+  if (url.pathname === "/auth/status" && req.method === "GET") {
+    const session = googleConfigured ? await readSession(req) : null;
+    if (!session)
+      return Response.json({ google: googleConfigured, loggedIn: false });
+    const [player, account] = await Promise.all([
+      dbx().select({ name: schema.onlinePlayers.name })
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, session.playerId))
+        .limit(1),
+      dbx().select({ email: schema.googleAccounts.email })
+        .from(schema.googleAccounts)
+        .where(eq(schema.googleAccounts.sub, session.sub))
+        .limit(1),
+    ]);
+    return Response.json({
+      google: true,
+      loggedIn: true,
+      playerId: session.playerId,
+      // the device credential this login minted; the client
+      // stores it as its account secret so every action
+      // proves the same fox. Same-origin + SameSite=Lax
+      // cookie only, never readable cross-origin.
+      credential: session.cred,
+      name: player[0]?.name ?? "",
+      email: account[0]?.email ?? "",
+    });
+  }
+
+  if (url.pathname === "/auth/link" && req.method === "POST") {
+    if (!googleConfigured)
+      return Response.json({ ok: false, reason: "unconfigured" });
+    let body: { playerId?: unknown; secret?: unknown };
+    try {
+      body = (await req.json()) as typeof body;
+    } catch {
+      return Response.json({ ok: false, reason: "bad json" }, { status: 400 });
+    }
+    const playerId = typeof body.playerId === "string" ? body.playerId : "";
+    const secret = typeof body.secret === "string" ? body.secret : "";
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(playerId) ||
+        secret.length < 16 || secret.length > 128)
+      return Response.json({ ok: false, reason: "bad identity" }, { status: 400 });
+    const hash = await sha256HexAuth(secret);
+    const [player, cred] = await Promise.all([
+      dbx().select({ secretHash: schema.onlinePlayers.secretHash })
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, playerId))
+        .limit(1),
+      dbx().select({ playerId: schema.accountCredentials.playerId })
+        .from(schema.accountCredentials)
+        .where(eq(schema.accountCredentials.secretHash, hash))
+        .limit(1),
+    ]);
+    const primary = player[0]?.secretHash === hash;
+    if (!primary && cred[0]?.playerId !== playerId)
+      return Response.json({ ok: false, reason: "not your fox" }, { status: 403 });
+    const payload: LinkPayload = {
+      playerId,
+      saveOwner: primary ? `device:${hash}` : `player:${playerId}`,
+      exp: Date.now() + 10 * 60 * 1000,
+    };
+    return Response.json(
+      { ok: true },
+      { headers: { "set-cookie": setCookie(
+        "cg_link", await signPayload(payload), 600, secure) } },
+    );
+  }
+
+  if (url.pathname === "/auth/google" && req.method === "GET") {
+    if (!googleConfigured) return redirect("/?google=unconfigured");
+    const state = randomToken(24);
+    const auth = new URL(GOOGLE_AUTH_URL);
+    auth.searchParams.set("client_id", googleClientId);
+    auth.searchParams.set("redirect_uri", redirectUri);
+    auth.searchParams.set("response_type", "code");
+    auth.searchParams.set("scope", "openid email profile");
+    auth.searchParams.set("state", state);
+    auth.searchParams.set("prompt", "select_account");
+    return redirect(auth.toString(), [
+      setCookie("cg_oauth_state", state, 600, secure),
+    ]);
+  }
+
+  if (url.pathname === "/auth/google/callback" && req.method === "GET") {
+    const clear = [
+      setCookie("cg_oauth_state", "", 0, secure),
+      setCookie("cg_link", "", 0, secure),
+    ];
+    if (!googleConfigured) return redirect("/?google=unconfigured", clear);
+    const code = url.searchParams.get("code") ?? "";
+    const state = url.searchParams.get("state") ?? "";
+    if (!code || !state || state !== cookieValue(req, "cg_oauth_state"))
+      return redirect("/?google=error", clear);
+    try {
+      const tokenRes = await fetch(GOOGLE_TOKEN_URL, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          code,
+          client_id: googleClientId,
+          client_secret: googleClientSecret,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      });
+      if (!tokenRes.ok) return redirect("/?google=error", clear);
+      const token = (await tokenRes.json()) as { access_token?: string };
+      if (!token.access_token) return redirect("/?google=error", clear);
+      const infoRes = await fetch(GOOGLE_USERINFO_URL, {
+        headers: { authorization: `Bearer ${token.access_token}` },
+      });
+      if (!infoRes.ok) return redirect("/?google=error", clear);
+      const info = (await infoRes.json()) as {
+        sub?: string; email?: string; name?: string;
+      };
+      if (!info.sub) return redirect("/?google=error", clear);
+      const now = Date.now();
+      const existing = await dbx()
+        .select()
+        .from(schema.googleAccounts)
+        .where(eq(schema.googleAccounts.sub, info.sub))
+        .limit(1);
+      const linkRaw = cookieValue(req, "cg_link");
+      const link = linkRaw
+        ? await verifyPayload<LinkPayload>(linkRaw)
+        : null;
+      const cred = randomToken(32);
+      const credHash = await sha256HexAuth(cred);
+      let playerId = existing[0]?.playerId ?? "";
+      let outcome = "ok";
+      if (playerId) {
+        await dbx().update(schema.googleAccounts)
+          .set({ email: info.email ?? existing[0]?.email ?? "",
+            lastLoginAt: now })
+          .where(eq(schema.googleAccounts.sub, info.sub));
+      } else if (link && link.exp > now) {
+        // first Google login for this fox: link it, and copy
+        // its device-keyed save slots to the player key so
+        // the tower follows the account from now on
+        playerId = link.playerId;
+        outcome = "linked";
+        await dbx().insert(schema.googleAccounts).values({
+          sub: info.sub, playerId, email: info.email ?? "",
+          createdAt: now, lastLoginAt: now,
+        });
+        if (link.saveOwner !== `player:${playerId}`) {
+          const slots = await dbx().select().from(schema.saves)
+            .where(eq(schema.saves.owner, link.saveOwner));
+          for (const slot of slots)
+            await dbx().insert(schema.saves)
+              .values({ ...slot, owner: `player:${playerId}` })
+              .onConflictDoNothing();
+          const clocks = await dbx().select().from(schema.ghostAccrual)
+            .where(eq(schema.ghostAccrual.owner, link.saveOwner));
+          for (const clock of clocks)
+            await dbx().insert(schema.ghostAccrual)
+              .values({ ...clock, owner: `player:${playerId}` })
+              .onConflictDoNothing();
+        }
+      } else {
+        // a brand-new fox for this Google account
+        playerId = `g-${randomToken(12).replace(/[^A-Za-z0-9_-]/g, "x")}`;
+        outcome = "new";
+        await dbx().insert(schema.onlinePlayers).values({
+          id: playerId,
+          name: (info.name ?? "").trim().slice(0, 12) || "名無しの狐",
+          secretHash: credHash,
+          createdAt: now,
+          lastSeen: 0,
+        });
+        await dbx().insert(schema.googleAccounts).values({
+          sub: info.sub, playerId, email: info.email ?? "",
+          createdAt: now, lastLoginAt: now,
+        });
+      }
+      await dbx().insert(schema.accountCredentials).values({
+        secretHash: credHash, playerId, kind: "google",
+        createdAt: now, lastUsedAt: now,
+      }).onConflictDoNothing();
+      const session: SessionPayload = {
+        playerId, sub: info.sub, cred,
+        exp: now + SESSION_MAX_AGE * 1000,
+      };
+      return redirect(`/?google=${outcome}`, [
+        ...clear,
+        setCookie("cg_session", await signPayload(session),
+          SESSION_MAX_AGE, secure),
+      ]);
+    } catch (e) {
+      console.error("google callback failed:", e);
+      return redirect("/?google=error", clear);
+    }
+  }
+
+  if (url.pathname === "/auth/logout" && req.method === "POST") {
+    const session = await readSession(req);
+    if (session) {
+      const hash = await sha256HexAuth(session.cred);
+      await dbx().delete(schema.accountCredentials)
+        .where(and(
+          eq(schema.accountCredentials.secretHash, hash),
+          eq(schema.accountCredentials.playerId, session.playerId),
+        ));
+    }
+    return Response.json(
+      { ok: true },
+      { headers: { "set-cookie": setCookie("cg_session", "", 0, secure) } },
+    );
+  }
+
+  return Response.json({ error: { message: "not found" } }, { status: 404 });
+}
+
 await migrate();
 
 const server = Bun.serve({
@@ -294,6 +671,14 @@ const server = Bun.serve({
     const url = new URL(req.url);
     if (url.pathname === "/healthz")
       return Response.json({ ok: true, game: "coinghost-athleworld" });
+    if (url.pathname.startsWith("/auth/")) {
+      if (rateLimited(clientIp(req, srv)))
+        return Response.json(
+          { error: { message: "too many requests; slow down" } },
+          { status: 429 },
+        );
+      return handleAuth(req, url);
+    }
     if (url.pathname === "/actions") {
       if (req.method !== "POST")
         return Response.json(

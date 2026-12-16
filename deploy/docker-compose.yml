@@ -16,6 +16,9 @@ services:
       PORT: "8080"
       DATABASE_PATH: /app/data/game.db
       CG_TRUST_PROXY: "1"
+      # optional Google sign-in (deploy/README.md)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - game-data:/app/data
     expose:

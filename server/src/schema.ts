@@ -261,3 +261,28 @@ export const tradeEvents = sqliteTable("trade_events", {
   seen: integer("seen").notNull().default(0),
   at: integer("at").notNull(),
 });
+
+// Googleアカウント連携 (public server only; the Muse build
+// never writes these). A Google account (its stable `sub`)
+// is linked to one existing fox identity (player_id), so
+// name, rating, wallet, trade offers and — through
+// resolveSaveOwner — the save slots all follow the Google
+// login to any device. The original device secret keeps
+// working untouched: a Google login instead mints an extra
+// credential (only its SHA-256 is stored) that the actions
+// accept alongside the primary secretHash.
+export const googleAccounts = sqliteTable("google_accounts", {
+  sub: text("sub").primaryKey(),
+  playerId: text("player_id").notNull(),
+  email: text("email").notNull().default(""),
+  createdAt: integer("created_at").notNull(),
+  lastLoginAt: integer("last_login_at").notNull(),
+});
+
+export const accountCredentials = sqliteTable("account_credentials", {
+  secretHash: text("secret_hash").primaryKey(),
+  playerId: text("player_id").notNull(),
+  kind: text("kind").notNull().default("google"),
+  createdAt: integer("created_at").notNull(),
+  lastUsedAt: integer("last_used_at").notNull().default(0),
+});

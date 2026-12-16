@@ -1184,6 +1184,16 @@ export function App() {
     wallet: 0,
     createdAt: 0,
   }));
+  // Googleアカウント連携 (public server only): null until
+  // /auth/status answers; the Muse build has no such route
+  // and the panel simply never appears there
+  const [googleAuth, setGoogleAuth] = useState<{
+    configured: boolean;
+    loggedIn: boolean;
+    playerId: string;
+    name: string;
+    email: string;
+  } | null>(null);
   const [onlinePanel, setOnlinePanel] = useState(false);
   const [mapPanel, setMapPanel] = useState(false);
   // 集いの広間 panels opened by walking up to a stall / board
@@ -1221,6 +1231,11 @@ export function App() {
     "off" | "connecting" | "online" | "error"
   >("connecting");
   const [onlineCount, setOnlineCount] = useState(0);
+  // heartbeat round trip (ms, smoothed): shown next to FPS
+  // so a laggy duel can be told apart from a laggy device
+  const [pingMs, setPingMs] = useState(0);
+  const pingRef = useRef(0);
+  const pingShownAtRef = useRef(0);
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerView[]>([]);
   const [chatMessages, setChatMessages] = useState<
     { id: number; playerId: string; name: string; text: string; at: number }[]
@@ -1260,6 +1275,110 @@ export function App() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
+
+  // Google sign-in status + adoption. On the public server
+  // /auth/status says whether Google login is configured and
+  // whether this browser already holds a session; a session
+  // for a different fox (or a fresh credential for this one)
+  // is adopted as the device account and the page reloads
+  // once, so saves, name, rating and wallet all load as
+  // that fox from the first frame. Inside Muse the route
+  // does not exist and this quietly does nothing.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(new URL("auth/status", window.location.href), {
+          credentials: "same-origin",
+        });
+        if (!res.ok || !(res.headers.get("content-type") ?? "")
+          .includes("application/json")) return;
+        const data = (await res.json()) as {
+          google?: boolean; loggedIn?: boolean; playerId?: string;
+          credential?: string; name?: string; email?: string;
+        };
+        if (cancelled || typeof data.google !== "boolean") return;
+        const account = accountRef.current as AccountState;
+        if (data.loggedIn && data.playerId && data.credential &&
+            (data.playerId !== account.id ||
+              data.credential !== account.secret)) {
+          writeAccountLocal({
+            ...account,
+            id: data.playerId,
+            secret: data.credential,
+            name: (data.name || account.name).slice(0, 12),
+            // server name/settings win on the next accountSync
+            nameAt: 0,
+            settingsAt: 0,
+            rating: 1500,
+            ratedWins: 0,
+            ratedLosses: 0,
+          });
+          window.location.replace(window.location.pathname);
+          return;
+        }
+        setGoogleAuth({
+          configured: data.google,
+          loggedIn: !!data.loggedIn,
+          playerId: data.playerId ?? "",
+          name: data.name ?? "",
+          email: data.email ?? "",
+        });
+        const outcome = new URLSearchParams(window.location.search)
+          .get("google");
+        if (outcome) {
+          window.history.replaceState(null, "", window.location.pathname);
+          showToast(
+            outcome === "linked"
+              ? "Googleアカウントにこの狐を紐付けた。別の端末でも同じ狐で遊べる"
+              : outcome === "new"
+                ? "Googleアカウントの狐で始めた"
+                : outcome === "ok"
+                  ? "Googleでログインした"
+                  : outcome === "unconfigured"
+                    ? "このサーバーではGoogleログインは未設定"
+                    : "Googleログインに失敗した。もう一度試してね",
+          );
+        }
+      } catch {
+        // no auth route (Muse build) or offline: no panel
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [showToast]);
+
+  const googleLogin = useCallback(async () => {
+    // tell the server which fox this device is, so a first
+    // Google login links this very fox instead of a new one
+    try {
+      await fetch(new URL("auth/link", window.location.href), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          playerId: playerIdRef.current,
+          secret: secretRef.current,
+        }),
+      });
+    } catch {
+      // linking is best-effort; login itself still proceeds
+    }
+    window.location.href =
+      new URL("auth/google", window.location.href).toString();
+  }, []);
+
+  const googleLogout = useCallback(async () => {
+    try {
+      await fetch(new URL("auth/logout", window.location.href), {
+        method: "POST",
+        credentials: "same-origin",
+      });
+    } catch {
+      // the cookie may already be gone
+    }
+    setGoogleAuth((g) => g ? { ...g, loggedIn: false } : g);
+    showToast("Googleからログアウトした。この端末の狐はそのまま遊べる");
+  }, [showToast]);
 
   // Reconcile the account with the server: register it on
   // first entry, restore name/settings/rating/wallet on
@@ -1395,6 +1514,7 @@ export function App() {
       const snap = game.onlineSnapshot();
       game.setPlayerId(playerId);
       const outbox = game.drainPvpOutbox();
+      const syncStartedAt = performance.now();
       const res = await api.onlineSync({
         secret: secretRef.current,
         me: {
@@ -1456,6 +1576,16 @@ export function App() {
         return;
       }
       setOnlineStatus("online");
+      // smoothed round trip; the display updates at most
+      // twice a second so the HUD never re-renders per beat
+      const rtt = performance.now() - syncStartedAt;
+      pingRef.current = pingRef.current
+        ? pingRef.current * 0.7 + rtt * 0.3
+        : rtt;
+      if (syncStartedAt - pingShownAtRef.current > 500) {
+        pingShownAtRef.current = syncStartedAt;
+        setPingMs(Math.round(pingRef.current));
+      }
       if (res.chatReset) {
         setChatMessages([]);
         setChatUnread(0);
@@ -1562,9 +1692,12 @@ export function App() {
     setOnlineStatus("connecting");
     void syncOnline();
     // in the arena the heartbeat is the enemy's position
-    // feed: 110ms keeps the drawn (extrapolated) fox close
-    // to the real one; shots/hits flush instantly on top
-    const t = window.setInterval(() => void syncOnline(), hud?.inArena ? 110 : 650);
+    // feed: 90ms keeps the drawn (extrapolated) fox close
+    // to the real one; shots/hits flush instantly on top.
+    // Beats never overlap (syncInFlight + one pending), so
+    // on a slow link the effective rate is the round trip
+    // itself, never a queue of stale positions.
+    const t = window.setInterval(() => void syncOnline(), hud?.inArena ? 90 : 500);
     const onVis = () => {
       if (document.visibilityState === "hidden") {
         // mid-match, a brief hide (notification shade, app
@@ -2752,11 +2885,34 @@ export function App() {
     return () => window.clearInterval(t);
   }, [loaded, started, syncTrade]);
 
+  // amounts accept plain digits ("1234567", commas fine)
+  // and the units the game itself prints ("100万", "1.5億",
+  // "3兆") so a price read off a tag can be typed as read
   const parseCoins = (text: string): number | null => {
-    const n = Number(text.replace(/[^0-9]/g, ""));
+    const t = text.replace(/[\s,，]/g, "");
+    const m = /^([0-9]*\.?[0-9]+)(万|億|兆|京)?$/.exec(t);
+    if (!m) return null;
+    // a bare decimal ("1.5") is a typo, not 1 coin: decimals
+    // only make sense with a unit ("1.5億")
+    if (!m[2] && (m[1] ?? "").includes(".")) return null;
+    const mult = m[2] === "万" ? 1e4
+      : m[2] === "億" ? 1e8
+      : m[2] === "兆" ? 1e12
+      : m[2] === "京" ? 1e16
+      : 1;
+    const n = Math.floor(Number(m[1]) * mult);
     if (!Number.isSafeInteger(n) || n < 1 || n > 1_000_000_000_000_000)
       return null;
     return n;
+  };
+  // "1.2億枚（123,456,789枚）": the short reading the game
+  // prints everywhere, plus the exact count while it fits
+  const amountReading = (text: string): string | null => {
+    const n = parseCoins(text);
+    if (!n) return null;
+    return n >= 10000
+      ? `${fmtCoins(n)}枚（${n.toLocaleString("ja-JP")}枚）`
+      : `${n.toLocaleString("ja-JP")}枚`;
   };
   const runTrade = useCallback(
     async (fn: () => Promise<ApiResponse<typeof api, "tradeSync">>) => {
@@ -2772,11 +2928,11 @@ export function App() {
     },
     [applyTradeState, tradeBusy],
   );
-  const doDeposit = () => {
-    const amount = parseCoins(depositAmt);
+  const depositAmount = (amount: number, capped: boolean) => {
     const game = gameRef.current;
-    if (!amount || !game) {
-      setTradeError("預ける額を入れてね（1枚から）");
+    if (!game) return;
+    if (amount < 1) {
+      setTradeError("手持ちのコインがない");
       return;
     }
     if (amount > game.purseCoins()) {
@@ -2789,22 +2945,74 @@ export function App() {
       // the panel pauses the game, so nothing races this
       if (res.ok && !game.spendCoins(amount)) {
         setTradeError("手持ちから引けなかった。引き出して戻してね");
+      } else if (res.ok) {
+        setDepositAmt("");
+        showToast(capped
+          ? `上限の${fmtCoins(amount)}枚を財布へ預けた`
+          : `${fmtCoins(amount)}枚を財布へ預けた`);
       }
-      if (res.ok) setDepositAmt("");
       return res;
     });
+  };
+  const doDeposit = () => {
+    const amount = parseCoins(depositAmt);
+    if (!amount) {
+      setTradeError("預ける額を入れてね（1枚から。「100万」でもOK）");
+      return;
+    }
+    depositAmount(amount, false);
+  };
+  const doDepositAll = () => {
+    const game = gameRef.current;
+    if (!game) return;
+    // one deposit caps at 1000兆; a purse past that deposits
+    // the cap and says so instead of failing
+    const purse = Math.floor(game.purseCoins());
+    depositAmount(
+      Math.min(purse, 1_000_000_000_000_000),
+      purse > 1_000_000_000_000_000,
+    );
   };
   const doWithdraw = () => {
     const amount = parseCoins(withdrawAmt);
     const game = gameRef.current;
     if (!amount || !game) {
-      setTradeError("引き出す額を入れてね（1枚から）");
+      setTradeError("引き出す額を入れてね（1枚から。「100万」でもOK）");
+      return;
+    }
+    if (trade && amount > trade.wallet) {
+      setTradeError(
+        `財布には${fmtCoins(trade.wallet)}枚しかない。全額なら下のボタンで全部引き出せる`,
+      );
       return;
     }
     void runTrade(async () => {
       const res = await api.walletWithdraw({ ...tradeAuthArgs(), amount });
       if (res.ok) {
         game.grantCoins(amount);
+        setWithdrawAmt("");
+        showToast(`${fmtCoins(amount)}枚を手持ちへ引き出した`);
+      }
+      return res;
+    });
+  };
+  // 全額引き出し: the server empties the wallet itself and
+  // reports what came out, so a stale balance on screen can
+  // never leave a remainder behind or overdraw
+  const doWithdrawAll = () => {
+    const game = gameRef.current;
+    if (!game) return;
+    void runTrade(async () => {
+      const res = await api.walletWithdrawAll(tradeAuthArgs());
+      if (res.ok) {
+        if (res.withdrawn > 0) {
+          game.grantCoins(res.withdrawn);
+          showToast(
+            `財布の全額 ${fmtCoins(res.withdrawn)}枚を手持ちへ引き出した`,
+          );
+        } else {
+          showToast("財布はもう空だよ");
+        }
         setWithdrawAmt("");
       }
       return res;
@@ -3214,6 +3422,14 @@ export function App() {
                   aria-label={`フレームレート ${hud.fps} FPS`}
                 >
                   {hud.fps} FPS
+                </span>
+              )}
+              {onlineEnabled && pingMs > 0 && (
+                <span
+                  className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[12px]" : "text-[9px]"} ${pingMs < 180 ? "text-[#a5d6a7]/80" : pingMs < 400 ? "text-[#ffe082]/85" : "text-[#ef9a9a]"}`}
+                  aria-label={`サーバーとの往復時間 ${pingMs}ミリ秒`}
+                >
+                  通信{pingMs}ms
                 </span>
               )}
               {hud && (
@@ -3697,6 +3913,31 @@ export function App() {
               </button>
               {slotPicker(true)}
               {transferPanel(true)}
+              {googleAuth?.configured && (
+                googleAuth.loggedIn ? (
+                  <p className="mt-2 text-center text-[12px] font-bold text-[#a5d6a7]">
+                    Googleログイン中{googleAuth.email ? `（${googleAuth.email}）` : ""}
+                    ・別の端末でも同じ狐で遊べる
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label="Googleでログインしてこの狐を紐付ける"
+                    onClick={() => void googleLogin()}
+                    className="mx-auto mt-2 flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-[13.5px] font-black text-[#1d2b45] shadow active:scale-[0.98]"
+                  >
+                    <span aria-hidden="true" className="font-black">
+                      <span className="text-[#4285f4]">G</span>
+                      <span className="text-[#ea4335]">o</span>
+                      <span className="text-[#fbbc05]">o</span>
+                      <span className="text-[#4285f4]">g</span>
+                      <span className="text-[#34a853]">l</span>
+                      <span className="text-[#ea4335]">e</span>
+                    </span>
+                    Googleでログイン（端末が変わっても同じ狐）
+                  </button>
+                )
+              )}
               <p className="mt-3 text-[14.5px] font-bold leading-relaxed text-[#e8ddc4]/85">
                 1階は左が集いの広間、その右に工房とアスレ。ほかの階は左から移動ドア、強化の工房、アスレの順。
                 その階の技を覚えたら、工房の金棚から囲いの屋根を登って進むドアから次の階へ。星冠を目指そう。
@@ -4211,6 +4452,57 @@ export function App() {
                     : " ・ サーバーと照合中…"}
                 </p>
               </div>
+              {googleAuth?.configured && (
+                <div className="mt-3 rounded-2xl bg-white px-3.5 py-3 ring-1 ring-[#cfd8dc]">
+                  <div className="text-[14px] font-black text-[#1d2b45]">
+                    Googleアカウント
+                  </div>
+                  {googleAuth.loggedIn ? (
+                    <>
+                      <p className="mt-0.5 text-[12px] font-bold leading-relaxed text-[#607d8b]">
+                        {googleAuth.email || "Google"} でログイン中。
+                        別の端末でも同じGoogleで入れば、この狐
+                        （セーブ・名前・レート・財布）の続きが遊べる。
+                      </p>
+                      <button
+                        type="button"
+                        aria-label="Googleからログアウトする"
+                        onClick={() => void googleLogout()}
+                        className="mt-2 w-full rounded-full bg-white py-2.5 text-[13.5px] font-black text-[#37474f] ring-1 ring-[#b0bec5] active:scale-[0.98]"
+                      >
+                        ログアウト
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-0.5 text-[12px] font-bold leading-relaxed text-[#607d8b]">
+                        紐付けると、別の端末・ブラウザでも同じ狐
+                        （セーブ・名前・レート・財布）で続きができる。
+                        初めての紐付けでは、いまの狐がそのまま
+                        Googleアカウントの狐になる。すでに別の狐に
+                        紐付いているGoogleで入ると、その狐に切り替わる
+                        （心配なら先に引き継ぎコードを書き出してね）。
+                      </p>
+                      <button
+                        type="button"
+                        aria-label="Googleでログインしてこの狐を紐付ける"
+                        onClick={() => void googleLogin()}
+                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-white py-2.5 text-[14px] font-black text-[#1d2b45] shadow ring-1 ring-[#b0bec5] active:scale-[0.98]"
+                      >
+                        <span aria-hidden="true" className="text-[16px] font-black">
+                          <span className="text-[#4285f4]">G</span>
+                          <span className="text-[#ea4335]">o</span>
+                          <span className="text-[#fbbc05]">o</span>
+                          <span className="text-[#4285f4]">g</span>
+                          <span className="text-[#34a853]">l</span>
+                          <span className="text-[#ea4335]">e</span>
+                        </span>
+                        Googleでログイン
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
                 aria-label="ショップを開く"
@@ -5863,41 +6155,79 @@ export function App() {
                 </p>
               )}
 
-              <div className="mt-4 grid gap-2 min-[480px]:grid-cols-2">
-                <form
-                  className="flex gap-1.5"
-                  onSubmit={(e) => { e.preventDefault(); doDeposit(); }}
-                >
-                  <input
-                    {...FIELDS.walletDeposit.amount}
-                    value={depositAmt}
-                    onChange={(e) => setDepositAmt(e.target.value)}
-                    placeholder="預ける額"
-                    aria-label="財布へ預けるコインの額"
-                    className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#43a047] focus:ring-2"
-                  />
-                  <button type="submit" disabled={tradeBusy}
-                    className="shrink-0 rounded-full bg-[#43a047] px-4 py-2.5 text-[13px] font-black text-white active:scale-[0.97] disabled:opacity-50">
-                    預ける
-                  </button>
-                </form>
-                <form
-                  className="flex gap-1.5"
-                  onSubmit={(e) => { e.preventDefault(); doWithdraw(); }}
-                >
-                  <input
-                    {...FIELDS.walletWithdraw.amount}
-                    value={withdrawAmt}
-                    onChange={(e) => setWithdrawAmt(e.target.value)}
-                    placeholder="引き出す額"
-                    aria-label="財布から引き出すコインの額"
-                    className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#f57c00] focus:ring-2"
-                  />
-                  <button type="submit" disabled={tradeBusy}
-                    className="shrink-0 rounded-full bg-[#f57c00] px-4 py-2.5 text-[13px] font-black text-white active:scale-[0.97] disabled:opacity-50">
-                    引き出す
-                  </button>
-                </form>
+              <div className="mt-4 grid gap-3 min-[480px]:grid-cols-2">
+                <div>
+                  <div className="mb-1 text-[12px] font-black text-[#2e7d32]">
+                    手持ち → 財布へ預ける
+                  </div>
+                  <form
+                    className="flex gap-1.5"
+                    onSubmit={(e) => { e.preventDefault(); doDeposit(); }}
+                  >
+                    <input
+                      {...FIELDS.walletDeposit.amount}
+                      type="text"
+                      inputMode="text"
+                      value={depositAmt}
+                      onChange={(e) => setDepositAmt(e.target.value)}
+                      placeholder="預ける額（例 100万）"
+                      aria-label="財布へ預けるコインの額"
+                      className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#43a047] focus:ring-2"
+                    />
+                    <button type="submit" disabled={tradeBusy}
+                      className="shrink-0 rounded-full bg-[#43a047] px-4 py-2.5 text-[13px] font-black text-white active:scale-[0.97] disabled:opacity-50">
+                      預ける
+                    </button>
+                  </form>
+                  <div className="mt-1 flex min-h-[18px] items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold tabular-nums text-[#607d8b]">
+                      {amountReading(depositAmt) ?? ""}
+                    </span>
+                    <button type="button"
+                      disabled={tradeBusy || (hud?.coins ?? 0) < 1}
+                      aria-label="手持ちのコインを全額財布へ預ける"
+                      onClick={doDepositAll}
+                      className="shrink-0 rounded-full bg-[#e8f5e9] px-3 py-1 text-[12px] font-black tabular-nums text-[#2e7d32] ring-1 ring-[#a5d6a7] active:scale-[0.97] disabled:opacity-45">
+                      全額預ける（{fmtPurse(hud?.coins ?? 0)}枚）
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 text-[12px] font-black text-[#e65100]">
+                    財布 → 手持ちへ引き出す
+                  </div>
+                  <form
+                    className="flex gap-1.5"
+                    onSubmit={(e) => { e.preventDefault(); doWithdraw(); }}
+                  >
+                    <input
+                      {...FIELDS.walletWithdraw.amount}
+                      type="text"
+                      inputMode="text"
+                      value={withdrawAmt}
+                      onChange={(e) => setWithdrawAmt(e.target.value)}
+                      placeholder="引き出す額（例 100万）"
+                      aria-label="財布から引き出すコインの額"
+                      className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#f57c00] focus:ring-2"
+                    />
+                    <button type="submit" disabled={tradeBusy}
+                      className="shrink-0 rounded-full bg-[#f57c00] px-4 py-2.5 text-[13px] font-black text-white active:scale-[0.97] disabled:opacity-50">
+                      引き出す
+                    </button>
+                  </form>
+                  <div className="mt-1 flex min-h-[18px] items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold tabular-nums text-[#607d8b]">
+                      {amountReading(withdrawAmt) ?? ""}
+                    </span>
+                    <button type="button"
+                      disabled={tradeBusy || !trade || trade.wallet < 1}
+                      aria-label="財布のコインを全額引き出す"
+                      onClick={doWithdrawAll}
+                      className="shrink-0 rounded-full bg-[#f57c00] px-3.5 py-1.5 text-[12.5px] font-black tabular-nums text-white shadow active:scale-[0.97] disabled:opacity-45">
+                      全額引き出す（{trade ? fmtPurse(trade.wallet) : "…"}枚）
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="mt-5 text-[15px] font-black text-[#37474f]">コインを送る</div>
@@ -5927,9 +6257,10 @@ export function App() {
                   </select>
                   <input
                     {...FIELDS.walletSend.amount}
+                    type="text"
                     value={sendAmt}
                     onChange={(e) => setSendAmt(e.target.value)}
-                    placeholder="額"
+                    placeholder="額（例 100万）"
                     aria-label="送るコインの額"
                     className="w-28 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#039be5] focus:ring-2"
                   />
@@ -6003,9 +6334,10 @@ export function App() {
               <div className="mt-2 flex gap-1.5">
                 <input
                   {...FIELDS.tradePost.price}
+                  type="text"
                   value={postPrice}
                   onChange={(e) => setPostPrice(e.target.value)}
-                  placeholder="出品価格（枚）"
+                  placeholder="出品価格（例 100万）"
                   aria-label="出品価格"
                   className="min-w-0 flex-1 rounded-full bg-[#eceff1] px-3.5 py-2.5 text-[13.5px] font-bold tabular-nums text-[#1d2b45] outline-none ring-[#8e24aa] focus:ring-2"
                 />

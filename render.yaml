@@ -26,3 +26,10 @@ services:
       # Render's router is the reverse proxy in front of us.
       - key: CG_TRUST_PROXY
         value: "1"
+      # Optional Google sign-in. Create an OAuth client in
+      # Google Cloud Console (deploy/README.md) and paste
+      # the two values here; leave unset to play without it.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

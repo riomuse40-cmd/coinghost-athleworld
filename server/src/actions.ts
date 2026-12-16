@@ -1,5 +1,5 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { and, asc, desc, eq, gt, lt, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, ne, or } from "drizzle-orm";
 import * as schema from "./schema";
 
 // Shadow-fox income is settled here, on the server, instead of on
@@ -74,6 +74,20 @@ function creditSave(save: SaveJson, gross: number, net: number, now: number) {
 
 const ONLINE_WINDOW_MS = 15000; // generous: a laggy device may stall seconds between heartbeats // heartbeat older than this = gone
 
+// Rolling cleanups (expired chat, old shots/events) used to
+// run inside every heartbeat. On the public server each one
+// is a Turso HTTPS round trip in series with a dozen others,
+// which is what made duels feel seconds behind: the arena
+// heartbeat is 110ms, so its handler must cost a handful of
+// parallel round trips, not fifteen sequential ones. These
+// stamps throttle the sweeps to once a minute per process;
+// whichever heartbeat finds one due carries it in its
+// parallel batch. (Module state may reset with the worker —
+// that only means one extra sweep, never a missed one for
+// long, since reads always filter by age anyway.)
+let lastChatSweepAt = 0;
+let lastPvpSweepAt = 0;
+
 const playerIdSchema = z
   .string()
   .min(8)
@@ -92,14 +106,28 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 // 'ok' secret matches, 'claim' row predates secrets and takes
-// this one, 'new' no row yet, 'bad' someone else's identity
+// this one, 'new' no row yet, 'bad' someone else's identity.
+// A Google login mints an extra credential for the same fox
+// (account_credentials); it proves identity exactly like the
+// primary device secret, and neither replaces the other, so
+// the original device keeps working after linking.
 async function secretVerdict(
+  ctx: Ctx,
   row: { secretHash: string } | undefined,
+  playerId: string,
   secret: string,
 ): Promise<"ok" | "claim" | "new" | "bad"> {
   if (!row) return "new";
   if (!row.secretHash) return "claim";
-  return row.secretHash === (await sha256Hex(secret)) ? "ok" : "bad";
+  const hash = await sha256Hex(secret);
+  if (row.secretHash === hash) return "ok";
+  const db = ctx.db<typeof schema>();
+  const cred = await db
+    .select({ playerId: schema.accountCredentials.playerId })
+    .from(schema.accountCredentials)
+    .where(eq(schema.accountCredentials.secretHash, hash))
+    .limit(1);
+  return cred[0]?.playerId === playerId ? "ok" : "bad";
 }
 
 // Whose save slots an action touches, and who may adopt the
@@ -148,7 +176,37 @@ async function resolveSaveOwner(
       viewer.isOwner === true ||
       (!!viewer.userId && viewer.userId === viewer.ownerUserId);
   } else if (publicServer && ownerSecret) {
-    owner = `device:${await sha256Hex(ownerSecret)}`;
+    // A Google-linked fox's slots key on the player, not the
+    // device: the credential a Google login minted, and the
+    // original device secret of a linked fox, both resolve
+    // to the same owner, so the tower follows the account
+    // across devices. Linking copies the device-keyed slots
+    // over (deploy/server.ts callback); unlinked foxes keep
+    // the device key exactly as before.
+    const hash = await sha256Hex(ownerSecret);
+    const db = ctx.db<typeof schema>();
+    const [cred, bySecret] = await Promise.all([
+      Promise.resolve(db
+        .select({ playerId: schema.accountCredentials.playerId })
+        .from(schema.accountCredentials)
+        .where(eq(schema.accountCredentials.secretHash, hash))
+        .limit(1)),
+      Promise.resolve(db
+        .select({ id: schema.onlinePlayers.id })
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.secretHash, hash))
+        .limit(1)),
+    ]);
+    let linkedPlayer = cred[0]?.playerId ?? "";
+    if (!linkedPlayer && bySecret[0]) {
+      const g = await db
+        .select({ playerId: schema.googleAccounts.playerId })
+        .from(schema.googleAccounts)
+        .where(eq(schema.googleAccounts.playerId, bySecret[0].id))
+        .limit(1);
+      if (g[0]) linkedPlayer = bySecret[0].id;
+    }
+    owner = linkedPlayer ? `player:${linkedPlayer}` : `device:${hash}`;
     mayClaimLegacy = host.claimLegacySaves === true;
   }
   if (!owner || !mayClaimLegacy) return owner;
@@ -375,20 +433,22 @@ async function resolveRatedMatch(
   const expected = 1 /
     (1 + Math.pow(10, (loser.rating - winner.rating) / 400));
   const delta = Math.max(1, Math.round(32 * (1 - expected)));
-  await db.update(schema.pvpPlayers).set({
-    rating: winner.rating + delta,
-    ratedWins: winner.ratedWins + 1,
-    matchWins: winner.matchWins + 1,
-    matchState: "finished", matchResult: "win",
-    ratingDelta: delta, resolvedAt: now, updatedAt: now,
-  }).where(eq(schema.pvpPlayers.playerId, winnerId));
-  await db.update(schema.pvpPlayers).set({
-    rating: Math.max(0, loser.rating - delta),
-    ratedLosses: loser.ratedLosses + 1,
-    matchLosses: loser.matchLosses + 1,
-    matchState: "finished", matchResult: "loss",
-    ratingDelta: -delta, resolvedAt: now, updatedAt: now,
-  }).where(eq(schema.pvpPlayers.playerId, loserId));
+  await Promise.all([
+    Promise.resolve(db.update(schema.pvpPlayers).set({
+      rating: winner.rating + delta,
+      ratedWins: winner.ratedWins + 1,
+      matchWins: winner.matchWins + 1,
+      matchState: "finished", matchResult: "win",
+      ratingDelta: delta, resolvedAt: now, updatedAt: now,
+    }).where(eq(schema.pvpPlayers.playerId, winnerId))),
+    Promise.resolve(db.update(schema.pvpPlayers).set({
+      rating: Math.max(0, loser.rating - delta),
+      ratedLosses: loser.ratedLosses + 1,
+      matchLosses: loser.matchLosses + 1,
+      matchState: "finished", matchResult: "loss",
+      ratingDelta: -delta, resolvedAt: now, updatedAt: now,
+    }).where(eq(schema.pvpPlayers.playerId, loserId))),
+  ]);
 }
 
 // レートマッチ CPU fallback resolution: no human opponent
@@ -510,7 +570,7 @@ async function tradePlayer(
     .from(schema.onlinePlayers)
     .where(eq(schema.onlinePlayers.id, playerId))
     .limit(1);
-  const verdict = await secretVerdict(rows[0], secret);
+  const verdict = await secretVerdict(ctx, rows[0], playerId, secret);
   if (verdict === "bad") return { ok: false, name: "" };
   const now = Date.now();
   if (verdict === "new") {
@@ -579,27 +639,33 @@ async function tradeStateOf(
   ctx: Ctx, playerId: string,
 ): Promise<z.infer<typeof tradeState>> {
   const db = ctx.db<typeof schema>();
-  const offers = await db
-    .select()
-    .from(schema.tradeOffers)
-    .where(eq(schema.tradeOffers.status, "open"))
-    .orderBy(desc(schema.tradeOffers.id))
-    .limit(80);
-  const events = await db
-    .select()
-    .from(schema.tradeEvents)
-    .where(
-      and(
-        eq(schema.tradeEvents.playerId, playerId),
-        eq(schema.tradeEvents.seen, 0),
-      ),
-    )
-    .orderBy(asc(schema.tradeEvents.id))
-    .limit(40);
+  // the three reads are independent: on the public server
+  // each one is a Turso HTTPS round trip, so they fly
+  // together instead of queueing behind each other
+  const [offers, events, wallet] = await Promise.all([
+    db
+      .select()
+      .from(schema.tradeOffers)
+      .where(eq(schema.tradeOffers.status, "open"))
+      .orderBy(desc(schema.tradeOffers.id))
+      .limit(80),
+    db
+      .select()
+      .from(schema.tradeEvents)
+      .where(
+        and(
+          eq(schema.tradeEvents.playerId, playerId),
+          eq(schema.tradeEvents.seen, 0),
+        ),
+      )
+      .orderBy(asc(schema.tradeEvents.id))
+      .limit(40),
+    walletBalance(ctx, playerId),
+  ]);
   return {
     ok: true,
     reason: "",
-    wallet: await walletBalance(ctx, playerId),
+    wallet,
     offers: offers.map((o) => ({
       id: o.id,
       sellerId: o.sellerId,
@@ -1039,7 +1105,7 @@ export const Actions = {
         .where(eq(schema.onlinePlayers.id, args.id))
         .limit(1);
       const prev = rows[0];
-      const verdict = await secretVerdict(prev, args.secret);
+      const verdict = await secretVerdict(ctx, prev, args.id, args.secret);
       if (verdict === "bad") return fail;
       const secretHash = await sha256Hex(args.secret);
       const incomingName = cleanName(args.name);
@@ -1082,7 +1148,13 @@ export const Actions = {
       } else {
         await db
           .update(schema.onlinePlayers)
-          .set({ name, nameAt, settings, secretHash })
+          .set({
+            name, nameAt, settings,
+            // never replace the primary device secret with a
+            // Google-minted credential (or vice versa): both
+            // must keep proving this fox
+            secretHash: prev.secretHash || secretHash,
+          })
           .where(eq(schema.onlinePlayers.id, args.id));
         if (prev.name !== name) {
           // rankings and open trade offers show the new name
@@ -1179,6 +1251,10 @@ export const Actions = {
     response: z.object({
       ok: z.boolean(),
       serverNow: z.number(),
+      // how long the handler itself took, so the client can
+      // tell network distance from server work in its
+      // 通信 display
+      serverMs: z.number().optional(),
       onlineCount: z.number(),
       players: z.array(
         z.object({
@@ -1297,19 +1373,77 @@ export const Actions = {
       const now = Date.now();
       const me = args.me;
       const name = cleanName(me.name);
-      const existing = await db
-        .select()
-        .from(schema.onlinePlayers)
-        .where(eq(schema.onlinePlayers.id, me.id))
-        .limit(1);
-      const prev = existing[0];
+      const parsedMode = parseArenaMode(me.arenaMode);
+      const arenaMode = parsedMode.mode;
+      // Latency shape of this handler (the duel heartbeat):
+      // on the public server every query is a Turso HTTPS
+      // round trip, so independent reads/writes are started
+      // together and awaited as batches — a plain arena
+      // heartbeat costs ~4 round trips instead of the ~15
+      // sequential ones it used to, which at Render↔Turso
+      // distances was most of a second per beat. `start`
+      // begins a query now; `queue` begins a write whose
+      // completion is awaited before anything that must
+      // observe it.
+      const start = <T,>(q: PromiseLike<T>): Promise<T> =>
+        Promise.resolve(q);
+      const writes: Promise<unknown>[] = [];
+      const queue = (q: PromiseLike<unknown>) => {
+        writes.push(start(q));
+      };
+      const flushWrites = async () => {
+        if (writes.length) await Promise.all(writes.splice(0));
+      };
+      // ----- batch A: the three reads everything keys off,
+      // flown together (my presence row, my fighter row,
+      // and who already holds slots in this format)
       const secretHash = await sha256Hex(args.secret);
-      if (prev && prev.secretHash && prev.secretHash !== secretHash) {
+      const [existing, pvpRows, active, credRows] = await Promise.all([
+        start(db
+          .select()
+          .from(schema.onlinePlayers)
+          .where(eq(schema.onlinePlayers.id, me.id))
+          .limit(1)),
+        start(db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(eq(schema.pvpPlayers.playerId, me.id))
+          .limit(1)),
+        me.inArena
+          ? start(db
+              .select({
+                playerId: schema.pvpPlayers.playerId,
+                team: schema.pvpPlayers.team,
+                spawnSlot: schema.pvpPlayers.spawnSlot,
+              })
+              .from(schema.pvpPlayers)
+              .where(
+                and(
+                  eq(schema.pvpPlayers.inArena, 1),
+                  eq(schema.pvpPlayers.mode, arenaMode),
+                  gt(schema.pvpPlayers.updatedAt, now - ONLINE_WINDOW_MS),
+                ),
+              )
+              .limit(16))
+          : Promise.resolve([] as {
+              playerId: string; team: number; spawnSlot: number;
+            }[]),
+        // a Google-minted credential proves this fox too
+        start(db
+          .select({ playerId: schema.accountCredentials.playerId })
+          .from(schema.accountCredentials)
+          .where(eq(schema.accountCredentials.secretHash, secretHash))
+          .limit(1)),
+      ]);
+      const prev = existing[0];
+      if (prev && prev.secretHash && prev.secretHash !== secretHash &&
+          credRows[0]?.playerId !== me.id) {
         // someone else's public id without their secret: refuse
         // quietly, publish nothing, reveal nothing
         return {
           ok: false,
           serverNow: now,
+          serverMs: Date.now() - now,
           onlineCount: 0,
           players: [],
           chat: [],
@@ -1321,6 +1455,7 @@ export const Actions = {
           },
         };
       }
+      const wasAway = !prev || prev.lastSeen < now - ONLINE_WINDOW_MS;
       const emoteChanged = !prev || me.emoteSeq !== prev.emoteSeq;
       // accountSync owns the display name once it has been
       // timestamped: a heartbeat from a stale tab carrying
@@ -1349,24 +1484,26 @@ export const Actions = {
         ecoLog: me.ecoLog ?? prev?.ecoLog ?? 0,
         ecoLabel: cleanText(me.ecoLabel ?? "", 24) || prev?.ecoLabel || "",
         discovered: clampInt(me.discovered, 0, 8),
-        secretHash,
+        // keep the primary device secret; a heartbeat proven
+        // by a Google credential must not overwrite it
+        secretHash: prev?.secretHash || secretHash,
         createdAt: prev?.createdAt ?? now,
         lastSeen: now,
       };
-      await db
+      queue(db
         .insert(schema.onlinePlayers)
         .values(row)
         .onConflictDoUpdate({
           target: schema.onlinePlayers.id,
           set: row,
-        });
+        }));
       // keep record names in step with a rename, cheaply: only
       // when the name actually changed
       if (prev && prev.name !== row.name) {
-        await db
+        queue(db
           .update(schema.onlineRecords)
           .set({ name: row.name })
-          .where(eq(schema.onlineRecords.playerId, me.id));
+          .where(eq(schema.onlineRecords.playerId, me.id)));
       }
       // ----- PvP arena refereeing -----
       // This fox's fighter row: created on first heartbeat,
@@ -1382,8 +1519,6 @@ export const Actions = {
       const duelDef = clampInt(me.duelDef ?? 0, 0, 20);
       let inArena = me.inArena ? 1 : 0;
       let duelFull = false;
-      const parsedMode = parseArenaMode(me.arenaMode);
-      const arenaMode = parsedMode.mode;
       const capacity = parsedMode.base === "ffa" ? 8
         : parsedMode.base.startsWith("team")
           ? parsedMode.teamSize * 2
@@ -1398,36 +1533,25 @@ export const Actions = {
         // each format has its own slots: 1v1 two foxes, FFA
         // eight, team twice the team size. A full format
         // sends this fox back to the lobby.
-        const active = await db
-          .select()
-          .from(schema.pvpPlayers)
-          .where(
-            and(
-              eq(schema.pvpPlayers.inArena, 1),
-              eq(schema.pvpPlayers.mode, arenaMode),
-              gt(schema.pvpPlayers.updatedAt, now - ONLINE_WINDOW_MS),
-            ),
-          )
-          .limit(16);
-        const others = active.filter((f) => f.playerId !== me.id);
+        const othersActive = active.filter((f) => f.playerId !== me.id);
         const mine = active.find((f) => f.playerId === me.id);
-        if (!mine && others.length >= capacity) {
+        if (!mine && othersActive.length >= capacity) {
           inArena = 0;
           duelFull = true;
         }
         if (parsedMode.base.startsWith("team")) {
           assignedTeam = mine
             ? mine.team
-            : others.filter((f) => f.team === 0).length <=
-                others.filter((f) => f.team === 1).length
+            : othersActive.filter((f) => f.team === 0).length <=
+                othersActive.filter((f) => f.team === 1).length
               ? 0
               : 1;
-          takenSlots = others
+          takenSlots = othersActive
             .filter((f) => f.team === assignedTeam)
             .map((f) => f.spawnSlot);
         } else {
-          takenSlots = others.map((f) => f.spawnSlot);
-          duelOtherId = others[0]?.playerId ?? "";
+          takenSlots = othersActive.map((f) => f.spawnSlot);
+          duelOtherId = othersActive[0]?.playerId ?? "";
         }
       }
       const freeSlot = (cap: number) => {
@@ -1441,11 +1565,6 @@ export const Actions = {
         : freeSlot(2);
       const assignedPair = Math.floor(Math.random() * 7);
       let ratedCpuAck = false;
-      const pvpRows = await db
-        .select()
-        .from(schema.pvpPlayers)
-        .where(eq(schema.pvpPlayers.playerId, me.id))
-        .limit(1);
       let fighter = pvpRows[0];
       if (!fighter) {
         fighter = {
@@ -1471,7 +1590,7 @@ export const Actions = {
           respawnPair: assignedPair,
           matchWins: 0, matchLosses: 0,
         };
-        await db.insert(schema.pvpPlayers).values(fighter);
+        queue(db.insert(schema.pvpPlayers).values(fighter));
       } else {
         const sessionChanged =
           me.arenaSession !== undefined && me.arenaSession > 0 &&
@@ -1535,9 +1654,9 @@ export const Actions = {
         // pair for both sides; the first entrant re-places
         // when the new pair arrives with their heartbeat
         if (entering && parsedMode.base === "duel" && duelOtherId)
-          await db.update(schema.pvpPlayers)
+          queue(db.update(schema.pvpPlayers)
             .set({ spawnPair: assignedPair })
-            .where(eq(schema.pvpPlayers.playerId, duelOtherId));
+            .where(eq(schema.pvpPlayers.playerId, duelOtherId)));
         const revived =
           fighter.hp <= 0 && fighter.respawnAt > 0 && now >= fighter.respawnAt;
         fighter = {
@@ -1631,10 +1750,10 @@ export const Actions = {
           heartbeatSet.matchKey = fighter.matchKey;
           heartbeatSet.opponentId = fighter.opponentId;
         }
-        await db
+        queue(db
           .update(schema.pvpPlayers)
           .set(heartbeatSet)
-          .where(eq(schema.pvpPlayers.playerId, me.id));
+          .where(eq(schema.pvpPlayers.playerId, me.id)));
       }
       // rated queue cancel (search timed out, CPU fallback):
       // only while still waiting — once matched, the match
@@ -1649,19 +1768,178 @@ export const Actions = {
           ...fighter, matchState: "cancelled", queueAt: 0,
           matchKey: "", opponentId: "", updatedAt: now,
         };
-        await db
+        queue(db
           .update(schema.pvpPlayers)
           .set({
             matchState: "cancelled", queueAt: 0,
             matchKey: "", opponentId: "", updatedAt: now,
           })
-          .where(eq(schema.pvpPlayers.playerId, me.id));
+          .where(eq(schema.pvpPlayers.playerId, me.id)));
       }
+      // shots fired since the last heartbeat: accepted only
+      // from a living fighter in the arena, at the weapon's
+      // own pace (20% tolerance for clock jitter). Accepted
+      // shots land in one multi-row insert, queued with the
+      // heartbeat writes above.
+      if (inArena && fighter.hp > 0 && args.shots?.length &&
+          !(parsedMode.base === "rated" &&
+            fighter.matchState !== "matched")) {
+        const accepted: {
+          shooterId: string; weapon: string; weaponLv: number;
+          x: number; y: number; angle: number; at: number;
+        }[] = [];
+        for (const s of args.shots) {
+          // the weapon actually fired (two can be held)
+          const shotWeapon =
+            s.weapon && PVP_WEAPONS[s.weapon] ? s.weapon : weaponId;
+          // 銃だけ / 剣だけ: a rule-breaking weapon never fires
+          if (!weaponFitsRule(shotWeapon, parsedMode.rule)) continue;
+          const def = pvpWeapon(shotWeapon);
+          const shotAt = now - Math.min(3000, s.ageMs);
+          if (shotAt - fighter.lastShotAt < def.cd * 800) continue;
+          fighter.lastShotAt = shotAt;
+          // attacking ends spawn protection: the shield is
+          // for getting clear of the spawn, not firing from it
+          if (fighter.invulnUntil > now) fighter.invulnUntil = now;
+          accepted.push({
+            shooterId: me.id, weapon: shotWeapon,
+            weaponLv: clampInt(s.weaponLv ?? weaponLv, 0, 80),
+            x: s.x, y: s.y, angle: s.angle, at: shotAt,
+          });
+        }
+        if (accepted.length) {
+          queue(db.insert(schema.pvpShots).values(accepted));
+          queue(db
+            .update(schema.pvpPlayers)
+            .set({
+              lastShotAt: fighter.lastShotAt,
+              invulnUntil: fighter.invulnUntil,
+            })
+            .where(eq(schema.pvpPlayers.playerId, me.id)));
+        }
+      }
+      // ----- batch B: everything the answer needs that does
+      // not depend on this heartbeat's writes, flown while
+      // those writes land. The arena roster joins names in
+      // the same query (the old code fetched every player's
+      // name, unbounded, every beat); presence reads only
+      // the columns the answer prints.
+      const shotSince = args.shotSince ?? 0;
+      const eventSince = args.eventSince ?? 0;
+      const hitIds = (args.hits ?? []).map((h) => h.shotId);
+      const wantHits = inArena === 1 && fighter.hp > 0 &&
+        now >= fighter.invulnUntil && hitIds.length > 0;
+      const chatQuery = () => start(db
+        .select()
+        .from(schema.onlineChat)
+        .where(
+          and(
+            gt(schema.onlineChat.id, args.chatSince),
+            gt(schema.onlineChat.at, now - 15 * 60 * 1000),
+          ),
+        )
+        .orderBy(asc(schema.onlineChat.id))
+        .limit(60));
+      if (now - lastChatSweepAt > 60_000) {
+        lastChatSweepAt = now;
+        // chat lives 15 minutes; reads filter by age anyway,
+        // so the sweep is housekeeping, not correctness
+        queue(db
+          .delete(schema.onlineChat)
+          .where(lt(schema.onlineChat.at, now - 15 * 60 * 1000)));
+      }
+      const arenaPromise = start(db
+        .select({
+          fighter: schema.pvpPlayers,
+          name: schema.onlinePlayers.name,
+        })
+        .from(schema.pvpPlayers)
+        .leftJoin(
+          schema.onlinePlayers,
+          eq(schema.onlinePlayers.id, schema.pvpPlayers.playerId),
+        )
+        .where(
+          and(
+            eq(schema.pvpPlayers.inArena, 1),
+            gt(schema.pvpPlayers.updatedAt, now - ONLINE_WINDOW_MS),
+          ),
+        )
+        .limit(48));
+      const othersPromise = start(db
+        .select({
+          id: schema.onlinePlayers.id,
+          name: schema.onlinePlayers.name,
+          skin: schema.onlinePlayers.skin,
+          pet: schema.onlinePlayers.pet,
+          hat: schema.onlinePlayers.hat,
+          outfit: schema.onlinePlayers.outfit,
+          x: schema.onlinePlayers.x,
+          y: schema.onlinePlayers.y,
+          facing: schema.onlinePlayers.facing,
+          pose: schema.onlinePlayers.pose,
+          place: schema.onlinePlayers.place,
+          emote: schema.onlinePlayers.emote,
+          emoteAt: schema.onlinePlayers.emoteAt,
+          emblems: schema.onlinePlayers.emblems,
+          crown: schema.onlinePlayers.crown,
+        })
+        .from(schema.onlinePlayers)
+        .where(
+          and(
+            ne(schema.onlinePlayers.id, me.id),
+            gt(schema.onlinePlayers.lastSeen, now - ONLINE_WINDOW_MS),
+          ),
+        )
+        .orderBy(desc(schema.onlinePlayers.lastSeen))
+        .limit(48));
+      const shotsPromise = inArena
+        ? start(db
+            .select()
+            .from(schema.pvpShots)
+            .where(
+              shotSince === 0
+                ? gt(schema.pvpShots.at, now - 3000)
+                : gt(schema.pvpShots.id, shotSince),
+            )
+            .orderBy(asc(schema.pvpShots.id))
+            .limit(80))
+        : Promise.resolve([] as (typeof schema.pvpShots.$inferSelect)[]);
+      // a returning fox's chat read waits until we know
+      // whether the room emptied while it was away (then
+      // the old conversation is cleared unread, below)
+      const chatPromise = wasAway ? null : chatQuery();
+      const hitShotsPromise = wantHits
+        ? start(db
+            .select()
+            .from(schema.pvpShots)
+            .where(inArray(schema.pvpShots.id, hitIds))
+            .limit(24))
+        : Promise.resolve([] as (typeof schema.pvpShots.$inferSelect)[]);
+      const dupePromise = wantHits
+        ? start(db
+            .select({
+              shotId: schema.pvpHits.shotId,
+              pellet: schema.pvpHits.pellet,
+            })
+            .from(schema.pvpHits)
+            .where(
+              and(
+                eq(schema.pvpHits.victimId, me.id),
+                inArray(schema.pvpHits.shotId, hitIds),
+              ),
+            )
+            .limit(48))
+        : Promise.resolve([] as { shotId: number; pellet: number }[]);
       // レートマッチ: pair waiting fighters of the same rule
       // by closest rating; the acceptable gap widens the
-      // longer either side has waited (100 + 25/s, cap 600)
+      // longer either side has waited (100 + 25/s, cap 600).
+      // Pairing writes matchState, so this heartbeat's own
+      // writes must land first or its stale "waiting" could
+      // overwrite the pairing — rated queue beats pay that
+      // one extra round trip, fight beats never wait here.
       if (inArena === 1 && parsedMode.base === "rated" &&
           fighter.matchState === "waiting") {
+        await flushWrites();
         const waiting = await db
           .select()
           .from(schema.pvpPlayers)
@@ -1695,14 +1973,16 @@ export const Actions = {
             matchResult: "", ratingDelta: 0, queueAt: 0,
             invulnUntil: now + 3500, updatedAt: now, spawnPair,
           };
-          await db.update(schema.pvpPlayers)
-            .set({ ...pairSet, opponentId: best.playerId,
-              spawnSlot: 0, hp: fighter.maxHp, respawnAt: 0 })
-            .where(eq(schema.pvpPlayers.playerId, me.id));
-          await db.update(schema.pvpPlayers)
-            .set({ ...pairSet, opponentId: me.id,
-              spawnSlot: 1, hp: best.maxHp, respawnAt: 0 })
-            .where(eq(schema.pvpPlayers.playerId, best.playerId));
+          await Promise.all([
+            start(db.update(schema.pvpPlayers)
+              .set({ ...pairSet, opponentId: best.playerId,
+                spawnSlot: 0, hp: fighter.maxHp, respawnAt: 0 })
+              .where(eq(schema.pvpPlayers.playerId, me.id))),
+            start(db.update(schema.pvpPlayers)
+              .set({ ...pairSet, opponentId: me.id,
+                spawnSlot: 1, hp: best.maxHp, respawnAt: 0 })
+              .where(eq(schema.pvpPlayers.playerId, best.playerId))),
+          ]);
           fighter = {
             ...fighter, ...pairSet, opponentId: best.playerId,
             spawnSlot: 0, hp: fighter.maxHp, respawnAt: 0,
@@ -1713,8 +1993,12 @@ export const Actions = {
       // loses by disconnect; resolveRatedMatch is idempotent
       if (inArena === 1 && parsedMode.base === "rated" &&
           fighter.matchState === "matched" && fighter.opponentId) {
+        await flushWrites();
         const oppRows = await db
-          .select()
+          .select({
+            inArena: schema.pvpPlayers.inArena,
+            updatedAt: schema.pvpPlayers.updatedAt,
+          })
           .from(schema.pvpPlayers)
           .where(eq(schema.pvpPlayers.playerId, fighter.opponentId))
           .limit(1);
@@ -1730,90 +2014,83 @@ export const Actions = {
           if (fresh[0]) fighter = fresh[0];
         }
       }
-      // shots fired since the last heartbeat: accepted only
-      // from a living fighter in the arena, at the weapon's
-      // own pace (20% tolerance for clock jitter)
-      if (inArena && fighter.hp > 0 && args.shots?.length &&
-          !(parsedMode.base === "rated" &&
-            fighter.matchState !== "matched")) {
-        for (const s of args.shots) {
-          // the weapon actually fired (two can be held)
-          const shotWeapon =
-            s.weapon && PVP_WEAPONS[s.weapon] ? s.weapon : weaponId;
-          // 銃だけ / 剣だけ: a rule-breaking weapon never fires
-          if (!weaponFitsRule(shotWeapon, parsedMode.rule)) continue;
-          const def = pvpWeapon(shotWeapon);
-          const shotAt = now - Math.min(3000, s.ageMs);
-          if (shotAt - fighter.lastShotAt < def.cd * 800) continue;
-          fighter.lastShotAt = shotAt;
-          // attacking ends spawn protection: the shield is
-          // for getting clear of the spawn, not firing from it
-          if (fighter.invulnUntil > now) fighter.invulnUntil = now;
-          await db.insert(schema.pvpShots).values({
-            shooterId: me.id, weapon: shotWeapon,
-            weaponLv: clampInt(s.weaponLv ?? weaponLv, 0, 80),
-            x: s.x, y: s.y, angle: s.angle, at: shotAt,
-          });
-        }
-        await db
-          .update(schema.pvpPlayers)
-          .set({
-            lastShotAt: fighter.lastShotAt,
-            invulnUntil: fighter.invulnUntil,
-          })
-          .where(eq(schema.pvpPlayers.playerId, me.id));
-      }
+      const [arenaRows, others, shotRows, hitShotRows, dupeRows] =
+        await Promise.all([
+          arenaPromise, othersPromise, shotsPromise,
+          hitShotsPromise, dupePromise,
+        ]);
+      await flushWrites();
       // hits this fox took: the victim's client reports what
       // it saw land. Each pellet can hurt each victim once,
       // the shot must be fresh enough to still be flying, and
-      // spawn protection is absolute.
-      if (inArena && fighter.hp > 0 && now >= fighter.invulnUntil && args.hits?.length) {
-        for (const h of args.hits) {
+      // spawn protection is absolute. The shot rows and the
+      // already-counted pellets arrived with batch B; the
+      // shooters' rows and names fly together next, then
+      // the whole volley is written in a few batched writes
+      // instead of ~6 sequential queries per pellet.
+      if (wantHits) {
+        const shotOf = new Map(hitShotRows.map((s) => [s.id, s]));
+        const dupeOf = new Set(
+          dupeRows.map((d) => `${d.shotId}:${d.pellet}`));
+        const shooterIds = [...new Set(
+          hitShotRows.map((s) => s.shooterId).filter((id) => id !== me.id),
+        )];
+        const [shooterRows, shooterNameRows] = shooterIds.length
+          ? await Promise.all([
+              start(db
+                .select()
+                .from(schema.pvpPlayers)
+                .where(inArray(schema.pvpPlayers.playerId, shooterIds))
+                .limit(24)),
+              start(db
+                .select({
+                  id: schema.onlinePlayers.id,
+                  name: schema.onlinePlayers.name,
+                })
+                .from(schema.onlinePlayers)
+                .where(inArray(schema.onlinePlayers.id, shooterIds))
+                .limit(24)),
+            ])
+          : [[], []];
+        const shooterOf = new Map(
+          shooterRows.map((r) => [r.playerId, { ...r }]));
+        const shooterNameOf = new Map(
+          shooterNameRows.map((r) => [r.id, r.name]));
+        const hitInserts: {
+          shotId: number; pellet: number; victimId: string;
+        }[] = [];
+        const eventInserts: {
+          kind: string; actorId: string; targetId: string;
+          actorName: string; targetName: string; dmg: number;
+          weapon: string; at: number;
+        }[] = [];
+        let duelFinished = false;
+        for (const h of args.hits ?? []) {
           if (fighter.hp <= 0) break;
-          const shotRows = await db
-            .select()
-            .from(schema.pvpShots)
-            .where(eq(schema.pvpShots.id, h.shotId))
-            .limit(1);
-          const shot = shotRows[0];
+          const shot = shotOf.get(h.shotId);
           if (!shot || shot.shooterId === me.id) continue;
-          const shooterFighter = await db
-            .select()
-            .from(schema.pvpPlayers)
-            .where(eq(schema.pvpPlayers.playerId, shot.shooterId))
-            .limit(1);
+          const shooterFighter = shooterOf.get(shot.shooterId);
           // a shot from another format or weapon rule never
           // lands here (gun-only and sword-only are separate
           // pools, and rated pairs only hurt each other)
-          if (!shooterFighter[0] ||
-              shooterFighter[0].mode !== fighter.mode ||
+          if (!shooterFighter ||
+              shooterFighter.mode !== fighter.mode ||
               !weaponFitsRule(shot.weapon, parsedMode.rule)) continue;
           if (parsedMode.base === "rated" &&
               fighter.opponentId !== shot.shooterId) continue;
           // no friendly fire in team formats
           if (
             fighter.mode.startsWith("team") &&
-            shooterFighter[0] &&
-            shooterFighter[0].mode === fighter.mode &&
-            shooterFighter[0].team === fighter.team
+            shooterFighter.mode === fighter.mode &&
+            shooterFighter.team === fighter.team
           ) continue;
           const def = pvpWeapon(shot.weapon);
           if (h.pellet >= def.pellets) continue;
           const flightMs = (def.range / def.speed) * 1000;
           if (now - shot.at > flightMs + 2000) continue;
-          const dupe = await db
-            .select()
-            .from(schema.pvpHits)
-            .where(
-              and(
-                eq(schema.pvpHits.shotId, h.shotId),
-                eq(schema.pvpHits.pellet, h.pellet),
-                eq(schema.pvpHits.victimId, me.id),
-              ),
-            )
-            .limit(1);
-          if (dupe.length) continue;
-          await db.insert(schema.pvpHits).values({
+          if (dupeOf.has(`${h.shotId}:${h.pellet}`)) continue;
+          dupeOf.add(`${h.shotId}:${h.pellet}`);
+          hitInserts.push({
             shotId: h.shotId, pellet: h.pellet, victimId: me.id,
           });
           // balance cap: one volley never takes more than 45%
@@ -1824,7 +2101,7 @@ export const Actions = {
           // victim's damage-taken -% bend the weapon damage
           const bent = Math.max(1, Math.round(
             pvpDamage(shot.weapon, shot.weaponLv) *
-              (1 + (shooterFighter[0]?.atk ?? 0) / 100) *
+              (1 + shooterFighter.atk / 100) *
               (1 - fighter.def / 100),
           ));
           const dmg = Math.min(
@@ -1832,13 +2109,9 @@ export const Actions = {
             Math.max(1, Math.ceil((fighter.maxHp * 0.45) / def.pellets)),
           );
           fighter.hp = Math.max(0, fighter.hp - dmg);
-          const shooterRows = await db
-            .select()
-            .from(schema.onlinePlayers)
-            .where(eq(schema.onlinePlayers.id, shot.shooterId))
-            .limit(1);
-          const shooterName = shooterRows[0]?.name ?? "名無しの狐";
-          await db.insert(schema.pvpEvents).values({
+          const shooterName =
+            shooterNameOf.get(shot.shooterId) ?? "名無しの狐";
+          eventInserts.push({
             kind: "hit", actorId: shot.shooterId, targetId: me.id,
             actorName: shooterName, targetName: name,
             dmg, weapon: shot.weapon, at: now,
@@ -1851,171 +2124,161 @@ export const Actions = {
             // clients know it: victim one side, killer the
             // other, re-placed at the same moment
             fighter.respawnPair = Math.floor(Math.random() * 7);
-            const sRows = await db
-              .select()
-              .from(schema.pvpPlayers)
-              .where(eq(schema.pvpPlayers.playerId, shot.shooterId))
-              .limit(1);
-            const shooter = sRows[0];
-            if (shooter) {
-              const streak = shooter.streak + 1;
-              const ratedKo = parsedMode.base === "rated" &&
-                shooter.matchState === "matched" &&
-                shooter.opponentId === me.id;
-              const duelKo = parsedMode.base === "duel" &&
-                shooter.inArena === 1 &&
-                shooter.matchState !== "finished" &&
-                fighter.matchState !== "finished";
-              const matchKills = ratedKo || duelKo
-                ? shooter.matchKills + 1
-                : shooter.matchKills;
-              await db
-                .update(schema.pvpPlayers)
-                .set({
-                  kills: shooter.kills + 1,
-                  streak,
-                  score: shooter.score + 100 + 25 * Math.min(8, streak - 1),
-                  matchKills,
-                  updatedAt: now,
-                })
-                .where(eq(schema.pvpPlayers.playerId, shot.shooterId));
-              // first to 3 KO takes a casual duel too: the
-              // win/loss lands in the ranking record once
-              if (duelKo && matchKills >= 3) {
-                await db.update(schema.pvpPlayers).set({
-                  matchWins: shooter.matchWins + 1,
-                  matchState: "finished", matchResult: "win",
-                  updatedAt: now,
-                }).where(eq(schema.pvpPlayers.playerId, shot.shooterId));
-                fighter = {
-                  ...fighter,
-                  matchLosses: fighter.matchLosses + 1,
-                  matchState: "finished", matchResult: "loss",
-                };
-                await db.update(schema.pvpPlayers).set({
-                  matchLosses: fighter.matchLosses,
-                  matchState: "finished", matchResult: "loss",
-                  updatedAt: now,
-                }).where(eq(schema.pvpPlayers.playerId, me.id));
-              }
-              // first to 3 KO takes the rated match
-              if (ratedKo && matchKills >= 3) {
-                await resolveRatedMatch(
-                  ctx, shot.shooterId, me.id, now);
-                const fresh = await db
-                  .select()
-                  .from(schema.pvpPlayers)
-                  .where(eq(schema.pvpPlayers.playerId, me.id))
-                  .limit(1);
-                if (fresh[0]) {
-                  fighter = {
-                    ...fresh[0],
-                    hp: fighter.hp, deaths: fighter.deaths,
-                    streak: fighter.streak,
-                    respawnAt: fighter.respawnAt,
-                  };
-                }
-              }
+            const shooter = shooterFighter;
+            const streak = shooter.streak + 1;
+            const ratedKo = parsedMode.base === "rated" &&
+              shooter.matchState === "matched" &&
+              shooter.opponentId === me.id;
+            const duelKo = parsedMode.base === "duel" &&
+              shooter.inArena === 1 &&
+              shooter.matchState !== "finished" &&
+              fighter.matchState !== "finished";
+            const matchKills = ratedKo || duelKo
+              ? shooter.matchKills + 1
+              : shooter.matchKills;
+            shooter.kills += 1;
+            shooter.streak = streak;
+            shooter.score += 100 + 25 * Math.min(8, streak - 1);
+            shooter.matchKills = matchKills;
+            queue(db
+              .update(schema.pvpPlayers)
+              .set({
+                kills: shooter.kills,
+                streak: shooter.streak,
+                score: shooter.score,
+                matchKills: shooter.matchKills,
+                updatedAt: now,
+              })
+              .where(eq(schema.pvpPlayers.playerId, shot.shooterId)));
+            // first to 3 KO takes a casual duel too: the
+            // win/loss lands in the ranking record once
+            if (duelKo && matchKills >= 3) {
+              duelFinished = true;
+              shooter.matchWins += 1;
+              queue(db.update(schema.pvpPlayers).set({
+                matchWins: shooter.matchWins,
+                matchState: "finished", matchResult: "win",
+                updatedAt: now,
+              }).where(eq(schema.pvpPlayers.playerId, shot.shooterId)));
+              fighter = {
+                ...fighter,
+                matchLosses: fighter.matchLosses + 1,
+                matchState: "finished", matchResult: "loss",
+              };
             }
-            await db.insert(schema.pvpEvents).values({
+            // first to 3 KO takes the rated match; the
+            // resolution touches only rating/match fields,
+            // and the final re-read below picks its result
+            // up together with this volley's hp writes
+            if (ratedKo && matchKills >= 3) {
+              await resolveRatedMatch(ctx, shot.shooterId, me.id, now);
+            }
+            eventInserts.push({
               kind: "ko", actorId: shot.shooterId, targetId: me.id,
               actorName: shooterName, targetName: name,
               dmg, weapon: shot.weapon, at: now,
             });
           }
         }
-        await db
-          .update(schema.pvpPlayers)
-          .set({
-            hp: fighter.hp, deaths: fighter.deaths,
-            streak: fighter.streak, respawnAt: fighter.respawnAt,
-            respawnPair: fighter.respawnPair,
-            updatedAt: now,
-          })
-          .where(eq(schema.pvpPlayers.playerId, me.id));
+        if (hitInserts.length) {
+          queue(db.insert(schema.pvpHits).values(hitInserts));
+          queue(db.insert(schema.pvpEvents).values(eventInserts));
+          queue(db
+            .update(schema.pvpPlayers)
+            .set({
+              hp: fighter.hp, deaths: fighter.deaths,
+              streak: fighter.streak, respawnAt: fighter.respawnAt,
+              respawnPair: fighter.respawnPair,
+              ...(duelFinished
+                ? {
+                    matchLosses: fighter.matchLosses,
+                    matchState: "finished", matchResult: "loss",
+                  }
+                : {}),
+              updatedAt: now,
+            })
+            .where(eq(schema.pvpPlayers.playerId, me.id)));
+          await flushWrites();
+        }
       }
-      // arena roster, shot stream and event feed for this fox
-      const arenaRows = await db
-        .select()
-        .from(schema.pvpPlayers)
-        .where(
-          and(
-            eq(schema.pvpPlayers.inArena, 1),
-            gt(schema.pvpPlayers.updatedAt, now - ONLINE_WINDOW_MS),
-          ),
-        )
-        .limit(48);
-      const nameRows = await db
-        .select({ id: schema.onlinePlayers.id, name: schema.onlinePlayers.name })
-        .from(schema.onlinePlayers);
-      const nameOf = new Map(nameRows.map((r) => [r.id, r.name]));
-      const shotSince = args.shotSince ?? 0;
-      const shotRows = inArena
-        ? await db
-            .select()
-            .from(schema.pvpShots)
-            .where(
-              shotSince === 0
-                ? gt(schema.pvpShots.at, now - 3000)
-                : gt(schema.pvpShots.id, shotSince),
-            )
-            .orderBy(asc(schema.pvpShots.id))
-            .limit(80)
-        : [];
-      const eventSince = args.eventSince ?? 0;
-      const eventRows = await db
-        .select()
-        .from(schema.pvpEvents)
-        .where(
-          and(
-            eventSince === 0
-              ? gt(schema.pvpEvents.at, now - 15000)
-              : gt(schema.pvpEvents.id, eventSince),
-            or(
-              eq(schema.pvpEvents.kind, "ko"),
-              eq(schema.pvpEvents.actorId, me.id),
-              eq(schema.pvpEvents.targetId, me.id),
-            ),
-          ),
-        )
-        .orderBy(asc(schema.pvpEvents.id))
-        .limit(60);
-      // rolling cleanup, roughly every fiftieth heartbeat that
-      // sees a shot: old flights and feed entries go away
+      // ----- final batch: the settled word. My row is
+      // re-read (the opponent's heartbeat may have resolved
+      // the match and moved my rating while this one was in
+      // flight), the opponent's row and the event feed fly
+      // with it, and a deferred chat read / room reset /
+      // rolling sweep ride along.
       const lastShot = shotRows[shotRows.length - 1];
-      if (lastShot && lastShot.id % 50 === 0) {
-        await db
+      if (now - lastPvpSweepAt > 60_000 && lastShot) {
+        lastPvpSweepAt = now;
+        queue(db
           .delete(schema.pvpShots)
-          .where(lt(schema.pvpShots.at, now - 60000));
-        await db
+          .where(lt(schema.pvpShots.at, now - 60000)));
+        queue(db
           .delete(schema.pvpEvents)
-          .where(lt(schema.pvpEvents.at, now - 180000));
-        await db
+          .where(lt(schema.pvpEvents.at, now - 180000)));
+        queue(db
           .delete(schema.pvpHits)
-          .where(lt(schema.pvpHits.shotId, lastShot.id - 4000));
+          .where(lt(schema.pvpHits.shotId, lastShot.id - 4000)));
       }
-      // re-read my row before answering: the opponent's
-      // heartbeat may have resolved the rated match (and
-      // moved my rating) while this one was in flight, and
-      // the answer must carry the settled rating, not the
-      // stale copy read at the top
-      {
-        const fresh = await db
-          .select()
-          .from(schema.pvpPlayers)
-          .where(eq(schema.pvpPlayers.playerId, me.id))
-          .limit(1);
-        if (fresh[0]) fighter = fresh[0];
-      }
-      let opponentRow: typeof fighter | undefined;
-      if (fighter.opponentId) {
-        const oppRows = await db
-          .select()
-          .from(schema.pvpPlayers)
-          .where(eq(schema.pvpPlayers.playerId, fighter.opponentId))
-          .limit(1);
-        opponentRow = oppRows[0];
-      }
+      // chat lives 15 minutes, and a room everyone left
+      // starts empty: if this fox was away and nobody else
+      // is here, the old conversation is cleared before it
+      // can be read again
+      const chatReset = wasAway && others.length === 0;
+      if (chatReset) queue(db.delete(schema.onlineChat));
+      const [freshRows, opponentRows, eventRows, chatRows] =
+        await Promise.all([
+          start(db
+            .select()
+            .from(schema.pvpPlayers)
+            .where(eq(schema.pvpPlayers.playerId, me.id))
+            .limit(1)),
+          fighter.opponentId
+            ? start(db
+                .select({
+                  fighter: schema.pvpPlayers,
+                  name: schema.onlinePlayers.name,
+                })
+                .from(schema.pvpPlayers)
+                .leftJoin(
+                  schema.onlinePlayers,
+                  eq(schema.onlinePlayers.id, schema.pvpPlayers.playerId),
+                )
+                .where(eq(schema.pvpPlayers.playerId, fighter.opponentId))
+                .limit(1))
+            : Promise.resolve([] as {
+                fighter: typeof fighter; name: string | null;
+              }[]),
+          start(db
+            .select()
+            .from(schema.pvpEvents)
+            .where(
+              and(
+                eventSince === 0
+                  ? gt(schema.pvpEvents.at, now - 15000)
+                  : gt(schema.pvpEvents.id, eventSince),
+                or(
+                  eq(schema.pvpEvents.kind, "ko"),
+                  eq(schema.pvpEvents.actorId, me.id),
+                  eq(schema.pvpEvents.targetId, me.id),
+                ),
+              ),
+            )
+            .orderBy(asc(schema.pvpEvents.id))
+            .limit(60)),
+          chatPromise ??
+            (chatReset
+              ? Promise.resolve([] as (typeof schema.onlineChat.$inferSelect)[])
+              : chatQuery()),
+        ]);
+      await flushWrites();
+      if (freshRows[0]) fighter = freshRows[0];
+      const opponentRow = opponentRows[0]?.fighter;
+      const nameOf = new Map<string, string>();
+      for (const r of arenaRows)
+        if (r.name) nameOf.set(r.fighter.playerId, r.name);
+      if (opponentRow && opponentRows[0]?.name)
+        nameOf.set(opponentRow.playerId, opponentRows[0].name);
       const pvp = {
         duelFull,
         team: fighter.team,
@@ -2029,22 +2292,22 @@ export const Actions = {
         respawnAt: fighter.respawnAt,
         invulnUntil: fighter.invulnUntil,
         players: arenaRows
-          .filter((p) => p.playerId !== me.id)
-          .map((p) => ({
-            id: p.playerId,
-            name: nameOf.get(p.playerId) ?? "名無しの狐",
-            hp: p.hp,
-            maxHp: p.maxHp,
-            weapon: p.weapon,
-            weaponLv: p.weaponLv,
-            kills: p.kills,
-            deaths: p.deaths,
-            score: p.score,
-            dead: p.hp <= 0,
-            team: p.team,
-            mode: p.mode,
-            spawnSlot: p.spawnSlot,
-            ageMs: Math.max(0, now - p.updatedAt),
+          .filter((r) => r.fighter.playerId !== me.id)
+          .map((r) => ({
+            id: r.fighter.playerId,
+            name: r.name ?? "名無しの狐",
+            hp: r.fighter.hp,
+            maxHp: r.fighter.maxHp,
+            weapon: r.fighter.weapon,
+            weaponLv: r.fighter.weaponLv,
+            kills: r.fighter.kills,
+            deaths: r.fighter.deaths,
+            score: r.fighter.score,
+            dead: r.fighter.hp <= 0,
+            team: r.fighter.team,
+            mode: r.fighter.mode,
+            spawnSlot: r.fighter.spawnSlot,
+            ageMs: Math.max(0, now - r.fighter.updatedAt),
           })),
         shots: shotRows.map((s) => ({
           id: s.id, shooterId: s.shooterId, weapon: s.weapon,
@@ -2074,52 +2337,18 @@ export const Actions = {
         respawnPair: fighter.respawnPair,
         resolvedAt: fighter.resolvedAt,
         respawns: arenaRows
-          .filter((p) => p.hp <= 0 && p.respawnAt > now &&
-            p.mode === fighter.mode)
-          .map((p) => ({
-            id: p.playerId, at: p.respawnAt,
-            pair: p.respawnPair, slot: p.spawnSlot, team: p.team,
+          .filter((r) => r.fighter.hp <= 0 && r.fighter.respawnAt > now &&
+            r.fighter.mode === fighter.mode)
+          .map((r) => ({
+            id: r.fighter.playerId, at: r.fighter.respawnAt,
+            pair: r.fighter.respawnPair, slot: r.fighter.spawnSlot,
+            team: r.fighter.team,
           })),
         shotLatest: lastShot ? lastShot.id : shotSince,
         eventLatest: eventRows.length
           ? (eventRows[eventRows.length - 1]?.id ?? eventSince)
           : eventSince,
       };
-      const others = await db
-        .select()
-        .from(schema.onlinePlayers)
-        .where(
-          and(
-            ne(schema.onlinePlayers.id, me.id),
-            gt(schema.onlinePlayers.lastSeen, now - ONLINE_WINDOW_MS),
-          ),
-        )
-        .orderBy(desc(schema.onlinePlayers.lastSeen))
-        .limit(48);
-      // chat lives 15 minutes, and a room everyone left
-      // starts empty: if this fox was away and nobody else
-      // is here, the old conversation is cleared before it
-      // can be read again
-      await db
-        .delete(schema.onlineChat)
-        .where(lt(schema.onlineChat.at, now - 15 * 60 * 1000));
-      let chatReset = false;
-      const wasAway = !prev || prev.lastSeen < now - ONLINE_WINDOW_MS;
-      if (wasAway && others.length === 0) {
-        await db.delete(schema.onlineChat);
-        chatReset = true;
-      }
-      const chatRows = await db
-        .select()
-        .from(schema.onlineChat)
-        .where(
-          and(
-            gt(schema.onlineChat.id, args.chatSince),
-            gt(schema.onlineChat.at, now - 15 * 60 * 1000),
-          ),
-        )
-        .orderBy(asc(schema.onlineChat.id))
-        .limit(60);
       // first poll (chatSince 0) gets only the recent tail, so a
       // newcomer sees the conversation, not its whole history
       const chat =
@@ -2127,6 +2356,7 @@ export const Actions = {
       return {
         ok: true,
         serverNow: now,
+        serverMs: Date.now() - now,
         onlineCount: others.length + 1,
         players: others.map((p) => ({
           id: p.id,
@@ -2174,7 +2404,16 @@ export const Actions = {
         .where(eq(schema.onlinePlayers.id, args.id))
         .limit(1);
       const row = rows[0];
-      if (row && (!row.secretHash || row.secretHash === (await sha256Hex(args.secret)))) {
+      const leaveHash = await sha256Hex(args.secret);
+      const leaveCred = row && row.secretHash !== leaveHash
+        ? await db
+            .select({ playerId: schema.accountCredentials.playerId })
+            .from(schema.accountCredentials)
+            .where(eq(schema.accountCredentials.secretHash, leaveHash))
+            .limit(1)
+        : [];
+      if (row && (!row.secretHash || row.secretHash === leaveHash ||
+          leaveCred[0]?.playerId === args.id)) {
         await db
           .update(schema.onlinePlayers)
           .set({ lastSeen: 0 })
@@ -2247,7 +2486,7 @@ export const Actions = {
         .from(schema.onlinePlayers)
         .where(eq(schema.onlinePlayers.id, args.playerId))
         .limit(1);
-      const verdict = await secretVerdict(playerRows[0], args.secret);
+      const verdict = await secretVerdict(ctx, playerRows[0], args.playerId, args.secret);
       if (verdict === "bad") return refuse("この名前では登録できない");
       if (verdict === "new") {
         const t0 = Date.now();
@@ -2691,7 +2930,7 @@ export const Actions = {
         .from(schema.onlinePlayers)
         .where(eq(schema.onlinePlayers.id, args.playerId))
         .limit(1);
-      const verdict = await secretVerdict(playerRows[0], args.secret);
+      const verdict = await secretVerdict(ctx, playerRows[0], args.playerId, args.secret);
       if (verdict === "bad")
         return { ok: false, id: 0, reason: "この名前では送れない" };
       if (verdict === "new") {
@@ -2800,6 +3039,23 @@ export const Actions = {
       if (bal < args.amount) return tradeFail("財布のコインが足りない");
       await walletSet(ctx, args.playerId, bal - args.amount);
       return tradeStateOf(ctx, args.playerId);
+    },
+  }),
+
+  walletWithdrawAll: defineAction({
+    description:
+      "取引所の財布の残高を全額引き出す。額はサーバーが残高そのものから決めるので、表示と残高がずれていても財布は空になる。クライアントは成功後に withdrawn の額を手持ちへ足す。財布が空なら withdrawn は0。",
+    request: tradeAuth,
+    response: tradeState.extend({ withdrawn: z.number() }),
+    async handler(ctx, args) {
+      const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
+      if (!me.ok)
+        return { ...tradeFail("この名前では取引できない"), withdrawn: 0 };
+      const bal = await walletBalance(ctx, args.playerId);
+      const withdrawn = Math.max(0, Math.floor(bal));
+      if (withdrawn > 0) await walletSet(ctx, args.playerId, 0);
+      const state = await tradeStateOf(ctx, args.playerId);
+      return { ...state, withdrawn };
     },
   }),
 
