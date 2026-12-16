@@ -381,8 +381,8 @@ function GearCard({
 
 const QUALITY_OPTIONS: { id: QualityMode; name: string; desc: string }[] = [
   { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ白で何も描かず、キャラも地形も単色の図形だけ、粒子もほぼなし。必要な文字は大きくくっきり" },
-  { id: "light", name: "軽量", desc: "見た目を残して軽く。背景とキャラ・ペットは描くが、装飾と粒子は控えめで解像度も絞る。ラグが気になる端末向け" },
-  { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。背景と装飾があり、粒子は控えめでなめらか" },
+  { id: "light", name: "軽量", desc: "見た目を残して軽く。背景とキャラ・ペットは描くが、装飾と粒子は控えめ、描画ピクセル数も絞る（モザイクにはならない）。ラグが気になる端末向け" },
+  { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。背景と装飾があり、粒子は控えめ。大きな画面でも描画ピクセル数を絞ってなめらか" },
   { id: "auto", name: "自動", desc: "事前描画の背景と静止画キャッシュで美しく軽く。重いときだけ解像度と物理を落としてなめらかさを守る" },
   { id: "pretty", name: "きれいMAX", desc: "ゲーミングPC向け4K級超高画質。200%超解像・全エフェクト・動く多層背景。画質は一切落とさない" },
 ];
@@ -732,6 +732,10 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<Game | null>(null);
+  // the online sync, reachable from the game's shot/hit
+  // callback so a fired bullet flushes to the server at
+  // once instead of waiting for the next heartbeat
+  const syncOnlineRef = useRef<(() => Promise<void>) | null>(null);
   const saveTimer = useRef<number | null>(null);
   const pendingSave = useRef<SaveData | null>(null);
   const pendingSince = useRef(0); // when the queued save first queued
@@ -1056,6 +1060,7 @@ export function App() {
           submitClearRef.current(courseId, time, rec),
         onOpenPanel: (kind) => panelActionRef.current(kind),
         onEmote: (text) => emoteActionRef.current(text),
+        onPvpOutbox: () => void syncOnlineRef.current?.(),
         onOpenRebirth: () => {
           gameRef.current?.setPaused(true);
           setConfirmDelete(false);
@@ -1240,6 +1245,8 @@ export function App() {
   const onlinePanelRef = useRef(false);
   const onlineTabRef = useRef<"players" | "ranking" | "chat" | "arena">("players");
   const syncInFlight = useRef(false);
+  const syncPending = useRef(false);
+  const rosterKeyRef = useRef("");
   const knownPlayersRef = useRef<Set<string> | null>(null);
   const onlineEnabledRef = useRef(onlineEnabled);
   onlineEnabledRef.current = onlineEnabled;
@@ -1376,8 +1383,13 @@ export function App() {
     const game = gameRef.current;
     if (shareModeRef.current) return;
     if (!game || !startedRef.current || !onlineEnabledRef.current) return;
-    if (syncInFlight.current || document.visibilityState === "hidden")
+    if (document.visibilityState === "hidden") return;
+    if (syncInFlight.current) {
+      // a shot/hit landed mid-sync: run once more the
+      // moment this one finishes, never drop the flush
+      syncPending.current = true;
       return;
+    }
     syncInFlight.current = true;
     try {
       const snap = game.onlineSnapshot();
@@ -1479,7 +1491,16 @@ export function App() {
         }
       }
       setOnlineCount(res.onlineCount);
-      setOnlinePlayers(res.players);
+      // positions go straight to the game; React only needs
+      // the roster, so skip the re-render (9x/s in the arena)
+      // unless who is here / their look actually changed
+      const rosterKey = res.players
+        .map((pl) => `${pl.id}:${pl.name}:${pl.skin}:${pl.place}`)
+        .join("|");
+      if (rosterKey !== rosterKeyRef.current) {
+        rosterKeyRef.current = rosterKey;
+        setOnlinePlayers(res.players);
+      }
       game.setOnlinePlayers(res.players);
       // arrivals get a quiet hello; the first sync just learns
       // who is already here
@@ -1518,8 +1539,13 @@ export function App() {
       setOnlineStatus("error");
     } finally {
       syncInFlight.current = false;
+      if (syncPending.current) {
+        syncPending.current = false;
+        void syncOnlineRef.current?.();
+      }
     }
   }, [playerId, showToast, syncAccount]);
+  syncOnlineRef.current = syncOnline;
 
   useEffect(() => {
     if (!loaded) return;
@@ -1535,7 +1561,10 @@ export function App() {
     }
     setOnlineStatus("connecting");
     void syncOnline();
-    const t = window.setInterval(() => void syncOnline(), hud?.inArena ? 200 : 650);
+    // in the arena the heartbeat is the enemy's position
+    // feed: 110ms keeps the drawn (extrapolated) fox close
+    // to the real one; shots/hits flush instantly on top
+    const t = window.setInterval(() => void syncOnline(), hud?.inArena ? 110 : 650);
     const onVis = () => {
       if (document.visibilityState === "hidden") {
         // mid-match, a brief hide (notification shade, app
@@ -3267,9 +3296,9 @@ export function App() {
                     aria-label={`${a.name}は${a.on ? "ON" : "OFF"}。タップで切り替え（${i + 1}キー）`}
                     aria-pressed={a.on}
                     onClick={() => gameRef.current?.toggleTech(a.id)}
-                    className={`flex min-h-0 items-center gap-0.5 whitespace-nowrap rounded-full px-1 py-0.5 font-bold ${
-                      hud?.quality === "performance" ? "text-[12px]" : "text-[9.5px]"
-                    } ${a.on ? "text-white/90" : "text-white/40 line-through"}`}
+                    className={`flex min-h-0 items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 py-1 font-bold ring-1 ${
+                      hud?.quality === "performance" ? "text-[12.5px]" : "text-[11px]"
+                    } ${a.on ? "bg-[#0277bd]/55 text-white ring-[#80deea]/50" : "bg-[#37474f]/60 text-white/45 ring-white/20 line-through"}`}
                   >
                     {hud?.quality !== "performance" && <ItemIcon
                       id={a.id}
@@ -4190,6 +4219,37 @@ export function App() {
               >
                 ショップで武器・キャラ・装備を買う
               </button>
+              {(hud?.abilities ?? []).some((a) => a.owned) && (
+              <div className="mt-4 rounded-2xl bg-[#e1f5fe] px-4 py-3.5 ring-2 ring-[#0277bd]/45">
+                <span className="block text-[16px] font-black text-[#01579b]">
+                  能力のON/OFF（滑空以外も全部切れる）
+                </span>
+                <span className="mt-0.5 block text-[12.5px] font-bold leading-snug text-[#0277bd]">
+                  覚えた能力を個別に無効化できる。OFFにした能力はアスレでも決闘でも試し跳びの庭でも発動しない。1〜5キー・画面左上の能力チップでも切替でき、設定は保存される
+                </span>
+                <div className="mt-2.5 grid gap-2">
+                  {(hud?.abilities ?? []).map((a, i) => a.owned && (
+                    <div key={a.id} className="flex items-center justify-between gap-3">
+                      <span className="text-[15px] font-black text-[#37474f]">
+                        {a.name}
+                        <span className="ml-1.5 text-[11px] font-bold text-[#90a4ae]">
+                          {i + 1}キー{a.id === "glide" ? "・Vキー" : ""}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`${a.name}を${a.on ? "OFF" : "ON"}にする`}
+                        aria-pressed={a.on}
+                        onClick={() => gameRef.current?.toggleTech(a.id)}
+                        className={`min-w-[76px] shrink-0 rounded-full px-5 py-2.5 text-[14.5px] font-black text-white shadow active:scale-[0.97] ${a.on ? "bg-[#0277bd]" : "bg-[#90a4ae]"}`}
+                      >
+                        {a.on ? "ON" : "OFF"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              )}
               <div className="mt-5 text-[15px] font-black text-[#37474f]">
                 星屑の祭壇（余ったコインの使い道）
               </div>
@@ -4296,37 +4356,6 @@ export function App() {
                   {muted ? "消えている" : "出ている"}
                 </button>
               </div>
-              {(hud?.abilities ?? []).some((a) => a.owned) && (
-              <div className="mt-3 rounded-2xl bg-[#eceff1] px-4 py-3">
-                <span className="block text-[14.5px] font-black text-[#37474f]">
-                  技のON/OFF（1〜5キー・画面の技チップでも切替）
-                </span>
-                <span className="block text-[12px] font-bold leading-snug text-[#607d8b]">
-                  OFFにした技は発動しない。上長押しの跳び直しなど他の操作はそのまま。設定は保存される
-                </span>
-                <div className="mt-2 grid gap-1.5">
-                  {(hud?.abilities ?? []).map((a, i) => a.owned && (
-                    <div key={a.id} className="flex items-center justify-between gap-3">
-                      <span className="text-[13.5px] font-black text-[#37474f]">
-                        {a.name}
-                        <span className="ml-1.5 text-[11px] font-bold text-[#90a4ae]">
-                          {i + 1}キー{a.id === "glide" ? "・Vキー" : ""}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`${a.name}を${a.on ? "OFF" : "ON"}にする`}
-                        aria-pressed={a.on}
-                        onClick={() => gameRef.current?.toggleTech(a.id)}
-                        className={`shrink-0 rounded-full px-4 py-1.5 text-[13px] font-black text-white shadow active:scale-[0.97] ${a.on ? "bg-[#0277bd]" : "bg-[#90a4ae]"}`}
-                      >
-                        {a.on ? "ON" : "OFF"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              )}
               <div className="mt-5 rounded-2xl bg-[#e8f5e9] p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[14.5px] font-black text-[#2e7d32]">
@@ -6136,6 +6165,7 @@ export function App() {
                       ? "技は工房で覚える。ブロックに近づくと札に効き目と使い方が書いてある。"
                       : owned.map((a) => how[a.id] ?? a.name).join(" ");
                   })()}
+                  覚えた能力は全部、設定の「能力のON/OFF」で個別に無効化できる（滑空だけじゃない）。画面左上の能力チップや1〜5キーでも切り替えられて、OFFの能力は発動しない。
                   技は一度覚えたら終わり。足の速さと跳ぶ高さは技では変わらず、
                   スキン・ペット・エフェクト・帽子・服装のスキルで少しずつ上がる。
                   次の階のコースは、前の階で覚えた技がないと物理的に
@@ -6221,7 +6251,7 @@ export function App() {
                   当たる範囲で、弧を描いて振り、踏み込みながら当てるぶん
                   威力と吹き飛ばしが大きい。振る・撃つときは体も腕も
                   一緒に動き、銃は反動で跳ねて銃口が光る。
-                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒見つからなければレートに合った強さのCPU戦に切り替わり、その勝敗でもレートが増減して保存される（通常のCPU戦・カジュアル・FFA・チーム戦ではレートは動かない）。途中で抜けると負けになる。CPUの強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
+                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒見つからなければレートに合った強さのCPU戦に切り替わり、その勝敗でもレートが増減して保存される（通常のCPU戦・カジュアル・FFA・チーム戦ではレートは動かない）。途中で抜けると負けになる。CPUの強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
                   バネで高所へ、巡回フェリーも乗りこなそう。
                   倒すとコインとスコア（連勝・高難易度で増える）、倒されても2.2秒で復活する。</p>
                 <p><span className="text-[#0277bd]">共有版とサーバー版</span><br />

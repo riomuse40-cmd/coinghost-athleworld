@@ -1137,15 +1137,22 @@ export function bondChoreography(
 // the arc instead of bursting. Ranged range is the projectile's
 // travel in px from the muzzle; splash is the blast radius in
 // px (a body whose edge enters the blast is hit).
-// Ranged tuning (2026-12-16, "guns should hit more"):
-// every gun fires faster (cd x0.78-0.85 by class), its
-// bullet flies faster (speed x1.18-1.35, slowest guns
-// most), scatter tightens (spread x0.85) and per-hit
-// damage eases x0.9 so time-to-kill only improves a
-// little while hits land far more often. Range is
-// unchanged, so the printed metres, the sight ring and
-// the bullet's death point still agree; the 45%-of-max-HP
+// Ranged tuning (2026-12-16, "guns should hit more",
+// then again the same day: "with the lag they still
+// miss too much"): bullets fly faster again (speed
+// x1.15, slowest guns x1.25), fire faster (cd x0.85),
+// scatter tightens (spread x0.8) and per-hit damage
+// eases x0.9 so time-to-kill only improves a little
+// while hits land far more often. Range is unchanged,
+// so the printed metres, the sight ring and the
+// bullet's death point still agree; the 45%-of-max-HP
 // single-volley cap is untouched. Melee is unchanged.
+// The lag half of the fix lives elsewhere: shots and
+// hit reports flush to the server the moment they
+// happen (no waiting for the heartbeat), remote foxes
+// are drawn extrapolated along their velocity, and a
+// remote bullet that arrives old gets a hitbox grace
+// scaled by its age (see updateProjectiles).
 export interface WeaponDef {
   id: string;
   name: string;
@@ -1169,79 +1176,79 @@ export const isMelee = (def: WeaponDef) => def.kind === "melee";
 export const meleeArc = (def: WeaponDef) => 0.95 + def.splash / 220;
 export const WEAPONS: WeaponDef[] = [
   { id: "pachinko", name: "ひのきのパチンコ", desc: "素早く連射できる最初の武器",
-    price: 0, dmg: 8, cd: 0.33, pellets: 1, spread: 0, speed: 860,
+    price: 0, dmg: 7, cd: 0.28, pellets: 1, spread: 0, speed: 1080,
     range: 560, splash: 0, knock: 130, slow: 0, color: "#ffb74d", glow: "#ffe0b2" },
   { id: "starbow", name: "星の弓", desc: "遠くまでまっすぐ飛ぶ星の矢",
-    price: 800, dmg: 14, cd: 0.51, pellets: 1, spread: 0, speed: 1150,
+    price: 800, dmg: 13, cd: 0.43, pellets: 1, spread: 0, speed: 1320,
     range: 760, splash: 0, knock: 170, slow: 0, color: "#ffd93b", glow: "#fff9c4" },
   { id: "windshot", name: "雷鳴の散弾銃", desc: "5発ばらまく近距離の雷鳴",
-    price: 4000, dmg: 6, cd: 0.78, pellets: 5, spread: 0.093, speed: 900,
+    price: 4000, dmg: 5, cd: 0.66, pellets: 5, spread: 0.074, speed: 1040,
     range: 430, splash: 0, knock: 90, slow: 0, color: "#a5d6a7", glow: "#e8f5e9" },
   { id: "flamestaff", name: "炎の杖", desc: "当たると爆ぜる火の玉",
-    price: 20000, dmg: 23, cd: 0.66, pellets: 1, spread: 0, speed: 840,
+    price: 20000, dmg: 21, cd: 0.56, pellets: 1, spread: 0, speed: 1050,
     range: 620, splash: 78, knock: 260, slow: 0, color: "#ff7043", glow: "#ffccbc" },
   { id: "icespear", name: "氷の槍", desc: "当たった相手を凍らせて鈍らせる",
-    price: 80000, dmg: 18, cd: 0.39, pellets: 1, spread: 0, speed: 1250,
+    price: 80000, dmg: 16, cd: 0.33, pellets: 1, spread: 0, speed: 1440,
     range: 820, splash: 0, knock: 150, slow: 1.3, color: "#81d4fa", glow: "#e1f5fe" },
   { id: "thunderrifle", name: "雷のライフル", desc: "一撃が重い超高速の雷弾",
-    price: 300000, dmg: 31, cd: 0.98, pellets: 1, spread: 0, speed: 1650,
+    price: 300000, dmg: 28, cd: 0.83, pellets: 1, spread: 0, speed: 1900,
     range: 1000, splash: 0, knock: 320, slow: 0, color: "#ffee58", glow: "#fffde7" },
   { id: "dragoncannon", name: "竜の砲", desc: "3発の爆炎弾を一度に放つ",
-    price: 1500000, dmg: 14, cd: 0.85, pellets: 3, spread: 0.076, speed: 920,
+    price: 1500000, dmg: 13, cd: 0.72, pellets: 3, spread: 0.061, speed: 1060,
     range: 640, splash: 56, knock: 220, slow: 0, color: "#ef5350", glow: "#ffcdd2" },
   { id: "starcannon", name: "星屑キャノン", desc: "星屑の大爆発。決闘場の切り札",
-    price: 6000000, dmg: 50, cd: 1.28, pellets: 1, spread: 0, speed: 970,
+    price: 6000000, dmg: 45, cd: 1.09, pellets: 1, spread: 0, speed: 1120,
     range: 700, splash: 118, knock: 420, slow: 0, color: "#ce93d8", glow: "#f3e5f5" },
   { id: "mameppou", name: "豆鉄砲", desc: "小さい豆をぱちぱち連射",
-    price: 300, dmg: 5, cd: 0.22, pellets: 1, spread: 0, speed: 900,
+    price: 300, dmg: 4, cd: 0.19, pellets: 1, spread: 0, speed: 1040,
     range: 480, splash: 0, knock: 80, slow: 0, color: "#a1887f", glow: "#efebe9" },
   { id: "hanabi", name: "花火筒", desc: "打ち上げ花火がぱっと爆ぜる",
-    price: 1500, dmg: 13, cd: 0.74, pellets: 1, spread: 0, speed: 760,
+    price: 1500, dmg: 12, cd: 0.63, pellets: 1, spread: 0, speed: 950,
     range: 540, splash: 64, knock: 200, slow: 0, color: "#ff4081", glow: "#fce4ec" },
   { id: "shuriken", name: "風切り手裏剣", desc: "速くてまっすぐ、連投できる",
-    price: 2500, dmg: 10, cd: 0.3, pellets: 1, spread: 0, speed: 1240,
+    price: 2500, dmg: 9, cd: 0.26, pellets: 1, spread: 0, speed: 1430,
     range: 620, splash: 0, knock: 60, slow: 0, color: "#b0bec5", glow: "#eceff1" },
   { id: "mizudeppou", name: "激流水鉄砲", desc: "2条の水流で押し流す",
-    price: 6000, dmg: 7, cd: 0.18, pellets: 2, spread: 0.043, speed: 970,
+    price: 6000, dmg: 6, cd: 0.15, pellets: 2, spread: 0.034, speed: 1120,
     range: 500, splash: 0, knock: 140, slow: 0, color: "#29b6f6", glow: "#e1f5fe" },
   { id: "dokubari", name: "毒吹き矢", desc: "当たると足が鈍る毒針",
-    price: 12000, dmg: 12, cd: 0.46, pellets: 1, spread: 0, speed: 1130,
+    price: 12000, dmg: 11, cd: 0.39, pellets: 1, spread: 0, speed: 1300,
     range: 700, splash: 0, knock: 70, slow: 0.8, color: "#66bb6a", glow: "#e8f5e9" },
   { id: "jishaku", name: "磁石弾", desc: "当たると大きく吹き飛ばす",
-    price: 30000, dmg: 16, cd: 0.58, pellets: 1, spread: 0, speed: 900,
+    price: 30000, dmg: 14, cd: 0.49, pellets: 1, spread: 0, speed: 1040,
     range: 600, splash: 0, knock: 520, slow: 0, color: "#ef5350", glow: "#ffebee" },
   { id: "hikari", name: "光刃ブーメラン", desc: "光の刃が高速で飛ぶ",
-    price: 50000, dmg: 20, cd: 0.38, pellets: 1, spread: 0, speed: 1360,
+    price: 50000, dmg: 18, cd: 0.32, pellets: 1, spread: 0, speed: 1560,
     range: 680, splash: 0, knock: 120, slow: 0, color: "#fff176", glow: "#fffde7" },
   { id: "ganseki", name: "岩石バズーカ", desc: "重い岩が爆ぜて吹き飛ばす",
-    price: 120000, dmg: 34, cd: 1.07, pellets: 1, spread: 0, speed: 730,
+    price: 120000, dmg: 31, cd: 0.91, pellets: 1, spread: 0, speed: 910,
     range: 580, splash: 70, knock: 380, slow: 0, color: "#8d6e63", glow: "#efebe9" },
   { id: "fubuki", name: "吹雪の扇", desc: "6枚の氷刃を扇状に放つ",
-    price: 200000, dmg: 8, cd: 0.66, pellets: 6, spread: 0.111, speed: 890,
+    price: 200000, dmg: 7, cd: 0.56, pellets: 6, spread: 0.089, speed: 1110,
     range: 460, splash: 0, knock: 70, slow: 0.6, color: "#b3e5fc", glow: "#e1f5fe" },
   { id: "coilgun", name: "電磁コイルガン", desc: "超高速・超長射程の電磁弾",
-    price: 500000, dmg: 25, cd: 0.7, pellets: 1, spread: 0, speed: 1890,
+    price: 500000, dmg: 22, cd: 0.59, pellets: 1, spread: 0, speed: 2170,
     range: 1100, splash: 0, knock: 240, slow: 0, color: "#7e57c2", glow: "#ede7f6" },
   { id: "yougan", name: "溶岩ランチャー", desc: "溶岩弾2発が爆ぜる",
-    price: 900000, dmg: 22, cd: 0.94, pellets: 2, spread: 0.06, speed: 810,
+    price: 900000, dmg: 20, cd: 0.8, pellets: 2, spread: 0.048, speed: 1010,
     range: 620, splash: 66, knock: 280, slow: 0, color: "#ff5722", glow: "#fbe9e7" },
   { id: "kagebari", name: "影縫いの針", desc: "影を縫って長く鈍らせる",
-    price: 2000000, dmg: 27, cd: 0.5, pellets: 1, spread: 0, speed: 1420,
+    price: 2000000, dmg: 24, cd: 0.42, pellets: 1, spread: 0, speed: 1630,
     range: 800, splash: 0, knock: 100, slow: 1.6, color: "#5e35b1", glow: "#ede7f6" },
   { id: "ryusei", name: "流星ハンマー", desc: "流星の重さで叩き飛ばす",
-    price: 3500000, dmg: 58, cd: 1.45, pellets: 1, spread: 0, speed: 700,
+    price: 3500000, dmg: 52, cd: 1.23, pellets: 1, spread: 0, speed: 880,
     range: 520, splash: 54, knock: 560, slow: 0, color: "#ffa726", glow: "#fff3e0" },
   { id: "arashi", name: "嵐の渦砲", desc: "渦巻く4発が爆ぜて押し流す",
-    price: 8000000, dmg: 16, cd: 1.02, pellets: 4, spread: 0.085, speed: 860,
+    price: 8000000, dmg: 14, cd: 0.87, pellets: 4, spread: 0.068, speed: 1080,
     range: 660, splash: 48, knock: 300, slow: 0, color: "#26a69a", glow: "#e0f2f1" },
   { id: "tokidokei", name: "時の砂時計砲", desc: "時の砂で動きを止める",
-    price: 15000000, dmg: 38, cd: 0.85, pellets: 1, spread: 0, speed: 1050,
+    price: 15000000, dmg: 34, cd: 0.72, pellets: 1, spread: 0, speed: 1210,
     range: 760, splash: 40, knock: 160, slow: 2.2, color: "#d4af37", glow: "#fff8e1" },
   { id: "ginga", name: "銀河キャノン", desc: "銀河の大爆発を放つ",
-    price: 40000000, dmg: 65, cd: 1.36, pellets: 1, spread: 0, speed: 1020,
+    price: 40000000, dmg: 58, cd: 1.16, pellets: 1, spread: 0, speed: 1170,
     range: 780, splash: 130, knock: 480, slow: 0, color: "#ab47bc", glow: "#f3e5f5" },
   { id: "shuuen", name: "終焉の星砲", desc: "星の終わりを告げる一撃",
-    price: 120000000, dmg: 86, cd: 1.7, pellets: 1, spread: 0, speed: 920,
+    price: 120000000, dmg: 77, cd: 1.44, pellets: 1, spread: 0, speed: 1060,
     range: 820, splash: 160, knock: 650, slow: 0, color: "#311b4d", glow: "#d1c4e9" },
   // ----- 近距離武器: swing an arc, lunge in, hit hard -----
   { id: "bokken", name: "けやきの木刀", desc: "近距離の基本。素早く振って押し込む",
@@ -2415,6 +2422,12 @@ interface Callbacks {
   onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena") => void;
   // the greeting pose was played; the app broadcasts it
   onEmote?: (text: string) => void;
+  // a shot was fired or a hit landed on me in an online
+  // duel: the app flushes the sync at once instead of
+  // waiting for the next heartbeat, so the bullet (and
+  // the hitmarker) crosses the wire with only the RTT
+  // of lag, not up to a heartbeat interval more
+  onPvpOutbox?: () => void;
 }
 
 // ---------- definitions ----------
@@ -2737,8 +2750,8 @@ export const ARENA_FFA_FORMATION: ArenaSpawnPoint[] = [
 // around the reticle, never a turn toward someone the
 // player is not already aiming at. Pure, so the bend can
 // be unit-checked; the caller supplies line-of-sight.
-export const AIM_ASSIST_CONE = 0.16; // rad around the reticle
-export const AIM_ASSIST_MAX = 0.055; // rad of bend, hard cap
+export const AIM_ASSIST_CONE = 0.21; // rad around the reticle
+export const AIM_ASSIST_MAX = 0.085; // rad of bend, hard cap
 export function aimAssistAngle(
   aim: number,
   fromX: number, fromY: number,
@@ -2750,9 +2763,11 @@ export function aimAssistAngle(
   const dy = targetY - fromY;
   const dist = Math.hypot(dx, dy);
   if (dist < 30 || dist > range) return null;
-  // partial lead: meet the target partway, so a strafing
-  // fox is hittable without the gun tracking it for you
-  const lead = Math.min(0.5, dist / Math.max(1, bulletSpeed)) * 0.55;
+  // strong lead: meet the target most of the way, so a
+  // strafing fox is hittable even through online lag —
+  // the cone and the bend cap still keep the reticle the
+  // player's own (aim at empty air and nothing bends)
+  const lead = Math.min(0.55, dist / Math.max(1, bulletSpeed)) * 0.85;
   const want = Math.atan2(dy + targetVy * lead, dx + targetVx * lead);
   // the cone is judged against where the target IS: a
   // fast jumper's lead point can sit outside the cone
@@ -2766,7 +2781,7 @@ export function aimAssistAngle(
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   const bend = Math.max(-AIM_ASSIST_MAX,
-    Math.min(AIM_ASSIST_MAX, diff * 0.6));
+    Math.min(AIM_ASSIST_MAX, diff * 0.8));
   return aim + bend;
 }
 // who a fighter is to me, for the arena markers: colour
@@ -4615,6 +4630,11 @@ export class Game {
     travelled: number; range: number; splash: number;
     fromBot?: number; // CPU fighter index that fired it (cpu mode)
     weaponLv?: number; // strengthening level for local damage
+    // online only: how old the shot already was when it
+    // reached this client (seconds). The shooter aimed at
+    // a position this stale, so the victim-side hitbox
+    // grows a grace scaled by it — lag compensation
+    spawnAge?: number;
   }[] = [];
   // 近距離武器の振り: a swing arc that lives a fifth of a
   // second, centred on the swinger's body the whole time —
@@ -5030,7 +5050,7 @@ export class Game {
           // big), 軽量 to 45%, 自動 to 55%. きれいMAX never
           // enters this governor at all.
           const floor = this.perf ? 0.3 : this.light ? 0.45
-            : this.save.quality === "normal" ? 0.7 : 0.55;
+            : this.save.quality === "normal" ? 0.6 : 0.55;
           const work = this.drawEma + this.updateEma;
           const missing = this.frameEma > 0.0185;
           // frame interval is the truth: GPU compositing time
@@ -5053,11 +5073,14 @@ export class Game {
           }
         }
       }
-      // 自動 on a weak device: drop physics to 60Hz while frames
-      // miss (jump height is compensated, gates unchanged), and
-      // restore 120Hz once there is headroom again
-      if (this.save.quality === "auto" && this.started && !this.paused) {
-        if (this.frameEma > 0.021) this.physics60 = true;
+      // 自動・普通 on a weak device: drop physics to 60Hz
+      // while frames miss (jump height is compensated,
+      // gates unchanged), and restore 120Hz once there is
+      // headroom again. 軽量/パフォーマンス are always
+      // 60Hz; きれいMAX never drops.
+      if ((this.save.quality === "auto" || this.normal) &&
+          this.started && !this.paused) {
+        if (this.frameEma > 0.0195) this.physics60 = true;
         else if (this.frameEma < 0.0175) this.physics60 = false;
       }
       if (this.paused && this.pausedDrawn) {
@@ -5165,6 +5188,10 @@ export class Game {
       this.aimTouchId = e.pointerId;
     } else {
       this.mouseFire = true;
+      // fire on the click itself, not next frame: at
+      // 20-40fps a frame of input lag is 25-50ms of the
+      // enemy walking out of the reticle
+      this.tryFire();
     }
   };
   private onPointerUp = (e?: PointerEvent) => {
@@ -5951,15 +5978,15 @@ export class Game {
   }
   private particleMul() {
     return this.perf ? 0.02
-      : this.light ? 0.18
-      : this.normal ? 0.5
+      : this.light ? 0.14
+      : this.normal ? 0.38
       : this.save.quality === "pretty" ? 1.7 : 0.85;
   }
   private particleCap() {
     if (this.perf) return this.shed ? 1 : 3;
-    if (this.light) return this.shed ? 8 : 22;
+    if (this.light) return this.shed ? 6 : 16;
     if (this.save.quality === "pretty") return 300; // MAX sheds nothing
-    if (this.normal) return 60;
+    if (this.normal) return this.shed ? 24 : 42;
     return 90;
   }
 
@@ -6030,6 +6057,7 @@ export class Game {
     this.unlockAudio();
     if (name === "attack") {
       this.input.attack = down;
+      if (down) this.tryFire(); // no frame of input lag
     } else if (name === "jump") {
       if (down && !this.input.jump) this.jumpPressed = true;
       this.input.jump = down;
@@ -7307,6 +7335,7 @@ export class Game {
           vy: Math.sin(a) * def.speed,
           weapon: s.weapon, mine: false, shotId: s.id, pellet: i,
           travelled: dist + 36, range: def.range, splash: def.splash,
+          spawnAge: age,
         });
       }
       if (this.inArena) this.sfx("shootFar");
@@ -7983,8 +8012,10 @@ export class Game {
       const my = this.py + PH / 2 + 8 + crouchDip;
       const rawDmg = weaponDamage(def, heldLv);
       const sw = this.addSwing(mx, my, angle, def, 0, false, "me", rawDmg);
-      if (this.inArena && this.onlineMode())
+      if (this.inArena && this.onlineMode()) {
         this.shotQueue.push({ x: mx, y: my, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv });
+        this.cb.onPvpOutbox?.();
+      }
       // 踏み込み deepens with the tier; the finisher
       // steps in hardest of all
       const tier = weaponTier(def);
@@ -8024,8 +8055,10 @@ export class Game {
         weaponLv: heldLv,
       });
     }
-    if (this.inArena && this.onlineMode())
+    if (this.inArena && this.onlineMode()) {
       this.shotQueue.push({ x: ox, y: oy, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv });
+      this.cb.onPvpOutbox?.();
+    }
     this.lastShotAt = this.time;
     this.lastShotAngle = angle;
     const tier = weaponTier(def);
@@ -8182,6 +8215,7 @@ export class Game {
       ) {
         sw.hitDone = true;
         this.hitQueue.push({ shotId: sw.shotId, pellet: 0 });
+        this.cb.onPvpOutbox?.();
         this.hurtFlash = 1;
         this.shake = Math.max(this.shake, 4.5);
         this.vx += dirSign * def.knock;
@@ -8221,10 +8255,10 @@ export class Game {
           for (const t of this.practiceTargets) {
             if (this.time < t.downUntil) continue;
             const direct =
-              p.x > t.x - 29 && p.x < t.x + 29 &&
-              p.y > PRAC_Y - 54 && p.y < PRAC_Y + 6;
+              p.x > t.x - 34 && p.x < t.x + 34 &&
+              p.y > PRAC_Y - 58 && p.y < PRAC_Y + 8;
             const splashed = p.splash > 0 && dead &&
-              Math.hypot(p.x - t.x, p.y - (PRAC_Y - 22)) < p.splash + 21;
+              Math.hypot(p.x - t.x, p.y - (PRAC_Y - 22)) < p.splash + 25;
             if (direct || splashed) {
               this.hitPracticeTarget(
                 t, weaponDamage(def, p.weaponLv ?? 0), def);
@@ -8245,15 +8279,15 @@ export class Game {
           // splash is the blast radius: a body (radius ~17)
           // whose edge enters the blast is hit — the number
           // the shop prints, nothing hidden on top
-          // generous body box (54x58 around a 34x44 fox) plus
+          // generous body box (62x64 around a 34x44 fox) plus
           // the blast edge: a shot that visibly grazes the
           // fox counts, on both sides of the fight
           const hitBox = (x: number, y: number, crouch = false) =>
-            (p.x > x - 10 && p.x < x + PW + 10 &&
-              p.y > y + (crouch ? 12 : -8) && p.y < y + PH + 6) ||
+            (p.x > x - 14 && p.x < x + PW + 14 &&
+              p.y > y + (crouch ? 12 : -12) && p.y < y + PH + 8) ||
             (p.splash > 0 && dead &&
               Math.hypot(p.x - (x + PW / 2), p.y - (y + PH / 2)) <
-                p.splash + 21);
+                p.splash + 25);
           if (p.mine) {
             for (let bi = 0; bi < this.bots.length; bi++) {
               const b = this.bots[bi] as (typeof this.bots)[number];
@@ -8295,16 +8329,23 @@ export class Game {
         if (!p.mine && p.fromBot === undefined && this.inArena && !invuln) {
           const cx = this.px + PW / 2;
           const cy = this.py + PH / 2;
+          // lag grace: the shooter aimed at where I was a
+          // heartbeat-plus-RTT ago, so a bullet that reaches
+          // me already old is judged against a box grown by
+          // how far a running fox covers in that staleness
+          // (capped, so dodging still dodges)
+          const grace = Math.min(18, (p.spawnAge ?? 0) * 75);
           const inBox =
-            p.x > this.px - 10 && p.x < this.px + PW + 10 &&
-            p.y > this.py + (this.crouching ? 12 : -8) &&
-            p.y < this.py + PH + 6;
+            p.x > this.px - 14 - grace && p.x < this.px + PW + 14 + grace &&
+            p.y > this.py + (this.crouching ? 12 : -12) - grace * 0.7 &&
+            p.y < this.py + PH + 8 + grace * 0.7;
           const splashHit =
             p.splash > 0 && dead &&
-            Math.hypot(p.x - cx, p.y - cy) < p.splash + 21;
+            Math.hypot(p.x - cx, p.y - cy) < p.splash + 25 + grace;
           if (inBox || splashHit) {
             const def = weaponById(p.weapon);
             this.hitQueue.push({ shotId: p.shotId, pellet: p.pellet });
+            this.cb.onPvpOutbox?.();
             this.hurtFlash = 1;
             this.shake = Math.max(this.shake, 4);
             this.vx += Math.sign(p.vx || 1) * def.knock;
@@ -8349,7 +8390,7 @@ export class Game {
     // guns got faster and easier to land for everyone;
     // CPU aim error and pace ease back so the player's new
     // hit rate is not handed straight to the bots as well
-    const aimErr = this.skillLerp([0.165, 0.118, 0.068, 0.036]);
+    const aimErr = this.skillLerp([0.185, 0.132, 0.076, 0.04]);
     const react = this.skillLerp([0.58, 0.4, 0.27, 0.18]);
     const speedMul = this.skillLerp([0.84, 0.96, 1.12, 1.24]);
     const mistake = this.skillLerp([0.34, 0.22, 0.12, 0.05]);
@@ -8814,7 +8855,7 @@ export class Game {
             b.facing = dx >= 0 ? 1 : -1;
             b.fireCd = def.cd * (isMelee(def)
               ? this.skillLerp([1.45, 1.22, 1.05, 0.92])
-              : this.skillLerp([1.68, 1.42, 1.22, 1.06]));
+              : this.skillLerp([1.95, 1.65, 1.42, 1.24]));
             if (isMelee(def)) {
               b.ai.swings += 1;
               const focus = Math.max(0.3,
@@ -9749,7 +9790,15 @@ export class Game {
     );
   }
   private get airJumpMax() {
-    const base = this.has("triple") ? 2 : this.has("double") ? 1 : 0;
+    // each technique contributes its own air jump, so
+    // switching 二段 OFF really removes one jump even
+    // with 三段 learned (and vice versa). The one
+    // exception: 三段 remembered without 二段 (a rebirth
+    // blessing) still grants both jumps it always did —
+    // only an owned-but-OFF 二段 subtracts.
+    const base =
+      (this.has("double") ? 1 : 0) +
+      (this.has("triple") ? (this.ownedTech("double") ? 1 : 2) : 0);
     return base +
       (this.inArena && !this.bodyBoostOff() ? this.save.featherLv : 0);
   }
@@ -10127,10 +10176,13 @@ export class Game {
     const wasJump = this.input.jump;
     const wasDash = this.input.dash;
     const wasDown = this.input.down;
+    const wasAttack = this.input.attack;
     this.keysDown.add(k);
     this.syncKeys();
     // the up key IS the jump key
     if (this.input.jump && !wasJump) this.jumpPressed = true;
+    // attack fires on the keypress itself, not next frame
+    if (this.input.attack && !wasAttack) this.tryFire();
     if (this.input.dash && !wasDash) this.dashPressed = true;
     if (this.input.down && !wasDown) this.downPressed = true;
     if (this.spectating && this.started && !this.paused) {
@@ -11224,7 +11276,8 @@ export class Game {
     this.downPressed = false;
     this.hudAcc += dt;
     if (this.hudAcc > (this.light ? (this.activeCourseId ? 0.2 : 0.45)
-      : this.save.quality === "pretty" && !this.activeCourseId ? 0.22 : 0.15)) {
+      : this.save.quality === "pretty" && !this.activeCourseId ? 0.22
+      : this.activeCourseId ? 0.15 : 0.2)) {
       this.hudAcc = 0;
       this.emitHud();
     }
@@ -12805,7 +12858,8 @@ export class Game {
       hud.ownedEffects.join(","), hud.hat, hud.outfit,
       hud.ownedHats.join(","), hud.ownedOutfits.join(","),
       hud.interact, hud.emoteName,
-      hud.altarLv, hud.quality, Math.round(hud.fps / 5),
+      hud.altarLv, hud.quality,
+      Math.round(hud.fps / (this.flat ? 10 : 5)),
       hud.weapon, hud.ownedWeapons.join(","),
       Object.entries(hud.weaponLv).map(([k, v]) => `${k}:${v}`).join(","),
       hud.hpLv, hud.inArena ? 1 : 0, hud.duelUnlocked ? 1 : 0, hud.hp, hud.pvpKills, hud.pvpDeaths,
@@ -12817,7 +12871,11 @@ export class Game {
       hud.specZoom, hud.weapon2, hud.bootsLv, hud.featherLv,
       hud.cpuDifficulty, hud.cpuCount, hud.lapPayout, Math.round(hud.lapPerMin),
       Math.round(hud.renderScale * 50), Math.round(hud.drawMs), hud.cacheTiles,
-      hud.abilities.map((a) => (a.owned ? 1 : 0)).join(""),
+      // owned AND on/off: without the on bit, toggling
+      // 二段/ダッシュ/etc changed nothing on screen until
+      // some unrelated HUD field moved — only 滑空 (via
+      // glideAuto above) looked switchable
+      hud.abilities.map((a) => (a.owned ? (a.on ? 2 : 1) : 0)).join(""),
       hud.bulk
         ? `${hud.bulk.kind}:${hud.bulk.ref}:${hud.bulk.current}:` +
           hud.bulk.options.map((o) => `${o.count}/${o.total}/${o.affordable ? 1 : 0}`).join(",")
@@ -12856,13 +12914,21 @@ export class Game {
       ? Math.min(dprCap, (window.devicePixelRatio || 1) * PRETTY_SCALE)
       : Math.min(dprCap, window.devicePixelRatio || 1) * this.autoScale;
     let dpr = Math.max(0.3, Math.round(rawDpr * 100) / 100);
-    if (q === "light" || q === "performance") {
-      // hard pixel budgets: 軽量 ~0.55MP with its backdrop
-      // and sprites; パフォーマンス ~0.32MP, the least of
-      // any mode — flat shapes and big text stay readable
-      // at that size, and the governor sheds further if
-      // frames actually miss.
-      const budget = Math.sqrt((q === "light" ? 550_000 : 320_000) / Math.max(1, cssW * cssH));
+    if (q !== "pretty") {
+      // hard pixel budgets per mode: パフォーマンス
+      // ~0.32MP (flat shapes, big text), 軽量 ~0.5MP with
+      // its backdrop and sprites, 普通 ~1.15MP, 自動
+      // ~1.6MP. A big Linux window at native resolution
+      // was the single largest cost in 普通 — millions of
+      // pixels of backdrop blit and translucent wash a
+      // frame — and bilinear smoothing keeps the capped
+      // picture soft, never mosaic; the governor sheds
+      // further if frames actually miss.
+      const budget = Math.sqrt(
+        (q === "performance" ? 320_000
+          : q === "light" ? 500_000
+          : q === "normal" ? 1_150_000 : 1_600_000) /
+          Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
     }
     if (q === "pretty") {
@@ -13139,7 +13205,7 @@ export class Game {
       ctx.fillStyle = `rgba(28,78,190,${this.blueWash.toFixed(3)})`;
       ctx.fillRect(0, 0, cssW, cssH);
     }
-    if (!this.perf) {
+    if (!this.perf && !(this.shed && (this.light || this.normal))) {
       // slow colour drift within the floor's own palette:
       // a translucent wash breathing between the theme's
       // accent and sky over ~90 seconds, so the background
@@ -14399,10 +14465,14 @@ export class Game {
         const jump = Math.hypot(p.x - cur.cx, p.y - cur.cy);
         const dtSeen = Math.max(0.05, (now - cur.seenAt) / 1000);
         if (jump <= 420) {
-          cur.vx = Math.max(-900, Math.min(900,
+          // smoothed: heartbeat receipt jitter would
+          // otherwise make the extrapolated fox judder
+          const rvx = Math.max(-900, Math.min(900,
             (p.x - cur.x) / dtSeen));
-          cur.vy = Math.max(-1100, Math.min(1100,
+          const rvy = Math.max(-1100, Math.min(1100,
             (p.y - cur.y) / dtSeen));
+          cur.vx = cur.vx * 0.4 + rvx * 0.6;
+          cur.vy = cur.vy * 0.4 + rvy * 0.6;
         } else { cur.vx = 0; cur.vy = 0; }
         const emoteStart = p.emote && p.emoteAt !== cur.emoteAt
           ? now
@@ -14657,9 +14727,20 @@ export class Game {
     const maxDrawn = this.perf ? 6 : this.light ? 12 : 24;
     let drawn = 0;
     for (const p of this.onlineRt.values()) {
-      // chase the reported position; stale foxes fade out
-      p.cx += (p.x - p.cx) * k;
-      p.cy += (p.y - p.cy) * k;
+      // chase where the fox is heading, not where it was:
+      // the reported position is already a heartbeat plus
+      // half an RTT old on arrival, so extrapolate along
+      // its velocity by that staleness (capped — a fox
+      // that turned is chased back within a few frames).
+      // Aiming at the drawn fox is then aiming at the
+      // real one, which is the whole point in a duel.
+      const ageSec = Math.max(0, (now - p.seenAt) / 1000);
+      const leadX = Math.min(0.34, 0.13 + ageSec);
+      const leadY = Math.min(0.22, 0.09 + ageSec * 0.7);
+      const tx = p.x + Math.max(-120, Math.min(120, p.vx * leadX));
+      const ty = p.y + Math.max(-95, Math.min(95, p.vy * leadY));
+      p.cx += (tx - p.cx) * k;
+      p.cy += (ty - p.cy) * k;
       if (drawn >= maxDrawn) continue;
       if (
         p.cx < this.camX - 110 || p.cx > this.camX + this.viewW + 110 ||
@@ -15089,7 +15170,7 @@ export class Game {
       this.ghostSprites.set(this.save.skin, sprites);
     }
     const maxDrawn = this.shed ? 1
-      : this.perf ? 1 : this.light ? 3 : this.flat ? 5 : 22;
+      : this.perf ? 1 : this.light ? 2 : this.flat ? 4 : 22;
     let drawn = 0;
     ctx.globalAlpha = 0.55;
     // the silhouettes lap on the same real clock the coins do, so

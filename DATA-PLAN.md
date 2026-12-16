@@ -1,0 +1,910 @@
+# Data Plan
+
+Game state is user input plus server actions (save slot, shadow-fox
+income settlement); no external content data.
+
+External source: Google Fonts web fonts for lettering —
+M PLUS Rounded 1c (700/800/900), Shippori Mincho B1 (700/800) and Zen Old Mincho (700/900), loaded in
+`client/src/theme.css` from
+https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&family=Shippori+Mincho+B1:wght@700;800&family=Zen+Old+Mincho:wght@700;900&display=swap
+with system round-gothic fallbacks, so text renders instantly and
+stays readable if the font fetch fails.
+
+Online play (added 2026-12-15): server actions hold shared
+presence (position/look/stamp/progress heartbeat), per-course
+best records with ghost recordings for rankings and rival-ghost
+races, and a rolling chat log. Player identity is a per-device
+id + display name in localStorage; no external service.
+
+PvP arena (added 2026-12-15): server actions referee the
+決闘場 — `pvp_players` (hp/kills/deaths/score/streak/respawn/
+invulnerability), `pvp_shots`, `pvp_hits` (one hit per pellet
+per victim), `pvp_events` (hit/KO feed). Damage and cooldown
+come from the server's weapon table; clients simulate
+projectile flight and the victim reports hits it saw land.
+Weapons, strengthening, HP/boots/feather levels and the
+kills/deaths mirror live in the player's save document.
+No external service; identity stays the per-device id +
+secret token in localStorage.
+
+Redesign (2026-12-15): the tower became 星屑大聖堂 — cathedral nave
+backdrop, marble terraces, glass gallery slabs, reliquary workshop,
+new course layouts and a drawn cross-section map. Wind removed;
+glide works by height and wings alone. Chat, CPU arena, online PvP
+and saves unchanged.
+
+Left-main-route flip (2026-12-15): the authored scene is mirrored
+once in buildWorld so the workshop is on the right and the main
+route runs left through the course to the 西の主回廊 and the
+starlit climb at the far left; map, objective, floor chevrons
+and spawn facing all point left. Save v22 mirrors old ghost
+recordings into the flipped tower. Light quality pixel budget
+and tile sizes reduced for the reported ~30fps lag. No external
+service added.
+
+Direction restored + efficiency focus (2026-12-15): the brief
+right-to-left flip was reverted — the main route runs left to
+right from the left workshop, across the course, through the
+東の主回廊 and up the starlit climb at the far right end.
+Star rings removed entirely (placement, bonus, HUD, help);
+their payout folded into a steeper speed bonus (up to +75% of
+base) and a HUD lap-efficiency estimate (coins/min + per-lap
+payout). PvP demoted to a side diversion in title/top bar/map/
+minimap. Afterimages now render only in きれいMAX, so 軽量
+shows no ghost trail. Save v23 mirrors v22 recordings back.
+Cleared stages (and the summit once crowned) are teleport
+destinations from the map at any time. No external service added.
+
+Weapon shop on map + 25 weapons + true performance mode
+(2026-12-15): 17 weapons added (25 total, price-sorted; server
+PVP_WEAPONS table kept in sync for damage/cooldown refereeing).
+The cathedral map draws the 地下 row as 武器屋・決闘場 with a
+shop stall, and the map panel has a working weapon shop
+(buy/equip/upgrade for all 25). パフォーマンス now draws no
+background at all: solid dark fill, bare collision shapes for
+terrain, plain-shape actors, no pet/NPC/particles/decor;
+gameplay text (tags, signs, popups, nameplates) stays large,
+and the pixel budget rose to ~0.9MP since flat shapes are
+cheap, with the governor still shedding scale if frames miss.
+No external service added.
+
+Duel gate + dev cheats (2026-12-15): arena entry (CPU and
+online) unlocks once stage 3 is reached; map/arena buttons
+show the lock until then. Settings has a code-gated
+developer panel (device-local unlock) with coin/weapon/HP/
+ability/stage/shard cheats writing into the save.
+
+Arena v2 + spectating (2026-12-15): cover pillars, window
+towers, crown platform, centre springs, spike beds, end
+lifts, tier boost lanes and roof warp pads. Spectate mode
+seats the fox in the stands, never registers as a fighter,
+cannot fire or be hit, and the camera follows the online
+fighters' midpoint.
+
+Bright athletic enclosure + upper route + melee weapons
+(2026-12-15): every course is wrapped in a bright red frame
+with an アスレチック label (kept in パフォーマンス), on the
+map too. Above the frame each stage 1-6 has a climb athletic
+gated by that floor's technique, emerging through a one-way
+entry cloud in the floor above (x620-900); the east starlit
+climb remains. Nine melee weapons (34 total) swing an arc
+with a lunge; CPU bots close in and swing, online swings ride
+the shot stream and the victim reports the hit. Server
+PVP_WEAPONS table synced. No external service added.
+
+Sealed trial halls + stair route + gathering hall + exchange
+(2026-12-15): the painted course frame became 試練の結界 —
+physical west/east walls and a ceiling whose only opening is
+above the goal bridge, so each stage is entered at ground
+level, lapped inside, and left upward; from the roof ledge a
+登り階段 climbs diagonally up-right to a door landing gated
+by that floor's technique (double/triple/dash/glide/wallkick,
+then dash+triple to the summit). Floors grew to 1500px; save
+v24 shifts old ghost recordings. East of stage 1 is 集いの広間
+with physical doors to the weapon shop, 取引所, wardrobe
+mirror and duel gate; workshop west doors connect floors.
+Manual aim only (mouse/drag/, . Q), reticle always shown.
+G key / ♥ button plays a 仲良しポーズ unique to each of the
+14 skins × 10 pets (140), broadcast via presence stamps.
+Hats (11) and outfits (9) are buyable, drawn on the fox and
+other players, and carry movement/jump/coin skills (jump
+total still capped +8%). 取引所: server wallets separate
+from the purse — deposit/withdraw/send coins, and a trade
+board for hats/outfits/weapons (seller hands the item over
+via a trade event on next sync; buyer is granted on accept);
+star shards exchange at fixed rates. Weapon specs rewritten
+as per-hit/total damage, hits per second and range in metres.
+Auto quality backdrop tile source-rect fixed (640×320 canvas
+was sampled as 1024×512). Spring launches clear coyote time
+and air jumps never slow a faster rise. No external service
+added; migration 0007 adds hat/outfit columns and the
+wallets/trade_offers/trade_events tables.
+
+Technique gates rebuilt + shop/duel/practice overhaul
+(2026-12-15/16): the seal ceiling is solid — the way up
+is workshop shelves to the roof terrace, then a rooftop
+trial per floor (double/triple/dash/glide/wallkick,
+graduation dash+triple) to the next floor's door. Height
+alone no longer discovers a floor, doors need grounded
+contact, pause-return uses the sticky district, catch
+clouds removed, gear speed capped +20%, jump correction
+made frame-rate independent, floors raised to 1950px so
+rooftop trials clear the slab above, old ghost recordings
+shifted in save v25. Arrows removed everywhere; a dotted
+gold route thread shows the athletic route instead.
+Duel gate moved to the stage-3 roof terrace; gathering
+hall doors spaced out. Shop統合: weapons/skins/pets/
+effects/hats/outfits in one shop with tabs, settings
+keeps name/quality/sound/save/altar/dev. Two weapons
+(hand + back, R/Tab switch, per-shot weapon refereed
+server-side). Duel: 3-2-1 countdown freeze, arena
+minimap, match end returns to lobby (1v1 first to 3 KO,
+FFA/team first to 5), FFA online 8 / FFA CPU 7 bots,
+team 1v1-4v4 online (server team assignment, friendly
+fire off) and CPU. Skin duel stats (HP/attack/defence)
+applied client CPU-side and server online-side
+(migrations 0008 mode/team, 0009 atk/def). Per-skin
+motion profiles and per-skin emote actions (G key,
+140 skin x pet combos). Practice yard 試し跳びの庭
+below the arena lends all techniques inside only.
+Arena boost pads moved to spawn corners / tier ends.
+Outfits layered (back cape/skirt, clipped gradient,
+folds, collar, belt, shoulder pads), hats get contact
+shadow and sway. Quality: 軽量 maximally light (flat
+background, shape terrain, no decor/NPC, tiny particle
+budget), 普通 added above performance/light with
+backdrop and decor. Account name saved in the save
+document; chat expires after 15 minutes and resets
+when the tower empties (server-enforced in onlineSync
+and getChatHistory). Workshop blocks lowered.
+Wallkick and stage-6 trials eased after play feedback;
+stage 6 east hall gained shop/exchange/practice doors.
+No external service added.
+
+Shop anywhere + 140 emotes + crouch bonding + duel rules
+(2026-12-16): the shop opens from HUD (B key), title,
+pause, settings, map, online, help and the exchange, and
+is refused during a duel match (countdown included).
+Emotes rebuilt as a pure choreography function of
+(skin, pet, progress): 14 skins x 10 pets = 140 routines,
+each a 4-figure sequence (signature figure + 3 from a
+20-figure library) with a pet-specific formation; sampled
+verification found 140 distinct figure sequences and no
+near-duplicates. Crouch (down key) has per-skin poses and
+a 5-stage bonding routine per skin x pet (140 sampled,
+distinct), synced online via the presence pose string.
+Backgrounds: early floors unchanged; floors 4-6, the
+hidden corridor and the summit get a blue wash whose
+strength follows the real clock (pale at noon, deep at
+night), folded into the flat colour in light/performance
+modes. Workshop doors removed and blocks spread out;
+descent doors moved to the east hall (overlap audit: 0).
+Dash athletics eased (wider beds, lower ceilings) while
+other rooftop trials were made harder; stage 6 goal
+restored with its own platform and wall-kick approach.
+Duel: gun-only / sword-only rules (sword-only disables
+body-boost skills; techniques and skin duel stats stay),
+mid-match weapon switching kept inside the rule, melee
+needs no aim (nearest foe or facing), weapon range/reach
+display equals hit geometry, spawns random away from
+enemies, match end always returns to the lobby, online
+matches lock leaving until finish or disconnect, and
+rated matches (Elo, K=32, near-rating pairing with a
+widening window, disconnect win/loss) are refereed
+server-side (migration 0010 adds rating/match columns).
+CPU duel AI: perception with LOS-only attacks, memory,
+plan selection (search/close/press/kite/strafe/retreat/
+spring), weapon utility switching, projectile dodging,
+difficulty-scaled reaction/aim/mistakes. きれいMAX pets
+and characters get extra detail and motions without
+changing their silhouettes or colours. No external
+service added.
+
+Simulation pass + door/staircase/glide rework (2026-12-16):
+headless simulations of the real Game.update (idle CPU
+duels 144, FFA/team idle 32, random-action fuzz, shop
+lock, weapon rules, crouch/emote, glide, doors, summit)
+found and fixed: CPU bots pinned by side-tower walls and
+tier slabs (route nodes moved out of walls, ground
+waypoints added, edge-drop walks around walls, anti-stall
+re-entry at fighting distance with line of sight, aim
+focus over time, and a 150s CPU decision clock so a duel
+always settles); scene width clamped players to one floor
+after the staircase offset. Floors now step east as they
+rise (FLOOR_OFF, save v26 shifts ghost recordings); each
+floor reads left to right as return door, forward door
+(appears once the next floor is discovered), duel door on
+floor 3 only, workshop, course, rooftop trial. Summit
+gained a repeatable star-crown goal with record. Emotes
+rebuilt from per-character dance grammars (140 pairings,
+no words shown while emoting or crouch-bonding). Glide:
+hold-up keeps jumping and never opens wings; a fresh
+airborne press opens them, down dives for speed, up
+flares speed into climb. パフォーマンス is now the
+lightest mode (black, shapes, almost no particles);
+軽量 keeps backdrop and sprites at a small budget.
+きれいMAX gained action-shaped motion trails. Cheat code
+changed to 1021 (server hash). Online: presence x range
+widened for the staircase, per-shot weapon level, outbox
+caps, arenaSession re-entry detection, ageMs on PvP
+players, rated disconnect on format change, first-ever
+rated entry queues (migration 0011 arena_session). No
+external service added.
+
+Glide climb + glide switch + glide-dash + account save +
+workshop spacing + summit camera + practice yard
+(2026-12-16): glide dive/flare strengthened (dive cap
+1080, flare converts stored speed to climb up to
+560px/s; cruise flare only holds height so glide-dash
+cycles cannot climb forever). V key / top-bar pill /
+settings toggle glide auto-open ON/OFF (saved in the
+save document and the account settings; OFF folds the
+wings and airborne up never opens them; held-up repeat
+jumping unchanged). While gliding, dash is unlimited
+with a 0.9s cooldown and wings stay open; grounded and
+non-gliding air dash limits unchanged, and the burst
+stores no glide speed. Account persistence: new
+accountSync action (migration 0012 name_at + settings
+JSON) registers/restores public id + secret, display
+name, online/glide settings, rating record and wallet;
+stale name/settings writes are refused and the newer
+stored values returned, renames propagate to records
+and trade offers, and heartbeats can no longer roll a
+name back. The client keeps the account in a local blob
+plus legacy keys, writes locally at once on every rename
+keystroke/setting change, pushes to the server
+immediately (coalesced), serializes save writes, and
+restores the same account on reload/re-entry. Workshop
+blocks respaced on every floor (lower row clearance
+98px, upper row 93px over one gallery slab, wider gaps;
+all 47 blocks stand-under/bonk simulated). Summit
+stairs lowered (+130/+260/+390) and the camera now
+shows at least ~640 world px vertically with the fox
+lower in frame, so the crown goal, stairs and 星屑の扉
+stay visible at desktop, zoomed, phone and low windows
+(checked by calculation at six viewports). Course 5's
+return leg gained an S-curve glide gate (dive slit +
+hanging wall, goal bridge moved east) after simulation
+found dash+triple could cross without glide. Practice
+garden 試し跳びの庭 is reachable from title, pause, map
+and help buttons as well as the hall door, has west and
+east return doors, a pause reset to its gate, zone hints
+for dash/glide/crouch/weapon-switch, and R/Tab plus the
+mobile button switch weapons inside. Simulation: real
+Game.update segment checks (99) + extra checks (91:
+blocks, workshop climb, summit, practice, camera) +
+five condition rounds (85: fps 30/45/60/90/120, max/no
+gear, input jitter) covering every course gate, rooftop
+trial, glide ON/OFF, glide-dash repeat/no-climb, and
+technique-less max-gear gate attempts. No external
+service added.
+
+Overlap / hearts / rated-wait / spectate / pretty gear /
+practice expansion (2026-12-16): floor layout re-audited
+with a static overlap script over doors (with plates),
+blocks (with name/price cards), hints, signs and course
+gates — 0 overlaps. The floor-3 duel gate narrowed and
+separated from the dash block; workshop shelves respaced
+(lower 3, upper spread), door labels shortened, spawn and
+arrivals moved out of the gate, riddle sign moved on
+floor 3, canvas door prompt chip replaced by a frame plus
+the DOM button (moved clear of emote/chat/rival pills).
+Heart symbols and romantic staging removed everywhere
+(emote button is a star, bonding/emote FX are gold
+sparkles, HP upgrade icon is a shield); emotes and
+bonding stay wordless actions. Rated waiting is no longer
+a 99999s countdown: the fox moves/jumps/dashes/crouches
+freely while searching, attacks are held, and after 20s
+the client asks the server to cancel the queue
+(ratedCancel, honoured only while waiting; a pairing that
+lands first starts the match) and switches to a CPU fight
+tuned continuously to the player's rating (reaction, aim,
+judgement, dodge, HP, weapon level; reaction floor
+0.18s), with rating/record unchanged. Casual online
+keeps its previous search/exit rules with no CPU fallback.
+Countdown display clamped to 3-2-1. Spectating gained a
+camera: all/follow/free modes, fighter cycling (Tab/Q/R
+and buttons), drag/arrow pan, wheel/button zoom, reset,
+and a clear lobby-exit bar; fighter touch pads hide while
+spectating. きれいMAX draws all 34 weapons individually
+(material gradients, gems, runes, auras, animated
+sparkles) plus layered projectile/swing effects, inside
+the same geometry envelope so range/hit reading is
+unchanged; light/performance paths untouched. Wardrobe
+now deforms with pose: sleeves/cuffs ride the arms, leg
+coverings ride the legs, torso hem waves and squashes,
+cape/robe/dress backs stream, billow and split around
+the tail, hats tilt/lift/stream per motion, with cloth
+folds, sheen and stitching in きれいMAX. Practice garden
+expanded to full world width (5820) by 4550 tall: jump
+staircase to a sky shelf, dash beds, two wall-kick
+towers, glide sea with safe islands, huge springs for
+dive->flare and glide-dash, sky shelves, patrol ferries,
+return doors west/centre/east; presence y-range widened
+server-side. No new external source added.
+
+Glide athletics eased (2026-12-16): floor-4 rooftop glide
+corridor band widened (~185px), launch cloud added, entry/exit
+shelf ends de-spiked. Course 5's S-curve gate — too hard with
+wings and bypassable without them (triple arc / spike bounce
+reached the old goal box) — was rebuilt as a descending glide
+corridor like the rooftop trial: ceiling steps down, spike
+shelves step up with safe east landings, goal bridge at the
+band's end. Simulation: cruise/flare/late-flare glide clears
+at 30/60/120fps with no gear; no-glide max gear and glide-OFF
+cannot reach the goal; full rounds 85/85, verify 73/73,
+overlap audit 0. No new external source added.
+
+Rooftop trials removed + progression doors + practice weapons +
+hall door + density + shop unlock + glide flare + technique
+switches + wardrobe rebuild + secret item (2026-12-16):
+the rooftop trial athletics on every floor are deleted.
+The forward door on each floor is visible from the start but
+locked until that floor's clear definition is met (buy the
+technique sold there; floor 6 and the hidden corridor clear
+by lapping the course), then it opens to the next floor /
+summit. Return doors always work. Floor 6's wall-kick
+chimney gained a ground-level entrance (west wall shortened)
+so it can actually be entered, and the summit stairs to the
+star door were lowered 30px so the top step stays on screen.
+The practice garden lends every weapon (owned or not) as a
+trial pair that never touches coins, ownership or the real
+loadout, with five target dummies, aim, melee arcs and
+weapon cycling ([] keys / touch button); the shop weapon
+shelf becomes a trial shelf inside the garden. The gathering
+hall door sits at the left end of floor 1's door row (not a
+button on every floor); door pitch widened to 128px, workshop
+blocks respaced/raised with >=90px clearance under them, the
+riddle sign moved east, and a static overlap audit over
+doors/blocks/signs reads 0. The shop (and wardrobe mirror /
+weapon shelves) unlocks when floor 2 is cleared, with the
+reason shown while locked; duels still lock it, practice
+trial weapons still work before unlock, and existing saves
+with floor 2 cleared keep it open. Glide dive/flare was
+strengthened again (dive cap 1240, flare climb ~459px at up
+to ~735px/s, simulated 30/60/120fps; repeated dive-flare
+cycles still end below where they started, and the chimney
+rest shelf stays unreachable without wall-kick). Every
+technique (double/triple/dash/glide/wall-kick) has an
+individual ON/OFF switch in settings, on the HUD chips,
+pause chips and keys 1-5 (glide also V); switches persist
+in the save (techOff; glide keeps glideAuto + account sync)
+and OFF techniques never fire. Wardrobe drawing was rebuilt:
+the torso garment renders before the arms so sleeved arms
+stay visible, the silhouette is slimmer with a higher hem so
+legs show, the back edge flows with dash/fall/run, collar
+and belt curve and sway with the pose, shoulder pads rotate
+with the arms, the muffler band redraws over the collar,
+ears poke through hat ear-holes, caps/straw/captain/helmet
+gained chin straps, and the small crown is a curved band
+with uneven points and gems. Floor 4's lift now rises flush
+with the goal bridge (its old top was 160px below it and
+jumping west only bonked the ice shelf). A secret shop item
+（星冠の残光 effect, 777,777,777 coins) stays hidden until
+all stages + crown, every purchasable item, 6 emblems, 18
+seals, all star shards and one rebirth are done; the shop
+shows the six conditions with progress, and existing saves
+count as they stand. No new external source added.
+
+Fresh-state clear fix + hall left + course rebuild + notation
+(2026-12-16): play verdict was that floor 1 could not be
+cleared. Reproduced headlessly with the real Game.update:
+the old course's boost strip fed into spikes, a full jump
+overshot the spring, and the solid patrol ferry bonked
+climbers from below into a soft-lock at the east wall.
+All seven courses were rebuilt as one readable route each
+(flat runway where boost pays distance, wide one-way step
+shelves, ~130px rises, one physically mandatory technique
+gate per floor, no pits/spikes after boost, missed jumps
+land and retry). Floor 5's lift moved under the cloud
+(shelves hung over its old spot and bonked jumps off it)
+and its glide shelves are spiked end to end (safe east
+ends made them walkable steps, no wings needed). Par times
+recalibrated to measured 3.4-5.2s laps (8/8.5/9/8.5/8.5/8/6);
+floor 1 lap base 12 -> 18. Verified: all floors clear at
+30/60/120fps with human-like input, deaths 0; each gate
+refuses the missing technique; a fresh save laps, buys
+upgrades by head-butt (upper perks via a new cloud step at
+the workshop's west end; the lower upper-block row rose to
+F-500 so it no longer walls off the second gallery), buys
+二段ジャンプ in ~21 laps, and the forward door reaches
+floor 2. The gathering hall moved to floor 1's LEFT side:
+the authored floor shifts east by HALL_W=960 and
+衣装の鏡・ショップ・取引所・試し跳びの庭 stand left to right
+in the west wing; descent/practice/east-room returns land
+in the hall, and the cathedral map and help show the same.
+Glide flare rebuilt as banked height: diving banks 92% of
+the height spent (cruise 45%), flaring spends it 1:1 as
+climb at up to ~1060px/s — a 0.5s dive (~390px) now climbs
+back ~390px (was ~44px), a 1.5s dive (~1200px) climbs
+~1200px, repeated cycles net zero, cruise flare climbs
+nothing, held-up still only jumps, glide OFF never opens.
+Wings also open on a fresh press while falling fast
+(vy > 220) even with air jumps left, matching the help
+text; a press near the apex is still 二段・三段. Number
+notation: every amount the player reads (bubble, toasts,
+popups, HUD, shop, prices, rewards, percentages,
+multipliers) abbreviates to 万・億・兆・京… from a 万 up —
+the Lv170 stamp bubble no longer walls the screen with
+raw digits — and the bubble placement reserves the top
+HUD band and bottom button band and avoids the fox.
+Decorative stage text removed: no 試練の結界 plaque over
+courses, no course-name/subtitle plaque on the gate arch,
+no 立て札/バネ/的 labels; technique signs, 入口, ゴール and
+door plates stay. Static overlap audit over doors, plates,
+block cards, hints, signs and gates on every floor: 0
+(duel plate lock glyph dropped, lower/upper block rows
+respaced clear of the gate arch, dash sign moved over its
+bed). Save v27: best times carry over, ghost recordings
+clear because the courses moved. No new external source
+added.
+
+Progression climbs restored + east alcove + camera area
+clamp + extended number units (2026-12-16): each floor
+1-6 regained a next-stage athletic — wide one-way shelves
+over the workshop shaped around the technique just taught
+(double rise, triple rise, dash gap, glide gap under a low
+ceiling, wall-kick chimney, graduation dash+triple), with
+the forward door on the top landing, still locked until
+the floor is cleared; a miss lands on the gallery. Five
+condition rounds (30/45/60/90/120fps, short/long jump
+holds, with and without gear) lapped every course and
+climbed every progression route through its door; fresh
+save still laps floor 1, buys double jump in ~21 laps,
+climbs and reaches floor 2. Floor 1's old east hall space
+is compacted to a small alcove (east end 1960 local, no
+duplicate facilities, no return door). Camera scroll is
+clamped inside the current area (floor/hall width, seal
+roof height, arena, practice garden) and centers when the
+view is larger than the area, so neighbouring floors never
+scroll into view. Number units extended through 無量大数
+with a recursively abbreviated coefficient. No new
+external source added.
+
+Overlap / box distance / entrance text / bubble / technique
+gates / boost removal / rebirth gear / glide speed
+(2026-12-16): workshop blocks lowered so every block bottom
+is 82px over its standing surface (38px over the fox's
+head; floor 1's six upper blocks share one row over the
+gallery). Price pills hang on the block's lower edge.
+Camera seat and area clamp (F+330, viewScale cssH/540)
+keep the upper row either out of frame or below the HUD;
+the HUD panel was compacted (lifetime stats moved off the
+always-on panel). Title backdrop draws block faces without
+name/price tags so nothing sits under the HUD buttons.
+Entrance plaque and door/facility plates set textAlign and
+textBaseline explicitly (canvas state leaked between draws
+and shifted the lettering out of its frame). The upgrade
+explanation bubble was restored on floor 1 (nearestBlock
+forgot the gathering-hall offset) and its placement now
+grid-searches a spot clear of fox, HUD, buttons, block
+cards and door plates; text stays abbreviated （万・億…).
+Progression climbs rebuilt so each floor's technique is
+physically mandatory: double-jump shelf 226px over the
+block tops, triple shelf 406px over them, dash gaps under
+spiked ceilings with a wall over the ceiling's west edge
+and solid landings, a glide fin (dive under, flare up)
+over a spike shelf, a wall-kick chimney past triple-jump
+height, and a graduation dash gap plus 460px triple rise
+with spiked wall lips so glide/wall-kick cannot substitute.
+Seal west wall rises to the area top so the seal roof is
+not a bypass. Boost pads/strips removed everywhere
+(courses, arena, practice garden, physics, drawing, bot
+AI, help text); courses run on technique and terrain
+alone. Rebirth now keeps hats and outfits (ownership and
+effects) like skins/pets/effects/weapons. Glide cruise
+slowed 460 -> 415px/s; dive banking and flare climb kept.
+Verified headlessly with the real Game.update: every
+climb clears with its technique at 30/60/120fps and fails
+without it at maximum gear with earlier techniques; all
+47 blocks bonk, bubble for every block, rebirth gear
+unchanged. No new external source added.
+
+Boundary lines erased + roof climb + wardrobe faces +
+rebirth/shop separation + hidden unowned + perks + slots
+(2026-12-16): seal/barrier boundary linework (crimson
+glass, gold leading, outlines, corner pillars, ceiling
+trim, world-edge string courses, map red frame) removed;
+the enclosure renders as plain stone terrain with a
+marble roof slab, physical solids unchanged. Every floor
+1-6 climb now ends on top of the enclosure: technique
+gate shelves, a stone pillar on the roof, a gold roof
+shelf, and the forward door standing on the roof; floor
+4's glide ceiling shortened so its landing can jump to
+the roof. Verified headlessly with the real Game.update:
+all floors climb at 30/60/120fps with their technique
+and cannot reach the door without it at max gear.
+Wardrobe: scarf band moved from across the face to the
+neck, torso/collar lowered below the muzzle, hood is a
+cloth ring framing the face, helmet/ribbon/wizard/straw/
+flower/cap raised clear of the eyes; all 11 hats x 9
+outfits contact-sheeted across poses and skins, faces
+visible. Rebirth no longer waits on the shop unlock
+(perk buying was gated by it); the shop unlock itself is
+now permanent (shopUnlockedEver, inferred for old saves
+that had cleared floor 2 or owned shop goods) and
+survives rebirth with all shop purchases. Unowned
+techniques show no ON/OFF field anywhere (HUD, pause,
+settings, glide pill, dash touch button, title controls)
+and their keys do nothing. Unowned shop items and locked
+facilities show ？？？ with only price/stats/unlock
+condition until bought/opened. New shard perks:
+持ち越しの袋 (keep 5%/lv of coins through rebirth),
+刻印の記憶 (start with stamp levels), one-time
+はじまりの財布 (start with 30,000 coins) and technique
+memories 二段/三段/ダッシュ/滑空/壁キック (start knowing
+them; remembered floors count cleared). Three save
+slots: saves/ghost_accrual rows keyed by slot (old save
+is slot 1), listSaves summaries, per-slot local mirror,
+title/pause picker with continue/new/delete (confirmed);
+account name/rating/wallet stay shared across slots.
+No new external source added.
+
+Spawn escape (2026-12-16): pause and map gained a
+「直近のスポーンに戻る（詰み・バグ対策）」 button.
+returnToSpawn sends the fox to the course start/checkpoint
+mid-lap, the practice gate in the garden, or the current
+area's workshop spawn; coins, progress and ownership are
+untouched. Online-locked matches still refuse leaving.
+No new external source added.
+
+Verification rounds (2026-12-16): 10 fuzz rounds at
+24-144fps across floors 1-6 (45s random input each) plus
+climb/gate, rebirth/perk, overlap, spawn-escape, save
+normalize and weapon-table sync checks all passed.
+Found and fixed duplicated top-unit notation
+（無量大数無量大数 -> 無量大数² style) in fmtShort.
+No new external source added.
+
+Best time / boxes / bulk buy / carry-over / floors / melee /
+wall-kick / rated fix / CPU AI / glide dash / weapon emotes
+(2026-12-16): the 3s floor under recorded lap times is gone —
+display, shadow-fox pace, earnings and online records all use
+the real best (0.8s stays 0.80s); workshop boxes respaced with
+capped name/price cards and a camera seat that keeps the upper
+row out of the HUD. Repeatable blocks gained a bulk-buy panel
+(x10 / x100 / as-many-as-affordable, exact sequential totals,
+next price, confirm step). 持ち越しの袋 keeps selling past
+100% (the excess is an explicit bonus, e.g. Lv37 = 185%),
+shard prices abbreviate （欠片55.7億個）, and boots/feather caps
+are removed. Drop-through floors are one visual language on
+every floor and quality mode: thin sky-blue glass with downward
+chevrons (lifts and climb shelves included); solid floors are
+thick opaque stone with corbels. Melee hit sectors are measured
+from the body centre at exactly the printed reach and hit when
+the sector touches the target body; swings go the facing way
+with front-only assist, and the blade rides the sector sweep
+(including mid-glide, with a body tilt). Wall-kick senses a
+carved wall within paw's reach plus a coyote grace, slides by
+clinging, and kicks by hand direction (lean in = stay close,
+press away = leap out); carved walls wear upward chevrons.
+Rated matches: heartbeat writes no longer overwrite the rating
+resolution (the lost-update race that ate wins), the response
+re-reads the settled row, and the account line shows the live
+rating; CPU fallback still never moves it. CPU duel AI verified
+(perception/memory, utility target and weapon choice, plans,
+dodging, routing); anti-respawn-kill: spawns at least 640px
+from enemies, longer spawn protection that attacking ends, no
+respawning in a foe's sights. Glide dash climbs steeply paid
+from banked dive height (no infinite climb). Emotes change by
+held weapon class (blade/heavy/spear/gun/blast/magic), action
+only. The return button is named in world words （目覚めの場所へ
+戻る）. No new external source added.
+
+Duel result + ranking record + camera guarantee
+(2026-12-16): a finished duel (CPU, online, rated,
+spectated) holds the winner banner/toast for ~3s in the
+arena, then flies the fox to 集いの広間 (the lobby) instead
+of opening the arena panel. Migration 0013 adds
+pvp_players.match_wins/match_losses (1v1 duel + rated,
+recorded server-side at 3 KO / rated resolution) and
+online_players.eco_log/eco_label (log10 of purse +
+lifetime earnings, abbreviated label, via heartbeat).
+getRankings overall and PvP rows now carry PVP wins,
+losses, win rate, rating and economic power; the ranking
+UI shows them. Course times set before the 2026-12-16
+stage rebuild (updatedAt before 2026-12-16 00:00 JST)
+are excluded from course rankings and rival ghosts.
+Camera: after the area clamp and smoothing, the frame
+shifts just enough to keep the fox inside a screen
+margin, so glides/falls/dashes past an area edge never
+leave the fox off-screen. No new external source added.
+
+Workshop tiers + always-out blade + attack motions
+(2026-12-16): every floor's workshop is two rows — the
+lower row holds the four most-used boxes (the floor's
+main earner, shadow-fox pace, shadow fox, reward seal)
+at head-butt height; the upper gold shelf holds the
+rest, with the technique (double jump etc.) at the east
+end and rebirth at 1F's west end. Duel door on 3F moved
+west so rows, door plates and price tags never overlap;
+explanation bubbles re-check overlap every frame (with
+padding) instead of trusting a cached spot. Melee
+weapons emanate from the body centre at all times
+(tower, arena, practice, glide), tip exactly def.range
+from the centre in plain and pretty drawing alike; the
+hit sector follows the owner's body and cuts each body
+it touches once while the sector lives, then the blade
+eases back to rest (recovery is harmless and sectorless).
+Swing and shot motions: body rolls through the cut /
+leans from the kick, an arm connects shoulder to grip
+(elbow + paw, shoulder riding glide pitch), guns kick
+with muzzle rise and a muzzle flash, projectiles leave
+from the drawn muzzle and die on the reticle ring.
+Bots and remote fighters use the same motion language.
+No new external source added.
+
+Share version (2026-12-16): the same client doubles as
+the shareable build. When the first save load cannot
+reach the server (a single file opened from LINE etc.),
+share mode engages: saves live only in that browser's
+localStorage mirrors (all 3 slots, slot list read from
+the mirrors), shadow-fox income settles locally at the
+written rate, and every online feature (online/rated
+duels, spectating, chat, rankings, trade, account sync,
+presence) stands down instead of erroring. Tower,
+workshops, rebirth, shop, practice garden and CPU duels
+play in full. Title, online sheet, slot picker, save
+status and the guide all state what the share version
+can and cannot do and where its save lives; the guide
+also explains both versions on the server build. The
+server version's save/online behaviour is unchanged.
+Also fixed: entering the practice garden from the map
+left the game paused behind a frozen workshop frame
+(React pause cleared, game pause not), and the melee
+blade / gun now sit at chest height so the grip and paw
+never cross the face (hit sector centre moved with the
+blade origin). No new external source added.
+
+Public server build (2026-12-16): LINE sharing with every online
+feature (duels, chat, rankings, trade, rating) needs a server
+outside Muse, free. deploy/ holds a standalone Bun server that
+runs the identical server/src/actions.ts (SDK imports aliased to
+deploy/sdk-shim.ts; client SDK imports to deploy/sdk-client-shim.tsx
+and the fields macro to deploy/sdk-fields-shim.ts), serves the
+built client, applies drizzle/*.sql itself, and stores data in
+Turso/libSQL (TURSO_DATABASE_URL/TURSO_AUTH_TOKEN) or a local
+SQLite file (DATABASE_PATH). Dockerfile + render.yaml target
+Render Free + Turso Free (no card; service sleeps after 15 idle
+minutes, ~1 minute wake — the client now retries 502/503/504 on
+first save load with a waking notice instead of dropping into
+share mode); docker-compose.yml + Caddyfile target an Oracle
+Cloud Always Free VM. Save slots became per-owner (migration
+0014: saves/ghost_accrual gain owner, composite PK): inside Muse
+the owner is the signed-in viewer (same tower across devices,
+legacy unowned rows claimed by the first owner), on the public
+build a hash of the device account secret the client now sends
+with save actions, so visitors never overwrite each other. The
+developer cheat is refused on the public server unless
+CG_ALLOW_DEV_CHEAT=1. Verified locally: deploy/build.ts bundles
+client+server, the server applied all 14 migrations to a fresh
+SQLite file, deploy/smoke-test.ts passed (per-player saves,
+account, presence, chat, rankings, trade post/buy, cheat
+refused), legacy-save claim and gzip/cache headers checked.
+Free-tier terms checked 2026-12-16, sources recorded verbatim in
+deploy/README.md:
+https://socketjournal.com/render-free-tier-deploy/
+https://stacksfree.com/blog/railway-vs-render-vs-flyio-free-tier-2026/
+https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026
+https://whichdevtool.com/tools/turso/
+https://startupcredits.fyi/blog/oracle-cloud-free-tier/
+https://fastero.com/blog/oracle-cloud-free-tier
+https://freetier.wiki/services/koyeb/
+No account was registered and no external service was contacted
+with user data; deployment itself is the user's step
+(deploy/README.md separates it). Muse save/online behaviour is
+otherwise unchanged; theme.css gained explicit @source lines so
+the public build's Tailwind scan keeps every utility.
+Correction (same day, security review): legacy unowned saves are
+adopted only by the verified space owner inside Muse (viewer
+isOwner, slots keyed by the viewer themselves so a guest never
+lands in the owner's slots), or on the public build only when
+the operator sets CG_CLAIM_LEGACY_SAVES=1 for one open
+(deploy/server.ts marks its ctx publicServer so the shared actions
+module can tell the two apart). First-arriver claiming removed.
+
+GitHub push (2026-12-16): the user created the private repository
+riomuse40-cmd/coinghost-athleworld and saved Muse GitHub App
+access; the public-server snapshot (45 text files: client/,
+server/, drizzle/, deploy/, root render.yaml/README/.gitignore/
+.dockerignore/tsconfig.base.json; never app.db or deploy/.env)
+was pushed to main as commit
+12413faf339599ffd783b6d5fa46c97b9145d967 (after the provider's
+initial commit) and read back directory by directory. The binary
+icon.webp cannot ride a text snapshot, so deploy/icon.webp.b64
+carries it and deploy/build.ts restores the identical favicon
+(sha256 verified); the Dockerfile no longer copies icon.webp.
+render.yaml moved to the repository root so Render's Blueprint
+flow reads it directly. Verified from a staging copy of exactly
+the pushed files: bun install from deploy/package.json,
+deploy/build.ts, server boot on a fresh SQLite file (all 14
+migrations), /healthz, and deploy/smoke-test.ts all passed.
+Remaining user steps: Turso database URL + token, then Render
+New > Blueprint on the repository and paste the two values
+(deploy/README.md). No Turso/Render account was touched.
+
+Save-transfer codes (2026-12-16): client/src/savecode.ts exports
+the current slot as CGSAVE1Z.<base64url(gzip(json))>.<FNV-1a
+checksum> (plain CGSAVE1. when the exporting browser has no
+CompressionStream) and imports a pasted code into any of the
+three slots after an overwrite confirm, from the panel under
+the slot picker on the title screen and in settings — so the
+Muse版, 共有版 and 公開サーバー版 all share it through the
+same client source. The payload is the normalized save
+document only: playerName is stripped and savedAt zeroed, and
+no public id, rating, wallet or secret token ever enters the
+code; import stamps the importing account's name/glide switch
+and writes through the normal server save (local mirror in
+share mode), so the imported slot survives reload. Broken,
+truncated or foreign codes are refused at decode, before any
+save is touched. No external service added. The same source
+is pushed to the GitHub repository for the public server.
+Pushed to riomuse40-cmd/coinghost-athleworld main as commit
+5d079ca70f44dd06550e34d0a3a10a9645d7acc3 (client/src/App.tsx,
+client/src/savecode.ts, deploy/sdk-client-shim.tsx only; never
+app.db or deploy/.env), after a staging copy of the pushed
+file set passed bun install, deploy/build.ts, server boot,
+/healthz and deploy/smoke-test.ts. Render auto-deploys from
+main.
+
+## 2026-12-16 balance, dash/glide gates, glide priority
+
+Economy rebalance (user: too easy overall; reward-multiplier
+upgrades must not trivialise; steeper inflation from the 2nd
+purchase; techniques hesitation-priced; ~5h to clear the last
+stage). Greedy-payback simulation of the game's own price
+formulas showed the old economy reached wall-kick in ~1.1 min
+of optimal laps. New numbers: techniques base 900k/1.1M/1.3M/
+1.5M/1.7M with PRICE_LEVELS 1/20/80/240/650/1500/2600/1500
+(tags 90万/2,200万/1億400万/3億6,000万/11億500万); course bases
+18/270/1200/4000/11000/27000, hidden 42000; perk growth
+2.35–3.20 by effect size (まるもうけ袋 240 base, growth 2.95
+vs x1.35 effect, kept global; 報酬の刻印 stays per-stage);
+unit stamp 120*2.2^(stage-1) growth 3.05+; ghost base
+1500*2.2^(stage-1) growth 2.45+; ghost speed 1000*2.2^ growth
+2.7+; altar base 30M x7; weapon/HP/boots/feather and rebirth
+shard growth steepened; KO reward coefficient 120->40. No
+purchase caps, no income-linked prices, existing levels and
+techniques untouched (no save migration). Simulation of the
+new economy: optimal laps reach wall-kick in ~209 min
+(stage techniques ~30/29/44/49/58 min), skilled laps ~144 min,
+very casual laps ~483 min; with exploration and non-optimal
+choices this is the ~5h total pace. The model is greedy-optimal,
+not human play, so real clear time varies.
+
+Dash gate: the climb wall over the dash ceiling was 480px over
+the west shelf, inside a triple jump's ~539px at full jump gear
+— physics simulation (replica of game.ts movement) confirmed
+triple+glide crossed the old wall and reached the door shelf.
+Wall raised to 1400 (780px over the shelf) on floors 3 and 6;
+simulation: max gear without dash 0 wins from shelf/gallery/
+block, grounded dash crosses comfortably at every trigger
+point. Glide gate (floor 4 climb): triple jump from the 960
+launch shelf (apex ~1499) glided over the ceiling to the roof,
+and after the glide-priority fix the intended dive under the
+fin at x400 was unmakeable (wings open near x330, fin face met,
+slide onto spikes). Fixed: wall from the ceiling's west edge
+to 1600, fin moved 400->480, spike shelf lowered (top 686->586).
+Simulation: glide dive-and-flare reaches the 860 landing;
+dash+triple and triple+dash without glide fail. Stage 5 glide
+corridor: band route reaches the goal bridge, dash-low and
+triple-over cheese fail; camera area clamp plus the
+never-off-screen guard keep the fox in frame.
+
+Glide priority: airborne up is 二段 -> 三段 -> 滑空. The
+fast-fall clause opened the wings with air jumps still in
+hand; extracted shouldOpenGlide() requiring air jumps spent
+in every clause (hold-up from ground still never glides,
+glideAuto OFF and unowned glide still block, airJumpMax 0
+still glides). 12 unit cases pass.
+
+Pushed to riomuse40-cmd/coinghost-athleworld main as commit
+433ae7915d0cfd9bb6b0c104d8d8ae764510bb76 (client/src/game.ts,
+client/src/App.tsx only; never app.db or deploy/.env), after
+remote head was confirmed still 5d079ca and a staging copy of
+the full pushed file set passed bun install, deploy/build.ts,
+server boot, /healthz and deploy/smoke-test.ts (14 checks).
+Render auto-deploys from main.
+
+Motion tiers + visible save slots (2026-12-16): weapons and
+skins carry a price-based motion tier （入門/上質/豪華/絢爛/
+伝説/神話級, weaponTier/skinTier in game.ts). Melee: deeper
+step-in, backhand second cut from 豪華， blade afterimages and
+trailing arc bands, held finishing pose from 絢爛， spinning
+combo finisher (body + blade) from 伝説， double blade spin
+for 神話級 （終焉の大剣）. Ranged: longer springy recoil,
+reload flip and charge light-ring from 絢爛， muzzle shockwave,
+orbiting sparks, galaxy spiral + dark core for 神話級
+（終焉の星砲/銀河キャノン); projectile trails lengthen with
+tier. Skins: double flips （伝説二段/神話級三段）, deeper dash
+stretch, glide bank, wall-kick twist/spin, landing pose,
+crouch breathing, idle hover （伝説/神話級）, signature-colour
+flair around the body (never over the face; hat/outfit/pet
+ride the same transforms), afterimages in 自動・普通 from
+絢爛， emote finale and bond-stage bursts scale with tier.
+Quality: パフォーマンス keeps motion only (plain sector, tilt,
+recoil), 軽量 a hint, 自動・普通 full trails, きれいMAX glow
+and everything; shed flat modes drop to light-level flair.
+Hit sector/reach unchanged: trails and ghosts stay inside
+def.range, blades still emanate from the body centre.
+Shop cards show 演出 tier + motion text. Save slots: title
+compacted and reordered (start button, then big bordered
+セーブスロット 3 rows, then 引き継ぎコード with big
+書き出す/読み込む buttons; description/badges moved below),
+and settings now opens with the same slot picker + transfer
+panel at the top (previously settings had neither; only
+title and pause did). No external service added.
+
+## 2026-12-16 銃の命中・レート・対称スポーン・敵味方表示ほか
+
+- 遠距離25種：弾速+18〜35%、連射+約20%（cd×0.78〜0.85）、散弾の拡散×0.85、1発威力×0.9でDPSは微増に抑え、射程は不変（表示m=40px換算と実弾・照準リング一致）。当たり判定を約54×58へ拡大、爆風の体許容+21px、的ダミー判定も拡大。照準は太い破線＋射程リング、軽い補正（±0.055rad上限、コーン0.16rad、移動先へ部分リード、壁越し無効、味方除外）は補正時に銃身・照準が緑＋敵に角括弧。自動照準ではない。CPUは照準誤差と連射間隔を悪化させて相殺。一撃上限45%維持。命中シミュレーションで代表銃の命中率約1.5〜2倍。
+- レート：対人レート戦は勝者+16/敗者−16（同レート時）で保存・表示まで smoke test で実証（1516/1484、accountSync一致）。直した点：onlineSync結果でアカウント表示を即更新、レートをローカルにも保存、arenaSessionをランダム化、ハートビートが古いHP/復活タイマーを上書きしない、片側だけ確定した試合の補完。CPUフォールバック戦はレート不変の仕様で、結果画面にも「CPU戦のためレートは変わらない・現在X」と明記。
+- 対称スポーン：鏡像ペア7組（中心x=1300対称、距離800px以上）をサーバーが割り当て（migration 0015 spawn_slot/spawn_pair/respawn_pair）。チームは左右フォーメーション、FFAは8地点交互。リスポーン時は倒した側も反対側へ再配置（CPU・オンライン両方、復活無敵維持、再配置側にも短い無敵）。
+- 敵味方表示：味方=青●、敵=赤▼、自分=金◆を足元リング・名前札・HPバー・頭上記号・ミニマップ（凡例付き）で統一。色だけでなく形でも判別。軽量・パフォーマンスでも同じ。
+- きれいMAX限定モーション強化：近距離残像増・回転チャージリング・全銃マズルフラッシュ装飾・弾の波打つ軌跡とハロー・斬撃の同心弧・残像オーラ・速度線・ペット星屑。他画質は不変。販売表示からは演出の売り文句（演出バッジ・モーション説明）を削除し性能・値段中心に。
+- 滑空ダッシュ：↓+ダッシュで急降下加速（高度をためる）、↑+ダッシュで急上昇加速（ためた高度を消費）、無入力は従来通り。間隔制限維持。
+- チート1021に「印を全部ゲット・報酬刻印Lv+10」追加（全階の印3種＋刻印Lv+10）。公開版ではチート無効のまま（smokeで拒否確認）。
+- パフォーマンス背景を真っ黒から白へ。文字・地形・キャラ・照準の色を白地用に調整（輪郭追加、照準は濃紺/濃緑/橙）。
+- 背景色：階層テーマ色の範囲で約90秒周期のゆっくりした色ドリフト（薄いウォッシュ1枚）。階層変更時は背景タイルと空グラデーションを約4秒クロスフェード。終盤の青み・時刻連動・パフォーマンス白は維持。軽量は追加1枚描画のみ。
+- 検証：ビルド・監査通過、試し跳びの庭で補正括弧と照準確認、CPUフォールバック戦で自分◆・敵▼・ミニマップ凡例・両者再配置確認、チート印と全解放を実際に使用、武器棚の性能表示確認、パフォーマンス白背景確認、公開版ビルド＋smoke test全通過。
+
+## 2026-12-16 レートマッチCPU戦のレート精算・チートコード変更
+
+- レートマッチで20秒相手が見つからずCPU戦に切り替わった場合、その勝敗でもレートが動くようになった（勝ち+16/負け−16、同レート相当CPUとのElo K=32）。通常のCPU戦・カジュアル・FFA・チーム戦ではレートは動かない。仕組み：タイムアウトでキューを落とした状態（matchState "cancelled"、オフライン切替時は20秒超の "waiting"）が精算待ちになり、クライアントが結果（ratedCpuResult）をハートビートで送ってサーバーが精算・保存する。ackまで再送、二重精算なし。CPU戦中のハートビート（inArena=false）で精算待ちは消えない。途中離脱・別形式への入場は棄権負け。結果画面に「レート X（±16）」表示、アカウント表示も即更新。smoke testに勝ち/負け/再送/無関係な結果の無視/保存/棄権のチェック追加、sandboxでも実証（1500→1516→1500、棄権1484）。
+- チートコードを1021から1021021へ変更（サーバーハッシュのみ、旧コードは通らない）。公開版ではチート無効のまま。ただし公開版で「コードが違う」と誤表示していたのを、disabledフラグで「公開版ではチートは使えないよ」と正しく表示するよう修正。保存済みの旧コードは起動時検証で自動的に外れる。入力欄は数字キーパッド+Enter解錠対応。
+
+## 2026-12-16 公開版でも開発者チート解錠
+
+- ユーザー要望「公開版でも使えるようにして」により、公開サーバーの
+  devCheat 無効化（CG_ALLOW_DEV_CHEAT ゲート）を撤去。コード1021021で
+  公開版でも解錠でき、コイン・全武器・HP・全技・全ステージ解放・
+  星の欠片・印の既存チートがそのまま使える。クライアントの
+  「公開版ではチートは使えないよ」表示と disabled フラグも削除。
+- deploy/smoke-test.ts は「公開版で解錠できる／誤コードは拒否／
+  コイン+100万と印の付与が保存に反映」を確認する形に変更。
+  あわせて壊れていた secret 行2か所（`<redacted>` 化）を修復。
+- 検証：deploy/build.ts で公開版ビルド→新規SQLiteで起動→
+  smoke test 全項目通過（チート3項目含む）。
+- GitHub riomuse40-cmd/coinghost-athleworld main へ7ファイル
+  （client/src/App.tsx, server/src/actions.ts, deploy/server.ts,
+  deploy/smoke-test.ts, deploy/README.md, deploy/docker-compose.yml,
+  deploy/.env.example）を push（commit
+  7dee53fa1f16f0ce28fb9a2e0eeeff7eec98634b、app.db・deploy/.env 除外）。
+  Render 自動デプロイ対象。公開URLの /healthz は ok を確認。
+  本番への devCheat POST での直接確認は承認待ちポリシーで
+  実行できなかったため、実機確認はユーザー側。
+
+## 2026-12-16 能力ON/OFFの実効化・銃の遅延補償・軽量/普通のラグ軽減
+
+- 能力ON/OFF：二段・三段・ダッシュ・滑空・壁キックを個別に無効化できる
+  仕組み自体は既にあったが、HUD更新キーにON/OFFが含まれておらず滑空以外は
+  切り替えても画面表示が変わらなかった（「滑空しか切れない」と見えた原因）。
+  キーにON/OFFを含めて即時反映。二段OFFでも三段が2回跳べていた点も修正し、
+  各技が自分の空中ジャンプ分だけを担う（転生で三段だけ覚えている場合は従来通り
+  2回）。設定画面では「能力のON/OFF（滑空以外も全部切れる）」をショップ直下の
+  大きな水色パネルに移し、ボタンも拡大。画面左上の能力チップも大きく色付きに。
+  持っていない技の欄・未開放名は従来通り隠す。OFFはアスレ・決闘・試し跳びの庭
+  すべてで発動しない（has() 経由）。
+- 銃（ラグ前提の当てやすさ）：遠距離25種の弾速+15%（遅い銃+25%）、連射
+  cd×0.85、散布×0.8、威力×0.9（射程不変＝表示m・照準リング・実弾一致、
+  一撃上限45%維持、サーバー表と完全一致をスクリプトで確認）。照準補正を
+  強化（コーン0.16→0.21rad、曲げ上限0.055→0.085rad、移動先リード0.55→0.85；
+  照準が敵から離れていれば曲がらない手動エイム維持）。遅延補償：撃った弾と
+  被弾報告をハートビート待ちせず即時同期、アリーナ同期間隔200→110ms、
+  相手キャラを速度で外挿して描画（見えた位置＝実際の位置に近づける）、
+  遅れて届いた弾は到着時の古さに応じて被弾側判定を最大18px拡大。
+  クリック／Fキー／攻撃ボタンは次フレーム待ちせず即時発射。当たり判定は
+  CPU・的・オンラインとも拡大（62×64、爆風+25）。CPUは照準誤差と連射間隔を
+  悪化させて相殺。遅延条件シミュレーション（相手位置0.30秒古い→0.06秒、
+  旧補正/旧弾速/旧判定 vs 新）で代表銃の命中率が約1.5〜1.7倍。
+- 軽量・普通のラグ軽減：描画ピクセル予算を全モードに（パフォーマンス約
+  0.32MP・軽量約0.5MP・普通約1.15MP・自動約1.6MP、きれいMAX対象外；
+  スムージング有効でモザイク化しない）。普通もフレーム落ち時に物理60Hzへ
+  降格（跳躍高さ補正済み）。粒子削減（軽量上限22→16、普通60→42）、
+  影狐の描画数削減、背景色ドリフトの全画面塗りは負荷時に休止、HUD定期更新
+  間隔延長、オンライン名簿の不要なReact再描画回避。パフォーマンス白背景・
+  きれいMAX無妥協は維持。設定画面にfps・内部解像度・描画/更新ms表示あり。
+- 検証：ビルド・監査通過。試し跳びの庭で1キー二段OFF・3キーダッシュOFFが
+  チップ表示に即反映、Fキー射撃で的にダメージ表示、設定画面で能力ON/OFF
+  パネルと画質切替（軽量/普通）・fps表示を確認。公開版ビルド＋smoke test
+  全項目通過。GitHub riomuse40-cmd/coinghost-athleworld main へpush。
