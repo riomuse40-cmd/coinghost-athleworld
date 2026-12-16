@@ -164,6 +164,14 @@ export const pvpPlayers = sqliteTable("pvp_players", {
   // client arena-entry counter: a changed session is a
   // fresh match even if no heartbeat left the arena
   arenaSession: integer("arena_session").notNull().default(0),
+  // symmetric spawns: formation slot assigned on entry
+  // (1v1 side / team slot / FFA slot), the mirror pair a
+  // 1v1 start uses, and the mirror pair chosen at a KO
+  // for the victim's respawn (the killer re-places on
+  // its other side, so respawns cannot be camped)
+  spawnSlot: integer("spawn_slot").notNull().default(0),
+  spawnPair: integer("spawn_pair").notNull().default(0),
+  respawnPair: integer("respawn_pair").notNull().default(0),
   // 1v1 match record (duel + rated), for the ranking's
   // PVP wins and win rate
   matchWins: integer("match_wins").notNull().default(0),

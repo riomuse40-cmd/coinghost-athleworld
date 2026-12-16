@@ -99,6 +99,13 @@
       "when": 1797399707710,
       "tag": "0014_per_owner_save_slots",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797407149084,
+      "tag": "0015_pvp_spawn_slots",
+      "breakpoints": true
     }
   ]
 }

@@ -1137,6 +1137,15 @@ export function bondChoreography(
 // the arc instead of bursting. Ranged range is the projectile's
 // travel in px from the muzzle; splash is the blast radius in
 // px (a body whose edge enters the blast is hit).
+// Ranged tuning (2026-12-16, "guns should hit more"):
+// every gun fires faster (cd x0.78-0.85 by class), its
+// bullet flies faster (speed x1.18-1.35, slowest guns
+// most), scatter tightens (spread x0.85) and per-hit
+// damage eases x0.9 so time-to-kill only improves a
+// little while hits land far more often. Range is
+// unchanged, so the printed metres, the sight ring and
+// the bullet's death point still agree; the 45%-of-max-HP
+// single-volley cap is untouched. Melee is unchanged.
 export interface WeaponDef {
   id: string;
   name: string;
@@ -1160,79 +1169,79 @@ export const isMelee = (def: WeaponDef) => def.kind === "melee";
 export const meleeArc = (def: WeaponDef) => 0.95 + def.splash / 220;
 export const WEAPONS: WeaponDef[] = [
   { id: "pachinko", name: "ひのきのパチンコ", desc: "素早く連射できる最初の武器",
-    price: 0, dmg: 9, cd: 0.42, pellets: 1, spread: 0, speed: 640,
+    price: 0, dmg: 8, cd: 0.33, pellets: 1, spread: 0, speed: 860,
     range: 560, splash: 0, knock: 130, slow: 0, color: "#ffb74d", glow: "#ffe0b2" },
   { id: "starbow", name: "星の弓", desc: "遠くまでまっすぐ飛ぶ星の矢",
-    price: 800, dmg: 15, cd: 0.62, pellets: 1, spread: 0, speed: 900,
+    price: 800, dmg: 14, cd: 0.51, pellets: 1, spread: 0, speed: 1150,
     range: 760, splash: 0, knock: 170, slow: 0, color: "#ffd93b", glow: "#fff9c4" },
   { id: "windshot", name: "雷鳴の散弾銃", desc: "5発ばらまく近距離の雷鳴",
-    price: 4000, dmg: 7, cd: 0.95, pellets: 5, spread: 0.11, speed: 700,
+    price: 4000, dmg: 6, cd: 0.78, pellets: 5, spread: 0.093, speed: 900,
     range: 430, splash: 0, knock: 90, slow: 0, color: "#a5d6a7", glow: "#e8f5e9" },
   { id: "flamestaff", name: "炎の杖", desc: "当たると爆ぜる火の玉",
-    price: 20000, dmg: 26, cd: 0.8, pellets: 1, spread: 0, speed: 620,
+    price: 20000, dmg: 23, cd: 0.66, pellets: 1, spread: 0, speed: 840,
     range: 620, splash: 78, knock: 260, slow: 0, color: "#ff7043", glow: "#ffccbc" },
   { id: "icespear", name: "氷の槍", desc: "当たった相手を凍らせて鈍らせる",
-    price: 80000, dmg: 20, cd: 0.5, pellets: 1, spread: 0, speed: 980,
+    price: 80000, dmg: 18, cd: 0.39, pellets: 1, spread: 0, speed: 1250,
     range: 820, splash: 0, knock: 150, slow: 1.3, color: "#81d4fa", glow: "#e1f5fe" },
   { id: "thunderrifle", name: "雷のライフル", desc: "一撃が重い超高速の雷弾",
-    price: 300000, dmg: 34, cd: 1.15, pellets: 1, spread: 0, speed: 1400,
+    price: 300000, dmg: 31, cd: 0.98, pellets: 1, spread: 0, speed: 1650,
     range: 1000, splash: 0, knock: 320, slow: 0, color: "#ffee58", glow: "#fffde7" },
   { id: "dragoncannon", name: "竜の砲", desc: "3発の爆炎弾を一度に放つ",
-    price: 1500000, dmg: 16, cd: 1.0, pellets: 3, spread: 0.09, speed: 680,
+    price: 1500000, dmg: 14, cd: 0.85, pellets: 3, spread: 0.076, speed: 920,
     range: 640, splash: 56, knock: 220, slow: 0, color: "#ef5350", glow: "#ffcdd2" },
   { id: "starcannon", name: "星屑キャノン", desc: "星屑の大爆発。決闘場の切り札",
-    price: 6000000, dmg: 55, cd: 1.5, pellets: 1, spread: 0, speed: 760,
+    price: 6000000, dmg: 50, cd: 1.28, pellets: 1, spread: 0, speed: 970,
     range: 700, splash: 118, knock: 420, slow: 0, color: "#ce93d8", glow: "#f3e5f5" },
   { id: "mameppou", name: "豆鉄砲", desc: "小さい豆をぱちぱち連射",
-    price: 300, dmg: 6, cd: 0.28, pellets: 1, spread: 0, speed: 700,
+    price: 300, dmg: 5, cd: 0.22, pellets: 1, spread: 0, speed: 900,
     range: 480, splash: 0, knock: 80, slow: 0, color: "#a1887f", glow: "#efebe9" },
   { id: "hanabi", name: "花火筒", desc: "打ち上げ花火がぱっと爆ぜる",
-    price: 1500, dmg: 14, cd: 0.9, pellets: 1, spread: 0, speed: 560,
+    price: 1500, dmg: 13, cd: 0.74, pellets: 1, spread: 0, speed: 760,
     range: 540, splash: 64, knock: 200, slow: 0, color: "#ff4081", glow: "#fce4ec" },
   { id: "shuriken", name: "風切り手裏剣", desc: "速くてまっすぐ、連投できる",
-    price: 2500, dmg: 11, cd: 0.38, pellets: 1, spread: 0, speed: 1050,
+    price: 2500, dmg: 10, cd: 0.3, pellets: 1, spread: 0, speed: 1240,
     range: 620, splash: 0, knock: 60, slow: 0, color: "#b0bec5", glow: "#eceff1" },
   { id: "mizudeppou", name: "激流水鉄砲", desc: "2条の水流で押し流す",
-    price: 6000, dmg: 8, cd: 0.22, pellets: 2, spread: 0.05, speed: 760,
+    price: 6000, dmg: 7, cd: 0.18, pellets: 2, spread: 0.043, speed: 970,
     range: 500, splash: 0, knock: 140, slow: 0, color: "#29b6f6", glow: "#e1f5fe" },
   { id: "dokubari", name: "毒吹き矢", desc: "当たると足が鈍る毒針",
-    price: 12000, dmg: 13, cd: 0.55, pellets: 1, spread: 0, speed: 880,
+    price: 12000, dmg: 12, cd: 0.46, pellets: 1, spread: 0, speed: 1130,
     range: 700, splash: 0, knock: 70, slow: 0.8, color: "#66bb6a", glow: "#e8f5e9" },
   { id: "jishaku", name: "磁石弾", desc: "当たると大きく吹き飛ばす",
-    price: 30000, dmg: 18, cd: 0.7, pellets: 1, spread: 0, speed: 700,
+    price: 30000, dmg: 16, cd: 0.58, pellets: 1, spread: 0, speed: 900,
     range: 600, splash: 0, knock: 520, slow: 0, color: "#ef5350", glow: "#ffebee" },
   { id: "hikari", name: "光刃ブーメラン", desc: "光の刃が高速で飛ぶ",
-    price: 50000, dmg: 22, cd: 0.48, pellets: 1, spread: 0, speed: 1150,
+    price: 50000, dmg: 20, cd: 0.38, pellets: 1, spread: 0, speed: 1360,
     range: 680, splash: 0, knock: 120, slow: 0, color: "#fff176", glow: "#fffde7" },
   { id: "ganseki", name: "岩石バズーカ", desc: "重い岩が爆ぜて吹き飛ばす",
-    price: 120000, dmg: 38, cd: 1.25, pellets: 1, spread: 0, speed: 540,
+    price: 120000, dmg: 34, cd: 1.07, pellets: 1, spread: 0, speed: 730,
     range: 580, splash: 70, knock: 380, slow: 0, color: "#8d6e63", glow: "#efebe9" },
   { id: "fubuki", name: "吹雪の扇", desc: "6枚の氷刃を扇状に放つ",
-    price: 200000, dmg: 9, cd: 0.8, pellets: 6, spread: 0.13, speed: 660,
+    price: 200000, dmg: 8, cd: 0.66, pellets: 6, spread: 0.111, speed: 890,
     range: 460, splash: 0, knock: 70, slow: 0.6, color: "#b3e5fc", glow: "#e1f5fe" },
   { id: "coilgun", name: "電磁コイルガン", desc: "超高速・超長射程の電磁弾",
-    price: 500000, dmg: 28, cd: 0.85, pellets: 1, spread: 0, speed: 1600,
+    price: 500000, dmg: 25, cd: 0.7, pellets: 1, spread: 0, speed: 1890,
     range: 1100, splash: 0, knock: 240, slow: 0, color: "#7e57c2", glow: "#ede7f6" },
   { id: "yougan", name: "溶岩ランチャー", desc: "溶岩弾2発が爆ぜる",
-    price: 900000, dmg: 24, cd: 1.1, pellets: 2, spread: 0.07, speed: 600,
+    price: 900000, dmg: 22, cd: 0.94, pellets: 2, spread: 0.06, speed: 810,
     range: 620, splash: 66, knock: 280, slow: 0, color: "#ff5722", glow: "#fbe9e7" },
   { id: "kagebari", name: "影縫いの針", desc: "影を縫って長く鈍らせる",
-    price: 2000000, dmg: 30, cd: 0.6, pellets: 1, spread: 0, speed: 1200,
+    price: 2000000, dmg: 27, cd: 0.5, pellets: 1, spread: 0, speed: 1420,
     range: 800, splash: 0, knock: 100, slow: 1.6, color: "#5e35b1", glow: "#ede7f6" },
   { id: "ryusei", name: "流星ハンマー", desc: "流星の重さで叩き飛ばす",
-    price: 3500000, dmg: 64, cd: 1.7, pellets: 1, spread: 0, speed: 520,
+    price: 3500000, dmg: 58, cd: 1.45, pellets: 1, spread: 0, speed: 700,
     range: 520, splash: 54, knock: 560, slow: 0, color: "#ffa726", glow: "#fff3e0" },
   { id: "arashi", name: "嵐の渦砲", desc: "渦巻く4発が爆ぜて押し流す",
-    price: 8000000, dmg: 18, cd: 1.2, pellets: 4, spread: 0.1, speed: 640,
+    price: 8000000, dmg: 16, cd: 1.02, pellets: 4, spread: 0.085, speed: 860,
     range: 660, splash: 48, knock: 300, slow: 0, color: "#26a69a", glow: "#e0f2f1" },
   { id: "tokidokei", name: "時の砂時計砲", desc: "時の砂で動きを止める",
-    price: 15000000, dmg: 42, cd: 1.0, pellets: 1, spread: 0, speed: 820,
+    price: 15000000, dmg: 38, cd: 0.85, pellets: 1, spread: 0, speed: 1050,
     range: 760, splash: 40, knock: 160, slow: 2.2, color: "#d4af37", glow: "#fff8e1" },
   { id: "ginga", name: "銀河キャノン", desc: "銀河の大爆発を放つ",
-    price: 40000000, dmg: 72, cd: 1.6, pellets: 1, spread: 0, speed: 800,
+    price: 40000000, dmg: 65, cd: 1.36, pellets: 1, spread: 0, speed: 1020,
     range: 780, splash: 130, knock: 480, slow: 0, color: "#ab47bc", glow: "#f3e5f5" },
   { id: "shuuen", name: "終焉の星砲", desc: "星の終わりを告げる一撃",
-    price: 120000000, dmg: 95, cd: 2.0, pellets: 1, spread: 0, speed: 720,
+    price: 120000000, dmg: 86, cd: 1.7, pellets: 1, spread: 0, speed: 920,
     range: 820, splash: 160, knock: 650, slow: 0, color: "#311b4d", glow: "#d1c4e9" },
   // ----- 近距離武器: swing an arc, lunge in, hit hard -----
   { id: "bokken", name: "けやきの木刀", desc: "近距離の基本。素早く振って押し込む",
@@ -2314,6 +2323,7 @@ export interface PvpFighterView {
   dead: boolean;
   team?: number;
   mode?: string;
+  spawnSlot?: number; // symmetric formation slot from the server
   ageMs?: number; // heartbeat age: a silent fighter is disconnecting
 }
 export interface PvpShotView {
@@ -2361,6 +2371,17 @@ export interface PvpStateView {
   matchResult?: string; // "win" | "loss" | ""
   matchKills?: number;
   opponentMatchKills?: number;
+  // symmetric spawns, assigned by the server: my formation
+  // slot, the mirror pair for a 1v1 start, the pair my next
+  // respawn uses, and every fighter currently waiting to
+  // respawn (so the killer can re-place opposite them)
+  spawnSlot?: number;
+  spawnPair?: number;
+  respawnPair?: number;
+  resolvedAt?: number;
+  respawns?: {
+    id: string; at: number; pair: number; slot: number; team: number;
+  }[];
   shots: PvpShotView[];
   events: PvpEventView[];
   shotLatest: number;
@@ -2671,6 +2692,93 @@ export function pickArenaSpawn(
   }
   return (weighted[weighted.length - 1] as (typeof weighted)[number]).pt;
 }
+// Symmetric spawn pairs across the arena centre (x=1300):
+// a 1v1 start and every respawn put the two fighters on
+// mirror footholds facing each other, never one in the
+// other's sights at fighting distance. Every pair is at
+// least 800px apart, so the anti-respawnkill distance the
+// old random spawn promised (>=640px) still holds.
+export const ARENA_PAIRS: [ArenaSpawnPoint, ArenaSpawnPoint][] = [
+  [{ x: 480, yOff: 0 }, { x: 2120, yOff: 0 }],
+  [{ x: 180, yOff: 0 }, { x: 2420, yOff: 0 }],
+  [{ x: 900, yOff: 0 }, { x: 1700, yOff: 0 }],
+  [{ x: 200, yOff: -140 }, { x: 2400, yOff: -140 }],
+  [{ x: 420, yOff: -290 }, { x: 2180, yOff: -290 }],
+  [{ x: 610, yOff: -440 }, { x: 1990, yOff: -440 }],
+  [{ x: 255, yOff: -590 }, { x: 2345, yOff: -590 }],
+];
+export const arenaPairPoint = (pair: number, side: number): ArenaSpawnPoint => {
+  const p = ARENA_PAIRS[Math.abs(Math.floor(pair)) % ARENA_PAIRS.length] as
+    [ArenaSpawnPoint, ArenaSpawnPoint];
+  return p[side === 1 ? 1 : 0] as ArenaSpawnPoint;
+};
+// team formations: slot i on the left mirrors slot i on
+// the right, so a 4v4 start is two facing lines
+export const ARENA_TEAM_FORMATION: [ArenaSpawnPoint[], ArenaSpawnPoint[]] = [
+  [{ x: 480, yOff: 0 }, { x: 200, yOff: -140 },
+   { x: 420, yOff: -290 }, { x: 610, yOff: -440 }],
+  [{ x: 2120, yOff: 0 }, { x: 2400, yOff: -140 },
+   { x: 2180, yOff: -290 }, { x: 1990, yOff: -440 }],
+];
+// free-for-all formation: eight footholds in four mirror
+// pairs, alternating sides by slot
+export const ARENA_FFA_FORMATION: ArenaSpawnPoint[] = [
+  { x: 180, yOff: 0 }, { x: 2420, yOff: 0 },
+  { x: 200, yOff: -140 }, { x: 2400, yOff: -140 },
+  { x: 420, yOff: -290 }, { x: 2180, yOff: -290 },
+  { x: 610, yOff: -440 }, { x: 1990, yOff: -440 },
+];
+// Gentle aim assist for guns: the reticle is the player's
+// own (mouse / drag / , . keys), but a shot fired with the
+// reticle already near an enemy bends a little toward
+// where that enemy will be when the bullet arrives — at
+// most AIM_ASSIST_MAX radians, only inside a narrow cone
+// around the reticle, never a turn toward someone the
+// player is not already aiming at. Pure, so the bend can
+// be unit-checked; the caller supplies line-of-sight.
+export const AIM_ASSIST_CONE = 0.16; // rad around the reticle
+export const AIM_ASSIST_MAX = 0.055; // rad of bend, hard cap
+export function aimAssistAngle(
+  aim: number,
+  fromX: number, fromY: number,
+  targetX: number, targetY: number,
+  targetVx: number, targetVy: number,
+  bulletSpeed: number, range: number,
+): number | null {
+  const dx = targetX - fromX;
+  const dy = targetY - fromY;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 30 || dist > range) return null;
+  // partial lead: meet the target partway, so a strafing
+  // fox is hittable without the gun tracking it for you
+  const lead = Math.min(0.5, dist / Math.max(1, bulletSpeed)) * 0.55;
+  const want = Math.atan2(dy + targetVy * lead, dx + targetVx * lead);
+  // the cone is judged against where the target IS: a
+  // fast jumper's lead point can sit outside the cone
+  // while the fox itself is right under the reticle, and
+  // that is exactly the shot the assist exists to forgive
+  let diffNow = Math.atan2(dy, dx) - aim;
+  while (diffNow > Math.PI) diffNow -= Math.PI * 2;
+  while (diffNow < -Math.PI) diffNow += Math.PI * 2;
+  if (Math.abs(diffNow) > AIM_ASSIST_CONE) return null;
+  let diff = want - aim;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const bend = Math.max(-AIM_ASSIST_MAX,
+    Math.min(AIM_ASSIST_MAX, diff * 0.6));
+  return aim + bend;
+}
+// who a fighter is to me, for the arena markers: colour
+// AND shape carry it (ally = blue circle, enemy = red
+// triangle, self = gold diamond) so it reads at a glance
+// in every quality mode and without relying on colour
+export type Affiliation = "self" | "ally" | "enemy";
+export const AFFIL_COLOR: Record<Affiliation, string> = {
+  self: "#ffd93b", ally: "#42a5f5", enemy: "#ef5350",
+};
+export const AFFIL_SYMBOL: Record<Affiliation, string> = {
+  self: "◆", ally: "●", enemy: "▼",
+};
 // warp pads on the two tower roofs: step on one, appear on
 // the other — the flank route across the whole pit
 export const ARENA_PADS = [
@@ -4270,6 +4378,7 @@ export class Game {
   private dashTime = 0;
   private dashGrounded = false; // dash began on the ground: jump stays available
   private glideDash = false; // dash began mid-glide: wings stay open
+  private glideDashDir = 0; // -1 up (↑+dash) / 0 flat / 1 down (↓+dash)
   private physDt = 1 / 120; // current physics substep, for jump calibration
   private dashCd = 0;
   private airDashUsed = false;
@@ -4435,10 +4544,17 @@ export class Game {
   private prettyTileMisses = 0;
   private prettyPrefetchCd = 0;
   private adaptWarmup = 45; // cache-painting frames never tune resolution
-  private skyGrad: { key: string; grad: CanvasGradient } | null = null;
+  private skyGrads = new Map<string, CanvasGradient>();
   private blueWash = 0; // late-floor blue, eased toward its target
   private blueTarget = 0;
   private blueMinute = -1;
+  // background colour drift + floor crossfade: the theme
+  // in force, the one fading out, and how far the fade
+  // has run (0..1 over ~4s), so a floor change melts
+  // into the next colour instead of popping
+  private bgTheme: Theme | null = null;
+  private bgPrevTheme: Theme | null = null;
+  private bgFade = 1;
   private vignetteGrad: { key: string; grad: CanvasGradient } | null = null;
   private blockCardSprites = new Map<
     string, { c: HTMLCanvasElement; w: number; h: number }
@@ -4530,7 +4646,10 @@ export class Game {
   // bumped on every arena entry so the server can tell a
   // fresh match from a heartbeat that never left, even
   // when re-entry happens between two heartbeats
-  private arenaSession = 0;
+  // starts random per page load: a counter restarting at 1
+  // could collide with the session the server stored from
+  // the last visit and hide a fresh entry from it
+  private arenaSession = 1 + Math.floor(Math.random() * 1_000_000);
   private hitQueue: { shotId: number; pellet: number }[] = [];
   private seenShots = new Set<number>();
   private seenEvents = new Set<number>();
@@ -4548,6 +4667,7 @@ export class Game {
   // a touch drag on the arena, or , / . (and Q) to swing
   // the reticle. Nothing ever aims for the fox.
   private aimAngle = 0; // world radians, reticle direction
+  private aimLock: { x: number; y: number } | null = null;
   private mouseFire = false;
   private aimTouchId: number | null = null;
   private hurtFlash = 0;
@@ -4573,6 +4693,24 @@ export class Game {
   private lastEnemySeenAt = -1; // game time an enemy was last present
   private enemySeenThisMatch = false;
   private myTeam = 0; // online team assignment from the server
+  // symmetric spawn assignment (server online, local CPU):
+  // formation slot, 1v1 mirror pair, and the pair my next
+  // respawn lands on; the killer re-places on its mirror
+  private mySpawnSlot = 0;
+  private mySpawnPair = 0;
+  private myRespawnPair = 0;
+  private spawnPlacedFor = ""; // mode+slot+pair already placed at start
+  // pending mirror re-placement when my victim respawns
+  // (online: game time + pair + my side; CPU adds who moves)
+  private relocateAt = 0;
+  private relocatePair = 0;
+  private relocateSide = 0;
+  private lastKoTargetId = "";
+  private ratingToastAt = 0; // resolvedAt already announced
+  // CPU respawn bookkeeping: who killed me / whom I killed,
+  // and the mirror pair each pending respawn will use
+  private cpuKillerIdx = -1;
+  private cpuRespawnPair = 0;
   private countdownUntil = 0; // 3,2,1 before a duel starts
   // opponent search: entering an online/rated duel starts a
   // wait clock. The fox moves freely while waiting (only
@@ -4626,6 +4764,8 @@ export class Game {
     // attack may leave (reaction delay), and where the bot
     // has been pinned — a duel must always reach a finish
     lastSeenAt: number; lastDmgAt: number; atkAt: number;
+    killerIdx: number; // -2 = the player, >=0 = bot index, -1 = none
+    respawnPair: number; // mirror pair for the next respawn
     pinX: number; pinY: number; pinSince: number;
     repositions: number;
     ai: { switches: number; dodges: number; dashes: number;
@@ -5672,6 +5812,17 @@ export class Game {
     this.dirty();
     this.emitHud();
   }
+  cheatSeals() {
+    for (const id of [1, 2, 3, 4, 5, 6, 7]) {
+      this.save.seals[String(id)] = 7;
+      this.save.unit[String(id)] =
+        (this.save.unit[String(id)] ?? 0) + 10;
+    }
+    this.toast("[開発] 印を全部ゲット・全階の報酬刻印Lv+10");
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+  }
   cheatShards() {
     this.save.shards += 100;
     this.save.totalShards += 100;
@@ -5756,6 +5907,13 @@ export class Game {
   }
   private get perf() {
     return this.save.quality === "performance";
+  }
+  // きれいMAX only: the extra motion drawing below is
+  // gated on this and nothing else, so 軽量・
+  // パフォーマンス・普通・自動 keep exactly their
+  // current frame cost
+  private get pretty() {
+    return this.save.quality === "pretty";
   }
   // load shedding for weak devices: when frames still miss at
   // the resolution floor in 軽量/パフォーマンス (or 自動 is
@@ -6195,7 +6353,7 @@ export class Game {
     this.teamSize = Math.max(1, Math.min(4, Math.round(teamSize)));
     this.bots = [];
     this.beginArena();
-    this.placeInArena(pickArenaSpawn([]));
+    this.placeAtMyStart();
     this.banner = this.modeLabel();
     this.bannerUntil = this.time + 2;
     this.toast(
@@ -6230,6 +6388,13 @@ export class Game {
     this.lastEnemySeenAt = -1;
     this.ratedCancelPending = false;
     this.cpuRatingEq = 0;
+    this.mySpawnSlot = 0;
+    this.mySpawnPair = Math.floor(Math.random() * ARENA_PAIRS.length);
+    this.myRespawnPair = this.mySpawnPair;
+    this.spawnPlacedFor = "";
+    this.relocateAt = 0;
+    this.lastKoTargetId = "";
+    this.cpuKillerIdx = -1;
     if (this.arenaMode === "rated") {
       // Waiting for a pairing is not a countdown: the fox
       // moves, jumps, dashes and crouches freely in the
@@ -6272,6 +6437,37 @@ export class Game {
     this.airJumps = 0;
     this.airDashUsed = false;
   }
+  // my symmetric start foothold for the current format:
+  // 1v1 a mirror pair by slot, team a facing formation by
+  // team+slot, FFA the alternating formation by slot. The
+  // server assigns slot/pair online; CPU modes assign the
+  // same shapes locally, so every format starts facing.
+  private myStartPoint(): ArenaSpawnPoint {
+    if (this.arenaMode === "team" || this.arenaMode === "teamCpu") {
+      const team = this.cpuMode() ? 0 : this.myTeam;
+      const row = ARENA_TEAM_FORMATION[team === 1 ? 1 : 0] as
+        ArenaSpawnPoint[];
+      return row[Math.min(3, Math.max(0, this.mySpawnSlot))] as
+        ArenaSpawnPoint;
+    }
+    if (this.arenaMode === "ffa" || this.arenaMode === "ffaCpu")
+      return ARENA_FFA_FORMATION[
+        Math.min(7, Math.max(0, this.mySpawnSlot))] as ArenaSpawnPoint;
+    return arenaPairPoint(this.mySpawnPair, this.mySpawnSlot % 2);
+  }
+  private placeAtMyStart() {
+    this.placeInArena(this.myStartPoint());
+    this.spawnPlacedFor =
+      `${this.arenaMode}|${this.myTeam}|${this.mySpawnSlot}|${this.mySpawnPair}`;
+  }
+  // side of a mirror pair I take on respawn / relocation:
+  // 1v1 by slot, team by team, FFA by slot parity — the
+  // other fighter of the pair always takes the mirror
+  private myPairSide(): number {
+    if (this.arenaMode === "team" || this.arenaMode === "teamCpu")
+      return (this.cpuMode() ? 0 : this.myTeam) === 1 ? 1 : 0;
+    return this.mySpawnSlot % 2;
+  }
   // CPU戦: enter the colosseum against CPU fighters. Works
   // offline, pays KO coins like the online arena, and the
   // difficulty sets bot aim, reaction, HP and weapon tier.
@@ -6298,7 +6494,13 @@ export class Game {
     this.beginArena();
     this.pvpStreak = 0;
     this.cpuRespawnAt = 0;
-    this.placeInArena(pickArenaSpawn([]));
+    // symmetric start: my side/slot is drawn, the CPU
+    // fighters take the mirror footholds in spawnBots
+    this.mySpawnSlot = mode === "ffaCpu"
+      ? Math.floor(Math.random() * 8)
+      : mode === "teamCpu" ? 0
+      : Math.floor(Math.random() * 2);
+    this.placeAtMyStart();
     this.spawnBots();
     this.banner = this.modeLabel();
     this.bannerUntil = this.time + 2;
@@ -6513,7 +6715,9 @@ export class Game {
     this.myMatchKills = 0;
     this.matchOver = false;
     this.arenaSession += 1;
-    this.placeInArena(pickArenaSpawn([]));
+    this.mySpawnSlot = Math.floor(Math.random() * 2);
+    this.mySpawnPair = Math.floor(Math.random() * ARENA_PAIRS.length);
+    this.placeAtMyStart();
     this.spawnBots();
     this.countdownUntil = this.time + 3;
     this.cpuInvulnUntil = this.countdownUntil + 0.8;
@@ -6645,6 +6849,15 @@ export class Game {
     this.bannerUntil = this.time + 1.8;
     this.emitHud();
   }
+  private cpuEndDetail(detail: string): string {
+    // a rated search that fell back to CPU never moves the
+    // rating; say so on the result itself, with the rating
+    // it left untouched, so a win here is never mistaken
+    // for a rated win that failed to pay out
+    return this.cpuRatingEq > 0
+      ? `${detail}（CPU戦のためレートは変わらない・現在${this.rating}）`
+      : detail;
+  }
   private checkCpuMatchEnd() {
     if (!this.cpuMode() || this.matchOver) return;
     const target = this.matchTarget();
@@ -6654,11 +6867,11 @@ export class Game {
         const champ = [...this.bots].sort((a, b) =>
           b.kills - a.kills)[0];
         if (champ && champ.kills > this.myMatchKills)
-          this.endMatch(false,
-            `時間切れ。${champ.name}が${champ.kills}KOで制覇した`);
+          this.endMatch(false, this.cpuEndDetail(
+            `時間切れ。${champ.name}が${champ.kills}KOで制覇した`));
         else
-          this.endMatch(true,
-            `時間切れ。${this.myMatchKills}KOで制覇！`);
+          this.endMatch(true, this.cpuEndDetail(
+            `時間切れ。${this.myMatchKills}KOで制覇！`));
         return;
       }
       const ally = this.myMatchKills +
@@ -6667,17 +6880,21 @@ export class Game {
       const enemy = this.bots.filter((b) => b.team === 1)
         .reduce((a, b) => a + b.kills, 0);
       if (enemy > ally)
-        this.endMatch(false, `時間切れ。${ally} - ${enemy} で負けた`);
+        this.endMatch(false, this.cpuEndDetail(
+          `時間切れ。${ally} - ${enemy} で負けた`));
       else
-        this.endMatch(true, `時間切れ。${ally} - ${enemy} で勝った！`);
+        this.endMatch(true, this.cpuEndDetail(
+          `時間切れ。${ally} - ${enemy} で勝った！`));
       return;
     }
     if (this.arenaMode === "ffaCpu") {
       if (this.myMatchKills >= target)
-        this.endMatch(true, `フリーフォーオール制覇！ ${this.myMatchKills}KO`);
+        this.endMatch(true, this.cpuEndDetail(
+          `フリーフォーオール制覇！ ${this.myMatchKills}KO`));
       else {
         const champ = this.bots.find((b) => b.kills >= target);
-        if (champ) this.endMatch(false, `${champ.name}が${champ.kills}KOで制覇した`);
+        if (champ) this.endMatch(false, this.cpuEndDetail(
+          `${champ.name}が${champ.kills}KOで制覇した`));
       }
       return;
     }
@@ -6685,8 +6902,10 @@ export class Game {
       this.bots.filter((b) => b.team === 0).reduce((a, b) => a + b.kills, 0);
     const enemy = this.bots.filter((b) => b.team === 1)
       .reduce((a, b) => a + b.kills, 0);
-    if (ally >= target) this.endMatch(true, `${ally} - ${enemy} で勝った！`);
-    else if (enemy >= target) this.endMatch(false, `${ally} - ${enemy} で負けた`);
+    if (ally >= target)
+      this.endMatch(true, this.cpuEndDetail(`${ally} - ${enemy} で勝った！`));
+    else if (enemy >= target)
+      this.endMatch(false, this.cpuEndDetail(`${ally} - ${enemy} で負けた`));
   }
   private checkOnlineMatchEnd(actorId: string, actorName: string) {
     if (!this.onlineMode() || this.matchOver) return;
@@ -6736,21 +6955,43 @@ export class Game {
     // (a rated fallback tunes both to the player's rating)
     const hpMul = this.skillLerp([0.8, 1, 1.35, 1.8]);
     const lvBase = Math.round(this.skillLerp([0, 2, 6, 14]));
-    const plan: { team: number; slot: number }[] = [];
+    // symmetric formations, mirroring my start foothold:
+    // 1v1 the exact mirror point, team the facing line,
+    // FFA the remaining alternating footholds
+    const plan: {
+      team: number; slot: number; spawn: ArenaSpawnPoint;
+    }[] = [];
     if (this.arenaMode === "ffaCpu") {
-      for (let i = 0; i < 7; i++) plan.push({ team: 10 + i, slot: i + 1 });
+      let n = 0;
+      for (let slot = 0; slot < 8; slot++) {
+        if (slot === this.mySpawnSlot) continue;
+        plan.push({
+          team: 10 + n, slot: n + 1,
+          spawn: ARENA_FFA_FORMATION[slot] as ArenaSpawnPoint,
+        });
+        n += 1;
+      }
     } else if (this.arenaMode === "teamCpu") {
-      for (let i = 0; i < this.teamSize - 1; i++)
-        plan.push({ team: 0, slot: i + 1 });
+      for (let i = 1; i < this.teamSize; i++)
+        plan.push({
+          team: 0, slot: i,
+          spawn: (ARENA_TEAM_FORMATION[0] as ArenaSpawnPoint[])[i] as
+            ArenaSpawnPoint,
+        });
       for (let i = 0; i < this.teamSize; i++)
-        plan.push({ team: 1, slot: this.teamSize + i });
+        plan.push({
+          team: 1, slot: this.teamSize + i,
+          spawn: (ARENA_TEAM_FORMATION[1] as ArenaSpawnPoint[])[i] as
+            ArenaSpawnPoint,
+        });
     } else {
-      plan.push({ team: 1, slot: diff });
+      plan.push({
+        team: 1, slot: diff,
+        spawn: arenaPairPoint(
+          this.mySpawnPair, this.mySpawnSlot % 2 === 0 ? 1 : 0),
+      });
     }
-    const placed: { x: number; yOff: number; team: number }[] = [
-      { x: this.px + PW / 2, yOff: this.py + PH - ARENA_Y, team: 0 },
-    ];
-    this.bots = plan.map(({ team, slot }, i) => {
+    this.bots = plan.map(({ team, slot, spawn }, i) => {
       const [name, skin, ranged, melee] = roster[slot % roster.length] as
         [string, string, string, string];
       const pair = [ranged, melee].filter((id) =>
@@ -6764,10 +7005,6 @@ export class Game {
         if (!pair.includes(extra)) pair.push(extra);
       }
       const maxHp = Math.round(maxHpFor(this.save.hpLv) * hpMul);
-      const enemies = placed.filter((q) => q.team !== team);
-      const allies = placed.filter((q) => q.team === team);
-      const spawn = pickArenaSpawn(enemies, allies);
-      placed.push({ x: spawn.x, yOff: spawn.yOff, team });
       return {
         name: team === 0 ? `${name}（味方）` : name, skin,
         weapon: pair[0] as string, weaponLv: lvBase + (i % 4),
@@ -6791,6 +7028,7 @@ export class Game {
         lastX: spawn.x, wallFails: 0, wallFailAt: -9, airJumpAt: 0,
         patrolIdx: 0,
         lastSeenAt: this.time, lastDmgAt: this.time, atkAt: 0,
+        killerIdx: -1, respawnPair: 0,
         pinX: spawn.x, pinY: ARENA_Y + spawn.yOff, pinSince: this.time,
         repositions: 0,
         ai: { switches: 0, dodges: 0, dashes: 0, jumps: 0,
@@ -6872,6 +7110,12 @@ export class Game {
       return;
     }
     if (typeof state.team === "number") this.myTeam = state.team;
+    if (typeof state.spawnSlot === "number")
+      this.mySpawnSlot = state.spawnSlot;
+    if (typeof state.spawnPair === "number")
+      this.mySpawnPair = state.spawnPair;
+    if (typeof state.respawnPair === "number")
+      this.myRespawnPair = state.respawnPair;
     if (typeof state.rating === "number") this.rating = state.rating;
     if (typeof state.ratedWins === "number") this.ratedWins = state.ratedWins;
     if (typeof state.ratedLosses === "number")
@@ -6890,30 +7134,35 @@ export class Game {
         this.opponentName = state.opponentName ?? "";
         this.opponentRating = state.opponentRating ?? 0;
         // both foxes were free to wander while searching;
-        // re-place at a spawn far from the opponent, then
-        // count 3, 2, 1 from a fair start
-        const oppRt = state.opponentId
-          ? this.onlineRt.get(state.opponentId)
-          : undefined;
+        // re-place on the mirror pair the server assigned
+        // (slot 0 left, slot 1 right, facing each other),
+        // then count 3, 2, 1 from a fair start
         this.projectiles = [];
         this.swings = [];
         this.matchKills.clear();
-        this.placeInArena(pickArenaSpawn(oppRt
-          ? [{ x: oppRt.cx + PW / 2, yOff: oppRt.cy + PH - ARENA_Y }]
-          : []));
+        this.placeAtMyStart();
         this.countdownUntil = this.time + 3;
         this.cpuInvulnUntil = this.countdownUntil + 0.8;
         this.banner = `対戦相手 ${this.opponentName}（レート${this.opponentRating}）`;
         this.bannerUntil = this.time + 2.6;
         this.toast("相手が見つかった。3・2・1で開始！");
         this.sfx("start");
-      } else if (state.matchState === "finished" && !this.matchOver) {
+      } else if (state.matchState === "finished") {
         const won = state.matchResult === "win";
         const delta = state.ratingDelta ?? 0;
         this.matchState = "finished";
-        this.endMatch(won,
-          `レート ${this.rating}（${delta >= 0 ? "+" : ""}${delta}）`);
-        return;
+        if (!this.matchOver) {
+          this.endMatch(won,
+            `レート ${this.rating}（${delta >= 0 ? "+" : ""}${delta}）`);
+          return;
+        }
+        // the local KO banner already ran; still announce
+        // the settled rating once, by its resolution stamp
+        if (state.resolvedAt && state.resolvedAt !== this.ratingToastAt) {
+          this.ratingToastAt = state.resolvedAt;
+          this.toast(
+            `レート ${this.rating}（${delta >= 0 ? "+" : ""}${delta}）`);
+        }
       } else if (state.matchState === "waiting") {
         this.matchState = "waiting";
       }
@@ -6936,6 +7185,42 @@ export class Game {
     }
     this.pvpFighters.clear();
     for (const f of state.players) this.pvpFighters.set(f.id, f);
+    // symmetric start for the non-rated online formats:
+    // once the server's slot/pair assignment is known and
+    // nobody has scored yet, take my formation foothold.
+    // In a casual duel the second entrant's arrival also
+    // re-places the first (the pair changes under them),
+    // and the count restarts so both start facing.
+    if (this.inArena && this.onlineMode() &&
+        this.arenaMode !== "rated" && !this.matchOver &&
+        [...this.matchKills.values()].every((k) => k === 0)) {
+      const key =
+        `${this.arenaMode}|${this.myTeam}|${this.mySpawnSlot}|${this.mySpawnPair}`;
+      const enemyHere = this.enemyPresent();
+      if (key !== this.spawnPlacedFor &&
+          (this.arenaMode !== "online" || enemyHere)) {
+        this.placeAtMyStart();
+        if (this.arenaMode === "online" && enemyHere) {
+          this.countdownUntil = this.time + 3;
+          this.banner = "対戦相手が来た。向かい合って開始！";
+          this.bannerUntil = this.time + 2;
+        }
+      }
+    }
+    // my victim is waiting to respawn: schedule my own
+    // mirror re-placement for that moment, so the respawn
+    // point is never camped from where the KO happened
+    if (this.inArena && this.onlineMode() && !this.matchOver &&
+        this.lastKoTargetId && state.respawns) {
+      const pending = state.respawns.find(
+        (r) => r.id === this.lastKoTargetId);
+      if (pending && pending.at > serverNow) {
+        this.relocateAt =
+          this.time + (pending.at - serverNow) / 1000;
+        this.relocatePair = pending.pair;
+        this.relocateSide = this.myPairSide();
+      }
+    }
     // remote shots spawn where they already are: advanced by
     // their age, so a 200ms-old bullet appears 200ms along
     for (const s of state.shots) {
@@ -7019,6 +7304,7 @@ export class Game {
         });
         if (this.koFeed.length > 4) this.koFeed.shift();
         if (mine) {
+          this.lastKoTargetId = e.targetId;
           // KO reward: coins scaled to the tower's price
           // level, so a win always buys something real
           const reward = Math.round(40 * this.priceLevel() * this.coinMul());
@@ -7056,28 +7342,16 @@ export class Game {
         return;
       }
     }
-    // revival: pick a random spawn far from every living
-    // opponent, near teammates when there are any
+    // revival: my side of the respawn mirror pair the
+    // server chose at the KO; the killer re-places on the
+    // mirror side at the same moment (see respawns above),
+    // so the pair starts >=800px apart and spawn
+    // protection covers the first steps
     if (this.inArena && wasDead && state.hp > 0) {
-      const enemies: { x: number; yOff: number }[] = [];
-      const allies: { x: number; yOff: number }[] = [];
-      for (const p of this.onlineRt.values()) {
-        const f = this.pvpFighters.get(p.id);
-        if (!f || f.dead) continue;
-        const pt = { x: p.cx + PW / 2, yOff: p.cy + PH - ARENA_Y };
-        if (this.arenaMode === "team" && f.team === this.myTeam)
-          allies.push(pt);
-        else enemies.push(pt);
-      }
-      const spawn = pickArenaSpawn(enemies, allies);
-      this.px = spawn.x - PW / 2;
-      this.py = ARENA_Y + spawn.yOff - PH;
-      this.vx = 0;
-      this.vy = 0;
-      this.facing = spawn.x < FLOOR_W / 2 ? 1 : -1;
-      this.snapPet();
+      const spawn = arenaPairPoint(this.myRespawnPair, this.myPairSide());
+      this.placeInArena(spawn);
       this.burst(this.px + PW / 2, this.py + PH / 2, "#69f0ae", 22, 240);
-      this.toast("復活した。少しのあいだ守られている");
+      this.toast("復活した。倒した相手も反対側へ移るよ（少しのあいだ守られている）");
     }
     this.emitHud();
   }
@@ -7243,15 +7517,22 @@ export class Game {
   ) {
     const tier = weaponTier(def);
     if (tier < 2 || sw.t > sw.dur || this.fxLevel === 0) return;
+    // きれいMAX: a denser, finer-stepped ghost trail with
+    // glow, so the cut reads as continuous motion
     const count = this.fxLevel === 1 ? 1
-      : this.fxLevel === 3 ? 2 + tier : tier;
+      : this.pretty ? 5 + tier * 2 : tier;
+    const step = this.pretty ? 0.016 : 0.032;
     const ctx = this.ctx;
     for (let i = count; i >= 1; i--) {
-      const gt = sw.t - i * 0.032;
+      const gt = sw.t - i * step;
       if (gt < 0) continue;
       ctx.save();
-      ctx.globalAlpha = (this.fxLevel === 3 ? 0.34 : 0.26) *
+      ctx.globalAlpha = (this.pretty ? 0.42 : 0.26) *
         (1 - i / (count + 1));
+      if (this.pretty) {
+        ctx.shadowColor = def.color;
+        ctx.shadowBlur = 14;
+      }
       this.drawWeapon(cx, cy, this.swingSweep(sw, gt), def, 0, true);
       ctx.restore();
     }
@@ -7290,6 +7571,25 @@ export class Game {
         const mr = r * (1.25 - progress * 0.55);
         star4(ctx, mx + Math.cos(a) * mr, my + Math.sin(a) * mr,
           3.4 + progress * 2.6);
+      }
+    }
+    if (this.pretty) {
+      // きれいMAX: segmented counter-rotating rings and a
+      // second mote orbit, drawn for every dear gun
+      ctx.strokeStyle = def.color;
+      ctx.lineWidth = 2;
+      for (let seg = 0; seg < 6; seg++) {
+        const a0 = -this.time * 11 + seg * Math.PI / 3;
+        ctx.beginPath();
+        ctx.arc(mx, my, r * 1.18, a0, a0 + Math.PI / 5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 8; i++) {
+        const a = -this.time * 8 + (i / 8) * Math.PI * 2;
+        const mr = r * (1.45 - progress * 0.7);
+        star4(ctx, mx + Math.cos(a) * mr,
+          my + Math.sin(a) * mr * 0.86, 2.6 + progress * 2);
       }
     }
     if (tier >= 5 && this.fxLevel >= 2) {
@@ -7422,6 +7722,43 @@ export class Game {
     ctx.closePath();
     ctx.fill();
     star4(ctx, 2, 0, (4 + kick * 7) * (1 + tier * 0.16));
+    if (this.pretty) {
+      // きれいMAX: side petals, a glow halo and sparks for
+      // every gun, not only the dear ones
+      ctx.globalAlpha = kick * 0.85;
+      ctx.fillStyle = def.glow;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(0, side * wid * 0.5);
+        ctx.lineTo(len * 0.42, side * (wid * 1.7 + kick * 6));
+        ctx.lineTo(len * 0.58, side * wid * 0.25);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const halo = ctx.createRadialGradient(
+        len * 0.3, 0, 1, len * 0.3, 0, len * 0.85);
+      halo.addColorStop(0, def.glow);
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalAlpha = kick * 0.5;
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(len * 0.3, 0, len * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = kick * 0.8;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(len * 0.35, 0, 4 + (1 - kick) * 26,
+        7 + (1 - kick) * 17, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = def.glow;
+      for (let i = 0; i < 6; i++) {
+        const a = this.time * 26 + (i / 6) * Math.PI * 2;
+        ctx.globalAlpha = kick * (0.9 - i * 0.1);
+        star4(ctx, Math.cos(a) * (12 + tier * 2),
+          Math.sin(a) * (12 + tier * 2), 3.2);
+      }
+    }
     if (tier >= 3 && this.fxLevel >= 2) {
       // a shockwave ring rolls off the muzzle
       ctx.globalAlpha = kick * 0.75;
@@ -7510,10 +7847,54 @@ export class Game {
     }
     return base;
   }
-  // Fire the equipped gun exactly where the reticle points —
-  // mouse, touch drag, or , / . keys; nothing aims a gun for
-  // the player. A sword swings where the fox faces (or at the
-  // nearest enemy in reach) with no aiming at all.
+  // The gentle bend on a gunshot: if the player's own
+  // reticle is already near an enemy (or a practice dummy),
+  // the shot angles a few degrees toward where that enemy
+  // will be when the bullet arrives (aimAssistAngle caps
+  // the bend and the cone). Outside the cone — aiming at
+  // empty air, at a wall, behind the back — the shot goes
+  // exactly where the reticle points. Manual aim stays
+  // manual; this only forgives a near miss.
+  private assistedAim(
+    def: WeaponDef,
+  ): { angle: number; x: number; y: number } | null {
+    if (isMelee(def)) return null;
+    const ox = this.px + PW / 2;
+    const oy = this.py + PH / 2 + 12 + (this.crouching ? 10 : 0);
+    let best: { angle: number; x: number; y: number; d: number } | null =
+      null;
+    const consider = (x: number, y: number, vx: number, vy: number) => {
+      const angle = aimAssistAngle(
+        this.aimAngle, ox, oy, x, y, vx, vy, def.speed, def.range);
+      if (angle === null) return;
+      if (!this.losClear(ox, oy, x, y)) return;
+      const d = Math.hypot(x - ox, y - oy);
+      if (!best || d < best.d) best = { angle, x, y, d };
+    };
+    if (this.inPractice) {
+      for (const t of this.practiceTargets)
+        if (this.time >= t.downUntil) consider(t.x, PRAC_Y - 26, 0, 0);
+    } else if (this.cpuMode()) {
+      for (const b of this.bots)
+        if (!b.dead && b.team !== 0 && this.time >= b.invulnUntil)
+          consider(b.x + PW / 2, b.y + PH / 2, b.vx, b.vy);
+    } else if (this.onlineMode()) {
+      for (const f of this.pvpFighters.values()) {
+        if (f.dead) continue;
+        if (this.arenaMode === "team" && f.team === this.myTeam)
+          continue;
+        const rt = this.onlineRt.get(f.id);
+        if (rt)
+          consider(rt.cx + PW / 2, rt.cy + PH / 2, rt.vx, rt.vy);
+      }
+    }
+    return best;
+  }
+  // Fire the equipped gun where the reticle points — mouse,
+  // touch drag, or , / . keys — with only the small bend
+  // above when the reticle is already on a near enemy. A
+  // sword swings where the fox faces (or at the nearest
+  // enemy in reach) with no aiming at all.
   tryFire() {
     if ((!this.inArena && !this.inPractice) || this.spectating || this.paused || !this.started || this.pvpDead())
       return;
@@ -7527,7 +7908,9 @@ export class Game {
     const def = weaponById(this.heldWeaponId());
     const heldLv = this.heldWeaponLv(def.id);
     this.fireCd = def.cd;
-    const angle = isMelee(def) ? this.meleeAimAngle(def) : this.aimAngle;
+    const angle = isMelee(def)
+      ? this.meleeAimAngle(def)
+      : (this.assistedAim(def)?.angle ?? this.aimAngle);
     this.facing = Math.cos(angle) >= 0 ? 1 : -1;
     const crouchDip = this.crouching ? 10 : 0;
     // the muzzle itself: paw point (centre + aim*14,
@@ -7788,10 +8171,10 @@ export class Game {
           for (const t of this.practiceTargets) {
             if (this.time < t.downUntil) continue;
             const direct =
-              p.x > t.x - 23 && p.x < t.x + 23 &&
-              p.y > PRAC_Y - 48 && p.y < PRAC_Y + 4;
+              p.x > t.x - 29 && p.x < t.x + 29 &&
+              p.y > PRAC_Y - 54 && p.y < PRAC_Y + 6;
             const splashed = p.splash > 0 && dead &&
-              Math.hypot(p.x - t.x, p.y - (PRAC_Y - 22)) < p.splash + 17;
+              Math.hypot(p.x - t.x, p.y - (PRAC_Y - 22)) < p.splash + 21;
             if (direct || splashed) {
               this.hitPracticeTarget(
                 t, weaponDamage(def, p.weaponLv ?? 0), def);
@@ -7812,12 +8195,15 @@ export class Game {
           // splash is the blast radius: a body (radius ~17)
           // whose edge enters the blast is hit — the number
           // the shop prints, nothing hidden on top
+          // generous body box (54x58 around a 34x44 fox) plus
+          // the blast edge: a shot that visibly grazes the
+          // fox counts, on both sides of the fight
           const hitBox = (x: number, y: number, crouch = false) =>
-            (p.x > x - 6 && p.x < x + PW + 6 &&
-              p.y > y + (crouch ? 14 : -4) && p.y < y + PH + 4) ||
+            (p.x > x - 10 && p.x < x + PW + 10 &&
+              p.y > y + (crouch ? 12 : -8) && p.y < y + PH + 6) ||
             (p.splash > 0 && dead &&
               Math.hypot(p.x - (x + PW / 2), p.y - (y + PH / 2)) <
-                p.splash + 17);
+                p.splash + 21);
           if (p.mine) {
             for (let bi = 0; bi < this.bots.length; bi++) {
               const b = this.bots[bi] as (typeof this.bots)[number];
@@ -7860,12 +8246,12 @@ export class Game {
           const cx = this.px + PW / 2;
           const cy = this.py + PH / 2;
           const inBox =
-            p.x > this.px - 6 && p.x < this.px + PW + 6 &&
-            p.y > this.py + (this.crouching ? 14 : -4) &&
-            p.y < this.py + PH + 4;
+            p.x > this.px - 10 && p.x < this.px + PW + 10 &&
+            p.y > this.py + (this.crouching ? 12 : -8) &&
+            p.y < this.py + PH + 6;
           const splashHit =
             p.splash > 0 && dead &&
-            Math.hypot(p.x - cx, p.y - cy) < p.splash + 17;
+            Math.hypot(p.x - cx, p.y - cy) < p.splash + 21;
           if (inBox || splashHit) {
             const def = weaponById(p.weapon);
             this.hitQueue.push({ shotId: p.shotId, pellet: p.pellet });
@@ -7910,30 +8296,50 @@ export class Game {
     // rated fallback CPU is exactly as strong as the
     // player's rating says (reaction floor 0.18s even at
     // the top — hard, never frame-perfect).
-    const aimErr = this.skillLerp([0.14, 0.1, 0.058, 0.03]);
+    // guns got faster and easier to land for everyone;
+    // CPU aim error and pace ease back so the player's new
+    // hit rate is not handed straight to the bots as well
+    const aimErr = this.skillLerp([0.165, 0.118, 0.068, 0.036]);
     const react = this.skillLerp([0.58, 0.4, 0.27, 0.18]);
     const speedMul = this.skillLerp([0.84, 0.96, 1.12, 1.24]);
     const mistake = this.skillLerp([0.34, 0.22, 0.12, 0.05]);
     const leadMul = this.skillLerp([0.15, 0.45, 0.75, 0.95]);
     const dodgeChance = this.skillLerp([0.18, 0.38, 0.62, 0.85]);
-    // player revival: random spawn far from enemies, near allies
+    // player revival: I respawn on one side of a mirror
+    // pair and the CPU who KO'd me re-places on the other
+    // side at the same moment — nobody camps a respawn
+    // point, and the pair is >=800px apart with spawn
+    // protection on top
     if (this.pvpHp <= 0 && this.cpuRespawnAt > 0 && this.time >= this.cpuRespawnAt) {
       this.cpuRespawnAt = 0;
       this.pvpHp = this.myMaxHp();
       this.cpuInvulnUntil = this.time + 2.2;
-      const enemies = this.bots.filter((b) => !b.dead && b.team !== 0)
-        .map((b) => ({ x: b.x + PW / 2, yOff: b.y + PH - ARENA_Y }));
-      const allies = this.bots.filter((b) => !b.dead && b.team === 0)
-        .map((b) => ({ x: b.x + PW / 2, yOff: b.y + PH - ARENA_Y }));
-      const spawn = pickArenaSpawn(enemies, allies);
-      this.px = spawn.x - PW / 2;
-      this.py = ARENA_Y + spawn.yOff - PH;
-      this.vx = 0;
-      this.vy = 0;
-      this.facing = spawn.x < FLOOR_W / 2 ? 1 : -1;
-      this.snapPet();
+      const side = this.myPairSide();
+      const spawn = arenaPairPoint(this.cpuRespawnPair, side);
+      this.placeInArena(spawn);
+      const killer = this.cpuKillerIdx >= 0
+        ? this.bots[this.cpuKillerIdx] : undefined;
+      if (killer && !killer.dead) {
+        const mirror = arenaPairPoint(
+          this.cpuRespawnPair, side === 0 ? 1 : 0);
+        killer.x = mirror.x - PW / 2;
+        killer.y = ARENA_Y + mirror.yOff - PH;
+        killer.vx = 0;
+        killer.vy = 0;
+        killer.facing = mirror.x < FLOOR_W / 2 ? 1 : -1;
+        killer.invulnUntil = Math.max(
+          killer.invulnUntil, this.time + 1.2);
+        killer.seen = false;
+        killer.atkAt = 0;
+        killer.pinX = killer.x + PW / 2;
+        killer.pinY = killer.y + PH / 2;
+        killer.pinSince = this.time;
+        this.burst(killer.x + PW / 2, killer.y + PH / 2,
+          "#b39ddb", 16, 200);
+      }
+      this.cpuKillerIdx = -1;
       this.burst(this.px + PW / 2, this.py + PH / 2, "#69f0ae", 22, 240);
-      this.toast("復活した。少しのあいだ無敵だよ");
+      this.toast("復活した。相手も反対側へ移ったよ（少しのあいだ無敵）");
       this.emitHud();
     }
     // places worth going: cover pillars, towers, springs,
@@ -8061,27 +8467,47 @@ export class Game {
           b.dead = false;
           b.hp = b.maxHp;
           b.invulnUntil = this.time + 2.0;
-          const enemies: { x: number; yOff: number }[] = [];
-          const allies: { x: number; yOff: number }[] = [];
-          if (b.team !== 0 && this.pvpHp > 0)
-            enemies.push({ x: this.px + PW / 2, yOff: this.py + PH - ARENA_Y });
-          if (b.team === 0)
-            allies.push({ x: this.px + PW / 2, yOff: this.py + PH - ARENA_Y });
-          for (const o of this.bots) {
-            if (o === b || o.dead) continue;
-            const pt = { x: o.x + PW / 2, yOff: o.y + PH - ARENA_Y };
-            if (o.team === b.team) allies.push(pt);
-            else enemies.push(pt);
+          // respawn on one side of a mirror pair; whoever
+          // KO'd this bot re-places on the mirror side at
+          // the same moment, so a respawn point can never
+          // be camped and the pair starts >=800px apart
+          const side = this.arenaMode === "teamCpu"
+            ? (b.team === 1 ? 1 : 0)
+            : this.arenaMode === "ffaCpu" ? idx % 2
+            : (this.mySpawnSlot % 2 === 0 ? 1 : 0);
+          const spawn = arenaPairPoint(b.respawnPair, side);
+          const mirror = arenaPairPoint(
+            b.respawnPair, side === 0 ? 1 : 0);
+          if (b.killerIdx === -2 && this.pvpHp > 0 && !this.matchOver) {
+            this.placeInArena(mirror);
+            this.cpuInvulnUntil = Math.max(
+              this.cpuInvulnUntil, this.time + 1.2);
+            this.burst(this.px + PW / 2, this.py + PH / 2,
+              "#b39ddb", 16, 200);
+            this.toast("相手の復活に合わせて反対側へ移ったよ");
+          } else if (b.killerIdx >= 0) {
+            const killer = this.bots[b.killerIdx];
+            if (killer && !killer.dead && killer !== b) {
+              killer.x = mirror.x - PW / 2;
+              killer.y = ARENA_Y + mirror.yOff - PH;
+              killer.vx = 0;
+              killer.vy = 0;
+              killer.facing = mirror.x < FLOOR_W / 2 ? 1 : -1;
+              killer.invulnUntil = Math.max(
+                killer.invulnUntil, this.time + 1.2);
+              killer.seen = false;
+              killer.atkAt = 0;
+              killer.pinX = killer.x + PW / 2;
+              killer.pinY = killer.y + PH / 2;
+              killer.pinSince = this.time;
+              this.burst(killer.x + PW / 2, killer.y + PH / 2,
+                "#b39ddb", 14, 180);
+            }
           }
-          // Re-enter far from every enemy, at a random safe
-          // foothold — never in a foe's sights at fighting
-          // distance, where the revived fox could be cut
-          // down before it can move. The route AI brings it
-          // back into the fight; spawn protection covers
-          // the first steps, and attacking ends it early.
-          const spawn = pickArenaSpawn(enemies, allies);
+          b.killerIdx = -1;
           b.x = spawn.x - PW / 2;
           b.y = ARENA_Y + spawn.yOff - PH;
+          b.facing = spawn.x < FLOOR_W / 2 ? 1 : -1;
           b.vx = 0;
           b.vy = 0;
           b.seen = false;
@@ -8336,7 +8762,9 @@ export class Game {
           } else if (this.time >= b.atkAt) {
             b.atkAt = 0;
             b.facing = dx >= 0 ? 1 : -1;
-            b.fireCd = def.cd * this.skillLerp([1.45, 1.22, 1.05, 0.92]);
+            b.fireCd = def.cd * (isMelee(def)
+              ? this.skillLerp([1.45, 1.22, 1.05, 0.92])
+              : this.skillLerp([1.68, 1.42, 1.22, 1.06]));
             if (isMelee(def)) {
               b.ai.swings += 1;
               const focus = Math.max(0.3,
@@ -8757,6 +9185,8 @@ export class Game {
     b.dead = true;
     b.deaths += 1;
     b.respawnAt = this.time + 2.2;
+    b.killerIdx = byPlayer ? -2 : attackerIdx;
+    b.respawnPair = Math.floor(Math.random() * ARENA_PAIRS.length);
     this.confetti(b.x + PW / 2, b.y, 46);
     this.sfx("clear");
     if (byPlayer) {
@@ -8820,6 +9250,9 @@ export class Game {
       this.save.pvpDeaths += 1;
       this.pvpStreak = 0;
       this.cpuRespawnAt = this.time + 2.2;
+      this.cpuKillerIdx = attackerIdx ?? -1;
+      this.cpuRespawnPair =
+        Math.floor(Math.random() * ARENA_PAIRS.length);
       this.confetti(this.px + PW / 2, this.py, 40);
       this.koFeed.push({
         text: `${attackerName} ⚔ あなた KO`,
@@ -10409,6 +10842,20 @@ export class Game {
     if (this.hallAt > 0 && this.time >= this.hallAt) this.flyToHall();
     if (this.paused) return; // time itself freezes in the pause menu
     this.time += dt;
+    // my victim respawns now: I re-place on the mirror
+    // side of their respawn pair at the same moment
+    if (this.relocateAt > 0 && this.time >= this.relocateAt) {
+      this.relocateAt = 0;
+      if (this.inArena && this.onlineMode() && !this.matchOver &&
+          !this.pvpDead()) {
+        this.placeInArena(
+          arenaPairPoint(this.relocatePair, this.relocateSide));
+        this.burst(this.px + PW / 2, this.py + PH / 2,
+          "#b39ddb", 16, 200);
+        this.toast("相手の復活に合わせて反対側へ移ったよ");
+      }
+      this.lastKoTargetId = "";
+    }
     this.toastCd = Math.max(0, this.toastCd - dt);
     this.emoteT += dt;
     if (this.emoteActive && this.started) {
@@ -11229,9 +11676,30 @@ export class Game {
     if (this.dashTime > 0) {
       this.dashTime -= dt;
       this.vx = this.facing * DASH_SPEED;
-      // a glide dash keeps its steep climb through the
-      // burst (slow decay); a plain dash holds its height
-      this.vy *= Math.max(0, 1 - dt * (this.glideDash ? 2.2 : 7));
+      if (this.glideDash && this.glideDashDir === 1) {
+        // ↓+dash mid-glide: a steep powered dive — fall
+        // speed builds through the burst and the height
+        // spent banks at the dive rate, exactly like a
+        // held ↓ dive, so the flare can return it
+        this.vy = Math.min(1180, this.vy + 2600 * dt);
+        if (this.vy > 0)
+          this.glideEnergy = Math.min(1500,
+            this.glideEnergy + this.vy * dt * 0.92);
+        this.glideSpeed = Math.min(1320, this.glideSpeed + 900 * dt);
+        this.glidePitch = Math.min(1.05, this.glidePitch + 3.2 * dt);
+      } else if (this.glideDash && this.glideDashDir === -1) {
+        // ↑+dash mid-glide: a steep powered climb, paid
+        // from the dive bank as the height is gained
+        this.vy = Math.max(-1180, this.vy - 1900 * dt);
+        if (this.vy < 0)
+          this.glideEnergy = Math.max(0,
+            this.glideEnergy + this.vy * dt);
+        this.glidePitch = Math.max(-0.5, this.glidePitch - 3.2 * dt);
+      } else {
+        // a glide dash keeps its steep climb through the
+        // burst (slow decay); a plain dash holds its height
+        this.vy *= Math.max(0, 1 - dt * (this.glideDash ? 2.2 : 7));
+      }
       if (Math.random() < 0.4)
         this.spawn({
           x: this.px + PW / 2, y: this.py + PH / 2, vx: -this.facing * 60, vy: 0,
@@ -11262,24 +11730,38 @@ export class Game {
       // 0.9s cooldown from each dash's start. It does not
       // spend (or refill) the one air dash: grounded and
       // non-gliding airborne dashes keep their old limits.
-      // A glide dash also climbs steeply, paid for from
-      // the height banked by diving: the fuller the bank,
-      // the harder the rise, and the height regained stays
-      // under what was spent, so dash cycles can never
-      // climb forever. With an empty bank it is only a
-      // small hop. The burst stores no glide speed.
+      // A glide dash answers the direction held with it:
+      // ↓+dash dives steeply and banks the height spent,
+      // ↑+dash climbs steeply paid from that bank, and a
+      // plain glide dash climbs as before. The fuller the
+      // bank, the harder the rise, and the height regained
+      // stays under what was spent, so dash cycles can
+      // never climb forever. With an empty bank an ↑ dash
+      // is only a small hop. The burst stores no glide
+      // speed except what a dive dash builds.
       const fromGlide = this.gliding && !this.grounded;
       if (this.grounded || !this.airDashUsed || fromGlide) {
         if (move !== 0) this.facing = move as 1 | -1;
         this.dashTime = 0.55;
         this.dashGrounded = this.grounded;
         this.glideDash = fromGlide;
+        this.glideDashDir = fromGlide
+          ? this.input.down ? 1 : this.input.jump ? -1 : 0
+          : 0;
         this.dashCd = fromGlide ? 0.9 : 0.5;
-        if (fromGlide) {
+        if (fromGlide && this.glideDashDir === 1) {
+          this.vy = Math.max(this.vy, 920);
+          this.glideSpeed = Math.min(1320,
+            Math.max(this.glideSpeed, 860));
+          this.burst(
+            this.px + PW / 2, this.py, "#bdefff", 10, 200,
+          );
+        } else if (fromGlide) {
           this.glideSpeed = 415;
           const spend = Math.min(this.glideEnergy, 260);
           this.glideEnergy -= spend;
-          this.vy = Math.min(this.vy, -(spend * 1.9));
+          this.vy = Math.min(this.vy,
+            -(spend * 1.9) - (this.glideDashDir === -1 ? 240 : 0));
           if (spend > 40)
             this.burst(
               this.px + PW / 2, this.py + PH, "#bdefff", 10, 200,
@@ -11366,7 +11848,10 @@ export class Game {
     // burst ends (suspended while it lasts, so the dash
     // holds its flat line)
     if (this.dashTime > 0 && !this.glideDash) this.gliding = false;
-    if (this.dashTime <= 0) this.glideDash = false;
+    if (this.dashTime <= 0) {
+      this.glideDash = false;
+      this.glideDashDir = 0;
+    }
     const glide = this.gliding && !this.grounded && this.dashTime <= 0;
     // a dash holds its height: gravity is suspended while it
     // lasts and vy only decays. Gravity used to be applied on
@@ -12499,6 +12984,16 @@ export class Game {
     }
 
     const theme = themeAt(this.py + PH);
+    if (!this.bgTheme) this.bgTheme = theme;
+    else if (theme !== this.bgTheme) {
+      this.bgPrevTheme = this.bgTheme;
+      this.bgTheme = theme;
+      this.bgFade = 0;
+    }
+    if (this.bgFade < 1) {
+      this.bgFade = Math.min(1, this.bgFade + this.frameDt / 4);
+      if (this.bgFade >= 1) this.bgPrevTheme = null;
+    }
     // late-floor blue wash (see lateFloorBlue): the target
     // is re-read from the real clock once a minute and the
     // wash eases toward it, so climbing into the blue
@@ -12532,19 +13027,20 @@ export class Game {
       // terrain shapes, cached sprites for fox and pet,
       // a little sparkle. The late-floor blue washes over
       // it like the other illustrated modes.
-      this.drawBackdropTile(cssW, cssH, theme);
+      this.drawBackdropCrossfade(cssW, cssH, theme);
       if (this.blueWash > 0.004) {
         ctx.fillStyle = `rgba(28,78,190,${this.blueWash.toFixed(3)})`;
         ctx.fillRect(0, 0, cssW, cssH);
       }
     } else if (this.perf) {
       // パフォーマンス: no background whatsoever — one flat
-      // dark fill, so platforms, characters-as-shapes and
-      // text are the only things on screen. On the late
-      // floors that fill itself turns blue; same one fill.
+      // white fill, so the dark platforms, characters-as-
+      // shapes and text are the only things on screen. On
+      // the late floors that fill takes a pale blue tint;
+      // same one fill.
       ctx.fillStyle = this.blueWash > 0.004
-        ? blendHex("#0b0e18", "#16306e", Math.min(0.6, this.blueWash * 2.4))
-        : "#0b0e18";
+        ? blendHex("#ffffff", "#d7e6ff", Math.min(0.6, this.blueWash * 2.4))
+        : "#ffffff";
       ctx.fillRect(0, 0, cssW, cssH);
     } else if (this.flat) {
       // The light modes used to sit on one flat colour — cheap
@@ -12556,24 +13052,52 @@ export class Game {
       // looks like itself again. パフォーマンス gets the same
       // tile painted plainer and darker, so text and shapes
       // stay the loudest thing on screen.
-      this.drawBackdropTile(cssW, cssH, theme);
+      this.drawBackdropCrossfade(cssW, cssH, theme);
     } else {
       // a real sky gradient (cached per theme and height): the
       // two flat bands it replaced left a hard seam across the
       // middle of the screen, which read as broken quality
-      const skyKey = `${theme.skyTop}|${theme.far}|${theme.skyBot}|${Math.round(cssH)}`;
-      if (!this.skyGrad || this.skyGrad.key !== skyKey) {
-        const grad = ctx.createLinearGradient(0, 0, 0, cssH);
-        grad.addColorStop(0, theme.skyTop);
-        grad.addColorStop(0.52, theme.far);
-        grad.addColorStop(1, theme.skyBot);
-        this.skyGrad = { key: skyKey, grad };
+      const skyGradOf = (t: Theme) => {
+        const key = `${t.skyTop}|${t.far}|${t.skyBot}|${Math.round(cssH)}`;
+        let grad = this.skyGrads.get(key);
+        if (!grad) {
+          if (this.skyGrads.size > 8) this.skyGrads.clear();
+          grad = ctx.createLinearGradient(0, 0, 0, cssH);
+          grad.addColorStop(0, t.skyTop);
+          grad.addColorStop(0.52, t.far);
+          grad.addColorStop(1, t.skyBot);
+          this.skyGrads.set(key, grad);
+        }
+        return grad;
+      };
+      if (this.bgPrevTheme && this.bgFade < 1) {
+        // floor change: old sky under, new sky fading in
+        // over the same ~4 seconds as the backdrop tile
+        ctx.fillStyle = skyGradOf(this.bgPrevTheme);
+        ctx.fillRect(0, 0, cssW, cssH);
+        ctx.save();
+        ctx.globalAlpha = this.bgFade;
+        ctx.fillStyle = skyGradOf(theme);
+        ctx.fillRect(0, 0, cssW, cssH);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = skyGradOf(theme);
+        ctx.fillRect(0, 0, cssW, cssH);
       }
-      ctx.fillStyle = this.skyGrad.grad;
-      ctx.fillRect(0, 0, cssW, cssH);
     }
     if (!this.light && !this.perf && this.blueWash > 0.004) {
       ctx.fillStyle = `rgba(28,78,190,${this.blueWash.toFixed(3)})`;
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+    if (!this.perf) {
+      // slow colour drift within the floor's own palette:
+      // a translucent wash breathing between the theme's
+      // accent and sky over ~90 seconds, so the background
+      // is never quite the same colour twice. One fill.
+      const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
+      const wash = blendHex(theme.accent, theme.skyBot, drift);
+      const alpha = 0.05 + 0.035 * Math.sin(this.time * 0.045 + 1.3);
+      ctx.fillStyle = hexA(wash, Math.max(0.015, alpha));
       ctx.fillRect(0, 0, cssW, cssH);
     }
 
@@ -12631,6 +13155,18 @@ export class Game {
         ctx.drawImage(this.petSprite(), PW / 2 - 40, PH / 2 - 40, 80, 80);
       }
       ctx.restore();
+      if (this.pretty && this.petSpeed > 90) {
+        // きれいMAX: the pet sheds a sparkle wake at speed
+        ctx.fillStyle = "#ffe082";
+        for (let i = 0; i < 4; i++) {
+          ctx.globalAlpha = 0.65 - i * 0.14;
+          star4(ctx,
+            this.petX + PW / 2 - this.petFacing * (16 + i * 12),
+            this.petY + PH / 2 + Math.sin(this.time * 11 + i * 1.8) * 7,
+            4.4 - i * 0.7);
+        }
+        ctx.globalAlpha = 1;
+      }
     }
     if (this.perf && (this.emoteActive || this.crouching) && this.save.pet !== "none") {
       ctx.save();
@@ -12717,11 +13253,11 @@ export class Game {
         const topY = ARENA_Y - 1000;
         ctx.save();
         ctx.fillStyle = "rgba(13,18,38,0.78)";
-        roundRect(ctx, mx - 6, my - 22, mw + 12, mh + 30, 12);
+        roundRect(ctx, mx - 6, my - 22, mw + 12, mh + 44, 12);
         ctx.fill();
         ctx.strokeStyle = "rgba(227,197,101,0.8)";
         ctx.lineWidth = 1.6;
-        roundRect(ctx, mx - 6, my - 22, mw + 12, mh + 30, 12);
+        roundRect(ctx, mx - 6, my - 22, mw + 12, mh + 44, 12);
         ctx.stroke();
         ctx.font = `900 12px ${FONT}`;
         ctx.textAlign = "left";
@@ -12737,31 +13273,41 @@ export class Game {
             Math.max(1.5, sol.w * sx), Math.max(1.5, Math.min(sol.h, 60) * sy),
           );
         }
-        const dot = (x: number, y: number, color: string, r = 3.4) => {
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(mx + x * sx, my + (y - topY) * sy, r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(0,0,0,0.65)";
-          ctx.lineWidth = 1;
-          ctx.stroke();
+        // same colour+shape language as the field markers:
+        // ally blue circle, enemy red triangle, me a gold
+        // diamond — the map reads without colour alone
+        const dot = (x: number, y: number, affil: Affiliation) => {
+          this.drawAffilShape(
+            mx + x * sx, my + (y - topY) * sy,
+            affil === "self" ? 5.2 : 4.4, affil);
         };
         for (const b of this.bots) {
           if (b.dead) continue;
-          dot(b.x + PW / 2, b.y + PH / 2,
-            b.team === 0 ? "#42a5f5" : b.team === 1 ? "#ef5350" : "#ffa726");
+          dot(b.x + PW / 2, b.y + PH / 2, this.botAffiliation(b));
         }
         for (const f of this.pvpFighters.values()) {
           if (f.dead) continue;
           const pl = this.onlineRt.get(f.id);
           if (!pl) continue;
           dot(pl.cx + PW / 2, pl.cy + PH / 2,
-            this.arenaMode === "team"
-              ? (f.team === this.myTeam ? "#42a5f5" : "#ef5350")
-              : this.arenaMode === "ffa" ? "#ffa726" : "#ef5350");
+            this.affiliationOf(f.team, f.spawnSlot ?? 0));
         }
         if (!this.spectating)
-          dot(this.px + PW / 2, this.py + PH / 2, "#ffd93b", 4.4);
+          dot(this.px + PW / 2, this.py + PH / 2, "self");
+        // legend under the map, in the same shapes
+        ctx.font = `900 10.5px ${FONT}`;
+        ctx.textAlign = "left";
+        const legend: [Affiliation, string][] =
+          this.arenaMode === "team" || this.arenaMode === "teamCpu"
+            ? [["ally", "味方"], ["enemy", "敵"], ["self", "自分"]]
+            : [["enemy", "敵"], ["self", "自分"]];
+        let lx = mx;
+        for (const [affil, label] of legend) {
+          this.drawAffilShape(lx + 5, my + mh + 9, 4.4, affil);
+          ctx.fillStyle = "#f4ecd8";
+          ctx.fillText(label, lx + 13, my + mh + 9.5);
+          lx += 13 + ctx.measureText(label).width + 12;
+        }
         ctx.restore();
       }
       // rated search: a quiet pill under the HUD, never a
@@ -13049,6 +13595,20 @@ export class Game {
     this.backdropTiles.set(key, tile);
     return tile;
   }
+  // floor-change crossfade: the old floor's tile under
+  // the new one fading in over ~4 seconds (one extra
+  // blit, only while the fade runs)
+  private drawBackdropCrossfade(cssW: number, cssH: number, theme: Theme) {
+    if (this.bgPrevTheme && this.bgFade < 1) {
+      this.drawBackdropTile(cssW, cssH, this.bgPrevTheme);
+      this.ctx.save();
+      this.ctx.globalAlpha = this.bgFade;
+      this.drawBackdropTile(cssW, cssH, theme);
+      this.ctx.restore();
+    } else {
+      this.drawBackdropTile(cssW, cssH, theme);
+    }
+  }
   private drawBackdropTile(cssW: number, cssH: number, theme: Theme) {
     const ctx = this.ctx;
     const tile = this.backdropTile(theme);
@@ -13075,7 +13635,7 @@ export class Game {
     // きれいMAX paints the same nave as the light modes,
     // then the living layer breathes over it
     const theme = themeAt(this.py + PH);
-    this.drawBackdropTile(viewW, viewH, theme);
+    this.drawBackdropCrossfade(viewW, viewH, theme);
     this.drawLivingBackdrop(viewW, viewH, theme);
   }
 
@@ -13230,7 +13790,12 @@ export class Game {
     ctx.fillStyle = color;
     roundRect(ctx, x + 2, y + 8, PW - 4, PH - 8, 10);
     ctx.fill();
-    ctx.fillStyle = "#0b0e18";
+    // dark outline so pale identity colours read on white
+    ctx.strokeStyle = "rgba(20,26,40,0.85)";
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, x + 2, y + 8, PW - 4, PH - 8, 10);
+    ctx.stroke();
+    ctx.fillStyle = "#141a28";
     ctx.fillRect(facing === 1 ? x + PW - 12 : x + 8, y + 20, 5, 7);
   }
 
@@ -13306,7 +13871,7 @@ export class Game {
         const near = Math.hypot(dx, dy);
         ctx.save();
         ctx.globalAlpha = known ? 1 : 0.14 + 0.5 * Math.max(0, 1 - near / 420);
-        ctx.fillStyle = "#e3c565";
+        ctx.fillStyle = this.perf ? "#b8860b" : "#e3c565";
         ctx.fillRect(s.x, s.y, s.w, 6);
         ctx.restore();
         continue;
@@ -13329,12 +13894,15 @@ export class Game {
         // every mode. The climb's shelves keep the glass
         // (they drop through too) and wear gold chevrons
         // for the way up; they are never a gold slab.
-        ctx.fillStyle = "rgba(53,182,232,0.55)";
+        ctx.fillStyle = this.perf
+          ? "rgba(2,119,189,0.75)" : "rgba(53,182,232,0.55)";
         ctx.fillRect(s.x, s.y, s.w, 8);
-        ctx.fillStyle = "#bdf0ff";
+        ctx.fillStyle = this.perf ? "#0277bd" : "#bdf0ff";
         ctx.fillRect(s.x, s.y, s.w, 3);
         this.drawDropMarks(
-          s.x, s.y + 10, s.w, s.climb ? "#e3c565" : "#35b6e8",
+          s.x, s.y + 10, s.w,
+          s.climb ? (this.perf ? "#b8860b" : "#e3c565")
+            : (this.perf ? "#0277bd" : "#35b6e8"),
         );
         if (s.entry) this.drawTextSign("↓おりる", s.x + s.w / 2, s.y + 34);
         continue;
@@ -13758,6 +14326,7 @@ export class Game {
     string,
     OnlinePlayerView & {
       cx: number; cy: number; seenAt: number;
+      vx: number; vy: number; // heartbeat-estimated velocity
       emoteStart: number; // local clock when their routine was first seen
     }
   >();
@@ -13773,11 +14342,18 @@ export class Game {
       const cur = this.onlineRt.get(p.id);
       if (!cur) {
         this.onlineRt.set(p.id, {
-          ...p, cx: p.x, cy: p.y, seenAt: now,
+          ...p, cx: p.x, cy: p.y, seenAt: now, vx: 0, vy: 0,
           emoteStart: p.emote ? now : 0,
         });
       } else {
         const jump = Math.hypot(p.x - cur.cx, p.y - cur.cy);
+        const dtSeen = Math.max(0.05, (now - cur.seenAt) / 1000);
+        if (jump <= 420) {
+          cur.vx = Math.max(-900, Math.min(900,
+            (p.x - cur.x) / dtSeen));
+          cur.vy = Math.max(-1100, Math.min(1100,
+            (p.y - cur.y) / dtSeen));
+        } else { cur.vx = 0; cur.vy = 0; }
         const emoteStart = p.emote && p.emoteAt !== cur.emoteAt
           ? now
           : cur.emoteStart;
@@ -13863,12 +14439,101 @@ export class Game {
     };
   }
 
+  // who is who in the arena, from my seat: team modes split
+  // by team, FFA makes everyone an enemy, 1v1 the other
+  // fighter is the enemy. Spectating has no seat, so the
+  // two sides take ally/enemy colours by team (or slot in
+  // a 1v1) purely so the sides can be told apart.
+  private affiliationOf(team: number | undefined, slot = 0): Affiliation {
+    if (this.spectating) {
+      if (this.arenaMode === "team" || this.arenaMode === "teamCpu")
+        return team === 0 ? "ally" : "enemy";
+      if (this.arenaMode === "ffa" || this.arenaMode === "ffaCpu")
+        return "enemy";
+      return slot % 2 === 0 ? "ally" : "enemy";
+    }
+    if (this.arenaMode === "team" || this.arenaMode === "teamCpu")
+      return team === (this.cpuMode() ? 0 : this.myTeam)
+        ? "ally" : "enemy";
+    return "enemy";
+  }
+  private botAffiliation(b: (typeof this.bots)[number]): Affiliation {
+    if (this.arenaMode === "teamCpu")
+      return b.team === 0 ? "ally" : "enemy";
+    return "enemy";
+  }
+  // the shape half of the marker: ally a filled circle,
+  // enemy a downward triangle, self a diamond — drawn big
+  // enough to read in パフォーマンス on a black field
+  private drawAffilShape(
+    cx: number, cy: number, r: number, affil: Affiliation,
+  ) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = AFFIL_COLOR[affil];
+    ctx.strokeStyle = "rgba(10,14,28,0.9)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    if (affil === "ally") {
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    } else if (affil === "enemy") {
+      ctx.moveTo(cx - r, cy - r * 0.8);
+      ctx.lineTo(cx + r, cy - r * 0.8);
+      ctx.lineTo(cx, cy + r);
+      ctx.closePath();
+    } else {
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + r, cy);
+      ctx.lineTo(cx, cy + r);
+      ctx.lineTo(cx - r, cy);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+    if (affil === "ally") {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // underfoot ring in the affiliation colour, with the
+  // shape repeated as ticks so the ring itself differs:
+  // smooth for an ally, spiked triangles for an enemy,
+  // diamond ticks for me
+  private drawAffilRing(cx: number, feetY: number, affil: Affiliation) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = AFFIL_COLOR[affil];
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.ellipse(cx, feetY + 6, 21, 7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (affil === "enemy") {
+      ctx.fillStyle = AFFIL_COLOR.enemy;
+      for (const dx of [-21, 0, 21]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + dx - 5, feetY + 2);
+        ctx.lineTo(cx + dx + 5, feetY + 2);
+        ctx.lineTo(cx + dx, feetY + 11);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (affil === "self") {
+      for (const dx of [-21, 21])
+        this.drawAffilShape(cx + dx, feetY + 6, 4.6, "self");
+    }
+    ctx.restore();
+  }
+
   private drawNameplate(
     cx: number,
     topY: number,
     text: string,
     accent: string,
     emote: string,
+    affil?: Affiliation,
   ) {
     const ctx = this.ctx;
     ctx.save();
@@ -13882,17 +14547,29 @@ export class Game {
       w = ctx.measureText(text).width;
       this.textWidths.set(key, w);
     }
-    const pw = w + 18;
+    const label = text;
+    const pw = (affil ? w + 34 : w + 18);
     if (text) {
-    ctx.fillStyle = "rgba(29,43,69,0.62)";
+    ctx.fillStyle = affil === "enemy"
+      ? "rgba(74,20,20,0.78)"
+      : affil === "ally" ? "rgba(13,42,84,0.78)"
+      : "rgba(29,43,69,0.62)";
     roundRect(ctx, cx - pw / 2, topY - 22, pw, 20, 10);
     ctx.fill();
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.arc(cx - pw / 2 + 9, topY - 12, 3.4, 0, Math.PI * 2);
-    ctx.fill();
+    if (affil) {
+      ctx.strokeStyle = AFFIL_COLOR[affil];
+      ctx.lineWidth = 2.4;
+      roundRect(ctx, cx - pw / 2, topY - 22, pw, 20, 10);
+      ctx.stroke();
+      this.drawAffilShape(cx - pw / 2 + 11, topY - 12, 5.2, affil);
+    } else {
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(cx - pw / 2 + 9, topY - 12, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(text, cx + 4, topY - 11.5);
+    ctx.fillText(label, cx + (affil ? 8 : 4), topY - 11.5);
     }
     if (emote) {
       ctx.font = `900 14px ${FONT}`;
@@ -14025,7 +14702,10 @@ export class Game {
         ctx.translate(-(p.cx + PW / 2), -(p.cy + PH / 2));
       }
       if (this.perf) {
-        this.drawPerfActor(p.cx, p.cy, faceEff, "#69f0ae");
+        const pf = this.inArena ? this.pvpFighters.get(p.id) : undefined;
+        this.drawPerfActor(p.cx, p.cy, faceEff, pf
+          ? AFFIL_COLOR[this.affiliationOf(pf.team, pf.spawnSlot ?? 0)]
+          : "#69f0ae");
       } else if (this.light && !eframe && !bframe) {
         let sprites = this.ghostSprites.get(p.skin);
         if (!sprites) {
@@ -14056,13 +14736,20 @@ export class Game {
       }
       ctx.restore();
       // a small ring underfoot marks a real player, never a
-      // shadow fox
-      ctx.strokeStyle = "rgba(67,160,71,0.85)";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(p.cx + PW / 2, p.cy + PH + 6, 19, 6, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      // shadow fox; in the arena it carries the affiliation
+      // (blue circle ally / red spiked enemy) instead
       const fighter = this.inArena ? this.pvpFighters.get(p.id) : undefined;
+      const affil = fighter
+        ? this.affiliationOf(fighter.team, fighter.spawnSlot ?? 0)
+        : undefined;
+      if (affil) this.drawAffilRing(p.cx + PW / 2, p.cy + PH, affil);
+      else {
+        ctx.strokeStyle = "rgba(67,160,71,0.85)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(p.cx + PW / 2, p.cy + PH + 6, 19, 6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       if (fighter) {
         if (fighter.dead) ctx.globalAlpha = alpha * 0.35;
         else {
@@ -14127,11 +14814,18 @@ export class Game {
           p.cx + PW / 2,
           p.cy - 34,
           p.crown ? `${p.name} ★` : p.name,
-          "#69f0ae",
+          affil ? AFFIL_COLOR[affil] : "#69f0ae",
           p.emote === "\u0001" ? "" : p.emote,
+          affil,
         );
+      if (affil && fighter && !fighter.dead) {
+        const bob = this.perf ? 0 : Math.sin(this.time * 4 + p.cx * 0.01) * 2;
+        this.drawAffilShape(p.cx + PW / 2, p.cy - 52 + bob, 7.5, affil);
+      }
       if (fighter && !fighter.dead)
-        this.drawHpBar(p.cx + PW / 2, p.cy - 14, fighter.hp, fighter.maxHp);
+        this.drawHpBar(
+          p.cx + PW / 2, p.cy - 14, fighter.hp, fighter.maxHp,
+          false, affil);
       ctx.restore();
     }
   }
@@ -14149,17 +14843,15 @@ export class Game {
       if (b.dead) ctx.globalAlpha = 0.3;
       else if (this.time < b.invulnUntil)
         ctx.globalAlpha = 0.55 + 0.35 * Math.sin(this.time * 16);
-      // shadow + crimson ring: CPU fighters read as opponents
-      // at a glance, never as shadow foxes or real players
+      // shadow + affiliation ring: an ally CPU is a blue
+      // circle, an enemy a red spiked ring — never the same
+      // red for both, which read as all-enemies in team play
+      const affil = this.botAffiliation(b);
       ctx.fillStyle = "rgba(0,0,0,0.22)";
       ctx.beginPath();
       ctx.ellipse(b.x + PW / 2, b.y + PH + 5, 16, 5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(229,57,53,0.9)";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(b.x + PW / 2, b.y + PH + 6, 20, 6.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      this.drawAffilRing(b.x + PW / 2, b.y + PH, affil);
       const pose: Pose = !b.grounded
         ? b.vy < -60 ? "jump" : "fall"
         : this.time < b.crouchUntil ? "crouch"
@@ -14180,7 +14872,8 @@ export class Game {
       ctx.translate(b.x + PW / 2, b.y + PH / 2);
       ctx.rotate(bTilt);
       ctx.translate(-(b.x + PW / 2), -(b.y + PH / 2));
-      if (this.perf) this.drawPerfActor(b.x, b.y, b.facing, "#ff8a80");
+      if (this.perf)
+        this.drawPerfActor(b.x, b.y, b.facing, AFFIL_COLOR[affil]);
       else ctx.drawImage(
         this.charSprite(pose, false, skin, b.facing),
         b.x + PW / 2 - 80, b.y + PH / 2 - 80, 160, 160,
@@ -14240,8 +14933,13 @@ export class Game {
             b.lastShotAngle, bdef, bkick,
           );
       }
-      this.drawNameplate(b.x + PW / 2, b.y - 34, b.name, "#ff8a80", "");
-      if (!b.dead) this.drawHpBar(b.x + PW / 2, b.y - 14, b.hp, b.maxHp);
+      this.drawNameplate(
+        b.x + PW / 2, b.y - 34, b.name, AFFIL_COLOR[affil], "", affil);
+      if (!b.dead) {
+        const bob = this.perf ? 0 : Math.sin(this.time * 4 + b.x * 0.01) * 2;
+        this.drawAffilShape(b.x + PW / 2, b.y - 52 + bob, 7.5, affil);
+        this.drawHpBar(b.x + PW / 2, b.y - 14, b.hp, b.maxHp, false, affil);
+      }
       ctx.restore();
     }
   }
@@ -15442,8 +16140,9 @@ export class Game {
     roundRect(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = this.flat ? "rgba(29,43,69,0.55)" : "rgba(2,119,189,0.75)";
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = this.perf ? "rgba(20,26,40,0.9)"
+      : this.flat ? "rgba(29,43,69,0.55)" : "rgba(2,119,189,0.75)";
+    ctx.lineWidth = this.perf ? 3.2 : 2.5;
     roundRect(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
     ctx.stroke();
     ctx.fillStyle = "#1d2b45";
@@ -17887,6 +18586,29 @@ export class Game {
         sw.y + Math.sin(sweep) * (def.range),
       );
       ctx.stroke();
+      if (this.pretty) {
+        // きれいMAX: concentric inner arcs and a bright
+        // core line inside the same hit sector
+        ctx.strokeStyle = def.glow;
+        for (let i = 1; i <= 3; i++) {
+          ctx.globalAlpha = fade * (0.5 - i * 0.11);
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, def.range * (1 - i * 0.18),
+            Math.min(sweep, sweep - sw.dir * 0.7),
+            Math.max(sweep, sweep - sw.dir * 0.7));
+          ctx.stroke();
+        }
+        ctx.globalAlpha = fade * 0.9;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(sw.x, sw.y);
+        ctx.lineTo(sw.x + Math.cos(sweep) * def.range,
+          sw.y + Math.sin(sweep) * def.range);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       if (this.fxLevel >= 2 && tier >= 1) {
         // sparkles ride the exact reach edge — decoration
         // only, the sector radius is still def.range;
@@ -17962,6 +18684,37 @@ export class Game {
         }
         ctx.globalAlpha = 1;
       }
+      if (this.pretty) {
+        // きれいMAX: a waving ribbon trail and a halo on
+        // the head — decoration only, the head that hits
+        // stays exactly at p.x/p.y
+        const nx = -(p.vy / sp);
+        const ny = p.vx / sp;
+        ctx.strokeStyle = def.glow;
+        ctx.globalAlpha = 0.8;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const k = i / 8;
+          const wave = Math.sin(this.time * 26 - k * 7) *
+            5.5 * k * (1 + tier * 0.22);
+          const px2 = p.x + (tx - p.x) * k + nx * wave;
+          const py2 = p.y + (ty - p.y) * k + ny * wave;
+          if (i === 0) ctx.moveTo(px2, py2);
+          else ctx.lineTo(px2, py2);
+        }
+        ctx.stroke();
+        const halo = ctx.createRadialGradient(
+          p.x, p.y, 1, p.x, p.y, 15 + tier * 2.4);
+        halo.addColorStop(0, def.glow);
+        halo.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 15 + tier * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
       ctx.globalAlpha = 1;
       ctx.strokeStyle = def.color;
       ctx.lineWidth = def.splash > 0 ? 5 : 3.4;
@@ -18016,10 +18769,51 @@ export class Game {
           -80, -80, 160, 160,
         );
       } else {
+        // きれいMAX: signature-colour aura under the ghost
+        // plus trailing sparkles, so fast flourishes smear
+        // in the skin's own colour
+        const [, flairColor] = skinFlairOf(this.save.skin);
+        ctx.globalAlpha = Math.min(0.3, a.life);
+        ctx.fillStyle = flairColor;
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 26, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = Math.min(0.46, a.life * 1.45);
         ctx.drawImage(
           this.charSprite(a.pose, a.pose === "glide"),
           -80, -80, 160, 160,
         );
+        ctx.fillStyle = flairColor;
+        for (let i = 0; i < 3; i++) {
+          ctx.globalAlpha = Math.min(0.7, a.life * 1.6) *
+            (1 - i * 0.28);
+          star4(ctx, -a.facing * (14 + i * 11),
+            -12 + i * 13 + Math.sin(this.time * 9 + i * 2) * 3,
+            4.6 - i * 0.9);
+        }
+      }
+      ctx.restore();
+    }
+    if (this.pretty && !this.grounded &&
+        Math.hypot(this.vx, this.vy) > 520) {
+      // きれいMAX speed lines on a fast dive / dash / glide
+      const sp = Math.hypot(this.vx, this.vy);
+      const ux = this.vx / sp;
+      const uy = this.vy / sp;
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.5)";
+      ctx.lineCap = "round";
+      for (let i = 0; i < 5; i++) {
+        const off = (i - 2) * 13;
+        const len = 34 + (i % 3) * 16;
+        const bx = this.px + PW / 2 - ux * 26 - uy * off;
+        const by = this.py + PH / 2 - uy * 26 + ux * off;
+        ctx.globalAlpha = 0.24 + (i % 3) * 0.12;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx - ux * len, by - uy * len);
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -18031,6 +18825,10 @@ export class Game {
       ctx.ellipse(this.px + PW / 2, this.py + PH + 5, 17, 5, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    // my own gold diamond ring in the arena: self is never
+    // confused with a blue ally or a red enemy
+    if (this.inArena && !this.spectating)
+      this.drawAffilRing(this.px + PW / 2, this.py + PH, "self");
     // a fox who has lived before carries starlight: small stars
     // orbit it, one more for every few lives (drawn, never simulated)
     if (!this.flat && this.save.rebirths > 0) {
@@ -18104,7 +18902,11 @@ export class Game {
       ctx.fillStyle = "#ffb74d";
       roundRect(ctx, 2, 8, PW - 4, PH - 8, 10);
       ctx.fill();
-      ctx.fillStyle = "#0b0e18";
+      ctx.strokeStyle = "rgba(20,26,40,0.85)";
+      ctx.lineWidth = 2.4;
+      roundRect(ctx, 2, 8, PW - 4, PH - 8, 10);
+      ctx.stroke();
+      ctx.fillStyle = "#141a28";
       const eyeX = faceEff === 1 ? PW - 12 : 8;
       ctx.fillRect(eyeX, 20, 5, 7);
       ctx.fillStyle = "#e3c565";
@@ -18177,11 +18979,18 @@ export class Game {
       } else {
         // muzzle rise: the gun climbs against the kick
         // and settles back onto the reticle line; while
-        // it reloads a dear gun rolls through its charge
-        aim = this.aimAngle -
-          Math.sign(Math.cos(this.aimAngle) || 1) *
+        // it reloads a dear gun rolls through its charge.
+        // The barrel follows the same small assist bend
+        // the bullet will take, so gun, sight line and
+        // shot all agree.
+        const assist = eframe ? null : this.assistedAim(def);
+        const baseAim = assist?.angle ?? this.aimAngle;
+        aim = baseAim -
+          Math.sign(Math.cos(baseAim) || 1) *
             (kick * (0.16 + weaponTier(def) * 0.03) +
               this.chargeTilt(def, charge));
+        this.aimLock = assist
+          ? { x: assist.x, y: assist.y } : null;
       }
       // melee geometry is drawn from the body centre, so
       // the tip lands exactly def.range away; a gun sits
@@ -18198,38 +19007,79 @@ export class Game {
           (eframe ? eframe.player.dy : 0) +
           Math.sin(aim) * 14;
       if (!isMelee(def) && !eframe) {
-        // the reticle is always on for a gun: a dotted sight
-        // line to the weapon's true reach (the projectile
-        // dies exactly there) and a ring at that distance
+        // the reticle is always on for a gun: a sight line
+        // to the weapon's true reach (the projectile dies
+        // exactly there) and a ring at that distance. The
+        // line is dark-outlined so it reads on bright sky
+        // and black performance fields alike; when the
+        // gentle assist is bending toward an enemy the
+        // whole sight turns green and brackets that enemy,
+        // so the player can see the shot will be helped.
         const reach = def.range;
         const rx = wx + Math.cos(aim) * reach;
         const ry = wy + Math.sin(aim) * reach;
+        const locked = this.aimLock !== null;
         ctx.save();
-        ctx.strokeStyle = this.perf
-          ? "rgba(255,255,255,0.85)"
-          : "rgba(255,255,255,0.45)";
-        ctx.lineWidth = this.perf ? 2.6 : 2;
-        ctx.setLineDash([3, 8]);
-        ctx.beginPath();
-        ctx.moveTo(wx + Math.cos(aim) * 30, wy + Math.sin(aim) * 30);
-        ctx.lineTo(rx, ry);
-        ctx.stroke();
+        ctx.lineCap = "round";
+        for (const [style, width] of [
+          ["rgba(10,14,28,0.55)", this.perf ? 5 : 4.4],
+          [locked ? (this.perf ? "rgba(0,150,80,0.95)"
+              : "rgba(105,240,174,0.95)")
+            : this.perf ? "rgba(20,26,40,0.92)"
+            : "rgba(255,255,255,0.62)", this.perf ? 2.8 : 2.4],
+        ] as const) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = width;
+          ctx.setLineDash([7, 7]);
+          ctx.beginPath();
+          ctx.moveTo(wx + Math.cos(aim) * 34, wy + Math.sin(aim) * 34);
+          ctx.lineTo(rx, ry);
+          ctx.stroke();
+        }
         ctx.setLineDash([]);
-        ctx.strokeStyle = "#ffd93b";
-        ctx.lineWidth = 2.6;
+        const ringColor = locked
+          ? (this.perf ? "#009650" : "#69f0ae")
+          : (this.perf ? "#e65100" : "#ffd93b");
+        ctx.strokeStyle = "rgba(10,14,28,0.65)";
+        ctx.lineWidth = 5.4;
         ctx.beginPath();
-        ctx.arc(rx, ry, 11, 0, Math.PI * 2);
+        ctx.arc(rx, ry, 13, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 13, 0, Math.PI * 2);
         ctx.stroke();
         ctx.beginPath();
         for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-          ctx.moveTo(rx + dx * 14, ry + dy * 14);
-          ctx.lineTo(rx + dx * 20, ry + dy * 20);
+          ctx.moveTo(rx + dx * 17, ry + dy * 17);
+          ctx.lineTo(rx + dx * 25, ry + dy * 25);
         }
         ctx.stroke();
-        ctx.fillStyle = "#ffd93b";
+        ctx.fillStyle = ringColor;
         ctx.beginPath();
-        ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+        ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
         ctx.fill();
+        if (this.aimLock) {
+          // corner brackets on the enemy the bend favours
+          const bx = this.aimLock.x;
+          const by = this.aimLock.y;
+          const hw = 30;
+          const hh = 36;
+          const arm = 13;
+          ctx.strokeStyle = "rgba(10,14,28,0.6)";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+            ctx.moveTo(bx + sx * hw, by + sy * hh - sy * arm);
+            ctx.lineTo(bx + sx * hw, by + sy * hh);
+            ctx.lineTo(bx + sx * hw - sx * arm, by + sy * hh);
+          }
+          ctx.stroke();
+          ctx.strokeStyle = this.perf ? "#009650" : "#69f0ae";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
         ctx.restore();
       }
       // arm from shoulder to grip, under the weapon, so
@@ -18273,14 +19123,26 @@ export class Game {
     if (arenaDead) ctx.globalAlpha = 1;
   }
 
-  private drawHpBar(cx: number, topY: number, hp: number, maxHp: number, mine = false) {
+  private drawHpBar(
+    cx: number, topY: number, hp: number, maxHp: number,
+    mine = false, affil?: Affiliation,
+  ) {
     const ctx = this.ctx;
     const w = 54;
     const frac = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+    const side: Affiliation | undefined =
+      affil ?? (mine ? "self" : undefined);
     ctx.save();
-    ctx.fillStyle = "rgba(29,43,69,0.72)";
+    ctx.fillStyle = "rgba(29,43,69,0.82)";
     roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 11, 5);
     ctx.fill();
+    if (side) {
+      ctx.strokeStyle = AFFIL_COLOR[side];
+      ctx.lineWidth = 2.2;
+      roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 11, 5);
+      ctx.stroke();
+      this.drawAffilShape(cx - w / 2 - 10, topY + 3.5, 5.4, side);
+    }
     ctx.fillStyle = frac > 0.5 ? "#66bb6a" : frac > 0.25 ? "#ffa726" : "#ef5350";
     if (mine && Date.now() < this.pvpInvulnUntil) ctx.fillStyle = "#4dd0e1";
     if (frac > 0) {

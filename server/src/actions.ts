@@ -254,31 +254,31 @@ const PVP_WEAPONS: Record<
   { dmg: number; cd: number; pellets: number; speed: number;
     range: number; melee?: boolean }
 > = {
-  pachinko: { dmg: 9, cd: 0.42, pellets: 1, speed: 640, range: 560 },
-  starbow: { dmg: 15, cd: 0.62, pellets: 1, speed: 900, range: 760 },
-  windshot: { dmg: 7, cd: 0.95, pellets: 5, speed: 700, range: 430 },
-  flamestaff: { dmg: 26, cd: 0.8, pellets: 1, speed: 620, range: 620 },
-  icespear: { dmg: 20, cd: 0.5, pellets: 1, speed: 980, range: 820 },
-  thunderrifle: { dmg: 34, cd: 1.15, pellets: 1, speed: 1400, range: 1000 },
-  dragoncannon: { dmg: 16, cd: 1.0, pellets: 3, speed: 680, range: 640 },
-  starcannon: { dmg: 55, cd: 1.5, pellets: 1, speed: 760, range: 700 },
-  mameppou: { dmg: 6, cd: 0.28, pellets: 1, speed: 700, range: 480 },
-  hanabi: { dmg: 14, cd: 0.9, pellets: 1, speed: 560, range: 540 },
-  shuriken: { dmg: 11, cd: 0.38, pellets: 1, speed: 1050, range: 620 },
-  mizudeppou: { dmg: 8, cd: 0.22, pellets: 2, speed: 760, range: 500 },
-  dokubari: { dmg: 13, cd: 0.55, pellets: 1, speed: 880, range: 700 },
-  jishaku: { dmg: 18, cd: 0.7, pellets: 1, speed: 700, range: 600 },
-  hikari: { dmg: 22, cd: 0.48, pellets: 1, speed: 1150, range: 680 },
-  ganseki: { dmg: 38, cd: 1.25, pellets: 1, speed: 540, range: 580 },
-  fubuki: { dmg: 9, cd: 0.8, pellets: 6, speed: 660, range: 460 },
-  coilgun: { dmg: 28, cd: 0.85, pellets: 1, speed: 1600, range: 1100 },
-  yougan: { dmg: 24, cd: 1.1, pellets: 2, speed: 600, range: 620 },
-  kagebari: { dmg: 30, cd: 0.6, pellets: 1, speed: 1200, range: 800 },
-  ryusei: { dmg: 64, cd: 1.7, pellets: 1, speed: 520, range: 520 },
-  arashi: { dmg: 18, cd: 1.2, pellets: 4, speed: 640, range: 660 },
-  tokidokei: { dmg: 42, cd: 1.0, pellets: 1, speed: 820, range: 760 },
-  ginga: { dmg: 72, cd: 1.6, pellets: 1, speed: 800, range: 780 },
-  shuuen: { dmg: 95, cd: 2.0, pellets: 1, speed: 720, range: 820 },
+  pachinko: { dmg: 8, cd: 0.33, pellets: 1, speed: 860, range: 560 },
+  starbow: { dmg: 14, cd: 0.51, pellets: 1, speed: 1150, range: 760 },
+  windshot: { dmg: 6, cd: 0.78, pellets: 5, speed: 900, range: 430 },
+  flamestaff: { dmg: 23, cd: 0.66, pellets: 1, speed: 840, range: 620 },
+  icespear: { dmg: 18, cd: 0.39, pellets: 1, speed: 1250, range: 820 },
+  thunderrifle: { dmg: 31, cd: 0.98, pellets: 1, speed: 1650, range: 1000 },
+  dragoncannon: { dmg: 14, cd: 0.85, pellets: 3, speed: 920, range: 640 },
+  starcannon: { dmg: 50, cd: 1.28, pellets: 1, speed: 970, range: 700 },
+  mameppou: { dmg: 5, cd: 0.22, pellets: 1, speed: 900, range: 480 },
+  hanabi: { dmg: 13, cd: 0.74, pellets: 1, speed: 760, range: 540 },
+  shuriken: { dmg: 10, cd: 0.3, pellets: 1, speed: 1240, range: 620 },
+  mizudeppou: { dmg: 7, cd: 0.18, pellets: 2, speed: 970, range: 500 },
+  dokubari: { dmg: 12, cd: 0.46, pellets: 1, speed: 1130, range: 700 },
+  jishaku: { dmg: 16, cd: 0.58, pellets: 1, speed: 900, range: 600 },
+  hikari: { dmg: 20, cd: 0.38, pellets: 1, speed: 1360, range: 680 },
+  ganseki: { dmg: 34, cd: 1.07, pellets: 1, speed: 730, range: 580 },
+  fubuki: { dmg: 8, cd: 0.66, pellets: 6, speed: 890, range: 460 },
+  coilgun: { dmg: 25, cd: 0.7, pellets: 1, speed: 1890, range: 1100 },
+  yougan: { dmg: 22, cd: 0.94, pellets: 2, speed: 810, range: 620 },
+  kagebari: { dmg: 27, cd: 0.5, pellets: 1, speed: 1420, range: 800 },
+  ryusei: { dmg: 58, cd: 1.45, pellets: 1, speed: 700, range: 520 },
+  arashi: { dmg: 16, cd: 1.02, pellets: 4, speed: 860, range: 660 },
+  tokidokei: { dmg: 38, cd: 0.85, pellets: 1, speed: 1050, range: 760 },
+  ginga: { dmg: 65, cd: 1.36, pellets: 1, speed: 1020, range: 780 },
+  shuuen: { dmg: 86, cd: 1.7, pellets: 1, speed: 920, range: 820 },
   // 近距離武器: a swing travels the same shot stream; range
   // is the arc's reach and speed only sets the hit window
   bokken: { dmg: 14, cd: 0.38, pellets: 1, speed: 900, range: 108, melee: true },
@@ -336,8 +336,35 @@ async function resolveRatedMatch(
   const winner = rows.find((r) => r.playerId === winnerId);
   const loser = rows.find((r) => r.playerId === loserId);
   if (!winner || !loser) return;
-  if (winner.matchState === "finished" ||
+  if (winner.matchState === "finished" &&
       loser.matchState === "finished") return;
+  // a half-written resolution (one side finished, the
+  // other not) must complete the missing side with the
+  // same delta, never strand it: the old early return
+  // left exactly that state unpaid forever
+  if (winner.matchState === "finished" ||
+      loser.matchState === "finished") {
+    const delta = Math.abs(
+      winner.matchState === "finished"
+        ? winner.ratingDelta : loser.ratingDelta) || 1;
+    if (winner.matchState !== "finished")
+      await db.update(schema.pvpPlayers).set({
+        rating: winner.rating + delta,
+        ratedWins: winner.ratedWins + 1,
+        matchWins: winner.matchWins + 1,
+        matchState: "finished", matchResult: "win",
+        ratingDelta: delta, resolvedAt: now, updatedAt: now,
+      }).where(eq(schema.pvpPlayers.playerId, winnerId));
+    if (loser.matchState !== "finished")
+      await db.update(schema.pvpPlayers).set({
+        rating: Math.max(0, loser.rating - delta),
+        ratedLosses: loser.ratedLosses + 1,
+        matchLosses: loser.matchLosses + 1,
+        matchState: "finished", matchResult: "loss",
+        ratingDelta: -delta, resolvedAt: now, updatedAt: now,
+      }).where(eq(schema.pvpPlayers.playerId, loserId));
+    return;
+  }
   const expected = 1 /
     (1 + Math.pow(10, (loser.rating - winner.rating) / 400));
   const delta = Math.max(1, Math.round(32 * (1 - expected)));
@@ -396,6 +423,13 @@ const emptyPvp = {
   matchResult: "",
   matchKills: 0,
   opponentMatchKills: 0,
+  spawnSlot: 0,
+  spawnPair: 0,
+  respawnPair: 0,
+  resolvedAt: 0,
+  respawns: [] as {
+    id: string; at: number; pair: number; slot: number; team: number;
+  }[],
 };
 
 
@@ -790,7 +824,7 @@ export const Actions = {
       code: z.string().min(1).max(64),
       kind: z.enum([
         "check", "coins1m", "coins100m", "coins10b",
-        "weapons", "hp", "abilities", "unlock", "shards",
+        "weapons", "hp", "abilities", "unlock", "shards", "seals",
       ]),
       slot: slotArg,
       ownerSecret: ownerSecretArg,
@@ -866,6 +900,18 @@ export const Actions = {
           save.crown = true;
           save.hiddenFound = true;
           break;
+        case "seals": {
+          // every 印 (emblem / swift / untouched on all
+          // floors, 星屑の印 included) plus reward-stamp
+          // levels on every floor
+          const seals = rec("seals");
+          const unit = rec("unit");
+          for (const id of [1, 2, 3, 4, 5, 6, 7]) {
+            seals[String(id)] = 7;
+            unit[String(id)] = num(unit, String(id)) + 10;
+          }
+          break;
+        }
         case "shards":
           save.shards = num(save, "shards") + 100;
           save.totalShards = num(save, "totalShards") + 100;
@@ -1132,6 +1178,7 @@ export const Actions = {
             dead: z.boolean(),
             team: z.number().optional(),
             mode: z.string().optional(),
+            spawnSlot: z.number().optional(),
             ageMs: z.number().optional(),
           }),
         ),
@@ -1173,6 +1220,14 @@ export const Actions = {
         matchResult: z.string().optional(),
         matchKills: z.number().optional(),
         opponentMatchKills: z.number().optional(),
+        spawnSlot: z.number().optional(),
+        spawnPair: z.number().optional(),
+        respawnPair: z.number().optional(),
+        resolvedAt: z.number().optional(),
+        respawns: z.array(z.object({
+          id: z.string(), at: z.number(), pair: z.number(),
+          slot: z.number(), team: z.number(),
+        })).optional(),
       }),
     }),
     async handler(ctx, args) {
@@ -1273,6 +1328,10 @@ export const Actions = {
           : parsedMode.base === "rated" ? 999
           : 2;
       let assignedTeam = 0;
+      // symmetric spawn assignment candidates, applied
+      // only on a fresh entry (see entering below)
+      let takenSlots: number[] = [];
+      let duelOtherId = "";
       if (inArena === 1) {
         // each format has its own slots: 1v1 two foxes, FFA
         // eight, team twice the team size. A full format
@@ -1301,8 +1360,24 @@ export const Actions = {
                 others.filter((f) => f.team === 1).length
               ? 0
               : 1;
+          takenSlots = others
+            .filter((f) => f.team === assignedTeam)
+            .map((f) => f.spawnSlot);
+        } else {
+          takenSlots = others.map((f) => f.spawnSlot);
+          duelOtherId = others[0]?.playerId ?? "";
         }
       }
+      const freeSlot = (cap: number) => {
+        for (let i = 0; i < cap; i++)
+          if (!takenSlots.includes(i)) return i;
+        return 0;
+      };
+      const assignedSlot = parsedMode.base === "ffa"
+        ? freeSlot(8)
+        : parsedMode.base.startsWith("team") ? freeSlot(4)
+        : freeSlot(2);
+      const assignedPair = Math.floor(Math.random() * 7);
       const pvpRows = await db
         .select()
         .from(schema.pvpPlayers)
@@ -1329,6 +1404,8 @@ export const Actions = {
           matchResult: "", ratingDelta: 0,
           opponentId: "", resolvedAt: 0,
           arenaSession: me.arenaSession ?? 0,
+          spawnSlot: assignedSlot, spawnPair: assignedPair,
+          respawnPair: assignedPair,
           matchWins: 0, matchLosses: 0,
         };
         await db.insert(schema.pvpPlayers).values(fighter);
@@ -1354,6 +1431,13 @@ export const Actions = {
             .limit(1);
           if (fresh[0]) fighter = fresh[0];
         }
+        // a casual duel's second entrant chooses the mirror
+        // pair for both sides; the first entrant re-places
+        // when the new pair arrives with their heartbeat
+        if (entering && parsedMode.base === "duel" && duelOtherId)
+          await db.update(schema.pvpPlayers)
+            .set({ spawnPair: assignedPair })
+            .where(eq(schema.pvpPlayers.playerId, duelOtherId));
         const revived =
           fighter.hp <= 0 && fighter.respawnAt > 0 && now >= fighter.respawnAt;
         fighter = {
@@ -1390,6 +1474,8 @@ export const Actions = {
           ratingDelta: entering || inArena === 0
             ? 0 : fighter.ratingDelta,
           arenaSession: me.arenaSession ?? fighter.arenaSession,
+          spawnSlot: entering ? assignedSlot : fighter.spawnSlot,
+          spawnPair: entering ? assignedPair : fighter.spawnPair,
           updatedAt: now,
         };
         // Write only the fields this heartbeat owns. The
@@ -1411,12 +1497,24 @@ export const Actions = {
           maxHp: fighter.maxHp,
           atk: fighter.atk,
           def: fighter.def,
-          hp: fighter.hp,
-          respawnAt: fighter.respawnAt,
-          invulnUntil: fighter.invulnUntil,
           arenaSession: fighter.arenaSession,
           updatedAt: fighter.updatedAt,
         };
+        // hp / respawn / invulnerability are owned by the
+        // hit, pairing and revival paths. A plain heartbeat
+        // writing its stale copy back could resurrect hp a
+        // hit just took, clear a respawn timer, or stretch
+        // spawn protection — so only the transitions that
+        // legitimately reset them write them here.
+        if (entering || revived || inArena === 0) {
+          heartbeatSet.hp = fighter.hp;
+          heartbeatSet.respawnAt = fighter.respawnAt;
+          heartbeatSet.invulnUntil = fighter.invulnUntil;
+        }
+        if (entering) {
+          heartbeatSet.spawnSlot = fighter.spawnSlot;
+          heartbeatSet.spawnPair = fighter.spawnPair;
+        }
         if (entering || inArena === 0) {
           heartbeatSet.matchState = fighter.matchState;
           heartbeatSet.queueAt = fighter.queueAt;
@@ -1480,22 +1578,25 @@ export const Actions = {
         }
         if (best) {
           const matchKey = `${now}-${me.id}`;
+          // symmetric start: one mirror pair, slot 0 left
+          // and slot 1 right, facing each other
+          const spawnPair = Math.floor(Math.random() * 7);
           const pairSet = {
             matchKey, matchState: "matched", matchKills: 0,
             matchResult: "", ratingDelta: 0, queueAt: 0,
-            invulnUntil: now + 3500, updatedAt: now,
+            invulnUntil: now + 3500, updatedAt: now, spawnPair,
           };
           await db.update(schema.pvpPlayers)
             .set({ ...pairSet, opponentId: best.playerId,
-              hp: fighter.maxHp, respawnAt: 0 })
+              spawnSlot: 0, hp: fighter.maxHp, respawnAt: 0 })
             .where(eq(schema.pvpPlayers.playerId, me.id));
           await db.update(schema.pvpPlayers)
             .set({ ...pairSet, opponentId: me.id,
-              hp: best.maxHp, respawnAt: 0 })
+              spawnSlot: 1, hp: best.maxHp, respawnAt: 0 })
             .where(eq(schema.pvpPlayers.playerId, best.playerId));
           fighter = {
             ...fighter, ...pairSet, opponentId: best.playerId,
-            hp: fighter.maxHp, respawnAt: 0,
+            spawnSlot: 0, hp: fighter.maxHp, respawnAt: 0,
           };
         }
       }
@@ -1637,6 +1738,10 @@ export const Actions = {
             fighter.deaths += 1;
             fighter.streak = 0;
             fighter.respawnAt = now + 2200;
+            // the respawn mirror pair, chosen now so both
+            // clients know it: victim one side, killer the
+            // other, re-placed at the same moment
+            fighter.respawnPair = Math.floor(Math.random() * 7);
             const sRows = await db
               .select()
               .from(schema.pvpPlayers)
@@ -1715,6 +1820,7 @@ export const Actions = {
           .set({
             hp: fighter.hp, deaths: fighter.deaths,
             streak: fighter.streak, respawnAt: fighter.respawnAt,
+            respawnPair: fighter.respawnPair,
             updatedAt: now,
           })
           .where(eq(schema.pvpPlayers.playerId, me.id));
@@ -1828,6 +1934,7 @@ export const Actions = {
             dead: p.hp <= 0,
             team: p.team,
             mode: p.mode,
+            spawnSlot: p.spawnSlot,
             ageMs: Math.max(0, now - p.updatedAt),
           })),
         shots: shotRows.map((s) => ({
@@ -1852,6 +1959,17 @@ export const Actions = {
         matchResult: fighter.matchResult,
         matchKills: fighter.matchKills,
         opponentMatchKills: opponentRow?.matchKills ?? 0,
+        spawnSlot: fighter.spawnSlot,
+        spawnPair: fighter.spawnPair,
+        respawnPair: fighter.respawnPair,
+        resolvedAt: fighter.resolvedAt,
+        respawns: arenaRows
+          .filter((p) => p.hp <= 0 && p.respawnAt > now &&
+            p.mode === fighter.mode)
+          .map((p) => ({
+            id: p.playerId, at: p.respawnAt,
+            pair: p.respawnPair, slot: p.spawnSlot, team: p.team,
+          })),
         shotLatest: lastShot ? lastShot.id : shotSince,
         eventLatest: eventRows.length
           ? (eventRows[eventRows.length - 1]?.id ?? eventSince)

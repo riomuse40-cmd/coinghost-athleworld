@@ -33,11 +33,6 @@ petDataUrl,
 skinById,
 statsText,
 duelStatsText,
-weaponTier,
-skinTier,
-motionTierText,
-weaponMotionText,
-skinMotionText,
 type HudState,
 type OnlinePlayerView,
 type QualityMode,
@@ -88,6 +83,13 @@ interface AccountState {
   online: boolean;
   glideAuto: boolean;
   settingsAt: number;
+  // last rating record the server confirmed, cached
+  // locally so the account shows its true rating at once
+  // on re-entry (the server copy stays authoritative and
+  // overwrites this on every accountSync / heartbeat)
+  rating: number;
+  ratedWins: number;
+  ratedLosses: number;
   // true when any local copy survived; a brand-new account
   // may still adopt the name kept in the save document
   restoredFromLocal: boolean;
@@ -116,6 +118,7 @@ function writeAccountLocal(a: AccountState) {
     window.localStorage.setItem("cg-player-secret", a.secret);
     window.localStorage.setItem("cg-player-name", a.name);
     window.localStorage.setItem("cg-online", a.online ? "on" : "off");
+    window.localStorage.setItem("cg-rating", String(a.rating));
   } catch {
     // storage unavailable: the account still applies this
     // session and is registered on the server
@@ -164,6 +167,10 @@ function readAccountLocal(): AccountState {
         : legacy("cg-online") !== "off",
     glideAuto: blob?.glideAuto !== false,
     settingsAt: typeof blob?.settingsAt === "number" ? blob.settingsAt : 0,
+    rating: typeof blob?.rating === "number" ? blob.rating : 1500,
+    ratedWins: typeof blob?.ratedWins === "number" ? blob.ratedWins : 0,
+    ratedLosses:
+      typeof blob?.ratedLosses === "number" ? blob.ratedLosses : 0,
     restoredFromLocal: Boolean(
       blob || legacy("cg-player-id") || legacy("cg-player-name"),
     ),
@@ -373,7 +380,7 @@ function GearCard({
 }
 
 const QUALITY_OPTIONS: { id: QualityMode; name: string; desc: string }[] = [
-  { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ暗で何も描かず、キャラも地形も単色の図形だけ、粒子もほぼなし。必要な文字は大きくくっきり" },
+  { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ白で何も描かず、キャラも地形も単色の図形だけ、粒子もほぼなし。必要な文字は大きくくっきり" },
   { id: "light", name: "軽量", desc: "見た目を残して軽く。背景とキャラ・ペットは描くが、装飾と粒子は控えめで解像度も絞る。ラグが気になる端末向け" },
   { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。背景と装飾があり、粒子は控えめでなめらか" },
   { id: "auto", name: "自動", desc: "事前描画の背景と静止画キャッシュで美しく軽く。重いときだけ解像度と物理を落としてなめらかさを守る" },
@@ -485,18 +492,13 @@ function WeaponShop({
                 ) : trial ? (
                   <span className="rounded-full bg-[#00838f] px-1.5 py-px text-[9.5px] font-black text-white">未所持・試し使い</span>
                 ) : null}
-                {!hidden && (
-                  <span className={`rounded-full px-1.5 py-px text-[9.5px] font-black text-white ${weaponTier(w) >= 4 ? "bg-[#6a1b9a]" : weaponTier(w) >= 2 ? "bg-[#ad1457]" : "bg-[#607d8b]"}`}>
-                    {motionTierText(weaponTier(w))}
-                  </span>
-                )}
                 {equipped && <span className="rounded-full bg-[#f57c00] px-1.5 py-px text-[9.5px] font-black text-white">手持ち</span>}
                 {carried && <span className="rounded-full bg-[#6a1b9a] px-1.5 py-px text-[9.5px] font-black text-white">背負い</span>}
               </div>
               <div className={`text-[11.5px] font-bold tabular-nums ${dark ? "text-white/72" : "text-[#607d8b]"}`}>
                 {weaponSpec(w, lv)}
               </div>
-              <div className={`truncate text-[11px] font-bold ${dark ? "text-white/50" : "text-[#90a4ae]"}`}>{hidden ? "買うと名前と説明が分かる" : `${w.desc} ・ ${weaponMotionText(w)}`}</div>
+              <div className={`truncate text-[11px] font-bold ${dark ? "text-white/50" : "text-[#90a4ae]"}`}>{hidden ? "買うと名前と説明が分かる" : w.desc}</div>
             </div>
             {!owned && !trial ? (
               <button
@@ -1170,7 +1172,13 @@ export function App() {
     ratedLosses: number;
     wallet: number;
     createdAt: number;
-  } | null>(null);
+  } | null>(() => ({
+    rating: (accountRef.current as AccountState).rating,
+    ratedWins: (accountRef.current as AccountState).ratedWins,
+    ratedLosses: (accountRef.current as AccountState).ratedLosses,
+    wallet: 0,
+    createdAt: 0,
+  }));
   const [onlinePanel, setOnlinePanel] = useState(false);
   const [mapPanel, setMapPanel] = useState(false);
   // 集いの広間 panels opened by walking up to a stall / board
@@ -1309,6 +1317,9 @@ export function App() {
           }
         }
         a.settingsAt = Math.max(a.settingsAt, res.settingsAt);
+        a.rating = res.rating;
+        a.ratedWins = res.ratedWins;
+        a.ratedLosses = res.ratedLosses;
         writeAccountLocal(a);
         setAccountInfo({
           rating: res.rating,
@@ -1445,6 +1456,27 @@ export function App() {
       shotSinceRef.current = res.pvp.shotLatest;
       eventSinceRef.current = res.pvp.eventLatest;
       game.applyPvpState(res.pvp, res.serverNow);
+      // the heartbeat carries the settled rating: mirror it
+      // into the account display and the local cache the
+      // moment it moves, instead of leaving title/settings
+      // showing the pre-match rating until the next load
+      if (typeof res.pvp.rating === "number") {
+        const a = accountRef.current as AccountState;
+        if (a.rating !== res.pvp.rating ||
+            a.ratedWins !== (res.pvp.ratedWins ?? a.ratedWins) ||
+            a.ratedLosses !== (res.pvp.ratedLosses ?? a.ratedLosses)) {
+          a.rating = res.pvp.rating;
+          a.ratedWins = res.pvp.ratedWins ?? a.ratedWins;
+          a.ratedLosses = res.pvp.ratedLosses ?? a.ratedLosses;
+          writeAccountLocal(a);
+          setAccountInfo((prev) => prev ? {
+            ...prev,
+            rating: a.rating,
+            ratedWins: a.ratedWins,
+            ratedLosses: a.ratedLosses,
+          } : prev);
+        }
+      }
       setOnlineCount(res.onlineCount);
       setOnlinePlayers(res.players);
       game.setOnlinePlayers(res.players);
@@ -2006,7 +2038,7 @@ export function App() {
   // typed (kept in localStorage after a successful check)
   // and reloads so the granted save is what loads
   const runDevCheat = async (
-    kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "shards",
+    kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "shards" | "seals",
   ) => {
     const code = localStorage.getItem("dev-code") ?? "";
     if (!code) return;
@@ -4335,6 +4367,7 @@ export function App() {
                         { label: "全ての技を習得", kind: "abilities" },
                         { label: "全ステージ解放・クリア済み", kind: "unlock" },
                         { label: "星の欠片+100・祭壇Lv+1", kind: "shards" },
+                        { label: "印を全部ゲット・報酬刻印Lv+10", kind: "seals" },
                       ] as const).map((c) => (
                         <button
                           key={c.label}
@@ -5519,7 +5552,7 @@ export function App() {
                       : "武器は2つまで持てる。手持ちと背負いを選んで、決闘中はRキー（スマホは持ち替えボタン）で持ち替える。"}
                     いまは手持ち「{weaponById(hud?.weapon ?? "pachinko").name}」
                     {hud?.weapon2 ? `・背負い「${weaponById(hud.weapon2).name}」` : "・背負いなし"}。
-                    威力は単発（散弾は全弾合計も）、射程とリーチはメートル表示。高級な武器ほど振り・反動・装填のモーションが豪華になる。{hud?.inPractice ? "" : "強化は何度でも。" }
+                    威力は単発（散弾は全弾合計も）、射程とリーチはメートル表示。連射・弾速・範囲も性能欄のとおり。{hud?.inPractice ? "" : "強化は何度でも。" }
                   </p>
                   <div className="mt-3">
                     <WeaponShop hud={hud} trial={!!hud?.inPractice}
@@ -5544,7 +5577,6 @@ export function App() {
               <p className="mt-1.5 text-[12.5px] font-bold leading-relaxed text-[#78909c]">
                 キャラ・ペット・エフェクト・帽子・服装はコインで買えて、それぞれ移動速度や
                 ジャンプ力などのスキルがついている。キャラには決闘の性能（HP・攻撃・被ダメージ）もついている。
-                高級なキャラほど待機・移動・ジャンプ・ダッシュ・滑空・エモートのモーションが固有にかっこよくなる。
                 買うとそのまま装備され、影狐の見た目もキャラに合わせて変わる。跳躍の合計は+8%まで、移動は+20%まで。
               </p>
                             </>)}
@@ -5558,7 +5590,7 @@ export function App() {
                     key={skin.id}
                     name={skin.name}
                     desc={skin.desc}
-                    stats={`${statsText(skin.stats)} ${duelStatsText(skin)} ${motionTierText(skinTier(skin))}・${skinMotionText(skin)}`}
+                    stats={`${statsText(skin.stats)} ${duelStatsText(skin)}`}
                     price={skin.price}
                     owned={hud?.ownedSkins.includes(skin.id) ?? skin.price === 0}
                     selected={(hud?.skin ?? "akagitsune") === skin.id}
@@ -6113,7 +6145,7 @@ export function App() {
                   「普通」はそれより上のグラフィックで、背景と装飾があり粒子は控えめ。
                   「自動」は重いときだけ解像度と物理を落としてなめらかさを守る。
                   重いときは解像度・装飾・粒子を自動で間引いて60FPSを守る。
-                  「パフォーマンス」はいちばん軽いモードで、背景を真っ暗にして一切描かず、キャラも
+                  「パフォーマンス」はいちばん軽いモードで、背景を真っ白にして一切描かず、キャラも
                   地形も単色の図形だけ。ペット・粒子・装飾は消え（エモートとなれ合いのときだけ簡易表示）、
                   遊ぶのに必要な文字（名前・値段・看板・報酬）と形だけが大きくくっきり残る。
                   設定画面にはいまのfps・内部解像度・描画/更新のmsが出ている。

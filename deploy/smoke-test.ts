@@ -124,6 +124,112 @@ const sellerState = await action("tradeSync", {
 });
 check("seller paid", sellerState.wallet === 300, `wallet ${sellerState.wallet}`);
 
+// rated match end to end: pairing assigns symmetric spawn
+// slots, three KOs settle Elo both ways, and the settled
+// rating persists through accountSync
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const arenaBeat = (p: typeof A, mode: string, extra: any = {}) =>
+  action("onlineSync", {
+    me: {
+      ...presence(p, 480).me, inArena: true, arenaMode: mode,
+      weapon: "shuuen", weaponLv: 0, maxHp: 100,
+      arenaSession: 777001,
+    },
+    secret: p.secret, chatSince: 0, ...extra,
+  });
+let beatA = await arenaBeat(A, "rated");
+let beatB = await arenaBeat(B, "rated");
+beatA = await arenaBeat(A, "rated");
+check(
+  "rated pairing + symmetric spawns",
+  beatA.pvp.matchState === "matched" &&
+    beatB.pvp.matchState === "matched" &&
+    beatA.pvp.spawnSlot !== beatB.pvp.spawnSlot &&
+    beatA.pvp.spawnPair === beatB.pvp.spawnPair,
+  `slots ${beatA.pvp.spawnSlot}/${beatB.pvp.spawnSlot} pair ${beatA.pvp.spawnPair}`,
+);
+// wait out pairing invulnerability, heartbeating both
+for (let i = 0; i < 40 && Date.now() < beatB.pvp.invulnUntil; i++) {
+  await sleep(200);
+  beatA = await arenaBeat(A, "rated");
+  beatB = await arenaBeat(B, "rated");
+}
+let shotSinceB = beatB.pvp.shotLatest ?? 0;
+let kos = 0;
+for (let round = 0; round < 40 && kos < 3; round++) {
+  beatA = await arenaBeat(A, "rated", {
+    shots: [{ x: 480, y: 6000, angle: 0, ageMs: 0, weapon: "shuuen", weaponLv: 0 }],
+  });
+  await sleep(120);
+  beatB = await arenaBeat(B, "rated", { shotSince: shotSinceB });
+  shotSinceB = beatB.pvp.shotLatest ?? shotSinceB;
+  const shot = (beatB.pvp.shots ?? []).at(-1);
+  if (shot) {
+    beatB = await arenaBeat(B, "rated", {
+      hits: [{ shotId: shot.id, pellet: 0 }],
+    });
+  }
+  if (beatB.pvp.hp <= 0) {
+    kos += 1;
+    beatA = await arenaBeat(A, "rated");
+    check(
+      `KO ${kos}: respawn pair announced to killer`,
+      (beatA.pvp.respawns ?? []).some((r: any) => r.id === B.id),
+      JSON.stringify(beatA.pvp.respawns),
+    );
+    // wait for revival + spawn protection, both beating
+    for (let i = 0; i < 60; i++) {
+      await sleep(250);
+      beatA = await arenaBeat(A, "rated");
+      beatB = await arenaBeat(B, "rated");
+      if (beatB.pvp.hp > 0 && Date.now() >= beatB.pvp.invulnUntil) break;
+      if (beatA.pvp.matchState === "finished") break;
+    }
+    shotSinceB = beatB.pvp.shotLatest ?? shotSinceB;
+  } else {
+    await sleep(1400); // shuuen cooldown
+    beatB = await arenaBeat(B, "rated");
+  }
+  if (beatA.pvp.matchState === "finished") break;
+}
+beatA = await arenaBeat(A, "rated");
+beatB = await arenaBeat(B, "rated");
+check(
+  "rated win raises winner rating",
+  beatA.pvp.matchState === "finished" &&
+    beatA.pvp.matchResult === "win" && beatA.pvp.rating > 1500,
+  `A rating ${beatA.pvp.rating} delta ${beatA.pvp.ratingDelta}`,
+);
+check(
+  "rated loss lowers loser rating",
+  beatB.pvp.matchResult === "loss" && beatB.pvp.rating < 1500,
+  `B rating ${beatB.pvp.rating} delta ${beatB.pvp.ratingDelta}`,
+);
+const acctA2 = await action("accountSync", {
+  id: A.id, secret: A.secret, name: A.name, nameAt: Date.now(),
+  online: true, glideAuto: true, settingsAt: Date.now(),
+});
+check(
+  "settled rating persists in account",
+  acctA2.rating === beatA.pvp.rating && acctA2.ratedWins === 1,
+  `account rating ${acctA2.rating} wins ${acctA2.ratedWins}`,
+);
+// team / FFA spawn slots are unique formation places
+const teamA = await arenaBeat(A, "team2");
+const teamB = await arenaBeat(B, "team2");
+check(
+  "team spawns face each other",
+  teamA.pvp.team !== teamB.pvp.team,
+  `teams ${teamA.pvp.team}/${teamB.pvp.team} slots ${teamA.pvp.spawnSlot}/${teamB.pvp.spawnSlot}`,
+);
+const ffaA = await arenaBeat(A, "ffa");
+const ffaB = await arenaBeat(B, "ffa");
+check(
+  "ffa spawn slots differ",
+  ffaA.pvp.spawnSlot !== ffaB.pvp.spawnSlot,
+  `slots ${ffaA.pvp.spawnSlot}/${ffaB.pvp.spawnSlot}`,
+);
+
 // the developer cheat must not work in public
 const cheat = await action("devCheat", {
   code: "1021", kind: "check", slot: 1, ownerSecret: A.secret,
