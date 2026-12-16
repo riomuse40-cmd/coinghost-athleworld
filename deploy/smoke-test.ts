@@ -1,7 +1,7 @@
 // End-to-end check of the public server: two fake players save
 // separate towers, see each other in the tower, chat, read the
 // rankings, trade through the exchange, and confirm the
-// developer cheat is refused in public.
+// developer cheat unlocks and grants in public too.
 //
 //   bun deploy/smoke-test.ts http://localhost:8080
 //
@@ -237,7 +237,7 @@ check(
 // format with the CPU match unsettled is an abandonment loss
 const C = {
   id: `smoke-c-${stamp}`,
-secret: <redacted>
+secret: `smoke-secret-c-${stamp}`,
   name: "テスト狐C",
 };
 await action("accountSync", {
@@ -247,7 +247,7 @@ await action("accountSync", {
 const beatC = (me: any) => action("onlineSync", {
   me: { ...presence(C, 480).me, weapon: "shuuen", weaponLv: 0,
     maxHp: 100, arenaSession: 777002, ...me },
-secret: <redacted>
+secret: C.secret,
   chatSince: 0,
 });
 let c = await beatC({ inArena: true, arenaMode: "rated" });
@@ -299,12 +299,33 @@ c = await beatC({ inArena: true, arenaMode: "duel" });
 check("abandoning rated CPU match is a loss",
   c.pvp.rating === 1484, `rating ${c.pvp.rating}`);
 
-// the developer cheat must not work in public
+// the developer cheat works in public too: the code
+// unlocks, a wrong code is refused, and a grant lands
+// in the stored save
 const cheat = await action("devCheat", {
   code: "1021021", kind: "check", slot: 1, ownerSecret: A.secret,
 });
-check("dev cheat refused in public",
-  cheat.ok === false && cheat.disabled === true);
+check("dev cheat unlocks in public", cheat.ok === true);
+const cheatWrong = await action("devCheat", {
+  code: "0000000", kind: "check", slot: 1, ownerSecret: A.secret,
+});
+check("dev cheat wrong code refused", cheatWrong.ok === false);
+const beforeCheat = JSON.parse(
+  (await action("loadSave", { slot: 1, ownerSecret: A.secret })).data,
+);
+const grant = await action("devCheat", {
+  code: "1021021", kind: "coins1m", slot: 1, ownerSecret: A.secret,
+});
+const sealsGrant = await action("devCheat", {
+  code: "1021021", kind: "seals", slot: 1, ownerSecret: A.secret,
+});
+const afterCheat = JSON.parse(
+  (await action("loadSave", { slot: 1, ownerSecret: A.secret })).data,
+);
+check("dev cheat grant lands in public save",
+  grant.ok === true && sealsGrant.ok === true &&
+    afterCheat.coins === (beforeCheat.coins ?? 0) + 1_000_000 &&
+    afterCheat.seals?.["1"] === 7);
 
 console.log(failures === 0 ? "\nall checks passed" : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

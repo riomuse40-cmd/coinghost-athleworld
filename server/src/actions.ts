@@ -887,13 +887,7 @@ export const Actions = {
       slot: slotArg,
       ownerSecret: ownerSecretArg,
     }),
-    response: z.object({
-      ok: z.boolean(),
-      // set only by the public server build, where cheats are
-      // disabled outright, so the client can say so instead
-      // of claiming the code was wrong
-      disabled: z.boolean().optional(),
-    }),
+    response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       const expected =
         "78ff1fb4a1429482194abd61e5d4b3a703da61ff895e8f7eba797a2076731c9b";

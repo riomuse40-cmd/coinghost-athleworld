@@ -142,7 +142,6 @@ Health Check Path `/healthz`、環境変数は上の2つ＋`CG_TRUST_PROXY=1`。
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | あればTursoを使う（Aルート必須） |
 | `DATABASE_PATH` | ローカルSQLiteファイルの場所（Bルートはcomposeが設定済み） |
 | `CG_TRUST_PROXY` | `1` で `X-Forwarded-For` を訪問者IPとして使う（Render/Caddy経由では必須） |
-| `CG_ALLOW_DEV_CHEAT` | `1` で開発者チート有効化。公開サーバーでは入れない |
 | `CG_CLAIM_LEGACY_SAVES` | 持ち込んだDBの旧セーブを自分の端末に引き継ぐ1回だけ `1`。終わったら消す。通常は不要 |
 
 ## データの扱い

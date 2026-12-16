@@ -16,10 +16,8 @@
 //
 // Environment:
 //   PORT                 listen port (hosts inject this; 8080)
-//   CG_ALLOW_DEV_CHEAT   "1" re-enables the developer cheat
-//                        action. Leave unset in public: the code
-//                        is known, and it must not mint coins
-//                        for every visitor.
+//   (the developer cheat works on the public server too,
+//    gated by its code, same as inside Muse)
 //   CG_CLAIM_LEGACY_SAVES "1" only for the one open that adopts
 //                        a carried-over database's unowned save
 //                        (see resolveSaveOwner); unset after.
@@ -257,10 +255,8 @@ async function handleAction(req: Request): Promise<Response> {
       { error: { message: `unknown action: ${name}` } },
       { status: 404 },
     );
-  // the developer cheat stays off in public unless explicitly
-  // enabled; answer as a plain refusal so the client behaves
-  if (name === "devCheat" && process.env.CG_ALLOW_DEV_CHEAT !== "1")
-    return Response.json({ data: { ok: false, disabled: true } });
+  // the developer cheat is available on the public server
+  // too; the code check inside the action is the gate
   let args: unknown;
   try {
     args = definition.request.parse(body.args ?? {});

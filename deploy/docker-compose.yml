@@ -16,7 +16,6 @@ services:
       PORT: "8080"
       DATABASE_PATH: /app/data/game.db
       CG_TRUST_PROXY: "1"
-      # CG_ALLOW_DEV_CHEAT: "1"   # only on a private server
     volumes:
       - game-data:/app/data
     expose:

@@ -2047,11 +2047,9 @@ export function App() {
     const res = await api.devCheat({
           code, kind, slot: slotRef.current,
           ownerSecret: secretRef.current,
-        }).catch(() => ({ ok: false, disabled: false }));
+        }).catch(() => ({ ok: false }));
     if (!res.ok) {
-      setDevError(res.disabled
-        ? "公開版ではチートは使えないよ"
-        : "チートに失敗した（コードを確認）");
+      setDevError("チートに失敗した（コードを確認）");
       return;
     }
     // block every autosave path so the old in-memory life
@@ -2077,8 +2075,6 @@ export function App() {
           setDevUnlocked(true);
           setDevCode("");
           setDevError("");
-        } else if (res.disabled) {
-          setDevError("公開版ではチートは使えないよ");
         } else {
           setDevError("コードが違う");
         }
