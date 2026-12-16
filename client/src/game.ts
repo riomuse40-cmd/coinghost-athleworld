@@ -73,16 +73,19 @@
 // deleting the save return every price to its start, and both
 // repaint the workshop price tags and speech bubble from the
 // fresh life at once: a cached tag from the old life must never
-// linger and look like a price rise that survived the reset. Coin amounts start small — the first
-// stage pays about a dozen coins a lap, the first stamp costs
-// about that much again — while the techniques that break into
-// the next stage keep their big fixed prices (二段ジャンプ
-// 12,000, rising stage by stage with the price level), so
-// each breakthrough is a climb of stamps,
-// foxes and refinements whose own prices start far lower than
-// they used to. The stamp is the engine: every level multiplies
-// that stage's payout by another ×1.5, so a lap that began at
-// twelve coins ends up paying a thousand. Holding
+// linger and look like a price rise that survived the reset.
+// Coin amounts start small — the first stage pays about thirty
+// coins a lap — while the techniques that break into the next
+// stage are priced to make the fox hesitate (二段ジャンプ
+// 90万, rising stage by stage with the price level), so each
+// breakthrough is a long climb of stamps, foxes and
+// refinements. Repeatable upgrades inflate violently from the
+// second purchase on — the wider the effect, the steeper — so
+// no single refinement can be hammered into trivialising a
+// stage, and nothing ever caps: only the price keeps rising.
+// The tower is paced so a first life clears the last stage in
+// roughly five hours. The stamp is the engine: every level
+// multiplies that stage's payout by another ×1.5. Holding
 // the up key jumps forever: the fox bounces again the moment it
 // lands (and keeps wall-kicking while held against a wall), so
 // holding ↑ under a workshop block buys again and again while
@@ -1263,12 +1266,12 @@ export const weaponDamage = (def: WeaponDef, lv: number) =>
 // strengthening one level: half the weapon's price to start
 // (the free slingshot starts at 400), ×2.1 a level, no ceiling
 export const weaponUpgradeCost = (def: WeaponDef, lv: number) => {
-  const raw = Math.max(400, def.price * 0.5) * Math.pow(2.1, lv);
+  const raw = Math.max(2000, def.price * 0.5) * Math.pow(2.7, lv);
   return Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
 };
 // 体力強化: +12 max HP a level in the arena, price doubling
 export const hpUpgradeCost = (lv: number) => {
-  const raw = 800 * Math.pow(2, lv);
+  const raw = 5000 * Math.pow(2.6, lv);
   return Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
 };
 // HP compounds at nearly the weapon-damage rate (+9%/level
@@ -1286,8 +1289,8 @@ export const maxHpFor = (hpLv: number) =>
 // keeps rising. They never touch the tower's technique gates.
 const cappedCost = (raw: number) =>
   Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
-export const bootsCost = (lv: number) => cappedCost(3000 * Math.pow(2.2, lv));
-export const featherCost = (lv: number) => cappedCost(25000 * Math.pow(4, lv));
+export const bootsCost = (lv: number) => cappedCost(15000 * Math.pow(2.8, lv));
+export const featherCost = (lv: number) => cappedCost(100000 * Math.pow(4.5, lv));
 
 // "移動+5% ・ 跳躍+4%" for a skill, or 効果なし when empty
 export function statsText(s: GearStats): string {
@@ -1456,6 +1459,33 @@ export function defaultSave(): SaveData {
 }
 
 const ABILITY_IDS = ["double", "triple", "dash", "glide", "wallkick"];
+
+// Airborne ↑ priority is 二段 → 三段 → 滑空: the wings open
+// only once every air jump is spent. (The fast-fall clause
+// used to skip that check, so a fresh press while falling
+// fast opened the glide with the triple jump still in
+// hand.) Holding ↑ from the ground never opens the wings —
+// the air jumps are unspent — and a fox with glide but no
+// air jumps (airJumpMax 0, via rebirth) still glides on a
+// falling press.
+export function shouldOpenGlide(s: {
+  gliding: boolean;
+  glideAuto: boolean;
+  hasGlide: boolean;
+  grounded: boolean;
+  vy: number;
+  airJumps: number;
+  airJumpMax: number;
+  jumpPressed: boolean;
+  jumpPressAirborne: boolean;
+  jumpHeld: boolean;
+}): boolean {
+  if (s.gliding || !s.glideAuto || !s.hasGlide || s.grounded) return false;
+  if (s.airJumps < s.airJumpMax) return false;
+  return (s.vy > 220 && s.jumpPressed) ||
+    (s.vy > 50 &&
+      (s.jumpPressed || (s.jumpPressAirborne && s.jumpHeld)));
+}
 
 // Refinements that used to bend the controls (run speed, air
 // control, jump height, dash length, glide fall, ice grip, wall
@@ -2320,47 +2350,47 @@ export interface AbilityDef {
 // — never a percentage on run speed or jump height, which stay
 // exactly as they are from the first run to the last. The icon
 // is carved into the obstacle that only that move can pass.
-// Techniques are expensive on purpose, and their prices are the
-// one thing that never shrinks: a lap starts out paying a dozen
-// coins against a 12,000-coin technique, so the road to it runs
-// through reward stamps multiplying the payout, shadow foxes and
-// refinements bought along the way. Those other prices start
-// small — tens to hundreds of coins at the foot of the tower —
-// and keep climbing with every purchase and never stop,
-// so a patient farmer will eventually pay more for a refinement
-// than the technique ever cost.
+// Techniques are priced to make the player hesitate — a lap
+// starts out paying about thirty coins against a 90万-coin
+// 二段ジャンプ — so the road to each one runs through reward
+// stamps multiplying the payout, shadow foxes and refinements
+// bought along the way. Those repeatable prices start within
+// reach, then inflate violently from the second purchase on
+// (the wider the effect, the steeper), never cap, and never
+// rise because income grew: a tag climbs only with its own
+// levels and the discovered stage's price level.
 export const ABILITIES: AbilityDef[] = [
   {
     id: "double", name: "二段ジャンプ", short: "二段",
-    cost: 12000, soldAt: 1, requiredFor: 2,
+    cost: 900000, soldAt: 1, requiredFor: 2,
     desc: "空中でもう一度跳べる",
     how: "空中で↑をもう一度",
     where: "覚えると進むドアが開く。次の高い壁は二段で越える",
   },
   {
     id: "triple", name: "三段ジャンプ", short: "三段",
-    cost: 14000, soldAt: 2, requiredFor: 3,
+    cost: 1100000, soldAt: 2, requiredFor: 3,
     desc: "空中で合計2回跳べる",
     how: "空中で↑を2回",
     where: "覚えると進むドアが開く。次の結晶の壁は三段で越える",
   },
   {
     id: "dash", name: "ダッシュ", short: "ダッシュ",
-    cost: 16000, soldAt: 3, requiredFor: 4,
+    cost: 1300000, soldAt: 3, requiredFor: 4,
     desc: "横へ一気に飛び出す",
     how: "Shift／ダッシュボタン",
     where: "覚えると進むドアが開く。次の長いトゲ床はダッシュで渡る",
   },
   {
     id: "glide", name: "滑空", short: "滑空",
-    cost: 18000, soldAt: 4, requiredFor: 5,
+    cost: 1500000, soldAt: 4, requiredFor: 5,
     desc: "翼で滑り、急降下を上昇に変える",
     how: "落下中に↑、↓で急降下、↑で上昇",
     where: "覚えると進むドアが開く。次のトゲの海を滑って渡る",
   },
   {
     id: "wallkick", name: "壁キック", short: "壁キック",
-    cost: 20000, soldAt: 5, requiredFor: 6,
+    cost: 1700000, soldAt: 5, requiredFor: 6,
     desc: "壁を蹴って登れる",
     how: "壁で↑（押し続けると蹴り続ける）",
     where: "覚えると進むドアが開く。次の煙突は壁キックで登る",
@@ -2391,26 +2421,26 @@ export const PERKS: PerkDef[] = [
   // the stamp (x1.35 a level, every stage, own laps only) at a
   // price that makes running laps yourself clearly out-pay
   // leaving the work to shadow foxes
-  { id: "coinbag", name: "まるもうけ袋", desc: "自分のクリア報酬 1段ごとに×1.35", stage: 1, base: 60, growth: 1.78 },
-  { id: "fortune", name: "幸運の小判", desc: "試練の報酬 +8%", stage: 1, base: 300, growth: 1.62 },
-  { id: "shadowbell", name: "影の鈴", desc: "影狐の持ち帰り +10%", stage: 1, base: 275, growth: 1.66 },
-  { id: "timebonus", name: "韋駄天の褒美", desc: "速さの褒美 +15%", stage: 1, base: 50, growth: 1.70 },
-  { id: "recordpen", name: "記録の羽ペン", desc: "最速を塗り替えたときの褒美が増える", stage: 2, base: 90, growth: 2.04 },
-  { id: "merchant", name: "商いの札", desc: "工房の値段が少しずつ下がる", stage: 2, base: 100, growth: 2.08 },
-  { id: "firstbonus", name: "開拓の札", desc: "初めてのクリアの褒美 +25%", stage: 2, base: 80, growth: 1.86 },
-  { id: "moonseal", name: "月影の札", desc: "留守のあいだの持ち帰り +25%", stage: 3, base: 45, growth: 1.86 },
-  { id: "sealbonus", name: "印の小判", desc: "新しい印を取るたび、コインをもらえる", stage: 3, base: 38, growth: 1.82 },
-  { id: "ghostcall", name: "影狐の呼び声", desc: "影狐を呼ぶ値段が少しずつ下がる", stage: 3, base: 42, growth: 1.96 },
-  { id: "unitcraft", name: "刻印の匠", desc: "報酬の刻印の値段が少しずつ下がる", stage: 4, base: 28, growth: 2.02 },
-  { id: "emblembonus", name: "紋章の加護", desc: "紋章1つにつき、すべてのコイン +2%", stage: 4, base: 30, growth: 1.72 },
-  { id: "luck", name: "宝探しの札", desc: "クリアのとき、たまに報酬が増える", stage: 4, base: 25, growth: 1.92 },
-  { id: "starfeather", name: "星の羽", desc: "試練で落ちても、回数分だけ受け止める", stage: 5, base: 35, growth: 1.80 },
-  { id: "ghostnest", name: "影狐の巣", desc: "影狐の持ち帰り +6%", stage: 5, base: 30, growth: 1.70 },
-  { id: "crownstamp", name: "王冠の刻印", desc: "すべてのコイン +10%", stage: 6, base: 20, growth: 1.84 },
-  { id: "shadowclone", name: "影分身の札", desc: "影狐の持ち帰り +8%", stage: 6, base: 18, growth: 1.76 },
-  { id: "stardust", name: "星屑の小判", desc: "すべてのコイン +12%", stage: 7, base: 10, growth: 1.88 },
-  { id: "foxstar", name: "星狐の首輪", desc: "影狐の持ち帰り +12%", stage: 7, base: 9, growth: 1.80 },
-  { id: "lapbell", name: "周回の鈴", desc: "速さの褒美 +20%", stage: 7, base: 8, growth: 1.92 },
+  { id: "coinbag", name: "まるもうけ袋", desc: "自分のクリア報酬 1段ごとに×1.35", stage: 1, base: 240, growth: 2.95 },
+  { id: "fortune", name: "幸運の小判", desc: "試練の報酬 +8%", stage: 1, base: 1200, growth: 2.35 },
+  { id: "shadowbell", name: "影の鈴", desc: "影狐の持ち帰り +10%", stage: 1, base: 1100, growth: 2.50 },
+  { id: "timebonus", name: "韋駄天の褒美", desc: "速さの褒美 +15%", stage: 1, base: 300, growth: 2.55 },
+  { id: "recordpen", name: "記録の羽ペン", desc: "最速を塗り替えたときの褒美が増える", stage: 2, base: 720, growth: 2.75 },
+  { id: "merchant", name: "商いの札", desc: "工房の値段が少しずつ下がる", stage: 2, base: 800, growth: 3.20 },
+  { id: "firstbonus", name: "開拓の札", desc: "初めてのクリアの褒美 +25%", stage: 2, base: 640, growth: 2.55 },
+  { id: "moonseal", name: "月影の札", desc: "留守のあいだの持ち帰り +25%", stage: 3, base: 540, growth: 2.55 },
+  { id: "sealbonus", name: "印の小判", desc: "新しい印を取るたび、コインをもらえる", stage: 3, base: 456, growth: 2.50 },
+  { id: "ghostcall", name: "影狐の呼び声", desc: "影狐を呼ぶ値段が少しずつ下がる", stage: 3, base: 420, growth: 2.95 },
+  { id: "unitcraft", name: "刻印の匠", desc: "報酬の刻印の値段が少しずつ下がる", stage: 4, base: 340, growth: 3.05 },
+  { id: "emblembonus", name: "紋章の加護", desc: "紋章1つにつき、すべてのコイン +2%", stage: 4, base: 360, growth: 2.60 },
+  { id: "luck", name: "宝探しの札", desc: "クリアのとき、たまに報酬が増える", stage: 4, base: 350, growth: 2.60 },
+  { id: "starfeather", name: "星の羽", desc: "試練で落ちても、回数分だけ受け止める", stage: 5, base: 420, growth: 2.45 },
+  { id: "ghostnest", name: "影狐の巣", desc: "影狐の持ち帰り +6%", stage: 5, base: 420, growth: 2.55 },
+  { id: "crownstamp", name: "王冠の刻印", desc: "すべてのコイン +10%", stage: 6, base: 400, growth: 3.00 },
+  { id: "shadowclone", name: "影分身の札", desc: "影狐の持ち帰り +8%", stage: 6, base: 360, growth: 2.65 },
+  { id: "stardust", name: "星屑の小判", desc: "すべてのコイン +12%", stage: 7, base: 300, growth: 3.05 },
+  { id: "foxstar", name: "星狐の首輪", desc: "影狐の持ち帰り +12%", stage: 7, base: 270, growth: 2.60 },
+  { id: "lapbell", name: "周回の鈴", desc: "速さの褒美 +20%", stage: 7, base: 240, growth: 2.65 },
 ];
 
 export const perkById = (id: string): PerkDef =>
@@ -2440,11 +2470,11 @@ export interface RebirthPerkDef {
 }
 
 export const REBIRTH_PERKS: RebirthPerkDef[] = [
-  { id: "hoshi", name: "星の加護", desc: "すべてのコイン +15%", baseCost: 1, growth: 2.0 },
-  { id: "kage", name: "影の記憶", desc: "影狐の持ち帰り +15%", baseCost: 1, growth: 1.9 },
-  { id: "shonin", name: "商いの記憶", desc: "工房の値段が少しずつ下がる", baseCost: 2, growth: 2.1 },
-  { id: "mochikoshi", name: "持ち越しの袋", desc: "転生のとき持っているコインの5%を持ち越せる（1段ごと・100%を超えた分は上乗せ）", baseCost: 2, growth: 1.8 },
-  { id: "kokuin", name: "刻印の記憶", desc: "転生直後から全階の報酬刻印が1段ついている（1段ごと）", baseCost: 3, growth: 2.2 },
+  { id: "hoshi", name: "星の加護", desc: "すべてのコイン +15%", baseCost: 1, growth: 2.4 },
+  { id: "kage", name: "影の記憶", desc: "影狐の持ち帰り +15%", baseCost: 1, growth: 2.3 },
+  { id: "shonin", name: "商いの記憶", desc: "工房の値段が少しずつ下がる", baseCost: 2, growth: 2.5 },
+  { id: "mochikoshi", name: "持ち越しの袋", desc: "転生のとき持っているコインの5%を持ち越せる（1段ごと・100%を超えた分は上乗せ）", baseCost: 2, growth: 2.2 },
+  { id: "kokuin", name: "刻印の記憶", desc: "転生直後から全階の報酬刻印が1段ついている（1段ごと）", baseCost: 3, growth: 2.6 },
   { id: "hajime", name: "はじまりの財布", desc: "一回限り。転生直後からコイン3万枚を持って始める", baseCost: 2, growth: 1, once: true },
   { id: "waza-double", name: "二段の記憶", desc: "一回限り。転生直後から二段ジャンプを覚えている", baseCost: 3, growth: 1, once: true },
   { id: "waza-triple", name: "三段の記憶", desc: "一回限り。転生直後から三段ジャンプを覚えている", baseCost: 6, growth: 1, once: true },
@@ -2649,11 +2679,11 @@ const EAST_X = SEAL_X1 + SEAL_W; // 1638: stair shaft / gathering hall
 // most efficient move in the tower.
 export const COURSES: CourseDef[] = [
   { id: 1, name: "翡翠の回廊", short: "翡翠", par: 8, base: 18, color: "#2e7d6b", desc: "翡翠の紋章", floorY: STAGE_Y[1] as number },
-  { id: 2, name: "黄昏の礼拝堂", short: "黄昏", par: 8.5, base: 450, color: "#b45a2d", desc: "黄昏の紋章", floorY: STAGE_Y[2] as number },
-  { id: 3, name: "蒼氷の聖堂", short: "蒼氷", par: 9, base: 1800, color: "#2d6fa3", desc: "蒼氷の紋章", floorY: STAGE_Y[3] as number },
-  { id: 4, name: "深淵の祭壇", short: "深淵", par: 8.5, base: 5500, color: "#274b8f", desc: "深淵の紋章", floorY: STAGE_Y[4] as number },
-  { id: 5, name: "紫苑の回廊", short: "紫苑", par: 8.5, base: 15000, color: "#6a4a9e", desc: "紫苑の紋章", floorY: STAGE_Y[5] as number },
-  { id: 6, name: "星冠への階段", short: "星冠階段", par: 8, base: 36000, color: "#8a6d1f", desc: "星冠階段の紋章", floorY: STAGE_Y[6] as number },
+  { id: 2, name: "黄昏の礼拝堂", short: "黄昏", par: 8.5, base: 270, color: "#b45a2d", desc: "黄昏の紋章", floorY: STAGE_Y[2] as number },
+  { id: 3, name: "蒼氷の聖堂", short: "蒼氷", par: 9, base: 1200, color: "#2d6fa3", desc: "蒼氷の紋章", floorY: STAGE_Y[3] as number },
+  { id: 4, name: "深淵の祭壇", short: "深淵", par: 8.5, base: 4000, color: "#274b8f", desc: "深淵の紋章", floorY: STAGE_Y[4] as number },
+  { id: 5, name: "紫苑の回廊", short: "紫苑", par: 8.5, base: 11000, color: "#6a4a9e", desc: "紫苑の紋章", floorY: STAGE_Y[5] as number },
+  { id: 6, name: "星冠への階段", short: "星冠階段", par: 8, base: 27000, color: "#8a6d1f", desc: "星冠階段の紋章", floorY: STAGE_Y[6] as number },
 ];
 
 // The hidden course: a short loop above the summit, reached the
@@ -2663,7 +2693,7 @@ export const COURSES: CourseDef[] = [
 // so once found it is the most efficient lap in the tower, and it
 // keeps getting richer. base here only seeds its stamp price.
 export const HIDDEN_COURSE: CourseDef = {
-  id: 7, name: "星屑の秘回廊", short: "秘回廊", par: 6, base: 70000,
+  id: 7, name: "星屑の秘回廊", short: "秘回廊", par: 6, base: 42000,
   color: "#ab47bc", desc: "星屑の印", floorY: HIDDEN_Y,
 };
 export const ALL_COURSES: CourseDef[] = [...COURSES, HIDDEN_COURSE];
@@ -2699,14 +2729,14 @@ const growPrice = (base: number, rate: number, lv: number) => {
 };
 
 // 星屑の祭壇: the endgame coin sink. The first offering is
-// a million coins and every level costs seven times the
+// thirty million coins and every level costs seven times the
 // last, forever — leftover wealth always has somewhere
 // grand to go. Each level decorates the tower (lanterns,
 // banners, fireworks, a crown of light) and adds +2% to
 // all coin income; it never touches speed or jump, so no
 // technique gate is ever bought past.
 export const altarCost = (lv: number) => {
-  const raw = 1_000_000 * Math.pow(7, lv);
+  const raw = 30_000_000 * Math.pow(7, lv);
   return Number.isFinite(raw) ? Math.round(raw) : Number.MAX_SAFE_INTEGER;
 };
 export const ALTAR_TITLES = [
@@ -2717,23 +2747,21 @@ export const altarTitle = (lv: number) =>
   ALTAR_TITLES[Math.min(lv, ALTAR_TITLES.length - 1)] as string;
 
 // Per-stage reward stamp: every level multiplies that stage's
-// clear & fox payout by another ×1.5 — compounding, because a
-// lap that starts at a dozen coins has to grow into the
-// thousands before a 12,000-coin technique is in reach. It is
-// the widest enhancement in the workshop, so its price still
-// climbs steeply with every level (faster on later stages), and
-// a level also raises every shadow fox's payout with it.
+// clear & fox payout by another ×1.5 — compounding, and scoped
+// to its own stage only. It is the widest enhancement in the
+// workshop, so its price inflates the most violently of all
+// from the second level on (×3.1 a level, base rising with the
+// stage), and a level also raises every shadow fox's payout
+// with it.
 export const unitMul = (lv: number) => Math.pow(1.5, lv);
 export const unitCost = (courseId: number, lv: number) =>
-  growPrice(15, 1.95 + 0.03 * courseId, lv);
+  growPrice(120 * Math.pow(2.2, courseId - 1), 3.05 + 0.03 * courseId, lv);
 
 // shadow-fox speed: +20% replay speed per level, forever — a
-// wide enhancement, priced to inflate accordingly. The first
-// level starts far below what it used to cost, like every
-// non-technique price in the workshop.
+// wide enhancement, priced to inflate accordingly.
 export const ghostSpeedMul = (lv: number) => 1 + 0.2 * lv;
 export const ghostSpeedCost = (courseId: number, lv: number) =>
-  growPrice(200, 1.8 + 0.04 * courseId, lv);
+  growPrice(1000 * Math.pow(2.2, courseId - 1), 2.7 + 0.04 * courseId, lv);
 
 // a refinement's price: its base, inflated by its own growth
 // rate (set by the width of its effect) plus a stage premium,
@@ -2747,27 +2775,23 @@ export const discountFactor = (perLevel: number, lv: number) =>
   1 / (1 + perLevel * lv);
 
 // Prices inflate with the tower itself. Each stage found pays
-// far more per lap than the one below (stage 2 pays 37.5x stage
-// 1, stage 3 pays 150x, and so on), so the whole workshop's
-// price level rises by the same factor when a new stage is
-// discovered — otherwise a stage-1 price tag bought with
-// stage-3 income ends the game in minutes. Within a stage,
-// earning more or buying one thing never raises another price:
-// an item's tag climbs only with its own levels (steeper the
-// wider its effect), and the price level moves only when the
-// fox first emerges into a richer stage. Rebirth resets
-// discovery, so prices fall back to the foot of the tower.
-// Item base costs above are written at price level 1 (the foot
-// of the tower); price() multiplies by the current level, so a
-// technique's tag is 12,000 at stage 1, 112,000 at stage 2,
-// 400,000 at stage 3, 1,080,000 at stage 4 and 2,400,000 at
-// stage 5. The levels used to track the full payout ratio
-// (x37.5, x150, x458...), which made the whole workshop feel
-// punishingly expensive the moment a new stage opened; they
-// now rise much more gently, and each item's own growth does
-// the rest of the work.
+// far more per lap than the one below, so the whole workshop's
+// price level rises steeply when a new stage is discovered —
+// otherwise a stage-1 price tag bought with stage-3 income
+// ends the game in minutes. Within a stage, earning more or
+// buying one thing never raises another price: an item's tag
+// climbs only with its own levels (steeper the wider its
+// effect), and the price level moves only when the fox first
+// emerges into a richer stage. Rebirth resets discovery, so
+// prices fall back to the foot of the tower. Item base costs
+// are written at price level 1; price() multiplies by the
+// current level, so a technique's tag is 90万 at stage 1,
+// 2,200万 at stage 2, 1億400万 at stage 3, 3億6,000万 at
+// stage 4 and 11億500万 at stage 5 — each one a sum worth
+// hesitating over, paced so the last stage clears in roughly
+// five hours of a first life.
 export const PRICE_LEVELS: Record<number, number> = {
-  1: 1, 2: 8, 3: 25, 4: 60, 5: 120, 6: 220, 7: 400, 8: 220,
+  1: 1, 2: 20, 3: 80, 4: 240, 5: 650, 6: 1500, 7: 2600, 8: 1500,
 };
 
 // ---------- scene data ----------
@@ -3618,25 +3642,41 @@ export function buildWorld(): Scene {
           x: 224, y: F - 700, w: 296, h: 22,
           kind: "brick", icon: "dash",
         });
-        // a wall rises from the ceiling's west edge: a
-        // triple jump cannot arc over the ceiling onto
-        // the east landing or the door shelf, and the
-        // ceiling top is spiked so it is not a floor
-        solids.push({ x: 224, y: F - 1100, w: 22, h: 400, kind: "brick" });
+        // a wall rises from the ceiling's west edge, far
+        // past any jump chain: its top (1400) is 780px over
+        // the west shelf, while a triple jump at full jump
+        // gear tops out near 545 and a glide can never net
+        // height over its launch — so even with triple,
+        // glide and wall-kick in hand (the wall is not a
+        // carved kick wall) there is no way over, and the
+        // ceiling top is spiked so it is not a floor. The
+        // only way east is the flat dash under the ceiling.
+        solids.push({ x: 224, y: F - 1400, w: 22, h: 700, kind: "brick" });
         spikes.push({ x: 246, y: F - 748, w: 274, h: 26 });
-        spikes.push({ x: 224, y: F - 1148, w: 22, h: 26 }); // wall top is not a floor
+        spikes.push({ x: 224, y: F - 1448, w: 22, h: 26 }); // wall top is not a floor
         shelf(520, 980);
       } else if (c.id === 4) {
         // 滑空 mandatory: climb the west shelves to 960,
-        // glide east, dive under the fin (its underside
-        // at 860) and flare up onto the 860 landing.
-        // Jump arcs bonk the ceiling and meet the fin;
-        // a dash at shelf height meets it too, and the
-        // spike shelf under the lane returns a failed
-        // crossing to the last foothold. The landing is
-        // solid and flush with the seal wall, 432px over
-        // the block tops, so it cannot be entered from
-        // below or around its east edge.
+        // spend the air jumps, glide east, dive under the
+        // fin (its underside at 860) and flare up onto the
+        // 860 landing. The fin stands at 480, not 400: the
+        // wings only open once 二段・三段 are spent, which
+        // happens near x330 at shelf height, and from there
+        // the dive under a fin at 400 could not be made —
+        // the fox met the fin's face and slid onto the
+        // spikes. At 480 the dive has room, and the spike
+        // shelf sits lower (top 586) so the dive-and-flare
+        // band is deep enough to be comfortable. A wall
+        // rises from the ceiling's west edge to 1600: a
+        // triple jump from the 960 shelf tops out near
+        // 1499, so without it the fox simply jumped the
+        // chain and glided over the ceiling to the roof,
+        // never diving at all. The landing is solid and
+        // flush with the seal wall, 432px over the block
+        // tops, so it cannot be entered from below or
+        // around its east edge; a dash under the fin meets
+        // the landing's west face below its top and falls
+        // to the gallery.
         shelf(24, 620, 100); shelf(24, 800, 100); shelf(24, 960, 50);
         solidShelf(600, 860, 136);
         // the ceiling ends at the landing's west edge:
@@ -3646,9 +3686,11 @@ export function buildWorld(): Scene {
           x: 124, y: F - 1040, w: 476, h: 22,
           kind: "brick", icon: "glide",
         });
-        solids.push({ x: 400, y: F - 1040, w: 22, h: 180, kind: "brick" });
-        plat(124, F - 660, 476, "platform", false);
-        spikes.push({ x: 124, y: F - 686, w: 476, h: 26 });
+        solids.push({ x: 124, y: F - 1600, w: 22, h: 560, kind: "brick" });
+        spikes.push({ x: 124, y: F - 1648, w: 22, h: 26 }); // wall top is not a floor
+        solids.push({ x: 480, y: F - 1040, w: 22, h: 180, kind: "brick" });
+        plat(124, F - 560, 476, "platform", false);
+        spikes.push({ x: 124, y: F - 586, w: 476, h: 26 });
         // the glide ceiling's top is spiked: walking it to
         // the roof would skip the glide entirely
         spikes.push({ x: 124, y: F - 1088, w: 476, h: 26 });
@@ -3674,7 +3716,11 @@ export function buildWorld(): Scene {
           x: 224, y: F - 700, w: 376, h: 22,
           kind: "brick", icon: "dash",
         });
-        solids.push({ x: 224, y: F - 1100, w: 22, h: 400, kind: "brick" });
+        // the wall top (1400) is 780px over the west shelf:
+        // past a triple jump at full gear (~545) and past
+        // any glide, which cannot net height over its
+        // launch — the graduation still takes the dash
+        solids.push({ x: 224, y: F - 1400, w: 22, h: 700, kind: "brick" });
         spikes.push({ x: 246, y: F - 748, w: 354, h: 26 });
         // lips on both walls at 800: wall-kicking up the
         // seal wall or the ceiling wall bonks the lip, so
@@ -3684,7 +3730,7 @@ export function buildWorld(): Scene {
         solids.push({ x: 640, y: F - 822, w: 96, h: 22, kind: "brick" });
         spikes.push({ x: 246, y: F - 848, w: 96, h: 26 });
         spikes.push({ x: 640, y: F - 848, w: 96, h: 26 });
-        spikes.push({ x: 224, y: F - 1148, w: 22, h: 26 }); // wall top is not a floor
+        spikes.push({ x: 224, y: F - 1448, w: 22, h: 26 }); // wall top is not a floor
         shelf(520, 1080);
       }
       // over the enclosure roof: a stone pillar at its west
@@ -6883,7 +6929,7 @@ export class Game {
         if (mine) {
           // KO reward: coins scaled to the tower's price
           // level, so a win always buys something real
-          const reward = Math.round(120 * this.priceLevel() * this.coinMul());
+          const reward = Math.round(40 * this.priceLevel() * this.coinMul());
           this.save.coins += reward;
           this.save.stats.earned += reward;
           this.save.lifeEarned += reward;
@@ -8409,7 +8455,7 @@ export class Game {
       this.save.pvpKills += 1;
       const diffMul = [0.7, 1, 1.8, 3.2][this.cpuDifficulty] as number;
       const reward = Math.round(
-        120 * this.priceLevel() * this.coinMul() * diffMul *
+        40 * this.priceLevel() * this.coinMul() * diffMul *
           (1 + Math.min(8, this.pvpStreak - 1) * 0.25),
       );
       this.save.coins += reward;
@@ -8927,7 +8973,7 @@ export class Game {
     // the hidden course pays more for every emblem won, so its lap
     // stays the most efficient in the tower all the way up
     const base =
-      courseId === 7 ? 30000 + 22000 * this.emblems() : courseById(courseId).base;
+      courseId === 7 ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
     return base * unitMul(this.unitLv(courseId));
   }
   private coinMul() {
@@ -9051,7 +9097,7 @@ export class Game {
     callLv = this.perk("ghostcall"),
   ) {
     const call = discountFactor(0.08, callLv);
-    const raw = growPrice(200, 1.6 + 0.03 * courseId, owned);
+    const raw = growPrice(1500 * Math.pow(2.2, courseId - 1), 2.45 + 0.03 * courseId, owned);
     return this.price(raw * call);
   }
   private emblems() {
@@ -10859,14 +10905,18 @@ export class Game {
       this.glideClimbSfx = false;
       this.glideEnergy = 0;
     }
-    if (
-      !this.gliding && this.save.glideAuto && this.has("glide") &&
-      !this.grounded &&
-      ((this.vy > 220 && this.jumpPressed) ||
-        (this.vy > 50 && this.airJumps >= this.airJumpMax &&
-          (this.jumpPressed ||
-            (this.jumpPressAirborne && this.input.jump))))
-    ) {
+    if (shouldOpenGlide({
+      gliding: this.gliding,
+      glideAuto: this.save.glideAuto,
+      hasGlide: this.has("glide"),
+      grounded: this.grounded,
+      vy: this.vy,
+      airJumps: this.airJumps,
+      airJumpMax: this.airJumpMax,
+      jumpPressed: this.jumpPressed,
+      jumpPressAirborne: this.jumpPressAirborne,
+      jumpHeld: this.input.jump,
+    })) {
       this.gliding = true;
       this.glideAt = this.time;
       this.glideSpeed = Math.max(415, Math.abs(this.vx));
