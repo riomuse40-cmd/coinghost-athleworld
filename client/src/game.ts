@@ -528,6 +528,11 @@ const EMOTE_FX: Record<string, [string, string]> = {
   fukurou: ["feather", "#d7ccc8"],
   ookami: ["bolt", "#90caf9"],
 };
+// each character's signature sparkle: the shape and colour
+// its high-tier motion flair is drawn in, so a dear skin
+// does not just move more — it moves as itself
+export const skinFlairOf = (skinId: string): [string, string] =>
+  EMOTE_FX[skinId] ?? ["star", "#ffd93b"];
 
 // Each character dances in its own grammar — tempo, the
 // shape of its path across the floor, how it leaves the
@@ -1261,6 +1266,69 @@ export const WEAPONS: WeaponDef[] = [
 WEAPONS.sort((a, b) => a.price - b.price);
 export const weaponById = (id: string): WeaponDef =>
   WEAPONS.find((w) => w.id === id) ?? (WEAPONS[0] as WeaponDef);
+
+// ---------- motion tiers: 高級なほど、かっこいい ----------
+// Price buys choreography as well as power. Every weapon
+// and skin sits in one of six motion tiers by price, and
+// the tier drives how it moves: a cheap blade is one honest
+// swing, a dear one steps in deeper, cuts back the other
+// way, leaves afterimages and holds its finishing pose,
+// and the dearest of all (終焉の大剣 / 終焉の星砲 /
+// きんぎつね) owns a signature finisher nobody else has.
+// The same ladder bends skins: idle, run, jumps, dash,
+// glide, wall kick, crouch, bonding and emote all gain
+// flair with the tier, in the character's own signature
+// shape and colour (see skinFlairOf). Light quality modes
+// shed the decoration, never the motion itself; きれいMAX
+// sheds nothing.
+export type MotionTier = 0 | 1 | 2 | 3 | 4 | 5;
+export const MOTION_TIER_LABEL = [
+  "入門", "上質", "豪華", "絢爛", "伝説", "神話級",
+] as const;
+export const weaponTier = (def: WeaponDef): MotionTier =>
+  def.price >= 20000000 ? 5
+  : def.price >= 2000000 ? 4
+  : def.price >= 200000 ? 3
+  : def.price >= 20000 ? 2
+  : def.price >= 2000 ? 1
+  : 0;
+export const skinTier = (skin: SkinDef): MotionTier =>
+  skin.price >= 6000000 ? 5
+  : skin.price >= 1500000 ? 4
+  : skin.price >= 200000 ? 3
+  : skin.price >= 30000 ? 2
+  : skin.price >= 3000 ? 1
+  : 0;
+export const motionTierText = (tier: MotionTier): string =>
+  `演出 ${MOTION_TIER_LABEL[tier]} ${"★".repeat(tier + 1)}`;
+const MELEE_MOTION_TEXT = [
+  "素直な一振り",
+  "踏み込みが深い振り",
+  "往復斬りと刃の残像",
+  "三連目の回転斬り",
+  "決めポーズまで豪華な連撃",
+  "固有の回転斬りと決めポーズ",
+] as const;
+const RANGED_MOTION_TEXT = [
+  "素直な発射",
+  "力強い反動",
+  "装填モーション付き",
+  "チャージの光輪をまとう",
+  "発射の衝撃波が走る",
+  "銀河の渦を巻く固有の発射",
+] as const;
+export const weaponMotionText = (def: WeaponDef): string =>
+  (isMelee(def) ? MELEE_MOTION_TEXT : RANGED_MOTION_TEXT)[weaponTier(def)];
+const SKIN_MOTION_TEXT = [
+  "素直な動き",
+  "歩き方に個性が出る",
+  "技に残像と光がつく",
+  "待機・滑空・しゃがみも固有",
+  "二回転フリップの身のこなし",
+  "黄金のオーラと固有の決め",
+] as const;
+export const skinMotionText = (skin: SkinDef): string =>
+  SKIN_MOTION_TEXT[skinTier(skin)];
 export const weaponDamage = (def: WeaponDef, lv: number) =>
   Math.max(1, Math.round(def.dmg * Math.pow(1.1, lv)));
 // strengthening one level: half the weapon's price to start
@@ -4449,7 +4517,15 @@ export class Game {
     owner: string; // "me" | "bot:<idx>" | remote player id
     dmg: number; // raw damage for local refereeing
     hitSet: Set<string>; // bodies already cut by this swing
+    // choreography by motion tier: which cut of the combo
+    // this is, which way the blade travels through its
+    // sector (dear blades cut back the other way), and
+    // whether it is the combo's spinning finisher
+    combo: number;
+    dir: 1 | -1;
+    finisher: boolean;
   }[] = [];
+  private swingCombo = new Map<string, { n: number; at: number }>();
   private shotQueue: { x: number; y: number; angle: number; at: number; weapon: string; weaponLv: number }[] = [];
   // bumped on every arena entry so the server can tell a
   // fresh match from a heartbeat that never left, even
@@ -5623,6 +5699,10 @@ export class Game {
     // larger type at 4x), so a switch repaints them all
     this.tagSprites.clear();
     this.blockCardSprites.clear();
+    // character sprites carry quality-dependent motion
+    // flair, so they repaint on a quality switch too
+    this.charSprites.clear();
+    this.petSprites.clear();
     this.goalSprites.clear();
     this.gateSprites.clear();
     this.textWidths.clear();
@@ -5691,6 +5771,18 @@ export class Game {
   // パフォーマンス is the floor: black, bare shapes,
   // shape actors, almost no particles, the smallest budget
   // of any mode. The two must never feel like the same mode.
+  // decoration budget for motion flair: パフォーマンス
+  // keeps only the motion itself (plain sector, body tilt,
+  // recoil), 軽量 a hint of it, 自動・普通 the full trail,
+  // きれいMAX everything plus glow. A struggling flat mode
+  // sheds to the light level before the frame rate gives.
+  private get fxLevel(): number {
+    const base = this.perf ? 0
+      : this.light ? 1
+      : this.save.quality === "pretty" ? 3
+      : 2;
+    return this.shed ? Math.min(base, 1) : base;
+  }
   private particleMul() {
     return this.perf ? 0.02
       : this.light ? 0.18
@@ -7030,49 +7122,206 @@ export class Game {
     shotId: number, hostile: boolean,
     owner = "", dmg = 0,
   ) {
-    this.swings.push({
+    // combo choreography by motion tier: from 豪華 up the
+    // blade cuts back the other way on the second swing,
+    // and from 伝説 up every third cut is a spinning
+    // finisher. The sector, reach and hit window never
+    // change — only how the cut travels through them.
+    const tier = weaponTier(def);
+    const prev = this.swingCombo.get(owner);
+    const combo = prev && this.time - prev.at < 1.15 ? prev.n + 1 : 0;
+    this.swingCombo.set(owner, { n: combo, at: this.time });
+    const sw = {
       x, y, angle, weapon: def.id, t: 0,
       dur: Math.min(0.26, Math.max(0.16, def.cd * 0.55)),
       shotId, hostile, hitDone: false,
-      owner, dmg, hitSet: new Set(),
-    });
+      owner, dmg, hitSet: new Set<string>(),
+      combo,
+      dir: (tier >= 2 && combo % 2 === 1 ? -1 : 1) as 1 | -1,
+      finisher: tier >= 4 && combo % 3 === 2,
+    };
+    this.swings.push(sw);
     if (this.swings.length > 24) this.swings.shift();
+    return sw;
+  }
+  // how long the blade (and body) take to settle after a
+  // cut: dearer weapons hold their finishing pose longer
+  private swingRecovery(def: WeaponDef): number {
+    return 0.2 + weaponTier(def) * 0.045;
   }
   // where the blade itself points inside its sector: an
   // ease-out sweep, fast off the shoulder and settling at
   // the far edge — the drawn sector edge, the blade and
-  // the glide body tilt all read this one angle
-  private swingSweep(sw: (typeof this.swings)[number]): number {
+  // the glide body tilt all read this one angle. Dearer
+  // blades leave the shoulder faster (a steeper ease) and
+  // travel the sector in the combo's direction; the
+  // sector they cross is always exactly the hit sector.
+  private swingSweep(
+    sw: (typeof this.swings)[number], tOverride?: number,
+  ): number {
     const def = weaponById(sw.weapon);
+    const tier = weaponTier(def);
     const arc = meleeArc(def);
-    if (sw.t <= sw.dur) {
-      const k = Math.min(1, sw.t / sw.dur);
-      const eased = 1 - (1 - k) * (1 - k);
-      return sw.angle - arc + arc * 2 * eased;
+    const t = tOverride ?? sw.t;
+    if (t <= sw.dur) {
+      const k = Math.min(1, Math.max(0, t / sw.dur));
+      const eased = 1 - Math.pow(1 - k, 2 + tier * 0.55);
+      return sw.angle + sw.dir * (-arc + arc * 2 * eased);
     }
     // follow-through recovery: the blade eases back from
     // the far edge to its resting line instead of
     // snapping there the frame the sector dies. The
     // sector itself is already harmless (see the t<=dur
     // guards in updateProjectiles / drawProjectiles).
-    const end = sw.angle + arc;
+    // From 絢爛 up the first half of the recovery is a
+    // held finishing pose; a finisher spins the blade
+    // full turns on its way back — 神話級 twice.
+    const end = sw.angle + sw.dir * arc;
     const rest = Math.cos(sw.angle) >= 0 ? 0.12 : Math.PI - 0.12;
     let diff = rest - end;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    const k = Math.min(1, (sw.t - sw.dur) / 0.2);
-    const eased = 1 - (1 - k) * (1 - k);
-    return end + diff * eased;
+    const k = Math.min(1, (t - sw.dur) / this.swingRecovery(def));
+    const hold = tier >= 3 ? 0.45 : 0;
+    const kk = Math.max(0, (k - hold) / (1 - hold));
+    const eased = 1 - (1 - kk) * (1 - kk);
+    let ang = end + diff * eased;
+    if (sw.finisher)
+      ang += sw.dir * Math.PI * 2 * (tier >= 5 ? 2 : 1) *
+        Math.sin(k * Math.PI / 2);
+    return ang;
+  }
+  // the whole body throws the swing: wound back at the
+  // start, rolled through the cut in the blade's own
+  // direction, settling as it recovers — deeper with the
+  // weapon's tier, and a finisher turns the body a full
+  // spin (hat, outfit and all, since they ride the same
+  // transform). One helper for me, bots and remote foxes.
+  private swingBodyTilt(
+    sw: (typeof this.swings)[number], facing: 1 | -1,
+  ): number {
+    const def = weaponById(sw.weapon);
+    const tier = weaponTier(def);
+    const k = Math.min(1, sw.t / sw.dur);
+    const thru = (-0.14 + 0.34 * (1 - Math.pow(1 - k, 2 + tier * 0.4))) *
+      (1 + tier * 0.17) * sw.dir;
+    const rec = sw.t > sw.dur
+      ? 1 - Math.min(1, (sw.t - sw.dur) / this.swingRecovery(def))
+      : 1;
+    let tilt = facing * thru * rec;
+    if (sw.finisher) {
+      const total = sw.dur + this.swingRecovery(def);
+      const fk = Math.min(1, sw.t / total);
+      const e = fk * fk * (3 - 2 * fk);
+      tilt += facing * sw.dir * Math.PI * 2 * e;
+    }
+    return tilt;
   }
   // recoil strength 0..1 for a shot fired at `at`:
-  // full kick the instant it leaves, settling over
-  // ~0.22s — body lean, arm push, muzzle rise and
-  // flash all read this one curve
-  private recoilKick(at: number): number {
+  // full kick the instant it leaves, settling over a
+  // fifth of a second — body lean, arm push, muzzle
+  // rise and flash all read this one curve. Dearer guns
+  // kick longer and settle with a springy overshoot.
+  private recoilKick(at: number, weaponId = ""): number {
+    const tier = weaponId ? weaponTier(weaponById(weaponId)) : 0;
+    const dur = 0.18 + tier * 0.045;
     const e = this.time - at;
-    if (e < 0 || e > 0.22) return 0;
-    const k = 1 - e / 0.22;
-    return k * k;
+    if (e < 0 || e > dur) return 0;
+    const k = 1 - e / dur;
+    let v = k * k;
+    if (tier >= 3)
+      v += Math.sin(e * 42) * 0.14 * k * (tier - 2) / 3;
+    return Math.max(0, Math.min(1.15, v));
+  }
+  // blade afterimages trailing the sweep, dearer blades
+  // leaving more of them; the ghosts ride the exact
+  // sweep angles the blade just crossed, tip never past
+  // def.range. パフォーマンス draws none, 軽量 one.
+  private drawSwingGhosts(
+    cx: number, cy: number,
+    sw: (typeof this.swings)[number], def: WeaponDef,
+  ) {
+    const tier = weaponTier(def);
+    if (tier < 2 || sw.t > sw.dur || this.fxLevel === 0) return;
+    const count = this.fxLevel === 1 ? 1
+      : this.fxLevel === 3 ? 2 + tier : tier;
+    const ctx = this.ctx;
+    for (let i = count; i >= 1; i--) {
+      const gt = sw.t - i * 0.032;
+      if (gt < 0) continue;
+      ctx.save();
+      ctx.globalAlpha = (this.fxLevel === 3 ? 0.34 : 0.26) *
+        (1 - i / (count + 1));
+      this.drawWeapon(cx, cy, this.swingSweep(sw, gt), def, 0, true);
+      ctx.restore();
+    }
+  }
+  // the charge / reload show while a dear gun cools
+  // down: light gathers into the muzzle in a shrinking
+  // ring, orbiting motes from 絢爛 up, a spiral galaxy
+  // for 神話級. progress runs 0 (just fired) to 1 (ready).
+  private drawCharge(
+    x: number, y: number, angle: number,
+    def: WeaponDef, progress: number,
+  ) {
+    const tier = weaponTier(def);
+    if (tier < 2 || this.fxLevel === 0) return;
+    if (progress <= 0.04 || progress >= 0.995) return;
+    const ctx = this.ctx;
+    const mx = x + Math.cos(angle) * 36;
+    const my = y + Math.sin(angle) * 36;
+    const r = 30 - progress * 19;
+    ctx.save();
+    ctx.globalAlpha = 0.35 + progress * 0.6;
+    ctx.strokeStyle = def.glow;
+    ctx.lineWidth = this.fxLevel === 1 ? 2 : 2.8;
+    ctx.beginPath();
+    ctx.arc(mx, my, r, this.time * 6, this.time * 6 + Math.PI * 1.5);
+    ctx.stroke();
+    if (tier >= 3 && this.fxLevel >= 2) {
+      ctx.strokeStyle = def.color;
+      ctx.beginPath();
+      ctx.arc(mx, my, r * 0.68, -this.time * 9, -this.time * 9 + Math.PI);
+      ctx.stroke();
+      const motes = tier + 2;
+      ctx.fillStyle = def.glow;
+      for (let i = 0; i < motes; i++) {
+        const a = this.time * 5 + (i / motes) * Math.PI * 2;
+        const mr = r * (1.25 - progress * 0.55);
+        star4(ctx, mx + Math.cos(a) * mr, my + Math.sin(a) * mr,
+          3.4 + progress * 2.6);
+      }
+    }
+    if (tier >= 5 && this.fxLevel >= 2) {
+      // the galaxy winding itself into the muzzle
+      ctx.strokeStyle = def.glow;
+      ctx.lineWidth = 2.2;
+      for (let arm = 0; arm < 3; arm++) {
+        ctx.beginPath();
+        for (let i = 0; i <= 10; i++) {
+          const k = i / 10;
+          const a = arm * (Math.PI * 2 / 3) + this.time * 7 + k * 2.6;
+          const rr = 4 + k * r * 1.5;
+          const px = mx + Math.cos(a) * rr;
+          const py = my + Math.sin(a) * rr * 0.82;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(mx, my, 2.6 + progress * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // the reload flip: from 絢爛 up the gun rolls up and
+  // back while it reloads, deeper the dearer it is
+  private chargeTilt(def: WeaponDef, progress: number): number {
+    const tier = weaponTier(def);
+    if (tier < 3 || progress <= 0.04 || progress >= 0.995) return 0;
+    return Math.sin(progress * Math.PI) * (0.32 + tier * 0.09);
   }
   // the arm that holds the weapon: shoulder to grip with
   // a soft elbow, paw wrapped on the grip, so body, arm
@@ -7140,15 +7389,20 @@ export class Game {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
+    const tier = weaponTier(def);
     if (thrown) {
       ctx.globalAlpha = kick * 0.8;
       ctx.fillStyle = def.glow;
-      star4(ctx, 4, 0, 5 + kick * 6);
+      star4(ctx, 4, 0, (5 + kick * 6) * (1 + tier * 0.18));
+      if (tier >= 3 && this.fxLevel >= 2) {
+        ctx.globalAlpha = kick * 0.5;
+        star4(ctx, -3, 0, 4 + kick * 5 + tier);
+      }
       ctx.restore();
       return;
     }
-    const len = 14 + kick * 22;
-    const wid = 4 + kick * 7;
+    const len = (14 + kick * 22) * (1 + tier * 0.2);
+    const wid = (4 + kick * 7) * (1 + tier * 0.14);
     ctx.globalAlpha = 0.55 + kick * 0.45;
     ctx.fillStyle = def.color;
     ctx.beginPath();
@@ -7167,7 +7421,38 @@ export class Game {
     ctx.lineTo(0, wid * 0.45);
     ctx.closePath();
     ctx.fill();
-    star4(ctx, 2, 0, 4 + kick * 7);
+    star4(ctx, 2, 0, (4 + kick * 7) * (1 + tier * 0.16));
+    if (tier >= 3 && this.fxLevel >= 2) {
+      // a shockwave ring rolls off the muzzle
+      ctx.globalAlpha = kick * 0.75;
+      ctx.strokeStyle = def.glow;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(len * 0.4, 0, 5 + (1 - kick) * 20 + tier * 2,
+        9 + (1 - kick) * 13 + tier * 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (tier >= 4 && this.fxLevel >= 2) {
+      // sparks orbit the flash, more the dearer the gun
+      ctx.fillStyle = def.glow;
+      for (let i = 0; i < tier + 2; i++) {
+        const a = this.time * 22 + (i / (tier + 2)) * Math.PI * 2;
+        ctx.globalAlpha = kick * 0.85;
+        star4(ctx, Math.cos(a) * (10 + tier * 2),
+          Math.sin(a) * (10 + tier * 2), 3.6);
+      }
+    }
+    if (tier >= 5 && this.fxLevel >= 2) {
+      // 神話級: a dark core inside the light
+      ctx.globalAlpha = kick * 0.9;
+      ctx.fillStyle = "#1a0b2e";
+      ctx.beginPath();
+      ctx.arc(len * 0.32, 0, 4.6 + kick * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = def.glow;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
     ctx.restore();
   }
   // clear line between two points (cover pillars block it)
@@ -7264,18 +7549,34 @@ export class Game {
       const mx = this.px + PW / 2;
       const my = this.py + PH / 2 + 8 + crouchDip;
       const rawDmg = weaponDamage(def, heldLv);
-      this.addSwing(mx, my, angle, def, 0, false, "me", rawDmg);
+      const sw = this.addSwing(mx, my, angle, def, 0, false, "me", rawDmg);
       if (this.inArena && this.onlineMode())
         this.shotQueue.push({ x: mx, y: my, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv });
-      this.vx += Math.cos(angle) * 175;
-      if (!this.grounded) this.vy += Math.sin(angle) * 55;
+      // 踏み込み deepens with the tier; the finisher
+      // steps in hardest of all
+      const tier = weaponTier(def);
+      const lunge = 150 + tier * 30 + (sw.finisher ? 85 : 0);
+      this.vx += Math.cos(angle) * lunge;
+      if (!this.grounded)
+        this.vy += Math.sin(angle) * (45 + tier * 9);
       this.burst(
         mx + Math.cos(angle) * def.range * 0.8,
         my + Math.sin(angle) * def.range * 0.8,
-        def.color, 6, 170,
+        def.color, 6 + tier * 4 + (sw.finisher ? 10 : 0), 170 + tier * 26,
       );
-      this.shake = Math.max(this.shake, def.splash > 0 ? 3 : 1.6);
+      if (tier >= 3 && this.fxLevel >= 1)
+        this.spawn({
+          x: mx, y: my, vx: 0, vy: 0, life: 0.34, max: 0.34,
+          color: def.glow, size: 12 + tier * 5, grav: 0,
+          shape: "ring",
+        });
+      this.shake = Math.max(this.shake,
+        (def.splash > 0 ? 3 : 1.6) + tier * 0.45 +
+          (sw.finisher ? 1.6 : 0));
       this.sfx("swing");
+      if (sw.finisher)
+        this.tone(tier >= 5 ? 392 : 523, tier >= 5 ? 1568 : 1047,
+          0.22, "sine", 0.07);
       this.emitHud();
       return;
     }
@@ -7294,9 +7595,17 @@ export class Game {
       this.shotQueue.push({ x: ox, y: oy, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv });
     this.lastShotAt = this.time;
     this.lastShotAngle = angle;
-    this.vx -= Math.cos(angle) * (def.id === "starcannon" ? 90 : 26);
-    this.burst(ox, oy, def.color, 5, 150);
-    this.shake = Math.max(this.shake, def.splash > 0 ? 3.5 : 1.2);
+    const tier = weaponTier(def);
+    this.vx -= Math.cos(angle) *
+      Math.max(def.id === "starcannon" ? 90 : 26, 22 + tier * 15);
+    this.burst(ox, oy, def.color, 5 + tier * 3, 150 + tier * 30);
+    if (tier >= 4 && this.fxLevel >= 1)
+      this.spawn({
+        x: ox, y: oy, vx: 0, vy: 0, life: 0.3, max: 0.3,
+        color: def.glow, size: 9 + tier * 3, grav: 0, shape: "ring",
+      });
+    this.shake = Math.max(this.shake,
+      (def.splash > 0 ? 3.5 : 1.2) + tier * 0.5);
     this.sfx("shoot");
     this.emitHud();
   }
@@ -7448,7 +7757,7 @@ export class Game {
         this.burst(this.px + PW / 2, this.py + PH / 2, def.color, 16, 280);
         this.sfx("hurt");
       }
-      if (sw.t >= sw.dur + 0.2) {
+      if (sw.t >= sw.dur + this.swingRecovery(def)) {
         this.swings[i] = this.swings[this.swings.length - 1] as typeof sw;
         this.swings.pop();
       }
@@ -8039,9 +8348,10 @@ export class Game {
               // the arc follows the bot's body and cuts
               // what it touches while it lives, same as
               // the player's swing (updateProjectiles)
-              this.addSwing(sox, soy, swingAng, def, 0, false,
+              const bsw = this.addSwing(sox, soy, swingAng, def, 0, false,
                 `bot:${idx}`, weaponDamage(def, b.weaponLv));
-              b.vx += Math.cos(swingAng) * 165;
+              b.vx += Math.cos(swingAng) *
+                (145 + weaponTier(def) * 28 + (bsw.finisher ? 80 : 0));
               if (Math.abs(b.x - this.px) < 900) this.sfx("swing");
             } else {
               b.ai.shots += 1;
@@ -8071,8 +8381,9 @@ export class Game {
                 });
               }
               b.lastShotAngle = baseAngle;
-              b.vx -= Math.cos(baseAngle) * 24;
-              this.burst(gox, goy, def.color, 4, 130);
+              b.vx -= Math.cos(baseAngle) * (20 + weaponTier(def) * 13);
+              this.burst(gox, goy, def.color,
+                4 + weaponTier(def) * 2, 130 + weaponTier(def) * 24);
               if (Math.abs(b.x - this.px) < 900) this.sfx("shootFar");
             }
           }
@@ -9840,52 +10151,136 @@ export class Game {
     this.petReactT = 0;
     const cx = this.px + PW / 2;
     const cy = this.py + PH / 2;
-    if (kind === "double") {
-      // a ring kicked off the air
+    // the skin's tier and signature: dearer characters
+    // kick off more light, in their own shape and colour
+    const tier = skinTier(skinById(this.save.skin));
+    const [flairShape, flairColor] = skinFlairOf(this.save.skin);
+    const rich = this.fxLevel >= 2;
+    if (kind === "jump" && tier >= 2 && this.fxLevel >= 1) {
+      this.spawn({
+        x: cx, y: this.py + PH - 3, vx: 0, vy: 18, life: 0.34, max: 0.34,
+        color: flairColor, size: 5 + tier, grav: 0, shape: "ring",
+      });
+      if (rich)
+        for (let i = 0; i < tier; i++)
+          this.spawn({
+            x: cx + (i - tier / 2) * 9, y: this.py + PH - 2,
+            vx: (i - tier / 2) * 26, vy: 30, life: 0.42, max: 0.42,
+            color: flairColor, size: 5.5, grav: 60,
+            shape: flairShape, rot: i,
+          });
+    } else if (kind === "double") {
+      // a ring kicked off the air, doubled from 絢爛 up
       this.spawn({
         x: cx, y: this.py + PH - 4, vx: 0, vy: 26, life: 0.4, max: 0.4,
-        color: "#ffe082", size: 8, grav: 0, shape: "ring",
+        color: tier >= 2 ? flairColor : "#ffe082",
+        size: 8 + tier * 1.6, grav: 0, shape: "ring",
       });
+      if (tier >= 3 && this.fxLevel >= 1)
+        this.spawn({
+          x: cx, y: this.py + PH - 10, vx: 0, vy: 34, life: 0.5, max: 0.5,
+          color: flairColor, size: 5 + tier, grav: 0, shape: "ring",
+        });
+      if (rich && tier >= 2)
+        for (let i = 0; i < 3 + tier; i++) {
+          const a = (i / (3 + tier)) * Math.PI * 2;
+          this.spawn({
+            x: cx, y: cy, vx: Math.cos(a) * 150,
+            vy: Math.sin(a) * 150 - 40, life: 0.46, max: 0.46,
+            color: flairColor, size: 5.5, grav: 160,
+            shape: flairShape, rot: a,
+          });
+        }
     } else if (kind === "triple") {
       this.spawn({
         x: cx, y: this.py + PH - 4, vx: 0, vy: 20, life: 0.5, max: 0.5,
-        color: "#b39ddb", size: 10, grav: 0, shape: "ring",
+        color: tier >= 2 ? flairColor : "#b39ddb",
+        size: 10 + tier * 1.8, grav: 0, shape: "ring",
       });
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
+      const stars = 8 + (rich ? tier * 3 : tier);
+      for (let i = 0; i < stars; i++) {
+        const a = (i / stars) * Math.PI * 2;
         this.spawn({
-          x: cx, y: cy, vx: Math.cos(a) * 190, vy: Math.sin(a) * 190 - 60,
-          life: 0.5, max: 0.5, color: i % 2 ? "#ffd93b" : "#b39ddb",
-          size: 5, grav: 240, shape: "star",
+          x: cx, y: cy, vx: Math.cos(a) * (190 + tier * 22),
+          vy: Math.sin(a) * (190 + tier * 22) - 60,
+          life: 0.5, max: 0.5,
+          color: i % 2 ? "#ffd93b" : flairColor,
+          size: 5 + tier * 0.5, grav: 240,
+          shape: tier >= 2 ? flairShape : "star", rot: a,
         });
       }
+      if (tier >= 5 && rich)
+        this.spawn({
+          x: cx, y: cy - 8, vx: 0, vy: -26, life: 0.62, max: 0.62,
+          color: "#ffd93b", size: 16, grav: 0, shape: "ring",
+        });
     } else if (kind === "dash") {
-      for (let i = 0; i < 7; i++)
+      const lines = 7 + (rich ? tier * 2 : 0);
+      for (let i = 0; i < lines; i++)
         this.spawn({
           x: cx - this.facing * (10 + i * 9),
           y: this.py + 8 + Math.random() * (PH - 14),
-          vx: -this.facing * (260 + Math.random() * 160), vy: 0,
-          life: 0.28, max: 0.28, color: "#bdefff", size: 16 + Math.random() * 18,
+          vx: -this.facing * (260 + Math.random() * 160 + tier * 30),
+          vy: 0, life: 0.28, max: 0.28,
+          color: tier >= 2 && i % 3 === 0 ? flairColor : "#bdefff",
+          size: 16 + Math.random() * 18 + tier * 3,
           grav: 0, shape: "line",
         });
+      if (rich && tier >= 3)
+        for (let i = 0; i < tier; i++)
+          this.spawn({
+            x: cx - this.facing * 14, y: cy + (i - tier / 2) * 9,
+            vx: -this.facing * 210, vy: (i - tier / 2) * 22,
+            life: 0.4, max: 0.4, color: flairColor, size: 6,
+            grav: 0, shape: flairShape, rot: i * 1.3,
+          });
     } else if (kind === "wallkick") {
-      for (let i = 0; i < 9; i++)
+      const sparks = 9 + (rich ? tier * 3 : 0);
+      for (let i = 0; i < sparks; i++)
         this.spawn({
-          x: cx + this.wallDir * PW * 0.5, y: cy + (Math.random() - 0.5) * 26,
-          vx: -this.wallDir * (60 + Math.random() * 190),
+          x: cx + this.wallDir * PW * 0.5,
+          y: cy + (Math.random() - 0.5) * 26,
+          vx: -this.wallDir * (60 + Math.random() * 190 + tier * 24),
           vy: 40 + Math.random() * 190,
-          life: 0.4, max: 0.4, color: i % 2 ? "#ffe082" : "#ffffff",
-          size: 3.4, grav: 520, shape: "spark",
+          life: 0.4, max: 0.4,
+          color: i % 3 === 0 && tier >= 2 ? flairColor
+            : i % 2 ? "#ffe082" : "#ffffff",
+          size: 3.4 + tier * 0.4, grav: 520, shape: "spark",
+        });
+      if (tier >= 4 && this.fxLevel >= 1)
+        this.spawn({
+          x: cx + this.wallDir * PW * 0.5, y: cy,
+          vx: -this.wallDir * 60, vy: 0, life: 0.36, max: 0.36,
+          color: flairColor, size: 9 + tier, grav: 0, shape: "ring",
         });
     } else if (kind === "land") {
       for (const dir of [-1, 1])
-        for (let i = 0; i < 4; i++)
+        for (let i = 0; i < 4 + (rich ? tier : 0); i++)
           this.spawn({
             x: cx + dir * 10, y: this.py + PH - 3,
             vx: dir * (90 + i * 55), vy: -18 - i * 9,
             life: 0.42, max: 0.42, color: "#ffffff",
             size: 4.5 + i, grav: -30, shape: "dust",
           });
+      if (tier >= 3 && this.fxLevel >= 1) {
+        // 着地の決め: a ring and signature sparkles settle
+        // around the pose
+        this.spawn({
+          x: cx, y: this.py + PH - 2, vx: 0, vy: 6,
+          life: 0.44, max: 0.44, color: flairColor,
+          size: 10 + tier * 2, grav: 0, shape: "ring",
+        });
+        if (rich)
+          for (let i = 0; i < 2 + tier; i++) {
+            const a = Math.PI + (i / (1 + tier)) * Math.PI;
+            this.spawn({
+              x: cx + Math.cos(a) * 22, y: this.py + PH - 8,
+              vx: Math.cos(a) * 70, vy: -66 - tier * 8,
+              life: 0.52, max: 0.52, color: flairColor, size: 6,
+              grav: 190, shape: flairShape, rot: a,
+            });
+          }
+      }
     }
   }
 
@@ -10037,25 +10432,38 @@ export class Game {
             const steps = [1, 1.25, 1.5, 2];
             const f = base * (steps[frame.segment] as number);
             this.tone(f, f, 0.18, "sine", 0.09);
-            const n = this.perf ? 3 : this.light ? 5 : 9;
+            const tier = skinTier(skinById(this.save.skin));
+            const finale = frame.segment === 3;
+            const n = (this.perf ? 3 : this.light ? 5 : 9) +
+              (this.fxLevel >= 2 ? tier * 2 + (finale ? tier * 2 : 0) : 0);
             for (let i = 0; i < n; i++) {
               const a = (i / n) * Math.PI * 2 + frame.figure;
+              const power = 95 + (finale ? 40 + tier * 16 : tier * 7);
               this.spawn({
                 x: this.px + PW / 2 + this.facing * frame.player.dx,
                 y: this.py + PH / 2 + frame.player.dy,
-                vx: Math.cos(a) * 95, vy: Math.sin(a) * 95 - 30,
+                vx: Math.cos(a) * power, vy: Math.sin(a) * power - 30,
                 life: 0.55, max: 0.55, color: def.fxColor,
-                size: this.perf ? 11 : 7.5, grav: -30,
+                size: this.perf ? 11 : 7.5 + tier * 0.5, grav: -30,
                 shape: def.fxShape, rot: a,
               });
             }
+            if (finale && tier >= 3 && this.fxLevel >= 1)
+              this.spawn({
+                x: this.px + PW / 2 + this.facing * frame.player.dx,
+                y: this.py + PH - 4, vx: 0, vy: 8,
+                life: 0.55, max: 0.55, color: def.fxColor,
+                size: 12 + tier * 3, grav: 0, shape: "ring",
+              });
           }
           // a trail of the character's sparkles along the
           // path the body actually travels; パフォーマンス
           // keeps a few, large and plain
           this.emoteFxAcc += dt;
+          const tier = skinTier(skinById(this.save.skin));
           const interval = this.perf ? 0.3 : this.light ? 0.16
-            : this.save.quality === "pretty" ? 0.04 : 0.07;
+            : (this.save.quality === "pretty" ? 0.04 : 0.07) *
+              (1 - tier * 0.09);
           while (this.emoteFxAcc >= interval) {
             this.emoteFxAcc -= interval;
             this.spawn({
@@ -10111,18 +10519,33 @@ export class Game {
           this.bondStage = bondStageAt(this.crouchT);
           if (this.bondStage !== before) {
             // no words while crouching or bonding: the
-            // stage change speaks in gold sparkles and a tone
-            for (let i = 0; i < 5 + this.bondStage * 2; i++) {
-              const a = (i / (5 + this.bondStage * 2)) * Math.PI * 2;
+            // stage change speaks in sparkles and a tone —
+            // gold, and the character's own colour and
+            // shape the dearer the skin
+            const tier = skinTier(skinById(this.save.skin));
+            const [flairShape, flairColor] = skinFlairOf(this.save.skin);
+            const count = 5 + this.bondStage * 2 +
+              (this.fxLevel >= 2 ? tier * 2 : 0);
+            for (let i = 0; i < count; i++) {
+              const a = (i / count) * Math.PI * 2;
               this.spawn({
                 x: this.px + PW / 2 + Math.cos(a) * 20,
                 y: this.py - 8 + Math.sin(a) * 10,
                 vx: Math.cos(a) * 34, vy: -46 - Math.abs(Math.sin(a)) * 30,
-                life: 0.95, max: 0.95, color: "#ffd93b",
-                size: this.perf ? 11 : 7, grav: -26,
-                shape: "sparkle", rot: 0,
+                life: 0.95, max: 0.95,
+                color: tier >= 2 && i % 2 ? flairColor : "#ffd93b",
+                size: this.perf ? 11 : 7 + tier * 0.4, grav: -26,
+                shape: tier >= 2 && i % 2 ? flairShape : "sparkle",
+                rot: a,
               });
             }
+            if (this.bondStage >= 4 && tier >= 3 && this.fxLevel >= 1)
+              this.spawn({
+                x: this.px + PW / 2, y: this.py + PH - 2,
+                vx: 0, vy: 6, life: 0.6, max: 0.6,
+                color: flairColor, size: 13 + tier * 2.4,
+                grav: 0, shape: "ring",
+              });
             this.tone(880 + this.bondStage * 110, 880, 0.16,
               "sine", 0.05);
             this.emitHud();
@@ -10651,21 +11074,28 @@ export class Game {
     }
     this.motionT += dt;
     this.petReactT += dt;
-    // afterimages trail the fast flourishes — きれいMAXだけ。
-    // 軽量では残像が目に見えて残り、描画も重くなるので出さない
+    // afterimages trail the fast flourishes: きれいMAX
+    // always, 自動・普通 once the skin is 絢爛 or dearer
+    // (its motion has earned the trail), 軽量・
+    // パフォーマンス never — their budget is the point
     const poseNow = this.currentPose();
+    const skinTierNow = skinTier(skinById(this.save.skin));
     if (
-      this.save.quality === "pretty" &&
-      (poseNow === "dash" || poseNow === "double" || poseNow === "triple")
+      (this.save.quality === "pretty" ||
+        (this.fxLevel >= 2 && skinTierNow >= 3)) &&
+      (poseNow === "dash" || poseNow === "double" ||
+        poseNow === "triple" || poseNow === "wallkick")
     ) {
       this.afterimageAcc += dt;
-      if (this.afterimageAcc >= 0.032) {
+      const interval = this.save.quality === "pretty" ? 0.032 : 0.05;
+      if (this.afterimageAcc >= interval) {
         this.afterimageAcc = 0;
         this.afterimages.push({
           x: this.px, y: this.py, facing: this.facing,
           pose: poseNow, life: 0.3, rot: this.poseTransform(poseNow).rot,
         });
-        if (this.afterimages.length > 14) this.afterimages.shift();
+        const cap = this.save.quality === "pretty" ? 14 : 7;
+        if (this.afterimages.length > cap) this.afterimages.shift();
       }
     }
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
@@ -13575,15 +14005,11 @@ export class Game {
         const rflash = this.remoteFlashes.get(p.id);
         let rTilt = 0;
         if (rswing) {
-          const k = Math.min(1, rswing.t / rswing.dur);
-          const rec = rswing.t > rswing.dur
-            ? 1 - Math.min(1, (rswing.t - rswing.dur) / 0.2)
-            : 1;
-          rTilt = facing *
-            (-0.14 + 0.34 * (1 - (1 - k) * (1 - k))) * rec;
+          rTilt = this.swingBodyTilt(rswing, facing);
         } else if (rflash) {
           rTilt = -Math.sign(Math.cos(rflash.angle) || 1) *
-            0.13 * this.recoilKick(rflash.at);
+            0.13 * this.recoilKick(rflash.at, rflash.weapon) *
+            (1 + weaponTier(weaponById(rflash.weapon)) * 0.12);
         }
         if (rTilt !== 0) {
           ctx.translate(p.cx + PW / 2, p.cy + PH / 2);
@@ -13645,7 +14071,7 @@ export class Game {
           const flash = this.remoteFlashes.get(p.id);
           const fkick = isMelee(fdef) || !flash
             ? 0
-            : this.recoilKick(flash.at);
+            : this.recoilKick(flash.at, fdef.id);
           // a melee blade emanates from the body at all
           // times, riding its swing sweep while it cuts;
           // a gun points where its last shot went while
@@ -13655,11 +14081,16 @@ export class Game {
             : !isMelee(fdef) && flash && fkick > 0
               ? flash.angle
               : facing === 1 ? 0.12 : Math.PI - 0.12;
+          const fCharge = !isMelee(fdef) && flash
+            ? Math.min(1, (this.time - flash.at) / fdef.cd)
+            : 1;
           const ang = isMelee(fdef)
             ? baseAng
             : baseAng -
-              Math.sign(Math.cos(baseAng) || 1) * fkick * 0.16;
-          const fRecoil = fkick * 6;
+              Math.sign(Math.cos(baseAng) || 1) *
+                (fkick * (0.16 + weaponTier(fdef) * 0.03) +
+                  this.chargeTilt(fdef, fCharge));
+          const fRecoil = fkick * (6 + weaponTier(fdef) * 1.6);
           const fwx = isMelee(fdef)
             ? p.cx + PW / 2
             : p.cx + PW / 2 + Math.cos(ang) * 14;
@@ -13676,7 +14107,11 @@ export class Game {
               : fwy - Math.sin(ang) * fRecoil,
             skin, facing,
           );
+          if (isMelee(fdef) && fswing)
+            this.drawSwingGhosts(fwx, fwy, fswing, fdef);
           this.drawWeapon(fwx, fwy, ang, fdef, fRecoil, isMelee(fdef));
+          if (!isMelee(fdef))
+            this.drawCharge(fwx, fwy, ang, fdef, fCharge);
           if (!isMelee(fdef) && fkick > 0 && flash)
             this.drawMuzzleFlash(
               fwx + Math.cos(ang) * (36 - fRecoil),
@@ -13735,15 +14170,11 @@ export class Game {
         (w) => w.owner === `bot:${bi}`);
       let bTilt = 0;
       if (bswing0) {
-        const k = Math.min(1, bswing0.t / bswing0.dur);
-        const rec = bswing0.t > bswing0.dur
-          ? 1 - Math.min(1, (bswing0.t - bswing0.dur) / 0.2)
-          : 1;
-        bTilt = b.facing *
-          (-0.14 + 0.34 * (1 - (1 - k) * (1 - k))) * rec;
+        bTilt = this.swingBodyTilt(bswing0, b.facing);
       } else {
         bTilt = -Math.sign(Math.cos(b.lastShotAngle) || 1) *
-          0.13 * this.recoilKick(b.lastShotAt);
+          0.13 * this.recoilKick(b.lastShotAt, b.weapon) *
+          (1 + weaponTier(weaponById(b.weapon)) * 0.12);
       }
       ctx.save();
       ctx.translate(b.x + PW / 2, b.y + PH / 2);
@@ -13767,15 +14198,20 @@ export class Game {
         // while it cuts; a gun sits in the paw
         const bkick = isMelee(bdef)
           ? 0
-          : this.recoilKick(b.lastShotAt);
+          : this.recoilKick(b.lastShotAt, bdef.id);
         const baseAng = isMelee(bdef) && bswing
           ? this.swingSweep(bswing)
           : Math.atan2(ty - b.y, tx - b.x);
+        const bCharge = isMelee(bdef)
+          ? 1
+          : Math.min(1, (this.time - b.lastShotAt) / bdef.cd);
         const ang = isMelee(bdef)
           ? baseAng
           : baseAng -
-            Math.sign(Math.cos(baseAng) || 1) * bkick * 0.16;
-        const bRecoil = bkick * 6;
+            Math.sign(Math.cos(baseAng) || 1) *
+              (bkick * (0.16 + weaponTier(bdef) * 0.03) +
+                this.chargeTilt(bdef, bCharge));
+        const bRecoil = bkick * (6 + weaponTier(bdef) * 1.6);
         const bwx = isMelee(bdef)
           ? b.x + PW / 2
           : b.x + PW / 2 + Math.cos(ang) * 14;
@@ -13792,7 +14228,11 @@ export class Game {
             : bwy - Math.sin(ang) * bRecoil,
           skin, b.facing,
         );
+        if (isMelee(bdef) && bswing)
+          this.drawSwingGhosts(bwx, bwy, bswing, bdef);
         this.drawWeapon(bwx, bwy, ang, bdef, bRecoil, isMelee(bdef));
+        if (!isMelee(bdef))
+          this.drawCharge(bwx, bwy, ang, bdef, bCharge);
         if (!isMelee(bdef) && bkick > 0)
           this.drawMuzzleFlash(
             bwx + Math.cos(ang) * (36 - bRecoil),
@@ -15808,52 +16248,123 @@ export class Game {
   // whole-body motion per pose: flips, leans and stretches.
   // Applied outside the illustration so even パフォーマンス's
   // plain shape backflips, dashes and glides readably.
-  private poseTransform(pose: Pose): { rot: number; sx: number; sy: number } {
+  // The skin's motion tier bends every pose: dearer
+  // characters flip twice, stretch further in the dash,
+  // bank deeper in the glide, spin off the wall and
+  // hover at rest — hat, outfit and face ride the same
+  // transform, so nothing ever detaches or covers the face.
+  private poseTransform(
+    pose: Pose,
+  ): { rot: number; sx: number; sy: number; dy: number } {
     const f = this.facing;
     const t = this.motionT;
+    const tier = skinTier(skinById(this.save.skin));
     switch (pose) {
       case "double": {
         const k = Math.min(1, t / MOTION_DUR.double);
         const e = 1 - Math.pow(1 - k, 2);
-        return { rot: -f * Math.PI * 2 * e, sx: 1, sy: 1 };
+        const flips = tier >= 4 ? 2 : 1;
+        const pulse = tier >= 3 ? Math.sin(k * Math.PI) * 0.07 : 0;
+        return {
+          rot: -f * Math.PI * 2 * flips * e,
+          sx: 1 + pulse, sy: 1 - pulse * 0.7, dy: 0,
+        };
       }
       case "triple": {
         const k = Math.min(1, t / MOTION_DUR.triple);
         const e = k * k * (3 - 2 * k);
-        return { rot: f * Math.PI * 2 * e, sx: 1.06, sy: 0.96 };
+        const flips = tier >= 5 ? 2 : 1;
+        const pulse = Math.sin(k * Math.PI) * (0.04 + tier * 0.016);
+        return {
+          rot: f * Math.PI * 2 * flips * e,
+          sx: 1.06 + pulse, sy: 0.96 - pulse * 0.6, dy: 0,
+        };
       }
       case "dash":
-        return { rot: f * 0.38, sx: 1.22, sy: 0.82 };
+        return {
+          rot: f * (0.38 + tier * 0.035),
+          sx: 1.22 + tier * 0.04, sy: 0.82 - tier * 0.018, dy: 0,
+        };
       case "glide":
         // pitch tracks the flight path (see glidePitch):
-        // nose-down diving, nose-up through the flare climb
+        // nose-down diving, nose-up through the flare climb;
+        // dearer wings bank and breathe deeper
         return {
-          rot: f * (this.glidePitch + Math.sin(this.time * 7) * 0.05),
-          sx: 1.1, sy: 0.92,
+          rot: f * (this.glidePitch +
+            Math.sin(this.time * 7) * (0.05 + tier * 0.014)),
+          sx: 1.1 + tier * 0.022, sy: 0.92 - tier * 0.01, dy: 0,
         };
       case "wallslide":
-        return { rot: this.wallDir * 0.3, sx: 0.92, sy: 1.08 };
+        return {
+          rot: this.wallDir * (0.3 + tier * 0.03),
+          sx: 0.92, sy: 1.08 + tier * 0.012, dy: 0,
+        };
       case "wallkick": {
         const k = Math.min(1, t / MOTION_DUR.wallkick);
-        return { rot: -f * 0.45 * (1 - k), sx: 1.08, sy: 1.05 };
+        // 絢爛 twists off the wall, 伝説 up spins full
+        const spin = tier >= 4
+          ? -f * Math.PI * 2 * (k * k * (3 - 2 * k))
+          : tier >= 3
+            ? -f * Math.sin(k * Math.PI) * 1.5
+            : 0;
+        return {
+          rot: -f * (0.45 + tier * 0.05) * (1 - k) + spin,
+          sx: 1.08 + tier * 0.02, sy: 1.05, dy: 0,
+        };
       }
       case "jump":
-        return { rot: f * 0.1, sx: 0.94, sy: 1.1 };
+        return {
+          rot: f * (0.1 + tier * 0.035),
+          sx: 0.94 - tier * 0.008, sy: 1.1 + tier * 0.02, dy: 0,
+        };
       case "fall":
         return {
-          rot: Math.max(-0.22, Math.min(0.22, this.vx * 0.00045)),
-          sx: 0.97, sy: 1.04,
+          rot: Math.max(-0.22, Math.min(0.22, this.vx * 0.00045)) +
+            f * tier * 0.016,
+          sx: 0.97 + tier * 0.014, sy: 1.04, dy: 0,
         };
       case "skid":
-        return { rot: -f * 0.3, sx: 1.08, sy: 0.9 };
-      case "land":
-        return { rot: 0, sx: 1.16, sy: 0.8 };
-      case "crouch":
-        return { rot: this.facing * 0.08, sx: 1.12, sy: 0.8 };
+        return {
+          rot: -f * (0.3 + tier * 0.04),
+          sx: 1.08 + tier * 0.02, sy: 0.9 - tier * 0.012, dy: 0,
+        };
+      case "land": {
+        // the landing pose deepens with the tier, then
+        // springs back — a dear character lands like it
+        // meant it
+        const k = Math.min(1, t / MOTION_DUR.land);
+        const spring = Math.sin(k * Math.PI);
+        return {
+          rot: 0,
+          sx: 1.16 + tier * 0.03 * spring,
+          sy: 0.8 - tier * 0.022 * spring,
+          dy: tier >= 3 ? -spring * 2.2 : 0,
+        };
+      }
+      case "crouch": {
+        const breathe = tier >= 3
+          ? Math.sin(this.time * 3.2) * 0.02 * (tier - 2)
+          : 0;
+        return {
+          rot: f * (0.08 + tier * 0.018),
+          sx: 1.12 + breathe, sy: 0.8 - breathe, dy: 0,
+        };
+      }
       case "run":
-        return { rot: f * 0.13, sx: 1.03, sy: 0.99 };
-      default:
-        return { rot: 0, sx: 1, sy: 1 };
+        return {
+          rot: f * (0.13 + tier * 0.02),
+          sx: 1.03 + tier * 0.01, sy: 0.99, dy: 0,
+        };
+      default: {
+        // 待機: 伝説 hovers a breath off the ground,
+        // 神話級 floats in a slow golden bob
+        const hover = tier >= 5
+          ? -4.5 + Math.sin(this.time * 2.1) * 2.4
+          : tier >= 4
+            ? -2 + Math.sin(this.time * 2.4) * 1.2
+            : 0;
+        return { rot: 0, sx: 1, sy: 1, dy: hover };
+      }
     }
   }
 
@@ -16832,6 +17343,50 @@ export class Game {
   // swing alike. Guns sit in the paw. Each weapon has
   // its own silhouette so an opponent's loadout reads
   // at a glance across the arena.
+  // tier ornament in the weapon's own local frame: a
+  // glinting gem from 豪華 up, motes orbiting the weapon
+  // from 絢爛 up, a turning ring for 伝説 and a gold-and-
+  // dark double ring for 神話級. Decoration only — the
+  // silhouette and tip stay exactly where they were.
+  private drawWeaponOrnament(def: WeaponDef, fromBody: boolean) {
+    const tier = weaponTier(def);
+    if (tier < 2 || this.fxLevel === 0) return;
+    const ctx = this.ctx;
+    const cx = fromBody ? def.range * 0.42 : 15;
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = def.glow;
+    star4(ctx, fromBody ? 20 : 8, -7,
+      3.4 + tier * 0.7 + Math.sin(this.time * 5) * 0.8);
+    if (tier >= 3 && this.fxLevel >= 2) {
+      const motes = tier + 1;
+      for (let i = 0; i < motes; i++) {
+        const a = this.time * 3.4 + (i / motes) * Math.PI * 2;
+        ctx.globalAlpha = 0.55 + 0.4 * Math.sin(this.time * 6 + i * 1.9);
+        star4(ctx,
+          cx + Math.cos(a) * (15 + tier * 2.4),
+          Math.sin(a) * (11 + tier * 1.8),
+          3 + tier * 0.55);
+      }
+    }
+    if (tier >= 4 && this.fxLevel >= 2) {
+      ctx.globalAlpha = 0.8;
+      ctx.strokeStyle = tier >= 5 ? "#ffd93b" : def.glow;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, 0, 19 + tier * 2.6, 8 + tier * 1.5,
+        Math.sin(this.time * 2.2) * 0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      if (tier >= 5) {
+        ctx.strokeStyle = "#311b4d";
+        ctx.beginPath();
+        ctx.ellipse(cx, 0, 24 + tier * 2.6, 11 + tier * 1.5,
+          -Math.sin(this.time * 1.7) * 0.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   private drawWeapon(
     x: number, y: number, angle: number, def: WeaponDef, recoil = 0,
     fromBody = false,
@@ -16846,6 +17401,7 @@ export class Game {
     ctx.lineCap = "round";
     if (this.save.quality === "pretty") {
       this.drawWeaponPrettyBody(def);
+      this.drawWeaponOrnament(def, fromBody);
       ctx.restore();
       return;
     }
@@ -17106,6 +17662,7 @@ export class Game {
         ctx.fill();
       }
     }
+    this.drawWeaponOrnament(def, fromBody);
     ctx.restore();
   }
 
@@ -17249,6 +17806,7 @@ export class Game {
     for (const sw of this.swings) {
       if (sw.t > sw.dur) continue; // recovery: blade only
       const def = weaponById(sw.weapon);
+      const tier = weaponTier(def);
       const k = Math.min(1, sw.t / sw.dur);
       const arc = meleeArc(def);
       const sweep = this.swingSweep(sw);
@@ -17271,18 +17829,55 @@ export class Game {
       ctx.arc(sw.x, sw.y, def.range, sw.angle - arc, sw.angle + arc);
       ctx.closePath();
       ctx.fill();
-      ctx.globalAlpha = (this.perf ? 0.34 : 0.3) * fade;
+      // the swept part of the sector, in the direction
+      // the blade actually travelled
+      const sweptFrom = sw.dir === 1 ? sw.angle - arc : sweep;
+      const sweptTo = sw.dir === 1 ? sweep : sw.angle + arc;
+      ctx.globalAlpha = (this.perf ? 0.34 : 0.3 + tier * 0.035) * fade;
       ctx.beginPath();
       ctx.moveTo(sw.x, sw.y);
-      ctx.arc(sw.x, sw.y, def.range, sw.angle - arc, sweep);
+      ctx.arc(sw.x, sw.y, def.range, sweptFrom, sweptTo);
       ctx.closePath();
       ctx.fill();
+      // 軌跡の残像: layered trailing bands behind the
+      // blade, more and brighter the dearer the weapon —
+      // every band inside the same hit sector, radius
+      // never past def.range
+      if (tier >= 1 && this.fxLevel >= 1) {
+        const bands = this.fxLevel === 1 ? 1
+          : this.fxLevel === 3 ? tier + 2 : tier + 1;
+        for (let i = 1; i <= bands; i++) {
+          const back = sweep - sw.dir * i * 0.17;
+          const front = sweep - sw.dir * (i - 1) * 0.17;
+          ctx.globalAlpha = fade * 0.34 * (1 - i / (bands + 1)) *
+            (0.6 + tier * 0.14);
+          ctx.fillStyle = i % 2 ? def.glow : def.color;
+          ctx.beginPath();
+          ctx.moveTo(sw.x, sw.y);
+          ctx.arc(sw.x, sw.y, def.range,
+            Math.min(back, front), Math.max(back, front));
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = def.color;
+      }
       ctx.globalAlpha = 0.95 * fade;
       ctx.strokeStyle = this.perf ? "#ffffff" : def.glow;
-      ctx.lineWidth = this.perf ? 4 : 5;
+      ctx.lineWidth = this.perf ? 4 : 5 + tier * 0.9;
       ctx.beginPath();
-      ctx.arc(sw.x, sw.y, def.range, sweep - 0.5, sweep);
+      ctx.arc(sw.x, sw.y, def.range,
+        Math.min(sweep, sweep - sw.dir * (0.5 + tier * 0.09)),
+        Math.max(sweep, sweep - sw.dir * (0.5 + tier * 0.09)));
       ctx.stroke();
+      if (sw.finisher && this.fxLevel >= 1) {
+        // the finisher's ring at the exact reach edge
+        ctx.globalAlpha = fade * 0.9;
+        ctx.strokeStyle = tier >= 5 ? "#ffd93b" : def.glow;
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, def.range, sw.angle - arc, sw.angle + arc);
+        ctx.stroke();
+      }
       ctx.strokeStyle = def.color;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -17292,17 +17887,19 @@ export class Game {
         sw.y + Math.sin(sweep) * (def.range),
       );
       ctx.stroke();
-      if (this.save.quality === "pretty") {
+      if (this.fxLevel >= 2 && tier >= 1) {
         // sparkles ride the exact reach edge — decoration
-        // only, the sector radius is still def.range
+        // only, the sector radius is still def.range;
+        // dearer blades throw more of them, きれいMAX most
         ctx.fillStyle = def.glow;
-        for (let i = 0; i < 6; i++) {
-          const a = sweep - i * 0.09;
-          ctx.globalAlpha = fade * (0.9 - i * 0.13);
+        const sparks = this.fxLevel === 3 ? 4 + tier * 2 : 2 + tier;
+        for (let i = 0; i < sparks; i++) {
+          const a = sweep - sw.dir * i * 0.09;
+          ctx.globalAlpha = fade * Math.max(0.15, 0.9 - i * 0.11);
           star4(ctx,
             sw.x + Math.cos(a) * def.range,
             sw.y + Math.sin(a) * def.range,
-            5 - i * 0.5);
+            4 + tier * 0.7 - i * 0.4);
         }
         ctx.globalAlpha = 1;
       }
@@ -17310,9 +17907,14 @@ export class Game {
     ctx.globalAlpha = 1;
     for (const p of this.projectiles) {
       const def = weaponById(p.weapon);
+      const tier = weaponTier(def);
       const sp = Math.hypot(p.vx, p.vy) || 1;
-      const tx = p.x - (p.vx / sp) * (def.splash > 0 ? 22 : 30);
-      const ty = p.y - (p.vy / sp) * (def.splash > 0 ? 22 : 30);
+      // the trail lengthens with the tier; the head —
+      // the part that hits — never moves
+      const trailLen = (def.splash > 0 ? 22 : 30) *
+        (this.perf ? 1 : 1 + tier * 0.34);
+      const tx = p.x - (p.vx / sp) * trailLen;
+      const ty = p.y - (p.vy / sp) * trailLen;
       if (!this.perf) {
         ctx.strokeStyle = def.glow;
         ctx.globalAlpha = 0.55;
@@ -17322,28 +17924,41 @@ export class Game {
         ctx.lineTo(p.x, p.y);
         ctx.stroke();
       }
-      if (this.save.quality === "pretty") {
+      if (this.fxLevel >= 2 && tier >= 1) {
         // layered glow trail + trailing sparkles; the head
-        // stays at p.x/p.y so what you see is what hits
-        ctx.save();
-        ctx.shadowColor = def.color;
-        ctx.shadowBlur = 16;
-        ctx.strokeStyle = def.color;
-        ctx.globalAlpha = 0.75;
-        ctx.lineWidth = def.splash > 0 ? 7 : 4.6;
-        ctx.beginPath();
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
-        ctx.restore();
+        // stays at p.x/p.y so what you see is what hits.
+        // きれいMAX glows, 自動・普通 keep the sparkles.
+        if (this.save.quality === "pretty") {
+          ctx.save();
+          ctx.shadowColor = def.color;
+          ctx.shadowBlur = 12 + tier * 4;
+          ctx.strokeStyle = def.color;
+          ctx.globalAlpha = 0.75;
+          ctx.lineWidth = (def.splash > 0 ? 7 : 4.6) + tier * 0.7;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.fillStyle = def.glow;
-        for (let i = 1; i <= 3; i++) {
-          const k = i / 4;
-          ctx.globalAlpha = 0.85 - i * 0.2;
+        const sparks = this.fxLevel === 3 ? 2 + tier : tier;
+        for (let i = 1; i <= sparks; i++) {
+          const k = i / (sparks + 1);
+          ctx.globalAlpha = Math.max(0.18, 0.9 - i * 0.13);
           star4(ctx,
             p.x + (tx - p.x) * k,
-            p.y + (ty - p.y) * k + Math.sin(this.time * 18 + i * 2) * 3,
-            4.6 - i * 0.8);
+            p.y + (ty - p.y) * k +
+              Math.sin(this.time * 18 + i * 2.1) * (2 + tier * 0.7),
+            3.8 + tier * 0.8 - i * 0.5);
+        }
+        if (tier >= 5) {
+          // 神話級: a dark heart inside the glow
+          ctx.globalAlpha = 0.92;
+          ctx.fillStyle = "#1a0b2e";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 3.4, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.globalAlpha = 1;
       }
@@ -17380,17 +17995,26 @@ export class Game {
       ? (this.facing === 1 ? -1 : 1)
       : this.facing;
     // afterimages of the fast flourishes, fading behind
-    // (きれいMAXのみ。軽量・パフォーマンス・自動では描かない)
-    for (const a of this.save.quality === "pretty" ? this.afterimages : []) {
+    // (きれいMAXはいつも、自動・普通は絢爛以上のスキンで)
+    for (const a of this.afterimages) {
       ctx.save();
       ctx.globalAlpha = Math.min(0.4, a.life * 1.3);
       ctx.translate(a.x + PW / 2, a.y + PH / 2);
       ctx.rotate(a.rot);
       ctx.scale(a.facing, 1);
-      if (this.perf || this.flat) {
-        ctx.fillStyle = "#7fd4ff";
+      if (this.flat) {
+        // flat modes blit the cached sprite, tinted by the
+        // skin's signature colour underneath
+        const [, flairColor] = skinFlairOf(this.save.skin);
+        ctx.globalAlpha *= 0.55;
+        ctx.fillStyle = flairColor;
         roundRect(ctx, -PW / 2, -PH / 2 + 6, PW, PH - 6, 11);
         ctx.fill();
+        ctx.globalAlpha = Math.min(0.34, a.life * 1.1);
+        ctx.drawImage(
+          this.charSprite(a.pose, a.pose === "glide"),
+          -80, -80, 160, 160,
+        );
       } else {
         ctx.drawImage(
           this.charSprite(a.pose, a.pose === "glide"),
@@ -17455,18 +18079,17 @@ export class Game {
       // the wing and blade sweep together
       let attackTilt = 0;
       if (sw) {
-        const k = Math.min(1, sw.t / sw.dur);
-        const thru = -0.14 + 0.34 * (1 - (1 - k) * (1 - k));
-        const rec = sw.t > sw.dur
-          ? 1 - Math.min(1, (sw.t - sw.dur) / 0.2)
-          : 1;
-        attackTilt = this.facing * thru * rec *
-          (this.gliding && !this.grounded ? 1.35 : 1);
+        attackTilt = this.swingBodyTilt(sw, this.facing) *
+          (this.gliding && !this.grounded && !sw.finisher ? 1.35 : 1);
       } else {
-        // firing leans the body back against the kick
+        // firing leans the body back against the kick,
+        // deeper the dearer the gun
+        const held = weaponById(this.heldWeaponId());
         attackTilt = -Math.sign(Math.cos(this.lastShotAngle) || 1) *
-          0.13 * this.recoilKick(this.lastShotAt);
+          0.13 * this.recoilKick(this.lastShotAt, held.id) *
+          (1 + weaponTier(held) * 0.12);
       }
+      ctx.translate(0, pt.dy);
       ctx.rotate(pt.rot + attackTilt);
       ctx.scale(
         (2 - stretch > 1.18 ? 1.18 : 1 / Math.sqrt(stretch)) * pt.sx,
@@ -17510,7 +18133,8 @@ export class Game {
         (isMelee(heldDef) && this.started)) &&
         !this.spectating && !this.pvpDead()) {
       const def = heldDef;
-      const recoil = Math.max(0, this.fireCd - def.cd + 0.12) * 40;
+      const recoil = Math.max(0, this.fireCd - def.cd + 0.12) * 40 *
+        (1 + weaponTier(def) * 0.35);
       // While it swings the blade rides the exact sweep of
       // the hit sector, grip on the sector's centre line,
       // so wing, body and blade read as one motion and the
@@ -17523,7 +18147,10 @@ export class Game {
       const ownSwing = this.swings.find((w) => w.owner === "me");
       const kick = isMelee(def) || eframe
         ? 0
-        : this.recoilKick(this.lastShotAt);
+        : this.recoilKick(this.lastShotAt, def.id);
+      const charge = isMelee(def) || this.fireCd <= 0
+        ? 1
+        : 1 - this.fireCd / def.cd;
       let aim: number;
       if (eframe) {
         const rel = weaponEmoteAngle(
@@ -17540,13 +18167,21 @@ export class Game {
               ? 0.38
               : !this.grounded
                 ? Math.max(-0.3, Math.min(0.55, this.vy * 0.00045)) + 0.08
-                : 0.12 + Math.sin(this.time * 2) * 0.04;
+                : 0.12 + Math.sin(this.time * 2) *
+                    (0.04 + weaponTier(def) * 0.022) +
+                  // a dear blade idly flourishes in the paw
+                  (weaponTier(def) >= 4
+                    ? Math.sin(this.time * 1.3) * 0.16
+                    : 0);
         aim = this.facing === 1 ? rest : Math.PI - rest;
       } else {
         // muzzle rise: the gun climbs against the kick
-        // and settles back onto the reticle line
+        // and settles back onto the reticle line; while
+        // it reloads a dear gun rolls through its charge
         aim = this.aimAngle -
-          Math.sign(Math.cos(this.aimAngle) || 1) * kick * 0.16;
+          Math.sign(Math.cos(this.aimAngle) || 1) *
+            (kick * (0.16 + weaponTier(def) * 0.03) +
+              this.chargeTilt(def, charge));
       }
       // melee geometry is drawn from the body centre, so
       // the tip lands exactly def.range away; a gun sits
@@ -17621,7 +18256,11 @@ export class Game {
           (eframe ? eframe.player.dy : 0),
         gripX, gripY, skinById(this.save.skin), faceEff,
       );
+      if (isMelee(def) && ownSwing && !eframe)
+        this.drawSwingGhosts(wx, wy, ownSwing, def);
       this.drawWeapon(wx, wy, aim, def, recoil, isMelee(def));
+      if (!isMelee(def) && !eframe)
+        this.drawCharge(wx, wy, aim, def, charge);
       if (!isMelee(def) && kick > 0)
         this.drawMuzzleFlash(
           wx + Math.cos(aim) * (36 - recoil),
@@ -18308,6 +18947,135 @@ export class Game {
       }
     }
     this.drawWardrobe(hatId, outfitId, outline, pose, runPhase, skin, "hat");
+
+    // ---- motion-tier flair, in the character's own
+    // signature colour. Drawn around the body, never
+    // over the face: orbiting sparkles at rest, paw-light
+    // on the run, wing-light in the glide, speed lines in
+    // the dash, a turning ring in the flips, wall sparks,
+    // a settling ring in the crouch. 軽量 keeps a hint
+    // for the dearest skins; パフォーマンス never gets
+    // here (plain shape), きれいMAX glows.
+    {
+      const tier = skinTier(skin);
+      const [, flairColor] = skinFlairOf(skin.id);
+      const show = tier >= 2 &&
+        (this.fxLevel >= 2 || (this.fxLevel === 1 && tier >= 4));
+      if (show) {
+        const n = this.fxLevel === 1 ? 2
+          : this.fxLevel === 3 ? 2 + tier : 1 + tier;
+        ctx.save();
+        if (!this.flat) {
+          ctx.shadowColor = flairColor;
+          ctx.shadowBlur = 7 + tier * 2;
+        }
+        ctx.fillStyle = flairColor;
+        if (pose === "idle" && tier >= 3) {
+          for (let i = 0; i < n + 1; i++) {
+            const a = this.time * (1.6 + tier * 0.22) +
+              (i / (n + 1)) * Math.PI * 2;
+            ctx.globalAlpha = 0.45 + 0.4 * Math.sin(this.time * 4 + i * 1.8);
+            star4(ctx, Math.cos(a) * 27, -2 + Math.sin(a) * 21,
+              3.6 + tier * 0.7);
+          }
+          if (tier >= 4) {
+            ctx.globalAlpha = 0.75;
+            ctx.strokeStyle = tier >= 5 ? "#ffd93b" : flairColor;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.ellipse(0, 23, 21 + Math.sin(this.time * 3) * 2.4,
+              5.4, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (pose === "run") {
+          for (let i = 0; i < n; i++) {
+            const ph = (runPhase * 0.5 + i / n) % 1;
+            ctx.globalAlpha = (1 - ph) * 0.8;
+            star4(ctx, -12 - ph * 22, 17 - ph * 9, 3 + tier * 0.6);
+          }
+        } else if (pose === "glide" || gliding) {
+          for (let i = 0; i < n + 1; i++) {
+            const ph = (this.time * 1.7 + i / (n + 1)) % 1;
+            ctx.globalAlpha = (1 - ph) * 0.85;
+            star4(ctx, -24 - ph * 26, -8 + ph * 17, 3.4 + tier * 0.7);
+          }
+          if (tier >= 4) {
+            ctx.globalAlpha = 0.65;
+            ctx.strokeStyle = flairColor;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(-8, -12);
+            ctx.quadraticCurveTo(-30, -20 - tier, -46 - tier * 3, -10);
+            ctx.stroke();
+          }
+        } else if (pose === "dash") {
+          ctx.strokeStyle = flairColor;
+          ctx.lineWidth = 2.6;
+          for (let i = 0; i < n; i++) {
+            const y = -13 + i * (26 / Math.max(1, n - 1 || 1));
+            const len = 15 + tier * 4 +
+              Math.sin(this.time * 26 + i * 2.4) * 5;
+            ctx.globalAlpha = 0.5 + 0.35 * Math.sin(this.time * 20 + i);
+            ctx.beginPath();
+            ctx.moveTo(-19, y);
+            ctx.lineTo(-19 - len, y);
+            ctx.stroke();
+          }
+        } else if (pose === "double" || pose === "triple") {
+          ctx.globalAlpha = 0.85;
+          ctx.strokeStyle = flairColor;
+          ctx.lineWidth = 2.6;
+          const rr = 25 + tier * 1.6;
+          for (let i = 0; i < 3; i++) {
+            const a0 = this.time * 9 + i * (Math.PI * 2 / 3);
+            ctx.beginPath();
+            ctx.arc(0, 0, rr, a0, a0 + 1.15);
+            ctx.stroke();
+          }
+          for (let i = 0; i < n; i++) {
+            const a = this.time * 7 + (i / n) * Math.PI * 2;
+            ctx.globalAlpha = 0.8;
+            star4(ctx, Math.cos(a) * rr, Math.sin(a) * rr,
+              3.4 + tier * 0.6);
+          }
+        } else if (pose === "wallslide" || pose === "wallkick") {
+          for (let i = 0; i < n; i++) {
+            const ph = (this.time * 2.6 + i / n) % 1;
+            ctx.globalAlpha = (1 - ph) * 0.9;
+            star4(ctx, 19 + ph * 7, -8 + ph * 24, 3.2 + tier * 0.6);
+          }
+        } else if (pose === "crouch" && tier >= 3) {
+          ctx.globalAlpha = 0.7;
+          ctx.strokeStyle = flairColor;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(2, 22, 23 + Math.sin(this.time * 3.4) * 2,
+            5.6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < n; i++) {
+            const ph = (this.time * 0.8 + i / n) % 1;
+            ctx.globalAlpha = (1 - ph) * 0.75;
+            star4(ctx, -16 + i * (34 / Math.max(1, n - 1 || 1)),
+              16 - ph * 26, 3.2 + tier * 0.55);
+          }
+        } else if (pose === "land" && tier >= 3) {
+          ctx.globalAlpha = 0.8;
+          ctx.strokeStyle = flairColor;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(0, 23, 24 + tier * 1.6, 5.8, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (pose === "jump" || pose === "fall") {
+          for (let i = 0; i < n; i++) {
+            const ph = (this.time * 2.2 + i / n) % 1;
+            ctx.globalAlpha = (1 - ph) * 0.7;
+            star4(ctx, -14 + i * (26 / Math.max(1, n - 1 || 1)),
+              20 - ph * (pose === "jump" ? 8 : -14), 3 + tier * 0.55);
+          }
+        }
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 

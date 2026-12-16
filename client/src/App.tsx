@@ -33,6 +33,11 @@ petDataUrl,
 skinById,
 statsText,
 duelStatsText,
+weaponTier,
+skinTier,
+motionTierText,
+weaponMotionText,
+skinMotionText,
 type HudState,
 type OnlinePlayerView,
 type QualityMode,
@@ -480,13 +485,18 @@ function WeaponShop({
                 ) : trial ? (
                   <span className="rounded-full bg-[#00838f] px-1.5 py-px text-[9.5px] font-black text-white">未所持・試し使い</span>
                 ) : null}
+                {!hidden && (
+                  <span className={`rounded-full px-1.5 py-px text-[9.5px] font-black text-white ${weaponTier(w) >= 4 ? "bg-[#6a1b9a]" : weaponTier(w) >= 2 ? "bg-[#ad1457]" : "bg-[#607d8b]"}`}>
+                    {motionTierText(weaponTier(w))}
+                  </span>
+                )}
                 {equipped && <span className="rounded-full bg-[#f57c00] px-1.5 py-px text-[9.5px] font-black text-white">手持ち</span>}
                 {carried && <span className="rounded-full bg-[#6a1b9a] px-1.5 py-px text-[9.5px] font-black text-white">背負い</span>}
               </div>
               <div className={`text-[11.5px] font-bold tabular-nums ${dark ? "text-white/72" : "text-[#607d8b]"}`}>
                 {weaponSpec(w, lv)}
               </div>
-              <div className={`truncate text-[11px] font-bold ${dark ? "text-white/50" : "text-[#90a4ae]"}`}>{hidden ? "買うと名前と説明が分かる" : w.desc}</div>
+              <div className={`truncate text-[11px] font-bold ${dark ? "text-white/50" : "text-[#90a4ae]"}`}>{hidden ? "買うと名前と説明が分かる" : `${w.desc} ・ ${weaponMotionText(w)}`}</div>
             </div>
             {!owned && !trial ? (
               <button
@@ -2261,45 +2271,70 @@ export function App() {
 
   const transferPanel = (dark: boolean) => {
     const destInfo = slotList.find((x) => x.slot === importDest);
-    const label = dark ? "text-[#e8ddc4]" : "text-[#37474f]";
-    const sub = dark ? "text-white/60" : "text-[#78909c]";
+    const label = dark ? "text-[#f4ecd8]" : "text-[#263238]";
+    const sub = dark ? "text-white/75" : "text-[#546e7a]";
     const field = dark
       ? "bg-white/10 text-white placeholder:text-white/40 ring-white/25"
       : "bg-white text-[#37474f] placeholder:text-[#b0bec5] ring-[#cfd8dc]";
+    const openTransfer = () => {
+      setTransferOpen(true);
+      setImportDest(slotRef.current);
+      void refreshSlots();
+    };
     return (
-      <div className={dark ? "mt-3 border border-white/20 bg-white/5 p-3" : "mt-4 rounded-2xl bg-[#eceff1] p-3"}>
-        <button
-          type="button"
-          aria-expanded={transferOpen}
-          aria-label="引き継ぎコードを開く"
-          className={`flex w-full items-center justify-between text-left text-[13px] font-black ${label}`}
-          onClick={() => {
-            setTransferOpen(!transferOpen);
-            if (!transferOpen) {
-              setImportDest(slotRef.current);
-              void refreshSlots();
-            }
-          }}
-        >
-          <span>引き継ぎコード（別の場所へセーブを移す）</span>
-          <span aria-hidden="true">{transferOpen ? "▲" : "▼"}</span>
-        </button>
+      <div className={dark
+        ? "mt-3 border-2 border-[#80deea]/80 bg-[#0a2436]/90 p-3.5 text-left shadow-lg"
+        : "mt-4 rounded-2xl border-2 border-[#0277bd] bg-[#e1f5fe] p-3.5 text-left shadow"}>
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[17px] font-black ${label}`}>
+            引き継ぎコード
+          </span>
+          <span className="rounded-full bg-[#0277bd] px-2.5 py-1 text-[11px] font-black text-white">
+            セーブを移す
+          </span>
+        </div>
+        <p className={`mt-1 text-[12.5px] font-bold leading-relaxed ${sub}`}>
+          コードを書き出して、公開版や別の端末に貼り付けると
+          続きから遊べる。読み込み先はスロット1〜3から選べる。
+        </p>
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            aria-expanded={transferOpen}
+            aria-label="引き継ぎコードを書き出す"
+            className="rounded-full bg-[#0277bd] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98]"
+            onClick={openTransfer}
+          >
+            コードを書き出す
+          </button>
+          <button
+            type="button"
+            aria-expanded={transferOpen}
+            aria-label="引き継ぎコードを読み込む"
+            className="rounded-full bg-[#f57c00] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98]"
+            onClick={openTransfer}
+          >
+            コードを読み込む
+          </button>
+        </div>
         {transferOpen && (
-          <div className="mt-2">
-            <p className={`text-[11.5px] font-bold leading-relaxed ${sub}`}>
-              いまのスロット{saveSlot}をコードにして、公開版や別の端末で
-              貼り付けると続きから遊べる。名前・レート・財布は移らないよ。
+          <div className="mt-3">
+            <div className={`text-[14px] font-black ${label}`}>
+              ① コードを書き出す（いまのスロット{saveSlot}）
+            </div>
+            <p className={`mt-0.5 text-[12px] font-bold leading-relaxed ${sub}`}>
+              名前・レート・財布は移らないよ。
             </p>
             <button
               type="button"
-              className="mt-2 w-full rounded-full bg-[#0277bd] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+              className="mt-2 w-full rounded-full bg-[#0277bd] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
               disabled={exportBusy || !loaded}
               onClick={() => void exportTransfer()}
             >
               {exportBusy ? "コードを作っている…" : `スロット${saveSlot}のコードを作る`}
             </button>
             {exportSummary && (
-              <p className={`mt-1.5 text-[11.5px] font-black ${sub}`} role="status">
+              <p className={`mt-1.5 text-[12px] font-black ${sub}`} role="status">
                 {exportSummary}
               </p>
             )}
@@ -2316,16 +2351,16 @@ export function App() {
                 />
                 <button
                   type="button"
-                  className="mt-1.5 w-full rounded-full bg-[#43a047] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98]"
+                  className="mt-1.5 w-full rounded-full bg-[#43a047] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98]"
                   onClick={() => void copyExportCode(dark)}
                 >
                   {copiedCode ? "コピーした！" : "コードをコピー"}
                 </button>
               </>
             )}
-            <div className={`mt-3 border-t pt-3 ${dark ? "border-white/15" : "border-[#cfd8dc]"}`}>
-              <div className={`text-[12.5px] font-black ${label}`}>
-                コードを読み込む
+            <div className={`mt-4 border-t-2 pt-3 ${dark ? "border-white/20" : "border-[#b3e5fc]"}`}>
+              <div className={`text-[14px] font-black ${label}`}>
+                ② コードを読み込む
               </div>
               <textarea
                 value={importText}
@@ -2337,19 +2372,19 @@ export function App() {
                   setImportPending(null);
                   setImportError("");
                 }}
-                className={`mt-1.5 w-full break-all rounded-xl px-3 py-2 text-[11px] font-bold leading-relaxed ring-1 ${field}`}
+                className={`mt-1.5 w-full break-all rounded-xl px-3 py-2 text-[12px] font-bold leading-relaxed ring-1 ${field}`}
               />
               <div className="mt-2 flex items-center gap-1.5" role="group" aria-label="読み込み先スロット">
-                <span className={`text-[11.5px] font-black ${sub}`}>読み込み先</span>
+                <span className={`text-[12.5px] font-black ${sub}`}>読み込み先</span>
                 {[1, 2, 3].map((slot) => (
                   <button
                     key={slot}
                     type="button"
                     aria-pressed={importDest === slot}
                     aria-label={`スロット${slot}に読み込む`}
-                    className={`flex-1 rounded-full py-2 text-[12.5px] font-black active:scale-[0.97] ${
+                    className={`flex-1 rounded-full py-2.5 text-[13.5px] font-black active:scale-[0.97] ${
                       importDest === slot
-                        ? "bg-[#f57c00] text-white shadow"
+                        ? "bg-[#f57c00] text-white shadow ring-2 ring-[#ffd93b]"
                         : dark
                           ? "bg-white/15 text-white"
                           : "bg-white text-[#37474f] ring-1 ring-[#cfd8dc]"
@@ -2364,22 +2399,22 @@ export function App() {
                 ))}
               </div>
               {importError && (
-                <p className="mt-2 text-[12px] font-black leading-relaxed text-[#e53935]" role="alert">
+                <p className="mt-2 text-[12.5px] font-black leading-relaxed text-[#e53935]" role="alert">
                   {importError}
                 </p>
               )}
               {!importPending ? (
                 <button
                   type="button"
-                  className="mt-2 w-full rounded-full bg-[#f57c00] py-2.5 text-[13.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
-                  disabled={!importText.trim() || importBusy}
+                  className="mt-2 w-full rounded-full bg-[#f57c00] py-3 text-[14.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                  disabled={!importText.trim() || importBusy || !loaded}
                   onClick={() => void checkImport()}
                 >
                   コードを確認する
                 </button>
               ) : (
-                <div className={`mt-2 rounded-xl p-2.5 ${dark ? "bg-white/8" : "bg-white/85"}`}>
-                  <p className={`text-[12px] font-black leading-relaxed ${label}`}>
+                <div className={`mt-2 rounded-xl p-3 ${dark ? "bg-white/10" : "bg-white/90"}`}>
+                  <p className={`text-[12.5px] font-black leading-relaxed ${label}`}>
                     スロット{importPending.info.slot}のセーブ
                     （コイン{fmtCoins(importPending.info.coins)}枚 ・
                     転生{importPending.info.rebirths}回 ・
@@ -2393,7 +2428,7 @@ export function App() {
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      className={`rounded-full py-2.5 text-[13px] font-black ring-1 active:scale-[0.98] ${dark ? "bg-white/15 text-white ring-white/25" : "bg-white text-[#37474f] ring-[#cfd8dc]"}`}
+                      className={`rounded-full py-3 text-[13.5px] font-black ring-1 active:scale-[0.98] ${dark ? "bg-white/15 text-white ring-white/25" : "bg-white text-[#37474f] ring-[#cfd8dc]"}`}
                       disabled={importBusy}
                       onClick={() => setImportPending(null)}
                     >
@@ -2401,7 +2436,7 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      className="rounded-full bg-[#c62828] py-2.5 text-[13px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                      className="rounded-full bg-[#c62828] py-3 text-[13.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
                       disabled={importBusy}
                       aria-label={`スロット${importDest}に上書きして読み込む`}
                       onClick={() => void applyImport()}
@@ -2416,6 +2451,14 @@ export function App() {
                 </div>
               )}
             </div>
+            <button
+              type="button"
+              aria-label="引き継ぎコードを閉じる"
+              className={`mt-3 w-full rounded-full py-2.5 text-[13px] font-black active:scale-[0.98] ${dark ? "bg-white/12 text-white" : "bg-white text-[#37474f] ring-1 ring-[#cfd8dc]"}`}
+              onClick={() => setTransferOpen(false)}
+            >
+              引き継ぎコードを閉じる
+            </button>
           </div>
         )}
       </div>
@@ -2423,58 +2466,75 @@ export function App() {
   };
 
   const slotPicker = (dark: boolean) => (
-    <div className={dark ? "mt-3 border border-white/20 bg-white/5 p-3" : "mt-4 rounded-2xl bg-[#eceff1] p-3"}>
-      <div className={`text-[13px] font-black ${dark ? "text-[#e8ddc4]" : "text-[#37474f]"}`}>
-        セーブスロット（いま スロット{saveSlot}）
+    <div className={dark
+      ? "mt-3 border-2 border-[#e3c565] bg-[#141c3d]/95 p-3.5 text-left shadow-lg"
+      : "mt-4 rounded-2xl border-2 border-[#c9a227] bg-[#fff8e1] p-3.5 text-left shadow"}>
+      <div className="flex items-center justify-between gap-2">
+        <span className={`text-[17px] font-black ${dark ? "text-[#f4ecd8]" : "text-[#3d2f08]"}`}>
+          セーブスロット
+        </span>
+        <span className="rounded-full bg-[#c9a227] px-2.5 py-1 text-[11px] font-black text-white">
+          3つ ・ いま スロット{saveSlot}
+        </span>
       </div>
-      <p className={`mt-0.5 text-[11.5px] font-bold leading-relaxed ${dark ? "text-white/60" : "text-[#78909c]"}`}>
+      <p className={`mt-1 text-[12.5px] font-bold leading-relaxed ${dark ? "text-white/75" : "text-[#6d5a1f]"}`}>
         {shareMode
           ? "進行・コイン・技・転生はスロットごと。セーブはこの端末のブラウザの中だけに残る。"
           : "進行・コイン・技・転生はスロットごと。アカウント名・レート・取引所の財布は全スロット共通。"}
       </p>
-      <div className="mt-2 space-y-1.5">
+      <div className="mt-2.5 space-y-2">
         {[1, 2, 3].map((slot) => {
           const info = slotList.find((x) => x.slot === slot);
           const current = slot === saveSlot;
           const confirm = slotConfirm?.slot === slot ? slotConfirm.kind : null;
           return (
-            <div key={slot} className={`flex items-center gap-2 px-2.5 py-2 ${dark ? "bg-white/8" : "bg-white/85"} ${current ? "ring-2 ring-[#e3c565]" : ""}`}>
-              <span className={`min-w-0 flex-1 text-[12.5px] font-black leading-tight ${dark ? "text-white" : "text-[#37474f]"}`}>
-                スロット{slot}{current ? "（使用中）" : ""}
-                <span className={`block text-[11px] font-bold ${dark ? "text-white/60" : "text-[#90a4ae]"}`}>
+            <div key={slot} className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 ${dark ? "bg-white/10" : "bg-white"} ${current ? "ring-[3px] ring-[#e3c565]" : dark ? "ring-1 ring-white/20" : "ring-1 ring-[#e8ddc4]"}`}>
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[17px] font-black ${current ? "bg-[#e3c565] text-[#3d2f08]" : dark ? "bg-white/15 text-white" : "bg-[#eceff1] text-[#37474f]"}`} aria-hidden="true">
+                {slot}
+              </span>
+              <span className={`min-w-0 flex-1 text-[15px] font-black leading-tight ${dark ? "text-white" : "text-[#263238]"}`}>
+                スロット{slot}
+                {current && (
+                  <span className="ml-1.5 rounded-full bg-[#43a047] px-2 py-0.5 align-middle text-[10.5px] font-black text-white">
+                    使用中
+                  </span>
+                )}
+                <span className={`mt-0.5 block text-[12px] font-bold ${dark ? "text-white/70" : "text-[#607d8b]"}`}>
                   {info?.exists
                     ? `コイン${fmtCoins(info.coins)}枚 ・ 転生${info.rebirths}回 ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
-                    : "空きスロット"}
+                    : "空きスロット（まだ何もない）"}
                 </span>
               </span>
               {confirm ? (
-                <>
-                  <button type="button" className="shrink-0 rounded-full bg-white px-2.5 py-1.5 text-[12px] font-black text-[#37474f] ring-1 ring-[#cfd8dc]"
+                <span className="flex shrink-0 flex-col gap-1.5">
+                  <button type="button" className="rounded-full bg-white px-3 py-2 text-[12.5px] font-black text-[#37474f] ring-1 ring-[#cfd8dc] active:scale-[0.97]"
                     onClick={() => setSlotConfirm(null)}>やめる</button>
-                  <button type="button" className="shrink-0 rounded-full bg-[#c62828] px-2.5 py-1.5 text-[12px] font-black text-white"
+                  <button type="button" disabled={!loaded} className="rounded-full bg-[#c62828] px-3 py-2 text-[12.5px] font-black text-white active:scale-[0.97] disabled:opacity-50"
                     aria-label={`スロット${slot}を${confirm === "delete" ? "本当に消す" : "上書きして新規開始"}`}
                     onClick={() => void (confirm === "delete" ? deleteSlot(slot) : switchSlot(slot, true))}>
                     {confirm === "delete" ? "本当に消す" : "上書きする"}
                   </button>
-                </>
+                </span>
               ) : (
-                <>
+                <span className="flex shrink-0 flex-col gap-1.5">
                   {!current && info?.exists && (
-                    <button type="button" className="shrink-0 rounded-full bg-[#f57c00] px-2.5 py-1.5 text-[12px] font-black text-white"
+                    <button type="button" disabled={!loaded} className="rounded-full bg-[#f57c00] px-3.5 py-2 text-[13px] font-black text-white shadow active:scale-[0.97] disabled:opacity-50"
                       aria-label={`スロット${slot}の続きから遊ぶ`}
                       onClick={() => void switchSlot(slot, false)}>続きから</button>
                   )}
-                  <button type="button" className={`shrink-0 rounded-full px-2.5 py-1.5 text-[12px] font-black ${dark ? "bg-white/15 text-white" : "bg-[#eceff1] text-[#37474f]"}`}
-                    aria-label={`スロット${slot}で新規開始`}
-                    onClick={() => info?.exists
-                      ? setSlotConfirm({ slot, kind: "new" })
-                      : void switchSlot(slot, true)}>新規</button>
-                  {info?.exists && (
-                    <button type="button" className={`shrink-0 rounded-full px-2.5 py-1.5 text-[12px] font-black ${dark ? "bg-white/15 text-white/80" : "bg-[#eceff1] text-[#78909c]"}`}
-                      aria-label={`スロット${slot}を削除`}
-                      onClick={() => setSlotConfirm({ slot, kind: "delete" })}>削除</button>
-                  )}
-                </>
+                  <span className="flex gap-1.5">
+                    <button type="button" disabled={!loaded} className={`rounded-full px-3 py-2 text-[12.5px] font-black active:scale-[0.97] disabled:opacity-50 ${dark ? "bg-white/18 text-white" : "bg-[#eceff1] text-[#37474f]"}`}
+                      aria-label={`スロット${slot}で新規開始`}
+                      onClick={() => info?.exists
+                        ? setSlotConfirm({ slot, kind: "new" })
+                        : void switchSlot(slot, true)}>新規</button>
+                    {info?.exists && (
+                      <button type="button" disabled={!loaded} className={`rounded-full px-3 py-2 text-[12.5px] font-black active:scale-[0.97] disabled:opacity-50 ${dark ? "bg-white/12 text-white/85" : "bg-[#eceff1] text-[#78909c]"}`}
+                        aria-label={`スロット${slot}を削除`}
+                        onClick={() => setSlotConfirm({ slot, kind: "delete" })}>削除</button>
+                    )}
+                  </span>
+                </span>
               )}
             </div>
           );
@@ -2508,8 +2568,9 @@ export function App() {
   const openSettings = useCallback((from: "hud" | "pause" | "title") => {
     setSettingsFrom(from);
     if (from === "hud") gameRef.current?.setPaused(true);
+    void refreshSlots();
     setSettings(true);
-  }, []);
+  }, [refreshSlots]);
   const closeSettings = useCallback(() => {
     snapshotAutosave();
     setSettings(false);
@@ -3496,22 +3557,17 @@ export function App() {
         {/* title / start overlay */}
         {!started && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#070b1e]/55 p-4">
-            <div className="max-h-full w-full max-w-md overflow-y-auto border border-[#c9a227]/80 bg-[#0d1230]/95 px-7 py-7 text-center text-white shadow-2xl">
+            <div className="max-h-full w-full max-w-md overflow-y-auto border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-5 text-center text-white shadow-2xl sm:px-7">
               <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
                 <span className="h-px w-12 bg-[#c9a227]/70" />
                 <span className="text-[13px] font-black tracking-[0.35em]">星屑大聖堂</span>
                 <span className="h-px w-12 bg-[#c9a227]/70" />
               </div>
-              <div className="font-display text-[40px] font-black leading-[1.25]">
+              <div className="font-display text-[32px] font-black leading-[1.2] sm:text-[40px]">
                 <span className="title-ink">コインゴースト</span>
                 <br />
                 <span className="title-ink">アスレワールド</span>
               </div>
-              <p className="mt-3 text-[14.5px] font-bold leading-relaxed text-[#e8ddc4]/85">
-                1階は左が集いの広間、その右に工房とアスレ。ほかの階は左から移動ドア、強化の工房、アスレの順。
-                その階の技を覚えたら、工房の金棚から囲いの屋根を登って進むドアから次の階へ。星冠を目指そう。
-                周回を速くするほどコインが増え、影狐も速くなる。
-              </p>
               {wakingServer && (
                 <div
                   className="mx-auto mt-4 max-w-sm border border-[#e3c565]/70 bg-[#e3c565]/10 px-4 py-3 text-[13px] font-black leading-relaxed text-[#f4ecd8]"
@@ -3523,6 +3579,21 @@ export function App() {
                   最初の1回だけ1分くらい待ってね。
                 </div>
               )}
+              <button
+                type="button"
+                disabled={!loaded}
+                onClick={start}
+                className="font-display mt-4 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-3.5 text-[20px] font-black tracking-[0.2em] text-[#fff8e1] shadow-lg transition active:scale-[0.98] disabled:opacity-50"
+              >
+                {!loaded ? "読み込み中…" : hasSave ? `スロット${saveSlot}のつづきから遊ぶ` : "大聖堂へ入る"}
+              </button>
+              {slotPicker(true)}
+              {transferPanel(true)}
+              <p className="mt-3 text-[14.5px] font-bold leading-relaxed text-[#e8ddc4]/85">
+                1階は左が集いの広間、その右に工房とアスレ。ほかの階は左から移動ドア、強化の工房、アスレの順。
+                その階の技を覚えたら、工房の金棚から囲いの屋根を登って進むドアから次の階へ。星冠を目指そう。
+                周回を速くするほどコインが増え、影狐も速くなる。
+              </p>
               {shareMode && (
                 <div className="mx-auto mt-4 max-w-sm border border-[#80deea]/60 bg-[#80deea]/10 px-4 py-3 text-left text-[12.5px] font-bold leading-relaxed text-[#e0f7fa]">
                   <div className="text-[13.5px] font-black text-[#80deea]">
@@ -3533,7 +3604,7 @@ export function App() {
                   ランキング・取引所・レートはこの版にはない。
                   セーブはこの端末のブラウザの中だけに残るから、
                   ブラウザのデータを消すとセーブも消える。
-                  下の引き継ぎコードを作れば、サーバー版や別の
+                  上の引き継ぎコードを作れば、サーバー版や別の
                   端末へセーブを移せるよ。
                 </div>
               )}
@@ -3564,16 +3635,6 @@ export function App() {
                     : `転生できる：星の欠片+${fmtCoins(hud.rebirthGain)}個（ポーズ画面か工房の転生ブロックから）`}
                 </p>
               )}
-              <button
-                type="button"
-                disabled={!loaded}
-                onClick={start}
-                className="font-display mt-6 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-4 text-[21px] font-black tracking-[0.2em] text-[#fff8e1] shadow-lg transition active:scale-[0.98] disabled:opacity-50"
-              >
-                {!loaded ? "読み込み中…" : hasSave ? `スロット${saveSlot}のつづきから遊ぶ` : "大聖堂へ入る"}
-              </button>
-              {loaded && slotPicker(true)}
-              {loaded && transferPanel(true)}
               <div className="mt-3 grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -4000,7 +4061,9 @@ export function App() {
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-md overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
               <div className="font-display text-[22px] font-black text-[#1d2b45]">設定</div>
-              <div className="mt-3 rounded-2xl bg-[#f4ecd8] px-3.5 py-3 ring-1 ring-[#c9a227]/60">
+              {slotPicker(false)}
+              {transferPanel(false)}
+              <div className="mt-4 rounded-2xl bg-[#f4ecd8] px-3.5 py-3 ring-1 ring-[#c9a227]/60">
                 <label htmlFor="account-name" className="text-[14px] font-black text-[#3d2f08]">
                   アカウント名（オンライン・チャット・ランキングに表示）
                 </label>
@@ -5456,7 +5519,7 @@ export function App() {
                       : "武器は2つまで持てる。手持ちと背負いを選んで、決闘中はRキー（スマホは持ち替えボタン）で持ち替える。"}
                     いまは手持ち「{weaponById(hud?.weapon ?? "pachinko").name}」
                     {hud?.weapon2 ? `・背負い「${weaponById(hud.weapon2).name}」` : "・背負いなし"}。
-                    威力は単発（散弾は全弾合計も）、射程とリーチはメートル表示。{hud?.inPractice ? "" : "強化は何度でも。" }
+                    威力は単発（散弾は全弾合計も）、射程とリーチはメートル表示。高級な武器ほど振り・反動・装填のモーションが豪華になる。{hud?.inPractice ? "" : "強化は何度でも。" }
                   </p>
                   <div className="mt-3">
                     <WeaponShop hud={hud} trial={!!hud?.inPractice}
@@ -5481,6 +5544,7 @@ export function App() {
               <p className="mt-1.5 text-[12.5px] font-bold leading-relaxed text-[#78909c]">
                 キャラ・ペット・エフェクト・帽子・服装はコインで買えて、それぞれ移動速度や
                 ジャンプ力などのスキルがついている。キャラには決闘の性能（HP・攻撃・被ダメージ）もついている。
+                高級なキャラほど待機・移動・ジャンプ・ダッシュ・滑空・エモートのモーションが固有にかっこよくなる。
                 買うとそのまま装備され、影狐の見た目もキャラに合わせて変わる。跳躍の合計は+8%まで、移動は+20%まで。
               </p>
                             </>)}
@@ -5494,7 +5558,7 @@ export function App() {
                     key={skin.id}
                     name={skin.name}
                     desc={skin.desc}
-                    stats={`${statsText(skin.stats)} ${duelStatsText(skin)}`}
+                    stats={`${statsText(skin.stats)} ${duelStatsText(skin)} ${motionTierText(skinTier(skin))}・${skinMotionText(skin)}`}
                     price={skin.price}
                     owned={hud?.ownedSkins.includes(skin.id) ?? skin.price === 0}
                     selected={(hud?.skin ?? "akagitsune") === skin.id}
