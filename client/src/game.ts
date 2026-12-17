@@ -267,6 +267,31 @@ export const skinById = (id: string): SkinDef =>
 export const duelStatsText = (sk: SkinDef): string =>
   `決闘 HP+${sk.duel.hp} ・ 攻撃+${sk.duel.atk}% ・ 被ダメ-${sk.duel.def}%`;
 
+// 星屑グランプリ karts: bought with tower coins in the
+// race garage, owned forever (rebirth included), purely
+// paint and pride — every kart drives identically, so the
+// drift is the whole contest. Prices are flat tags (no
+// stage price level): the number on the tag is the number
+// that leaves the purse.
+export interface RaceKartDef {
+  id: string;
+  name: string;
+  desc: string;
+  price: number;
+  kart: string;
+  kartDark: string;
+}
+export const RACE_KARTS: RaceKartDef[] = [
+  { id: "standard", name: "星屑カート", desc: "広間の展示カートと同じ赤", price: 0, kart: "#ef5350", kartDark: "#b71c1c" },
+  { id: "emerald", name: "翡翠カート", desc: "翡翠の回廊の緑", price: 50000, kart: "#26a69a", kartDark: "#00695c" },
+  { id: "sapphire", name: "蒼氷カート", desc: "蒼氷の聖堂の青", price: 300000, kart: "#29b6f6", kartDark: "#01579b" },
+  { id: "amethyst", name: "紫苑カート", desc: "紫苑の回廊の紫", price: 1500000, kart: "#ab47bc", kartDark: "#6a1b9a" },
+  { id: "gold", name: "黄金カート", desc: "金棚のきらめき", price: 8000000, kart: "#ffb300", kartDark: "#e65100" },
+  { id: "crown", name: "星冠カート", desc: "星冠の白と金", price: 40000000, kart: "#f5f0dc", kartDark: "#c9a227" },
+];
+export const raceKartById = (id: string): RaceKartDef =>
+  RACE_KARTS.find((k) => k.id === id) ?? (RACE_KARTS[0] as RaceKartDef);
+
 // Every character moves differently, not just in name: a
 // rabbit bounds, a penguin waddles, a panda rolls its
 // weight, a wolf gallops flat, an owl floats. The profile
@@ -1486,6 +1511,11 @@ export interface SaveData {
   // by rebirth and save deletion, like discovery itself.
   caches: string[];
   starShards: string[];
+  // 星屑グランプリ garage: the equipped kart paint and
+  // every kart bought with coins. Like shop purchases,
+  // ownership survives rebirth.
+  raceKart: string;
+  ownedRaceKarts: string[];
   quality: QualityMode; // render quality / lag setting
   // internal resolution for きれいMAX: fixed supersampling,
   // never learned down (see PRETTY_SCALE)
@@ -1520,7 +1550,7 @@ export const clampMul = (n: number): number =>
 
 export function defaultSave(): SaveData {
   return {
-    v: 27,
+    v: 28,
     playerName: "",
     // no starting purse: the first lap pays about a dozen coins,
     // and the first technique costs thousands of those laps until
@@ -1572,6 +1602,8 @@ export function defaultSave(): SaveData {
     pvpDeaths: 0,
     caches: [],
     starShards: [],
+    raceKart: "standard",
+    ownedRaceKarts: ["standard"],
     quality: "auto",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
@@ -1888,37 +1920,68 @@ export function normalizeSave(raw: unknown): SaveData {
   // stage means passing the ones below it. Anything not proven
   // stays hidden until the star route is climbed again — no coins,
   // techniques, foxes or records are taken away either way.
-  const discoveredSet = new Set<number>([1]);
-  if (Array.isArray(r.discovered))
-    for (const id of r.discovered) if (id >= 1 && id <= 8) discoveredSet.add(id);
-  for (const id of cleared) discoveredSet.add(id);
-  for (const rec of [unit, ghosts, ghostSpeed])
-    for (const [k, v] of Object.entries(rec)) if (v > 0) discoveredSet.add(Number(k));
+  // 刻印の記憶 stamps every stage at once after a rebirth,
+  // so a stamp level no higher than the blessing itself
+  // proves nothing about where this life has climbed —
+  // counting it discovered the whole tower, lit the hidden
+  // course and put floor-1 prices at the stage-7 level
+  // (x2600) the first time the save reloaded after rebirth
+  const kokuinLv =
+    r.rebirthPerks && typeof r.rebirthPerks === "object"
+      ? Math.max(0, Math.floor(Number(r.rebirthPerks["kokuin"]) || 0))
+      : 0;
+  const provenSet = new Set<number>([1]);
+  for (const id of cleared) {
+    provenSet.add(id);
+    // a cleared floor's forward door stands open into the
+    // next stage (rebirth's remembered techniques record
+    // it the same way), so the next stage counts as found
+    if (id >= 1 && id <= 5) provenSet.add(id + 1);
+    if (id === 6) provenSet.add(8);
+  }
+  for (const [k, v] of Object.entries(unit))
+    if (v > kokuinLv) provenSet.add(Number(k));
+  for (const rec of [ghosts, ghostSpeed])
+    for (const [k, v] of Object.entries(rec)) if (v > 0) provenSet.add(Number(k));
   if (r.best && typeof r.best === "object" && !layoutChanged)
     for (const k of Object.keys(r.best)) {
       const n = Number(k);
-      if (n >= 1 && n <= 7) discoveredSet.add(n);
+      if (n >= 1 && n <= 7) provenSet.add(n);
     }
   for (const [k, v] of Object.entries(perks)) {
     if (v <= 0) continue;
     const def = PERKS.find((p) => p.id === k);
-    if (def) discoveredSet.add(def.stage);
+    if (def) provenSet.add(def.stage);
   }
   const soldAt: Record<string, number> = {
     double: 1, triple: 2, dash: 3, glide: 4, wallkick: 5,
   };
   for (const id of ABILITY_IDS)
-    if ((upgrades[id] ?? 0) > 0) discoveredSet.add(soldAt[id] ?? 1);
-  if (r.crown) for (const id of [1, 2, 3, 4, 5, 6, 8]) discoveredSet.add(id);
-  if (r.hiddenFound) discoveredSet.add(7);
+    if ((upgrades[id] ?? 0) > 0) provenSet.add(soldAt[id] ?? 1);
+  if (r.crown) for (const id of [1, 2, 3, 4, 5, 6, 8]) provenSet.add(id);
   const highestMain = Math.max(
     1,
-    ...[...discoveredSet].filter((id) => id >= 1 && id <= 6),
+    ...[...provenSet].filter((id) => id >= 1 && id <= 6),
   );
-  for (let id = 1; id <= highestMain; id++) discoveredSet.add(id);
-  if (discoveredSet.has(8))
-    for (let id = 1; id <= 6; id++) discoveredSet.add(id);
-  const hiddenFound = !!r.hiddenFound || discoveredSet.has(7);
+  for (let id = 1; id <= highestMain; id++) provenSet.add(id);
+  if (provenSet.has(8))
+    for (let id = 1; id <= 6; id++) provenSet.add(id);
+  // stored discovery normally stands (emerging into a
+  // stage is itself the discovery, purchase or not) — but
+  // a pre-v28 save carrying 刻印の記憶 may hold the whole
+  // tower as "discovered" purely from the stamp inference
+  // above, so for those saves only what this life proves
+  // counts, and the phantom discovery (and its x2600
+  // prices) is repaired away. Nothing owned is touched.
+  const repairDiscovery = version < 28 && kokuinLv > 0;
+  const discoveredSet = new Set<number>(provenSet);
+  if (!repairDiscovery && Array.isArray(r.discovered))
+    for (const id of r.discovered)
+      if (id >= 1 && id <= 8) discoveredSet.add(id);
+  const hiddenFound = repairDiscovery
+    ? provenSet.has(7)
+    : !!r.hiddenFound || discoveredSet.has(7);
+  if (hiddenFound) discoveredSet.add(7);
   if (version < 10) coins *= 100; // the purse joins the big numbers
   // v15 denomination: old lap payout / new lap payout per stage,
   // taken at the highest stage this save has reached
@@ -1988,7 +2051,7 @@ export function normalizeSave(raw: unknown): SaveData {
       if (lv > 0 && WEAPONS.some((w) => w.id === k)) weaponLv[k] = lv;
     }
   return {
-    v: 27,
+    v: 28,
     coins,
     upgrades,
     perks,
@@ -2175,6 +2238,17 @@ export function normalizeSave(raw: unknown): SaveData {
     starShards: Array.isArray(r.starShards)
       ? r.starShards.filter((x): x is string => typeof x === "string")
       : [],
+    raceKart:
+      typeof r.raceKart === "string" &&
+      RACE_KARTS.some((k) => k.id === r.raceKart) &&
+      (Array.isArray(r.ownedRaceKarts) && r.ownedRaceKarts.includes(r.raceKart) ||
+        r.raceKart === "standard")
+        ? r.raceKart
+        : "standard",
+    ownedRaceKarts: ownedList(
+      r.ownedRaceKarts, (id) => RACE_KARTS.some((k) => k.id === id),
+      ["standard"],
+    ),
     quality:
       r.quality === "light" || r.quality === "performance" ||
         r.quality === "normal" || r.quality === "pretty"
@@ -2236,6 +2310,8 @@ export interface HudState {
   ownedEffects: string[];
   ownedHats: string[];
   ownedOutfits: string[];
+  raceKart: string;
+  ownedRaceKarts: string[];
   interact: string; // label of the door/stall in reach, "" when none
   emoteName: string; // the current skin+pet greeting, for the button
   // equipped gear totals (jump already capped)
@@ -2470,7 +2546,7 @@ interface Callbacks {
   // rebirth panel (the pause screen, scrolled to it)
   onOpenRebirth: () => void;
   // a door / stall in the gathering hall was used
-  onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena") => void;
+  onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena" | "race") => void;
   // the greeting pose was played; the app broadcasts it
   onEmote?: (text: string) => void;
   // a shot was fired or a hit landed on me in an online
@@ -3196,7 +3272,7 @@ export interface DoorEnt {
   y: number; // feet level it stands on
   label: string; // sign over it
   prompt: string; // interact prompt
-  kind: "move" | "shop" | "trade" | "wardrobe" | "arena" | "practice";
+  kind: "move" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race";
   toX?: number;
   toFloorY?: number;
   locked?: string; // shown instead of opening (duel gate)
@@ -3901,7 +3977,7 @@ export function buildWorld(): Scene {
       } else if (c.id === 4) {
         // 滑空 mandatory: climb the west shelves to 960,
         // spend the air jumps, glide east, dive under the
-        // fin (its underside at 860) and flare up onto the
+        // fin (its underside at 840) and flare up onto the
         // 860 landing. The fin stands at 480, not 400: the
         // wings only open once 二段・三段 are spent, which
         // happens near x330 at shelf height, and from there
@@ -3931,7 +4007,13 @@ export function buildWorld(): Scene {
         });
         solids.push({ x: 124, y: F - 1600, w: 22, h: 560, kind: "brick" });
         spikes.push({ x: 124, y: F - 1648, w: 22, h: 26 }); // wall top is not a floor
-        solids.push({ x: 480, y: F - 1040, w: 22, h: 180, kind: "brick" });
+        // the fin reaches down to 840, not the landing's
+        // 860: at 860 a triple jump plus a flat dash under
+        // the fin landed on the shelf with no wings. The
+        // glide route dives under 840 and flares back up
+        // to the 860 landing; a dash stays flat and meets
+        // the fin's face or falls short below it.
+        solids.push({ x: 480, y: F - 1040, w: 22, h: 200, kind: "brick" });
         plat(124, F - 560, 476, "platform", false);
         spikes.push({ x: 124, y: F - 586, w: 476, h: 26 });
         // the glide ceiling's top is spiked: walking it to
@@ -4047,6 +4129,9 @@ export function buildWorld(): Scene {
       doors.push(
         { x: 140, y: F, label: "衣装の鏡", prompt: "ショップで帽子と服装を見る", kind: "wardrobe" },
         { x: 360, y: F, label: "ショップ", prompt: "ショップを開く", kind: "shop" },
+        // the display kart between shop and exchange is
+        // the grand prix gate: walk up and press E to race
+        { x: 474, y: F, label: "星屑グランプリ", prompt: "8人対戦レースに出る", kind: "race" },
         { x: 580, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
         { x: 800, y: F, label: "試し跳びの庭", prompt: "練習場へ行く", kind: "practice" },
       );
@@ -5049,6 +5134,8 @@ export class Game {
         pvpDeaths: this.pvpDeaths,
         projectiles: this.projectiles.length,
         ownedSkins: [...this.save.ownedSkins],
+      raceKart: this.save.raceKart,
+      ownedRaceKarts: [...this.save.ownedRaceKarts],
         ownedPets: [...this.save.ownedPets],
         ownedEffects: [...this.save.ownedEffects],
         gear: this.gearStats(),
@@ -5402,19 +5489,22 @@ export class Game {
     }
     return false;
   }
-  setSkin(id: string) {
-    if (this.shopLocked()) return;
+  setSkin(id: string, viaRace = false) {
+    if (viaRace ? this.inMatch() : this.shopLocked()) return;
     if (!this.save.ownedSkins.includes(id) || this.save.skin === id) return;
     this.save.skin = id;
     this.dirty();
     this.emitHud();
   }
-  buySkin(id: string): boolean {
-    if (this.shopLocked()) return false;
+  buySkin(id: string, viaRace = false): boolean {
+    // the race garage sells characters for the same flat
+    // tag as the shop, even before the shop itself opens:
+    // the price is identical, only the counter differs
+    if (viaRace ? this.inMatch() : this.shopLocked()) return false;
     const def = SKINS.find((sk) => sk.id === id);
     if (!def) return false;
     if (this.save.ownedSkins.includes(id)) {
-      this.setSkin(id);
+      this.setSkin(id, viaRace);
       return true;
     }
     if (this.purse() < def.price) {
@@ -5567,6 +5657,44 @@ export class Game {
     this.save.coins = clampCoin(this.save.coins + clampCoin(n));
     this.dirty();
     this.emitHud();
+  }
+  // grand prix prize money: real income, so it counts
+  // toward lifetime earnings like a lap payout does
+  grantRaceReward(n: number) {
+    if (!(n > 0)) return;
+    const amount = clampCoin(Math.round(n));
+    this.save.coins = clampCoin(this.save.coins + amount);
+    this.save.stats.earned = clampCoin(this.save.stats.earned + amount);
+    this.save.lifeEarned = clampCoin(this.save.lifeEarned + amount);
+    this.dirty();
+    this.emitHud();
+  }
+  setRaceKart(id: string) {
+    if (!this.save.ownedRaceKarts.includes(id) || this.save.raceKart === id)
+      return;
+    this.save.raceKart = id;
+    this.dirty();
+    this.emitHud();
+  }
+  buyRaceKart(id: string): boolean {
+    const def = RACE_KARTS.find((k) => k.id === id);
+    if (!def) return false;
+    if (this.save.ownedRaceKarts.includes(id)) {
+      this.setRaceKart(id);
+      return true;
+    }
+    if (this.purse() < def.price) {
+      this.toast(`コインが足りない（あと${fmtNum(def.price - this.purse())}枚）`);
+      return false;
+    }
+    this.spend(def.price);
+    this.save.ownedRaceKarts.push(id);
+    this.save.raceKart = id;
+    this.toast(`${def.name}を買った。星屑グランプリで乗れる`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
   }
   // an item bought on the board arrives (not auto-equipped:
   // the buyer chooses when to wear / wield it)
@@ -6233,6 +6361,11 @@ export class Game {
       this.cb.onOpenPanel?.("arena");
       return;
     }
+    if (door.kind === "race") {
+      this.sfx("ghost");
+      this.cb.onOpenPanel?.("race");
+      return;
+    }
     if (door.kind === "practice") {
       this.sfx("ghost");
       this.enterPractice();
@@ -6313,6 +6446,10 @@ export class Game {
     }
     this.abandonRatedCpu();
     this.inArena = false;
+    this.inPractice = false;
+    this.bots = [];
+    this.pvpFighters.clear();
+    this.matchState = "";
     this.projectiles = [];
     this.swings = [];
     this.bots = [];
@@ -6408,7 +6545,15 @@ export class Game {
   // reached stage 3, so the first floors stay about laps
   // and climbing.
   duelUnlocked(): boolean {
-    return this.save.discovered.includes(3) || this.save.cleared.length >= 2;
+    // once the arena has been reached it stays open, like
+    // the shop: rebirth resets discovery, and a fox who
+    // owns duel weapons and a rating must not find the
+    // gate locked again in the next life
+    return this.save.discovered.includes(3) ||
+      this.save.cleared.length >= 2 ||
+      this.save.rebirths > 0 ||
+      this.save.ownedWeapons.length > 1 ||
+      this.save.pvpKills + this.save.pvpDeaths > 0;
   }
   private duelLockedToast() {
     this.toast("決闘場は3ステージに着いてから。まずは左の工房から右へ登ろう");
@@ -9705,6 +9850,7 @@ export class Game {
     const gain = this.rebirthGain();
     if (gain <= 0) return false;
     const keep = {
+      playerName: this.save.playerName,
       // the shop unlock is permanent across lives, and so
       // is every shop purchase below (ownership + effects)
       shopUnlockedEver:
@@ -9731,6 +9877,7 @@ export class Game {
       altarLv: this.save.altarLv,
       altarDonated: this.save.altarDonated,
       weapon: this.save.weapon,
+      weapon2: this.save.weapon2,
       ownedWeapons: this.save.ownedWeapons,
       weaponLv: this.save.weaponLv,
       hpLv: this.save.hpLv,
@@ -9738,6 +9885,9 @@ export class Game {
       featherLv: this.save.featherLv,
       pvpKills: this.save.pvpKills,
       pvpDeaths: this.save.pvpDeaths,
+      summitClears: this.save.summitClears,
+      raceKart: this.save.raceKart,
+      ownedRaceKarts: this.save.ownedRaceKarts,
       quality: this.save.quality,
       prettyScale: this.save.prettyScale,
       stats: this.save.stats,
@@ -9760,12 +9910,15 @@ export class Game {
     // the same definition as buying it in the workshop
     const startCleared = [1, 2, 3, 4, 5]
       .filter((id) => startUpgrades[["double", "triple", "dash", "glide", "wallkick"][id - 1] as string]);
+    const startSeals: Record<string, number> = {};
+    for (const id of startCleared) startSeals[String(id)] = 1;
     this.save = {
       ...defaultSave(), ...keep,
       coins: startCoins,
       upgrades: startUpgrades,
       unit: startUnit,
       cleared: startCleared,
+      seals: startSeals,
       discovered: [1, ...startCleared.map((id) => id + 1)]
         .filter((v, i, a) => a.indexOf(v) === i),
       savedAt: Date.now(),
@@ -10146,7 +10299,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・カート展示・取引所・試し跳びの庭。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -10453,7 +10606,14 @@ export class Game {
     const t = this.timer;
     const par = c.par;
     const prevBest = this.save.best[String(c.id)]?.time ?? null;
-    const isFirstClear = !this.save.cleared.includes(c.id);
+    // first lap of this life on this course — NOT "stage not
+    // cleared yet": on floors 1-5 cleared only lands when the
+    // technique is bought, so keying the first-clear bonus
+    // (and its toast) off cleared paid +50% on every farming
+    // lap until then. A stored best time is the record that
+    // a lap has already been finished; rebirth wipes it, so
+    // the bonus honestly returns next life.
+    const isFirstClear = prevBest === null;
     const isNewBest = prevBest === null || t < prevBest;
     const base = this.clearBase(c.id);
     // the speed reward (see speedBonusRate) is where lap
@@ -10508,7 +10668,8 @@ export class Game {
     // a lap alone clears only stages with no technique to
     // take (6 and the hidden corridor); elsewhere the
     // clear is taking the workshop's technique
-    if (isFirstClear && !abilitySoldAt(c.id)) this.save.cleared.push(c.id);
+    if (!abilitySoldAt(c.id) && !this.save.cleared.includes(c.id))
+      this.save.cleared.push(c.id);
 
     let unlockedNext: string | null = null;
     if (isFirstClear) {
@@ -12727,9 +12888,15 @@ export class Game {
         prog = 0.55 * Math.min(1, Math.max(0, (cx - cs.startX) / (1400 - (cs.startX - floorOff(cs.courseId)))));
       }
       this.progressMax = Math.max(this.progressMax, Math.min(1, prog));
+      // the lap ends standing on the goal ledge, not passing
+      // through the air beside/under it: a delayed triple
+      // jump under floor 5's goal bridge used to clear the
+      // glide course with no wings, feet 30px below the
+      // bridge inside the old 64px proximity box
       if (
+        this.grounded &&
         Math.abs(cx - cs.goalX) < 48 &&
-        Math.abs(this.py + PH - cs.goalY) < 64
+        Math.abs(this.py + PH - cs.goalY) < 24
       ) {
         this.clearCourse();
       }
@@ -12930,6 +13097,8 @@ export class Game {
       hat: this.save.hat,
       outfit: this.save.outfit,
       ownedSkins: [...this.save.ownedSkins],
+      raceKart: this.save.raceKart,
+      ownedRaceKarts: [...this.save.ownedRaceKarts],
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -14457,6 +14626,10 @@ export class Game {
         ctx.fillRect(d.x - 26, d.y - 96, 52, 96);
         ctx.fillStyle = "#0b0e18";
         ctx.fillRect(d.x - 18, d.y - 84, 36, 84);
+      } else if (d.kind === "race") {
+        // no door body: the display kart and its banner
+        // (drawKartDisplay) are the gate furniture; only
+        // the name plate and the near frame mark it
       } else if (d.kind === "shop") {
         // striped awning stall with a counter
         ctx.fillStyle = "#5d4037";
@@ -14588,6 +14761,7 @@ export class Game {
       const plateY = d.kind === "trade" ? d.y - 172
         : d.kind === "arena" ? d.y - 176
         : d.kind === "wardrobe" ? d.y - 196
+        : d.kind === "race" ? d.y - 140
         : d.y - 152;
       // the duel gate already wears its lock on the gate
       // itself; a 🔒 in its plate widened it into the dash
@@ -14606,11 +14780,13 @@ export class Game {
         const half = d.kind === "arena" ? 46
           : d.kind === "shop" ? 64
           : d.kind === "trade" ? 56
+          : d.kind === "race" ? 58
           : 36;
         const top = d.kind === "arena" ? d.y - 164
           : d.kind === "shop" ? d.y - 114
           : d.kind === "trade" ? d.y - 152
           : d.kind === "wardrobe" ? d.y - 144
+          : d.kind === "race" ? d.y - 118
           : d.y - 134;
         roundRect(ctx, d.x - half, top, half * 2, d.y - top, 10);
         ctx.stroke();
@@ -14742,7 +14918,8 @@ export class Game {
       ctx.fill();
     }
     ctx.restore();
-    this.drawTextSign("カート", cx, fy - 128);
+    // the 星屑グランプリ name plate is drawn by drawDoors
+    // (this kart is the race gate), so no extra sign here
   }
 
   // ----- online play: other foxes, rival ghost, own stamp -----

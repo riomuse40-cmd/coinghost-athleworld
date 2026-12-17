@@ -20,6 +20,7 @@
    build scans the same files either way. */
 @source "./App.tsx";
 @source "./game.ts";
+@source "./race-ui.tsx";
 @source "./main.tsx";
 
 @theme {

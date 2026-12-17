@@ -44,6 +44,7 @@ type WeaponDef,
 type WeaponRule,
 WEAPON_RULE_LABEL,
 } from "./game";
+import { RaceScreen } from "./race-ui";
 import {
 decodeSaveCode,
 encodeSaveCode,
@@ -930,7 +931,7 @@ export function App() {
   // refs, so the callbacks handed to it at creation always reach
   // the latest panel logic
   const panelActionRef = useRef<
-    (kind: "shop" | "trade" | "wardrobe" | "arena") => void
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race") => void
   >(() => undefined);
   const emoteActionRef = useRef<(text: string) => void>(() => undefined);
 
@@ -1270,6 +1271,10 @@ export function App() {
   const [mapPanel, setMapPanel] = useState(false);
   // 集いの広間 panels opened by walking up to a stall / board
   const [lobbyPanel, setLobbyPanel] = useState<"shop" | "trade" | null>(null);
+  // 星屑グランプリ: the hall's 8-racer drift race, a side
+  // diversion off the gathering hall's display kart
+  const [raceOpen, setRaceOpen] = useState(false);
+  const racePausedRef = useRef(false);
   const [shopTab, setShopTab] = useState<
     "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit"
   >("weapon");
@@ -3319,8 +3324,30 @@ export function App() {
     );
   };
 
+  const openRace = useCallback(() => {
+    if (gameRef.current?.inMatch()) {
+      showToast("決闘の試合中はレースに出られない。決着がついてからね");
+      return;
+    }
+    setRaceOpen(true);
+    if (startedRef.current && gameRef.current) {
+      gameRef.current.setPaused(true);
+      racePausedRef.current = true;
+    }
+  }, [showToast]);
+  const closeRace = useCallback(() => {
+    setRaceOpen(false);
+    if (racePausedRef.current) {
+      racePausedRef.current = false;
+      gameRef.current?.setPaused(false);
+    }
+  }, []);
   const openLobby = useCallback(
-    (kind: "shop" | "trade" | "wardrobe" | "arena") => {
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race") => {
+      if (kind === "race") {
+        openRace();
+        return;
+      }
       if (kind === "arena") {
         openOnline("arena");
         return;
@@ -3347,7 +3374,7 @@ export function App() {
       }
       if (kind === "trade") void syncTrade();
     },
-    [openOnline, syncTrade, showToast],
+    [openOnline, syncTrade, showToast, openRace],
   );
   const closeLobby = useCallback(() => {
     setLobbyPanel(null);
@@ -4300,6 +4327,14 @@ export function App() {
                   className="shrink-0 border border-emerald-300/70 bg-emerald-600/80 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
                   試し跳びの庭
+                </button>
+                <button
+                  type="button"
+                  aria-label="星屑グランプリ（8人対戦ドリフトレース）へ行く"
+                  onClick={openRace}
+                  className="shrink-0 border border-[#ffd54f]/80 bg-[#c62828]/85 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
+                >
+                  星屑グランプリ
                 </button>
                 <button
                   type="button"
@@ -6823,6 +6858,14 @@ export function App() {
                   スタートして競える。相手がオフラインでもゴーストとは競争できる。
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
+                <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
+                  集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
+                  「星屑グランプリ」から出られる8人対戦・3周のカートレース。
+                  アイテムもチャージジャンプもなく、勝負はドリフトだけ。
+                  カーブでハンドルを切りながらShift／ドリフトボタンを押し続けると
+                  横滑りして火花が青→橙→紫に溜まり、離した瞬間にブーストが効く。
+                  ←→ハンドル、↓ブレーキ。ゴール順位でコイン報酬がもらえる寄り道で、
+                  塔の効率化が本筋なのは変わらない。</p>
                 <p><span className="text-[#6a1b9a]">決闘場</span><br />
                   塔の地下のコロッセウム。門は3階の左端、移動ドアの並びにあり、3ステージ到達で解放。
                   上部の「決闘」ボタンやマップからもロビーへ行ける。
@@ -6904,6 +6947,27 @@ export function App() {
               </button>
             </div>
           </div>
+        )}
+        {raceOpen && (
+          <RaceScreen
+            playerSkin={hud?.skin ?? "akagitsune"}
+            playerName={playerName}
+            quality={hud?.quality ?? "auto"}
+            clearedCount={hud?.cleared.length ?? 0}
+            coins={hud?.coins ?? 0}
+            ownedSkins={hud?.ownedSkins ?? ["akagitsune"]}
+            raceKart={hud?.raceKart ?? "standard"}
+            ownedRaceKarts={hud?.ownedRaceKarts ?? ["standard"]}
+            onBuySkin={(id) => gameRef.current?.buySkin(id, true) ?? false}
+            onSelectSkin={(id) => gameRef.current?.setSkin(id, true)}
+            onBuyKart={(id) => gameRef.current?.buyRaceKart(id) ?? false}
+            onSelectKart={(id) => gameRef.current?.setRaceKart(id)}
+            onReward={(coins, place) => {
+              gameRef.current?.grantRaceReward(coins);
+              showToast(`星屑グランプリ ${place}位！ 報酬 ${fmtCoins(coins)}枚を受け取った`);
+            }}
+            onClose={closeRace}
+          />
         )}
       </OneScreen.Fill>
     </OneScreen>
