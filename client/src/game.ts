@@ -3306,6 +3306,64 @@ export function aimAssistAngle(
     Math.min(AIM_ASSIST_MAX, diff * 0.8));
   return aim + bend;
 }
+// Slight homing on gunshots, in flight: a bullet already
+// headed roughly at a fighter bends a little toward them
+// — at most HOMING_TURN_RATE rad/s and HOMING_MAX_TURN
+// radians in total (~10 degrees), only while the target
+// sits inside HOMING_CONE of the bullet's current heading.
+// Aiming at empty air, at a wall, or past someone never
+// curves onto them; dodging sideways still dodges. This
+// is in addition to the small aim bend at the trigger
+// (aimAssistAngle), and manual aim stays manual. Pure,
+// so the caps can be unit-checked.
+export const HOMING_CONE = 0.38; // rad around the bullet's heading
+export const HOMING_TURN_RATE = 0.7; // rad/s
+export const HOMING_MAX_TURN = 0.18; // rad, total per bullet
+export function homingTurn(
+  angle: number, x: number, y: number,
+  targetX: number, targetY: number,
+  dt: number, turnedSoFar: number,
+): number {
+  const dx = targetX - x, dy = targetY - y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 56) return 0; // point blank: no last-instant swerve
+  let diff = Math.atan2(dy, dx) - angle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (Math.abs(diff) > HOMING_CONE) return 0;
+  const budget = HOMING_MAX_TURN - Math.abs(turnedSoFar);
+  if (budget <= 0) return 0;
+  const step = Math.max(-HOMING_TURN_RATE * dt,
+    Math.min(HOMING_TURN_RATE * dt, diff));
+  return Math.max(-budget, Math.min(budget, step));
+}
+// Goal touch, judged against what is drawn: the flag
+// pole stands 210px tall on the goal ledge, with a
+// checker strip at its foot. A lap counts when the fox's
+// body sweeps through the pole at pole height (airborne
+// through the flag counts — flying through the goal and
+// landing past it used to count for nothing), or when it
+// stands anywhere on the goal ledge (the east tip past
+// the old 96px box used to count for nothing either).
+// Passing UNDER the ledge never counts: feet more than
+// 12px below the ledge top are below the bridge, however
+// close to the pole's x — that was the old glide-course
+// skip. Pure, so every floor's geometry can be checked.
+export function goalTouched(
+  prevCx: number, cx: number, py: number, grounded: boolean,
+  goalX: number, goalY: number, ledgeMinX: number, ledgeMaxX: number,
+): boolean {
+  const feet = py + 44; // PH, declared below
+  const onLedge = grounded &&
+    Math.abs(feet - goalY) < 24 &&
+    cx >= ledgeMinX - 12 && cx <= ledgeMaxX + 12;
+  if (onLedge) return true;
+  // body overlaps the pole's drawn span [goalY-210, goalY],
+  // feet at most a hop below the ledge top
+  if (feet > goalY + 12 || feet < goalY - 226) return false;
+  const lo = Math.min(prevCx, cx), hi = Math.max(prevCx, cx);
+  return hi >= goalX - 20 && lo <= goalX + 20;
+}
 // who a fighter is to me, for the arena markers: colour
 // AND shape carry it (ally = blue circle, enemy = red
 // triangle, self = gold diamond) so it reads at a glance
@@ -3560,6 +3618,8 @@ interface CourseStart {
   spawnX: number; // workshop spawn
   goalX: number; // goal flag on the ledge above the gate
   goalY: number;
+  goalMinX: number; // goal ledge extent: standing anywhere
+  goalMaxX: number; // on it counts, not just near the flag
   runX: number; // where a lap (re)starts, clear of any hazard
 }
 
@@ -3895,7 +3955,8 @@ export function buildWorld(): Scene {
     for (let i = m.courseStarts; i < courseStarts.length; i++) {
       const cs = courseStarts[i] as CourseStart;
       cs.gateX += off; cs.startX += off; cs.spawnX += off;
-      cs.goalX += off; cs.runX += off;
+        cs.goalX += off; cs.runX += off;
+        cs.goalMinX += off; cs.goalMaxX += off;
     }
     for (const arr of [signs, caches, shards, hints, fakeWalls,
       springs] as { x: number }[][]) {
@@ -4526,6 +4587,9 @@ export function buildWorld(): Scene {
       gateX: 820, startX: 740, spawnX: SPAWN_X,
       goalX: c.id === 6 ? 1520 : c.id === 5 ? 1540 : 1440,
       goalY: c.id === 6 ? F - 860 : T,
+      // the authored goal ledge plat() for this floor
+      goalMinX: c.id === 6 ? 1400 : c.id === 5 ? 1460 : 1330,
+      goalMaxX: 1616,
       // the dash course's spike bed starts at 860, so its
       // lap starts back at the gate with room to dash-jump;
       // the old shared spawn (810) stood inside the bed
@@ -4551,7 +4615,11 @@ export function buildWorld(): Scene {
         // the display kart between shop and exchange is
         // the grand prix gate: walk up and press E to race
         { x: 474, y: F, label: "星屑グランプリ", prompt: "8人対戦レースに出る", kind: "race" },
-        { x: 580, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
+        // east of the old 580: at 580 the 取引所 plate
+        // (528..632) sat on the 星屑グランプリ plate
+        // (378..570); at 624 the plates clear by 2px and
+        // the board body still clears the practice door
+        { x: 624, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
         { x: 800, y: F, label: "試し跳びの庭", prompt: "練習場へ行く", kind: "practice" },
       );
       // a cloud step up to the workshop galleries: floor 1
@@ -5196,6 +5264,8 @@ export class Game {
     weapon: string; mine: boolean; shotId: number; pellet: number;
     travelled: number; range: number; splash: number;
     fromBot?: number; // CPU fighter index that fired it (cpu mode)
+    shooterId?: string; // online shooter, for team checks
+    homeTurned?: number; // radians of homing bend spent so far
     weaponLv?: number; // strengthening level for local damage
     // online only: how old the shot already was when it
     // reached this client (seconds). The shooter aimed at
@@ -8030,7 +8100,7 @@ export class Game {
           vy: Math.sin(a) * def.speed,
           weapon: s.weapon, mine: false, shotId: s.id, pellet: i,
           travelled: dist + 36, range: def.range, splash: def.splash,
-          spawnAge: age,
+          spawnAge: age, shooterId: s.shooterId,
         });
       }
       if (this.inArena) this.sfx("shootFar");
@@ -8941,6 +9011,67 @@ export class Game {
       // a body between frames on a lagging device: at most
       // ~14px of travel per hit test, whatever the fps
       const speed = Math.hypot(p.vx, p.vy);
+      // slight homing: bend toward the nearest valid target
+      // already inside the bullet's cone (see homingTurn for
+      // the caps). Same rule for my bullets, CPU bullets and
+      // remote bullets judged on this client, so a shot
+      // curves the same way on both screens.
+      {
+        let tx: number | null = null, ty = 0, bestD = Infinity;
+        const considerHome = (x: number, y: number) => {
+          const d = Math.hypot(x - p.x, y - p.y);
+          if (d > p.range - p.travelled + 90 || d >= bestD) return;
+          if (!this.losClear(p.x, p.y, x, y)) return;
+          tx = x; ty = y; bestD = d;
+        };
+        if (p.mine && this.inPractice) {
+          for (const t of this.practiceTargets)
+            if (this.time >= t.downUntil) considerHome(t.x, PRAC_Y - 26);
+        } else if (p.mine && this.cpuMode()) {
+          for (const b of this.bots)
+            if (!b.dead && b.team !== 0 && this.time >= b.invulnUntil)
+              considerHome(b.x + PW / 2, b.y + PH / 2);
+        } else if (p.mine && this.onlineMode()) {
+          for (const f of this.pvpFighters.values()) {
+            if (f.dead) continue;
+            if (this.arenaMode === "team" && f.team === this.myTeam)
+              continue;
+            const rt = this.onlineRt.get(f.id);
+            if (rt) considerHome(rt.cx + PW / 2, rt.cy + PH / 2);
+          }
+        } else if (p.fromBot !== undefined) {
+          const shooter = this.bots[p.fromBot];
+          if (shooter && !shooter.dead) {
+            if (shooter.team !== 0 && this.pvpHp > 0 &&
+                this.time >= this.cpuInvulnUntil)
+              considerHome(this.px + PW / 2, this.py + PH / 2);
+            for (let bi = 0; bi < this.bots.length; bi++) {
+              if (bi === p.fromBot) continue;
+              const b = this.bots[bi] as (typeof this.bots)[number];
+              if (!b.dead && b.team !== shooter.team &&
+                  this.time >= b.invulnUntil)
+                considerHome(b.x + PW / 2, b.y + PH / 2);
+            }
+          }
+        } else if (!p.mine && this.inArena && !invuln) {
+          const shooter = p.shooterId
+            ? this.pvpFighters.get(p.shooterId) : undefined;
+          if (!(this.arenaMode === "team" && shooter &&
+                shooter.team === this.myTeam))
+            considerHome(this.px + PW / 2, this.py + PH / 2);
+        }
+        if (tx !== null) {
+          const ang = Math.atan2(p.vy, p.vx);
+          const turn = homingTurn(ang, p.x, p.y, tx, ty, dt,
+            p.homeTurned ?? 0);
+          if (turn !== 0) {
+            p.homeTurned = (p.homeTurned ?? 0) + turn;
+            const na = ang + turn;
+            p.vx = Math.cos(na) * speed;
+            p.vy = Math.sin(na) * speed;
+          }
+        }
+      }
       const subs = Math.max(1, Math.min(8,
         Math.ceil((speed * dt) / 14)));
       const dtSub = dt / subs;
@@ -13291,7 +13422,14 @@ export class Game {
     // route leaves the left-hand workshop and heads right
     if (this.state === "play" && !this.activeCourseId) {
       for (const cs of this.scene.courseStarts) {
-        if (Math.abs(this.py + PH - cs.floorY) >= 220) continue;
+        // the gate arch is 282px tall: jumping or dashing
+        // through its upper half still starts the lap (the
+        // old 220px band let a high jump sail over the start
+        // line, run the whole course, and reach a goal that
+        // never counted because no lap was active)
+        const gateFeet = this.py + PH;
+        if (gateFeet < cs.floorY - 340 || gateFeet > cs.floorY + 60)
+          continue;
         const crossed =
           prevPx + PW / 2 < cs.startX && this.px + PW / 2 >= cs.startX;
         if (crossed) {
@@ -13342,19 +13480,14 @@ export class Game {
         prog = 0.55 * Math.min(1, Math.max(0, (cx - cs.startX) / (1400 - (cs.startX - floorOff(cs.courseId)))));
       }
       this.progressMax = Math.max(this.progressMax, Math.min(1, prog));
-      // the lap ends standing on the goal ledge, not passing
-      // through the air beside/under it: a delayed triple
-      // jump under floor 5's goal bridge used to clear the
-      // glide course with no wings, feet 30px below the
-      // bridge inside the old 64px proximity box. The box is
-      // 96px wide so standing anywhere on the ledge counts —
-      // at 48 a fox could stand on the ledge's east end,
-      // flag in sight, and nothing happened
-      if (
-        this.grounded &&
-        Math.abs(cx - cs.goalX) < 96 &&
-        Math.abs(this.py + PH - cs.goalY) < 24
-      ) {
+      // the lap ends at the drawn goal: through the flag
+      // pole at pole height (airborne counts), or standing
+      // anywhere on the goal ledge. Under the bridge never
+      // counts (see goalTouched)
+      if (goalTouched(
+        prevPx + PW / 2, cx, this.py, this.grounded,
+        cs.goalX, cs.goalY, cs.goalMinX, cs.goalMaxX,
+      )) {
         this.clearCourse();
       }
     }
@@ -13374,8 +13507,16 @@ export class Game {
     if (
       !this.activeCourseId &&
       this.summitGoalArmed &&
-      Math.abs(this.px + PW / 2 - SUMMIT_GOAL_X) < 100 &&
-      Math.abs(this.py + PH - TOP_Y) < 130
+      // the drawn flag pole (SUMMIT_GOAL_X+92) swept at pole
+      // height, or standing on the crown pedestal — not a
+      // 100x130 proximity box floating around it
+      (goalTouched(
+        prevPx + PW / 2, this.px + PW / 2, this.py, this.grounded,
+        SUMMIT_GOAL_X + 92, TOP_Y,
+        SUMMIT_GOAL_X - 40, SUMMIT_GOAL_X + 40,
+      ) || (this.grounded &&
+        Math.abs(this.px + PW / 2 - SUMMIT_GOAL_X) < 64 &&
+        Math.abs(this.py + PH - (TOP_Y - 60)) < 28))
     ) {
       this.summitGoalArmed = false;
       this.save.summitClears += 1;
@@ -15233,9 +15374,15 @@ export class Game {
       }
       ctx.restore();
       // name plate over every door / stall
+      // the hall plates are staggered so none overlaps its
+      // neighbour: ショップ rides high (its old -152 sat on
+      // the wide 星屑グランプリ plate at -140), 取引所 sits
+      // between, and the banner's bottom edge (-230) stays
+      // clear of every plate top
       const plateY = d.kind === "trade" ? d.y - 172
         : d.kind === "arena" ? d.y - 176
         : d.kind === "wardrobe" ? d.y - 196
+        : d.kind === "shop" ? d.y - 190
         : d.kind === "race" ? d.y - 140
         : d.y - 152;
       // the duel gate already wears its lock on the gate
