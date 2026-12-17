@@ -4090,15 +4090,39 @@ export function buildWorld(): Scene {
         solids.push({ x, y: F + off, w: 160, h: 22, kind: "brick", icon: "glide" });
         spikes.push({ x, y: F + off - 26, w: 160, h: 26 });
       }
-      const c5Shelf: [number, number][] = [
-        [1120, -930], [1280, -883], [1440, -836],
+      const c5Shelf: [number, number, number][] = [
+        [1120, -930, 160], [1280, -883, 160],
+        // the last shelf stops 56px short of the seal wall:
+        // the slot east of it is where wings sink onto the
+        // goal bridge. At the old 160 width the slot was
+        // 16px — narrower than the fox — so a corridor glide
+        // met the shelf's spike tips against the seal wall
+        // and died at the goal's doorstep
+        [1440, -836, 120],
       ];
-      for (const [x, off] of c5Shelf) {
-        plat(x, F + off, 160);
-        spikes.push({ x, y: F + off - 26, w: 160, h: 26 });
+      for (const [x, off, w] of c5Shelf) {
+        plat(x, F + off, w);
+        spikes.push({ x, y: F + off - 26, w, h: 26 });
       }
       // the goal bridge plat(1460, T, 156) above is the
-      // band's landing: wings settle onto it at the end
+      // band's landing: wings settle onto it at the end.
+      // A slab under the bridge and a fin at its west edge
+      // close the under-route: dropping under the shelves
+      // and air-jumping up through the one-way bridge used
+      // to clear the course with no wings at all (found by
+      // input search, triple jump alone). The fin hangs
+      // 170px below the bridge, past a jump arc from the
+      // floor of the underpass, and rises 60px above it
+      // into the last shelf's spike band, so its top is
+      // neither a stepping stone at bridge height nor a
+      // wall an air jump can clear from below. The slab
+      // means the bridge can only be landed on from above.
+      solids.push({
+        x: 1460, y: F - 738, w: 156, h: 22, kind: "brick", icon: "glide",
+      });
+      solids.push({
+        x: 1440, y: F - 820, w: 20, h: 230, kind: "brick", icon: "glide",
+      });
       checkpoints.push({ courseId: 5, x: 1300, y: F, rx: 1300, ry: F });
     } else if (c.id === 6) {
       // 星冠への階段: 壁キック mandatory — a chimney whose
@@ -13172,10 +13196,13 @@ export class Game {
       // through the air beside/under it: a delayed triple
       // jump under floor 5's goal bridge used to clear the
       // glide course with no wings, feet 30px below the
-      // bridge inside the old 64px proximity box
+      // bridge inside the old 64px proximity box. The box is
+      // 96px wide so standing anywhere on the ledge counts —
+      // at 48 a fox could stand on the ledge's east end,
+      // flag in sight, and nothing happened
       if (
         this.grounded &&
-        Math.abs(cx - cs.goalX) < 48 &&
+        Math.abs(cx - cs.goalX) < 96 &&
         Math.abs(this.py + PH - cs.goalY) < 24
       ) {
         this.clearCourse();
