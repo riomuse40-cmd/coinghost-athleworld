@@ -2,19 +2,25 @@
 // The engine and painting live in race.ts; this component
 // owns input, the animation loop and the reward claim.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RACE_KARTS, SKINS, fmtShort, raceKartById, skinById, type QualityMode, type SkinDef } from "./game";
 import {
-  RACE_LAPS,
-  TRACK_LEN,
-  createRace,
-  drawRace,
-  raceReward,
-  standings,
-  stepRace,
-  type RaceInput,
-  type RaceState,
-  type RacerLook,
+RACE_KARTS, RACE_KITES, RACE_TIRES, RACE_TRACKS, SKINS, fmtShort,
+raceKartById, raceKiteById, raceStatsOf, raceStatsText, raceTireById,
+raceTrackById, skinById, type QualityMode, type SkinDef,
+} from "./game";
+import {
+RACE_LAPS,
+createRace,
+drawRace,
+raceReward,
+standings,
+stepRace,
+trackById,
+type RaceInput,
+type RaceState,
+type RacerLook,
 } from "./race";
+
+export type RaceGearKind = "kart" | "tire" | "kite" | "track";
 
 // kart paint per racer, distinct at a glance in the pack
 const KART_PAINT: Record<string, [string, string]> = {
@@ -33,11 +39,31 @@ const KART_PAINT: Record<string, [string, string]> = {
   fukurou: ["#8d6e63", "#4e342e"],
   ookami: ["#78909c", "#37474f"],
   racerfox: ["#e53935", "#7f0000"],
+  kuma: ["#8d6e63", "#4e342e"],
+  hayabusa: ["#5b7fa6", "#22344a"],
+  kirin: ["#f2c14e", "#c47f2a"],
+  zou: ["#9aa7b8", "#44536a"],
+  same: ["#29b6f6", "#01579b"],
+  uma: ["#b07a4f", "#6d4525"],
+  gigagame: ["#2f6f5e", "#1d4a3c"],
 };
 
-function lookOf(skinId: string, name?: string): RacerLook {
+// CPU tire stripes / kite colours cycle so the pack
+// does not all wear the same gear
+const CPU_TIRES = ["#eceff1", "#42a5f5", "#ef5350", "#ba68c8", "#ffd93b", "#a1887f"];
+const CPU_KITES: [string, string, string][] = [
+  ["#ef5350", "#ffffff", "wing"], ["#42a5f5", "#e3f2fd", "swallow"],
+  ["#26a69a", "#ffd93b", "dragon"], ["#fb8c00", "#e53935", "phoenix"],
+  ["#ab47bc", "#ffffff", "wing"], ["#66bb6a", "#fff8e1", "swallow"],
+  ["#f48fb1", "#ffffff", "wing"],
+];
+const CPU_KART_STYLES = ["standard", "wing", "standard", "heavy", "wing", "royal", "standard"];
+
+function lookOf(skinId: string, name?: string, cpuIndex = 0): RacerLook {
   const sk = skinById(skinId);
   const [kart, kartDark] = KART_PAINT[sk.id] ?? ["#ef5350", "#b71c1c"];
+  const stats = raceStatsOf(sk);
+  const kite = CPU_KITES[cpuIndex % CPU_KITES.length] as [string, string, string];
   return {
     id: sk.id,
     name: name ?? sk.name,
@@ -50,12 +76,28 @@ function lookOf(skinId: string, name?: string): RacerLook {
     cheek: sk.cheek,
     kart,
     kartDark,
+    kartStyle: CPU_KART_STYLES[cpuIndex % CPU_KART_STYLES.length] as string,
+    topSpeed: stats.topSpeed,
+    accel: stats.accel,
+    handling: stats.handling,
+    weight: stats.weight,
+    size: stats.size,
+    tireStripe: CPU_TIRES[cpuIndex % CPU_TIRES.length] as string,
+    tireHub: "#eceff1",
+    tireWidth: 1,
+    tireTread: 1 + (cpuIndex % 3),
+    kiteColor: kite[0],
+    kiteColor2: kite[1],
+    kiteShape: kite[2],
   };
 }
 
 // seven CPU rivals drawn from the animal cast (never the
 // player's own skin), rotated by seed so the grid varies
-function buildLooks(playerSkin: string, playerName: string, seed: number, playerKart: string): RacerLook[] {
+function buildLooks(
+  playerSkin: string, playerName: string, seed: number,
+  gear: { kart: string; tire: string; kite: string },
+): RacerLook[] {
   const pool = SKINS.filter((sk) => sk.id !== playerSkin);
   const start = Math.abs(seed) % pool.length;
   const rivals: RacerLook[] = [];
@@ -63,16 +105,48 @@ function buildLooks(playerSkin: string, playerName: string, seed: number, player
     const sk = pool[(start + i * 2) % pool.length] as (typeof pool)[number];
     if (rivals.some((r) => r.id === sk.id)) {
       const alt = pool.find((c) => !rivals.some((r) => r.id === c.id));
-      if (alt) rivals.push(lookOf(alt.id));
+      if (alt) rivals.push(lookOf(alt.id, undefined, i));
     } else {
-      rivals.push(lookOf(sk.id));
+      rivals.push(lookOf(sk.id, undefined, i));
     }
   }
   const me = lookOf(playerSkin, playerName || skinById(playerSkin).name);
-  const kart = raceKartById(playerKart);
+  const kart = raceKartById(gear.kart);
   me.kart = kart.kart;
   me.kartDark = kart.kartDark;
+  me.kartStyle = kart.style;
+  const tire = raceTireById(gear.tire);
+  me.tireStripe = tire.stripe;
+  me.tireHub = tire.hub;
+  me.tireWidth = tire.width;
+  me.tireTread = tire.tread;
+  const kite = raceKiteById(gear.kite);
+  me.kiteColor = kite.color;
+  me.kiteColor2 = kite.color2;
+  me.kiteShape = kite.shape;
   return [me, ...rivals];
+}
+
+// course outline thumbnail for the garage stage cards:
+// the same shape the in-race minimap draws, glide zone
+// in blue and the goal as a checker square
+function TrackThumb({ trackId }: { trackId: string }) {
+  const track = trackById(trackId);
+  const pts = track.map.map((m) => `${(m.x * 100).toFixed(1)},${(m.y * 78).toFixed(1)}`).join(" ");
+  const glide = track.map
+    .slice(track.glideFrom, track.glideTo + 1)
+    .map((m) => `${(m.x * 100).toFixed(1)},${(m.y * 78).toFixed(1)}`).join(" ");
+  const goal = track.map[0] as { x: number; y: number };
+  return (
+    <svg viewBox="0 0 100 78" className="h-[62px] w-full" aria-hidden="true">
+      <polyline points={pts} fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={pts} fill="none" stroke="#3d4457" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={glide} fill="none" stroke="#42a5f5" strokeWidth="3" strokeLinecap="round" />
+      <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="7" height="7" fill="#ffffff" stroke="#ffd54f" strokeWidth="1.4" />
+      <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="3.5" height="3.5" fill="#263238" />
+      <rect x={goal.x * 100} y={goal.y * 78} width="3.5" height="3.5" fill="#263238" />
+    </svg>
+  );
 }
 
 // a small front-facing head so each character reads at a
@@ -82,9 +156,19 @@ function SkinHead({ skin }: { skin: SkinDef }) {
     const cx = 50 + side * 24;
     if (skin.ear === "rabbit")
       return <ellipse key={side} cx={cx} cy={16} rx={8} ry={17} fill={skin.body} stroke={skin.outline} strokeWidth={2.5} transform={`rotate(${side * 10} ${cx} 16)`} />;
-    if (skin.ear === "panda" || skin.ear === "tanuki" || skin.ear === "deer")
+    if (skin.ear === "elephant")
+      return <ellipse key={side} cx={50 + side * 33} cy={54} rx={13} ry={19} fill={skin.dark} stroke={skin.outline} strokeWidth={2.5} transform={`rotate(${side * 14} ${50 + side * 33} 54)`} />;
+    if (skin.ear === "giraffe")
+      return (
+        <g key={side}>
+          <line x1={cx} y1={30} x2={cx + side * 3} y2={12} stroke={skin.dark} strokeWidth={5} strokeLinecap="round" />
+          <circle cx={cx + side * 3} cy={11} r={5.5} fill={skin.dark} stroke={skin.outline} strokeWidth={2} />
+          <ellipse cx={50 + side * 35} cy={40} rx={9} ry={5.5} fill={skin.body} stroke={skin.outline} strokeWidth={2.5} transform={`rotate(${side * 24} ${50 + side * 35} 40)`} />
+        </g>
+      );
+    if (skin.ear === "panda" || skin.ear === "tanuki" || skin.ear === "deer" || skin.ear === "bear")
       return <circle key={side} cx={cx} cy={30} r={11} fill={skin.ear === "panda" ? skin.dark : skin.body} stroke={skin.outline} strokeWidth={2.5} />;
-    if (skin.ear === "owl" || skin.ear === "penguin") return null;
+    if (skin.ear === "owl" || skin.ear === "penguin" || skin.ear === "turtle" || skin.ear === "shark" || skin.ear === "falcon") return null;
     return (
       <path key={side} d={`M ${cx - 11} 34 L ${cx + side * 4} 8 L ${cx + 12} 32 Z`}
         fill={skin.body} stroke={skin.outline} strokeWidth={2.5} strokeLinejoin="round" />
@@ -92,15 +176,53 @@ function SkinHead({ skin }: { skin: SkinDef }) {
   };
   return (
     <svg viewBox="0 0 100 100" className="h-14 w-14" aria-hidden="true">
+      {skin.ear === "turtle" && (
+        <>
+          <ellipse cx={50} cy={62} rx={42} ry={34} fill={skin.dark} stroke={skin.outline} strokeWidth={2.5} />
+          <ellipse cx={34} cy={50} rx={13} ry={10} fill="none" stroke="rgba(20,50,40,0.6)" strokeWidth={2} />
+          <ellipse cx={64} cy={58} rx={14} ry={11} fill="none" stroke="rgba(20,50,40,0.6)" strokeWidth={2} />
+          <path d="M22 34 L28 16 L34 34 Z" fill="#ffb300" stroke={skin.outline} strokeWidth={1.8} />
+          <path d="M66 34 L72 16 L78 34 Z" fill="#ffb300" stroke={skin.outline} strokeWidth={1.8} />
+        </>
+      )}
+      {skin.ear === "horse" && (
+        <path d="M34 22 Q22 44 28 72 Q36 58 34 44 Q40 58 42 70 Q44 40 46 24 Z" fill={skin.dark} stroke={skin.outline} strokeWidth={2} />
+      )}
       {ear(-1)}
       {ear(1)}
+      {skin.ear === "shark" && (
+        <path d="M40 30 Q50 6 62 28 Q52 22 40 30 Z" fill={skin.dark} stroke={skin.outline} strokeWidth={2.2} />
+      )}
+      {skin.ear === "falcon" && (
+        <path d="M30 34 Q22 16 34 10 Q32 24 40 28 Q34 18 46 14 Q42 26 50 30 L30 34 Z" fill={skin.dark} stroke={skin.outline} strokeWidth={2} />
+      )}
+      {skin.ear === "turtle" && (
+        <>
+          <path d="M38 30 L44 14 L50 30 Z" fill="#ffb300" stroke={skin.outline} strokeWidth={1.8} />
+          <path d="M50 28 L56 10 L62 28 Z" fill="#ffb300" stroke={skin.outline} strokeWidth={1.8} />
+        </>
+      )}
       <ellipse cx={50} cy={58} rx={34} ry={32} fill={skin.body} stroke={skin.outline} strokeWidth={2.5} />
       <ellipse cx={50} cy={72} rx={19} ry={15} fill={skin.cream} />
       <circle cx={38} cy={56} r={4} fill="#263238" />
       <circle cx={62} cy={56} r={4} fill="#263238" />
       <ellipse cx={29} cy={67} rx={7} ry={4.5} fill={skin.cheek} />
       <ellipse cx={71} cy={67} rx={7} ry={4.5} fill={skin.cheek} />
-      <path d="M 44 70 Q 50 75 56 70" fill="none" stroke="#263238" strokeWidth={2.5} strokeLinecap="round" />
+      {skin.ear === "elephant" ? (
+        <path d="M50 66 Q56 80 50 92" fill="none" stroke={skin.body} strokeWidth={9} strokeLinecap="round" />
+      ) : skin.ear === "falcon" ? (
+        <path d="M42 66 L58 66 L50 78 Z" fill="#ffb300" stroke={skin.outline} strokeWidth={2} />
+      ) : skin.ear === "shark" ? (
+        <path d="M40 68 L45 76 L50 68 L55 76 L60 68" fill="#ffffff" stroke={skin.outline} strokeWidth={1.8} />
+      ) : (
+        <path d="M 44 70 Q 50 75 56 70" fill="none" stroke="#263238" strokeWidth={2.5} strokeLinecap="round" />
+      )}
+      {skin.ear === "giraffe" && (
+        <>
+          <ellipse cx={34} cy={46} rx={7} ry={5.5} fill={skin.dark} opacity={0.75} />
+          <ellipse cx={66} cy={50} rx={6} ry={5} fill={skin.dark} opacity={0.75} />
+        </>
+      )}
       <rect x={34} y={86} width={32} height={9} rx={4.5} fill={skin.accent} />
     </svg>
   );
@@ -136,10 +258,16 @@ export function RaceScreen(props: {
   ownedSkins: string[];
   raceKart: string;
   ownedRaceKarts: string[];
+  raceTire: string;
+  ownedRaceTires: string[];
+  raceKite: string;
+  ownedRaceKites: string[];
+  raceTrack: string;
+  ownedRaceTracks: string[];
   onBuySkin: (id: string) => boolean;
   onSelectSkin: (id: string) => void;
-  onBuyKart: (id: string) => boolean;
-  onSelectKart: (id: string) => void;
+  onBuyGear: (kind: RaceGearKind, id: string) => boolean;
+  onSelectGear: (kind: RaceGearKind, id: string) => void;
   onReward: (coins: number, place: number) => void;
   onClose: () => void;
 }) {
@@ -160,16 +288,53 @@ export function RaceScreen(props: {
   propsRef.current = props;
 
   const [inGarage, setInGarage] = useState(true);
+  // garage feedback lives inside the garage: the tower
+  // toast renders underneath this screen, so a purchase
+  // (or a shortfall) used to happen in silence
+  const [notice, setNotice] = useState("");
+  const buySkin = (id: string, name: string, price: number, owned: boolean) => {
+    if (owned) {
+      props.onSelectSkin(id);
+      setNotice(`${name}で出走する`);
+    } else if (props.onBuySkin(id)) {
+      setNotice(`${name}を${fmtShort(price)}枚で買った！出走中`);
+    } else {
+      setNotice(`コインがあと${fmtShort(Math.max(0, price - props.coins))}枚足りない（${name}は${fmtShort(price)}枚）`);
+    }
+  };
+  const buyGear = (
+    kind: RaceGearKind, id: string, name: string, price: number, owned: boolean,
+  ) => {
+    if (owned) {
+      props.onSelectGear(kind, id);
+      setNotice(`${name}を選んだ`);
+    } else if (props.onBuyGear(kind, id)) {
+      setNotice(`${name}を${fmtShort(price)}枚で買った！`);
+    } else {
+      setNotice(`コインがあと${fmtShort(Math.max(0, price - props.coins))}枚足りない（${name}は${fmtShort(price)}枚）`);
+    }
+  };
   const startRace = useCallback(() => {
     const seed = Math.floor(Math.random() * 100000);
+    const tire = raceTireById(propsRef.current.raceTire);
+    const kite = raceKiteById(propsRef.current.raceKite);
     stateRef.current = createRace(
       buildLooks(
         propsRef.current.playerSkin,
         propsRef.current.playerName,
         seed,
-        propsRef.current.raceKart,
+        {
+          kart: propsRef.current.raceKart,
+          tire: propsRef.current.raceTire,
+          kite: propsRef.current.raceKite,
+        },
       ),
       seed,
+      {
+        trackId: propsRef.current.raceTrack,
+        tire: { grip: tire.grip, top: tire.top, accel: tire.accel, offroad: tire.offroad },
+        kite: { lift: kite.lift, speed: kite.speed, handling: kite.handling },
+      },
     );
     claimedRef.current = false;
     setResult(null);
@@ -245,7 +410,7 @@ export function RaceScreen(props: {
           // private mode: the record simply does not persist
         }
         setBest(next);
-        const total = TRACK_LEN * RACE_LAPS;
+        const total = s.track.len * RACE_LAPS;
         const rows = standings(s).map((r) => {
           const look = s.looks[r.look] as RacerLook;
           let gap: string;
@@ -353,7 +518,7 @@ export function RaceScreen(props: {
 
       {inGarage && (
         <div className="absolute inset-0 z-20 overflow-y-auto bg-[#141b3d]/97 p-4 pb-safe pt-safe">
-          <div className="mx-auto w-full max-w-[640px]">
+          <div className="mx-auto w-full max-w-[680px]">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-[26px] font-black text-[#f4ecd8]">星屑グランプリ</h2>
               <div className="rounded-full bg-[#f57c00] px-4 py-1.5 text-[18px] font-black text-white">
@@ -361,18 +526,61 @@ export function RaceScreen(props: {
               </div>
             </div>
             <p className="mt-1 text-[16px] font-bold text-white/85">
-              8人対戦・3周。アイテムなし、勝負はドリフトだけ。
+              8人対戦・3周。アイテムなし、勝負はドリフトとカイト滑空だけ。
               カーブでドリフトを溜めて（青→橙→紫）離すとブースト。
+              青い区間ではカイトが開いて滑空する。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
             </p>
+            {notice && (
+              <div
+                role="status"
+                className="mt-3 rounded-2xl border border-[#ffd54f]/70 bg-[#ffd54f]/15 px-4 py-2.5 text-[16.5px] font-black text-[#ffe082]"
+              >
+                {notice}
+              </div>
+            )}
+
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ</h3>
+            <p className="text-[14.5px] font-bold text-white/70">
+              コースの形と景色が全部違う。青い部分がカイト滑空区間。買ったステージは転生しても消えない。
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {RACE_TRACKS.map((tr) => {
+                const owned = props.ownedRaceTracks.includes(tr.id);
+                const selected = props.raceTrack === tr.id;
+                const afford = props.coins >= tr.price;
+                return (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    aria-label={owned
+                      ? `${tr.name}でレースする${selected ? "（選択中）" : ""}`
+                      : `${tr.name}を${fmtShort(tr.price)}枚で買う`}
+                    onClick={() => buyGear("track", tr.id, tr.name, tr.price, owned)}
+                    className={`rounded-2xl border-2 px-3 py-2.5 text-left text-white active:scale-[0.97] ${
+                      selected ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
+                    }`}
+                  >
+                    <TrackThumb trackId={tr.id} />
+                    <span className="mt-1 block text-[16.5px] font-black">{tr.name}</span>
+                    <span className="block text-[13px] font-bold leading-snug text-white/70">{tr.desc}</span>
+                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                      {selected ? "選択中" : owned ? "所持" : `${fmtShort(tr.price)} 枚${afford ? "" : "（不足）"}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">キャラクター</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              買ったキャラは塔でも使えて、転生しても消えない。
+              体の大きさで最高速と重さが変わる。買ったキャラは塔でも使えて、転生しても消えない。
             </p>
             <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
               {SKINS.map((sk) => {
                 const owned = props.ownedSkins.includes(sk.id);
                 const selected = props.playerSkin === sk.id;
+                const afford = props.coins >= sk.price;
                 return (
                   <button
                     key={sk.id}
@@ -380,28 +588,31 @@ export function RaceScreen(props: {
                     aria-label={owned
                       ? `${sk.name}で出走する${selected ? "（選択中）" : ""}`
                       : `${sk.name}を${fmtShort(sk.price)}枚で買う`}
-                    onClick={() => owned ? props.onSelectSkin(sk.id) : props.onBuySkin(sk.id)}
+                    onClick={() => buySkin(sk.id, sk.name, sk.price, owned)}
                     className={`flex flex-col items-center rounded-2xl border-2 px-1 py-2 text-white active:scale-[0.97] ${
                       selected ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
                     }`}
                   >
                     <SkinHead skin={sk} />
                     <span className="mt-0.5 text-[15px] font-black leading-tight">{sk.name}</span>
-                    <span className={`text-[13.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : "text-[#ffb74d]"}`}>
-                      {selected ? "出走中" : owned ? "所持" : `${fmtShort(sk.price)} 枚`}
+                    <span className="text-[11px] font-bold leading-tight text-white/65">{raceStatsText(sk)}</span>
+                    <span className={`text-[13.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                      {selected ? "出走中" : owned ? "所持" : `${fmtShort(sk.price)} 枚${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
                 );
               })}
             </div>
+
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カート</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              見た目だけの違いで性能は全部同じ。買ったカートは転生しても消えない。
+              色とボディの形が違う。買ったカートは転生しても消えない。
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_KARTS.map((k) => {
                 const owned = props.ownedRaceKarts.includes(k.id);
                 const selected = props.raceKart === k.id;
+                const afford = props.coins >= k.price;
                 return (
                   <button
                     key={k.id}
@@ -409,7 +620,7 @@ export function RaceScreen(props: {
                     aria-label={owned
                       ? `${k.name}に乗る${selected ? "（選択中）" : ""}`
                       : `${k.name}を${fmtShort(k.price)}枚で買う`}
-                    onClick={() => owned ? props.onSelectKart(k.id) : props.onBuyKart(k.id)}
+                    onClick={() => buyGear("kart", k.id, k.name, k.price, owned)}
                     className={`rounded-2xl border-2 px-3 py-2.5 text-left text-white active:scale-[0.97] ${
                       selected ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
                     }`}
@@ -422,20 +633,97 @@ export function RaceScreen(props: {
                       <span className="text-[16.5px] font-black">{k.name}</span>
                     </span>
                     <span className="mt-1 block text-[13.5px] font-bold text-white/70">{k.desc}</span>
-                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : "text-[#ffb74d]"}`}>
-                      {selected ? "乗車中" : owned ? "所持" : `${fmtShort(k.price)} 枚`}
+                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                      {selected ? "乗車中" : owned ? "所持" : `${fmtShort(k.price)} 枚${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
                 );
               })}
             </div>
+
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">タイヤ</h3>
+            <p className="text-[14.5px] font-bold text-white/70">
+              グリップ・最高速・草地の強さが変わる。買ったタイヤは転生しても消えない。
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {RACE_TIRES.map((tr) => {
+                const owned = props.ownedRaceTires.includes(tr.id);
+                const selected = props.raceTire === tr.id;
+                const afford = props.coins >= tr.price;
+                return (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    aria-label={owned
+                      ? `${tr.name}を履く${selected ? "（選択中）" : ""}`
+                      : `${tr.name}を${fmtShort(tr.price)}枚で買う`}
+                    onClick={() => buyGear("tire", tr.id, tr.name, tr.price, owned)}
+                    className={`rounded-2xl border-2 px-3 py-2.5 text-left text-white active:scale-[0.97] ${
+                      selected ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-4 bg-[#141a22]"
+                        style={{ borderColor: tr.stripe }}
+                      >
+                        <span className="h-3 w-3 rounded-full" style={{ background: tr.hub }} />
+                      </span>
+                      <span className="text-[16.5px] font-black">{tr.name}</span>
+                    </span>
+                    <span className="mt-1 block text-[13.5px] font-bold text-white/70">{tr.desc}</span>
+                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                      {selected ? "装着中" : owned ? "所持" : `${fmtShort(tr.price)} 枚${afford ? "" : "（不足）"}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カイト</h3>
+            <p className="text-[14.5px] font-bold text-white/70">
+              滑空区間で開く翼。高さ・滑空速度・空中での曲がりやすさが変わる。買ったカイトは転生しても消えない。
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {RACE_KITES.map((kt) => {
+                const owned = props.ownedRaceKites.includes(kt.id);
+                const selected = props.raceKite === kt.id;
+                const afford = props.coins >= kt.price;
+                return (
+                  <button
+                    key={kt.id}
+                    type="button"
+                    aria-label={owned
+                      ? `${kt.name}を使う${selected ? "（選択中）" : ""}`
+                      : `${kt.name}を${fmtShort(kt.price)}枚で買う`}
+                    onClick={() => buyGear("kite", kt.id, kt.name, kt.price, owned)}
+                    className={`rounded-2xl border-2 px-3 py-2.5 text-left text-white active:scale-[0.97] ${
+                      selected ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <svg viewBox="0 0 48 24" className="h-7 w-12 shrink-0" aria-hidden="true">
+                        <path d="M2 18 Q24 -6 46 18 Q24 10 2 18 Z" fill={kt.color} stroke="rgba(255,255,255,0.6)" />
+                        <path d="M12 15 Q24 2 36 15 Q24 9 12 15 Z" fill={kt.color2} />
+                      </svg>
+                      <span className="text-[16.5px] font-black">{kt.name}</span>
+                    </span>
+                    <span className="mt-1 block text-[13.5px] font-bold text-white/70">{kt.desc}</span>
+                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                      {selected ? "装着中" : owned ? "所持" : `${fmtShort(kt.price)} 枚${afford ? "" : "（不足）"}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
               aria-label="レーススタート"
               onClick={startRace}
               className="mt-6 w-full rounded-3xl bg-[#c62828] py-4 text-[24px] font-black text-white shadow-lg active:scale-[0.98]"
             >
-              スタート！
+              {raceTrackById(props.raceTrack).name} スタート！
             </button>
             <button
               type="button"

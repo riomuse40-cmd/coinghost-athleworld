@@ -166,7 +166,11 @@ export interface SkinDef {
   id: string;
   name: string;
   desc: string;
-  ear: "fox" | "rabbit" | "cat" | "panda" | "tanuki" | "wolf" | "deer" | "penguin" | "owl" | "squirrel";
+  ear: "fox" | "rabbit" | "cat" | "panda" | "tanuki" | "wolf" | "deer" | "penguin" | "owl" | "squirrel" | "turtle"
+    | "elephant" | "falcon" | "shark" | "bear" | "giraffe" | "horse";
+  // drawn size multiplier (the giant turtle king is
+  // simply bigger than everyone else, tower and race)
+  scale?: number;
   body: string;
   dark: string;
   cream: string;
@@ -261,7 +265,94 @@ export const SKINS: SkinDef[] = [
     outline: "#5f1212", cheek: "#ffb59d", price: 48000,
     stats: { speed: 8, jump: 2, coin: 2 },
     duel: { hp: 5, atk: 10, def: 2 } },
+  { id: "kuma", name: "くま", desc: "力持ちの森のくま", ear: "bear",
+    body: "#8d6e63", dark: "#5d4037", cream: "#efebe9", accent: "#43a047",
+    outline: "#3e2723", cheek: "#ffccbc", price: 120000, scale: 1.08,
+    stats: { speed: 2, jump: 0, coin: 6 },
+    duel: { hp: 55, atk: 8, def: 10 } },
+  { id: "hayabusa", name: "はやぶさ", desc: "風を切る俊足の隼", ear: "falcon",
+    body: "#5b7fa6", dark: "#33475f", cream: "#f4f8fb", accent: "#ffb300",
+    outline: "#22344a", cheek: "#ffc4d6", price: 250000,
+    stats: { speed: 11, jump: 5, coin: 0 },
+    duel: { hp: 0, atk: 13, def: 0 } },
+  { id: "kirin", name: "きりん", desc: "星空に近い長い首のきりん", ear: "giraffe",
+    body: "#f2c14e", dark: "#c47f2a", cream: "#fff8e1", accent: "#8e24aa",
+    outline: "#7a4d12", cheek: "#ffb59d", price: 600000, scale: 1.1,
+    stats: { speed: 5, jump: 7, coin: 4 },
+    duel: { hp: 20, atk: 6, def: 6 } },
+  { id: "zou", name: "ぞう", desc: "どっしり重い力自慢のぞう", ear: "elephant",
+    body: "#9aa7b8", dark: "#66758a", cream: "#eef2f7", accent: "#e53935",
+    outline: "#44536a", cheek: "#ffc4d6", price: 900000, scale: 1.16,
+    stats: { speed: 4, jump: 0, coin: 10 },
+    duel: { hp: 70, atk: 10, def: 12 } },
+  { id: "same", name: "さめ", desc: "背びれが自慢の海のレーサー", ear: "shark",
+    body: "#6fa8c9", dark: "#3d6e8f", cream: "#f2fbff", accent: "#ffd93b",
+    outline: "#274b63", cheek: "#ffc4d6", price: 1800000,
+    stats: { speed: 10, jump: 2, coin: 6 },
+    duel: { hp: 25, atk: 15, def: 4 } },
+  { id: "uma", name: "うま", desc: "たてがみなびく韋駄天のうま", ear: "horse",
+    body: "#b07a4f", dark: "#6d4525", cream: "#fff3e0", accent: "#29b6f6",
+    outline: "#4e2f16", cheek: "#ffb59d", price: 4000000,
+    stats: { speed: 13, jump: 4, coin: 2 },
+    duel: { hp: 30, atk: 12, def: 5 } },
+  // the grand prix's heavyweight: an original giant
+  // turtle king with a mossy stone shell set with amber
+  // crystals. Slow to launch, the fastest top speed in
+  // the field, and so heavy that bumps barely move him
+  // (see raceStatsOf). Bought once, kept through rebirth
+  // like every other character.
+  { id: "gigagame", name: "ギガガメ王", desc: "琥珀の結晶を背負う巨大ガメの王。重くて最高速", ear: "turtle",
+    body: "#8fbf6f", dark: "#2f6f5e", cream: "#fff3d6", accent: "#ffb300",
+    outline: "#234034", cheek: "#d9a05b", price: 50000000, scale: 1.22,
+    stats: { speed: 12, jump: 0, coin: 8 },
+    duel: { hp: 80, atk: 16, def: 14 } },
 ];
+
+// 星屑グランプリ performance per character. Everyone is
+// close — the drift still decides — but bodies differ:
+// light animals launch and turn quicker, the giant
+// turtle king is the heaviest and fastest at the top
+// end, and his mass shrugs off bumps.
+export interface RaceStats {
+  topSpeed: number; // multiplier on MAX_SPEED
+  accel: number; // launch / recovery multiplier
+  handling: number; // steering response multiplier
+  weight: number; // 1 = normal; bumps divide by this
+  size: number; // drawn kart scale
+}
+const RACE_STATS: Record<string, RaceStats> = {
+  gigagame: { topSpeed: 1.052, accel: 0.84, handling: 0.9, weight: 2.3, size: 1.3 },
+  zou: { topSpeed: 1.036, accel: 0.88, handling: 0.92, weight: 1.9, size: 1.2 },
+  kuma: { topSpeed: 1.03, accel: 0.92, handling: 0.95, weight: 1.55, size: 1.12 },
+  uma: { topSpeed: 1.044, accel: 1.0, handling: 0.97, weight: 1.25, size: 1.08 },
+  same: { topSpeed: 1.04, accel: 1.04, handling: 1.02, weight: 1.15, size: 1.05 },
+  kirin: { topSpeed: 1.02, accel: 0.96, handling: 1.0, weight: 1.2, size: 1.14 },
+  hayabusa: { topSpeed: 1.015, accel: 1.14, handling: 1.16, weight: 0.72, size: 0.94 },
+  racerfox: { topSpeed: 1.03, accel: 1.08, handling: 1.08, weight: 0.95, size: 1 },
+  ookami: { topSpeed: 1.035, accel: 1.05, handling: 1.0, weight: 1.05, size: 1.04 },
+  hoshipanda: { topSpeed: 1.01, accel: 0.94, handling: 0.98, weight: 1.35, size: 1.08 },
+  pengin: { topSpeed: 0.995, accel: 1.02, handling: 1.1, weight: 0.9, size: 0.95 },
+  sakurausagi: { topSpeed: 1.0, accel: 1.12, handling: 1.12, weight: 0.75, size: 0.94 },
+};
+export function raceStatsOf(skin: SkinDef): RaceStats {
+  const fixed = RACE_STATS[skin.id];
+  if (fixed) return fixed;
+  return {
+    topSpeed: 1 + skin.stats.speed * 0.0022,
+    accel: 1.02 - skin.stats.speed * 0.001,
+    handling: 1 + skin.stats.jump * 0.006,
+    weight: 0.92 + skin.duel.hp * 0.004,
+    size: skin.scale ?? 1,
+  };
+}
+export const raceStatsText = (skin: SkinDef): string => {
+  const st = raceStatsOf(skin);
+  const stars = (v: number, lo: number, hi: number) => {
+    const n = Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)));
+    return "★".repeat(n) + "☆".repeat(5 - n);
+  };
+  return `最高速 ${stars(st.topSpeed, 0.99, 1.075)} 重さ ${stars(st.weight, 0.85, 2.35)}`;
+};
 export const skinById = (id: string): SkinDef =>
   SKINS.find((sk) => sk.id === id) ?? (SKINS[0] as SkinDef);
 export const duelStatsText = (sk: SkinDef): string =>
@@ -280,15 +371,92 @@ export interface RaceKartDef {
   price: number;
   kart: string;
   kartDark: string;
+  // bodywork shape: the paint is not the only difference
+  style: "standard" | "wing" | "royal" | "heavy";
 }
 export const RACE_KARTS: RaceKartDef[] = [
-  { id: "standard", name: "星屑カート", desc: "広間の展示カートと同じ赤", price: 0, kart: "#ef5350", kartDark: "#b71c1c" },
-  { id: "emerald", name: "翡翠カート", desc: "翡翠の回廊の緑", price: 50000, kart: "#26a69a", kartDark: "#00695c" },
-  { id: "sapphire", name: "蒼氷カート", desc: "蒼氷の聖堂の青", price: 300000, kart: "#29b6f6", kartDark: "#01579b" },
-  { id: "amethyst", name: "紫苑カート", desc: "紫苑の回廊の紫", price: 1500000, kart: "#ab47bc", kartDark: "#6a1b9a" },
-  { id: "gold", name: "黄金カート", desc: "金棚のきらめき", price: 8000000, kart: "#ffb300", kartDark: "#e65100" },
-  { id: "crown", name: "星冠カート", desc: "星冠の白と金", price: 40000000, kart: "#f5f0dc", kartDark: "#c9a227" },
+  { id: "standard", name: "星屑カート", desc: "広間の展示カートと同じ赤", price: 0, kart: "#ef5350", kartDark: "#b71c1c", style: "standard" },
+  { id: "emerald", name: "翡翠カート", desc: "翡翠の回廊の緑", price: 50000, kart: "#26a69a", kartDark: "#00695c", style: "standard" },
+  { id: "sapphire", name: "蒼氷カート", desc: "蒼氷の聖堂の青・大きなリアウイング", price: 300000, kart: "#29b6f6", kartDark: "#01579b", style: "wing" },
+  { id: "amethyst", name: "紫苑カート", desc: "紫苑の回廊の紫・大きなリアウイング", price: 1500000, kart: "#ab47bc", kartDark: "#6a1b9a", style: "wing" },
+  { id: "obsidian", name: "黒曜カート", desc: "夜の塔の黒・どっしり重厚ボディ", price: 3000000, kart: "#37474f", kartDark: "#10181f", style: "heavy" },
+  { id: "gold", name: "黄金カート", desc: "金棚のきらめき・王冠スポイラー", price: 8000000, kart: "#ffb300", kartDark: "#e65100", style: "royal" },
+  { id: "crown", name: "星冠カート", desc: "星冠の白と金・王冠スポイラー", price: 40000000, kart: "#f5f0dc", kartDark: "#c9a227", style: "royal" },
+  { id: "sakura", name: "桜カート", desc: "桜色の花びらボディ", price: 180000, kart: "#f48fb1", kartDark: "#c2185b", style: "standard" },
+  { id: "mint", name: "ミントカート", desc: "爽やかミント・大きなリアウイング", price: 900000, kart: "#4db6ac", kartDark: "#00695c", style: "wing" },
+  { id: "crimson", name: "真紅カート", desc: "燃える真紅・どっしり重厚ボディ", price: 6000000, kart: "#c62828", kartDark: "#5f0f0f", style: "heavy" },
+  { id: "rainbow", name: "虹星カート", desc: "虹色に輝く伝説の王冠スポイラー", price: 90000000, kart: "#ba68c8", kartDark: "#4a148c", style: "royal" },
 ];
+
+// タイヤ: bought with coins, kept through rebirth.
+// Grip feeds steering and drift charge, top/accel feed
+// speed, offroad softens the grass drag. The look —
+// stripe colour, hub, width, tread — is drawn on the
+// kart so the choice reads at a glance.
+export interface RaceTireDef {
+  id: string; name: string; desc: string; price: number;
+  stripe: string; hub: string; width: number; tread: number;
+  grip: number; top: number; accel: number; offroad: number;
+}
+export const RACE_TIRES: RaceTireDef[] = [
+  { id: "standard", name: "星屑タイヤ", desc: "標準タイヤ。バランス型", price: 0,
+    stripe: "#eceff1", hub: "#eceff1", width: 1, tread: 1, grip: 1, top: 1, accel: 1, offroad: 1 },
+  { id: "grip", name: "グリップタイヤ", desc: "青ライン。曲がりやすくドリフトが溜まる", price: 80000,
+    stripe: "#42a5f5", hub: "#bbdefb", width: 1.05, tread: 2, grip: 1.18, top: 0.995, accel: 1.02, offroad: 1 },
+  { id: "dirt", name: "ダートタイヤ", desc: "茶色のゴツゴツ。草地でもあまり遅くならない", price: 250000,
+    stripe: "#a1887f", hub: "#d7ccc8", width: 1.18, tread: 3, grip: 1.02, top: 0.99, accel: 1.0, offroad: 1.65 },
+  { id: "speed", name: "スピードタイヤ", desc: "赤ライン。最高速が高いが少し滑る", price: 400000,
+    stripe: "#ef5350", hub: "#ffcdd2", width: 0.92, tread: 1, grip: 0.94, top: 1.025, accel: 0.98, offroad: 0.9 },
+  { id: "drift", name: "ドリフトタイヤ", desc: "紫ライン。ドリフト充電が速い", price: 1200000,
+    stripe: "#ba68c8", hub: "#e1bee7", width: 1.1, tread: 2, grip: 1.3, top: 1.005, accel: 1.04, offroad: 1.05 },
+  { id: "crown", name: "星冠タイヤ", desc: "金ライン。全性能が高い伝説のタイヤ", price: 6000000,
+    stripe: "#ffd93b", hub: "#fff3c4", width: 1.12, tread: 3, grip: 1.16, top: 1.035, accel: 1.06, offroad: 1.3 },
+];
+export const raceTireById = (id: string): RaceTireDef =>
+  RACE_TIRES.find((t) => t.id === id) ?? (RACE_TIRES[0] as RaceTireDef);
+
+// カイト: the glide wing that opens over each course's
+// glide zone (a cliff / river / gorge stretch). No
+// items, no charge jump — the kite simply carries the
+// kart, faster and higher the better the kite, and
+// steering in the air answers to its handling.
+export interface RaceKiteDef {
+  id: string; name: string; desc: string; price: number;
+  color: string; color2: string; shape: "wing" | "swallow" | "dragon" | "phoenix" | "shell" | "crown";
+  lift: number; speed: number; handling: number;
+}
+export const RACE_KITES: RaceKiteDef[] = [
+  { id: "standard", name: "星屑カイト", desc: "標準の滑空カイト", price: 0,
+    color: "#ef5350", color2: "#ffffff", shape: "wing", lift: 1, speed: 1.04, handling: 1 },
+  { id: "swallow", name: "つばめカイト", desc: "青いつばめ型。空中でよく曲がる", price: 150000,
+    color: "#42a5f5", color2: "#e3f2fd", shape: "swallow", lift: 1.05, speed: 1.06, handling: 1.28 },
+  { id: "dragon", name: "龍カイト", desc: "緑の龍型。高く速く滑空する", price: 900000,
+    color: "#26a69a", color2: "#ffd93b", shape: "dragon", lift: 1.22, speed: 1.1, handling: 1.05 },
+  { id: "phoenix", name: "不死鳥カイト", desc: "炎の翼。滑空速度が高い", price: 3000000,
+    color: "#fb8c00", color2: "#e53935", shape: "phoenix", lift: 1.15, speed: 1.14, handling: 1.16 },
+  { id: "shell", name: "甲羅カイト", desc: "巨大な甲羅型。ふわりと長く浮く", price: 5000000,
+    color: "#2f6f5e", color2: "#ffb300", shape: "shell", lift: 1.45, speed: 1.11, handling: 0.95 },
+  { id: "crown", name: "星冠カイト", desc: "白と金の星冠型。全性能が高い", price: 12000000,
+    color: "#f5f0dc", color2: "#c9a227", shape: "crown", lift: 1.32, speed: 1.18, handling: 1.32 },
+];
+export const raceKiteById = (id: string): RaceKiteDef =>
+  RACE_KITES.find((k) => k.id === id) ?? (RACE_KITES[0] as RaceKiteDef);
+
+// ステージ: each course is its own layout, scenery and
+// glide zone. Bought once with coins, kept through
+// rebirth, chosen in the garage.
+export interface RaceTrackDef {
+  id: string; name: string; desc: string; price: number;
+}
+export const RACE_TRACKS: RaceTrackDef[] = [
+  { id: "stardust", name: "星屑サーキット", desc: "夕暮れの大聖堂を回る基本コース", price: 0 },
+  { id: "emerald", name: "翡翠渓谷", desc: "川の上をカイトで渡る緑の渓谷", price: 500000 },
+  { id: "ice", name: "蒼氷峠", desc: "滑りやすい氷の峠。グリップが大事", price: 2000000 },
+  { id: "port", name: "夕焼け港町", desc: "建物の間を抜ける港町コース", price: 5000000 },
+  { id: "summit", name: "星冠山岳", desc: "高低差と長い滑空の山岳コース", price: 15000000 },
+];
+export const raceTrackById = (id: string): RaceTrackDef =>
+  RACE_TRACKS.find((t) => t.id === id) ?? (RACE_TRACKS[0] as RaceTrackDef);
 export const raceKartById = (id: string): RaceKartDef =>
   RACE_KARTS.find((k) => k.id === id) ?? (RACE_KARTS[0] as RaceKartDef);
 
@@ -323,6 +491,13 @@ const MOTION: Record<string, MotionProfile> = {
   fukurou: { bob: 0.5, lean: 0.02, leg: 0.7, arm: 0.5, idle: 1.5, sway: 0.05, squash: 0.7 },
   ookami: { bob: 1.15, lean: 0.16, leg: 1.35, arm: 0.9, idle: 2.9, sway: 0.01, squash: 0.9 },
   racerfox: { bob: 0.9, lean: 0.18, leg: 1.3, arm: 1.25, idle: 3.6, sway: 0.01, squash: 0.9 },
+  gigagame: { bob: 0.7, lean: 0.1, leg: 0.65, arm: 0.8, idle: 1.4, sway: 0.06, squash: 1.3 },
+  kuma: { bob: 1.1, lean: 0.04, leg: 0.8, arm: 1.1, idle: 2, sway: 0.08, squash: 1.4 },
+  hayabusa: { bob: 0.7, lean: 0.2, leg: 1.25, arm: 1.5, idle: 3.8, sway: 0.01, squash: 0.8 },
+  kirin: { bob: 1.3, lean: 0.03, leg: 1.05, arm: 0.7, idle: 2, sway: 0.03, squash: 1 },
+  zou: { bob: 0.8, lean: 0.02, leg: 0.65, arm: 0.9, idle: 1.6, sway: 0.09, squash: 1.5 },
+  same: { bob: 0.9, lean: 0.16, leg: 1.2, arm: 1.2, idle: 3.2, sway: 0.05, squash: 0.9 },
+  uma: { bob: 1.5, lean: 0.14, leg: 1.4, arm: 1, idle: 3, sway: 0.01, squash: 1.1 },
 };
 export const motionOf = (skinId: string): MotionProfile =>
   MOTION[skinId] ?? (MOTION.akagitsune as MotionProfile);
@@ -534,6 +709,10 @@ const EMOTE_SKIN: Record<string, string> = {
   pengin: "よちよち往復ステップ",
   fukurou: "首かしげ振り子ホバー",
   ookami: "遠吠えリープ",
+  racerfox: "チェッカーフラッグ・スピン",
+  gigagame: "甲羅ドンドン大地踏み",
+  kuma: "森の力自慢ステップ", hayabusa: "急降下ターン", kirin: "星空おじぎ",
+  zou: "鼻シャワー行進", same: "海面ジャンプ回転", uma: "たてがみ疾走ステップ",
 };
 const EMOTE_PET: Record<string, string> = {
   none: "ひとりで四つの型",
@@ -562,6 +741,10 @@ const EMOTE_FX: Record<string, [string, string]> = {
   pengin: ["bubble", "#81d4fa"],
   fukurou: ["feather", "#d7ccc8"],
   ookami: ["bolt", "#90caf9"],
+  racerfox: ["star", "#ef5350"],
+  gigagame: ["circle", "#ffb300"],
+  kuma: ["petal", "#a5d6a7"], hayabusa: ["bolt", "#90caf9"], kirin: ["star", "#ffd93b"],
+  zou: ["bubble", "#bbdefb"], same: ["bubble", "#81d4fa"], uma: ["note", "#ffcc80"],
 };
 // each character's signature sparkle: the shape and colour
 // its high-tier motion flair is drawn in, so a dear skin
@@ -618,6 +801,16 @@ const DANCE: Record<string, DanceGrammar> = {
   fukurou: { beats: 2, path: "sway", pathAmp: 58, hop: 54, hopMode: "levitate", turn: "tilt", squash: 0.08, finale: "spread", pose: "glide" },
   // 狼: rear up, then a long leaping arc
   ookami: { beats: 2, path: "outback", pathAmp: 76, hop: 62, hopMode: "hops3", turn: "bow", squash: 0.18, finale: "leap", pose: "dash" },
+  // レーサー狐: quick victory spin, travelling
+  racerfox: { beats: 4, path: "circle", pathAmp: 56, hop: 36, hopMode: "beats", turn: "yaw", squash: 0.16, finale: "spread", pose: "dash" },
+  // ギガガメ王: slow earth-shaking stomps, deep squash
+  gigagame: { beats: 2, path: "still", pathAmp: 8, hop: 10, hopMode: "beats", turn: "tilt", squash: 0.32, finale: "crouch", pose: "land" },
+  kuma: { beats: 2, path: "sway", pathAmp: 22, hop: 16, hopMode: "beats", turn: "tilt", squash: 0.3, finale: "spread", pose: "land" },
+  hayabusa: { beats: 5, path: "zigzag", pathAmp: 60, hop: 52, hopMode: "beats", turn: "yaw", squash: 0.12, finale: "leap", pose: "dash" },
+  kirin: { beats: 2, path: "sway", pathAmp: 26, hop: 24, hopMode: "beats", turn: "bow", squash: 0.14, finale: "bow", pose: "jump" },
+  zou: { beats: 2, path: "outback", pathAmp: 44, hop: 8, hopMode: "beats", turn: "tilt", squash: 0.3, finale: "crouch", pose: "run" },
+  same: { beats: 3, path: "circle", pathAmp: 54, hop: 46, hopMode: "roll", turn: "yaw", squash: 0.16, finale: "leap", pose: "dash" },
+  uma: { beats: 4, path: "outback", pathAmp: 72, hop: 40, hopMode: "beats", turn: "tilt", squash: 0.18, finale: "leap", pose: "run" },
 };
 
 export interface EmoteDef {
@@ -1516,6 +1709,14 @@ export interface SaveData {
   // ownership survives rebirth.
   raceKart: string;
   ownedRaceKarts: string[];
+  // tires, kites and courses: same garage rules —
+  // bought with coins once, kept through rebirth
+  raceTire: string;
+  ownedRaceTires: string[];
+  raceKite: string;
+  ownedRaceKites: string[];
+  raceTrack: string;
+  ownedRaceTracks: string[];
   quality: QualityMode; // render quality / lag setting
   // internal resolution for きれいMAX: fixed supersampling,
   // never learned down (see PRETTY_SCALE)
@@ -1604,6 +1805,12 @@ export function defaultSave(): SaveData {
     starShards: [],
     raceKart: "standard",
     ownedRaceKarts: ["standard"],
+    raceTire: "standard",
+    ownedRaceTires: ["standard"],
+    raceKite: "standard",
+    ownedRaceKites: ["standard"],
+    raceTrack: "stardust",
+    ownedRaceTracks: ["stardust"],
     quality: "auto",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
@@ -2249,6 +2456,39 @@ export function normalizeSave(raw: unknown): SaveData {
       r.ownedRaceKarts, (id) => RACE_KARTS.some((k) => k.id === id),
       ["standard"],
     ),
+    raceTire:
+      typeof r.raceTire === "string" &&
+      RACE_TIRES.some((t) => t.id === r.raceTire) &&
+      (Array.isArray(r.ownedRaceTires) && r.ownedRaceTires.includes(r.raceTire) ||
+        r.raceTire === "standard")
+        ? r.raceTire
+        : "standard",
+    ownedRaceTires: ownedList(
+      r.ownedRaceTires, (id) => RACE_TIRES.some((t) => t.id === id),
+      ["standard"],
+    ),
+    raceKite:
+      typeof r.raceKite === "string" &&
+      RACE_KITES.some((k) => k.id === r.raceKite) &&
+      (Array.isArray(r.ownedRaceKites) && r.ownedRaceKites.includes(r.raceKite) ||
+        r.raceKite === "standard")
+        ? r.raceKite
+        : "standard",
+    ownedRaceKites: ownedList(
+      r.ownedRaceKites, (id) => RACE_KITES.some((k) => k.id === id),
+      ["standard"],
+    ),
+    raceTrack:
+      typeof r.raceTrack === "string" &&
+      RACE_TRACKS.some((t) => t.id === r.raceTrack) &&
+      (Array.isArray(r.ownedRaceTracks) && r.ownedRaceTracks.includes(r.raceTrack) ||
+        r.raceTrack === "stardust")
+        ? r.raceTrack
+        : "stardust",
+    ownedRaceTracks: ownedList(
+      r.ownedRaceTracks, (id) => RACE_TRACKS.some((t) => t.id === id),
+      ["stardust"],
+    ),
     quality:
       r.quality === "light" || r.quality === "performance" ||
         r.quality === "normal" || r.quality === "pretty"
@@ -2312,6 +2552,12 @@ export interface HudState {
   ownedOutfits: string[];
   raceKart: string;
   ownedRaceKarts: string[];
+  raceTire: string;
+  ownedRaceTires: string[];
+  raceKite: string;
+  ownedRaceKites: string[];
+  raceTrack: string;
+  ownedRaceTracks: string[];
   interact: string; // label of the door/stall in reach, "" when none
   emoteName: string; // the current skin+pet greeting, for the button
   // equipped gear totals (jump already capped)
@@ -5136,6 +5382,12 @@ export class Game {
         ownedSkins: [...this.save.ownedSkins],
       raceKart: this.save.raceKart,
       ownedRaceKarts: [...this.save.ownedRaceKarts],
+      raceTire: this.save.raceTire,
+      ownedRaceTires: [...this.save.ownedRaceTires],
+      raceKite: this.save.raceKite,
+      ownedRaceKites: [...this.save.ownedRaceKites],
+      raceTrack: this.save.raceTrack,
+      ownedRaceTracks: [...this.save.ownedRaceTracks],
         ownedPets: [...this.save.ownedPets],
         ownedEffects: [...this.save.ownedEffects],
         gear: this.gearStats(),
@@ -5669,33 +5921,55 @@ export class Game {
     this.dirty();
     this.emitHud();
   }
-  setRaceKart(id: string) {
-    if (!this.save.ownedRaceKarts.includes(id) || this.save.raceKart === id)
-      return;
-    this.save.raceKart = id;
+  // ----- 星屑グランプリ garage: karts, tires, kites
+  // and courses share one counter. The price on the tag
+  // is the price that leaves the purse (flat tags, no
+  // stage price level), ownership is saved at once and
+  // survives rebirth like every shop purchase. -----
+  private raceGear(kind: "kart" | "tire" | "kite" | "track") {
+    switch (kind) {
+      case "kart":
+        return { defs: RACE_KARTS, owned: this.save.ownedRaceKarts,
+          get: () => this.save.raceKart, set: (id: string) => { this.save.raceKart = id; } };
+      case "tire":
+        return { defs: RACE_TIRES, owned: this.save.ownedRaceTires,
+          get: () => this.save.raceTire, set: (id: string) => { this.save.raceTire = id; } };
+      case "kite":
+        return { defs: RACE_KITES, owned: this.save.ownedRaceKites,
+          get: () => this.save.raceKite, set: (id: string) => { this.save.raceKite = id; } };
+      case "track":
+        return { defs: RACE_TRACKS, owned: this.save.ownedRaceTracks,
+          get: () => this.save.raceTrack, set: (id: string) => { this.save.raceTrack = id; } };
+    }
+  }
+  setRaceGear(kind: "kart" | "tire" | "kite" | "track", id: string): boolean {
+    const gear = this.raceGear(kind);
+    if (!gear.owned.includes(id)) return false;
+    gear.set(id);
     this.dirty();
     this.emitHud();
+    return true;
   }
-  buyRaceKart(id: string): boolean {
-    const def = RACE_KARTS.find((k) => k.id === id);
+  buyRaceGear(kind: "kart" | "tire" | "kite" | "track", id: string): boolean {
+    const gear = this.raceGear(kind);
+    const def = gear.defs.find((d) => d.id === id);
     if (!def) return false;
-    if (this.save.ownedRaceKarts.includes(id)) {
-      this.setRaceKart(id);
-      return true;
-    }
+    if (gear.owned.includes(id)) return this.setRaceGear(kind, id);
     if (this.purse() < def.price) {
       this.toast(`コインが足りない（あと${fmtNum(def.price - this.purse())}枚）`);
       return false;
     }
     this.spend(def.price);
-    this.save.ownedRaceKarts.push(id);
-    this.save.raceKart = id;
-    this.toast(`${def.name}を買った。星屑グランプリで乗れる`);
+    gear.owned.push(id);
+    gear.set(id);
+    this.toast(`${def.name}を買った。星屑グランプリで使える`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
     return true;
   }
+  setRaceKart(id: string) { this.setRaceGear("kart", id); }
+  buyRaceKart(id: string): boolean { return this.buyRaceGear("kart", id); }
   // an item bought on the board arrives (not auto-equipped:
   // the buyer chooses when to wear / wield it)
   grantItem(kind: string, itemId: string): boolean {
@@ -9888,6 +10162,12 @@ export class Game {
       summitClears: this.save.summitClears,
       raceKart: this.save.raceKart,
       ownedRaceKarts: this.save.ownedRaceKarts,
+      raceTire: this.save.raceTire,
+      ownedRaceTires: this.save.ownedRaceTires,
+      raceKite: this.save.raceKite,
+      ownedRaceKites: this.save.ownedRaceKites,
+      raceTrack: this.save.raceTrack,
+      ownedRaceTracks: this.save.ownedRaceTracks,
       quality: this.save.quality,
       prettyScale: this.save.prettyScale,
       stats: this.save.stats,
@@ -13099,6 +13379,12 @@ export class Game {
       ownedSkins: [...this.save.ownedSkins],
       raceKart: this.save.raceKart,
       ownedRaceKarts: [...this.save.ownedRaceKarts],
+      raceTire: this.save.raceTire,
+      ownedRaceTires: [...this.save.ownedRaceTires],
+      raceKite: this.save.raceKite,
+      ownedRaceKites: [...this.save.ownedRaceKites],
+      raceTrack: this.save.raceTrack,
+      ownedRaceTracks: [...this.save.ownedRaceTracks],
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -13212,6 +13498,18 @@ export class Game {
       hud.ownedSkins.join(","), hud.ownedPets.join(","),
       hud.ownedEffects.join(","), hud.hat, hud.outfit,
       hud.ownedHats.join(","), hud.ownedOutfits.join(","),
+      // the race garage: without these, buying or
+      // selecting a kart changed nothing on screen
+      // whenever the purse was so large that subtracting
+      // the price did not move the double (1e25 - 5万 is
+      // still 1e25), so the kart looked unbuyable even
+      // though the coins were there and the sale had
+      // already gone through
+      hud.raceKart, hud.ownedRaceKarts.join(","),
+      hud.raceTire, hud.ownedRaceTires.join(","),
+      hud.raceKite, hud.ownedRaceKites.join(","),
+      hud.raceTrack, hud.ownedRaceTracks.join(","),
+      hud.shopUnlocked ? 1 : 0,
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,
       Math.round(hud.fps / (this.flat ? 10 : 5)),
@@ -19800,6 +20098,14 @@ export class Game {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(x + PW / 2, y + PH / 2);
+    // the giant turtle king and friends are drawn bigger;
+    // anchored at the feet so they still stand on the floor
+    const bodyScale = skin.scale ?? 1;
+    if (bodyScale !== 1) {
+      ctx.translate(0, PH / 2);
+      ctx.scale(bodyScale, bodyScale);
+      ctx.translate(0, -PH / 2);
+    }
     ctx.scale(facing, 1);
     const running = pose === "run";
     const airborne = pose !== "idle" && pose !== "run" &&
@@ -19891,6 +20197,80 @@ export class Game {
       ctx.moveTo(-16, -12);
       ctx.quadraticCurveTo(-17, -16, -17, -18);
       ctx.stroke();
+    } else if (skin.ear === "turtle") {
+      // stubby tail under the shell rim
+      ctx.fillStyle = skin.body;
+      ctx.beginPath();
+      ctx.ellipse(-16, 13, 7, 4.5, 0.5, 0, Math.PI * 2);
+      ctx.fill(); outline();
+    } else if (skin.ear === "elephant") {
+      ctx.strokeStyle = skin.dark;
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(-14, 8);
+      ctx.quadraticCurveTo(-20, 14, -18, 21);
+      ctx.stroke();
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.arc(-18, 22, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (skin.ear === "shark") {
+      // crescent tail fin, swaying like swimming
+      ctx.translate(-13, 8);
+      ctx.rotate(Math.sin(this.time * 5) * 0.16);
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-14, -12, -17, -16);
+      ctx.quadraticCurveTo(-10, -2, -16, 8);
+      ctx.quadraticCurveTo(-7, 6, 0, 4);
+      ctx.closePath();
+      ctx.fill(); outline();
+    } else if (skin.ear === "horse") {
+      ctx.translate(-13, 6);
+      ctx.rotate(0.5 + Math.sin(this.time * 4) * 0.12);
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.ellipse(-8, 4, 6, 13, 0.35, 0, Math.PI * 2);
+      ctx.fill(); outline();
+    } else if (skin.ear === "giraffe") {
+      ctx.strokeStyle = skin.dark;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-14, 8);
+      ctx.quadraticCurveTo(-19, 15, -17, 20);
+      ctx.stroke();
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.ellipse(-17, 22, 3.6, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (skin.ear === "bear") {
+      ctx.fillStyle = skin.cream;
+      ctx.beginPath();
+      ctx.arc(-14, 11, 6.5, 0, Math.PI * 2);
+      ctx.fill(); outline();
+    } else if (skin.ear === "falcon") {
+      // folded wing feathers streaming behind
+      ctx.translate(-11, 2);
+      ctx.rotate(0.35 + (running ? Math.sin(runPhase) * 0.1 : Math.sin(this.time * 3) * 0.06));
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.quadraticCurveTo(-18, 0, -20, 12);
+      ctx.quadraticCurveTo(-10, 10, -12, 16);
+      ctx.quadraticCurveTo(-4, 10, 2, 8);
+      ctx.closePath();
+      ctx.fill(); outline();
+      if (!this.flat) {
+        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.lineWidth = 1.4;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.moveTo(-2 - i * 2, -2 + i * 3);
+          ctx.quadraticCurveTo(-12 - i * 2, 2 + i * 3, -16, 10 + i * 2);
+          ctx.stroke();
+        }
+      }
     } else {
       // fox: a big plume with a pale tip
       ctx.translate(-13, 8);
@@ -20019,6 +20399,54 @@ export class Game {
       leg(3 - swing * 0.7, Math.max(0, -swing) * 0.35, -swing * 0.045);
     }
 
+    // the turtle king's shell: a mossy stone dome with
+    // amber crystals, worn behind the body in every pose
+    if (skin.ear === "turtle") {
+      const shellGrad = this.flat ? null : ctx.createRadialGradient(-12, -6, 4, -6, 4, 26);
+      if (shellGrad) {
+        shellGrad.addColorStop(0, "#4d9a7d");
+        shellGrad.addColorStop(0.55, skin.dark);
+        shellGrad.addColorStop(1, "#1d4a3c");
+        ctx.fillStyle = shellGrad;
+      } else ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.ellipse(-7, 3, 19, 17.5, 0, 0, Math.PI * 2);
+      ctx.fill(); outline(2.6);
+      // shell plates
+      ctx.strokeStyle = "rgba(20,50,40,0.55)";
+      ctx.lineWidth = 1.8;
+      for (const [px, py, pr] of [[-14, -4, 7], [-4, -8, 6], [-15, 7, 6.5], [-3, 6, 7.5]] as const) {
+        ctx.beginPath();
+        ctx.ellipse(px, py, pr, pr * 0.82, 0.3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // amber crystals growing from the shell
+      for (const [px, py, ph] of [[-18, -9, 11], [-9, -14, 14], [0, -11, 9]] as const) {
+        ctx.fillStyle = "#ffb300";
+        ctx.beginPath();
+        ctx.moveTo(px - 3.4, py + 4);
+        ctx.lineTo(px, py - ph);
+        ctx.lineTo(px + 3.4, py + 4);
+        ctx.closePath();
+        ctx.fill(); outline(1.4);
+        if (!this.flat) {
+          ctx.fillStyle = "rgba(255,255,255,0.75)";
+          ctx.beginPath();
+          ctx.moveTo(px - 1.4, py + 2);
+          ctx.lineTo(px, py - ph + 2.5);
+          ctx.lineTo(px + 0.6, py + 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      // gold rim along the shell edge
+      ctx.strokeStyle = "#c9a227";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(-7, 3, 18.4, 16.9, 0, Math.PI * 0.55, Math.PI * 1.5);
+      ctx.stroke();
+    }
+
     // body and belly (gradient-shaded in きれいMAX)
     if (!this.flat) {
       const bg = ctx.createRadialGradient(-5, -4, 4, 0, 4, 22);
@@ -20039,6 +20467,24 @@ export class Game {
       ctx.beginPath();
       ctx.ellipse(-6, 2, 6, 10, 0.4, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (skin.ear === "giraffe") {
+      ctx.fillStyle = skin.dark;
+      for (const [px, py, pr] of [[-9, -2, 4.4], [-2, 6, 3.6], [-11, 9, 3.2], [3, -4, 3]] as const) {
+        ctx.beginPath();
+        ctx.ellipse(px, py, pr, pr * 0.8, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (skin.ear === "shark") {
+      // dorsal fin rising from the back
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.moveTo(-12, -4);
+      ctx.quadraticCurveTo(-8, -17, -1, -19);
+      ctx.quadraticCurveTo(-4, -9, 1, -5);
+      ctx.closePath();
+      ctx.fill(); outline(1.8);
     }
 
     // scarf: streaming tail, band, stripes (a bell collar for the cat)
@@ -20149,6 +20595,104 @@ export class Game {
         ctx.lineTo(ex + 5, -17);
         ctx.closePath();
         ctx.fill(); outline();
+      }
+    } else if (skin.ear === "elephant") {
+      // one huge flapping ear behind the head
+      ctx.save();
+      ctx.translate(-7, -13);
+      ctx.rotate(Math.sin(this.time * 2.6) * 0.1 - 0.15);
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.ellipse(-4, 2, 10.5, 13, 0.25, 0, Math.PI * 2);
+      ctx.fill(); outline();
+      ctx.fillStyle = skin.cheek;
+      ctx.beginPath();
+      ctx.ellipse(-4, 3, 6.4, 9, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (skin.ear === "bear") {
+      for (const ex of [-10, 10]) {
+        ctx.beginPath();
+        ctx.arc(ex, -19, 6.6, 0, Math.PI * 2);
+        ctx.fill(); outline();
+        ctx.fillStyle = skin.cheek;
+        ctx.beginPath();
+        ctx.arc(ex, -19, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = skin.body;
+      }
+    } else if (skin.ear === "giraffe") {
+      // ossicones with knobs, plus side ears
+      ctx.strokeStyle = skin.dark;
+      ctx.lineWidth = 3.6;
+      for (const ex of [-6, 7]) {
+        ctx.beginPath();
+        ctx.moveTo(ex, -20);
+        ctx.lineTo(ex + (ex < 0 ? -2 : 2), -30);
+        ctx.stroke();
+        ctx.fillStyle = skin.dark;
+        ctx.beginPath();
+        ctx.arc(ex + (ex < 0 ? -2 : 2), -31, 3.8, 0, Math.PI * 2);
+        ctx.fill(); outline(1.4);
+      }
+      ctx.fillStyle = skin.body;
+      for (const ex of [-13, 14]) {
+        ctx.beginPath();
+        ctx.ellipse(ex, -15, 5.5, 3.4, ex < 0 ? -0.5 : 0.5, 0, Math.PI * 2);
+        ctx.fill(); outline(1.6);
+      }
+    } else if (skin.ear === "horse") {
+      // ears plus a flowing mane down the back of the head
+      ctx.fillStyle = skin.dark;
+      ctx.beginPath();
+      ctx.moveTo(-4, -24);
+      ctx.quadraticCurveTo(-16, -18, -15, -2);
+      ctx.quadraticCurveTo(-11, -8, -12, 4);
+      ctx.quadraticCurveTo(-7, -4, -6, 6);
+      ctx.quadraticCurveTo(-3, -6, -2, -14);
+      ctx.closePath();
+      ctx.fill(); outline(1.6);
+      ctx.fillStyle = skin.body;
+      for (const ex of [-6, 6]) {
+        ctx.beginPath();
+        ctx.moveTo(ex - 4, -19);
+        ctx.lineTo(ex, -30);
+        ctx.lineTo(ex + 4.5, -18);
+        ctx.closePath();
+        ctx.fill(); outline(1.6);
+      }
+    } else if (skin.ear === "falcon") {
+      // swept crest feathers
+      ctx.fillStyle = skin.dark;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-2 - i * 3, -21);
+        ctx.quadraticCurveTo(-12 - i * 3, -27 + i * 3, -17 - i * 2, -20 + i * 5);
+        ctx.quadraticCurveTo(-9, -19 + i * 3, -4, -17);
+        ctx.closePath();
+        ctx.fill(); outline(1.4);
+      }
+    } else if (skin.ear === "turtle" || skin.ear === "shark") {
+      // no ears: the turtle wears a small amber crystal
+      // crown, the shark a head fin
+      if (skin.ear === "turtle") {
+        for (const [px, ph] of [[-6, 8], [0, 12], [6, 8]] as const) {
+          ctx.fillStyle = "#ffb300";
+          ctx.beginPath();
+          ctx.moveTo(px - 3, -21);
+          ctx.lineTo(px, -21 - ph);
+          ctx.lineTo(px + 3, -21);
+          ctx.closePath();
+          ctx.fill(); outline(1.3);
+        }
+      } else {
+        ctx.fillStyle = skin.dark;
+        ctx.beginPath();
+        ctx.moveTo(-6, -21);
+        ctx.quadraticCurveTo(-2, -32, 5, -33);
+        ctx.quadraticCurveTo(2, -25, 7, -20);
+        ctx.closePath();
+        ctx.fill(); outline(1.6);
       }
     } else if (skin.ear === "penguin") {
       // a little gold crown tuft instead of ears
@@ -20263,6 +20807,65 @@ export class Game {
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(12.5, -2.8, 3, 0.15 * Math.PI, 0.75 * Math.PI);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    if (skin.ear === "elephant") {
+      // the trunk, curling from the muzzle
+      ctx.strokeStyle = skin.body;
+      ctx.lineWidth = 7.5;
+      ctx.beginPath();
+      ctx.moveTo(13, -5);
+      ctx.quadraticCurveTo(21, 1, 19, 10 + Math.sin(this.time * 2.6) * 1.6);
+      ctx.stroke();
+      ctx.strokeStyle = skin.dark;
+      ctx.lineWidth = 1.6;
+      for (const ty of [0, 4.5, 9]) {
+        ctx.beginPath();
+        ctx.moveTo(17.5, ty);
+        ctx.lineTo(21.5, ty + 1.5);
+        ctx.stroke();
+      }
+      // a small white tusk
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.quadraticCurveTo(16, 3, 15, 7);
+      ctx.quadraticCurveTo(11, 5, 9, 3);
+      ctx.closePath();
+      ctx.fill(); outline(1.2);
+    }
+    if (skin.ear === "falcon") {
+      // hooked beak over the muzzle
+      ctx.fillStyle = "#ffb300";
+      ctx.beginPath();
+      ctx.moveTo(11, -8);
+      ctx.quadraticCurveTo(20, -7, 19, -2);
+      ctx.quadraticCurveTo(15, -4.5, 11.5, -3.5);
+      ctx.closePath();
+      ctx.fill(); outline(1.4);
+    }
+    if (skin.ear === "shark") {
+      // a grin of triangular teeth
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 4; i++) {
+        const tx = 8.5 + i * 3.4;
+        ctx.beginPath();
+        ctx.moveTo(tx, -1.8);
+        ctx.lineTo(tx + 1.7, 1.6);
+        ctx.lineTo(tx + 3.4, -1.8);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (skin.ear === "turtle") {
+      // broad jaw line, kingly and calm
+      ctx.strokeStyle = line;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(6, 0.5);
+      ctx.quadraticCurveTo(12, 2.6, 17, 0.2);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }

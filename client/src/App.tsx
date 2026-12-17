@@ -294,6 +294,37 @@ function CharacterPreview({ skin }: { skin: SkinDef }) {
       );
     if (skin.ear === "penguin")
       return <path d="M50 8 l2.6 6.4 6.4 2.6 -6.4 2.6 -2.6 6.4 -2.6 -6.4 -6.4 -2.6 6.4 -2.6 Z" fill="#ffd93b" />;
+    if (skin.ear === "elephant")
+      return (
+        <>
+          <ellipse cx="24" cy="48" rx="13" ry="19" fill={skin.dark} stroke={skin.outline} strokeWidth="2" transform="rotate(-14 24 48)" />
+          <ellipse cx="76" cy="48" rx="13" ry="19" fill={skin.dark} stroke={skin.outline} strokeWidth="2" transform="rotate(14 76 48)" />
+          <ellipse cx="25" cy="50" rx="7" ry="12" fill={skin.cheek} transform="rotate(-14 25 50)" />
+          <ellipse cx="75" cy="50" rx="7" ry="12" fill={skin.cheek} transform="rotate(14 75 50)" />
+        </>
+      );
+    if (skin.ear === "bear")
+      return (
+        <>
+          <circle cx="32" cy="30" r="10" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
+          <circle cx="68" cy="30" r="10" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
+          <circle cx="32" cy="30" r="4.5" fill={skin.cheek} />
+          <circle cx="68" cy="30" r="4.5" fill={skin.cheek} />
+        </>
+      );
+    if (skin.ear === "giraffe")
+      return (
+        <g>
+          <line x1="40" y1="30" x2="36" y2="12" stroke={skin.dark} strokeWidth="5" strokeLinecap="round" />
+          <line x1="60" y1="30" x2="64" y2="12" stroke={skin.dark} strokeWidth="5" strokeLinecap="round" />
+          <circle cx="36" cy="11" r="5.5" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
+          <circle cx="64" cy="11" r="5.5" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
+          <ellipse cx="24" cy="38" rx="9" ry="5.5" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(-24 24 38)" />
+          <ellipse cx="76" cy="38" rx="9" ry="5.5" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(24 76 38)" />
+        </g>
+      );
+    if (skin.ear === "turtle" || skin.ear === "shark" || skin.ear === "falcon")
+      return null;
     return (
       <>
         <path d="M30 38 L36 12 L48 32 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
@@ -321,10 +352,58 @@ function CharacterPreview({ skin }: { skin: SkinDef }) {
       {(skin.ear === "wolf" || skin.ear === "tanuki") && (
         <ellipse cx="16" cy="82" rx="15" ry="8" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(28 16 82)" />
       )}
+      {skin.ear === "turtle" && (
+        <>
+          <ellipse cx="42" cy="78" rx="30" ry="24" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
+          <ellipse cx="34" cy="68" rx="11" ry="8.5" fill="none" stroke="rgba(20,50,40,0.6)" strokeWidth="2" />
+          <ellipse cx="52" cy="82" rx="12" ry="9" fill="none" stroke="rgba(20,50,40,0.6)" strokeWidth="2" />
+          <path d="M20 62 L26 44 L32 62 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
+          <path d="M44 56 L50 36 L56 56 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
+        </>
+      )}
+      {skin.ear === "horse" && (
+        <path d="M32 24 Q20 48 26 76 Q34 60 32 46 Q38 60 40 74 Q42 44 44 26 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
+      )}
+      {skin.ear === "falcon" && (
+        <path d="M28 76 Q14 62 18 44 Q28 58 34 60 Q28 50 36 42 Q40 58 42 70 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
+      )}
       <ellipse cx="50" cy="84" rx="21" ry="17" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
+      {skin.ear === "giraffe" && (
+        <>
+          <ellipse cx="40" cy="80" rx="6" ry="4.6" fill={skin.dark} opacity="0.75" />
+          <ellipse cx="58" cy="90" rx="5" ry="4" fill={skin.dark} opacity="0.75" />
+        </>
+      )}
       <ellipse cx="56" cy="88" rx="11" ry="11" fill={skin.cream} />
       {ear}
+      {skin.ear === "shark" && (
+        <path d="M38 30 Q50 4 64 28 Q52 20 38 30 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
+      )}
+      {skin.ear === "falcon" && (
+        <path d="M28 36 Q20 16 34 9 Q31 24 40 29 Q34 17 48 13 Q43 26 52 31 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
+      )}
+      {skin.ear === "turtle" && (
+        <>
+          <path d="M36 28 L42 11 L48 28 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
+          <path d="M49 26 L55 7 L61 26 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
+        </>
+      )}
       <circle cx="50" cy="46" r="23" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
+      {skin.ear === "giraffe" && (
+        <>
+          <ellipse cx="38" cy="40" rx="6" ry="4.6" fill={skin.dark} opacity="0.7" />
+          <ellipse cx="64" cy="36" rx="5" ry="4" fill={skin.dark} opacity="0.7" />
+        </>
+      )}
+      {skin.ear === "elephant" && (
+        <path d="M62 52 Q74 64 68 82" fill="none" stroke={skin.body} strokeWidth="10" strokeLinecap="round" />
+      )}
+      {skin.ear === "falcon" && (
+        <path d="M56 50 L76 54 L62 64 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="2" />
+      )}
+      {skin.ear === "shark" && (
+        <path d="M52 58 L57 66 L62 58 L67 66 L72 58" fill="#ffffff" stroke={skin.outline} strokeWidth="1.8" />
+      )}
       {skin.ear === "panda" && <ellipse cx="61" cy="42" rx="7" ry="9" fill={skin.dark} transform="rotate(-18 61 42)" />}
       {skin.ear === "tanuki" && <ellipse cx="58" cy="43" rx="13" ry="7.5" fill={skin.dark} transform="rotate(-8 58 43)" />}
       {(skin.ear === "owl" || skin.ear === "penguin") && <ellipse cx="56" cy="46" rx="15" ry="16" fill={skin.cream} />}
@@ -6958,10 +7037,16 @@ export function App() {
             ownedSkins={hud?.ownedSkins ?? ["akagitsune"]}
             raceKart={hud?.raceKart ?? "standard"}
             ownedRaceKarts={hud?.ownedRaceKarts ?? ["standard"]}
+            raceTire={hud?.raceTire ?? "standard"}
+            ownedRaceTires={hud?.ownedRaceTires ?? ["standard"]}
+            raceKite={hud?.raceKite ?? "standard"}
+            ownedRaceKites={hud?.ownedRaceKites ?? ["standard"]}
+            raceTrack={hud?.raceTrack ?? "stardust"}
+            ownedRaceTracks={hud?.ownedRaceTracks ?? ["stardust"]}
             onBuySkin={(id) => gameRef.current?.buySkin(id, true) ?? false}
             onSelectSkin={(id) => gameRef.current?.setSkin(id, true)}
-            onBuyKart={(id) => gameRef.current?.buyRaceKart(id) ?? false}
-            onSelectKart={(id) => gameRef.current?.setRaceKart(id)}
+            onBuyGear={(kind, id) => gameRef.current?.buyRaceGear(kind, id) ?? false}
+            onSelectGear={(kind, id) => gameRef.current?.setRaceGear(kind, id)}
             onReward={(coins, place) => {
               gameRef.current?.grantRaceReward(coins);
               showToast(`星屑グランプリ ${place}位！ 報酬 ${fmtCoins(coins)}枚を受け取った`);

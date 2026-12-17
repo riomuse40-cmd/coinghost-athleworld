@@ -20,6 +20,29 @@ export interface RacerLook {
   cheek: string;
   kart: string;
   kartDark: string;
+  kartStyle: string; // standard | wing | royal | heavy
+  // performance carried by the character itself
+  topSpeed: number;
+  accel: number;
+  handling: number;
+  weight: number;
+  size: number;
+  // tires and kite as drawn (stats live on RaceState
+  // for the player; CPU looks carry their own colours)
+  tireStripe: string;
+  tireHub: string;
+  tireWidth: number;
+  tireTread: number;
+  kiteColor: string;
+  kiteColor2: string;
+  kiteShape: string;
+}
+
+export interface TireStats {
+  grip: number; top: number; accel: number; offroad: number;
+}
+export interface KiteStats {
+  lift: number; speed: number; handling: number;
 }
 
 export interface RaceInput {
@@ -39,11 +62,20 @@ export interface CpuRacer {
   angle: number;
   drifting: boolean;
   boostT: number;
+  height: number; // kite glide height 0..~1.4
+  gliding: boolean;
   finishedAt: number; // race time when finished, 0 while running
 }
 
 export interface RaceState {
   looks: RacerLook[]; // [player, ...cpu]
+  trackId: string;
+  track: TrackData;
+  tire: TireStats;
+  kite: KiteStats;
+  // chase camera: lateral lag, roll into curves, FOV
+  // widening with speed, pitch over hills
+  cam: { x: number; roll: number; fov: number; pitch: number };
   phase: "countdown" | "racing" | "finished";
   countT: number; // seconds left in the countdown
   time: number;
@@ -65,6 +97,8 @@ export interface RaceState {
     boostTier: number; // 0 none, 1 blue, 2 orange, 3 purple
     offroad: boolean;
     bumpCd: number;
+    height: number;
+    gliding: boolean;
     finishedAt: number;
   };
   cpus: CpuRacer[];
@@ -104,7 +138,137 @@ const hash = (n: number) => {
   return v - Math.floor(v);
 };
 
-function buildTrack(): Segment[] {
+export interface TrackTheme {
+  sky: [string, string, string, string];
+  sun: string;
+  mountainFar: string;
+  mountainNear: string;
+  ground: [string, string];
+  road: [string, string];
+  fog: string;
+  water: string;
+  kinds: string[];
+  building: string;
+  roof: string;
+}
+
+export interface TrackData {
+  id: string;
+  segs: Segment[];
+  len: number;
+  // kite glide zone in segment indices [from, to)
+  glideFrom: number;
+  glideTo: number;
+  grip: number; // ice is slippery, valley is planted
+  theme: TrackTheme;
+  // minimap outline, normalised 0..1, one point per segment
+  map: { x: number; y: number }[];
+}
+
+interface TrackLayout {
+  // [enter, hold, exit, curve, yDelta] sections; a
+  // straight is curve 0. yDelta sums back to ~0.
+  sections: [number, number, number, number, number][];
+  glide: [number, number]; // fractions of the lap
+  grip: number;
+  theme: TrackTheme;
+}
+
+const TRACK_LAYOUTS: Record<string, TrackLayout> = {
+  stardust: {
+    sections: [
+      [14, 14, 14, 0, 0], [30, 30, 30, 2, 20], [9, 9, 9, 0, -10],
+      [35, 35, 35, -3, 15], [7, 7, 7, 0, 0], [25, 25, 25, 4, -25],
+      [10, 10, 10, 0, 10], [40, 40, 40, -2, 20], [9, 9, 9, 0, -15],
+      [30, 30, 30, 3, 5], [20, 20, 20, -4, -10], [12, 12, 12, 0, -10],
+    ],
+    glide: [0.52, 0.6],
+    grip: 1,
+    theme: {
+      sky: ["#141b3d", "#3a2a63", "#b5526b", "#f2a65a"], sun: "#ffcc80",
+      mountainFar: "#2c2a55", mountainNear: "#1e2b45",
+      ground: ["#2f7d4f", "#2a7348"], road: ["#3d4457", "#363e50"],
+      fog: "#8e5a72", water: "#2a5f7a",
+      kinds: ["tree", "tree", "lamp", "banner", "crystal", "pillar", "house", "lamp"],
+      building: "#4a4468", roof: "#8e3a5b",
+    },
+  },
+  emerald: {
+    sections: [
+      [12, 12, 12, 0, 6], [26, 26, 26, -2.4, 14], [8, 8, 8, 0, -6],
+      [30, 30, 30, 3.2, -18], [14, 14, 14, 0, -8], [22, 22, 22, -4, 10],
+      [10, 10, 10, 0, 12], [34, 34, 34, 2, 16], [8, 8, 8, 0, -14],
+      [26, 26, 26, -3, -8], [16, 16, 16, 0, -4],
+    ],
+    glide: [0.4, 0.52],
+    grip: 1.04,
+    theme: {
+      sky: ["#1b4d6b", "#2e7d9b", "#7fc8a9", "#f7e3a1"], sun: "#fff3c4",
+      mountainFar: "#1e5c46", mountainNear: "#14402f",
+      ground: ["#35a05c", "#2c8a4e"], road: ["#4a4f57", "#41464f"],
+      fog: "#7fc8a9", water: "#1f8ac0",
+      kinds: ["tree", "pine", "tree", "lamp", "rock", "banner", "pine", "crystal"],
+      building: "#5d7a52", roof: "#7a4d2a",
+    },
+  },
+  ice: {
+    sections: [
+      [12, 12, 12, 0, 10], [28, 28, 28, 3, 22], [8, 8, 8, 0, 4],
+      [24, 24, 24, -4.2, -12], [12, 12, 12, 0, -16], [32, 32, 32, 2.4, 8],
+      [20, 20, 20, -3.4, 18], [10, 10, 10, 0, -20], [26, 26, 26, 3.6, -6],
+      [14, 14, 14, 0, -8],
+    ],
+    glide: [0.62, 0.72],
+    grip: 0.86,
+    theme: {
+      sky: ["#16283f", "#2c4a6b", "#6b9bbd", "#dceef7"], sun: "#ffffff",
+      mountainFar: "#33506e", mountainNear: "#22394f",
+      ground: ["#dceef7", "#c9e2f2"], road: ["#5b6b7d", "#4f5f70"],
+      fog: "#a9c8dd", water: "#7fc4e8",
+      kinds: ["pine", "ice", "pine", "lamp", "crystal", "rock", "ice", "banner"],
+      building: "#5b7d94", roof: "#dceef7",
+    },
+  },
+  port: {
+    sections: [
+      [16, 16, 16, 0, 0], [22, 22, 22, 3.4, 4], [8, 8, 8, 0, 0],
+      [22, 22, 22, -3.4, 6], [10, 10, 10, 0, -4], [18, 18, 18, 4.2, 2],
+      [12, 12, 12, 0, 0], [26, 26, 26, -2.6, 8], [8, 8, 8, 0, -6],
+      [20, 20, 20, 3, -4], [14, 14, 14, 0, -6],
+    ],
+    glide: [0.3, 0.4],
+    grip: 1,
+    theme: {
+      sky: ["#2b2350", "#7a3a63", "#e06a4e", "#ffb74d"], sun: "#ffd54f",
+      mountainFar: "#4a2f52", mountainNear: "#33233d",
+      ground: ["#6d7a6b", "#5f6d5e"], road: ["#44404f", "#3b3745"],
+      fog: "#c97a63", water: "#2a6b8f",
+      kinds: ["house", "lamp", "house", "stand", "banner", "house", "lamp", "tower"],
+      building: "#8a6a72", roof: "#b5524e",
+    },
+  },
+  summit: {
+    sections: [
+      [12, 12, 12, 0, 16], [30, 30, 30, -2.6, 30], [8, 8, 8, 0, 10],
+      [26, 26, 26, 4, -14], [14, 14, 14, 0, -22], [34, 34, 34, -3, 24],
+      [10, 10, 10, 0, 6], [24, 24, 24, 3.8, -26], [16, 16, 16, 0, -14],
+      [28, 28, 28, -2.2, -10],
+    ],
+    glide: [0.44, 0.6],
+    grip: 0.97,
+    theme: {
+      sky: ["#0b1030", "#241d52", "#5b3a7a", "#c97a8f"], sun: "#ffe0b2",
+      mountainFar: "#1d2447", mountainNear: "#141c33",
+      ground: ["#3d5a4a", "#334d3e"], road: ["#3a3f52", "#323747"],
+      fog: "#5b4a72", water: "#2a4a7a",
+      kinds: ["pine", "rock", "crystal", "lamp", "pillar", "pine", "banner", "tower"],
+      building: "#3d4468", roof: "#c9a227",
+    },
+  },
+};
+
+function buildTrack(id: string): TrackData {
+  const layout = TRACK_LAYOUTS[id] ?? (TRACK_LAYOUTS.stardust as TrackLayout);
   const segs: Segment[] = [];
   let lastY = 0;
   const addSeg = (curve: number, y: number) => {
@@ -119,70 +283,109 @@ function buildTrack(): Segment[] {
     });
     lastY = y;
   };
-  const addRoad = (
-    enter: number, hold: number, exit: number,
-    curve: number, yDelta: number,
-  ) => {
+  for (const [enter, hold, exit, curve, yDelta] of layout.sections) {
     const startY = lastY;
-    const endY = startY + yDelta * SEG_LEN * 0.06;
+    // real hills: the climb and drop read in the camera
+    // pitch and the road falling away ahead
+    const endY = startY + yDelta * SEG_LEN * 0.1;
     const total = enter + hold + exit;
     for (let n = 0; n < enter; n++)
-      addSeg(easeIn(0, curve, n / enter),
-        easeInOut(startY, endY, n / total));
+      addSeg(easeIn(0, curve, n / enter), easeInOut(startY, endY, n / total));
     for (let n = 0; n < hold; n++)
       addSeg(curve, easeInOut(startY, endY, (enter + n) / total));
     for (let n = 0; n < exit; n++)
       addSeg(easeInOut(curve, 0, n / exit),
         easeInOut(startY, endY, (enter + hold + n) / total));
-  };
-  const straight = (n: number, yDelta = 0) => addRoad(n, n, n, 0, yDelta);
+  }
+  // close the loop's height so the lap seam is smooth
+  const drift = lastY;
+  segs.forEach((sg, i) => {
+    const f = i / segs.length;
+    sg.p1.y -= drift * f;
+    sg.p2.y -= drift * ((i + 1) / segs.length);
+  });
 
-  straight(14); // start/finish straight (42 segments)
-  addRoad(30, 30, 30, 2, 20); // 翡翠の右カーブ, climbing
-  straight(9, -10);
-  addRoad(35, 35, 35, -3, 15); // 礼拝堂の左回り
-  straight(7);
-  addRoad(25, 25, 25, 4, -25); // ヘアピン, dropping
-  straight(10, 10);
-  addRoad(40, 40, 40, -2, 20); // 長い左の登り
-  straight(9, -15);
-  addRoad(30, 30, 30, 3, 5); // 星冠の右カーブ
-  addRoad(20, 20, 20, -4, -10); // 最後の左ヘアピン
-  straight(12, -10); // home straight, back to start height
-
-  // scenery, placed by hash so it never moves between races
-  const kinds = ["tree", "tree", "lamp", "banner", "crystal", "pillar", "tree", "lamp"];
-  for (const s of segs) {
-    const r = hash(s.index * 3 + 1);
-    if (s.index > 6 && r < 0.42) {
-      const side = hash(s.index * 7 + 2) < 0.5 ? -1 : 1;
-      s.sprite = {
-        kind: kinds[Math.floor(hash(s.index * 13 + 5) * kinds.length)] ?? "tree",
-        offset: side * (1.7 + hash(s.index * 17 + 3) * 1.5),
+  const kinds = layout.theme.kinds;
+  const glideFrom = Math.floor(segs.length * layout.glide[0]);
+  const glideTo = Math.floor(segs.length * layout.glide[1]);
+  for (const sg of segs) {
+    const r = hash(sg.index * 3 + 1 + id.length * 17);
+    if (sg.index > 6 && r < 0.5 && !(sg.index >= glideFrom && sg.index < glideTo)) {
+      const side = hash(sg.index * 7 + 2) < 0.5 ? -1 : 1;
+      sg.sprite = {
+        kind: kinds[Math.floor(hash(sg.index * 13 + 5) * kinds.length)] ?? "tree",
+        offset: side * (1.65 + hash(sg.index * 17 + 3) * 1.4),
       };
     }
   }
-  // chevron boards warn of the hard curves ahead
   for (let i = 0; i < segs.length; i++) {
     const ahead = segs[(i + 14) % segs.length];
     const here = segs[i];
     if (ahead && here && Math.abs(ahead.curve) >= 3.4 && Math.abs(here.curve) < 1)
       here.chevron = Math.sign(ahead.curve);
   }
-  return segs;
+  // minimap outline: a closed circuit whose radius
+  // swells where the course curves hardest, with a
+  // per-course harmonic so every stage has its own
+  // silhouette. Positions travel around it by distance,
+  // which is what the minimap needs to read clearly.
+  const seedNum = [...id].reduce((a, c) => a + c.charCodeAt(0) * 7, 0);
+  const phase1 = hash(seedNum) * Math.PI * 2;
+  const phase2 = hash(seedNum + 31) * Math.PI * 2;
+  const smooth: number[] = segs.map((sg, i) => {
+    let sum = 0;
+    for (let k = -20; k <= 20; k++)
+      sum += Math.abs((segs[(i + k + segs.length) % segs.length] as Segment).curve);
+    return sum / 41;
+  });
+  const maxSmooth = Math.max(...smooth, 0.001);
+  const map = segs.map((sg, i) => {
+    const theta = -Math.PI / 2 + (i / segs.length) * Math.PI * 2;
+    const r = 0.68 + 0.3 * ((smooth[i] as number) / maxSmooth) +
+      0.09 * Math.sin(3 * theta + phase1) +
+      0.05 * Math.sin(5 * theta + phase2);
+    return {
+      x: 0.5 + Math.cos(theta) * r * 0.44,
+      y: 0.5 + Math.sin(theta) * r * 0.44,
+    };
+  });
+  return {
+    id, segs, len: segs.length * SEG_LEN,
+    glideFrom, glideTo, grip: layout.grip, theme: layout.theme, map,
+  };
 }
 
-export const TRACK = buildTrack();
-export const TRACK_LEN = TRACK.length * SEG_LEN;
-const segAt = (dist: number): Segment => {
-  const i = Math.floor(dist / SEG_LEN) % TRACK.length;
-  return TRACK[(i + TRACK.length) % TRACK.length] as Segment;
+const trackCache = new Map<string, TrackData>();
+export function trackById(id: string): TrackData {
+  let track = trackCache.get(id);
+  if (!track) {
+    track = buildTrack(id);
+    trackCache.set(id, track);
+  }
+  return track;
+}
+export const TRACK = trackById("stardust").segs;
+export const TRACK_LEN = trackById("stardust").len;
+const segAt = (track: TrackData, dist: number): Segment => {
+  const i = Math.floor(dist / SEG_LEN) % track.segs.length;
+  return track.segs[(i + track.segs.length) % track.segs.length] as Segment;
 };
-export const curveAt = (dist: number) => segAt(dist).curve;
+export const curveAt = (dist: number, track: TrackData = trackById("stardust")) =>
+  segAt(track, dist).curve;
+// is this distance inside the course's kite glide zone?
+export function inGlideZone(track: TrackData, dist: number): boolean {
+  const seg = Math.floor(dist / SEG_LEN) % track.segs.length;
+  const idx = (seg + track.segs.length) % track.segs.length;
+  return idx >= track.glideFrom && idx < track.glideTo;
+}
 
 // ---------- race setup / physics ----------
 
-export function createRace(looks: RacerLook[], seed = 1): RaceState {
+export function createRace(
+  looks: RacerLook[], seed = 1,
+  opts: { trackId?: string; tire?: TireStats; kite?: KiteStats } = {},
+): RaceState {
+  const track = trackById(opts.trackId ?? "stardust");
   const skills = [1.02, 1.01, 1.0, 0.99, 0.98, 0.97, 0.958];
   // shuffle skills by seed so the strong CPU is not always
   // the same animal
@@ -204,10 +407,17 @@ export function createRace(looks: RacerLook[], seed = 1): RaceState {
     angle: 0,
     drifting: false,
     boostT: 0,
+    height: 0,
+    gliding: false,
     finishedAt: 0,
   }));
   return {
     looks,
+    trackId: track.id,
+    track,
+    tire: opts.tire ?? { grip: 1, top: 1, accel: 1, offroad: 1 },
+    kite: opts.kite ?? { lift: 1, speed: 1.04, handling: 1 },
+    cam: { x: 0, roll: 0, fov: 1, pitch: 0 },
     phase: "countdown",
     countT: 3.6,
     time: 0,
@@ -220,7 +430,7 @@ export function createRace(looks: RacerLook[], seed = 1): RaceState {
       dist: 0, x: 0, speed: 0, angle: 0, steerVis: 0,
       drifting: false, driftDir: 0, charge: 0,
       boostT: 0, boostTier: 0, offroad: false,
-      bumpCd: 0, finishedAt: 0,
+      bumpCd: 0, height: 0, gliding: false, finishedAt: 0,
     },
     cpus,
     finishPlace: 0,
@@ -229,7 +439,7 @@ export function createRace(looks: RacerLook[], seed = 1): RaceState {
 }
 
 export const chargeTier = (charge: number) =>
-  charge >= 2.2 ? 3 : charge >= 1.4 ? 2 : charge >= 0.65 ? 1 : 0;
+  charge >= 2.2 ? 3 : charge >= 1.3 ? 2 : charge >= 0.55 ? 1 : 0;
 
 export function standings(s: RaceState): { look: number; dist: number; isPlayer: boolean }[] {
   const rows = [
@@ -281,8 +491,26 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
 
   s.time += dt;
   const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const me = s.looks[0] as RacerLook;
+  const topSpeed = MAX_SPEED * me.topSpeed * s.tire.top;
   const speedPct = p.speed / MAX_SPEED;
-  const curve = curveAt(p.dist + PLAYER_Z);
+  const curve = curveAt(p.dist + PLAYER_Z, s.track);
+  const grip = s.track.grip * s.tire.grip;
+
+  // ----- kite glide zone -----
+  // Over the gorge / river stretch the kite opens by
+  // itself: the kart lifts, the kite's speed takes
+  // over, steering answers in the air, and drifting
+  // pauses (the charge is kept, not spent). No items,
+  // no charge jump — just the wing and the wind.
+  const zone = inGlideZone(s.track, p.dist + PLAYER_Z);
+  p.gliding = zone && p.speed > MAX_SPEED * 0.4;
+  if (p.gliding && p.drifting) {
+    p.drifting = false;
+    p.driftDir = 0;
+  }
+  const heightTarget = p.gliding ? s.kite.lift : 0;
+  p.height += clamp(heightTarget - p.height, -dt * 1.5, dt * 1.1);
 
   // ----- drift: the heart of the race -----
   // Press drift while steering at speed and the kart
@@ -291,7 +519,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // fire the boost. Counter-steering softens the slide
   // but keeps the drift (and charges slower), so S-curves
   // can be threaded without dropping the charge.
-  if (!p.drifting && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.42) {
+  if (!p.drifting && !p.gliding && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.42) {
     p.drifting = true;
     p.driftDir = steer;
     p.charge = Math.max(p.charge, 0.08);
@@ -314,27 +542,31 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       const withDir = steer === p.driftDir ? 1 : steer === 0 ? 0.55 : 0.2;
       p.charge = Math.min(
         3,
-        p.charge + dt * (0.64 + Math.abs(curve) * 0.06) * (0.45 + 0.55 * withDir),
+        p.charge + dt * (0.68 + Math.abs(curve) * 0.06) *
+          (0.45 + 0.55 * withDir) * (0.85 + 0.15 * Math.max(grip, 0.9)),
       );
     }
   }
 
   // ----- speed -----
-  p.offroad = Math.abs(p.x) > 1.06;
-  let target = MAX_SPEED;
-  let accel = 4300; // a strong launch, never a weak one
-  if (p.boostT > 0) {
+  p.offroad = Math.abs(p.x) > 1.06 && !p.gliding;
+  let target = topSpeed;
+  let accel = 4300 * me.accel * s.tire.accel; // a strong launch, never a weak one
+  if (p.gliding) {
+    target = topSpeed * s.kite.speed;
+    accel = 5200 * me.accel;
+  } else if (p.boostT > 0) {
     p.boostT -= dt;
-    target = MAX_SPEED * (1.2 + 0.08 * p.boostTier);
-    accel = 6800;
+    target = topSpeed * (1.2 + 0.08 * p.boostTier);
+    accel = 6800 * me.accel;
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
-    target = MAX_SPEED; // drifting holds its speed through the curve
-    accel = 3600;
+    target = topSpeed; // drifting holds its speed through the curve
+    accel = 3600 * me.accel;
   }
   if (p.offroad && p.boostT <= 0) {
-    target = Math.min(target, MAX_SPEED * 0.4);
-    accel = 5200; // grass drag bites hard
+    target = Math.min(target, MAX_SPEED * 0.4 * s.tire.offroad);
+    accel = 5200 / s.tire.offroad; // grass drag bites hard
   }
   if (input.brake) {
     target = 0;
@@ -344,15 +576,18 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.speed = Math.max(0, p.speed);
 
   // ----- lateral movement -----
-  const dx = dt * 2.05 * Math.max(0.25, speedPct);
+  const handling = me.handling * (p.gliding ? s.kite.handling : grip);
+  const dx = dt * 2.05 * Math.max(0.25, speedPct) * handling;
   if (p.drifting) {
-    p.x += (p.driftDir * 0.74 + steer * 0.42) * dt * Math.max(0.4, speedPct);
+    p.x += (p.driftDir * 0.74 + steer * 0.42) * dt *
+      Math.max(0.4, speedPct) * (0.85 + 0.15 * grip);
   } else {
     p.x += steer * dx;
   }
-  // the curve throws the kart outward; drifting is how
-  // you answer it
-  p.x -= curve * speedPct * speedPct * dt * (p.drifting ? 0.035 : 0.3);
+  // the curve throws the kart outward; drifting (or the
+  // kite, or sheer weight) is how you answer it
+  p.x -= curve * speedPct * speedPct * dt *
+    (p.drifting ? 0.035 : p.gliding ? 0.1 : 0.3 / Math.sqrt(me.weight) / grip);
   if (Math.abs(p.x) > 2.25) {
     p.x = Math.sign(p.x) * 2.25;
     p.speed *= 1 - 0.5 * dt;
@@ -366,17 +601,41 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.dist += p.speed * dt;
   s.bgOffset += curve * speedPct * dt * 0.0016;
 
+  // ----- chase camera -----
+  // The camera trails the kart's line with lag, rolls
+  // into curves and drifts, widens its field of view
+  // with speed and boost, and pitches over hills — the
+  // kart moves inside the frame instead of being glued
+  // to its centre.
+  const cam = s.cam;
+  cam.x += (p.x * 0.86 - cam.x) * Math.min(1, dt * 4.2);
+  const rollTarget = clamp(
+    -curve * speedPct * 0.011 - p.angle * 0.035, -0.05, 0.05);
+  cam.roll += (rollTarget - cam.roll) * Math.min(1, dt * 3.5);
+  const fovTarget = 1 + speedPct * 0.13 + (p.boostT > 0 ? 0.09 : 0) +
+    (p.gliding ? 0.05 : 0);
+  cam.fov += (fovTarget - cam.fov) * Math.min(1, dt * 2.6);
+  const segHere = segAt(s.track, p.dist + PLAYER_Z);
+  const slope = (segHere.p2.y - segHere.p1.y) / SEG_LEN;
+  cam.pitch += (clamp(slope * 0.55, -0.09, 0.09) - cam.pitch) *
+    Math.min(1, dt * 2.2);
+
   // ----- CPU racers -----
   for (const c of s.cpus) {
-    const cCurve = curveAt(c.dist + PLAYER_Z + 900);
-    let cTarget = MAX_SPEED * c.skill *
-      (1 - Math.min(0.1, Math.abs(cCurve) * 0.013));
+    const cLook = s.looks[c.look] as RacerLook;
+    const cCurve = curveAt(c.dist + PLAYER_Z + 900, s.track);
+    c.gliding = inGlideZone(s.track, c.dist + PLAYER_Z) &&
+      c.speed > MAX_SPEED * 0.4;
+    c.height += clamp((c.gliding ? 1 : 0) - c.height, -dt * 1.5, dt * 1.1);
+    let cTarget = MAX_SPEED * c.skill * cLook.topSpeed *
+      (1 - Math.min(0.1, Math.abs(cCurve) * 0.013)) *
+      (c.gliding ? 1.06 : 1);
     // gentle rubber-banding keeps the pack in sight
     // without ever deciding the race by itself
     const gap = c.dist - p.dist;
     if (gap > 9000) cTarget *= 0.965;
     else if (gap < -9000) cTarget *= 1.035;
-    c.speed += clamp(cTarget - c.speed, -5200 * dt, 3800 * dt);
+    c.speed += clamp(cTarget - c.speed, -5200 * dt, 3800 * cLook.accel * dt);
     c.dist += c.speed * dt;
     const lane = clamp(
       Math.sin(c.dist * 0.00007 + c.phase) * 0.55 - cCurve * 0.07,
@@ -389,7 +648,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     if (c.boostT > 0) c.boostT -= dt;
     const cAngle = c.drifting ? Math.sign(cCurve) * 0.42 : 0;
     c.angle += (cAngle - c.angle) * Math.min(1, dt * 6);
-    if (!c.finishedAt && c.dist >= TRACK_LEN * RACE_LAPS)
+    if (!c.finishedAt && c.dist >= s.track.len * RACE_LAPS)
       c.finishedAt = s.time;
   }
 
@@ -397,10 +656,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.bumpCd = Math.max(0, p.bumpCd - dt);
   if (p.bumpCd <= 0) {
     for (const c of s.cpus) {
-      if (Math.abs(c.dist - p.dist) < 340 && Math.abs(c.x - p.x) < 0.34) {
-        p.speed *= 0.84;
-        p.x += (p.x < c.x ? -1 : 1) * 0.16;
-        c.speed *= 0.94;
+      if (Math.abs(c.dist - p.dist) < 340 && Math.abs(c.x - p.x) < 0.34 &&
+          Math.abs(c.height - p.height) < 0.4) {
+        const cLook = s.looks[c.look] as RacerLook;
+        // mass tells: the giant turtle king barely
+        // notices, and shoves the other kart aside
+        p.speed *= 1 - 0.16 / me.weight;
+        p.x += (p.x < c.x ? -1 : 1) * 0.16 / me.weight;
+        c.speed *= 1 - 0.06 * (me.weight / cLook.weight);
+        c.x += (c.x < p.x ? -1 : 1) * 0.1 * (me.weight / cLook.weight);
         p.bumpCd = 0.7;
         break;
       }
@@ -408,14 +672,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
 
   // ----- laps -----
-  const lapNow = Math.floor(p.dist / TRACK_LEN) + 1;
+  const lapNow = Math.floor(p.dist / s.track.len) + 1;
   if (lapNow > s.lap && s.lap <= RACE_LAPS) {
     s.lapTimes.push(s.time - s.lapStart);
     s.lapStart = s.time;
     s.lap = lapNow;
     if (s.lap === RACE_LAPS) s.finalLapAt = s.time;
   }
-  if (p.dist >= TRACK_LEN * RACE_LAPS) {
+  if (p.dist >= s.track.len * RACE_LAPS) {
     p.finishedAt = s.time;
     s.finishPlace = playerPlace(s);
     s.phase = "finished";
@@ -461,84 +725,293 @@ function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number
   ctx.fill();
 }
 
-// One animal in its kart, seen from behind. Ears, tail,
-// scarf and kart colours carry the character; the body
-// leans with steering and the whole kart yaws by `angle`
-// (the drift slip). w is the kart's screen width.
+// shade a hex colour toward white (amt>0) or black
+function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  if (Number.isNaN(n)) return hex;
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const f = (v: number) =>
+    Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+// The kite canopy above a gliding kart, lines running
+// down to the seat. Shape and colours are the bought
+// kite's own, so the wing reads as yours from behind.
+function drawKite(
+  ctx: CanvasRenderingContext2D, look: RacerLook,
+  cx: number, seatY: number, w: number, t: number, detail: number,
+) {
+  const kw = w * 1.65;
+  const ky = seatY - w * 1.02 + Math.sin(t * 3.2 + cx * 0.01) * w * 0.03;
+  const sway = Math.sin(t * 2.4 + cx * 0.02) * w * 0.05;
+  ctx.save();
+  ctx.translate(cx + sway, ky);
+  // lines first, under the canopy
+  ctx.strokeStyle = "rgba(38,50,56,0.75)";
+  ctx.lineWidth = Math.max(1, w * 0.008);
+  for (const fx of [-0.46, -0.2, 0.2, 0.46]) {
+    ctx.beginPath();
+    ctx.moveTo(fx * kw, w * 0.06);
+    ctx.lineTo(-sway + (fx < 0 ? -w * 0.14 : w * 0.14), seatY - ky);
+    ctx.stroke();
+  }
+  const canopy = (col: string, inset: number, drop: number) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    const x0 = -kw / 2 + inset, x1 = kw / 2 - inset;
+    if (look.kiteShape === "swallow") {
+      ctx.moveTo(x0, w * 0.1);
+      ctx.quadraticCurveTo(-kw * 0.18, -w * 0.3, 0, -w * 0.16);
+      ctx.quadraticCurveTo(kw * 0.18, -w * 0.3, x1, w * 0.1);
+      ctx.quadraticCurveTo(kw * 0.2, w * 0.02, 0, w * (0.1 + drop));
+      ctx.quadraticCurveTo(-kw * 0.2, w * 0.02, x0, w * 0.1);
+    } else if (look.kiteShape === "shell") {
+      ctx.moveTo(x0, w * 0.12);
+      ctx.quadraticCurveTo(0, -w * 0.62, x1, w * 0.12);
+      ctx.quadraticCurveTo(0, w * (0.3 + drop), x0, w * 0.12);
+    } else if (look.kiteShape === "crown") {
+      ctx.moveTo(x0, w * 0.1);
+      for (let i = 0; i <= 4; i++) {
+        const px = x0 + ((x1 - x0) * i) / 4;
+        ctx.lineTo(px, i % 2 === 0 ? -w * 0.3 : -w * 0.12);
+      }
+      ctx.lineTo(x1, w * 0.1);
+      ctx.quadraticCurveTo(0, w * (0.26 + drop), x0, w * 0.1);
+    } else {
+      // wing / dragon / phoenix: a broad swept arc,
+      // dragon and phoenix get pointed wingtips
+      const tip = look.kiteShape === "wing" ? 0.02 : -0.14;
+      ctx.moveTo(x0, w * tip);
+      ctx.quadraticCurveTo(-kw * 0.22, -w * 0.42, 0, -w * 0.34);
+      ctx.quadraticCurveTo(kw * 0.22, -w * 0.42, x1, w * tip);
+      ctx.quadraticCurveTo(kw * 0.24, w * 0.06, 0, w * (0.14 + drop));
+      ctx.quadraticCurveTo(-kw * 0.24, w * 0.06, x0, w * tip);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+  if (detail >= 1) {
+    const grad = ctx.createLinearGradient(0, -w * 0.45, 0, w * 0.25);
+    grad.addColorStop(0, shade(look.kiteColor, 0.35));
+    grad.addColorStop(0.55, look.kiteColor);
+    grad.addColorStop(1, shade(look.kiteColor, -0.3));
+    canopy(grad as unknown as string, 0, 0);
+  } else canopy(look.kiteColor, 0, 0);
+  canopy(look.kiteColor2, kw * 0.16, -0.05);
+  if (detail >= 2) {
+    // ribs and a star at the centre
+    ctx.strokeStyle = "rgba(38,50,56,0.35)";
+    ctx.lineWidth = Math.max(1, w * 0.01);
+    for (const fx of [-0.34, -0.17, 0, 0.17, 0.34]) {
+      ctx.beginPath();
+      ctx.moveTo(fx * kw, -w * 0.3);
+      ctx.quadraticCurveTo(fx * kw * 1.05, -w * 0.05, fx * kw * 0.9, w * 0.12);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#ffd93b";
+    ctx.beginPath();
+    const sr = w * 0.07;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 - Math.PI / 2;
+      const rad = i % 2 === 0 ? sr : sr * 0.42;
+      const px = Math.cos(a) * rad, py = -w * 0.12 + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// One animal in its kart, seen from behind and slightly
+// above, built in layers so it reads as a solid object:
+// contact shadow, treaded wheels with hubs, chassis and
+// diffuser, gradient bodywork with side pods and intake,
+// engine and exhausts, a spoiler whose shape is the
+// kart's own, seat, suited driver with arms on a real
+// steering wheel, and a head whose species — ears,
+// shell, fin, mane, trunk — is unmistakable. The whole
+// kart yaws by `angle` (the drift slip) and the driver
+// leans against it; at a big slip the face's side
+// (eye, muzzle, beak) comes into view. detail 0 is the
+// flat performance silhouette, 1 light, 2 normal,
+// 3 pretty (rim light, tread, spokes, sparkle).
 function drawKart(
   ctx: CanvasRenderingContext2D,
   look: RacerLook,
-  cx: number, groundY: number, w: number,
+  cx: number, groundY: number, wIn: number,
   angle: number, steer: number, t: number,
-  opts: { flat: boolean; boost: number; wheelSpin: number; name?: string },
+  opts: { detail: number; boost: number; wheelSpin: number; name?: string; lift?: number },
 ) {
+  const detail = wIn < 64 ? Math.min(opts.detail, 1) : opts.detail;
+  const w = wIn * look.size;
   const h = w * 0.78;
+  const lift = opts.lift ?? 0;
   const lean = steer * w * 0.03 + angle * w * 0.06;
+  // contact shadow stays on the road, shrinking and
+  // fading as the kite lifts the kart away from it
+  const shadowScale = clamp(1 - lift / (w * 2.2), 0.45, 1);
+  ellipse(ctx, cx + angle * w * 0.1, groundY - h * 0.015,
+    w * 0.54 * shadowScale, h * 0.09 * shadowScale,
+    `rgba(10,14,30,${0.38 * shadowScale})`);
+  if (lift > w * 0.12) drawKite(ctx, look, cx, groundY - lift - h * 0.55, w, t, detail);
   ctx.save();
-  ctx.translate(cx, groundY);
+  ctx.translate(cx, groundY - lift);
   ctx.rotate(angle * 0.55);
-  // shadow
-  if (!opts.flat) ellipse(ctx, 0, -h * 0.02, w * 0.52, h * 0.09, "rgba(10,14,30,0.35)");
-  // rear wheels (big) and front wheels peeking out
-  const wheel = (x: number, y: number, r: number) => {
-    ellipse(ctx, x, y, r * 0.82, r, "#1c2430");
-    ellipse(ctx, x, y, r * 0.46, r * 0.56, "#eceff1");
-    ellipse(ctx, x, y, r * 0.2, r * 0.24, look.kart);
-    if (!opts.flat) {
-      ctx.strokeStyle = "rgba(38,50,56,0.7)";
+  const bodyGrad = (top: string, mid: string, bot: string, y0: number, y1: number) => {
+    if (detail === 0) return mid;
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, top);
+    g.addColorStop(0.5, mid);
+    g.addColorStop(1, bot);
+    return g as unknown as string;
+  };
+  // ----- wheels -----
+  const wheel = (x: number, y: number, r: number, front: boolean) => {
+    const tw = r * 0.44 * look.tireWidth;
+    // tyre carcass with a lit shoulder
+    ellipse(ctx, x, y, tw, r, "#141a22");
+    if (detail >= 1) ellipse(ctx, x - tw * 0.18, y - r * 0.16, tw * 0.78, r * 0.82, "#232d38");
+    // coloured sidewall stripe: the bought tire's mark
+    ctx.strokeStyle = look.tireStripe;
+    ctx.lineWidth = Math.max(1.2, r * 0.13);
+    ctx.beginPath();
+    ctx.ellipse(x, y, tw * 0.72, r * 0.74, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // tread blocks rolling over the top
+    if (detail >= 2) {
+      ctx.fillStyle = "#0d1117";
+      const blocks = 5 + look.tireTread * 2;
+      for (let i = 0; i < blocks; i++) {
+        const a = opts.wheelSpin + (i * Math.PI * 2) / blocks;
+        const bx = x + Math.cos(a) * tw * 0.92;
+        const by = y + Math.sin(a) * r * 0.94;
+        if (by > y + r * 0.55) continue;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillRect(-r * 0.09, -r * 0.05, r * 0.18, r * 0.1);
+        ctx.restore();
+      }
+    }
+    // hub and spokes
+    ellipse(ctx, x, y, tw * 0.5, r * 0.54, look.tireHub);
+    ellipse(ctx, x, y, tw * 0.34, r * 0.38, shade(look.tireHub.startsWith("#") ? look.tireHub : "#eceff1", -0.25));
+    if (detail >= 1) {
+      ctx.strokeStyle = "rgba(38,50,56,0.8)";
       ctx.lineWidth = Math.max(1, r * 0.09);
-      for (let i = 0; i < 3; i++) {
-        const a = opts.wheelSpin + (i * Math.PI * 2) / 3;
+      for (let i = 0; i < 5; i++) {
+        const a = opts.wheelSpin * (front ? 1 : 1) + (i * Math.PI * 2) / 5;
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x + Math.cos(a) * r * 0.44, y + Math.sin(a) * r * 0.54);
+        ctx.lineTo(x + Math.cos(a) * tw * 0.46, y + Math.sin(a) * r * 0.5);
         ctx.stroke();
       }
     }
+    ellipse(ctx, x, y, tw * 0.16, r * 0.18, look.kartDark);
   };
-  wheel(-w * 0.44, -h * 0.16, w * 0.17);
-  wheel(w * 0.44, -h * 0.16, w * 0.17);
-  wheel(-w * 0.4, -h * 0.3, w * 0.11);
-  wheel(w * 0.4, -h * 0.3, w * 0.11);
-  // tail, wagging out behind the seat
+  const steerShift = steer * w * 0.02 + angle * w * 0.05;
+  wheel(-w * 0.4 + steerShift, -h * 0.3, w * 0.115, true);
+  wheel(w * 0.4 + steerShift, -h * 0.3, w * 0.115, true);
+  wheel(-w * 0.45, -h * 0.17, w * 0.175, false);
+  wheel(w * 0.45, -h * 0.17, w * 0.175, false);
+  // ----- chassis floor + diffuser -----
+  poly(ctx, [
+    [-w * 0.44, -h * 0.06], [-w * 0.4, -h * 0.2],
+    [w * 0.4, -h * 0.2], [w * 0.44, -h * 0.06],
+  ], "#1c2430");
+  if (detail >= 1) {
+    ctx.fillStyle = "#2c3644";
+    for (let i = -2; i <= 2; i++)
+      ctx.fillRect(i * w * 0.09 - w * 0.012, -h * 0.17, w * 0.024, h * 0.1);
+  }
+  // ----- tail / back features behind the seat -----
   const wag = Math.sin(t * 7 + cx * 0.01) * w * 0.03;
-  if (look.ear === "fox" || look.ear === "wolf" || look.ear === "squirrel") {
+  if (look.ear === "fox" || look.ear === "wolf" || look.ear === "squirrel" || look.ear === "horse") {
     ctx.save();
-    ctx.translate(-angle * w * 0.2, -h * 0.34);
+    ctx.translate(-angle * w * 0.2, -h * 0.36);
     ctx.rotate(0.7 + wag / Math.max(1, w) * 4 - angle * 0.5);
-    ellipse(ctx, -w * 0.13, 0, w * (look.ear === "squirrel" ? 0.2 : 0.16), w * 0.09, look.body);
-    ellipse(ctx, -w * 0.26, 0, w * 0.08, w * 0.06, look.cream);
+    ellipse(ctx, -w * 0.13, 0, w * (look.ear === "squirrel" ? 0.2 : 0.16), w * 0.09,
+      look.ear === "horse" ? look.dark : look.body);
+    if (look.ear !== "horse") ellipse(ctx, -w * 0.26, 0, w * 0.08, w * 0.06, look.cream);
     ctx.restore();
-  } else if (look.ear === "cat") {
-    ctx.strokeStyle = look.body;
-    ctx.lineWidth = w * 0.045;
+  } else if (look.ear === "cat" || look.ear === "elephant" || look.ear === "giraffe") {
+    ctx.strokeStyle = look.ear === "cat" ? look.body : look.dark;
+    ctx.lineWidth = w * 0.04;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(0, -h * 0.36);
     ctx.quadraticCurveTo(-w * 0.2, -h * 0.3 + wag, -w * 0.24, -h * 0.52 + wag);
     ctx.stroke();
-  } else if (look.ear === "rabbit" || look.ear === "panda") {
-    ellipse(ctx, 0, -h * 0.36, w * 0.07, w * 0.06, look.cream);
+    if (look.ear !== "cat") ellipse(ctx, -w * 0.24, -h * 0.52 + wag, w * 0.035, w * 0.05, look.dark);
+  } else if (look.ear === "rabbit" || look.ear === "panda" || look.ear === "bear") {
+    ellipse(ctx, 0, -h * 0.37, w * 0.07, w * 0.06, look.cream);
+  } else if (look.ear === "shark") {
+    // crescent tail fin sweeping behind
+    ctx.save();
+    ctx.translate(0, -h * 0.34);
+    ctx.rotate(Math.sin(t * 5 + cx * 0.01) * 0.18 - angle * 0.4);
+    poly(ctx, [
+      [0, 0], [-w * 0.2, -h * 0.16], [-w * 0.13, -h * 0.02],
+      [-w * 0.2, h * 0.1], [0, h * 0.06],
+    ], look.dark);
+    ctx.restore();
+  } else if (look.ear === "falcon") {
+    // tail feathers fanned behind the seat
+    for (let i = -2; i <= 2; i++) {
+      ctx.save();
+      ctx.translate(0, -h * 0.34);
+      ctx.rotate(i * 0.22 + Math.sin(t * 6) * 0.04);
+      ellipse(ctx, 0, h * 0.1, w * 0.035, h * 0.13, i % 2 ? look.dark : look.body);
+      ctx.restore();
+    }
   }
-  // kart body: rear deck, side pods, nose hint
+  // ----- bodywork -----
+  const heavy = look.kartStyle === "heavy";
+  const bodyTop = heavy ? -h * 0.38 : -h * 0.44;
   poly(ctx, [
-    [-w * 0.42, -h * 0.1], [-w * 0.46, -h * 0.34], [-w * 0.3, -h * 0.42],
-    [w * 0.3, -h * 0.42], [w * 0.46, -h * 0.34], [w * 0.42, -h * 0.1],
-  ], look.kart);
-  poly(ctx, [
-    [-w * 0.42, -h * 0.1], [-w * 0.46, -h * 0.34], [-w * 0.34, -h * 0.3],
-    [-w * 0.32, -h * 0.1],
-  ], look.kartDark);
-  poly(ctx, [
-    [w * 0.42, -h * 0.1], [w * 0.46, -h * 0.34], [w * 0.34, -h * 0.3],
-    [w * 0.32, -h * 0.1],
-  ], look.kartDark);
-  // racing stripe + star
+    [-w * 0.43, -h * 0.08], [-w * 0.47, -h * 0.32], [-w * 0.31, bodyTop],
+    [w * 0.31, bodyTop], [w * 0.47, -h * 0.32], [w * 0.43, -h * 0.08],
+  ], bodyGrad(shade(look.kart, 0.38), look.kart, shade(look.kart, -0.32), bodyTop, -h * 0.08));
+  // side pods with dark intakes and a light catching edge
+  for (const side of [-1, 1]) {
+    poly(ctx, [
+      [side * w * 0.43, -h * 0.08], [side * w * 0.47, -h * 0.32],
+      [side * w * 0.34, -h * 0.3], [side * w * 0.32, -h * 0.08],
+    ], bodyGrad(shade(look.kartDark, 0.25), look.kartDark, shade(look.kartDark, -0.3), -h * 0.32, -h * 0.08));
+    if (detail >= 1) {
+      poly(ctx, [
+        [side * w * 0.45, -h * 0.16], [side * w * 0.455, -h * 0.27],
+        [side * w * 0.38, -h * 0.25], [side * w * 0.375, -h * 0.16],
+      ], "#141a22");
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = Math.max(1, w * 0.012);
+      ctx.beginPath();
+      ctx.moveTo(side * w * 0.47, -h * 0.32);
+      ctx.lineTo(side * w * 0.31, bodyTop);
+      ctx.stroke();
+    }
+    // fender over the rear wheel
+    ctx.strokeStyle = look.kartDark;
+    ctx.lineWidth = w * 0.045;
+    ctx.beginPath();
+    ctx.ellipse(side * w * 0.45, -h * 0.17, w * 0.105, w * 0.195, 0, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.stroke();
+  }
+  // nose hint peeking ahead when the kart yaws
+  if (Math.abs(angle) > 0.12) {
+    const nx = -angle * w * 0.34;
+    poly(ctx, [
+      [nx - w * 0.09, -h * 0.3], [nx, -h * 0.52], [nx + w * 0.09, -h * 0.3],
+    ], shade(look.kart, 0.15));
+  }
+  // racing stripe, star, rear lights
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(-w * 0.055, -h * 0.42, w * 0.11, h * 0.3);
+  ctx.fillRect(-w * 0.055, bodyTop, w * 0.11, -h * 0.12 - bodyTop);
   ctx.fillStyle = "#ffd93b";
   ctx.beginPath();
-  const sx = 0, sy = -h * 0.24, sr = w * 0.055;
+  const sx = 0, sy = -h * 0.25, sr = w * 0.055;
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4 - Math.PI / 2;
     const rad = i % 2 === 0 ? sr : sr * 0.42;
@@ -547,49 +1020,182 @@ function drawKart(
   }
   ctx.closePath();
   ctx.fill();
-  // exhausts + boost flames
-  for (const ex of [-w * 0.24, w * 0.24]) {
-    ellipse(ctx, ex, -h * 0.13, w * 0.045, w * 0.035, "#37474f");
-    if (opts.boost > 0) {
-      const fl = h * (0.3 + 0.16 * opts.boost) * (0.85 + Math.random() * 0.35);
-      const col = TIER_COLORS[opts.boost] ?? "#ffa726";
-      poly(ctx, [[ex - w * 0.05, -h * 0.13], [ex + w * 0.05, -h * 0.13], [ex, -h * 0.13 + fl]], col);
-      poly(ctx, [[ex - w * 0.026, -h * 0.13], [ex + w * 0.026, -h * 0.13], [ex, -h * 0.13 + fl * 0.62]], "#fff8e1");
+  for (const side of [-1, 1]) {
+    if (detail >= 2) ellipse(ctx, side * w * 0.3, -h * 0.15, w * 0.075, h * 0.045, "rgba(255,60,60,0.35)");
+    ctx.fillStyle = "#e53935";
+    rr(ctx, side * w * 0.3 - w * 0.045, -h * 0.185, w * 0.09, h * 0.055, w * 0.02);
+    ctx.fill();
+    if (detail >= 1) {
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillRect(side * w * 0.3 - w * 0.045, -h * 0.185, w * 0.09, h * 0.016);
     }
   }
-  // spoiler on struts
+  // engine block and exhausts
+  if (detail >= 1) {
+    ctx.fillStyle = "#37474f";
+    rr(ctx, -w * 0.13, -h * 0.34, w * 0.26, h * 0.12, w * 0.02);
+    ctx.fill();
+    ctx.fillStyle = "#546e7a";
+    for (let i = 0; i < 3; i++) ctx.fillRect(-w * 0.11, -h * 0.32 + i * h * 0.035, w * 0.22, h * 0.014);
+  }
+  for (const ex of [-w * 0.24, w * 0.24]) {
+    // metallic pipe, dark mouth
+    ellipse(ctx, ex, -h * 0.13, w * 0.052, w * 0.04, detail >= 1 ? "#90a4ae" : "#37474f");
+    ellipse(ctx, ex, -h * 0.13, w * 0.036, w * 0.027, "#141a22");
+    if (opts.boost > 0) {
+      const fl = h * (0.34 + 0.18 * opts.boost) * (0.85 + Math.random() * 0.35);
+      const col = TIER_COLORS[opts.boost] ?? "#ffa726";
+      poly(ctx, [[ex - w * 0.055, -h * 0.13], [ex + w * 0.055, -h * 0.13], [ex, -h * 0.13 + fl]], col);
+      poly(ctx, [[ex - w * 0.03, -h * 0.13], [ex + w * 0.03, -h * 0.13], [ex, -h * 0.13 + fl * 0.62]], "#fff8e1");
+      if (detail >= 2) ellipse(ctx, ex, -h * 0.13 + fl * 0.3, w * 0.09, fl * 0.32, "rgba(255,167,38,0.25)");
+    }
+  }
+  // ----- spoiler, by kart style -----
+  const wingW = look.kartStyle === "wing" ? 0.52 : heavy ? 0.5 : 0.42;
+  const wingY = look.kartStyle === "wing" ? -h * 0.74 : heavy ? -h * 0.56 : -h * 0.66;
   ctx.strokeStyle = "#263238";
-  ctx.lineWidth = Math.max(1.5, w * 0.02);
+  ctx.lineWidth = Math.max(1.5, w * 0.022);
   ctx.beginPath();
-  ctx.moveTo(-w * 0.2, -h * 0.4);
-  ctx.lineTo(-w * 0.26, -h * 0.58);
-  ctx.moveTo(w * 0.2, -h * 0.4);
-  ctx.lineTo(w * 0.26, -h * 0.58);
+  ctx.moveTo(-w * 0.2, bodyTop + h * 0.02);
+  ctx.lineTo(-w * (wingW - 0.14), wingY + h * 0.08);
+  ctx.moveTo(w * 0.2, bodyTop + h * 0.02);
+  ctx.lineTo(w * (wingW - 0.14), wingY + h * 0.08);
   ctx.stroke();
-  ctx.fillStyle = look.kartDark;
-  rr(ctx, -w * 0.42, -h * 0.66, w * 0.84, h * 0.1, w * 0.03);
+  if (look.kartStyle === "royal") {
+    // crown spoiler: three points and a gold band
+    poly(ctx, [
+      [-w * wingW, wingY + h * 0.1], [-w * wingW, wingY - h * 0.04],
+      [-w * wingW * 0.5, wingY + h * 0.03], [0, wingY - h * 0.1],
+      [w * wingW * 0.5, wingY + h * 0.03], [w * wingW, wingY - h * 0.04],
+      [w * wingW, wingY + h * 0.1],
+    ], bodyGrad(shade(look.kart, 0.3), look.kart, look.kartDark, wingY - h * 0.1, wingY + h * 0.1));
+    ctx.fillStyle = "#ffd93b";
+    ctx.fillRect(-w * wingW, wingY + h * 0.06, w * wingW * 2, h * 0.04);
+    for (const px of [-0.5, 0, 0.5]) ellipse(ctx, px * w * wingW, wingY - h * 0.02, w * 0.03, w * 0.03, "#e53935");
+  } else {
+    ctx.fillStyle = bodyGrad(shade(look.kartDark, 0.35), look.kartDark, shade(look.kartDark, -0.3), wingY, wingY + h * 0.1);
+    rr(ctx, -w * wingW, wingY, w * wingW * 2, h * 0.1, w * 0.03);
+    ctx.fill();
+    // endplates
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = look.kart;
+      rr(ctx, side * w * wingW - (side < 0 ? 0 : w * 0.035), wingY - h * 0.05, w * 0.035, h * 0.2, w * 0.012);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#ffffff";
+    const checks = look.kartStyle === "wing" ? 8 : 6;
+    for (let i = 0; i < checks; i++)
+      if (i % 2 === 0)
+        ctx.fillRect(-w * wingW + (i * w * wingW * 2) / checks, wingY, (w * wingW * 2) / checks, h * 0.045);
+  }
+  // ----- seat and driver -----
+  ctx.fillStyle = bodyGrad("#546e7a", "#37474f", "#263238", -h * 0.64, -h * 0.32);
+  rr(ctx, -w * 0.22 + lean * 0.4, -h * 0.64, w * 0.44, h * 0.32, w * 0.07);
   ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  for (let i = 0; i < 6; i++)
-    if (i % 2 === 0) ctx.fillRect(-w * 0.42 + i * w * 0.14, -h * 0.66, w * 0.14, h * 0.045);
-  // seat back
-  ctx.fillStyle = "#37474f";
-  rr(ctx, -w * 0.21 + lean * 0.4, -h * 0.62, w * 0.42, h * 0.3, w * 0.06);
-  ctx.fill();
-  // driver body leaning into the turn
+  if (detail >= 1) {
+    ctx.strokeStyle = look.accent;
+    ctx.lineWidth = Math.max(1.2, w * 0.014);
+    rr(ctx, -w * 0.18 + lean * 0.4, -h * 0.6, w * 0.36, h * 0.24, w * 0.05);
+    ctx.stroke();
+  }
   const bx = lean;
-  ellipse(ctx, bx, -h * 0.52, w * 0.17, h * 0.17, look.body);
-  ellipse(ctx, bx, -h * 0.47, w * 0.11, h * 0.1, look.cream);
-  // arms to the wheel
+  const turtle = look.ear === "turtle";
+  if (turtle) {
+    // the shell IS the torso: a mossy dome with plates
+    // and amber crystals, wider than the seat
+    const sg = detail === 0 ? look.dark
+      : bodyGrad("#4d9a7d", look.dark, "#1d4a3c", -h * 0.78, -h * 0.3);
+    ellipse(ctx, bx, -h * 0.54, w * 0.27, h * 0.27, sg);
+    ctx.strokeStyle = "rgba(20,50,40,0.6)";
+    ctx.lineWidth = Math.max(1.2, w * 0.014);
+    for (const [px, py, pr] of [[-0.13, -0.62, 0.1], [0.02, -0.68, 0.09], [-0.14, -0.42, 0.09], [0.1, -0.46, 0.1], [0.13, -0.64, 0.07]] as const) {
+      ctx.beginPath();
+      ctx.ellipse(bx + px * w, py * h, pr * w, pr * h * 0.85, 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const [px, ph] of [[-0.16, 0.16], [-0.02, 0.22], [0.12, 0.14]] as const) {
+      poly(ctx, [
+        [bx + px * w - w * 0.035, -h * 0.72],
+        [bx + px * w, -h * (0.72 + ph)],
+        [bx + px * w + w * 0.035, -h * 0.72],
+      ], "#ffb300");
+      if (detail >= 2)
+        poly(ctx, [
+          [bx + px * w - w * 0.014, -h * 0.72],
+          [bx + px * w, -h * (0.7 + ph)],
+          [bx + px * w + w * 0.008, -h * 0.72],
+        ], "rgba(255,255,255,0.8)");
+    }
+    ctx.strokeStyle = "#c9a227";
+    ctx.lineWidth = Math.max(1.5, w * 0.02);
+    ctx.beginPath();
+    ctx.ellipse(bx, -h * 0.54, w * 0.265, h * 0.265, 0, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+  } else {
+    // suited torso with a chest stripe
+    ellipse(ctx, bx, -h * 0.52, w * 0.175, h * 0.18,
+      bodyGrad(shade(look.body, 0.3), look.body, shade(look.body, -0.28), -h * 0.7, -h * 0.34));
+    ellipse(ctx, bx, -h * 0.47, w * 0.11, h * 0.1, look.cream);
+    if (detail >= 1) {
+      ctx.fillStyle = look.accent;
+      ctx.fillRect(bx - w * 0.16, -h * 0.56, w * 0.32, h * 0.045);
+    }
+    if (look.ear === "giraffe") {
+      ctx.fillStyle = look.dark;
+      for (const [px, py] of [[-0.1, -0.58], [0.08, -0.5], [-0.04, -0.42]] as const)
+        ellipse(ctx, bx + px * w, py * h, w * 0.04, w * 0.033, look.dark);
+    }
+    if (look.ear === "falcon") {
+      // folded wings over the shoulders
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(bx + side * w * 0.13, -h * 0.62);
+        ctx.rotate(side * (0.5 + Math.sin(t * 8) * 0.06));
+        ellipse(ctx, side * w * 0.05, h * 0.08, w * 0.055, h * 0.16, look.dark);
+        ctx.restore();
+      }
+    }
+    if (look.ear === "shark") {
+      poly(ctx, [
+        [bx - w * 0.06, -h * 0.62], [bx + w * 0.02, -h * 0.82], [bx + w * 0.08, -h * 0.6],
+      ], look.dark);
+    }
+  }
+  // steering wheel, turning with the steering
+  const wheelX = bx + steer * w * 0.035, wheelY = -h * 0.46;
+  if (detail >= 1) {
+    ctx.save();
+    ctx.translate(wheelX, wheelY);
+    ctx.rotate(steer * 0.7);
+    ctx.strokeStyle = "#263238";
+    ctx.lineWidth = Math.max(2, w * 0.028);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w * 0.115, h * 0.085, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1.2, w * 0.016);
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.115, 0);
+    ctx.lineTo(w * 0.115, 0);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, h * 0.085);
+    ctx.stroke();
+    ellipse(ctx, 0, 0, w * 0.03, w * 0.03, look.accent);
+    ctx.restore();
+  }
+  // arms to the wheel, gloves at the rim
+  const armW = turtle || look.ear === "elephant" || look.ear === "bear" ? 0.075 : 0.055;
   ctx.strokeStyle = look.body;
-  ctx.lineWidth = w * 0.055;
+  ctx.lineWidth = w * armW;
   ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(bx - w * 0.14, -h * 0.56);
-  ctx.quadraticCurveTo(bx - w * 0.24, -h * 0.5, bx - w * 0.17 + steer * w * 0.03, -h * 0.44);
-  ctx.moveTo(bx + w * 0.14, -h * 0.56);
-  ctx.quadraticCurveTo(bx + w * 0.24, -h * 0.5, bx + w * 0.17 + steer * w * 0.03, -h * 0.44);
-  ctx.stroke();
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(bx + side * w * (turtle ? 0.2 : 0.14), -h * 0.58);
+    ctx.quadraticCurveTo(
+      bx + side * w * 0.26, -h * 0.52,
+      wheelX + side * w * 0.11, wheelY + h * 0.01);
+    ctx.stroke();
+    ellipse(ctx, wheelX + side * w * 0.11, wheelY + h * 0.01, w * 0.04, w * 0.04, look.accent);
+  }
   // scarf fluttering in the slipstream
   const flut = Math.sin(t * 11 + cx * 0.02) * w * 0.035;
   poly(ctx, [
@@ -597,9 +1203,13 @@ function drawKart(
     [bx + w * 0.16 - angle * w * 0.22, -h * 0.5 + flut],
     [bx + w * 0.02 - angle * w * 0.22, -h * 0.46 + flut],
   ], look.accent);
-  // head + ears, the character read
-  const hx = bx * 1.15, hy = -h * 0.82;
-  const hr = w * 0.185;
+  if (detail >= 2) {
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fillRect(bx - w * 0.1, -h * 0.68, w * 0.2, h * 0.03);
+  }
+  // ----- head -----
+  const hx = bx * 1.15, hy = -h * 0.84;
+  const hr = w * (turtle ? 0.17 : 0.185);
   const earCol = look.ear === "panda" ? look.dark : look.body;
   const ear = (side: number) => {
     const ex = hx + side * hr * 0.68;
@@ -610,7 +1220,15 @@ function drawKart(
       ellipse(ctx, 0, -hr * 0.85, hr * 0.3, hr * 0.95, earCol);
       ellipse(ctx, 0, -hr * 0.85, hr * 0.15, hr * 0.66, look.cheek);
       ctx.restore();
-    } else if (look.ear === "panda" || look.ear === "tanuki" || look.ear === "deer") {
+    } else if (look.ear === "elephant") {
+      // huge ears flapping either side of the head
+      ctx.save();
+      ctx.translate(hx + side * hr * 0.75, hy - hr * 0.1);
+      ctx.rotate(side * (0.25 + Math.sin(t * 3.4) * 0.1));
+      ellipse(ctx, side * hr * 0.3, 0, hr * 0.62, hr * 0.85, look.dark);
+      ellipse(ctx, side * hr * 0.3, hr * 0.08, hr * 0.4, hr * 0.6, look.cheek);
+      ctx.restore();
+    } else if (look.ear === "panda" || look.ear === "tanuki" || look.ear === "deer" || look.ear === "bear") {
       ellipse(ctx, ex, hy - hr * 0.78, hr * 0.42, hr * 0.42, earCol);
       ellipse(ctx, ex, hy - hr * 0.78, hr * 0.2, hr * 0.2, look.cream);
       if (look.ear === "deer") {
@@ -623,11 +1241,20 @@ function drawKart(
         ctx.lineTo(ex + side * hr * 0.52, hy - hr * 1.52);
         ctx.stroke();
       }
-    } else if (look.ear === "owl" || look.ear === "penguin") {
+    } else if (look.ear === "giraffe") {
+      // ossicone with a knob, ear to the side
+      ctx.strokeStyle = look.dark;
+      ctx.lineWidth = Math.max(2, w * 0.02);
+      ctx.beginPath();
+      ctx.moveTo(ex, hy - hr * 0.8);
+      ctx.lineTo(ex + side * hr * 0.14, hy - hr * 1.42);
+      ctx.stroke();
+      ellipse(ctx, ex + side * hr * 0.14, hy - hr * 1.46, hr * 0.2, hr * 0.2, look.dark);
+      ellipse(ctx, hx + side * hr * 1.02, hy - hr * 0.42, hr * 0.34, hr * 0.2, earCol);
+    } else if (look.ear === "owl" || look.ear === "penguin" || look.ear === "turtle" || look.ear === "shark" || look.ear === "falcon") {
       if (look.ear === "owl")
         poly(ctx, [[ex - hr * 0.3, hy - hr * 0.7], [ex + hr * 0.34, hy - hr * 0.7], [ex + side * hr * 0.1, hy - hr * 1.35]], earCol);
     } else {
-      // fox / cat / wolf / squirrel: pointed ears
       poly(ctx, [
         [ex - hr * 0.42, hy - hr * 0.55],
         [ex + hr * 0.42, hy - hr * 0.55],
@@ -642,20 +1269,55 @@ function drawKart(
   };
   ear(-1);
   ear(1);
-  ellipse(ctx, hx, hy, hr, hr * 0.94, look.body);
+  if (look.ear === "horse") {
+    // mane streaming down the back of the head
+    poly(ctx, [
+      [hx - hr * 0.5, hy - hr * 1.05], [hx + hr * 0.1, hy - hr * 1.2],
+      [hx - hr * 0.1, hy - hr * 0.3], [hx - hr * 0.55, hy + hr * 0.5],
+      [hx - hr * 0.28, hy + hr * 0.1], [hx - hr * 0.7, hy + hr * 0.75],
+      [hx - hr * 0.85, hy - hr * 0.2],
+    ], look.dark);
+  }
+  if (look.ear === "falcon") {
+    for (let i = 0; i < 3; i++)
+      poly(ctx, [
+        [hx - hr * (0.2 + i * 0.22), hy - hr * 0.85],
+        [hx - hr * (0.75 + i * 0.22), hy - hr * (1.15 - i * 0.18)],
+        [hx - hr * (0.05 + i * 0.22), hy - hr * 0.62],
+      ], look.dark);
+  }
+  if (look.ear === "shark") {
+    poly(ctx, [
+      [hx - hr * 0.35, hy - hr * 0.85], [hx + hr * 0.05, hy - hr * 1.5],
+      [hx + hr * 0.4, hy - hr * 0.8],
+    ], look.dark);
+  }
+  if (turtle) {
+    // amber crystal crown
+    for (const [px, ph] of [[-0.42, 0.5], [0, 0.72], [0.42, 0.5]] as const)
+      poly(ctx, [
+        [hx + px * hr - hr * 0.17, hy - hr * 0.82],
+        [hx + px * hr, hy - hr * (0.82 + ph)],
+        [hx + px * hr + hr * 0.17, hy - hr * 0.82],
+      ], "#ffb300");
+  }
+  ellipse(ctx, hx, hy, hr, hr * 0.94,
+    bodyGrad(shade(look.body, 0.32), look.body, shade(look.body, -0.26), hy - hr, hy + hr));
   // back-of-head markings per species
   if (look.ear === "panda") {
     ellipse(ctx, hx - hr * 0.42, hy - hr * 0.1, hr * 0.3, hr * 0.42, look.dark);
     ellipse(ctx, hx + hr * 0.42, hy - hr * 0.1, hr * 0.3, hr * 0.42, look.dark);
-  } else if (look.ear === "tanuki") {
-    ellipse(ctx, hx, hy + hr * 0.34, hr * 0.78, hr * 0.42, look.cream);
-  } else if (look.ear === "penguin") {
-    ellipse(ctx, hx, hy + hr * 0.4, hr * 0.66, hr * 0.5, look.cream);
+  } else if (look.ear === "tanuki" || look.ear === "penguin") {
+    ellipse(ctx, hx, hy + hr * 0.78, hr * 0.42, hr * 0.22, look.cream);
   } else if (look.ear === "owl") {
     ellipse(ctx, hx - hr * 0.4, hy - hr * 0.05, hr * 0.34, hr * 0.4, look.cream);
     ellipse(ctx, hx + hr * 0.4, hy - hr * 0.05, hr * 0.34, hr * 0.4, look.cream);
-  } else {
-    ellipse(ctx, hx, hy + hr * 0.55, hr * 0.44, hr * 0.3, look.cream);
+  } else if (look.ear === "giraffe") {
+    ctx.fillStyle = look.dark;
+    for (const [px, py, pr] of [[-0.4, -0.3, 0.26], [0.3, -0.05, 0.22], [-0.1, 0.35, 0.28]] as const)
+      ellipse(ctx, hx + px * hr, hy + py * hr, pr * hr, pr * hr * 0.8, look.dark);
+  } else if (!turtle) {
+    ellipse(ctx, hx, hy + hr * 0.74, hr * 0.36, hr * 0.2, look.cream);
     ctx.strokeStyle = look.dark;
     ctx.lineWidth = Math.max(1.5, w * 0.018);
     ctx.lineCap = "round";
@@ -664,6 +1326,40 @@ function drawKart(
     ctx.quadraticCurveTo(hx, hy - hr * 0.78, hx + hr * 0.3, hy - hr * 0.55);
     ctx.stroke();
   }
+  // face side coming into view at a big drift slip
+  if (Math.abs(angle) > 0.22 && detail >= 1) {
+    const side = Math.sign(angle);
+    const fx = hx + side * hr * 0.78;
+    ellipse(ctx, fx, hy + hr * 0.18, hr * 0.42, hr * 0.34, look.cream);
+    ellipse(ctx, fx + side * hr * 0.1, hy - hr * 0.18, hr * 0.13, hr * 0.17, "#263238");
+    ellipse(ctx, fx + side * hr * 0.14, hy - hr * 0.24, hr * 0.05, hr * 0.06, "#ffffff");
+    if (look.ear === "falcon" || look.ear === "owl" || look.ear === "penguin") {
+      poly(ctx, [
+        [fx + side * hr * 0.2, hy + hr * 0.02],
+        [fx + side * hr * 0.62, hy + hr * 0.22],
+        [fx + side * hr * 0.18, hy + hr * 0.34],
+      ], "#ffb300");
+    } else if (look.ear === "elephant") {
+      ctx.strokeStyle = look.body;
+      ctx.lineWidth = hr * 0.34;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx + side * hr * 0.25, hy + hr * 0.25);
+      ctx.quadraticCurveTo(fx + side * hr * 0.75, hy + hr * 0.7, fx + side * hr * 0.55, hy + hr * 1.15);
+      ctx.stroke();
+    } else if (look.ear === "shark") {
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 3; i++)
+        poly(ctx, [
+          [fx + side * hr * (0.05 + i * 0.2), hy + hr * 0.32],
+          [fx + side * hr * (0.15 + i * 0.2), hy + hr * 0.52],
+          [fx + side * hr * (0.25 + i * 0.2), hy + hr * 0.32],
+        ], "#ffffff");
+    } else {
+      ellipse(ctx, fx + side * hr * 0.36, hy + hr * 0.12, hr * 0.11, hr * 0.09, "#263238");
+    }
+    ellipse(ctx, fx - side * hr * 0.18, hy + hr * 0.3, hr * 0.2, hr * 0.13, look.cheek);
+  }
   // goggles strap across the back of the head
   ctx.strokeStyle = "#263238";
   ctx.lineWidth = Math.max(1.5, w * 0.02);
@@ -671,16 +1367,28 @@ function drawKart(
   ctx.moveTo(hx - hr * 0.98, hy - hr * 0.18);
   ctx.quadraticCurveTo(hx, hy - hr * 0.34, hx + hr * 0.98, hy - hr * 0.18);
   ctx.stroke();
+  if (detail >= 3) {
+    // pretty rim light down one side of head and body
+    ctx.strokeStyle = "rgba(255,224,178,0.65)";
+    ctx.lineWidth = Math.max(1.5, w * 0.016);
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, hr * 0.97, hr * 0.91, 0, Math.PI * 1.05, Math.PI * 1.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.46, -h * 0.32);
+    ctx.lineTo(-w * 0.31, bodyTop);
+    ctx.stroke();
+  }
   ctx.restore();
-  if (opts.name && w > 46) {
+  if (opts.name && wIn > 46) {
     ctx.save();
-    ctx.font = `900 ${Math.max(13, Math.min(21, w * 0.16))}px ${FONT}`;
+    ctx.font = `900 ${Math.max(13, Math.min(21, wIn * 0.16))}px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     const tw = ctx.measureText(opts.name).width + 16;
-    const ny = groundY - h * 1.22;
+    const ny = groundY - lift - h * 1.24;
     ctx.fillStyle = "rgba(13,18,38,0.72)";
-    rr(ctx, cx - tw / 2, ny - Math.max(20, w * 0.2), tw, Math.max(20, w * 0.2), 8);
+    rr(ctx, cx - tw / 2, ny - Math.max(20, wIn * 0.2), tw, Math.max(20, wIn * 0.2), 8);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.fillText(opts.name, cx, ny - 2);
@@ -693,6 +1401,7 @@ function drawKart(
 function drawSprite(
   ctx: CanvasRenderingContext2D, kind: string,
   x: number, groundY: number, w: number, flat: boolean, t: number, seed: number,
+  theme?: TrackTheme,
 ) {
   if (w < 3) return;
   ctx.save();
@@ -759,11 +1468,109 @@ function drawSprite(
       ctx.fill();
     }
   } else if (kind === "crystal") {
-    const cols = flat ? ["#7e57c2"] : ["#5e35b1", "#7e57c2", "#b39ddb"];
+    const cols = flat ? ["#5e4b8b"] : ["#453a75", "#5e4b8b", "#8a76b8"];
     poly(ctx, [[-w * 0.3, 0], [-w * 0.12, -w * 0.95], [w * 0.08, 0]], cols[0] as string);
-    poly(ctx, [[-w * 0.05, 0], [w * 0.18, -w * 1.25], [w * 0.34, 0]], cols[1] as string);
+    poly(ctx, [[-w * 0.05, 0], [w * 0.18, -w * 0.92], [w * 0.34, 0]], cols[1] as string);
     poly(ctx, [[w * 0.1, 0], [w * 0.34, -w * 0.7], [w * 0.46, 0]], cols[2] as string);
-    if (!flat) ellipse(ctx, w * 0.16, -w * 1.05, w * 0.05, w * 0.09, "rgba(255,255,255,0.85)");
+    if (!flat) ellipse(ctx, w * 0.16, -w * 0.78, w * 0.04, w * 0.07, "rgba(255,255,255,0.7)");
+  } else if (kind === "house" || kind === "stand" || kind === "tower") {
+    // buildings with a lit front face and a darker side
+    // face, so the roadside reads as solid blocks the
+    // kart passes, not flat cut-outs
+    const bw = kind === "tower" ? w * 0.62 : w * 0.95;
+    const bh = kind === "tower" ? w * 2.1 : kind === "stand" ? w * 0.85 : w * 1.05;
+    const wall = theme?.building ?? "#4a4468";
+    const roof = theme?.roof ?? "#8e3a5b";
+    // side face (in shade)
+    poly(ctx, [
+      [bw * 0.5, 0], [bw * 0.82, -bh * 0.14],
+      [bw * 0.82, -bh - bh * 0.14], [bw * 0.5, -bh],
+    ], shade(wall, -0.38));
+    // front face catching the dusk
+    ctx.fillStyle = flat ? wall : shade(wall, 0.12);
+    ctx.fillRect(-bw * 0.5, -bh, bw, bh);
+    if (!flat) {
+      const wg = ctx.createLinearGradient(-bw * 0.5, 0, bw * 0.5, 0);
+      wg.addColorStop(0, "rgba(255,214,150,0.28)");
+      wg.addColorStop(0.5, "rgba(255,214,150,0)");
+      wg.addColorStop(1, "rgba(10,14,30,0.3)");
+      ctx.fillStyle = wg;
+      ctx.fillRect(-bw * 0.5, -bh, bw, bh);
+    }
+    // roof prism
+    poly(ctx, [
+      [-bw * 0.62, -bh], [0, -bh - w * 0.34], [bw * 0.62, -bh],
+    ], roof);
+    poly(ctx, [
+      [0, -bh - w * 0.34], [bw * 0.62, -bh], [bw * 0.9, -bh - bh * 0.14],
+      [bw * 0.3, -bh - w * 0.34 - bh * 0.14],
+    ], shade(roof, -0.35));
+    if (kind === "stand") {
+      // grandstand tiers with a crowd of dots and a banner
+      for (let row = 0; row < 3; row++) {
+        ctx.fillStyle = shade(wall, -0.15 - row * 0.12);
+        ctx.fillRect(-bw * 0.5, -bh + row * bh * 0.3, bw, bh * 0.3);
+        if (!flat)
+          for (let i = 0; i < 9; i++) {
+            const cx0 = -bw * 0.44 + i * bw * 0.11 + hash(seed + row * 9 + i) * bw * 0.04;
+            ellipse(ctx, cx0, -bh + row * bh * 0.3 + bh * 0.16,
+              Math.max(1, w * 0.028), Math.max(1, w * 0.028),
+              ["#ffd54f", "#f48fb1", "#81d4fa", "#ffffff"][Math.floor(hash(seed * 3 + i + row) * 4)] as string);
+          }
+      }
+      ctx.fillStyle = "#c62828";
+      ctx.fillRect(-bw * 0.5, -bh - w * 0.1, bw, w * 0.1);
+    } else if (!flat) {
+      // lit windows
+      const cols = kind === "tower" ? 3 : 4;
+      const rows = kind === "tower" ? 6 : 3;
+      for (let cx0 = 0; cx0 < cols; cx0++)
+        for (let cy0 = 0; cy0 < rows; cy0++) {
+          if (hash(seed * 7 + cx0 * 13 + cy0 * 29) < 0.35) continue;
+          ctx.fillStyle = hash(seed + cx0 + cy0) < 0.7 ? "#ffd54f" : "#b3e5fc";
+          const wx = -bw * 0.38 + cx0 * (bw * 0.76 / Math.max(1, cols - 1)) - w * 0.045;
+          const wy = -bh + bh * 0.14 + cy0 * (bh * 0.72 / Math.max(1, rows - 1));
+          ctx.fillRect(wx, wy, w * 0.09, w * 0.12);
+        }
+      if (kind === "tower") {
+        ellipse(ctx, 0, -bh - w * 0.42, w * 0.07, w * 0.07, "#ffd54f");
+        ctx.strokeStyle = "#37474f";
+        ctx.lineWidth = Math.max(1.5, w * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(0, -bh - w * 0.34);
+        ctx.lineTo(0, -bh - w * 0.42);
+        ctx.stroke();
+      }
+    }
+  } else if (kind === "pine") {
+    const trunkH = w * 0.4;
+    ctx.fillStyle = "#4e342e";
+    ctx.fillRect(-w * 0.045, -trunkH, w * 0.09, trunkH);
+    const greens = flat ? ["#1b5e20"] : ["#14402f", "#1b5e20", "#2e7d32"];
+    for (let i = 0; i < 3; i++) {
+      const tw = w * (0.85 - i * 0.2);
+      const ty = -trunkH - i * w * 0.42;
+      poly(ctx, [[-tw / 2, ty], [tw / 2, ty], [0, ty - w * 0.62]],
+        greens[i % greens.length] as string);
+      if (!flat)
+        poly(ctx, [[0, ty - w * 0.62], [tw / 2, ty], [0, ty]],
+          shade(greens[i % greens.length] as string, -0.3));
+    }
+  } else if (kind === "rock" || kind === "ice") {
+    const base = kind === "ice" ? "#b3e5fc" : "#607d8b";
+    poly(ctx, [
+      [-w * 0.45, 0], [-w * 0.3, -w * 0.62], [0, -w * 0.95],
+      [w * 0.34, -w * 0.55], [w * 0.48, 0],
+    ], flat ? base : shade(base, 0.08));
+    poly(ctx, [
+      [0, -w * 0.95], [w * 0.34, -w * 0.55], [w * 0.48, 0], [w * 0.05, 0],
+    ], shade(base, -0.32));
+    if (!flat) {
+      poly(ctx, [[-w * 0.3, -w * 0.62], [0, -w * 0.95], [-w * 0.05, -w * 0.4]],
+        "rgba(255,255,255,0.55)");
+      if (kind === "ice")
+        ellipse(ctx, w * 0.12, -w * 0.72, w * 0.05, w * 0.09, "rgba(255,255,255,0.9)");
+    }
   } else {
     // cathedral pillar with a gold capital
     const ph = w * 1.7;
@@ -794,10 +1601,20 @@ export function drawRace(
   const perf = quality === "performance";
   const light = quality === "light";
   const pretty = quality === "pretty";
+  const detail = perf ? 0 : light ? 1 : pretty ? 3 : 2;
   const drawDist = perf ? 55 : light ? 78 : pretty ? 135 : 108;
   const p = s.player;
+  const theme = s.track.theme;
   const t = s.time + (s.phase === "countdown" ? 3.6 - s.countT : 0);
-  const horizon = viewH * 0.44;
+  // horizon pitches over hills and lifts while gliding
+  const horizon = viewH * (0.44 + s.cam.pitch) - p.height * viewH * 0.03;
+  // camera roll: the whole scene leans into the curve
+  ctx.save();
+  if (!perf && Math.abs(s.cam.roll) > 0.0005) {
+    ctx.translate(viewW / 2, viewH * 0.62);
+    ctx.rotate(s.cam.roll);
+    ctx.translate(-viewW / 2, -viewH * 0.62);
+  }
 
   // ----- sky -----
   if (perf) {
@@ -805,12 +1622,12 @@ export function drawRace(
     ctx.fillRect(0, 0, viewW, viewH);
   } else {
     const sky = ctx.createLinearGradient(0, 0, 0, horizon * 1.25);
-    sky.addColorStop(0, "#141b3d");
-    sky.addColorStop(0.45, "#3a2a63");
-    sky.addColorStop(0.78, "#b5526b");
-    sky.addColorStop(1, "#f2a65a");
+    sky.addColorStop(0, theme.sky[0]);
+    sky.addColorStop(0.45, theme.sky[1]);
+    sky.addColorStop(0.78, theme.sky[2]);
+    sky.addColorStop(1, theme.sky[3]);
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.fillRect(-viewW * 0.08, -viewH * 0.08, viewW * 1.16, viewH * 1.16);
     // stars fading in overhead
     if (!light) {
       for (let i = 0; i < 70; i++) {
@@ -832,16 +1649,16 @@ export function drawRace(
       ctx.fillStyle = halo;
       ctx.fillRect(sunX - viewH * 0.34, sunY - viewH * 0.34, viewH * 0.68, viewH * 0.68);
     }
-    ellipse(ctx, sunX, sunY, viewH * 0.055, viewH * 0.055, "#ffcc80");
-    ellipse(ctx, sunX, sunY, viewH * 0.042, viewH * 0.042, "#ffe0b2");
+    ellipse(ctx, sunX, sunY, viewH * 0.055, viewH * 0.055, theme.sun);
+    ellipse(ctx, sunX, sunY, viewH * 0.042, viewH * 0.042, "#fff8e1");
     // clouds drifting past
     ctx.fillStyle = "rgba(255,205,210,0.5)";
     for (let i = 0; i < (light ? 3 : 6); i++) {
       const cx = (((hash(i * 13 + 4) + t * 0.004 * (1 + i * 0.3) - s.bgOffset * 0.3) % 1.2) - 0.1) * viewW;
       const cy = horizon * (0.16 + hash(i * 17) * 0.4);
       const cw = viewW * (0.1 + hash(i * 19) * 0.12);
-      ellipse(ctx, cx, cy, cw * 0.5, cw * 0.1, "rgba(255,205,210,0.45)");
-      ellipse(ctx, cx + cw * 0.22, cy - cw * 0.05, cw * 0.32, cw * 0.09, "rgba(255,224,226,0.5)");
+      ellipse(ctx, cx, cy, cw * 0.42, cw * 0.07, "rgba(255,205,210,0.22)");
+      ellipse(ctx, cx + cw * 0.2, cy - cw * 0.04, cw * 0.26, cw * 0.06, "rgba(255,224,226,0.26)");
     }
     // far mountains, two parallax layers
     const ridge = (amp: number, col: string, off: number, seed: number) => {
@@ -857,8 +1674,8 @@ export function drawRace(
       ctx.closePath();
       ctx.fill();
     };
-    ridge(viewH * 0.2, "#2c2a55", s.bgOffset * 0.55, 1.7);
-    ridge(viewH * 0.13, "#1e2b45", s.bgOffset * 1.1, 4.2);
+    ridge(viewH * 0.2, theme.mountainFar, s.bgOffset * 0.55, 1.7);
+    ridge(viewH * 0.13, theme.mountainNear, s.bgOffset * 1.1, 4.2);
     // the cathedral silhouette on its hill
     const catX = viewW * (0.2 - ((s.bgOffset * 0.8) % 0.9));
     const catY = horizon + 2;
@@ -890,9 +1707,9 @@ export function drawRace(
 
   // ----- road -----
   const position = p.dist;
-  const baseSeg = segAt(position);
+  const baseSeg = segAt(s.track, position);
   const basePct = (position % SEG_LEN) / SEG_LEN;
-  const playerSeg = segAt(position + PLAYER_Z);
+  const playerSeg = segAt(s.track, position + PLAYER_Z);
   const playerPct = ((position + PLAYER_Z) % SEG_LEN) / SEG_LEN;
   const playerY = lerp(playerSeg.p1.y, playerSeg.p2.y, playerPct);
   const maxYStart = viewH;
@@ -908,18 +1725,21 @@ export function drawRace(
   ) => {
     const dz = Math.max(1, worldZ - camZ);
     const scale = CAMERA_DEPTH / dz;
+    // FOV widening: at speed the world spreads outward
+    // from the centre, which is most of the speed feel
+    const fov = s.cam.fov;
     return {
       scale,
-      x: viewW / 2 + (scale * (worldX - camX) * viewW) / 2,
-      y: horizon + (scale * (camY - worldY) * viewH) / 2,
-      w: (scale * ROAD_WIDTH * viewW) / 2,
+      x: viewW / 2 + (scale * (worldX - camX) * viewW * fov) / 2,
+      y: horizon + (scale * (camY - worldY) * viewH * (0.92 + 0.08 * fov)) / 2,
+      w: (scale * ROAD_WIDTH * viewW * fov) / 2,
     };
   };
 
-  const camY = CAMERA_HEIGHT + playerY;
-  const camX = p.x * ROAD_WIDTH;
+  const camY = CAMERA_HEIGHT + playerY + p.height * 620;
+  const camX = s.cam.x * ROAD_WIDTH;
   const camZReal = position - PLAYER_Z; // camera behind the kart
-  const lapBase = Math.floor(position / TRACK_LEN) * TRACK_LEN;
+  const lapBase = Math.floor(position / s.track.len) * s.track.len;
 
   interface Row {
     seg: Segment;
@@ -931,11 +1751,11 @@ export function drawRace(
   }
   const rows: Row[] = [];
   for (let n = 0; n < drawDist; n++) {
-    const seg = TRACK[(baseSeg.index + n) % TRACK.length] as Segment;
+    const seg = s.track.segs[(baseSeg.index + n) % s.track.segs.length] as Segment;
     const looped = seg.index < baseSeg.index;
     const fog = perf ? 0 : Math.pow(n / drawDist, 2) * fogDensity / 5;
-    const z1 = seg.p1.z + (looped ? TRACK_LEN : 0);
-    const z2 = seg.p2.z + (looped ? TRACK_LEN : 0);
+    const z1 = seg.p1.z + (looped ? s.track.len : 0);
+    const z2 = seg.p2.z + (looped ? s.track.len : 0);
     const q1 = project(x, seg.p1.y, z1 + lapBase, camX, camY, camZReal);
     const q2 = project(x + dx, seg.p2.y, z2 + lapBase, camX, camY, camZReal);
     x += dx;
@@ -971,8 +1791,14 @@ export function drawRace(
     }
     const alt = Math.floor(seg.index / 3) % 2 === 0;
     const isStart = seg.index === 2;
-    // ground
-    ctx.fillStyle = perf ? "#e8f5e9" : alt ? "#2f7d4f" : "#2a7348";
+    const inGlide = seg.index >= s.track.glideFrom && seg.index < s.track.glideTo;
+    // banking: the road surface tilts into the curve
+    const b1 = perf ? 0 : seg.curve * p1.w * 0.013;
+    const b2 = perf ? 0 : seg.curve * p2.w * 0.013;
+    // ground (water / gorge under the glide zone)
+    ctx.fillStyle = perf ? "#e8f5e9"
+      : inGlide ? theme.water
+      : alt ? theme.ground[0] : theme.ground[1];
     ctx.fillRect(0, p2.y, viewW, p1.y - p2.y + 1);
     if (!perf && !light && alt) {
       // flower speckles on the grass verge
@@ -988,11 +1814,22 @@ export function drawRace(
     const rumble = isStart
       ? (seg.index % 2 ? "#263238" : "#ffffff")
       : alt ? "#e53935" : "#f5f5f5";
-    quad(p1.x - p1.w - r1, p1.y, p1.x - p1.w, p1.y, p2.x - p2.w, p2.y, p2.x - p2.w - r2, p2.y, perf ? "#b0bec5" : rumble);
-    quad(p1.x + p1.w + r1, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x + p2.w + r2, p2.y, perf ? "#b0bec5" : rumble);
-    // asphalt with a dusk sheen
-    quad(p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y,
-      perf ? (alt ? "#90a4ae" : "#78909c") : alt ? "#3d4457" : "#363e50");
+    quad(p1.x - p1.w - r1, p1.y + b1, p1.x - p1.w, p1.y + b1, p2.x - p2.w, p2.y + b2, p2.x - p2.w - r2, p2.y + b2, perf ? "#b0bec5" : inGlide ? "#42a5f5" : rumble);
+    quad(p1.x + p1.w + r1, p1.y - b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x + p2.w + r2, p2.y - b2, perf ? "#b0bec5" : inGlide ? "#42a5f5" : rumble);
+    // asphalt with a dusk sheen (a bridge deck over the
+    // glide zone, planks catching the light)
+    quad(p1.x - p1.w, p1.y + b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x - p2.w, p2.y + b2,
+      perf ? (alt ? "#90a4ae" : "#78909c")
+        : inGlide ? (alt ? "#7a5c42" : "#6d5138")
+        : alt ? theme.road[0] : theme.road[1]);
+    if (inGlide && !perf && seg.index % 2 === 0) {
+      ctx.strokeStyle = "rgba(255,224,178,0.35)";
+      ctx.lineWidth = Math.max(1, p1.w * 0.008);
+      ctx.beginPath();
+      ctx.moveTo(p1.x - p1.w, p1.y + b1);
+      ctx.lineTo(p1.x + p1.w, p1.y - b1);
+      ctx.stroke();
+    }
     if (isStart && !perf) {
       // checkered start line across the road
       const cols = 8;
@@ -1008,8 +1845,8 @@ export function drawRace(
     // gold edge lines
     if (!perf) {
       const e1 = Math.max(1, p1.w * 0.012), e2 = Math.max(1, p2.w * 0.012);
-      quad(p1.x - p1.w, p1.y, p1.x - p1.w + e1 * 2, p1.y, p2.x - p2.w + e2 * 2, p2.y, p2.x - p2.w, p2.y, "#c9a227");
-      quad(p1.x + p1.w - e1 * 2, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x + p2.w - e2 * 2, p2.y, "#c9a227");
+      quad(p1.x - p1.w, p1.y + b1, p1.x - p1.w + e1 * 2, p1.y + b1, p2.x - p2.w + e2 * 2, p2.y + b2, p2.x - p2.w, p2.y + b2, inGlide ? "#81d4fa" : "#c9a227");
+      quad(p1.x + p1.w - e1 * 2, p1.y - b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x + p2.w - e2 * 2, p2.y - b2, inGlide ? "#81d4fa" : "#c9a227");
     }
     // lane dashes
     if (alt && !isStart) {
@@ -1025,7 +1862,7 @@ export function drawRace(
     // dusk fog swallowing the far road
     if (row.fog > 0.02) {
       ctx.globalAlpha = Math.min(0.85, row.fog);
-      ctx.fillStyle = "#8e5a72";
+      ctx.fillStyle = theme.fog;
       ctx.fillRect(0, p2.y, viewW, p1.y - p2.y + 1);
       ctx.globalAlpha = 1;
     }
@@ -1035,13 +1872,13 @@ export function drawRace(
   // ----- scenery + CPU karts, far to near -----
   const cpuBySeg = new Map<number, CpuRacer[]>();
   for (const c of s.cpus) {
-    const idx = segAt(c.dist).index;
+    const idx = segAt(s.track, c.dist).index;
     const arr = cpuBySeg.get(idx) ?? [];
     arr.push(c);
     cpuBySeg.set(idx, arr);
   }
   for (let n = drawDist - 1; n >= 0; n--) {
-    const seg = TRACK[(baseSeg.index + n) % TRACK.length] as Segment;
+    const seg = s.track.segs[(baseSeg.index + n) % s.track.segs.length] as Segment;
     const pr = proj.get(seg.index);
     if (!pr) continue;
     ctx.save();
@@ -1052,7 +1889,54 @@ export function drawRace(
       const scale = pr.scale;
       const destW = (scale * (seg.sprite.kind === "pillar" ? 620 : 1500) * viewW) / 2;
       const destX = pr.x + (scale * seg.sprite.offset * ROAD_WIDTH * viewW) / 2;
-      drawSprite(ctx, seg.sprite.kind, destX, pr.y, destW, perf, t, seg.index);
+      drawSprite(ctx, seg.sprite.kind, destX, pr.y, destW, perf, t, seg.index, theme);
+    }
+    // guardrails: posts and a rail line running along
+    // both edges, so the road's boundary and the curve
+    // ahead read as solid structure
+    if (!perf && !(light && n % 2 === 1)) {
+      const nextPr = proj.get((seg.index + 1) % s.track.segs.length);
+      if (nextPr && pr.w > 14) {
+        for (const side of [-1, 1]) {
+          const ex1 = pr.x + side * pr.w * 1.16;
+          const ex2 = nextPr.x + side * nextPr.w * 1.16;
+          const railH1 = pr.w * 0.055, railH2 = nextPr.w * 0.055;
+          ctx.strokeStyle = seg.index % 6 < 3 ? "rgba(236,239,241,0.9)" : "rgba(229,57,53,0.9)";
+          ctx.lineWidth = Math.max(1.2, pr.w * 0.014);
+          ctx.beginPath();
+          ctx.moveTo(ex1, pr.y - railH1);
+          ctx.lineTo(ex2, nextPr.y - railH2);
+          ctx.stroke();
+          if (seg.index % 3 === 0) {
+            ctx.strokeStyle = "#455a64";
+            ctx.lineWidth = Math.max(1.2, pr.w * 0.016);
+            ctx.beginPath();
+            ctx.moveTo(ex1, pr.y);
+            ctx.lineTo(ex1, pr.y - railH1);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    // glide zone gate: banners where the kite opens
+    if (seg.index === s.track.glideFrom || seg.index === s.track.glideTo) {
+      const gw = pr.w * 1.2;
+      const gh = Math.min(viewH * 0.3, pr.w * 0.85);
+      if (gw > 20) {
+        ctx.fillStyle = "#263238";
+        ctx.fillRect(pr.x - gw, pr.y - gh, Math.max(3, gw * 0.045), gh);
+        ctx.fillRect(pr.x + gw - Math.max(3, gw * 0.045), pr.y - gh, Math.max(3, gw * 0.045), gh);
+        ctx.fillStyle = seg.index === s.track.glideFrom ? "#0277bd" : "#2e7d32";
+        rr(ctx, pr.x - gw, pr.y - gh, gw * 2, gh * 0.26, 6);
+        ctx.fill();
+        if (gh > 46) {
+          ctx.font = `900 ${Math.min(34, gh * 0.17)}px ${FONT}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(seg.index === s.track.glideFrom ? "カイト滑空！" : "着地", pr.x, pr.y - gh + gh * 0.13);
+        }
+      }
     }
     if (seg.chevron !== 0) {
       const scale = pr.scale;
@@ -1110,10 +1994,10 @@ export function drawRace(
     if (cpusHere) {
       for (const c of cpusHere) {
         // only draw CPUs ahead of the camera segment
-        const ahead = ((c.dist - position) % TRACK_LEN + TRACK_LEN) % TRACK_LEN;
+        const ahead = ((c.dist - position) % s.track.len + s.track.len) % s.track.len;
         if (ahead > drawDist * SEG_LEN) continue;
         const pct = (c.dist % SEG_LEN) / SEG_LEN;
-        const next = proj.get((seg.index + 1) % TRACK.length);
+        const next = proj.get((seg.index + 1) % s.track.segs.length);
         const scale = lerp(pr.scale, next?.scale ?? pr.scale, pct);
         const destX = lerp(pr.x, next?.x ?? pr.x, pct) +
           (scale * c.x * ROAD_WIDTH * viewW) / 2;
@@ -1123,10 +2007,11 @@ export function drawRace(
         drawKart(ctx, s.looks[c.look] as RacerLook, destX, destY, destW,
           c.angle, Math.sign(c.angle), t + c.phase,
           {
-            flat: perf,
+            detail,
             boost: c.boostT > 0 ? 1 : 0,
             wheelSpin: c.dist * 0.02,
             name: (s.looks[c.look] as RacerLook).name,
+            lift: c.height * destW * 0.62,
           });
         if (c.drifting && !perf && !light && Math.random() < 0.6)
           fxPool.push({
@@ -1143,12 +2028,17 @@ export function drawRace(
 
   // ----- player kart -----
   const speedPct = p.speed / MAX_SPEED;
-  const kartW = Math.min(viewW * 0.42, viewH * 0.52);
+  const kartW = Math.min(Math.max(viewW * 0.40, 170), viewH * 0.46, 430) *
+    (1 - speedPct * 0.045 - (p.boostT > 0 ? 0.03 : 0));
   const bounce = p.offroad && p.speed > 400
     ? Math.abs(Math.sin(t * 34)) * viewH * 0.012
     : Math.sin(t * 17) * viewH * 0.0022 * speedPct;
-  const kartX = viewW / 2 + p.steerVis * viewW * 0.012 - p.angle * viewW * 0.02;
+  // the kart sits off-centre by however much the lagging
+  // camera has not caught up with its line
+  const kartX = viewW / 2 + (p.x - s.cam.x) * viewW * 0.3 +
+    p.steerVis * viewW * 0.012 - p.angle * viewW * 0.02;
   const kartY = viewH * 0.985 - bounce;
+  const kartLift = p.height * viewH * 0.16;
 
   // drift smoke + tier sparks from the rear tyres
   if (!perf && s.phase !== "countdown") {
@@ -1227,13 +2117,14 @@ export function drawRace(
   drawKart(ctx, s.looks[0] as RacerLook, kartX, kartY, kartW,
     p.angle, p.steerVis, t,
     {
-      flat: perf,
+      detail,
       boost: p.boostT > 0 ? p.boostTier : 0,
       wheelSpin: p.dist * 0.02,
+      lift: kartLift,
     });
 
   // boost speed lines + vignette (pretty / normal)
-  if (!perf && !light && p.boostT > 0) {
+  if (!perf && !light && (p.boostT > 0 || p.gliding || speedPct > 1.02)) {
     ctx.strokeStyle = "rgba(255,255,255,0.5)";
     ctx.lineWidth = 2.5;
     for (let i = 0; i < 14; i++) {
@@ -1258,6 +2149,7 @@ export function drawRace(
     ctx.fillRect(0, 0, viewW, viewH);
   }
 
+  ctx.restore(); // camera roll ends; HUD stays level
   drawHud(ctx, viewW, viewH, s, perf, t);
 }
 
@@ -1314,9 +2206,12 @@ function drawHud(
     ctx.fillText(`ベスト ${fmtRaceTime(bestLap)}`, 112, 140);
   }
 
-  // progress bar with every racer as a dot
-  const barW = Math.min(viewW * 0.44, 460, viewW - 196);
-  const barX = Math.max(176, (viewW - barW) / 2);
+  // progress bar with every racer as a dot (kept clear
+  // of the minimap at the top right)
+  const mapW = viewW > 640 ? 196 : 132;
+  const barW = Math.min(viewW * 0.4, 420, viewW - 210 - mapW);
+  const barX = Math.max(176, (viewW - barW) / 2 - mapW * 0.18);
+  if (barW > 80) {
   ctx.fillStyle = panel;
   rr(ctx, barX - 10, 12, barW + 20, 40, 12);
   ctx.fill();
@@ -1327,7 +2222,7 @@ function drawHud(
     ctx.fillStyle = perf ? "#78909c" : "#ffd54f";
     ctx.fillRect(barX + (barW * lapMark) / RACE_LAPS - 1, 24, 2, 16);
   }
-  const total = TRACK_LEN * RACE_LAPS;
+  const total = s.track.len * RACE_LAPS;
   const dot = (dist: number, col: string, big: boolean) => {
     const dx = barX + clamp(dist / total, 0, 1) * barW;
     ellipse(ctx, dx, 32, big ? 8 : 5.5, big ? 8 : 5.5, col);
@@ -1341,19 +2236,124 @@ function drawHud(
   };
   for (const c of s.cpus) dot(c.dist, (s.looks[c.look] as RacerLook).kart, false);
   dot(p.dist, (s.looks[0] as RacerLook).kart, true);
+  }
+
+  // ----- minimap: the course shape, the glide zone,
+  // the goal, and every racer; you are the gold diamond
+  {
+    const mw = mapW, mh = viewW > 640 ? 168 : 118;
+    const mx = viewW - mw - 12, my = 12;
+    ctx.fillStyle = panel;
+    rr(ctx, mx, my, mw, mh, 14);
+    ctx.fill();
+    if (!perf) {
+      ctx.strokeStyle = "rgba(201,162,39,0.8)";
+      ctx.lineWidth = 2;
+      rr(ctx, mx, my, mw, mh, 14);
+      ctx.stroke();
+    }
+    const pad = 16;
+    const iw = mw - pad * 2, ih = mh - pad * 2 - 14;
+    const pt = (dist: number) => {
+      const frac = ((dist % s.track.len) + s.track.len) % s.track.len / s.track.len;
+      const f = frac * s.track.map.length;
+      const i0 = Math.floor(f) % s.track.map.length;
+      const i1 = (i0 + 1) % s.track.map.length;
+      const a = s.track.map[i0] as { x: number; y: number };
+      const b = s.track.map[i1] as { x: number; y: number };
+      const u = f - Math.floor(f);
+      return {
+        x: mx + pad + (a.x + (b.x - a.x) * u) * iw,
+        y: my + pad + 12 + (a.y + (b.y - a.y) * u) * ih,
+      };
+    };
+    // course outline, thick enough to read at a glance
+    const trace = (from: number, to: number) => {
+      ctx.beginPath();
+      for (let i = from; i <= to; i++) {
+        const m = s.track.map[i % s.track.map.length] as { x: number; y: number };
+        const x = mx + pad + m.x * iw;
+        const y = my + pad + 12 + m.y * ih;
+        if (i === from) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    };
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = perf ? "#90a4ae" : "rgba(255,255,255,0.85)";
+    ctx.lineWidth = viewW > 640 ? 7 : 5.5;
+    trace(0, s.track.map.length);
+    ctx.strokeStyle = perf ? "#546e7a" : "#3d4457";
+    ctx.lineWidth = viewW > 640 ? 4.4 : 3.4;
+    trace(0, s.track.map.length);
+    // glide zone in sky blue
+    ctx.strokeStyle = "#42a5f5";
+    trace(s.track.glideFrom, s.track.glideTo);
+    // goal: a small checker square at the start line
+    const goal = pt(0);
+    const gs = viewW > 640 ? 11 : 9;
+    for (let gy = 0; gy < 2; gy++)
+      for (let gx = 0; gx < 2; gx++) {
+        ctx.fillStyle = (gx + gy) % 2 ? "#263238" : "#ffffff";
+        ctx.fillRect(goal.x - gs / 2 + gx * gs / 2, goal.y - gs / 2 + gy * gs / 2, gs / 2, gs / 2);
+      }
+    ctx.strokeStyle = "#ffd54f";
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(goal.x - gs / 2, goal.y - gs / 2, gs, gs);
+    // CPU dots in their kart colours
+    for (const c of s.cpus) {
+      const cp = pt(c.dist);
+      const look = s.looks[c.look] as RacerLook;
+      ellipse(ctx, cp.x, cp.y, look.size > 1.15 ? 5.5 : 4.2, look.size > 1.15 ? 5.5 : 4.2, look.kart);
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, look.size > 1.15 ? 5.5 : 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // you: a pulsing gold diamond that cannot be missed
+    const me = pt(p.dist);
+    const pulse = 1 + Math.sin(t * 6) * 0.16;
+    const dr = (viewW > 640 ? 8.5 : 7.5) * pulse;
+    ctx.fillStyle = "rgba(255,213,79,0.35)";
+    ctx.beginPath();
+    ctx.arc(me.x, me.y, dr * 1.7, 0, Math.PI * 2);
+    ctx.fill();
+    poly(ctx, [
+      [me.x, me.y - dr], [me.x + dr * 0.78, me.y],
+      [me.x, me.y + dr], [me.x - dr * 0.78, me.y],
+    ], "#ffd54f");
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(me.x, me.y - dr);
+    ctx.lineTo(me.x + dr * 0.78, me.y);
+    ctx.lineTo(me.x, me.y + dr);
+    ctx.lineTo(me.x - dr * 0.78, me.y);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.font = `900 14px ${FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.85)";
+    ctx.fillText("コース", mx + 12, my + 15);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#42a5f5";
+    ctx.fillText("青=滑空", mx + mw - 12, my + 15);
+    ctx.textAlign = "left";
+  }
 
   // standings list at the right (roomy screens only)
   if (viewW > 640) {
     const rows = standings(s);
     ctx.fillStyle = panel;
-    rr(ctx, viewW - 224, 12, 210, 30 + rows.length * 27, 12);
+    rr(ctx, viewW - 224, 192, 210, 30 + rows.length * 27, 12);
     ctx.fill();
     ctx.font = `900 16px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.7)";
-    ctx.fillText("順位", viewW - 210, 30);
+    ctx.fillText("順位", viewW - 210, 210);
     rows.forEach((r, i) => {
       const look = s.looks[r.look] as RacerLook;
-      const y = 56 + i * 27;
+      const y = 236 + i * 27;
       ellipse(ctx, viewW - 200, y, 7, 7, look.kart);
       ctx.font = `${r.isPlayer ? "900" : "800"} 18px ${FONT}`;
       ctx.fillStyle = r.isPlayer ? "#ffd54f" : ink;
@@ -1389,7 +2389,8 @@ function drawHud(
       : p.drifting ? (tier > 0 ? (TIER_COLORS[tier] as string) : ink)
       : perf ? "#455a64" : "rgba(255,255,255,0.8)";
     ctx.fillText(
-      p.boostT > 0 ? "ブースト！"
+      p.gliding ? "カイト滑空中！ハンドルで風に乗れ"
+        : p.boostT > 0 ? "ブースト！"
         : p.drifting ? (tier >= 3 ? "紫まで溜まった！離してブースト"
           : tier === 2 ? "橙！もっと溜めるか離すか"
           : tier === 1 ? "青！離せばブースト"
@@ -1405,7 +2406,7 @@ function drawHud(
       rr(ctx, bx, by + 2, (bw * p.charge) / 3, 14, 7);
       ctx.fill();
     }
-    for (const th of [0.65, 1.4, 2.2]) {
+    for (const th of [0.55, 1.3, 2.2]) {
       ctx.fillStyle = perf ? "#37474f" : "#ffffff";
       ctx.fillRect(bx + (bw * th) / 3 - 1, by, 2, 18);
     }
@@ -1422,22 +2423,22 @@ function drawHud(
       ctx.shadowBlur = 18;
       ctx.shadowOffsetY = 5;
     }
-    ctx.fillText(n > 0 ? String(n) : "GO!", viewW / 2, viewH * 0.3);
+    ctx.fillText(n > 0 ? String(n) : "GO!", viewW / 2, viewH * 0.45);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     ctx.fillStyle = "rgba(13,18,38,0.62)";
-    rr(ctx, viewW / 2 - Math.min(330, viewW * 0.46), viewH * 0.3 + Math.min(120, viewH * 0.2) * 0.52,
+    rr(ctx, viewW / 2 - Math.min(330, viewW * 0.46), viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18,
       Math.min(660, viewW * 0.92), 74, 16);
     ctx.fill();
     ctx.font = `900 22px ${FONT}`;
     ctx.fillStyle = ink;
-    ctx.fillText("星屑グランプリ ・ 8人対戦 ・ 3周", viewW / 2, viewH * 0.3 + Math.min(120, viewH * 0.2) * 0.75);
+    ctx.fillText("星屑グランプリ ・ 8人対戦 ・ 3周", viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 32);
     ctx.font = `800 ${viewW < 560 ? 15 : 18}px ${FONT}`;
     ctx.fillStyle = perf ? "#37474f" : "rgba(255,255,255,0.9)";
     ctx.fillText(viewW < 560
       ? "◀▶ ハンドル ・ ドリフトを溜めて離すとブースト"
       : "←→ ハンドル ・ Shift ドリフト（溜めて離すとブースト）・ ↓ ブレーキ",
-      viewW / 2, viewH * 0.3 + Math.min(120, viewH * 0.2) * 0.75 + 34);
+      viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 62);
   } else if (s.time < 1.1 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#a5d6a7";
@@ -1446,7 +2447,7 @@ function drawHud(
       ctx.shadowBlur = 18;
       ctx.shadowOffsetY = 5;
     }
-    ctx.fillText("GO!", viewW / 2, viewH * 0.36);
+    ctx.fillText("GO!", viewW / 2, viewH * 0.45);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
   } else if (s.phase === "racing" && s.time - s.finalLapAt < 2.2 && s.lap === RACE_LAPS) {
