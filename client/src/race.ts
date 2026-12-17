@@ -33,6 +33,8 @@ export interface RacerLook {
   handling: number;
   weight: number;
   size: number;
+  dirt: number; // dirt-shoulder speed multiplier
+  glide: number; // kite glide speed multiplier
   // tires and kite as drawn (stats live on RaceState
   // for the player; CPU looks carry their own colours)
   tireStripe: string;
@@ -102,6 +104,7 @@ export interface RaceState {
     boostT: number;
     boostTier: number; // 0 none, 1 blue, 2 orange, 3 purple
     offroad: boolean;
+    surface: number; // 0 road, 1 dirt shoulder, 2 grass
     bumpCd: number;
     height: number;
     gliding: boolean;
@@ -114,8 +117,13 @@ export interface RaceState {
 
 export const RACE_LAPS = 3;
 export const SEG_LEN = 200;
-export const MAX_SPEED = 6000;
-const ROAD_WIDTH = 2200;
+// top speed lowered from 6000: at the old pace the
+// course blurred past faster than anyone could steer.
+// 4600 with gentler acceleration is a speed you can
+// actually drive; drift charge and boost multipliers
+// are unchanged, so the payoff still kicks.
+export const MAX_SPEED = 4600;
+const ROAD_WIDTH = 2950; // wide road (2D fallback scale)
 const CAMERA_HEIGHT = 1100;
 const CAMERA_DEPTH = 0.84;
 export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
@@ -168,7 +176,11 @@ export interface PathPoint {
 // SEG_WORLD world units) and road half-width in world
 // units (player x = 1 is the road edge)
 export const SEG_WORLD = 5;
-export const ROAD_HALF = 10;
+// road half-width in world units; widened 10 -> 13.5
+// (the road felt narrow): the kart, the curve force and
+// the drift all keep their tuning in lateral x units
+// (x = 1 is the edge), so the extra width is pure room
+export const ROAD_HALF = 13.5;
 
 export interface TrackData {
   id: string;
@@ -499,6 +511,15 @@ export interface TrackFrame {
   slope: number;
 }
 export function frameAt(track: TrackData, dist: number): TrackFrame {
+  return frameAtInto(track, dist, {
+    x: 0, z: 0, y: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0,
+  });
+}
+// allocation-free frameAt for the render loop, which
+// asks for nine frames a frame (player, camera, CPUs)
+export function frameAtInto(
+  track: TrackData, dist: number, out: TrackFrame,
+): TrackFrame {
   const N = track.path.length;
   const f = (((dist / SEG_LEN) % N) + N) % N;
   const i0 = Math.floor(f) % N;
@@ -510,14 +531,13 @@ export function frameAt(track: TrackData, dist: number): TrackFrame {
   let tz = a.tz + (b.tz - a.tz) * u;
   const tl = Math.hypot(tx, tz) || 1;
   tx /= tl; tz /= tl;
-  return {
-    x: a.x + (b.x - a.x) * u,
-    z: a.z + (b.z - a.z) * u,
-    y: a.y + (b.y - a.y) * u,
-    tx, tz,
-    rx: -tz, rz: tx,
-    slope: (b.y - a.y) / SEG_WORLD,
-  };
+  out.x = a.x + (b.x - a.x) * u;
+  out.z = a.z + (b.z - a.z) * u;
+  out.y = a.y + (b.y - a.y) * u;
+  out.tx = tx; out.tz = tz;
+  out.rx = -tz; out.rz = tx;
+  out.slope = (b.y - a.y) / SEG_WORLD;
+  return out;
 }
 
 // ---------- race setup / physics ----------
@@ -560,7 +580,9 @@ export function createRace(
     kite: opts.kite ?? { lift: 1, speed: 1.04, handling: 1 },
     cam: { x: 0, roll: 0, fov: 1, pitch: 0 },
     phase: "countdown",
-    countT: 3.6,
+    // a quick 3-2-1 at half a second each: nobody waits
+    // three-plus seconds staring at the grid
+    countT: 1.5,
     time: 0,
     lap: 1,
     lapStart: 0,
@@ -570,7 +592,7 @@ export function createRace(
     player: {
       dist: 0, x: 0, speed: 0, angle: 0, steerVis: 0,
       drifting: false, driftDir: 0, charge: 0,
-      boostT: 0, boostTier: 0, offroad: false,
+      boostT: 0, boostTier: 0, offroad: false, surface: 0,
       bumpCd: 0, height: 0, gliding: false, finishedAt: 0,
     },
     cpus,
@@ -620,11 +642,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
   if (s.phase === "finished") {
     // coast to a stop under the confetti
-    p.speed = Math.max(0, p.speed - 2600 * dt);
+    p.speed = Math.max(0, p.speed - 2000 * dt);
     p.dist += p.speed * dt;
     p.angle += (0 - p.angle) * Math.min(1, dt * 4);
     for (const c of s.cpus) {
-      c.speed = Math.max(0, c.speed - 2200 * dt);
+      c.speed = Math.max(0, c.speed - 1800 * dt);
       c.dist += c.speed * dt;
     }
     return;
@@ -673,7 +695,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.boostT = 0.7 + p.charge * 0.45;
         p.speed = Math.min(
           MAX_SPEED * (1.24 + 0.09 * tier),
-          p.speed + 850 + p.charge * 480,
+          p.speed + 620 + p.charge * 400,
         );
       }
       p.drifting = false;
@@ -690,35 +712,56 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
 
   // ----- speed -----
-  p.offroad = Math.abs(p.x) > 1.06 && !p.gliding;
+  // surfaces: asphalt, then the brown dirt shoulder
+  // (|x| 1.02..1.52, drawn as its own band), then grass.
+  // Dirt drags you to ~62% (times tire and character
+  // dirt speed), grass to ~38%; a boost mostly punches
+  // through dirt and softens grass, so firing the boost
+  // to escape the shoulder is a real play.
+  const ax = Math.abs(p.x);
+  p.surface = p.gliding || ax <= 1.02 ? 0 : ax <= 1.52 ? 1 : 2;
+  p.offroad = p.surface > 0;
   let target = topSpeed;
-  let accel = 5400 * me.accel * s.tire.accel; // a strong launch, never a weak one
+  let accel = 3050 * me.accel * s.tire.accel;
   if (p.gliding) {
-    target = topSpeed * s.kite.speed;
-    accel = 5200 * me.accel;
+    target = topSpeed * s.kite.speed * me.glide;
+    accel = 3800 * me.accel;
   } else if (p.boostT > 0) {
     p.boostT -= dt;
     target = topSpeed * (1.24 + 0.09 * p.boostTier);
-    accel = 8600 * me.accel;
+    accel = 5800 * me.accel;
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
     target = topSpeed; // drifting holds its speed through the curve
-    accel = 4600 * me.accel;
+    accel = 3300 * me.accel;
   }
-  if (p.offroad && p.boostT <= 0) {
-    target = Math.min(target, MAX_SPEED * 0.4 * s.tire.offroad);
-    accel = 5200 / s.tire.offroad; // grass drag bites hard
+  if (p.surface === 1) {
+    // drifting across the dirt is proper rally driving:
+    // the drag mostly lets go while the kart is sideways
+    const cap = MAX_SPEED *
+      (p.boostT > 0 ? 0.98 : p.drifting ? 0.92 : 0.62) *
+      s.tire.offroad * me.dirt;
+    target = Math.min(target, cap);
+    if (p.boostT <= 0 && !p.drifting)
+      accel = Math.max(accel, 3400 / s.tire.offroad);
+  } else if (p.surface === 2) {
+    const cap = MAX_SPEED *
+      (p.boostT > 0 ? 0.62 : p.drifting ? 0.58 : 0.38) *
+      s.tire.offroad * me.dirt;
+    target = Math.min(target, cap);
+    if (p.boostT <= 0 && !p.drifting)
+      accel = Math.max(accel, 4200 / s.tire.offroad);
   }
   if (input.brake) {
     target = 0;
-    accel = 9500;
+    accel = 8000;
   }
   p.speed += clamp(target - p.speed, -accel * dt, accel * dt);
   p.speed = Math.max(0, p.speed);
 
   // ----- lateral movement -----
   const handling = me.handling * (p.gliding ? s.kite.handling : grip);
-  const dx = dt * 2.3 * Math.max(0.25, speedPct) * handling;
+  const dx = dt * 2.45 * Math.max(0.25, speedPct) * handling;
   if (p.drifting) {
     p.x += (p.driftDir * 0.92 + steer * 0.5) * dt *
       Math.max(0.4, speedPct) * (0.85 + 0.15 * grip);
@@ -770,18 +813,20 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     c.height += clamp((c.gliding ? 1 : 0) - c.height, -dt * 1.5, dt * 1.1);
     let cTarget = MAX_SPEED * c.skill * cLook.topSpeed *
       (1 - Math.min(0.14, Math.abs(cCurve) * 0.02)) *
-      (c.gliding ? 1.06 : 1) *
+      (c.gliding ? 1.04 * cLook.glide : 1) *
       (c.boostT > 0 ? 1.16 : 1);
     // gentle rubber-banding keeps the pack in sight
     // without ever deciding the race by itself
     const gap = c.dist - p.dist;
     if (gap > 9000) cTarget *= 0.965;
     else if (gap < -9000) cTarget *= 1.035;
-    c.speed += clamp(cTarget - c.speed, -5200 * dt, 3800 * cLook.accel * dt);
+    if (Math.abs(c.x) > 1.02 && !c.gliding)
+      cTarget = Math.min(cTarget, MAX_SPEED * 0.62 * cLook.dirt);
+    c.speed += clamp(cTarget - c.speed, -4200 * dt, 2650 * cLook.accel * dt);
     c.dist += c.speed * dt;
     const lane = clamp(
-      Math.sin(c.dist * 0.00007 + c.phase) * 0.55 - cCurve * 0.07,
-      -0.78, 0.78,
+      Math.sin(c.dist * 0.00007 + c.phase) * 0.62 - cCurve * 0.07,
+      -0.85, 0.85,
     );
     c.x += clamp(lane - c.x, -dt * 0.9, dt * 0.9);
     const wasDrifting = c.drifting;
@@ -1747,7 +1792,7 @@ export function drawRace(
   const drawDist = perf ? 55 : light ? 78 : pretty ? 135 : 108;
   const p = s.player;
   const theme = s.track.theme;
-  const t = s.time + (s.phase === "countdown" ? 3.6 - s.countT : 0);
+  const t = s.time + (s.phase === "countdown" ? 1.5 - s.countT : 0);
   // horizon pitches over hills and lifts while gliding
   const horizon = viewH * (0.44 + s.cam.pitch) - p.height * viewH * 0.03;
   // camera roll: the whole scene leans into the curve
@@ -1952,6 +1997,16 @@ export function drawRace(
       }
     }
     const r1 = p1.w / 7, r2 = p2.w / 7;
+    // dirt shoulder outside the rumble strip (not on
+    // the glide bridge), the same brown band as 3D
+    if (!inGlide) {
+      const dCol = perf ? "#c9b096" : alt ? "#8d6e63" : "#7a5c4d";
+      const dw1 = p1.w * 0.52, dw2 = p2.w * 0.52;
+      quad(p1.x - p1.w - r1 - dw1, p1.y + b1, p1.x - p1.w - r1, p1.y + b1,
+        p2.x - p2.w - r2, p2.y + b2, p2.x - p2.w - r2 - dw2, p2.y + b2, dCol);
+      quad(p1.x + p1.w + r1, p1.y - b1, p1.x + p1.w + r1 + dw1, p1.y - b1,
+        p2.x + p2.w + r2 + dw2, p2.y - b2, p2.x + p2.w + r2, p2.y - b2, dCol);
+    }
     // rumble strips
     const rumble = isStart
       ? (seg.index % 2 ? "#263238" : "#ffffff")
@@ -2301,6 +2356,80 @@ const fmtRaceTime = (sec: number) => {
   return `${m}:${ss.toFixed(2).padStart(5, "0")}`;
 };
 
+// the minimap's static half (panel, course outline,
+// glide zone, goal, labels) is painted once into an
+// offscreen canvas and blitted each HUD redraw; only
+// the racer dots move. Tracing ~180 outline points
+// three times per redraw was pure waste on weak CPUs.
+let minimapCache: { key: string; c: HTMLCanvasElement } | null = null;
+function minimapBase(
+  track: TrackData, mw: number, mh: number, perf: boolean, panel: string,
+): HTMLCanvasElement | null {
+  const key = `${track.id}|${mw}x${mh}|${perf ? 1 : 0}`;
+  if (minimapCache?.key === key) return minimapCache.c;
+  if (typeof document === "undefined") return null;
+  const SS = 2; // supersample so the blit stays crisp
+  const c = document.createElement("canvas");
+  c.width = mw * SS;
+  c.height = mh * SS;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  g.scale(SS, SS);
+  g.textBaseline = "middle";
+  g.fillStyle = panel;
+  rr(g, 0, 0, mw, mh, 14);
+  g.fill();
+  if (!perf) {
+    g.strokeStyle = "rgba(201,162,39,0.8)";
+    g.lineWidth = 2;
+    rr(g, 0, 0, mw, mh, 14);
+    g.stroke();
+  }
+  const pad = 16;
+  const iw = mw - pad * 2, ih = mh - pad * 2 - 14;
+  const trace = (from: number, to: number) => {
+    g.beginPath();
+    for (let i = from; i <= to; i += 3) {
+      const m = track.map[i % track.map.length] as { x: number; y: number };
+      const x = pad + m.x * iw;
+      const y = pad + 12 + m.y * ih;
+      if (i === from) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+  };
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  g.strokeStyle = perf ? "#90a4ae" : "rgba(255,255,255,0.85)";
+  g.lineWidth = mw > 160 ? 7 : 5.5;
+  trace(0, track.map.length);
+  g.strokeStyle = perf ? "#546e7a" : "#3d4457";
+  g.lineWidth = mw > 160 ? 4.4 : 3.4;
+  trace(0, track.map.length);
+  g.strokeStyle = "#42a5f5";
+  trace(track.glideFrom, track.glideTo);
+  // goal: a small checker square at the start line
+  const gm = track.map[0] as { x: number; y: number };
+  const gx0 = pad + gm.x * iw, gy0 = pad + 12 + gm.y * ih;
+  const gs = mw > 160 ? 11 : 9;
+  for (let gy = 0; gy < 2; gy++)
+    for (let gx = 0; gx < 2; gx++) {
+      g.fillStyle = (gx + gy) % 2 ? "#263238" : "#ffffff";
+      g.fillRect(gx0 - gs / 2 + gx * gs / 2, gy0 - gs / 2 + gy * gs / 2, gs / 2, gs / 2);
+    }
+  g.strokeStyle = "#ffd54f";
+  g.lineWidth = 1.6;
+  g.strokeRect(gx0 - gs / 2, gy0 - gs / 2, gs, gs);
+  g.font = `900 14px ${FONT}`;
+  g.textAlign = "left";
+  g.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.85)";
+  g.fillText("コース", 12, 15);
+  g.textAlign = "right";
+  g.fillStyle = "#42a5f5";
+  g.fillText("青=滑空", mw - 12, 15);
+  minimapCache = { key, c };
+  return c;
+}
+
 export function drawRaceHud(
   ctx: CanvasRenderingContext2D,
   viewW: number, viewH: number,
@@ -2387,19 +2516,14 @@ export function drawRaceHud(
   }
 
   // ----- minimap: the course shape, the glide zone,
-  // the goal, and every racer; you are the gold diamond
+  // the goal, and every racer; you are the gold diamond.
+  // The static half is a cached blit (minimapBase);
+  // only the dots are drawn per redraw.
   {
     const mw = mapW, mh = viewW > 640 ? 168 : 118;
     const mx = viewW - mw - 12, my = 12;
-    ctx.fillStyle = panel;
-    rr(ctx, mx, my, mw, mh, 14);
-    ctx.fill();
-    if (!perf) {
-      ctx.strokeStyle = "rgba(201,162,39,0.8)";
-      ctx.lineWidth = 2;
-      rr(ctx, mx, my, mw, mh, 14);
-      ctx.stroke();
-    }
+    const base = minimapBase(s.track, mw, mh, perf, panel);
+    if (base) ctx.drawImage(base, mx, my, mw, mh);
     const pad = 16;
     const iw = mw - pad * 2, ih = mh - pad * 2 - 14;
     const pt = (dist: number) => {
@@ -2415,50 +2539,16 @@ export function drawRaceHud(
         y: my + pad + 12 + (a.y + (b.y - a.y) * u) * ih,
       };
     };
-    // course outline, thick enough to read at a glance
-    const trace = (from: number, to: number) => {
-      ctx.beginPath();
-      // every 4th segment: the outline is smooth and
-      // the HUD redraw stays cheap on weak devices
-      for (let i = from; i <= to; i += 4) {
-        const m = s.track.map[i % s.track.map.length] as { x: number; y: number };
-        const x = mx + pad + m.x * iw;
-        const y = my + pad + 12 + m.y * ih;
-        if (i === from) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    };
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.strokeStyle = perf ? "#90a4ae" : "rgba(255,255,255,0.85)";
-    ctx.lineWidth = viewW > 640 ? 7 : 5.5;
-    trace(0, s.track.map.length);
-    ctx.strokeStyle = perf ? "#546e7a" : "#3d4457";
-    ctx.lineWidth = viewW > 640 ? 4.4 : 3.4;
-    trace(0, s.track.map.length);
-    // glide zone in sky blue
-    ctx.strokeStyle = "#42a5f5";
-    trace(s.track.glideFrom, s.track.glideTo);
-    // goal: a small checker square at the start line
-    const goal = pt(0);
-    const gs = viewW > 640 ? 11 : 9;
-    for (let gy = 0; gy < 2; gy++)
-      for (let gx = 0; gx < 2; gx++) {
-        ctx.fillStyle = (gx + gy) % 2 ? "#263238" : "#ffffff";
-        ctx.fillRect(goal.x - gs / 2 + gx * gs / 2, goal.y - gs / 2 + gy * gs / 2, gs / 2, gs / 2);
-      }
-    ctx.strokeStyle = "#ffd54f";
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(goal.x - gs / 2, goal.y - gs / 2, gs, gs);
     // CPU dots in their kart colours
     for (const c of s.cpus) {
       const cp = pt(c.dist);
       const look = s.looks[c.look] as RacerLook;
-      ellipse(ctx, cp.x, cp.y, look.size > 1.15 ? 5.5 : 4.2, look.size > 1.15 ? 5.5 : 4.2, look.kart);
+      const r = look.size > 1.15 ? 5.5 : 4.2;
+      ellipse(ctx, cp.x, cp.y, r, r, look.kart);
       ctx.strokeStyle = "rgba(255,255,255,0.9)";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(cp.x, cp.y, look.size > 1.15 ? 5.5 : 4.2, 0, Math.PI * 2);
+      ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
       ctx.stroke();
     }
     // you: a pulsing gold diamond that cannot be missed
@@ -2482,13 +2572,6 @@ export function drawRaceHud(
     ctx.lineTo(me.x - dr * 0.78, me.y);
     ctx.closePath();
     ctx.stroke();
-    ctx.font = `900 14px ${FONT}`;
-    ctx.textAlign = "left";
-    ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.85)";
-    ctx.fillText("コース", mx + 12, my + 15);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#42a5f5";
-    ctx.fillText("青=滑空", mx + mw - 12, my + 15);
     ctx.textAlign = "left";
   }
 
@@ -2518,7 +2601,7 @@ export function drawRaceHud(
   ctx.fill();
   ctx.fillStyle = p.boostT > 0 ? "#ffa726" : ink;
   ctx.font = `900 38px ${FONT}`;
-  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 180)}`, viewW - 66, viewH - 174);
+  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 150)}`, viewW - 66, viewH - 174);
   ctx.font = `900 16px ${FONT}`;
   ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
   ctx.fillText("km/h", viewW - 24, viewH - 164);
@@ -2540,6 +2623,8 @@ export function drawRaceHud(
       : perf ? "#455a64" : "rgba(255,255,255,0.8)";
     ctx.fillText(
       p.gliding ? "カイト滑空中！ハンドルで風に乗れ"
+        : p.surface === 1 && p.boostT <= 0 ? "ダート！減速中（茶色い土の上）"
+        : p.surface === 2 && p.boostT <= 0 ? "草地！大きく減速中"
         : p.boostT > 0 ? "ブースト！"
         : p.drifting ? (tier >= 3 ? "紫まで溜まった！離してブースト"
           : tier === 2 ? "橙！もっと溜めるか離すか"
@@ -2565,7 +2650,9 @@ export function drawRaceHud(
   // countdown / banners
   ctx.textAlign = "center";
   if (s.phase === "countdown") {
-    const n = Math.ceil(s.countT - 0.6);
+    // 3, 2, 1 at half a second each, then GO the moment
+    // the race actually starts
+    const n = Math.max(1, Math.ceil(s.countT / 0.5));
     ctx.font = `900 ${Math.min(120, viewH * 0.2)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
     if (!perf) {
@@ -2573,7 +2660,7 @@ export function drawRaceHud(
       ctx.shadowBlur = 18;
       ctx.shadowOffsetY = 5;
     }
-    ctx.fillText(n > 0 ? String(n) : "GO!", viewW / 2, viewH * 0.45);
+    ctx.fillText(String(n), viewW / 2, viewH * 0.45);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     ctx.fillStyle = "rgba(13,18,38,0.62)";
@@ -2589,7 +2676,7 @@ export function drawRaceHud(
       ? "◀▶ ハンドル ・ ドリフトを溜めて離すとブースト"
       : "←→ ハンドル ・ Shift ドリフト（溜めて離すとブースト）・ ↓ ブレーキ",
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 62);
-  } else if (s.time < 1.1 && s.phase === "racing") {
+  } else if (s.time < 0.8 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#a5d6a7";
     if (!perf) {

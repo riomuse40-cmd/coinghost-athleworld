@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 RACE_KARTS, RACE_KITES, RACE_TIRES, RACE_TRACKS, SKINS, fmtShort,
-raceKartById, raceKiteById, raceStatsOf, raceStatsText, raceTireById,
-raceTrackById, skinById, type QualityMode, type SkinDef,
+raceKartById, raceKiteById, raceStatsOf, raceTireById,
+raceStatBars, raceTireDirtPct, raceTrackById, skinById,
+type QualityMode, type SkinDef,
 } from "./game";
 import {
 RACE_LAPS,
@@ -20,7 +21,9 @@ type RaceInput,
 type RaceState,
 type RacerLook,
 } from "./race";
-import { createRace3D, type Race3D } from "./race3d";
+import {
+createKartPreview, createRace3D, type KartPreview, type Race3D,
+} from "./race3d";
 
 export type RaceGearKind = "kart" | "tire" | "kite" | "track";
 
@@ -48,6 +51,24 @@ const KART_PAINT: Record<string, [string, string]> = {
   same: ["#29b6f6", "#01579b"],
   uma: ["#b07a4f", "#6d4525"],
   gigagame: ["#2f6f5e", "#1d4a3c"],
+  mikeneko: ["#e8a87c", "#b56a3a"],
+  yukiusagi: ["#90caf9", "#42a5f5"],
+  shimarisu: ["#a1887f", "#5d4037"],
+  akapannda: ["#e07a4a", "#9c4a1f"],
+  koara: ["#90a4ae", "#546e7a"],
+  aozorapengin: ["#29b6f6", "#0277bd"],
+  sakurashika: ["#f48fb1", "#c2185b"],
+  furamingo: ["#f78fb0", "#d14d7a"],
+  iruka: ["#4fc3f7", "#0288d1"],
+  shimauma: ["#eceff1", "#263238"],
+  kaba: ["#9575cd", "#5e35b1"],
+  yukifukurou: ["#cfd8dc", "#78909c"],
+  kuroookami: ["#37474f", "#10151f"],
+  honoogitsune: ["#ff7043", "#bf360c"],
+  tsukigitsune: ["#b0bec5", "#5e35b1"],
+  yuuyakekirin: ["#ffb74d", "#e65100"],
+  midorigame: ["#66bb6a", "#2e7d32"],
+  hoshiusagi: ["#9575cd", "#512da8"],
 };
 
 // CPU tire stripes / kite colours cycle so the pack
@@ -84,6 +105,8 @@ function lookOf(skinId: string, name?: string, cpuIndex = 0): RacerLook {
     handling: stats.handling,
     weight: stats.weight,
     size: stats.size,
+    dirt: stats.dirt,
+    glide: stats.glide,
     tireStripe: CPU_TIRES[cpuIndex % CPU_TIRES.length] as string,
     tireHub: "#eceff1",
     tireWidth: 1,
@@ -94,24 +117,22 @@ function lookOf(skinId: string, name?: string, cpuIndex = 0): RacerLook {
   };
 }
 
-// seven CPU rivals drawn from the animal cast (never the
-// player's own skin), rotated by seed so the grid varies
+// seven CPU rivals drawn from the whole animal cast
+// (never the player's own skin): a seeded shuffle of
+// every character, so over races the entire paddock —
+// free and paid alike — shows up on the grid
 function buildLooks(
   playerSkin: string, playerName: string, seed: number,
   gear: { kart: string; tire: string; kite: string },
 ): RacerLook[] {
   const pool = SKINS.filter((sk) => sk.id !== playerSkin);
-  const start = Math.abs(seed) % pool.length;
-  const rivals: RacerLook[] = [];
-  for (let i = 0; i < 7; i++) {
-    const sk = pool[(start + i * 2) % pool.length] as (typeof pool)[number];
-    if (rivals.some((r) => r.id === sk.id)) {
-      const alt = pool.find((c) => !rivals.some((r) => r.id === c.id));
-      if (alt) rivals.push(lookOf(alt.id, undefined, i));
-    } else {
-      rivals.push(lookOf(sk.id, undefined, i));
-    }
-  }
+  const keyed = pool.map((sk, i) => {
+    const v = Math.sin((seed + 1) * 127.1 + i * 311.7) * 43758.5453;
+    return { sk, k: v - Math.floor(v) };
+  });
+  keyed.sort((a, b) => a.k - b.k);
+  const rivals: RacerLook[] = keyed.slice(0, 7)
+    .map((entry, i) => lookOf(entry.sk.id, undefined, i));
   const me = lookOf(playerSkin, playerName || skinById(playerSkin).name);
   const kart = raceKartById(gear.kart);
   me.kart = kart.kart;
@@ -275,6 +296,8 @@ export function RaceScreen(props: {
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hudCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewViewRef = useRef({ yaw: 0, pitch: 0.12, lastDrag: 0 });
   const inGarageRef = useRef(true);
   const inputRef = useRef<RaceInput>({ left: false, right: false, drift: false, brake: false });
   const stateRef = useRef<RaceState | null>(null);
@@ -350,10 +373,14 @@ export function RaceScreen(props: {
   }, []);
 
   // animation loop: fixed-step physics at 60Hz, WebGL 3D
-  // rendering with adaptive resolution (the frame rate is
-  // defended by shrinking the render target before anything
-  // else), HUD on a 2D overlay redrawn at ~20Hz. If WebGL
-  // is unavailable the old 2D painter takes over.
+  // rendering with adaptive resolution under a hard
+  // pixel budget per quality (the frame rate is defended
+  // by shrinking the render target before anything else,
+  // fast, and it only climbs back after sustained
+  // headroom so resizes never oscillate), HUD on a 2D
+  // overlay redrawn at 12-20Hz with its static minimap
+  // cached. If WebGL is unavailable the old 2D painter
+  // takes over.
   useEffect(() => {
     const canvas = canvasRef.current;
     const hudCanvas = hudCanvasRef.current;
@@ -369,31 +396,47 @@ export function RaceScreen(props: {
     let fpsEma = 60;
     let frameMsEma = 16.7;
     let adaptCooldown = 0;
-    // render resolution scale, adapted to hold frame rate
+    // render resolution: a hard pixel budget per quality
+    // (a big window must not multiply the fill cost),
+    // adapted down fast when frames miss and back up
+    // only after seconds of headroom. Text lives on the
+    // HUD canvas at CSS size, so it stays big and crisp
+    // however far the 3D target shrinks. きれいMAX is
+    // exempt, as everywhere.
+    const pixelBudget =
+      props.quality === "performance" ? 340_000
+      : props.quality === "light" ? 560_000
+      : props.quality === "pretty" ? Infinity
+      : 950_000;
     const prCap =
-      props.quality === "performance" ? 0.6
-      : props.quality === "light" ? 0.85
+      props.quality === "performance" ? 0.55
+      : props.quality === "light" ? 0.75
       : props.quality === "pretty"
         ? Math.min(window.devicePixelRatio || 1, 2)
-      : 1.25;
+      : 1.0;
     const prFloor =
       props.quality === "pretty" ? prCap
-      : props.quality === "performance" ? 0.5
-      : 0.5;
+      : props.quality === "performance" ? 0.32
+      : props.quality === "light" ? 0.38
+      : 0.42;
     let renderScale = props.quality === "auto" || props.quality === "normal"
-      ? Math.min(prCap, 1.0)
+      ? Math.min(prCap, 0.9)
       : prCap;
+    let headroomT = 0;
     const resize = () => {
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
       const h = parent?.clientHeight ?? window.innerHeight;
-      canvas.width = Math.max(2, Math.round(w * renderScale));
-      canvas.height = Math.max(2, Math.round(h * renderScale));
+      const budgetScale = Math.sqrt(pixelBudget / Math.max(1, w * h));
+      const effScale = Math.min(renderScale, budgetScale);
+      canvas.width = Math.max(2, Math.round(w * effScale));
+      canvas.height = Math.max(2, Math.round(h * effScale));
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
-      const hudScale = props.quality === "performance"
+      const hudScale = props.quality === "performance" ||
+          props.quality === "light"
         ? 1
-        : Math.min(window.devicePixelRatio || 1, 1.5);
+        : Math.min(window.devicePixelRatio || 1, 1.25);
       hudCanvas.width = Math.round(w * hudScale);
       hudCanvas.height = Math.round(h * hudScale);
       hudCanvas.style.width = `${w}px`;
@@ -420,17 +463,26 @@ export function RaceScreen(props: {
         fpsEma += (1 / rawDt - fpsEma) * 0.06;
         frameMsEma += (rawDt * 1000 - frameMsEma) * 0.06;
       }
-      // adaptive resolution: shrink before dropping frames
+      // adaptive resolution: shrink before dropping
+      // frames, proportionally to how badly they miss;
+      // climb back only after ~2.5s of clear headroom,
+      // in small steps, so the target never oscillates
       adaptCooldown -= dt;
+      if (frameMsEma < 12.5) headroomT += dt;
+      else headroomT = 0;
       if (adaptCooldown <= 0 && prFloor < prCap) {
-        if (frameMsEma > 18.5 && renderScale > prFloor) {
-          renderScale = Math.max(prFloor, renderScale * 0.74);
+        if (frameMsEma > 17.8 && renderScale > prFloor) {
+          const over = Math.min(2.2, frameMsEma / 16.7);
+          renderScale = Math.max(prFloor,
+            renderScale * (1 - 0.16 * over));
           resize();
-          adaptCooldown = 0.45;
-        } else if (frameMsEma < 11.5 && renderScale < prCap) {
-          renderScale = Math.min(prCap, renderScale * 1.12);
+          adaptCooldown = 0.35;
+          headroomT = 0;
+        } else if (headroomT > 2.5 && renderScale < prCap) {
+          renderScale = Math.min(prCap, renderScale * 1.08);
           resize();
-          adaptCooldown = 1.6;
+          adaptCooldown = 1.2;
+          headroomT = 0;
         }
       }
       const s = stateRef.current;
@@ -449,7 +501,8 @@ export function RaceScreen(props: {
         renderer.render(s, dt);
         hudTimer -= dt;
         if (hudTimer <= 0) {
-          hudTimer = quality === "performance" ? 0.066 : 0.05;
+          hudTimer = quality === "performance" ? 0.083
+            : quality === "light" ? 0.066 : 0.05;
           const hudScale = Number(hudCanvas.dataset.scale ?? 1);
           const w = Number(hudCanvas.dataset.w ?? hudCanvas.width);
           const h = Number(hudCanvas.dataset.h ?? hudCanvas.height);
@@ -521,6 +574,49 @@ export function RaceScreen(props: {
     // resolution cap and antialiasing follow it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.quality]);
+
+  // garage 3D preview: the selected character + kart +
+  // tires + kite as one rotatable model. Small canvas,
+  // ~30fps, only while the garage is open; drag to turn
+  // it, and it slowly auto-rotates when left alone.
+  useEffect(() => {
+    if (!inGarage) return;
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+    const preview: KartPreview | null = createKartPreview(canvas);
+    if (!preview) return;
+    const resize = () => {
+      const w = canvas.parentElement?.clientWidth ?? 560;
+      const scale = propsRef.current.quality === "performance" ? 0.6
+        : propsRef.current.quality === "light" ? 0.75 : 1;
+      canvas.width = Math.round(Math.min(w, 620) * scale);
+      canvas.height = Math.round(230 * scale);
+      canvas.style.width = "100%";
+      canvas.style.height = "230px";
+    };
+    resize();
+    let raf = 0;
+    let last = 0;
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      if (now - last < 33) return; // ~30fps is plenty here
+      const dt = Math.min(0.1, (now - last) / 1000 || 0.033);
+      last = now;
+      const view = previewViewRef.current;
+      if (now - view.lastDrag > 2200) view.yaw += dt * 0.55;
+      const pr = propsRef.current;
+      const look = buildLooks(pr.playerSkin, pr.playerName, 1, {
+        kart: pr.raceKart, tire: pr.raceTire, kite: pr.raceKite,
+      })[0] as RacerLook;
+      preview.setLook(look, pr.quality);
+      preview.render(view.yaw, view.pitch);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      preview.dispose();
+    };
+  }, [inGarage]);
 
   // keyboard: arrows/AD steer, Shift/Space/Z drift,
   // Down/S brake, Esc back to the hall
@@ -618,6 +714,7 @@ export function RaceScreen(props: {
             <p className="mt-1 text-[16px] font-bold text-white/85">
               8人対戦・3周。アイテムなし、勝負はドリフトとカイト滑空だけ。
               カーブでドリフトを溜めて（青→橙→紫）離すとブースト。
+              道の外の茶色いダートでは減速する（ブースト中は緩い）。
               青い区間ではカイトが開いて滑空する。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
             </p>
@@ -633,6 +730,53 @@ export function RaceScreen(props: {
                 {notice}
               </div>
             )}
+
+            <div className="mt-4 overflow-hidden rounded-3xl border-2 border-[#c9a227]/70 bg-[#141b3d]">
+              <div
+                className="relative touch-none select-none"
+                role="img"
+                aria-label={`選択中の組み合わせの3Dモデル: ${skinById(props.playerSkin).name}、${raceKartById(props.raceKart).name}、${raceTireById(props.raceTire).name}、${raceKiteById(props.raceKite).name}。ドラッグで回せる`}
+                onPointerDown={(e) => {
+                  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                  previewViewRef.current.lastDrag = performance.now();
+                  (e.currentTarget as HTMLElement).dataset.dragX = String(e.clientX);
+                  (e.currentTarget as HTMLElement).dataset.dragY = String(e.clientY);
+                }}
+                onPointerMove={(e) => {
+                  const el = e.currentTarget as HTMLElement;
+                  if (el.dataset.dragX === undefined) return;
+                  const dx = e.clientX - Number(el.dataset.dragX);
+                  const dy = e.clientY - Number(el.dataset.dragY);
+                  el.dataset.dragX = String(e.clientX);
+                  el.dataset.dragY = String(e.clientY);
+                  const view = previewViewRef.current;
+                  view.yaw -= dx * 0.012;
+                  view.pitch = Math.max(-0.15, Math.min(0.75, view.pitch + dy * 0.006));
+                  view.lastDrag = performance.now();
+                }}
+                onPointerUp={(e) => {
+                  delete (e.currentTarget as HTMLElement).dataset.dragX;
+                  previewViewRef.current.lastDrag = performance.now();
+                }}
+                onPointerCancel={(e) => {
+                  delete (e.currentTarget as HTMLElement).dataset.dragX;
+                }}
+              >
+                <canvas ref={previewCanvasRef} className="block w-full" aria-hidden="true" />
+                <div className="pointer-events-none absolute bottom-2 left-3 rounded-full bg-black/55 px-3 py-1 text-[13px] font-black text-white/90">
+                  ドラッグで回せる
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[15px] font-black text-[#f4ecd8]">
+                <span>{skinById(props.playerSkin).name}</span>
+                <span className="text-white/50">×</span>
+                <span>{raceKartById(props.raceKart).name}</span>
+                <span className="text-white/50">×</span>
+                <span>{raceTireById(props.raceTire).name}</span>
+                <span className="text-white/50">×</span>
+                <span>{raceKiteById(props.raceKite).name}</span>
+              </div>
+            </div>
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
@@ -668,9 +812,11 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">キャラクター（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              体の大きさで最高速と重さが変わる。買ったキャラは塔でも使えて、転生しても消えない。
+              全員に得意と苦手がある（最高速・加速・曲がり・重さ・ダート・滑空）。
+              買えるキャラは少し強いくらい。無料のあかぎつねは弱点なしの万能型で十分勝てる。
+              買ったキャラは塔でも使えて、転生しても消えない。選ぶと上の3Dモデルに反映される。
             </p>
-            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {SKINS.map((sk) => {
                 const owned = props.ownedSkins.includes(sk.id);
                 const selected = props.playerSkin === sk.id;
@@ -689,7 +835,21 @@ export function RaceScreen(props: {
                   >
                     <SkinHead skin={sk} />
                     <span className="mt-0.5 text-[15px] font-black leading-tight">{sk.name}</span>
-                    <span className="text-[11px] font-bold leading-tight text-white/65">{raceStatsText(sk)}</span>
+                    <span className="mt-1.5 grid w-full grid-cols-2 gap-x-2 gap-y-1">
+                      {raceStatBars(sk).map((bar) => (
+                        <span key={bar.label} className="flex items-center gap-1">
+                          <span className="w-[34px] shrink-0 text-left text-[10.5px] font-black leading-none text-white/75">
+                            {bar.label}
+                          </span>
+                          <span className="h-[6px] flex-1 overflow-hidden rounded-full bg-white/15">
+                            <span
+                              className="block h-full rounded-full bg-[#ffd54f]"
+                              style={{ width: `${Math.round(bar.v * 100)}%` }}
+                            />
+                          </span>
+                        </span>
+                      ))}
+                    </span>
                     <span className={`text-[13.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "出走中" : owned ? "所持" : `${fmtShort(sk.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
@@ -737,7 +897,8 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">タイヤ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              グリップ・最高速・草地の強さが変わる。買ったタイヤは転生しても消えない。
+              グリップ・最高速・ダート速度が変わる。ダート速度は茶色い土の上で出せる速さ（最高速に対する割合）。
+              買ったタイヤは転生しても消えない。
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_TIRES.map((tr) => {
@@ -766,6 +927,16 @@ export function RaceScreen(props: {
                       <span className="text-[16.5px] font-black">{tr.name}</span>
                     </span>
                     <span className="mt-1 block text-[13.5px] font-bold text-white/70">{tr.desc}</span>
+                    <span className="mt-1 flex items-center gap-1.5">
+                      <span className="text-[12px] font-black text-[#d7ccc8]">ダート速度</span>
+                      <span className="h-[7px] flex-1 overflow-hidden rounded-full bg-white/15">
+                        <span
+                          className="block h-full rounded-full bg-[#a1887f]"
+                          style={{ width: `${raceTireDirtPct(tr)}%` }}
+                        />
+                      </span>
+                      <span className="text-[13px] font-black text-[#d7ccc8]">{raceTireDirtPct(tr)}%</span>
+                    </span>
                     <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "装着中" : owned ? "所持" : `${fmtShort(tr.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>

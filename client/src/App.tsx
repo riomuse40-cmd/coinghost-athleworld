@@ -1275,7 +1275,9 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    const t = window.setInterval(() => void pollGhosts(false), 5000);
+    const t = window.setInterval(() => {
+      if (!raceOpenRef.current) void pollGhosts(false);
+    }, 5000);
     let hiddenAt = 0;
     const onVis = () => {
       if (document.visibilityState === "hidden") {
@@ -1354,6 +1356,7 @@ export function App() {
   // diversion off the gathering hall's display kart
   const [raceOpen, setRaceOpen] = useState(false);
   const racePausedRef = useRef(false);
+  const raceOpenRef = useRef(false);
   const [shopTab, setShopTab] = useState<
     "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit"
   >("weapon");
@@ -2012,7 +2015,11 @@ export function App() {
     // Beats never overlap (syncInFlight + one pending), so
     // on a slow link the effective rate is the round trip
     // itself, never a queue of stale positions.
-    const t = window.setInterval(() => void syncOnline(), hud?.inArena ? 90 : 500);
+    let raceBeatSkip = 0;
+    const t = window.setInterval(() => {
+      if (raceOpenRef.current && ++raceBeatSkip % 8 !== 0) return;
+      void syncOnline();
+    }, hud?.inArena ? 90 : 500);
     const onVis = () => {
       if (document.visibilityState === "hidden") {
         // mid-match, a brief hide (notification shade, app
@@ -3409,6 +3416,7 @@ export function App() {
       return;
     }
     setRaceOpen(true);
+    raceOpenRef.current = true;
     if (startedRef.current && gameRef.current) {
       gameRef.current.setPaused(true);
       racePausedRef.current = true;
@@ -3416,6 +3424,7 @@ export function App() {
   }, [showToast]);
   const closeRace = useCallback(() => {
     setRaceOpen(false);
+    raceOpenRef.current = false;
     if (racePausedRef.current) {
       racePausedRef.current = false;
       gameRef.current?.setPaused(false);

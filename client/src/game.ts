@@ -306,52 +306,196 @@ export const SKINS: SkinDef[] = [
     outline: "#234034", cheek: "#d9a05b", price: 50000000, scale: 1.22,
     stats: { speed: 12, jump: 0, coin: 8 },
     duel: { hp: 80, atk: 16, def: 14 } },
+  // ----- grand-prix additions: a big paddock of coin
+  // characters, each with its own colours, face and
+  // race profile (see RACE_STATS). Paid characters are
+  // a little stronger overall, never in another league:
+  // the free red fox stays a genuine all-rounder.
+  { id: "mikeneko", name: "みけねこ", desc: "三毛模様ののんびり猫", ear: "cat",
+    body: "#f5e6d3", dark: "#8d5a3a", cream: "#fffaf2", accent: "#e53935",
+    outline: "#6d4525", cheek: "#ffb59d", price: 25000,
+    stats: { speed: 4, jump: 3, coin: 2 },
+    duel: { hp: 8, atk: 6, def: 3 } },
+  { id: "yukiusagi", name: "ゆきうさぎ", desc: "雪原を跳ねる白うさぎ", ear: "rabbit",
+    body: "#f7fbff", dark: "#b9d4e4", cream: "#ffffff", accent: "#42a5f5",
+    outline: "#7a9bb5", cheek: "#ffc4d6", price: 40000,
+    stats: { speed: 2, jump: 8, coin: 0 },
+    duel: { hp: 4, atk: 5, def: 4 } },
+  { id: "shimarisu", name: "しまりす", desc: "背中の縞が自慢のしまりす", ear: "squirrel",
+    body: "#c97e46", dark: "#7a4a21", cream: "#fff3e0", accent: "#2e7d32",
+    outline: "#5d3a1a", cheek: "#ffccbc", price: 55000,
+    stats: { speed: 7, jump: 3, coin: 0 },
+    duel: { hp: 2, atk: 8, def: 1 } },
+  { id: "akapannda", name: "あかぱんだ", desc: "木登り上手なレッサーパンダ", ear: "panda",
+    body: "#c96a3a", dark: "#6d3a1f", cream: "#fff3e0", accent: "#66bb6a",
+    outline: "#5d2f16", cheek: "#ffb59d", price: 80000,
+    stats: { speed: 3, jump: 5, coin: 3 },
+    duel: { hp: 14, atk: 6, def: 5 } },
+  { id: "koara", name: "こあら", desc: "ユーカリ大好きなこあら", ear: "bear",
+    body: "#a8b6c4", dark: "#71879c", cream: "#f2f7fb", accent: "#43a047",
+    outline: "#546e7a", cheek: "#ffc4d6", price: 110000, scale: 1.04,
+    stats: { speed: 1, jump: 1, coin: 7 },
+    duel: { hp: 34, atk: 5, def: 8 } },
+  { id: "aozorapengin", name: "あおぞらぺんぎん", desc: "空色マフラーのぺんぎん", ear: "penguin",
+    body: "#4a6b8a", dark: "#2c4356", cream: "#ffffff", accent: "#29b6f6",
+    outline: "#1d2f3f", cheek: "#ffc4d6", price: 150000,
+    stats: { speed: 2, jump: 3, coin: 6 },
+    duel: { hp: 20, atk: 4, def: 10 } },
+  { id: "sakurashika", name: "さくらしか", desc: "桜色の角飾りのしか", ear: "deer",
+    body: "#e0a899", dark: "#a9715f", cream: "#fff5f0", accent: "#ec407a",
+    outline: "#7a4a3a", cheek: "#ffabbb", price: 220000,
+    stats: { speed: 5, jump: 7, coin: 1 },
+    duel: { hp: 12, atk: 7, def: 4 } },
+  { id: "furamingo", name: "ふらみんご", desc: "桃色の羽のふらみんご", ear: "falcon",
+    body: "#f7a8b8", dark: "#d96a8a", cream: "#fff0f4", accent: "#26a69a",
+    outline: "#a84a63", cheek: "#ff8fab", price: 340000,
+    stats: { speed: 6, jump: 6, coin: 2 },
+    duel: { hp: 6, atk: 9, def: 2 } },
+  { id: "iruka", name: "いるか", desc: "海を跳ぶいるかレーサー", ear: "shark",
+    body: "#7fc4de", dark: "#4a8fb5", cream: "#f2fbff", accent: "#ffd93b",
+    outline: "#33617d", cheek: "#ffc4d6", price: 520000,
+    stats: { speed: 9, jump: 4, coin: 3 },
+    duel: { hp: 16, atk: 11, def: 4 } },
+  { id: "shimauma", name: "しまうま", desc: "白黒縞のしまうま", ear: "horse",
+    body: "#f2f2f2", dark: "#37474f", cream: "#ffffff", accent: "#e53935",
+    outline: "#263238", cheek: "#ffc4d6", price: 780000, scale: 1.06,
+    stats: { speed: 10, jump: 2, coin: 1 },
+    duel: { hp: 22, atk: 10, def: 5 } },
+  { id: "kaba", name: "かば", desc: "どっしり大きなかば", ear: "elephant",
+    body: "#9a8fb5", dark: "#6d628f", cream: "#efeaf7", accent: "#42a5f5",
+    outline: "#4a4266", cheek: "#ffc4d6", price: 1200000, scale: 1.14,
+    stats: { speed: 3, jump: 0, coin: 8 },
+    duel: { hp: 62, atk: 9, def: 11 } },
+  { id: "yukifukurou", name: "ゆきふくろう", desc: "雪原の白ふくろう", ear: "owl",
+    body: "#eef3f7", dark: "#9db4c6", cream: "#ffffff", accent: "#5e35b1",
+    outline: "#71879c", cheek: "#ffc4d6", price: 1800000,
+    stats: { speed: 6, jump: 6, coin: 5 },
+    duel: { hp: 8, atk: 10, def: 5 } },
+  { id: "kuroookami", name: "くろおおかみ", desc: "闇夜を駆ける黒狼", ear: "wolf",
+    body: "#3d4457", dark: "#232936", cream: "#cfd8dc", accent: "#e53935",
+    outline: "#141a24", cheek: "#8f9bb5", price: 2600000,
+    stats: { speed: 12, jump: 2, coin: 0 },
+    duel: { hp: 12, atk: 15, def: 1 } },
+  { id: "honoogitsune", name: "ほのおぎつね", desc: "炎をまとう狐", ear: "fox",
+    body: "#e85d2a", dark: "#b53a12", cream: "#fff0e0", accent: "#ffd93b",
+    outline: "#7a2408", cheek: "#ffb59d", price: 3800000,
+    stats: { speed: 10, jump: 3, coin: 4 },
+    duel: { hp: 14, atk: 13, def: 3 } },
+  { id: "tsukigitsune", name: "つきぎつね", desc: "月光をまとう銀狐", ear: "fox",
+    body: "#d9e2ec", dark: "#9fb3c8", cream: "#ffffff", accent: "#5e35b1",
+    outline: "#71879c", cheek: "#ffc4d6", price: 5500000,
+    stats: { speed: 8, jump: 6, coin: 8 },
+    duel: { hp: 16, atk: 11, def: 6 } },
+  { id: "yuuyakekirin", name: "ゆうやけきりん", desc: "夕焼け色のきりん", ear: "giraffe",
+    body: "#f0a35e", dark: "#b56a2e", cream: "#fff3e0", accent: "#8e24aa",
+    outline: "#7a4a1f", cheek: "#ffb59d", price: 8000000, scale: 1.1,
+    stats: { speed: 7, jump: 7, coin: 5 },
+    duel: { hp: 24, atk: 8, def: 7 } },
+  { id: "midorigame", name: "みどりがめ", desc: "のんびり屋のみどりがめ", ear: "turtle",
+    body: "#7fbf7a", dark: "#3d7a44", cream: "#f2fbe9", accent: "#ffb300",
+    outline: "#2c5c33", cheek: "#ffc4d6", price: 65000, scale: 1.02,
+    stats: { speed: 1, jump: 1, coin: 6 },
+    duel: { hp: 40, atk: 4, def: 12 } },
+  { id: "hoshiusagi", name: "ほしうさぎ", desc: "星模様の耳のうさぎ", ear: "rabbit",
+    body: "#b39ddb", dark: "#7e57c2", cream: "#f3efff", accent: "#ffd93b",
+    outline: "#54357d", cheek: "#ffabbb", price: 950000,
+    stats: { speed: 5, jump: 9, coin: 4 },
+    duel: { hp: 8, atk: 8, def: 4 } },
 ];
 
-// 星屑グランプリ performance per character. Everyone is
-// close — the drift still decides — but bodies differ:
-// light animals launch and turn quicker, the giant
-// turtle king is the heaviest and fastest at the top
-// end, and his mass shrugs off bumps.
+// 星屑グランプリ performance per character. Every
+// character has a real profile — a strength to play to
+// and a weakness to drive around — across top speed,
+// acceleration, handling, weight, dirt-shoulder speed
+// and kite glide. Paid characters are a little stronger
+// overall (their strengths run slightly higher), but
+// the free red fox is a genuine all-rounder and wins
+// races in the right hands; nobody is in another
+// league, and the drift still decides.
 export interface RaceStats {
   topSpeed: number; // multiplier on MAX_SPEED
   accel: number; // launch / recovery multiplier
   handling: number; // steering response multiplier
   weight: number; // 1 = normal; bumps divide by this
   size: number; // drawn kart scale
+  dirt: number; // dirt-shoulder speed multiplier
+  glide: number; // kite glide speed multiplier
 }
 const RACE_STATS: Record<string, RaceStats> = {
-  gigagame: { topSpeed: 1.052, accel: 0.84, handling: 0.9, weight: 2.3, size: 1.3 },
-  zou: { topSpeed: 1.036, accel: 0.88, handling: 0.92, weight: 1.9, size: 1.2 },
-  kuma: { topSpeed: 1.03, accel: 0.92, handling: 0.95, weight: 1.55, size: 1.12 },
-  uma: { topSpeed: 1.044, accel: 1.0, handling: 0.97, weight: 1.25, size: 1.08 },
-  same: { topSpeed: 1.04, accel: 1.04, handling: 1.02, weight: 1.15, size: 1.05 },
-  kirin: { topSpeed: 1.02, accel: 0.96, handling: 1.0, weight: 1.2, size: 1.14 },
-  hayabusa: { topSpeed: 1.015, accel: 1.14, handling: 1.16, weight: 0.72, size: 0.94 },
-  racerfox: { topSpeed: 1.03, accel: 1.08, handling: 1.08, weight: 0.95, size: 1 },
-  ookami: { topSpeed: 1.035, accel: 1.05, handling: 1.0, weight: 1.05, size: 1.04 },
-  hoshipanda: { topSpeed: 1.01, accel: 0.94, handling: 0.98, weight: 1.35, size: 1.08 },
-  pengin: { topSpeed: 0.995, accel: 1.02, handling: 1.1, weight: 0.9, size: 0.95 },
-  sakurausagi: { topSpeed: 1.0, accel: 1.12, handling: 1.12, weight: 0.75, size: 0.94 },
+  // free starter: balanced everywhere, no weak spot
+  akagitsune: { topSpeed: 1.012, accel: 1.06, handling: 1.06, weight: 1.0, size: 1, dirt: 1.05, glide: 1.02 },
+  yukigistune: { topSpeed: 1.0, accel: 1.02, handling: 1.1, weight: 0.88, size: 0.97, dirt: 0.92, glide: 1.1 },
+  midorineko: { topSpeed: 1.018, accel: 1.1, handling: 1.12, weight: 0.82, size: 0.95, dirt: 0.95, glide: 0.98 },
+  sakurausagi: { topSpeed: 0.998, accel: 1.14, handling: 1.14, weight: 0.74, size: 0.94, dirt: 0.9, glide: 1.08 },
+  yorugitsune: { topSpeed: 1.022, accel: 1.04, handling: 1.08, weight: 0.95, size: 1, dirt: 1.0, glide: 1.12 },
+  hoshipanda: { topSpeed: 1.008, accel: 0.95, handling: 0.99, weight: 1.38, size: 1.08, dirt: 1.18, glide: 0.94 },
+  kuroneko: { topSpeed: 1.032, accel: 1.1, handling: 1.13, weight: 0.85, size: 0.96, dirt: 0.94, glide: 1.0 },
+  kingitsune: { topSpeed: 1.03, accel: 1.06, handling: 1.07, weight: 1.05, size: 1.02, dirt: 1.08, glide: 1.08 },
+  tanuki: { topSpeed: 1.002, accel: 0.98, handling: 1.0, weight: 1.22, size: 1.03, dirt: 1.24, glide: 0.92 },
+  risu: { topSpeed: 1.014, accel: 1.15, handling: 1.16, weight: 0.72, size: 0.92, dirt: 0.98, glide: 1.04 },
+  shika: { topSpeed: 1.016, accel: 1.03, handling: 1.05, weight: 1.02, size: 1.03, dirt: 1.14, glide: 1.06 },
+  pengin: { topSpeed: 0.995, accel: 1.03, handling: 1.11, weight: 0.9, size: 0.95, dirt: 0.9, glide: 1.13 },
+  fukurou: { topSpeed: 1.02, accel: 1.02, handling: 1.09, weight: 0.9, size: 0.98, dirt: 0.94, glide: 1.17 },
+  ookami: { topSpeed: 1.036, accel: 1.06, handling: 1.01, weight: 1.06, size: 1.04, dirt: 1.1, glide: 0.97 },
+  racerfox: { topSpeed: 1.03, accel: 1.09, handling: 1.09, weight: 0.95, size: 1, dirt: 1.02, glide: 1.02 },
+  kuma: { topSpeed: 1.03, accel: 0.93, handling: 0.96, weight: 1.56, size: 1.12, dirt: 1.2, glide: 0.92 },
+  hayabusa: { topSpeed: 1.016, accel: 1.15, handling: 1.17, weight: 0.72, size: 0.94, dirt: 0.88, glide: 1.18 },
+  kirin: { topSpeed: 1.02, accel: 0.97, handling: 1.0, weight: 1.2, size: 1.14, dirt: 1.06, glide: 1.1 },
+  zou: { topSpeed: 1.037, accel: 0.89, handling: 0.92, weight: 1.9, size: 1.2, dirt: 1.16, glide: 0.9 },
+  same: { topSpeed: 1.04, accel: 1.05, handling: 1.03, weight: 1.15, size: 1.05, dirt: 0.96, glide: 1.05 },
+  uma: { topSpeed: 1.045, accel: 1.01, handling: 0.98, weight: 1.25, size: 1.08, dirt: 1.12, glide: 0.95 },
+  gigagame: { topSpeed: 1.052, accel: 0.85, handling: 0.9, weight: 2.3, size: 1.3, dirt: 1.22, glide: 0.88 },
+  mikeneko: { topSpeed: 1.01, accel: 1.07, handling: 1.12, weight: 0.88, size: 0.96, dirt: 1.04, glide: 1.0 },
+  yukiusagi: { topSpeed: 1.0, accel: 1.13, handling: 1.12, weight: 0.76, size: 0.94, dirt: 0.92, glide: 1.12 },
+  shimarisu: { topSpeed: 1.018, accel: 1.16, handling: 1.15, weight: 0.7, size: 0.92, dirt: 1.0, glide: 1.02 },
+  akapannda: { topSpeed: 1.008, accel: 1.02, handling: 1.1, weight: 1.0, size: 1.0, dirt: 1.16, glide: 1.04 },
+  koara: { topSpeed: 1.004, accel: 0.96, handling: 1.02, weight: 1.3, size: 1.05, dirt: 1.2, glide: 0.96 },
+  aozorapengin: { topSpeed: 1.0, accel: 1.05, handling: 1.12, weight: 0.92, size: 0.96, dirt: 0.94, glide: 1.15 },
+  sakurashika: { topSpeed: 1.02, accel: 1.05, handling: 1.07, weight: 1.0, size: 1.03, dirt: 1.12, glide: 1.1 },
+  furamingo: { topSpeed: 1.018, accel: 1.06, handling: 1.1, weight: 0.86, size: 0.98, dirt: 0.92, glide: 1.16 },
+  iruka: { topSpeed: 1.034, accel: 1.08, handling: 1.06, weight: 1.02, size: 1.02, dirt: 0.9, glide: 1.12 },
+  shimauma: { topSpeed: 1.042, accel: 1.02, handling: 0.99, weight: 1.22, size: 1.08, dirt: 1.14, glide: 0.94 },
+  kaba: { topSpeed: 1.026, accel: 0.9, handling: 0.93, weight: 1.95, size: 1.18, dirt: 1.26, glide: 0.89 },
+  yukifukurou: { topSpeed: 1.024, accel: 1.04, handling: 1.11, weight: 0.92, size: 0.99, dirt: 0.96, glide: 1.18 },
+  kuroookami: { topSpeed: 1.04, accel: 1.08, handling: 1.02, weight: 1.08, size: 1.05, dirt: 1.12, glide: 0.96 },
+  honoogitsune: { topSpeed: 1.034, accel: 1.11, handling: 1.07, weight: 0.98, size: 1.01, dirt: 1.04, glide: 1.03 },
+  tsukigitsune: { topSpeed: 1.028, accel: 1.07, handling: 1.1, weight: 0.94, size: 1, dirt: 1.0, glide: 1.14 },
+  yuuyakekirin: { topSpeed: 1.026, accel: 1.0, handling: 1.02, weight: 1.22, size: 1.14, dirt: 1.1, glide: 1.12 },
+  midorigame: { topSpeed: 1.006, accel: 0.94, handling: 0.97, weight: 1.6, size: 1.06, dirt: 1.28, glide: 0.9 },
+  hoshiusagi: { topSpeed: 1.012, accel: 1.12, handling: 1.13, weight: 0.8, size: 0.95, dirt: 0.96, glide: 1.14 },
 };
 export function raceStatsOf(skin: SkinDef): RaceStats {
   const fixed = RACE_STATS[skin.id];
   if (fixed) return fixed;
   return {
-    topSpeed: 1 + skin.stats.speed * 0.0022,
-    accel: 1.02 - skin.stats.speed * 0.001,
-    handling: 1 + skin.stats.jump * 0.006,
-    weight: 0.92 + skin.duel.hp * 0.004,
-    size: skin.scale ?? 1,
+    topSpeed: 1.01, accel: 1.04, handling: 1.05,
+    weight: 1, size: skin.scale ?? 1, dirt: 1.02, glide: 1.02,
   };
 }
+// performance bars for the garage cards: six labelled
+// 0..1 fills so a character's strengths read at a glance
+export const raceStatBars = (
+  skin: SkinDef,
+): { label: string; v: number }[] => {
+  const st = raceStatsOf(skin);
+  const norm = (v: number, lo: number, hi: number) =>
+    Math.max(0.06, Math.min(1, (v - lo) / (hi - lo)));
+  return [
+    { label: "最高速", v: norm(st.topSpeed, 0.99, 1.055) },
+    { label: "加速", v: norm(st.accel, 0.84, 1.17) },
+    { label: "曲がり", v: norm(st.handling, 0.89, 1.18) },
+    { label: "重さ", v: norm(st.weight, 0.68, 2.32) },
+    { label: "ダート", v: norm(st.dirt, 0.86, 1.3) },
+    { label: "滑空", v: norm(st.glide, 0.87, 1.19) },
+  ];
+};
 export const raceStatsText = (skin: SkinDef): string => {
   const st = raceStatsOf(skin);
   const stars = (v: number, lo: number, hi: number) => {
     const n = Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)));
     return "★".repeat(n) + "☆".repeat(5 - n);
   };
-  return `最高速 ${stars(st.topSpeed, 0.99, 1.075)} 重さ ${stars(st.weight, 0.85, 2.35)}`;
+  return `最高速 ${stars(st.topSpeed, 0.99, 1.055)} 重さ ${stars(st.weight, 0.68, 2.32)}`;
 };
 export const skinById = (id: string): SkinDef =>
   SKINS.find((sk) => sk.id === id) ?? (SKINS[0] as SkinDef);
@@ -403,7 +547,7 @@ export const RACE_TIRES: RaceTireDef[] = [
     stripe: "#eceff1", hub: "#eceff1", width: 1, tread: 1, grip: 1, top: 1, accel: 1, offroad: 1 },
   { id: "grip", name: "グリップタイヤ", desc: "青ライン。曲がりやすくドリフトが溜まる", price: 80000,
     stripe: "#42a5f5", hub: "#bbdefb", width: 1.05, tread: 2, grip: 1.18, top: 0.995, accel: 1.02, offroad: 1 },
-  { id: "dirt", name: "ダートタイヤ", desc: "茶色のゴツゴツ。草地でもあまり遅くならない", price: 250000,
+  { id: "dirt", name: "ダートタイヤ", desc: "茶色のゴツゴツ。ダートでもほとんど遅くならない", price: 250000,
     stripe: "#a1887f", hub: "#d7ccc8", width: 1.18, tread: 3, grip: 1.02, top: 0.99, accel: 1.0, offroad: 1.65 },
   { id: "speed", name: "スピードタイヤ", desc: "赤ライン。最高速が高いが少し滑る", price: 400000,
     stripe: "#ef5350", hub: "#ffcdd2", width: 0.92, tread: 1, grip: 0.94, top: 1.025, accel: 0.98, offroad: 0.9 },
@@ -414,6 +558,11 @@ export const RACE_TIRES: RaceTireDef[] = [
 ];
 export const raceTireById = (id: string): RaceTireDef =>
   RACE_TIRES.find((t) => t.id === id) ?? (RACE_TIRES[0] as RaceTireDef);
+// dirt-shoulder speed as a percentage of top speed,
+// for the garage's ダート速度 column (62% base, the
+// tire's offroad factor on top, capped at 100%)
+export const raceTireDirtPct = (t: RaceTireDef): number =>
+  Math.min(100, Math.round(62 * t.offroad));
 
 // カイト: the glide wing that opens over each course's
 // glide zone (a cliff / river / gorge stretch). No
@@ -5243,9 +5392,10 @@ export class Game {
     // scale then settles at the sharpest level that still holds
     // the frame rate, instead of plunging and staying there
     this.autoScale =
-      save.quality === "light" ? 0.62
-      : save.quality === "performance" ? 0.75
+      save.quality === "light" ? 0.58
+      : save.quality === "performance" ? 0.52
       : save.quality === "pretty" ? PRETTY_SCALE
+      : save.quality === "auto" || save.quality === "normal" ? 0.92
       : 1;
     this.physics60 =
       save.quality === "light" || save.quality === "performance";
@@ -5497,7 +5647,7 @@ export class Game {
             const over = Math.min(2.4, this.frameEma / 0.0167);
             const step = 0.09 + 0.16 * (over - 1);
             this.autoScale = Math.max(floor, this.autoScale - step);
-            this.adaptCooldown = 150;
+            this.adaptCooldown = 360; // climb back slowly: no oscillation
           } else if (
             !missing &&
             this.frameEma < 0.0172 &&
@@ -5505,7 +5655,7 @@ export class Game {
             this.adaptCooldown === 0 &&
             this.autoScale < 1
           ) {
-            this.autoScale = Math.min(1, this.autoScale + 0.05);
+            this.autoScale = Math.min(1, this.autoScale + 0.03);
           }
         }
       }
