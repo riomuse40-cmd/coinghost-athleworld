@@ -92,7 +92,30 @@ export interface CpuRacer {
   finishedAt: number; // race time when finished, 0 while running
 }
 
+// TA ghost: one sample every GHOST_INTERVAL seconds of
+// the recorded run — [dist, x, height, angle]. The same
+// shape is stored locally, sent to the server ranking,
+// and fetched back as a rival, so a ghost races exactly
+// the run that set the time.
+export type GhostSample = [number, number, number, number];
+export const GHOST_INTERVAL = 0.1;
+export interface GhostData {
+  name: string;
+  skin: string;
+  kart: string;
+  time: number;
+  bestLap: number;
+  lapTimes: number[];
+  samples: GhostSample[];
+  source: "self" | "rival";
+}
+
 export interface RaceState {
+  mode: "gp" | "ta";
+  ghost: GhostData | null;
+  // this run's own ghost recording (TA only)
+  recSamples: GhostSample[];
+  recNextAt: number;
   looks: RacerLook[]; // [player, ...cpu]
   trackId: string;
   track: TrackData;
@@ -869,7 +892,10 @@ export function frameAtInto(
 
 export function createRace(
   looks: RacerLook[], seed = 1,
-  opts: { trackId?: string; tire?: TireStats; kite?: KiteStats } = {},
+  opts: {
+    trackId?: string; tire?: TireStats; kite?: KiteStats;
+    mode?: "gp" | "ta"; ghost?: GhostData | null;
+  } = {},
 ): RaceState {
   const track = trackById(opts.trackId ?? "stardust");
   // CPU pace, judged too weak before: the leaders now
@@ -888,7 +914,8 @@ export function createRace(
     skills[i] = skills[j] as number;
     skills[j] = t;
   }
-  const cpus: CpuRacer[] = skills.map((skill, i) => ({
+  const mode = opts.mode ?? "gp";
+  const cpus: CpuRacer[] = mode === "ta" ? [] : skills.map((skill, i) => ({
     look: i + 1,
     // staggered grid ahead of the player: overtaking is
     // the race, so you start eighth and hunt
@@ -919,6 +946,10 @@ export function createRace(
     finishedAt: 0,
   }));
   return {
+    mode,
+    ghost: mode === "ta" ? (opts.ghost ?? null) : null,
+    recSamples: [],
+    recNextAt: 0,
     looks,
     trackId: track.id,
     track,
@@ -962,16 +993,67 @@ export function createRace(
 export const chargeTier = (charge: number) =>
   charge >= 1.9 ? 3 : charge >= 1.05 ? 2 : charge >= 0.45 ? 1 : 0;
 
+// where the ghost kart is at race time t (interpolated
+// between its 0.1s samples; null before GO / no ghost)
+export function ghostAt(
+  s: RaceState, t: number = s.time,
+): { dist: number; x: number; height: number; angle: number } | null {
+  const g = s.ghost;
+  if (!g || g.samples.length === 0) return null;
+  const f = Math.max(0, t / GHOST_INTERVAL);
+  const i = Math.min(g.samples.length - 1, Math.floor(f));
+  const a = g.samples[i] as GhostSample;
+  const b = g.samples[Math.min(g.samples.length - 1, i + 1)] as GhostSample;
+  const u = Math.min(1, f - i);
+  return {
+    dist: a[0] + (b[0] - a[0]) * u,
+    x: a[1] + (b[1] - a[1]) * u,
+    height: a[2] + (b[2] - a[2]) * u,
+    angle: a[3] + (b[3] - a[3]) * u,
+  };
+}
+
+// seconds ahead of the ghost at the player's current
+// distance (positive = winning): the ghost's clock when
+// it was where you are now, minus your clock
+export function ghostDelta(s: RaceState): number | null {
+  const g = s.ghost;
+  if (!g || g.samples.length < 2 || s.phase === "countdown") return null;
+  const d = s.player.dist;
+  const samples = g.samples;
+  if (d <= (samples[0] as GhostSample)[0]) return null;
+  let lo = 0, hi = samples.length - 1;
+  if (d >= (samples[hi] as GhostSample)[0])
+    return g.time - s.time;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if ((samples[mid] as GhostSample)[0] <= d) lo = mid; else hi = mid;
+  }
+  const a = samples[lo] as GhostSample;
+  const b = samples[hi] as GhostSample;
+  const span = Math.max(1, b[0] - a[0]);
+  const ghostT = (lo + (d - a[0]) / span) * GHOST_INTERVAL;
+  return ghostT - s.time;
+}
+
 export function standings(s: RaceState): { look: number; dist: number; isPlayer: boolean }[] {
   const rows = [
     { look: 0, dist: s.player.dist, isPlayer: true },
     ...s.cpus.map((c) => ({ look: c.look, dist: c.dist, isPlayer: false })),
   ];
+  const gp = s.mode === "ta" ? ghostAt(s) : null;
+  if (gp && s.looks.length > 1)
+    rows.push({ look: 1, dist: gp.dist, isPlayer: false });
   rows.sort((a, b) => b.dist - a.dist);
   return rows;
 }
-export const playerPlace = (s: RaceState) =>
-  1 + s.cpus.filter((c) => c.dist > s.player.dist).length;
+export const playerPlace = (s: RaceState) => {
+  if (s.mode === "ta") {
+    const gp = ghostAt(s);
+    return gp && gp.dist > s.player.dist ? 2 : 1;
+  }
+  return 1 + s.cpus.filter((c) => c.dist > s.player.dist).length;
+};
 
 // coin reward by finishing place, scaled by how deep into
 // the tower the player has cleared so it stays a pleasant
@@ -1114,6 +1196,19 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
 
   s.time += dt;
+  // TA ghost recording: one sample every 0.1s of race
+  // time, aligned to the clock the ghost replays on
+  if (s.mode === "ta") {
+    while (s.time >= s.recNextAt) {
+      s.recSamples.push([
+        Math.round(p.dist),
+        Math.round(p.x * 1000) / 1000,
+        Math.round(p.height * 1000) / 1000,
+        Math.round(p.angle * 1000) / 1000,
+      ]);
+      s.recNextAt += GHOST_INTERVAL;
+    }
+  }
   p.startDashT = Math.max(0, p.startDashT - dt);
   p.hopT = Math.max(0, p.hopT - dt);
   const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -1760,7 +1855,17 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
   if (p.dist >= s.track.len * RACE_LAPS) {
     p.finishedAt = s.time;
-    s.finishPlace = playerPlace(s);
+    if (s.mode === "ta") {
+      s.recSamples.push([
+        Math.round(p.dist),
+        Math.round(p.x * 1000) / 1000,
+        Math.round(p.height * 1000) / 1000,
+        Math.round(p.angle * 1000) / 1000,
+      ]);
+    }
+    s.finishPlace = s.mode === "ta" && s.ghost
+      ? (s.time < s.ghost.time ? 1 : 2)
+      : playerPlace(s);
     s.phase = "finished";
   }
 }
@@ -3014,6 +3119,20 @@ export function drawRace(
     arr.push(c);
     cpuBySeg.set(idx, arr);
   }
+  // the TA ghost rides the same painter, translucent
+  const ghostPos2d = s.mode === "ta" ? ghostAt(s) : null;
+  if (ghostPos2d && s.looks.length > 1) {
+    const gc = {
+      look: 1, dist: ghostPos2d.dist, x: ghostPos2d.x,
+      angle: ghostPos2d.angle, height: ghostPos2d.height,
+      gliding: ghostPos2d.height > 0.35, drifting: false,
+      boostT: 0, phase: 0,
+    } as CpuRacer;
+    const idx = segAt(s.track, gc.dist).index;
+    const arr = cpuBySeg.get(idx) ?? [];
+    arr.push(gc);
+    cpuBySeg.set(idx, arr);
+  }
   for (let n = drawDist - 1; n >= 0; n--) {
     const seg = s.track.segs[(baseSeg.index + n) % s.track.segs.length] as Segment;
     const pr = proj.get(seg.index);
@@ -3186,16 +3305,21 @@ export function drawRace(
         const destY = lerp(pr.y, next?.y ?? pr.y, pct);
         const destW = (scale * 760 * viewW) / 2;
         if (destW < 6) continue;
+        const isGhost = s.mode === "ta" && c.look === 1;
+        if (isGhost) ctx.globalAlpha = 0.45;
         drawKart(ctx, s.looks[c.look] as RacerLook, destX, destY, destW,
           c.angle, Math.sign(c.angle), t + c.phase,
           {
             detail,
             boost: c.boostT > 0 ? 1 : 0,
             wheelSpin: c.dist * 0.02,
-            name: (s.looks[c.look] as RacerLook).name,
+            name: isGhost
+              ? `ゴースト ${(s.looks[c.look] as RacerLook).name}`
+              : (s.looks[c.look] as RacerLook).name,
             lift: c.height * destW * 0.62,
             kite: c.gliding,
           });
+        if (isGhost) ctx.globalAlpha = 1;
         if (c.drifting && !perf && !light && Math.random() < 0.6)
           fxPool.push({
             x: destX + (Math.random() - 0.5) * destW * 0.7,
@@ -3442,17 +3566,40 @@ export function drawRaceHud(
     ctx.stroke();
   }
   ctx.textAlign = "left";
-  ctx.fillStyle = place === 1 ? "#ffd54f" : ink;
-  ctx.font = `900 46px ${FONT}`;
-  ctx.fillText(`${place}位`, 28, 50);
-  ctx.font = `900 17px ${FONT}`;
-  ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
-  ctx.fillText("/ 8人", 108, 58);
+  const taDelta = s.mode === "ta" ? ghostDelta(s) : null;
+  if (s.mode === "ta" && !s.ghost) {
+    ctx.fillStyle = "#ffd54f";
+    ctx.font = `900 40px ${FONT}`;
+    ctx.fillText("TA", 28, 50);
+    ctx.font = `900 15px ${FONT}`;
+    ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.8)";
+    ctx.fillText("タイムアタック", 82, 58);
+  } else {
+    ctx.fillStyle = place === 1 ? "#ffd54f" : ink;
+    ctx.font = `900 46px ${FONT}`;
+    ctx.fillText(`${place}位`, 28, 50);
+    ctx.font = `900 17px ${FONT}`;
+    ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
+    ctx.fillText(s.mode === "ta" ? "/ ゴースト" : "/ 8人", 108, 58);
+  }
 
-  // lap + time under it
+  // lap + time under it (TA adds the ghost delta row)
   ctx.fillStyle = panel;
-  rr(ctx, 14, 94, 196, 58, 12);
+  rr(ctx, 14, 94, s.mode === "ta" ? 236 : 196, s.mode === "ta" ? 86 : 58, 12);
   ctx.fill();
+  if (s.mode === "ta") {
+    ctx.font = `900 19px ${FONT}`;
+    ctx.fillStyle = taDelta === null
+      ? (perf ? "#455a64" : "rgba(255,255,255,0.8)")
+      : taDelta >= 0 ? "#a5d6a7" : "#ef9a9a";
+    ctx.fillText(
+      s.ghost
+        ? taDelta === null
+          ? `ゴースト ${fmtRaceTime(s.ghost.time)}`
+          : `ゴースト ${taDelta >= 0 ? "-" : "+"}${Math.abs(taDelta).toFixed(2)}秒`
+        : "自己ベストを目指せ",
+      28, 168);
+  }
   ctx.fillStyle = ink;
   ctx.font = `900 24px ${FONT}`;
   const lapShown = Math.min(s.lap, RACE_LAPS);
@@ -3472,7 +3619,8 @@ export function drawRaceHud(
   {
     const pop = s.time - p.coinDeltaAt < 1.1 && p.coinDelta !== 0;
     ctx.fillStyle = panel;
-    rr(ctx, 14, 158, 196, 52, 12);
+    const coinY = s.mode === "ta" ? 188 : 158;
+    rr(ctx, 14, coinY, 196, 52, 12);
     ctx.fill();
     if (!perf) {
       ctx.strokeStyle = "rgba(255,213,79,0.85)";
@@ -3480,7 +3628,7 @@ export function drawRaceHud(
       rr(ctx, 14, 158, 196, 52, 12);
       ctx.stroke();
     }
-    const cx0 = 42, cy0 = 184;
+    const cx0 = 42, cy0 = coinY + 26;
     const coinR = 15 + (p.coinFlashT > 0 ? Math.sin(p.coinFlashT * 9) * 2.2 : 0);
     ellipse(ctx, cx0, cy0, coinR, coinR, "#c9a227");
     ellipse(ctx, cx0, cy0, coinR * 0.8, coinR * 0.8, "#ffd54f");
@@ -3492,24 +3640,24 @@ export function drawRaceHud(
     ctx.textAlign = "left";
     ctx.fillStyle = p.coins >= COIN_MAX ? "#ffd54f" : ink;
     ctx.font = `900 27px ${FONT}`;
-    ctx.fillText(`${p.coins}`, 66, 185);
+    ctx.fillText(`${p.coins}`, 66, coinY + 27);
     ctx.font = `900 16px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
-    ctx.fillText(`/ ${COIN_MAX}`, 66 + (p.coins >= 10 ? 36 : 20), 189);
+    ctx.fillText(`/ ${COIN_MAX}`, 66 + (p.coins >= 10 ? 36 : 20), coinY + 31);
     ctx.font = `800 15px ${FONT}`;
     ctx.fillStyle = perf ? "#37474f" : "rgba(255,224,130,0.95)";
     ctx.fillText(
       p.coins > 0
         ? `最高速 +${(p.coins * COIN_SPEED_PCT).toFixed(1)}%`
         : "コインで最高速UP",
-      118, 185,
+      118, coinY + 27,
     );
     if (pop) {
       ctx.font = `900 24px ${FONT}`;
       ctx.fillStyle = p.coinDelta > 0 ? "#ffd54f" : "#ef5350";
       ctx.fillText(
         p.coinDelta > 0 ? `+${p.coinDelta}` : `${p.coinDelta}`,
-        218, 178 - (s.time - p.coinDeltaAt) * 14,
+        218, coinY + 20 - (s.time - p.coinDeltaAt) * 14,
       );
     }
   }
@@ -3517,7 +3665,7 @@ export function drawRaceHud(
   if (fps > 0) {
     ctx.font = `800 14px ${FONT}`;
     ctx.fillStyle = perf ? "rgba(55,71,79,0.75)" : "rgba(255,255,255,0.55)";
-    ctx.fillText(`${Math.round(fps)}fps`, 16, 226);
+    ctx.fillText(`${Math.round(fps)}fps`, 16, s.mode === "ta" ? 256 : 226);
   }
 
   // progress bar with every racer as a dot (kept clear
@@ -3549,6 +3697,8 @@ export function drawRaceHud(
     }
   };
   for (const c of s.cpus) dot(c.dist, (s.looks[c.look] as RacerLook).kart, false);
+  const gpBar = s.mode === "ta" ? ghostAt(s) : null;
+  if (gpBar) dot(gpBar.dist, "#ffffff", false);
   dot(p.dist, (s.looks[0] as RacerLook).kart, true);
   }
 
@@ -3588,6 +3738,16 @@ export function drawRaceHud(
       ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
       ctx.stroke();
     }
+    const gpMap = s.mode === "ta" ? ghostAt(s) : null;
+    if (gpMap) {
+      const gp = pt(gpMap.dist);
+      ellipse(ctx, gp.x, gp.y, 5.5, 5.5, "rgba(255,255,255,0.55)");
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(gp.x, gp.y, 5.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // you: a pulsing gold diamond that cannot be missed
     const me = pt(p.dist);
     const pulse = 1 + Math.sin(t * 6) * 0.16;
@@ -3620,7 +3780,7 @@ export function drawRaceHud(
     ctx.fill();
     ctx.font = `900 16px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.7)";
-    ctx.fillText("順位", viewW - 210, 210);
+    ctx.fillText(s.mode === "ta" ? "TA・ゴースト" : "順位", viewW - 210, 210);
     rows.forEach((r, i) => {
       const look = s.looks[r.look] as RacerLook;
       const y = 236 + i * 27;
@@ -3751,7 +3911,7 @@ export function drawRaceHud(
     ctx.fill();
     ctx.font = `900 22px ${FONT}`;
     ctx.fillStyle = ink;
-    ctx.fillText("星屑グランプリ ・ 8人対戦 ・ 3周", viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 30);
+    ctx.fillText(s.mode === "ta" ? `タイムアタック ・ 3周${s.ghost ? ` ・ ゴースト ${s.ghost.name} ${fmtRaceTime(s.ghost.time)}` : ""}` : "星屑グランプリ ・ 8人対戦 ・ 3周", viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 30);
     // the start-dash lesson, with live feedback on the
     // rev: green in the zone, red if it started at "3"
     const revState = !p.revving ? null

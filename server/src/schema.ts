@@ -288,3 +288,26 @@ export const accountCredentials = sqliteTable("account_credentials", {
   createdAt: integer("created_at").notNull(),
   lastUsedAt: integer("last_used_at").notNull().default(0),
 });
+
+// 星屑グランプリ TA (time attack): one best time + ghost
+// recording per player per course. The ghost samples are
+// [dist, x, height, angle] every 0.1s of the run, stored
+// as JSON; lapTimes is the three lap splits as JSON.
+// Only a faster TA run replaces the row, so the ranking
+// and the rival ghost always show that player's best.
+export const raceRecords = sqliteTable(
+  "race_records",
+  {
+    playerId: text("player_id").notNull(),
+    trackId: text("track_id").notNull(),
+    name: text("name").notNull().default(""),
+    skin: text("skin").notNull().default("akagitsune"),
+    kart: text("kart").notNull().default("standard"),
+    time: real("time").notNull(),
+    bestLap: real("best_lap").notNull().default(0),
+    lapTimes: text("lap_times").notNull().default("[]"),
+    rec: text("rec").notNull().default("[]"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.playerId, t.trackId] })],
+);

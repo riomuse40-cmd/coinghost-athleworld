@@ -3322,4 +3322,312 @@ export const Actions = {
     },
   }),
 
+  // ----- 星屑グランプリ TA / オンライン -----
+  // Time attack is solo against a ghost; the finish time
+  // and its ghost recording register here, one best row
+  // per player per course. The server checks the run is
+  // physically possible on that course (total distance,
+  // sample count for the claimed time, per-sample speed)
+  // before it can rank, the same honesty rule as the
+  // tower records. Track totals are segments*200*3 laps
+  // from race.ts TRACK_LAYOUTS.
+  submitRaceTime: defineAction({
+    description:
+      "Registers a 星屑グランプリ time-attack finish (time, lap splits and ghost recording) to the online ranking for that course; only a faster time replaces the stored best, and implausible runs are refused.",
+    request: z.object({
+      playerId: playerIdSchema,
+      secret: secretSchema,
+      name: z.string().max(12),
+      skin: z.string().max(40),
+      kart: z.string().max(40),
+      trackId: z.enum(["stardust", "emerald", "ice", "port", "summit"]),
+      time: z.number().min(20).max(1800),
+      lapTimes: z.array(z.number().min(5).max(900)).max(3),
+      rec: z
+        .array(z.tuple([z.number(), z.number(), z.number(), z.number()]))
+        .max(6000),
+    }),
+    response: z.object({
+      accepted: z.boolean(),
+      isBest: z.boolean(),
+      rank: z.number(),
+      total: z.number(),
+      bestTime: z.number(),
+      reason: z.string(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const refuse = (reason: string) => ({
+        accepted: false, isBest: false, rank: 0, total: 0,
+        bestTime: 0, reason,
+      });
+      const playerRows = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.playerId))
+        .limit(1);
+      const verdict = await secretVerdict(
+        ctx, playerRows[0], args.playerId, args.secret);
+      if (verdict === "bad") return refuse("この名前では登録できない");
+      if (verdict === "new") {
+        const t0 = Date.now();
+        await db.insert(schema.onlinePlayers).values({
+          id: args.playerId,
+          name: cleanName(args.name),
+          skin: cleanText(args.skin, 40) || "akagitsune",
+          secretHash: await sha256Hex(args.secret),
+          createdAt: t0,
+          lastSeen: 0,
+        });
+      } else if (verdict === "claim") {
+        await db
+          .update(schema.onlinePlayers)
+          .set({ secretHash: await sha256Hex(args.secret) })
+          .where(eq(schema.onlinePlayers.id, args.playerId));
+      }
+      const totals: Record<string, number> = {
+        stardust: 723 * 200 * 3,
+        emerald: 618 * 200 * 3,
+        ice: 558 * 200 * 3,
+        port: 528 * 200 * 3,
+        summit: 606 * 200 * 3,
+      };
+      const totalDist = totals[args.trackId] as number;
+      // even boosting through every shortcut the whole way
+      // cannot average this; a claimed time under it is fake
+      if (args.time < totalDist / 4300)
+        return refuse("速すぎる記録は登録できない");
+      if (args.lapTimes.length !== 3)
+        return refuse("ラップタイムが足りない");
+      const lapSum = args.lapTimes.reduce((a, b) => a + b, 0);
+      if (Math.abs(lapSum - args.time) > 2.5)
+        return refuse("ラップタイムが合計と合わない");
+      // ghost samples every 0.1s must cover the run
+      const expect = args.time / 0.1;
+      if (args.rec.length < expect * 0.72 ||
+          args.rec.length > expect * 1.35 + 20)
+        return refuse("ゴーストの記録がタイムと合わない");
+      let prevDist = -1;
+      for (const pt of args.rec) {
+        const [dist, x, height, angle] = pt;
+        if (!Number.isFinite(dist) || !Number.isFinite(x) ||
+            !Number.isFinite(height) || !Number.isFinite(angle))
+          return refuse("ゴーストの記録が壊れている");
+        if (x < -2.2 || x > 2.2 || height < -0.6 || height > 3.2 ||
+            angle < -2.2 || angle > 2.2)
+          return refuse("ゴーストがコースの外にある");
+        if (prevDist >= 0) {
+          const step = dist - prevDist;
+          // 0.1s of travel: boost + grand shortcut tops out
+          // near 700; backwards travel never happens
+          if (step < -5 || step > 850)
+            return refuse("ゴーストの動きがありえない");
+        }
+        prevDist = dist;
+      }
+      const first = args.rec[0];
+      const last = args.rec[args.rec.length - 1];
+      if (!first || !last || first[0] > 1500 ||
+          last[0] < totalDist - 2500 || last[0] > totalDist + 6000)
+        return refuse("ゴーストがゴールまで走っていない");
+      const now = Date.now();
+      const name = cleanName(args.name);
+      const skin = cleanText(args.skin, 40) || "akagitsune";
+      const kart = cleanText(args.kart, 40) || "standard";
+      const bestLap = Math.min(...args.lapTimes);
+      const prevRows = await db
+        .select()
+        .from(schema.raceRecords)
+        .where(and(
+          eq(schema.raceRecords.playerId, args.playerId),
+          eq(schema.raceRecords.trackId, args.trackId),
+        ))
+        .limit(1);
+      const prev = prevRows[0];
+      const isBest = !prev || args.time < prev.time;
+      if (isBest) {
+        const recJson = JSON.stringify(args.rec.map((pt) => [
+          Math.round(pt[0]),
+          Math.round(pt[1] * 1000) / 1000,
+          Math.round(pt[2] * 1000) / 1000,
+          Math.round(pt[3] * 1000) / 1000,
+        ]));
+        const values = {
+          playerId: args.playerId,
+          trackId: args.trackId,
+          name, skin, kart,
+          time: args.time,
+          bestLap,
+          lapTimes: JSON.stringify(args.lapTimes),
+          rec: recJson,
+          updatedAt: now,
+        };
+        await db
+          .insert(schema.raceRecords)
+          .values(values)
+          .onConflictDoUpdate({
+            target: [
+              schema.raceRecords.playerId,
+              schema.raceRecords.trackId,
+            ],
+            set: values,
+          });
+      }
+      const bestTime = isBest ? args.time : (prev?.time ?? args.time);
+      const rows = await db
+        .select({ playerId: schema.raceRecords.playerId, time: schema.raceRecords.time })
+        .from(schema.raceRecords)
+        .where(eq(schema.raceRecords.trackId, args.trackId));
+      const rank = 1 + rows.filter((r) => r.time < bestTime).length;
+      return {
+        accepted: true, isBest, rank,
+        total: rows.length, bestTime, reason: "",
+      };
+    },
+  }),
+
+  getRaceRanking: defineAction({
+    description:
+      "Returns the online time-attack ranking for one 星屑グランプリ course (fastest first, with this player's own rank and time), so the garage can show it and offer each ghost as a rival.",
+    request: z.object({
+      playerId: playerIdSchema,
+      trackId: z.enum(["stardust", "emerald", "ice", "port", "summit"]),
+    }),
+    response: z.object({
+      trackId: z.string(),
+      entries: z.array(z.object({
+        rank: z.number(),
+        playerId: z.string(),
+        name: z.string(),
+        skin: z.string(),
+        kart: z.string(),
+        time: z.number(),
+        bestLap: z.number(),
+        isMe: z.boolean(),
+        online: z.boolean(),
+        updatedAt: z.number(),
+      })),
+      myRank: z.number(),
+      myTime: z.number(),
+      total: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const now = Date.now();
+      const [rows, players] = await Promise.all([
+        Promise.resolve(db
+          .select()
+          .from(schema.raceRecords)
+          .where(eq(schema.raceRecords.trackId, args.trackId))
+          .orderBy(asc(schema.raceRecords.time))),
+        Promise.resolve(db
+          .select({ id: schema.onlinePlayers.id, lastSeen: schema.onlinePlayers.lastSeen })
+          .from(schema.onlinePlayers)),
+      ]);
+      const onlineIds = new Set(
+        players.filter((p) => now - p.lastSeen < ONLINE_WINDOW_MS)
+          .map((p) => p.id));
+      const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+      return {
+        trackId: args.trackId,
+        entries: rows.slice(0, 20).map((r, i) => ({
+          rank: i + 1,
+          playerId: r.playerId,
+          name: r.name || "名無しの狐",
+          skin: r.skin,
+          kart: r.kart,
+          time: r.time,
+          bestLap: r.bestLap,
+          isMe: r.playerId === args.playerId,
+          online: onlineIds.has(r.playerId),
+          updatedAt: r.updatedAt,
+        })),
+        myRank: myIdx >= 0 ? myIdx + 1 : 0,
+        myTime: myIdx >= 0 ? (rows[myIdx]?.time ?? 0) : 0,
+        total: rows.length,
+      };
+    },
+  }),
+
+  getRaceGhost: defineAction({
+    description:
+      "Fetches a time-attack ghost recording for one 星屑グランプリ course — a named player's best, or the fastest rival — so it can be raced side by side in TA.",
+    request: z.object({
+      playerId: playerIdSchema,
+      trackId: z.enum(["stardust", "emerald", "ice", "port", "summit"]),
+      targetPlayerId: z.string().max(64).optional(),
+    }),
+    response: z.object({
+      found: z.boolean(),
+      playerId: z.string(),
+      name: z.string(),
+      skin: z.string(),
+      kart: z.string(),
+      trackId: z.string(),
+      time: z.number(),
+      bestLap: z.number(),
+      lapTimes: z.array(z.number()),
+      rec: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const empty = {
+        found: false, playerId: "", name: "", skin: "akagitsune",
+        kart: "standard", trackId: args.trackId, time: 0,
+        bestLap: 0, lapTimes: [] as number[],
+        rec: [] as [number, number, number, number][],
+      };
+      const rows = args.targetPlayerId
+        ? await db
+            .select()
+            .from(schema.raceRecords)
+            .where(and(
+              eq(schema.raceRecords.trackId, args.trackId),
+              eq(schema.raceRecords.playerId, args.targetPlayerId),
+            ))
+            .limit(1)
+        : await db
+            .select()
+            .from(schema.raceRecords)
+            .where(and(
+              eq(schema.raceRecords.trackId, args.trackId),
+              ne(schema.raceRecords.playerId, args.playerId),
+            ))
+            .orderBy(asc(schema.raceRecords.time))
+            .limit(1);
+      const row = rows[0];
+      if (!row) return empty;
+      let rec: [number, number, number, number][] = [];
+      let lapTimes: number[] = [];
+      try {
+        const parsed: unknown = JSON.parse(row.rec);
+        if (Array.isArray(parsed)) {
+          rec = parsed
+            .filter((pt): pt is [number, number, number, number] =>
+              Array.isArray(pt) && pt.length >= 4 &&
+              pt.every((v) => typeof v === "number"))
+            .slice(0, 6000);
+        }
+        const laps: unknown = JSON.parse(row.lapTimes);
+        if (Array.isArray(laps))
+          lapTimes = laps.filter((v): v is number => typeof v === "number");
+      } catch {
+        rec = [];
+      }
+      if (rec.length < 10) return empty;
+      return {
+        found: true,
+        playerId: row.playerId,
+        name: row.name || "名無しの狐",
+        skin: row.skin,
+        kart: row.kart,
+        trackId: row.trackId,
+        time: row.time,
+        bestLap: row.bestLap,
+        lapTimes,
+        rec,
+      };
+    },
+  }),
+
 } satisfies ActionsModule;

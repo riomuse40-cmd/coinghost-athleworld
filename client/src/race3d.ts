@@ -18,7 +18,7 @@
 // full resolution.
 import {
 COIN_RESPAWN, GLIDE_PAD_LEN, GLIDE_PAD_LIFT, MAX_SPEED, ROAD_HALF,
-SEG_LEN, chargeTier, frameAt, frameAtInto, glidePadEnd,
+SEG_LEN, chargeTier, frameAt, frameAtInto, ghostAt, glidePadEnd,
 type RaceQuality, type RaceState, type RacerLook,
 type TrackData, type TrackFrame,
 } from "./race";
@@ -1907,7 +1907,30 @@ export class Race3D {
       r.visible = Math.hypot(dx, dy, dz) < viewDist + 60 &&
         dx * fwdX + dy * fwdY + dz * fwdZ > -40;
     });
-    const racerCount = 1 + s.cpus.length;
+    // TA ghost: racers[1], drawn translucent below; it
+    // has no shadow and no particles — a recording, not
+    // a rival kart you can bump
+    const ghostPos = s.mode === "ta" ? ghostAt(s) : null;
+    const hasGhost = !!ghostPos && s.looks.length > 1;
+    if (ghostPos && hasGhost) {
+      const r = racers[1] as RacerDraw;
+      const f = frameAtInto(s.track, ghostPos.dist, r.frame);
+      r.pos[0] = f.x + f.rx * ghostPos.x * ROAD_HALF;
+      r.pos[1] = f.y + ghostPos.height * 6.5;
+      r.pos[2] = f.z + f.rz * ghostPos.x * ROAD_HALF;
+      r.yaw = Math.atan2(f.tx, f.tz) - ghostPos.angle;
+      r.pitch = -Math.atan(f.slope);
+      r.gliding = ghostPos.height > 0.35;
+      r.roll = clamp(-ghostPos.angle * 0.16, -0.2, 0.2);
+      r.lateral = ghostPos.x; r.height = ghostPos.height;
+      r.dist = ghostPos.dist; r.steer = Math.sign(ghostPos.angle);
+      const dx = r.pos[0] - camPos[0];
+      const dy = r.pos[1] - camPos[1];
+      const dz = r.pos[2] - camPos[2];
+      r.visible = Math.hypot(dx, dy, dz) < viewDist + 60 &&
+        dx * fwdX + dy * fwdY + dz * fwdZ > -40;
+    }
+    const racerCount = hasGhost ? 2 : 1 + s.cpus.length;
 
     // blob shadows on the road under each visible kart,
     // written straight into the preallocated buffer
@@ -1920,6 +1943,7 @@ export class Race3D {
       const layers = this.detail === 3 ? 2 : 1;
       for (let layer = 0; layer < layers; layer++)
       for (let i = 0; i < racerCount; i++) {
+        if (hasGhost && i === 1) continue; // ghost casts none
         const r = racers[i] as RacerDraw;
         if (!r.visible) continue;
         const f = r.frame;
@@ -1971,12 +1995,21 @@ export class Race3D {
       }
     }
 
-    // karts + wheels + kites (far CPUs culled whole)
+    // karts + wheels + kites (far CPUs culled whole);
+    // the TA ghost is translucent and writes no depth,
+    // so driving through it never hides the road
     for (let i = 0; i < racerCount; i++) {
       const r = racers[i] as RacerDraw;
       if (!r.visible) continue;
       const kart = this.karts[i];
       if (!kart) continue;
+      const isGhost = hasGhost && i === 1;
+      if (isGhost) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.uniform1f(loc.uAlpha, 0.42);
+      }
       mat4ModelInto(this.mModel, r.pos, r.yaw, r.pitch, r.roll);
       drawGeo(kart.body, this.mModel);
       if (kart.wheel) {
@@ -1996,6 +2029,11 @@ export class Race3D {
           clamp(r.height, 0.25, 1.15));
         mat4MulInto(this.mTmp, this.mModel, this.mTmp);
         drawGeo(kart.kite, this.mTmp);
+      }
+      if (isGhost) {
+        gl.uniform1f(loc.uAlpha, 1);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
       }
     }
 

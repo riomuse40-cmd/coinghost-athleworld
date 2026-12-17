@@ -24,6 +24,8 @@ type RacerLook,
 import {
 createKartPreview, createRace3D, type KartPreview, type Race3D,
 } from "./race3d";
+import { api } from "./api";
+import type { GhostData } from "./race";
 
 export type RaceGearKind = "kart" | "tire" | "kite" | "track";
 
@@ -273,7 +275,52 @@ const loadBest = (): BestRecord | null => {
   }
 };
 
+// TA bests live per course on this device (time + the
+// whole ghost), and the same run registers online; the
+// server copy is the ranking's, this copy is what you
+// race when offline or before the fetch lands.
+interface TaBest {
+  time: number;
+  bestLap: number;
+  lapTimes: number[];
+  samples: [number, number, number, number][];
+  skin: string;
+  kart: string;
+  name: string;
+  at: number;
+}
+type TaBestMap = Record<string, TaBest>;
+const TA_KEY = "coinghost-race-ta-v1";
+const loadTaBests = (): TaBestMap => {
+  try {
+    const raw = localStorage.getItem(TA_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? (parsed as TaBestMap) : {};
+  } catch {
+    return {};
+  }
+};
+const saveTaBests = (map: TaBestMap) => {
+  try {
+    localStorage.setItem(TA_KEY, JSON.stringify(map));
+  } catch {
+    // storage full / private mode: the online copy remains
+  }
+};
+
+interface RankingEntry {
+  rank: number; playerId: string; name: string; skin: string;
+  kart: string; time: number; bestLap: number; isMe: boolean;
+  online: boolean; updatedAt: number;
+}
+interface RankingData {
+  entries: RankingEntry[]; myRank: number; myTime: number; total: number;
+}
+
 export function RaceScreen(props: {
+  playerId: string;
+  secret: string;
+  onlineEnabled: boolean;
   playerSkin: string;
   playerName: string;
   quality: QualityMode;
@@ -304,13 +351,33 @@ export function RaceScreen(props: {
   const stateRef = useRef<RaceState | null>(null);
   const claimedRef = useRef(false);
   const [result, setResult] = useState<{
+    mode: "gp" | "ta";
     place: number;
     time: number;
     reward: number;
     rows: { name: string; kart: string; isPlayer: boolean; gap: string }[];
     bestLap: number | null;
     isBest: boolean;
+    lapTimes: number[];
+    ghostName: string;
+    ghostTime: number;
+    onlineText: string;
   } | null>(null);
+  const [mode, setMode] = useState<"gp" | "ta">("gp");
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const [ghostChoice, setGhostChoice] =
+    useState<"self" | "rival" | "none">("self");
+  const [rivalTarget, setRivalTarget] =
+    useState<{ id: string; name: string } | null>(null);
+  const [taBests, setTaBests] = useState<TaBestMap>(() => loadTaBests());
+  const taBestsRef = useRef(taBests);
+  taBestsRef.current = taBests;
+  const [ranking, setRanking] = useState<RankingData | null>(null);
+  const [rankingState, setRankingState] =
+    useState<"idle" | "loading" | "ok" | "error" | "off">("idle");
+  const [starting, setStarting] = useState(false);
+  const lastGhostRef = useRef<GhostData | null>(null);
   const [best, setBest] = useState<BestRecord | null>(() => loadBest());
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -346,32 +413,126 @@ export function RaceScreen(props: {
       setNotice(`コインがあと${fmtShort(Math.max(0, price - props.coins))}枚足りない（${name}は${fmtShort(price)}枚）`);
     }
   };
-  const startRace = useCallback(() => {
+  // online TA ranking for the selected course; refreshed
+  // when the garage opens, the course changes, and after
+  // a TA finish registers
+  const fetchRanking = useCallback(async () => {
+    const pr = propsRef.current;
+    if (!pr.onlineEnabled) {
+      setRankingState("off");
+      return;
+    }
+    setRankingState("loading");
+    try {
+      const res = await api.getRaceRanking({
+        playerId: pr.playerId,
+        trackId: pr.raceTrack as "stardust" | "emerald" | "ice" | "port" | "summit",
+      });
+      setRanking({
+        entries: res.entries, myRank: res.myRank,
+        myTime: res.myTime, total: res.total,
+      });
+      setRankingState("ok");
+    } catch {
+      setRankingState("error");
+    }
+  }, []);
+  useEffect(() => {
+    if (inGarage) void fetchRanking();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inGarage, props.raceTrack, props.onlineEnabled, props.playerId]);
+
+  const ghostFromLocal = useCallback((trackId: string): GhostData | null => {
+    const b = taBestsRef.current[trackId];
+    if (!b || !b.samples?.length) return null;
+    return {
+      name: b.name || propsRef.current.playerName || "自分のベスト",
+      skin: b.skin, kart: b.kart, time: b.time,
+      bestLap: b.bestLap, lapTimes: b.lapTimes,
+      samples: b.samples, source: "self",
+    };
+  }, []);
+
+  const fetchGhost = useCallback(async (
+    targetPlayerId: string | undefined, source: "self" | "rival",
+  ): Promise<GhostData | null> => {
+    const pr = propsRef.current;
+    if (!pr.onlineEnabled) return null;
+    try {
+      // never let a slow network hold the start hostage:
+      // after 4s the TA starts ghost-less / with the local best
+      const res = await Promise.race([
+        api.getRaceGhost({
+          playerId: pr.playerId,
+          trackId: pr.raceTrack as "stardust" | "emerald" | "ice" | "port" | "summit",
+          ...(targetPlayerId ? { targetPlayerId } : {}),
+        }),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("ghost timeout")), 4000)),
+      ]);
+      if (!res.found || res.rec.length < 10) return null;
+      return {
+        name: res.name, skin: res.skin, kart: res.kart,
+        time: res.time, bestLap: res.bestLap,
+        lapTimes: res.lapTimes, samples: res.rec, source,
+      };
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const startRace = useCallback(async (modeOverride?: "gp" | "ta") => {
+    const pr = propsRef.current;
+    const runMode = modeOverride ?? modeRef.current;
+    setStarting(true);
+    let ghost: GhostData | null = null;
+    if (runMode === "ta") {
+      if (ghostChoice === "rival") {
+        ghost = await fetchGhost(rivalTarget?.id, "rival");
+        if (!ghost) {
+          ghost = ghostFromLocal(pr.raceTrack);
+          setNotice(ghost
+            ? "ライバルのゴーストがまだいないから、自分のベストと競う"
+            : "ライバルのゴーストがまだいない。まず自分の記録を作ろう");
+        }
+      } else if (ghostChoice === "self") {
+        ghost = ghostFromLocal(pr.raceTrack);
+        if (!ghost) ghost = await fetchGhost(pr.playerId, "self");
+      }
+    }
+    lastGhostRef.current = ghost;
     const seed = Math.floor(Math.random() * 100000);
-    const tire = raceTireById(propsRef.current.raceTire);
-    const kite = raceKiteById(propsRef.current.raceKite);
-    stateRef.current = createRace(
-      buildLooks(
-        propsRef.current.playerSkin,
-        propsRef.current.playerName,
-        seed,
-        {
-          kart: propsRef.current.raceKart,
-          tire: propsRef.current.raceTire,
-          kite: propsRef.current.raceKite,
-        },
-      ),
-      seed,
-      {
-        trackId: propsRef.current.raceTrack,
-        tire: { grip: tire.grip, top: tire.top, accel: tire.accel, offroad: tire.offroad },
-        kite: { lift: kite.lift, speed: kite.speed, handling: kite.handling },
-      },
-    );
+    const tire = raceTireById(pr.raceTire);
+    const kite = raceKiteById(pr.raceKite);
+    let looks: RacerLook[];
+    if (runMode === "ta") {
+      const me = buildLooks(pr.playerSkin, pr.playerName, seed, {
+        kart: pr.raceKart, tire: pr.raceTire, kite: pr.raceKite,
+      })[0] as RacerLook;
+      looks = [me];
+      if (ghost) {
+        const g = lookOf(ghost.skin, ghost.name, 1);
+        const gk = raceKartById(ghost.kart);
+        g.kart = gk.kart; g.kartDark = gk.kartDark; g.kartStyle = gk.style;
+        looks.push(g);
+      }
+    } else {
+      looks = buildLooks(pr.playerSkin, pr.playerName, seed, {
+        kart: pr.raceKart, tire: pr.raceTire, kite: pr.raceKite,
+      });
+    }
+    stateRef.current = createRace(looks, seed, {
+      trackId: pr.raceTrack,
+      tire: { grip: tire.grip, top: tire.top, accel: tire.accel, offroad: tire.offroad },
+      kite: { lift: kite.lift, speed: kite.speed, handling: kite.handling },
+      mode: runMode,
+      ghost,
+    });
     claimedRef.current = false;
     setResult(null);
+    setStarting(false);
     setInGarage(false);
-  }, []);
+  }, [fetchGhost, ghostChoice, ghostFromLocal, rivalTarget, setInGarage]);
 
   // animation loop: fixed-step physics at 60Hz, WebGL 3D
   // rendering with adaptive resolution under a hard
@@ -535,47 +696,115 @@ export function RaceScreen(props: {
       if (s.phase === "finished" && !claimedRef.current) {
         claimedRef.current = true;
         const place = s.finishPlace;
-        const reward = raceReward(place, propsRef.current.clearedCount);
-        propsRef.current.onReward(reward, place);
-        const prev = loadBest();
-        const isBest = !prev || s.time < prev.time;
-        const next: BestRecord = {
-          time: isBest ? s.time : (prev?.time ?? s.time),
-          place: Math.min(prev?.place ?? place, place),
-          wins: (prev?.wins ?? 0) + (place === 1 ? 1 : 0),
-          races: (prev?.races ?? 0) + 1,
-        };
-        try {
-          localStorage.setItem("coinghost-race-best", JSON.stringify(next));
-        } catch {
-          // private mode: the record simply does not persist
-        }
-        setBest(next);
-        const total = s.track.len * RACE_LAPS;
-        const rows = standings(s).map((r) => {
-          const look = s.looks[r.look] as RacerLook;
-          let gap: string;
-          if (r.isPlayer) gap = fmtTime(s.time);
-          else if (r.dist >= total) gap = "ゴール済み";
-          else {
-            const cpu = s.cpus.find((c) => c.look === r.look);
-            const remainDist = total - r.dist;
-            const eta = cpu && cpu.speed > 100 ? remainDist / cpu.speed : 0;
-            gap = `+${eta.toFixed(1)}秒`;
+        const pr = propsRef.current;
+        if (s.mode === "ta") {
+          // TA finish: save the ghost locally per course,
+          // register the time online, pay a modest reward
+          // (bigger for a new best / beating the ghost)
+          const trackId = s.trackId;
+          const prevBest = taBestsRef.current[trackId];
+          const isBest = !prevBest || s.time < prevBest.time;
+          const bestLap = s.lapTimes.length ? Math.min(...s.lapTimes) : s.time / RACE_LAPS;
+          if (isBest) {
+            const nextMap: TaBestMap = {
+              ...taBestsRef.current,
+              [trackId]: {
+                time: s.time, bestLap, lapTimes: [...s.lapTimes],
+                samples: s.recSamples, skin: pr.playerSkin,
+                kart: pr.raceKart, name: pr.playerName, at: Date.now(),
+              },
+            };
+            taBestsRef.current = nextMap;
+            saveTaBests(nextMap);
+            setTaBests(nextMap);
           }
-          return { name: look.name, kart: look.kart, isPlayer: r.isPlayer, gap };
-        });
-        // brief coast under the confetti, then the results
-        window.setTimeout(() => {
-          setResult({
-            place,
-            time: s.time,
-            reward,
-            rows,
-            bestLap: s.lapTimes.length ? Math.min(...s.lapTimes) : null,
-            isBest,
+          const beatGhost = !!s.ghost && s.time < s.ghost.time;
+          const reward = raceReward(beatGhost || isBest ? 3 : 5, pr.clearedCount);
+          pr.onReward(reward, place);
+          const ghostName = s.ghost?.name ?? "";
+          const ghostTime = s.ghost?.time ?? 0;
+          const lapTimes = [...s.lapTimes];
+          const finishTime = s.time;
+          const samples = s.recSamples;
+          window.setTimeout(() => {
+            setResult({
+              mode: "ta", place, time: finishTime, reward,
+              rows: [], bestLap, isBest, lapTimes,
+              ghostName, ghostTime,
+              onlineText: pr.onlineEnabled
+                ? "オンラインに登録中…"
+                : "オフライン（この端末にベストとゴーストを保存した）",
+            });
+          }, 1200);
+          if (pr.onlineEnabled) {
+            void (async () => {
+              let text: string;
+              try {
+                const res = await api.submitRaceTime({
+                  playerId: pr.playerId,
+                  secret: pr.secret,
+                  name: (pr.playerName || "名無しの狐").slice(0, 12),
+                  skin: pr.playerSkin,
+                  kart: pr.raceKart,
+                  trackId: trackId as "stardust" | "emerald" | "ice" | "port" | "summit",
+                  time: finishTime,
+                  lapTimes,
+                  rec: samples,
+                });
+                text = res.accepted
+                  ? res.isBest
+                    ? `オンライン登録！ ${raceTrackById(trackId).name} ${res.rank}位／${res.total}人`
+                    : `オンラインの自己ベストは ${fmtTime(res.bestTime)}（${res.rank}位／${res.total}人）`
+                  : `オンライン登録できなかった: ${res.reason}`;
+              } catch {
+                text = "オンライン登録に失敗した（ベストとゴーストはこの端末に保存済み）";
+              }
+              setResult((r) => (r && r.mode === "ta" && r.time === finishTime
+                ? { ...r, onlineText: text } : r));
+              void fetchRanking();
+            })();
+          }
+        } else {
+          const reward = raceReward(place, pr.clearedCount);
+          pr.onReward(reward, place);
+          const prev = loadBest();
+          const isBest = !prev || s.time < prev.time;
+          const next: BestRecord = {
+            time: isBest ? s.time : (prev?.time ?? s.time),
+            place: Math.min(prev?.place ?? place, place),
+            wins: (prev?.wins ?? 0) + (place === 1 ? 1 : 0),
+            races: (prev?.races ?? 0) + 1,
+          };
+          try {
+            localStorage.setItem("coinghost-race-best", JSON.stringify(next));
+          } catch {
+            // private mode: the record simply does not persist
+          }
+          setBest(next);
+          const total = s.track.len * RACE_LAPS;
+          const rows = standings(s).map((r) => {
+            const look = s.looks[r.look] as RacerLook;
+            let gap: string;
+            if (r.isPlayer) gap = fmtTime(s.time);
+            else if (r.dist >= total) gap = "ゴール済み";
+            else {
+              const cpu = s.cpus.find((c) => c.look === r.look);
+              const remainDist = total - r.dist;
+              const eta = cpu && cpu.speed > 100 ? remainDist / cpu.speed : 0;
+              gap = `+${eta.toFixed(1)}秒`;
+            }
+            return { name: look.name, kart: look.kart, isPlayer: r.isPlayer, gap };
           });
-        }, 1400);
+          // brief coast under the confetti, then the results
+          window.setTimeout(() => {
+            setResult({
+              mode: "gp", place, time: s.time, reward, rows,
+              bestLap: s.lapTimes.length ? Math.min(...s.lapTimes) : null,
+              isBest, lapTimes: [...s.lapTimes],
+              ghostName: "", ghostTime: 0, onlineText: "",
+            });
+          }, 1400);
+        }
       }
     };
     raf = requestAnimationFrame(frame);
@@ -704,7 +933,17 @@ export function RaceScreen(props: {
       >
         広間へ戻る
       </button>
-      {best && !result && (
+      {!inGarage && mode === "ta" && !result && (
+        <button
+          type="button"
+          aria-label="タイムアタックを最初からやり直す"
+          onClick={() => void startRace("ta")}
+          className="absolute left-3 top-[296px] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+        >
+          TAリスタート
+        </button>
+      )}
+      {best && !result && mode === "gp" && (
         <div className="absolute right-3 top-[300px] z-10 hidden rounded-xl bg-black/45 px-3 py-1.5 text-[14px] font-bold text-white/85 sm:block">
           ベスト {fmtTime(best.time)} ・ 優勝{best.wins}回／{best.races}戦
         </div>
@@ -741,6 +980,7 @@ export function RaceScreen(props: {
               オレンジのジャンプ台で飛んだら、空中でトリック（↑キー／トリックボタン）。
               タイミングがいいほど着地ブーストが強い。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
+              TA（タイムアタック）はひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
             </p>
             <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
               ガレージ：下のステージ・キャラクター・カート・タイヤ・カイトは全部コインで買える。
@@ -754,6 +994,151 @@ export function RaceScreen(props: {
                 {notice}
               </div>
             )}
+
+
+            {/* mode: 8人GP / TA(タイムアタック)+オンライン */}
+            <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="レースモード">
+              <button
+                type="button"
+                aria-label="8人対戦グランプリを選ぶ"
+                aria-pressed={mode === "gp"}
+                onClick={() => setMode("gp")}
+                className={`rounded-2xl border-2 px-3 py-3 text-left active:scale-[0.98] ${
+                  mode === "gp" ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
+                }`}
+              >
+                <span className="block text-[19px] font-black text-white">グランプリ</span>
+                <span className="block text-[13.5px] font-bold text-white/75">8人対戦・3周。順位で報酬</span>
+              </button>
+              <button
+                type="button"
+                aria-label="タイムアタックを選ぶ"
+                aria-pressed={mode === "ta"}
+                onClick={() => setMode("ta")}
+                className={`rounded-2xl border-2 px-3 py-3 text-left active:scale-[0.98] ${
+                  mode === "ta" ? "border-[#4fc3f7] bg-[#4fc3f7]/20" : "border-white/25 bg-white/5"
+                }`}
+              >
+                <span className="block text-[19px] font-black text-white">TA タイムアタック</span>
+                <span className="block text-[13.5px] font-bold text-white/75">ひとりで3周。ゴーストと競ってオンライン登録</span>
+              </button>
+            </div>
+
+            <div className="mt-3 rounded-3xl border-2 border-[#4fc3f7]/60 bg-[#10233d] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[19px] font-black text-[#81d4fa]">
+                  TA・オンラインランキング
+                </h3>
+                <button
+                  type="button"
+                  aria-label="オンラインランキングを更新する"
+                  onClick={() => void fetchRanking()}
+                  className="rounded-full border border-[#4fc3f7]/70 bg-[#4fc3f7]/15 px-4 py-1.5 text-[14.5px] font-black text-[#b3e5fc] active:scale-95"
+                >
+                  更新
+                </button>
+              </div>
+              <p className="mt-1 text-[14.5px] font-bold leading-snug text-white/80">
+                {raceTrackById(props.raceTrack).name} ・ あなたは「{props.playerName || "名無しの狐"}」
+                {taBests[props.raceTrack]
+                  ? <> ・ 自分のベスト <span className="text-[#ffd54f]">{fmtTime(taBests[props.raceTrack]?.time ?? 0)}</span></>
+                  : " ・ まだTA記録なし"}
+                {ranking && ranking.myRank > 0
+                  ? <> ・ オンライン <span className="text-[#81d4fa]">{ranking.myRank}位／{ranking.total}人</span></>
+                  : ""}
+                。TAを完走するとタイムとゴーストがオンラインに登録される。
+                名前・レート・設定はアカウントに保存されたまま使われる。
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="ゴーストの相手">
+                {([
+                  ["self", "自分のベスト"],
+                  ["rival", rivalTarget ? `${rivalTarget.name}のゴースト` : "最速ライバル"],
+                  ["none", "ゴーストなし"],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-label={`ゴーストの相手: ${label}`}
+                    aria-pressed={ghostChoice === id}
+                    onClick={() => { setGhostChoice(id); setMode("ta"); }}
+                    className={`rounded-xl border-2 px-2 py-2 text-[14.5px] font-black text-white active:scale-[0.97] ${
+                      ghostChoice === id ? "border-[#4fc3f7] bg-[#4fc3f7]/25" : "border-white/25 bg-white/5"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {rankingState === "off" && (
+                <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/75">
+                  オンラインがオフ。TAのベストとゴーストはこの端末に保存される。オンラインをオンにするとランキング登録とライバルゴーストが使える。
+                </p>
+              )}
+              {rankingState === "loading" && (
+                <p className="mt-3 text-[14.5px] font-bold text-white/70">ランキング読み込み中…</p>
+              )}
+              {rankingState === "error" && (
+                <p className="mt-3 rounded-xl bg-[#c62828]/25 px-3 py-2.5 text-[14.5px] font-bold text-[#ffcdd2]">
+                  ランキングを取得できなかった。「更新」を押すか、そのままTAは走れる。
+                </p>
+              )}
+              {rankingState === "ok" && ranking && ranking.entries.length === 0 && (
+                <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/80">
+                  このコースはまだ誰もTA記録を登録していない。最初の1位になろう。
+                </p>
+              )}
+              {ranking && ranking.entries.length > 0 && (
+                <ol className="mt-3 space-y-1">
+                  {ranking.entries.slice(0, 10).map((e) => (
+                    <li
+                      key={e.playerId}
+                      className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-[15.5px] ${
+                        e.isMe ? "bg-[#ffd54f]/25 font-black text-white" : "bg-white/5 font-bold text-white/90"
+                      }`}
+                    >
+                      <span className="w-9 shrink-0">{e.rank}位</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {e.name}{e.isMe ? "（あなた）" : ""}{e.online ? " ・オンライン" : ""}
+                        <span className="block text-[12.5px] font-bold text-white/60">
+                          {skinById(e.skin).name} ・ ベストラップ {fmtTime(e.bestLap)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">{fmtTime(e.time)}</span>
+                      {!e.isMe && (
+                        <button
+                          type="button"
+                          aria-label={`${e.name}のゴーストとTAで競う`}
+                          onClick={() => {
+                            setRivalTarget({ id: e.playerId, name: e.name });
+                            setGhostChoice("rival");
+                            setMode("ta");
+                            setNotice(`${e.name}のゴースト（${fmtTime(e.time)}）と競う。TAスタートを押してね`);
+                          }}
+                          className="shrink-0 rounded-full bg-[#0277bd] px-3 py-1.5 text-[13.5px] font-black text-white active:scale-95"
+                        >
+                          ゴーストと競う
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <button
+                type="button"
+                aria-label={mode === "ta" ? "タイムアタックスタート" : "グランプリスタート"}
+                disabled={starting}
+                onClick={() => void startRace()}
+                className={`mt-4 w-full rounded-3xl py-4 text-[22px] font-black text-white shadow-lg active:scale-[0.98] disabled:opacity-60 ${
+                  mode === "ta" ? "bg-[#0277bd]" : "bg-[#c62828]"
+                }`}
+              >
+                {starting
+                  ? "ゴーストを読み込み中…"
+                  : mode === "ta"
+                    ? `${raceTrackById(props.raceTrack).name} TAスタート！`
+                    : `${raceTrackById(props.raceTrack).name} スタート！`}
+              </button>
+            </div>
 
             <div className="mt-4 overflow-hidden rounded-3xl border-2 border-[#c9a227]/70 bg-[#141b3d]">
               <div
@@ -829,6 +1214,11 @@ export function RaceScreen(props: {
                     <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "選択中" : owned ? "所持" : `${fmtShort(tr.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
+                    {taBests[tr.id] && (
+                      <span className="block text-[13px] font-black text-[#81d4fa]">
+                        TAベスト {fmtTime(taBests[tr.id]?.time ?? 0)}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1008,11 +1398,18 @@ export function RaceScreen(props: {
 
             <button
               type="button"
-              aria-label="レーススタート"
-              onClick={startRace}
-              className="mt-6 w-full rounded-3xl bg-[#c62828] py-4 text-[24px] font-black text-white shadow-lg active:scale-[0.98]"
+              aria-label={mode === "ta" ? "タイムアタックスタート" : "レーススタート"}
+              disabled={starting}
+              onClick={() => void startRace()}
+              className={`mt-6 w-full rounded-3xl py-4 text-[24px] font-black text-white shadow-lg active:scale-[0.98] disabled:opacity-60 ${
+                mode === "ta" ? "bg-[#0277bd]" : "bg-[#c62828]"
+              }`}
             >
-              {raceTrackById(props.raceTrack).name} スタート！
+              {starting
+                ? "ゴーストを読み込み中…"
+                : mode === "ta"
+                  ? `${raceTrackById(props.raceTrack).name} TAスタート！`
+                  : `${raceTrackById(props.raceTrack).name} スタート！`}
             </button>
             <button
               type="button"
@@ -1078,21 +1475,62 @@ export function RaceScreen(props: {
           <div className="w-full max-w-[430px] rounded-3xl border-2 border-[#c9a227] bg-[#1d2b45] p-5 text-white shadow-2xl">
             <div className="text-center">
               <div className="text-[17px] font-black tracking-wide text-[#ffd54f]">
-                星屑グランプリ 結果
+                {result.mode === "ta"
+                  ? `${raceTrackById(props.raceTrack).name} TA 結果`
+                  : "星屑グランプリ 結果"}
               </div>
-              <div className="mt-1 text-[54px] font-black leading-none">
-                {result.place}位
-                <span className="text-[22px] text-white/70"> / 8人</span>
-              </div>
-              <div className="mt-2 text-[18px] font-bold text-white/90">
-                タイム {fmtTime(result.time)}
-                {result.bestLap !== null && <> ・ ベストラップ {fmtTime(result.bestLap)}</>}
-                {result.isBest && <span className="text-[#ffd54f]"> ・ 自己ベスト！</span>}
-              </div>
+              {result.mode === "ta" ? (
+                <>
+                  <div className="mt-1 text-[52px] font-black leading-none tabular-nums">
+                    {fmtTime(result.time)}
+                  </div>
+                  <div className="mt-2 text-[17px] font-bold text-white/90">
+                    {result.isBest
+                      ? <span className="text-[#ffd54f]">自己ベスト更新！ゴーストを保存した</span>
+                      : taBests[props.raceTrack]
+                        ? <>自己ベスト {fmtTime(taBests[props.raceTrack]?.time ?? 0)}</>
+                        : null}
+                    {result.ghostTime > 0 && (
+                      <span className={result.time < result.ghostTime ? "text-[#a5d6a7]" : "text-[#ef9a9a]"}>
+                        {" "}・ ゴースト{result.ghostName} {fmtTime(result.ghostTime)}に
+                        {result.time < result.ghostTime
+                          ? `${(result.ghostTime - result.time).toFixed(2)}秒勝ち！`
+                          : `${(result.time - result.ghostTime).toFixed(2)}秒負け`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex justify-center gap-2 text-[15px] font-black">
+                    {result.lapTimes.map((lt, i) => (
+                      <span key={i} className={`rounded-lg px-2.5 py-1 tabular-nums ${
+                        result.bestLap !== null && lt === result.bestLap
+                          ? "bg-[#ffd54f]/30 text-[#ffe082]" : "bg-white/10 text-white/85"
+                      }`}>
+                        {i + 1}周 {fmtTime(lt)}
+                      </span>
+                    ))}
+                  </div>
+                  <div role="status" className="mt-3 rounded-2xl border border-[#4fc3f7]/70 bg-[#0277bd]/30 px-4 py-2.5 text-[16.5px] font-black text-[#b3e5fc]">
+                    {result.onlineText}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mt-1 text-[54px] font-black leading-none">
+                    {result.place}位
+                    <span className="text-[22px] text-white/70"> / 8人</span>
+                  </div>
+                  <div className="mt-2 text-[18px] font-bold text-white/90">
+                    タイム {fmtTime(result.time)}
+                    {result.bestLap !== null && <> ・ ベストラップ {fmtTime(result.bestLap)}</>}
+                    {result.isBest && <span className="text-[#ffd54f]"> ・ 自己ベスト！</span>}
+                  </div>
+                </>
+              )}
               <div className="mt-3 rounded-2xl bg-[#f57c00] px-4 py-2.5 text-[21px] font-black">
                 報酬 +{fmtShort(result.reward)} 枚
               </div>
             </div>
+            {result.mode === "gp" && (
             <ol className="mt-4 space-y-1">
               {result.rows.map((r, i) => (
                 <li
@@ -1114,14 +1552,15 @@ export function RaceScreen(props: {
                 </li>
               ))}
             </ol>
+            )}
             <div className="mt-5 flex gap-3">
               <button
                 type="button"
-                aria-label="もう一度レースする"
-                onClick={startRace}
+                aria-label={result.mode === "ta" ? "もう一度タイムアタックする" : "もう一度レースする"}
+                onClick={() => void startRace(result.mode)}
                 className="flex-1 rounded-2xl bg-[#2e7d32] py-3.5 text-[19px] font-black active:scale-[0.98]"
               >
-                もう一度
+                {result.mode === "ta" ? "もう一度TA" : "もう一度"}
               </button>
               <button
                 type="button"

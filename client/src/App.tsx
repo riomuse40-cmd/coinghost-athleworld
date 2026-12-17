@@ -7046,6 +7046,9 @@ export function App() {
         )}
         {raceOpen && (
           <RaceScreen
+            playerId={playerId}
+            secret={secretRef.current}
+            onlineEnabled={onlineEnabled}
             playerSkin={hud?.skin ?? "akagitsune"}
             playerName={playerName}
             quality={hud?.quality ?? "auto"}
