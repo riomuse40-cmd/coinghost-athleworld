@@ -117,13 +117,13 @@ export interface RaceState {
 
 export const RACE_LAPS = 3;
 export const SEG_LEN = 200;
-// top speed lowered from 6000: at the old pace the
-// course blurred past faster than anyone could steer.
-// 4600 with gentler acceleration is a speed you can
-// actually drive; drift charge and boost multipliers
-// are unchanged, so the payoff still kicks.
-export const MAX_SPEED = 4600;
-const ROAD_WIDTH = 2950; // wide road (2D fallback scale)
+// top speed lowered again, 6000 -> 4600 -> 3400: even
+// 4600 blurred past faster than anyone could steer.
+// 3400 with much gentler acceleration is a pace you can
+// actually drive and place the kart with; drift charge
+// tiers are unchanged, so the payoff still kicks.
+export const MAX_SPEED = 3400;
+const ROAD_WIDTH = 4400; // wide road (2D fallback scale)
 const CAMERA_HEIGHT = 1100;
 const CAMERA_DEPTH = 0.84;
 export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
@@ -177,10 +177,12 @@ export interface PathPoint {
 // units (player x = 1 is the road edge)
 export const SEG_WORLD = 5;
 // road half-width in world units; widened 10 -> 13.5
-// (the road felt narrow): the kart, the curve force and
-// the drift all keep their tuning in lateral x units
-// (x = 1 is the edge), so the extra width is pure room
-export const ROAD_HALF = 13.5;
+// -> 20 (still judged narrow at 13.5): a full 40 units
+// across, about twelve kart widths. The kart, the curve
+// force and the drift keep their tuning in lateral x
+// units (x = 1 is the edge), so the extra width is pure
+// room to place the kart and run eight abreast.
+export const ROAD_HALF = 20;
 
 export interface TrackData {
   id: string;
@@ -695,7 +697,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.boostT = 0.7 + p.charge * 0.45;
         p.speed = Math.min(
           MAX_SPEED * (1.24 + 0.09 * tier),
-          p.speed + 620 + p.charge * 400,
+          p.speed + 380 + p.charge * 240,
         );
       }
       p.drifting = false;
@@ -722,18 +724,18 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.surface = p.gliding || ax <= 1.02 ? 0 : ax <= 1.52 ? 1 : 2;
   p.offroad = p.surface > 0;
   let target = topSpeed;
-  let accel = 3050 * me.accel * s.tire.accel;
+  let accel = 1850 * me.accel * s.tire.accel;
   if (p.gliding) {
     target = topSpeed * s.kite.speed * me.glide;
-    accel = 3800 * me.accel;
+    accel = 2350 * me.accel;
   } else if (p.boostT > 0) {
     p.boostT -= dt;
     target = topSpeed * (1.24 + 0.09 * p.boostTier);
-    accel = 5800 * me.accel;
+    accel = 3550 * me.accel;
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
     target = topSpeed; // drifting holds its speed through the curve
-    accel = 3300 * me.accel;
+    accel = 2050 * me.accel;
   }
   if (p.surface === 1) {
     // drifting across the dirt is proper rally driving:
@@ -743,14 +745,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       s.tire.offroad * me.dirt;
     target = Math.min(target, cap);
     if (p.boostT <= 0 && !p.drifting)
-      accel = Math.max(accel, 3400 / s.tire.offroad);
+      accel = Math.max(accel, 2600 / s.tire.offroad);
   } else if (p.surface === 2) {
     const cap = MAX_SPEED *
       (p.boostT > 0 ? 0.62 : p.drifting ? 0.58 : 0.38) *
       s.tire.offroad * me.dirt;
     target = Math.min(target, cap);
     if (p.boostT <= 0 && !p.drifting)
-      accel = Math.max(accel, 4200 / s.tire.offroad);
+      accel = Math.max(accel, 3200 / s.tire.offroad);
   }
   if (input.brake) {
     target = 0;
@@ -761,9 +763,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
 
   // ----- lateral movement -----
   const handling = me.handling * (p.gliding ? s.kite.handling : grip);
-  const dx = dt * 2.45 * Math.max(0.25, speedPct) * handling;
+  const dx = dt * 1.85 * Math.max(0.25, speedPct) * handling;
   if (p.drifting) {
-    p.x += (p.driftDir * 0.92 + steer * 0.5) * dt *
+    p.x += (p.driftDir * 0.68 + steer * 0.37) * dt *
       Math.max(0.4, speedPct) * (0.85 + 0.15 * grip);
   } else {
     p.x += steer * dx;
@@ -822,13 +824,13 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     else if (gap < -9000) cTarget *= 1.035;
     if (Math.abs(c.x) > 1.02 && !c.gliding)
       cTarget = Math.min(cTarget, MAX_SPEED * 0.62 * cLook.dirt);
-    c.speed += clamp(cTarget - c.speed, -4200 * dt, 2650 * cLook.accel * dt);
+    c.speed += clamp(cTarget - c.speed, -3200 * dt, 1650 * cLook.accel * dt);
     c.dist += c.speed * dt;
     const lane = clamp(
       Math.sin(c.dist * 0.00007 + c.phase) * 0.62 - cCurve * 0.07,
       -0.85, 0.85,
     );
-    c.x += clamp(lane - c.x, -dt * 0.9, dt * 0.9);
+    c.x += clamp(lane - c.x, -dt * 0.65, dt * 0.65);
     const wasDrifting = c.drifting;
     c.drifting = Math.abs(cCurve) > 1.8 && c.speed > MAX_SPEED * 0.55;
     if (wasDrifting && !c.drifting) c.boostT = 0.55; // their mini-boost
@@ -843,15 +845,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.bumpCd = Math.max(0, p.bumpCd - dt);
   if (p.bumpCd <= 0) {
     for (const c of s.cpus) {
-      if (Math.abs(c.dist - p.dist) < 340 && Math.abs(c.x - p.x) < 0.34 &&
+      if (Math.abs(c.dist - p.dist) < 340 && Math.abs(c.x - p.x) < 0.24 &&
           Math.abs(c.height - p.height) < 0.4) {
         const cLook = s.looks[c.look] as RacerLook;
         // mass tells: the giant turtle king barely
         // notices, and shoves the other kart aside
         p.speed *= 1 - 0.16 / me.weight;
-        p.x += (p.x < c.x ? -1 : 1) * 0.16 / me.weight;
+        p.x += (p.x < c.x ? -1 : 1) * 0.11 / me.weight;
         c.speed *= 1 - 0.06 * (me.weight / cLook.weight);
-        c.x += (c.x < p.x ? -1 : 1) * 0.1 * (me.weight / cLook.weight);
+        c.x += (c.x < p.x ? -1 : 1) * 0.07 * (me.weight / cLook.weight);
         p.bumpCd = 0.7;
         break;
       }
@@ -2601,7 +2603,7 @@ export function drawRaceHud(
   ctx.fill();
   ctx.fillStyle = p.boostT > 0 ? "#ffa726" : ink;
   ctx.font = `900 38px ${FONT}`;
-  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 150)}`, viewW - 66, viewH - 174);
+  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 110)}`, viewW - 66, viewH - 174);
   ctx.font = `900 16px ${FONT}`;
   ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
   ctx.fillText("km/h", viewW - 24, viewH - 164);

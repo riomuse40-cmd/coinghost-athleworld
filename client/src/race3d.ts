@@ -177,6 +177,31 @@ class Geo {
     this.tri(a, b, c, hex, emissive);
     this.tri(a, c, d, hex, emissive);
   }
+  // triangle with authored (smooth) vertex normals, for
+  // spheres and cylinders: the surface shades round
+  // instead of faceted, which is most of the jump in
+  // perceived quality at the top modes
+  triN(a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3,
+    hex: string, emissive = 0) {
+    const xf = this.xf;
+    const rotN = (n: V3): V3 => xf
+      ? vNorm([xf.rx * n[0] + xf.tx * n[2], n[1],
+          xf.rz * n[0] + xf.tz * n[2]])
+      : vNorm(n);
+    const col = rgb(hex);
+    const pts: [V3, V3][] = [
+      [this.pt(a), rotN(na)], [this.pt(b), rotN(nb)],
+      [this.pt(c), rotN(nc)],
+    ];
+    for (const [pt, n] of pts)
+      this.data.push(pt[0], pt[1], pt[2], n[0], n[1], n[2],
+        col[0], col[1], col[2], emissive);
+  }
+  quadN(a: V3, b: V3, c: V3, d: V3,
+    na: V3, nb: V3, nc: V3, nd: V3, hex: string, emissive = 0) {
+    this.triN(a, b, c, na, nb, nc, hex, emissive);
+    this.triN(a, c, d, na, nc, nd, hex, emissive);
+  }
   // axis-aligned box, optionally yawed in the local frame
   box(cx: number, cy: number, cz: number,
     sx: number, sy: number, sz: number,
@@ -210,11 +235,20 @@ class Geo {
       if (axis === "x") return [cx + along, cy + u, cz + v];
       return [cx + u, cy + v, cz + along];
     };
+    const slope = (r - rt) / Math.max(0.001, h);
+    const ringN = (t: number): V3 => {
+      const a = (t / seg) * Math.PI * 2;
+      const u = Math.cos(a), v = Math.sin(a);
+      if (axis === "y") return [u, slope, v];
+      if (axis === "x") return [slope, u, v];
+      return [u, v, slope];
+    };
     for (let i = 0; i < seg; i++) {
       const a0 = ring(i, r, -h / 2), a1 = ring(i + 1, r, -h / 2);
       const b0 = ring(i, rt, h / 2), b1 = ring(i + 1, rt, h / 2);
-      if (axis === "x") this.quad(a1, a0, b0, b1, hex, emissive);
-      else this.quad(a0, a1, b1, b0, hex, emissive);
+      const n0 = ringN(i), n1 = ringN(i + 1);
+      if (axis === "x") this.quadN(a1, a0, b0, b1, n1, n0, n0, n1, hex, emissive);
+      else this.quadN(a0, a1, b1, b0, n0, n1, n1, n0, hex, emissive);
     }
     // caps as fans
     const capC = (along: number): V3 =>
@@ -249,11 +283,16 @@ class Geo {
         cz + Math.sin(phi) * Math.sin(th) * rz,
       ];
     };
+    const nAt = (pt: V3): V3 => [
+      (pt[0] - cx) / (rx * rx), (pt[1] - cy) / (ry * ry),
+      (pt[2] - cz) / (rz * rz),
+    ];
     for (let j = 0; j < rings; j++)
       for (let i = 0; i < seg; i++) {
         const a = ptAt(i, j), b = ptAt(i + 1, j);
         const c = ptAt(i + 1, j + 1), d = ptAt(i, j + 1);
-        this.quad(b, a, d, c, hex, emissive);
+        this.quadN(b, a, d, c, nAt(b), nAt(a), nAt(d), nAt(c),
+          hex, emissive);
       }
   }
   // triangular prism: a wedge/roof. Ridge along z at top,
@@ -405,6 +444,20 @@ function buildScenery(g: Geo, kind: string, seed: number,
         shadeHex(leaf, 0.14), 7, 5);
       g.sphere(-1.4 * s, 4.7 * s, -0.5, 1.5 * s, 1.4 * s, 1.5 * s,
         shadeHex(leaf, -0.1), 7, 5);
+      if (detail >= 3) {
+        // fuller canopy + fruit dots at top quality
+        g.sphere(0.4 * s, 7.3 * s, -0.4, 1.8 * s, 1.6 * s, 1.8 * s,
+          shadeHex(leaf, 0.2), 8, 6);
+        g.sphere(-1.9 * s, 5.9 * s, 0.8, 1.25 * s, 1.15 * s, 1.25 * s,
+          shadeHex(leaf, 0.06), 8, 6);
+        for (let i = 0; i < 7; i++) {
+          const a = hash(seed * 3 + i * 11) * Math.PI * 2;
+          g.sphere(Math.cos(a) * 2.5 * s,
+            (4.6 + hash(seed + i * 7) * 2.2) * s,
+            Math.sin(a) * 2.5 * s, 0.2 * s, 0.2 * s, 0.2 * s,
+            i % 2 ? "#ef5350" : "#ffd54f", 6, 4, 0.3);
+        }
+      }
     }
   }
 }
@@ -432,7 +485,9 @@ function buildWorldRange(
   track: TrackData, detail: number, from: number, to: number,
 ): Geo {
   const g = new Geo();
-  if (detail === 1) g.segScale = 0.72;
+  if (detail === 1) g.segScale = 0.85;
+  if (detail === 2) g.segScale = 0.92;
+  if (detail === 3) g.segScale = 1.5; // top quality: rounder everything
   const theme = track.theme;
   const perf = detail === 0;
   const inGlide = (i: number) => i >= track.glideFrom && i < track.glideTo;
@@ -442,10 +497,13 @@ function buildWorldRange(
   if (!perf)
     g.ribbon(track, -(ROAD_HALF + 17), ROAD_HALF + 17, -0.14, (i) =>
       inGlide(i) ? null
-      : alt(i) ? theme.ground[0] : theme.ground[1], 0, 2, from, to);
+      : (detail === 3 ? Math.floor(i / 2) % 2 === 0 : alt(i))
+        ? theme.ground[0] : theme.ground[1],
+      0, detail === 3 ? 1 : 2, from, to);
   if (!perf)
     g.ribbon(track, -(ROAD_HALF + 46), ROAD_HALF + 46, -7.5, (i) =>
-      inGlide(i) ? theme.water : null, 0.12, 2, from, to);
+      inGlide(i) ? theme.water : null,
+      detail === 3 ? 0.36 : 0.12, detail === 3 ? 1 : 2, from, to);
 
   // road bands: rumble, gold edge, asphalt, lane dashes.
   // Performance takes every second segment with flat
@@ -484,6 +542,21 @@ function buildWorldRange(
   const dashLat = ROAD_HALF * 0.34;
   g.ribbon(track, -dashLat - 0.45, -dashLat, 0.05, dash, 0, 1, from, to);
   g.ribbon(track, dashLat, dashLat + 0.45, 0.05, dash, 0, 1, from, to);
+  if (detail === 3) {
+    // top quality road paint: centre dashes, outer lane
+    // lines and a pale worn wheel-track sheen each side
+    g.ribbon(track, -0.28, 0.28, 0.055, dash, 0, 1, from, to);
+    const outer = ROAD_HALF * 0.68;
+    g.ribbon(track, -outer - 0.32, -outer, 0.05, dash, 0, 1, from, to);
+    g.ribbon(track, outer, outer + 0.32, 0.05, dash, 0, 1, from, to);
+    const sheen = (i: number) => inGlide(i) ? null
+      : alt(i) ? shadeHex(theme.road[0], 0.07)
+      : shadeHex(theme.road[1], 0.07);
+    g.ribbon(track, -ROAD_HALF * 0.52, -ROAD_HALF * 0.16, 0.035,
+      sheen, 0, 1, from, to);
+    g.ribbon(track, ROAD_HALF * 0.16, ROAD_HALF * 0.52, 0.035,
+      sheen, 0, 1, from, to);
+  }
 
   // start line checker (segment 2, like the 2D painter)
   if (from <= 2 && 2 < to) {
@@ -535,11 +608,34 @@ function buildWorldRange(
   if (!perf) {
     for (const seg of track.segs) {
       if (!seg.sprite || seg.index < from || seg.index >= to) continue;
-      if (detail === 1 && seg.index % 3 !== 0) continue;
+      if (detail === 1 && seg.index % 2 !== 0) continue;
       if (detail === 2 && seg.index % 3 === 2) continue;
       const f = frameAt(track, seg.index * SEG_LEN);
       g.xf = xfAt(f, seg.sprite.offset * ROAD_HALF, -0.1);
       buildScenery(g, seg.sprite.kind, seg.index * 13 + 5, theme, detail);
+    }
+    // top quality verge dressing: grass tufts and flower
+    // dots lining both shoulders, deterministic per segment
+    if (detail === 3) {
+      const flowerCols = ["#f48fb1", "#fff59d", "#ffffff", "#ce93d8"];
+      for (let i = from; i < to; i += 2) {
+        if (inGlide(i)) continue;
+        for (const side of [-1, 1]) {
+          const h1 = hash(i * 31 + side * 7);
+          if (h1 < 0.35) continue;
+          const f = frameAt(track, i * SEG_LEN);
+          const lat = side * (ROAD_HALF + 8.6 + h1 * 5.5);
+          g.xf = xfAt(f, lat, -0.1);
+          const tuft = shadeHex(theme.ground[0], 0.16 + h1 * 0.18);
+          g.cone(0, 0.55, 0, 0.55, 1.15, tuft, 6);
+          g.cone(0.5, 0.4, 0.3, 0.4, 0.85, shadeHex(tuft, 0.12), 6);
+          if (h1 > 0.72)
+            g.sphere(0.15, 1.05, 0.1, 0.2, 0.2, 0.2,
+              flowerCols[Math.floor(hash(i * 13 + side) * 4)] as string,
+              6, 4, 0.25);
+        }
+      }
+      g.xf = null;
     }
     // chevron boards before hard bends
     for (const seg of track.segs) {
@@ -617,7 +713,7 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
     perf ? "#e8f5e9" : shadeHex(theme.ground[1], -0.16),
   );
   if (!perf) {
-    const count = detail === 1 ? 22 : 34;
+    const count = detail === 1 ? 22 : detail === 3 ? 52 : 38;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + hash(i * 7) * 0.12;
       const rad = span * (0.62 + hash(i * 13) * 0.26) + 210;
@@ -629,8 +725,8 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
       const farMtn = i % 2 === 0;
       far.cone(0, h / 2, 0, h * (0.85 + hash(i * 19) * 0.5), h,
         farMtn ? theme.mountainFar : theme.mountainNear, 7);
-      if (detail >= 2 && hash(i * 23) > 0.55)
-        far.cone(0, h * 0.86, 0, h * 0.2, h * 0.3, "#eceff1", 7);
+      if (detail >= 2 && (detail === 3 || hash(i * 23) > 0.55))
+        far.cone(0, h * 0.86, 0, h * 0.2, h * 0.3, "#eceff1", 9);
     }
     if (detail >= 2) {
       // cathedral silhouette with glowing stained glass
@@ -750,7 +846,7 @@ function buildKite(look: RacerLook, detail: number): Geo {
   const kite = new Geo();
   const sz = look.size;
   const kw = 4.4 * sz, ky = 6.4, kz = -1.1 * sz;
-  const segsK = detail === 0 ? 4 : detail === 1 ? 6 : 8;
+  const segsK = detail === 0 ? 4 : detail === 1 ? 6 : detail === 3 ? 14 : 9;
   for (let i = 0; i < segsK; i++) {
     const u0 = i / segsK, u1 = (i + 1) / segsK;
     const x0 = (u0 - 0.5) * 2 * kw, x1 = (u1 - 0.5) * 2 * kw;
@@ -783,7 +879,8 @@ export function buildKart(look: RacerLook, detail: number, isCpu: boolean): Kart
   if (detail === 0) return buildKartPerf(look, isCpu);
   const lite = detail === 1;
   const g = new Geo();
-  if (lite) g.segScale = 0.68;
+  if (lite) g.segScale = 0.8;
+  if (detail === 3) g.segScale = 1.7; // showroom-round driver + kart
   const sz = look.size;
   const W = 3.3 * sz; // body width
   const heavy = look.kartStyle === "heavy";
@@ -955,7 +1052,7 @@ export function buildKart(look: RacerLook, detail: number, isCpu: boolean): Kart
   const wheel = new Geo();
   const wr = 0.64 * sz * (heavy ? 1.12 : 1);
   const ww = 0.58 * look.tireWidth * sz;
-  const wSeg = lite ? 9 : 12;
+  const wSeg = lite ? 10 : detail === 3 ? 22 : 14;
   wheel.cylinder(0, 0, 0, wr, ww, "#1c242e", wSeg, "x");
   wheel.cylinder(0, 0, 0, wr * 1.005, ww * 0.34, look.tireStripe, wSeg, "x");
   wheel.cylinder(0, 0, 0, wr * 0.48, ww + 0.1, look.tireHub, lite ? 7 : 9, "x");
@@ -988,48 +1085,133 @@ uniform mat4 uProj;
 uniform mat4 uView;
 uniform mat4 uModel;
 varying vec3 vColor;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vEmissive;
 varying float vDist;
 void main() {
   vec4 world = uModel * vec4(aPos, 1.0);
   vec4 viewPos = uView * world;
+  vWorld = world.xyz;
   vDist = -viewPos.z;
-  // flat-shaded geometry: per-vertex diffuse is the
-  // same picture as per-pixel, at a fraction of the
-  // fragment cost on weak GPUs
-  vec3 n = normalize(mat3(uModel) * aNormal);
-  float diff = max(dot(n, vec3(-0.43, 0.81, 0.33)), 0.0);
-  vColor = aColor * (0.5 + 0.46 * diff + aEmissive);
+  vNormal = normalize(mat3(uModel) * aNormal);
+  vColor = aColor;
+  vEmissive = aEmissive;
   gl_Position = uProj * viewPos;
 }`;
 const FRAG = `
 precision mediump float;
 varying vec3 vColor;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vEmissive;
 varying float vDist;
 uniform vec3 uFogColor;
 uniform vec2 uFogRange;
 uniform float uAlpha;
+uniform vec3 uCamPos;
+uniform float uPretty;
+uniform float uTime;
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
 void main() {
+  vec3 n = normalize(vNormal);
+  if (!gl_FrontFacing) n = -n;
+  vec3 sunDir = normalize(vec3(-0.43, 0.81, 0.33));
+  // wrapped diffuse: light bleeds a little around the
+  // terminator, the soft toy-like shading of a modern
+  // kart racer instead of a hard lambert edge
+  float diff = clamp((dot(n, sunDir) + 0.38) / 1.38, 0.0, 1.0);
+  diff = diff * diff * (3.0 - 2.0 * diff);
+  // hemisphere ambient: sky from above, ground bounce below
+  vec3 hemi = mix(vec3(0.34, 0.30, 0.26), vec3(0.52, 0.58, 0.68),
+    n.y * 0.5 + 0.5);
+  vec3 col = vColor * (hemi + vec3(1.05, 0.98, 0.88) * diff * 0.78);
+  // glossy specular + fresnel rim, full strength only in
+  // the top quality mode (uniform branch, coherent)
+  if (uPretty > 0.01) {
+    vec3 viewDir = normalize(uCamPos - vWorld);
+    vec3 halfDir = normalize(sunDir + viewDir);
+    float spec = pow(max(dot(n, halfDir), 0.0), 46.0);
+    float gloss = clamp(1.0 - vEmissive, 0.0, 1.0);
+    col += vec3(1.0, 0.97, 0.9) * spec * gloss *
+      mix(0.10, 0.55, uPretty);
+    float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
+    col += uFogColor * fres * 0.22 * uPretty;
+  }
+  // water (authored with emissive ~0.36 in top quality):
+  // animated sun glitter on the surface
+  if (vEmissive > 0.30 && vEmissive < 0.44) {
+    vec2 cell = floor(vWorld.xz * 1.4) +
+      floor(uTime * 2.6) * vec2(17.0, 29.0);
+    float sparkle = step(0.93, hash12(cell));
+    col += vec3(1.0, 0.98, 0.92) * sparkle * 0.55 * uPretty;
+  }
+  col += vColor * vEmissive * 0.9;
+  // top quality colour grade: richer saturation, gentle
+  // contrast, never clipped flat
+  if (uPretty > 0.5) {
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(luma), col, 1.14);
+    col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.86;
+  }
   float fog = smoothstep(uFogRange.x, uFogRange.y, vDist);
-  gl_FragColor = vec4(mix(vColor, uFogColor, fog), uAlpha);
+  gl_FragColor = vec4(mix(col, uFogColor, fog), uAlpha);
 }`;
 const SKY_VERT = `
 attribute vec2 aPos;
-varying float vY;
+varying vec2 vUv;
 void main() {
-  vY = aPos.y * 0.5 + 0.5;
+  vUv = aPos * 0.5 + 0.5;
   gl_Position = vec4(aPos, 0.9999, 1.0);
 }`;
 const SKY_FRAG = `
 precision mediump float;
-varying float vY;
+varying vec2 vUv;
 uniform vec3 uC0;
 uniform vec3 uC1;
 uniform vec3 uC2;
 uniform vec3 uC3;
+uniform float uPretty;
+uniform float uTime;
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
 void main() {
-  vec3 col = mix(uC3, uC2, smoothstep(0.32, 0.52, vY));
-  col = mix(col, uC1, smoothstep(0.52, 0.78, vY));
-  col = mix(col, uC0, smoothstep(0.78, 1.0, vY));
+  float y = vUv.y;
+  vec3 col = mix(uC3, uC2, smoothstep(0.32, 0.52, y));
+  col = mix(col, uC1, smoothstep(0.52, 0.78, y));
+  col = mix(col, uC0, smoothstep(0.78, 1.0, y));
+  if (uPretty > 0.5) {
+    // sun glow low over the horizon, warm core + halo
+    vec2 sunUv = vec2(0.70, 0.60);
+    float d = distance(vUv * vec2(1.6, 1.0), sunUv * vec2(1.6, 1.0));
+    col += vec3(1.0, 0.82, 0.55) * pow(max(1.0 - d, 0.0), 5.0) * 0.55;
+    col += vec3(1.0, 0.95, 0.85) * smoothstep(0.055, 0.03, d) * 0.9;
+    // drifting cloud bands, two soft layers
+    float cl = sin(vUv.x * 14.0 + uTime * 0.014 +
+      sin(vUv.y * 22.0) * 1.6) * 0.5 + 0.5;
+    float band = smoothstep(0.55, 0.85, y) *
+      smoothstep(1.0, 0.82, y);
+    col = mix(col, vec3(1.0, 0.98, 0.96),
+      smoothstep(0.62, 0.95, cl) * band * 0.20);
+    float cl2 = sin(vUv.x * 6.0 - uTime * 0.008 +
+      sin(vUv.y * 13.0 + 2.0) * 2.2) * 0.5 + 0.5;
+    col = mix(col, mix(uC2, vec3(1.0), 0.55),
+      smoothstep(0.7, 0.98, cl2) *
+      smoothstep(0.42, 0.62, y) * smoothstep(0.86, 0.66, y) * 0.16);
+    // early stars in the deep part of the sky
+    vec2 cell = floor(vUv * vec2(220.0, 130.0));
+    float star = step(0.997, hash12(cell)) *
+      smoothstep(0.72, 0.95, y);
+    col += vec3(star) * (0.5 + 0.5 * sin(uTime * 2.0 +
+      hash12(cell + 7.0) * 40.0)) * 0.7;
+  }
   gl_FragColor = vec4(col, 1.0);
 }`;
 const PT_VERT = `
@@ -1096,8 +1278,13 @@ export class Race3D {
     uFogColor: WebGLUniformLocation | null;
     uFogRange: WebGLUniformLocation | null;
     uAlpha: WebGLUniformLocation | null;
+    uCamPos: WebGLUniformLocation | null;
+    uPretty: WebGLUniformLocation | null;
+    uTime: WebGLUniformLocation | null;
     skyPos: number;
     skyC: (WebGLUniformLocation | null)[];
+    skyPretty: WebGLUniformLocation | null;
+    skyTime: WebGLUniformLocation | null;
     ptPos: number; ptColor: number; ptSize: number; ptAlpha: number;
     ptVP: WebGLUniformLocation | null;
   };
@@ -1143,13 +1330,14 @@ export class Race3D {
     frame: blankFrame(), lateral: 0, height: 0,
     dist: 0, steer: 0, visible: true,
   }));
-  private shadowData = new Float32Array(8 * 6 * 10);
+  private shadowData = new Float32Array(8 * 12 * 10);
 
   constructor(canvas: HTMLCanvasElement, quality: RaceQuality) {
     const gl = canvas.getContext("webgl", {
-      // antialiasing is a full-screen fill tax; only
-      // きれいMAX pays it, the rest buy frame rate
-      antialias: quality === "pretty",
+      // antialiasing on everywhere except performance:
+      // jagged edges were half of "the picture is bad",
+      // and the adaptive resolution defends frame rate
+      antialias: quality !== "performance",
       alpha: false,
       depth: true,
       stencil: false,
@@ -1179,8 +1367,13 @@ export class Race3D {
       uFogColor: U(this.prog, "uFogColor"),
       uFogRange: U(this.prog, "uFogRange"),
       uAlpha: U(this.prog, "uAlpha"),
+      uCamPos: U(this.prog, "uCamPos"),
+      uPretty: U(this.prog, "uPretty"),
+      uTime: U(this.prog, "uTime"),
       skyPos: A(this.skyProg, "aPos"),
       skyC: [0, 1, 2, 3].map((i) => U(this.skyProg, `uC${i}`)),
+      skyPretty: U(this.skyProg, "uPretty"),
+      skyTime: U(this.skyProg, "uTime"),
       ptPos: A(this.ptProg, "aPos"),
       ptColor: A(this.ptProg, "aColor"),
       ptSize: A(this.ptProg, "aSize"),
@@ -1265,7 +1458,7 @@ export class Race3D {
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
       const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
       const topY = Math.max(...track.path.map((p) => p.y));
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < (this.detail === 3 ? 22 : 12); i++) {
         const a = hash(i * 31) * Math.PI * 2;
         const rad = 260 + hash(i * 37) * 520;
         g.xf = {
@@ -1343,28 +1536,28 @@ export class Race3D {
       pf.y + lift,
       pf.z + pf.rz * p.x * ROAD_HALF,
     ];
-    const cf = frameAtInto(s.track, p.dist - 730, this.cf);
+    const cf = frameAtInto(s.track, p.dist - 980, this.cf);
     const camPos: V3 = [
       cf.x + cf.rx * s.cam.x * ROAD_HALF * 0.94,
-      Math.max(cf.y + 9.9 + p.height * 4.6, pf.y + 5.8),
+      Math.max(cf.y + 13.2 + p.height * 4.6, pf.y + 7.4),
       cf.z + cf.rz * s.cam.x * ROAD_HALF * 0.94,
     ];
     const lookPos: V3 = [
-      pf.x + pf.tx * 24 + pf.rx * p.x * ROAD_HALF * 0.5,
+      pf.x + pf.tx * 30 + pf.rx * p.x * ROAD_HALF * 0.5,
       pf.y + 2.7 + lift * 0.72,
-      pf.z + pf.tz * 24 + pf.rz * p.x * ROAD_HALF * 0.5,
+      pf.z + pf.tz * 30 + pf.rz * p.x * ROAD_HALF * 0.5,
     ];
     const roll = s.cam.roll * 2.4;
     const up: V3 = vNorm([pf.rx * roll, 1, pf.rz * roll]);
     const canvas = gl.canvas as HTMLCanvasElement;
     const aspect = canvas.width / Math.max(1, canvas.height);
     const speedPct = p.speed / MAX_SPEED;
-    const fov = 63 + (s.cam.fov - 1) * 58 + speedPct * 3 +
+    const fov = 65 + (s.cam.fov - 1) * 58 + speedPct * 3 +
       (aspect < 1 ? (1 - aspect) * 24 : 0);
     // view distance follows the fog: geometry past the
     // fog's far edge is invisible, so it is not drawn
     const viewDist = perf ? 660 : light ? 1180
-      : this.detail === 3 ? 100000 : 1700;
+      : this.detail === 3 ? 100000 : 1350;
     mat4PerspectiveInto(this.mProj, clamp(fov, 60, 88), aspect, 0.5,
       perf ? 820 : light ? 1400 : 2300);
     mat4LookAtInto(this.mView, camPos, lookPos, up);
@@ -1377,16 +1570,16 @@ export class Race3D {
     fwdX /= fwdL; fwdY /= fwdL; fwdZ /= fwdL;
 
     gl.viewport(0, 0, canvas.width, canvas.height);
-    // performance/light skip the full-screen sky gradient
-    // pass entirely: a flat clear in the fog colour is
-    // the sky, and distant geometry fades into it
+    // performance skips the sky pass (flat clear); light
+    // and up get the gradient — one triangle is cheap —
+    // and the top mode adds sun, clouds and stars
     const clearCol = perf ? rgb("#e8f5e9")
       : light ? rgb(theme.fog)
       : rgb(theme.sky[1] as string);
     gl.clearColor(clearCol[0], clearCol[1], clearCol[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    if (!perf && !light) {
+    if (!perf) {
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(this.skyProg);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuf);
@@ -1395,6 +1588,8 @@ export class Race3D {
       theme.sky.forEach((col, i) => {
         gl.uniform3fv(loc.skyC[i] ?? null, rgb(col));
       });
+      gl.uniform1f(loc.skyPretty, this.detail === 3 ? 1 : 0);
+      gl.uniform1f(loc.skyTime, t);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc.skyPos);
       gl.enable(gl.DEPTH_TEST);
@@ -1406,10 +1601,13 @@ export class Race3D {
     gl.uniformMatrix4fv(loc.uView, false, this.mView);
     const fogRange: [number, number] = perf ? [150, 580]
       : light ? [230, 1050]
-      : this.detail === 3 ? [380, 1850] : [310, 1550];
+      : this.detail === 3 ? [380, 1850] : [300, 1280];
     gl.uniform3fv(loc.uFogColor, rgb(perf ? "#e8f5e9" : theme.fog));
     gl.uniform2f(loc.uFogRange, fogRange[0], fogRange[1]);
     gl.uniform1f(loc.uAlpha, 1);
+    gl.uniform3f(loc.uCamPos, camPos[0], camPos[1], camPos[2]);
+    gl.uniform1f(loc.uPretty, this.detail === 3 ? 1 : this.detail === 2 ? 0.45 : 0);
+    gl.uniform1f(loc.uTime, t);
     const bindGeo = (b: GlBuffer) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
       const stride = 10 * 4;
@@ -1515,12 +1713,17 @@ export class Race3D {
       const data = this.shadowData;
       let v = 0;
       const sc = rgb("#10151f");
+      // top quality gets a wide soft penumbra under the
+      // core shadow; other modes draw the core only
+      const layers = this.detail === 3 ? 2 : 1;
+      for (let layer = 0; layer < layers; layer++)
       for (let i = 0; i < racerCount; i++) {
         const r = racers[i] as RacerDraw;
         if (!r.visible) continue;
         const f = r.frame;
         const shrink = 1 - clamp(r.height, 0, 1.4) * 0.22;
-        const w = 2.5 * shrink, l = 3.1 * shrink;
+        const grow = layer === 0 && layers === 2 ? 1.45 : 1;
+        const w = 2.5 * shrink * grow, l = 3.1 * shrink * grow;
         const ox = f.x + f.rx * r.lateral * ROAD_HALF;
         const oy = f.y + 0.07;
         const oz = f.z + f.rz * r.lateral * ROAD_HALF;
@@ -1548,10 +1751,18 @@ export class Race3D {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        gl.uniform1f(loc.uAlpha, 0.34);
         bindGeo({ buf: this.shadowBuf, count: v });
         gl.uniformMatrix4fv(loc.uModel, false, this.mIdent);
-        gl.drawArrays(gl.TRIANGLES, 0, v);
+        if (layers === 2) {
+          const half = v / 2;
+          gl.uniform1f(loc.uAlpha, 0.16); // penumbra
+          gl.drawArrays(gl.TRIANGLES, 0, half);
+          gl.uniform1f(loc.uAlpha, 0.4); // core
+          gl.drawArrays(gl.TRIANGLES, half, v - half);
+        } else {
+          gl.uniform1f(loc.uAlpha, 0.34);
+          gl.drawArrays(gl.TRIANGLES, 0, v);
+        }
         gl.uniform1f(loc.uAlpha, 1);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
@@ -1748,6 +1959,9 @@ export class KartPreview {
     uFogColor: WebGLUniformLocation | null;
     uFogRange: WebGLUniformLocation | null;
     uAlpha: WebGLUniformLocation | null;
+    uCamPos: WebGLUniformLocation | null;
+    uPretty: WebGLUniformLocation | null;
+    uTime: WebGLUniformLocation | null;
   };
   private body: GlBuffer | null = null;
   private wheel: GlBuffer | null = null;
@@ -1784,7 +1998,8 @@ export class KartPreview {
       aColor: A("aColor"), aEmissive: A("aEmissive"),
       uProj: U("uProj"), uView: U("uView"), uModel: U("uModel"),
       uFogColor: U("uFogColor"), uFogRange: U("uFogRange"),
-      uAlpha: U("uAlpha"),
+      uAlpha: U("uAlpha"), uCamPos: U("uCamPos"),
+      uPretty: U("uPretty"), uTime: U("uTime"),
     };
     // display plinth: a dark disc with a gold rim
     const g = new Geo();
@@ -1819,7 +2034,8 @@ export class KartPreview {
 
   setLook(look: RacerLook, quality: RaceQuality) {
     const detail = quality === "performance" ? 0
-      : quality === "light" ? 1 : 2;
+      : quality === "light" ? 1
+      : quality === "pretty" ? 3 : 2;
     const key = [look.id, look.kart, look.kartStyle, look.tireStripe,
       look.tireHub, look.tireWidth, look.tireTread, look.kiteColor,
       look.kiteColor2, detail].join("|");
@@ -1855,6 +2071,9 @@ export class KartPreview {
     gl.uniform3fv(loc.uFogColor, [0.08, 0.1, 0.22]);
     gl.uniform2f(loc.uFogRange, 60, 90); // effectively no fog
     gl.uniform1f(loc.uAlpha, 1);
+    gl.uniform3f(loc.uCamPos, eye[0], eye[1], eye[2]);
+    gl.uniform1f(loc.uPretty, 1); // the showroom always shines
+    gl.uniform1f(loc.uTime, performance.now() / 1000);
     const draw = (b: GlBuffer | null, model: Mat4) => {
       if (!b) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);

@@ -403,25 +403,30 @@ export function RaceScreen(props: {
     // HUD canvas at CSS size, so it stays big and crisp
     // however far the 3D target shrinks. きれいMAX is
     // exempt, as everywhere.
+    // budgets raised across the board (the old caps —
+    // 340k/560k/950k pixels, floors near 0.35x — were
+    // judged simply bad-looking): every mode now starts
+    // sharp and the adaptive step below only trims when
+    // frames actually miss, never into mush. きれいMAX
+    // never drops: full device pixels plus supersampling.
+    const dpr = window.devicePixelRatio || 1;
     const pixelBudget =
-      props.quality === "performance" ? 340_000
-      : props.quality === "light" ? 560_000
+      props.quality === "performance" ? 650_000
+      : props.quality === "light" ? 1_000_000
       : props.quality === "pretty" ? Infinity
-      : 950_000;
+      : 1_700_000;
     const prCap =
-      props.quality === "performance" ? 0.55
-      : props.quality === "light" ? 0.75
+      props.quality === "performance" ? 0.75
+      : props.quality === "light" ? 0.9
       : props.quality === "pretty"
-        ? Math.min(window.devicePixelRatio || 1, 2)
-      : 1.0;
+        ? Math.min(Math.max(dpr, 1) * 1.3, 2.6)
+      : Math.min(Math.max(dpr, 1), 1.2);
     const prFloor =
       props.quality === "pretty" ? prCap
-      : props.quality === "performance" ? 0.32
-      : props.quality === "light" ? 0.38
-      : 0.42;
-    let renderScale = props.quality === "auto" || props.quality === "normal"
-      ? Math.min(prCap, 0.9)
-      : prCap;
+      : props.quality === "performance" ? 0.5
+      : props.quality === "light" ? 0.6
+      : 0.68;
+    let renderScale = prCap;
     let headroomT = 0;
     const resize = () => {
       const parent = canvas.parentElement;
@@ -433,10 +438,10 @@ export function RaceScreen(props: {
       canvas.height = Math.max(2, Math.round(h * effScale));
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
-      const hudScale = props.quality === "performance" ||
-          props.quality === "light"
-        ? 1
-        : Math.min(window.devicePixelRatio || 1, 1.25);
+      // HUD text is always rendered at (near) device
+      // resolution so it stays big and crisp in every
+      // quality mode, however the 3D target adapts
+      const hudScale = Math.min(window.devicePixelRatio || 1, 1.6);
       hudCanvas.width = Math.round(w * hudScale);
       hudCanvas.height = Math.round(h * hudScale);
       hudCanvas.style.width = `${w}px`;
@@ -467,16 +472,19 @@ export function RaceScreen(props: {
       // frames, proportionally to how badly they miss;
       // climb back only after ~2.5s of clear headroom,
       // in small steps, so the target never oscillates
-      adaptCooldown -= dt;
+      adaptCooldown -= Math.min(rawDt, 0.5);
       if (frameMsEma < 12.5) headroomT += dt;
       else headroomT = 0;
       if (adaptCooldown <= 0 && prFloor < prCap) {
         if (frameMsEma > 17.8 && renderScale > prFloor) {
-          const over = Math.min(2.2, frameMsEma / 16.7);
-          renderScale = Math.max(prFloor,
-            renderScale * (1 - 0.16 * over));
+          // shrink in proportion to the miss: a frame
+          // taking 4x too long halves the target at once
+          // instead of creeping down over seconds of lag
+          const factor = Math.max(0.5,
+            Math.min(0.92, Math.sqrt(16.7 / frameMsEma)));
+          renderScale = Math.max(prFloor, renderScale * factor);
           resize();
-          adaptCooldown = 0.35;
+          adaptCooldown = 0.3;
           headroomT = 0;
         } else if (headroomT > 2.5 && renderScale < prCap) {
           renderScale = Math.min(prCap, renderScale * 1.08);
@@ -587,8 +595,9 @@ export function RaceScreen(props: {
     if (!preview) return;
     const resize = () => {
       const w = canvas.parentElement?.clientWidth ?? 560;
-      const scale = propsRef.current.quality === "performance" ? 0.6
-        : propsRef.current.quality === "light" ? 0.75 : 1;
+      const scale = propsRef.current.quality === "performance" ? 0.85
+        : propsRef.current.quality === "light" ? 1.1
+        : propsRef.current.quality === "pretty" ? 1.8 : 1.35;
       canvas.width = Math.round(Math.min(w, 620) * scale);
       canvas.height = Math.round(230 * scale);
       canvas.style.width = "100%";
