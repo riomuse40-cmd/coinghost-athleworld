@@ -1355,3 +1355,5 @@ title and pause did). No external service added.
   ランキング空表示・TAスタートを確認（走行画面は監査環境の
   ソフトウェアWebGLで観測タイムアウト、従来と同じ環境要因）。
   実機の手触り・実オンライン対戦相手との表示は未確認。
+- 公開版: 変更8ファイルのみGitHub mainへpush済み
+  （d9d60a7、app.dbとdeploy/.envは含めない）。Render自動デプロイ。
