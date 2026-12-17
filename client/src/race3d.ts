@@ -17,10 +17,10 @@
 // sun and most particles, pretty keeps everything at
 // full resolution.
 import {
-  COIN_RESPAWN, MAX_SPEED, ROAD_HALF, SEG_LEN, chargeTier,
-  frameAt, frameAtInto,
-  type RaceQuality, type RaceState, type RacerLook,
-  type TrackData, type TrackFrame,
+COIN_RESPAWN, MAX_SPEED, ROAD_HALF, SEG_LEN, chargeTier,
+frameAt, frameAtInto,
+type RaceQuality, type RaceState, type RacerLook,
+type TrackData, type TrackFrame,
 } from "./race";
 
 // ---------- tiny math ----------
@@ -1820,15 +1820,20 @@ export class Race3D {
     const bounce = p.offroad && p.speed > 400
       ? Math.abs(Math.sin(t * 30)) * 0.22
       : Math.sin(t * 16) * 0.035 * speedPct;
+    // the drift-start hop, and the stall shake
+    const hop = p.hopT > 0
+      ? Math.sin((1 - p.hopT / 0.22) * Math.PI) * 0.55 : 0;
+    const stallShake = p.stallT > 0 ? Math.sin(t * 42) * 0.07 : 0;
     const r0 = racers[0] as RacerDraw;
     r0.frame.x = pf.x; r0.frame.z = pf.z; r0.frame.y = pf.y;
     r0.frame.tx = pf.tx; r0.frame.tz = pf.tz;
     r0.frame.rx = pf.rx; r0.frame.rz = pf.rz; r0.frame.slope = pf.slope;
-    r0.pos[0] = kartPos[0];
-    r0.pos[1] = kartPos[1] + bounce;
+    r0.pos[0] = kartPos[0] + stallShake;
+    r0.pos[1] = kartPos[1] + bounce + hop;
     r0.pos[2] = kartPos[2];
     r0.yaw = Math.atan2(pf.tx, pf.tz) - p.angle;
-    r0.pitch = -Math.atan(pf.slope) + (p.gliding ? -0.06 : 0) +
+    r0.pitch = -Math.atan(pf.slope) +
+      (p.gliding ? -0.06 - p.glidePitch * 0.2 : 0) +
       // trick backflip: a full turn over the spin timer
       (p.trickSpinT > 0 ? (0.5 - p.trickSpinT) / 0.5 * Math.PI * 2 : 0);
     r0.gliding = p.gliding;
@@ -1839,7 +1844,8 @@ export class Race3D {
       const r = racers[i + 1] as RacerDraw;
       const f = frameAtInto(s.track, c.dist, r.frame);
       r.pos[0] = f.x + f.rx * c.x * ROAD_HALF;
-      r.pos[1] = f.y + c.height * 6.5 + Math.sin(t * 14 + c.phase) * 0.04;
+      r.pos[1] = f.y + c.height * 6.5 + Math.sin(t * 14 + c.phase) * 0.04 +
+        (c.hopT > 0 ? Math.sin((1 - c.hopT / 0.22) * Math.PI) * 0.55 : 0);
       r.pos[2] = f.z + f.rz * c.x * ROAD_HALF;
       r.yaw = Math.atan2(f.tx, f.tz) - c.angle;
       r.pitch = -Math.atan(f.slope) +
@@ -2031,6 +2037,23 @@ export class Race3D {
                -pf.tz * (16 + Math.random() * 8)],
               cols[p.boostTier] || "#ffa726", 1.15, 0.3, -1.6, 0.9);
       }
+      // revving on the grid: exhaust flame whose colour
+      // is the verdict — red too early, green in the
+      // zone, gold grabbed late; a stall coughs smoke
+      if (s.phase === "countdown" && p.revving)
+        for (const side of [-1, 1])
+          if (Math.random() < 0.9 * spawnScale)
+            this.spawn(rear(player, side * 0.55),
+              [-pf.tx * (9 + Math.random() * 7), 0.6,
+               -pf.tz * (9 + Math.random() * 7)],
+              p.revAt > 1.02 ? "#ef5350"
+                : p.revAt > 0.5 ? "#a5d6a7" : "#ffd54f",
+              1.0, 0.28, -1.2, 0.9);
+      if (p.stallT > 0 && Math.random() < 0.95 * spawnScale)
+        this.spawn(rear(player, Math.random() < 0.5 ? -0.55 : 0.55),
+          [(Math.random() - 0.5) * 3 - pf.tx * 3, 2.6,
+           (Math.random() - 0.5) * 3 - pf.tz * 3],
+          "#546e7a", 1.7, 0.8, 2.6, 0.55);
       // dirt / grass spray in the surface's own colour
       if (p.offroad && p.speed > 700 && Math.random() < 0.85 * spawnScale)
         this.spawn(rear(player, Math.random() < 0.5 ? -1 : 1),

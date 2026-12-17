@@ -85,6 +85,8 @@ export interface CpuRacer {
   trickDone: boolean;
   trickQuality: number; // 0..1 timing of the trick press
   trickSpinT: number; // flip animation timer
+  hopT: number; // drift-start hop timer (visual)
+  stallT: number; // start-line stall seconds left
   height: number; // kite glide height 0..~1.4
   gliding: boolean;
   finishedAt: number; // race time when finished, 0 while running
@@ -106,6 +108,7 @@ export interface RaceState {
   lapStart: number;
   lapTimes: number[];
   finalLapAt: number; // time the 最終周 banner showed
+  lapBannerAt: number; // time the current lap banner showed
   bgOffset: number;
   player: {
     dist: number;
@@ -134,9 +137,21 @@ export interface RaceState {
     trickDone: boolean;
     trickQuality: number; // 0..1 timing of the trick press
     trickSpinT: number; // flip animation timer
+    trickBufferT: number; // trick pressed just before a ramp
     landT: number; // landing dust / HUD pop timer
     prevTrick: boolean;
     prevDrift: boolean;
+    hopT: number; // drift-start hop timer (visual)
+    // start dash: revving on the grid (hold trick or
+    // drift), when the hold began (countT then), and
+    // the verdict at GO — tier 2 perfect, 1 good,
+    // -1 stalled from revving too early, 0 plain launch
+    revving: boolean;
+    revAt: number;
+    startDashTier: number;
+    startDashT: number; // banner timer after GO
+    stallT: number; // stalled seconds left after GO
+    glidePitch: number; // -1 dive .. 1 climb, smoothed
     height: number;
     gliding: boolean;
     finishedAt: number;
@@ -168,8 +183,12 @@ const ROAD_WIDTH = 6800; // wide road (2D fallback scale)
 // never enough to decide the race by itself
 export const COIN_MAX = 10;
 export const COIN_RESPAWN = 10;
+// each held coin is worth +0.7% top speed, so a full
+// purse of ten is a felt +7% on a straight — worth
+// detouring for, worth defending in a bump
+export const COIN_SPEED_PCT = 0.7;
 export const coinBoost = (coins: number) =>
-  1 + 0.006 * clamp(coins, 0, COIN_MAX);
+  1 + (COIN_SPEED_PCT / 100) * clamp(coins, 0, COIN_MAX);
 const CAMERA_HEIGHT = 1100;
 const CAMERA_DEPTH = 0.84;
 export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
@@ -825,6 +844,7 @@ export function createRace(
       hash(seed * 23 + i * 13) * 0.3, 0.1, 1),
     airT: 0, airDur: 0, airH: 0,
     trickDone: false, trickQuality: 0, trickSpinT: 0,
+    hopT: 0, stallT: 0,
     height: 0,
     gliding: false,
     finishedAt: 0,
@@ -845,6 +865,7 @@ export function createRace(
     lapStart: 0,
     lapTimes: [],
     finalLapAt: -99,
+    lapBannerAt: -99,
     bgOffset: 0,
     player: {
       dist: 0, x: 0, speed: 0, angle: 0, steerVis: 0,
@@ -853,7 +874,11 @@ export function createRace(
       bumpCd: 0, coins: 0, coinDropCd: 0, offroadT: 0,
       shortcut: false, coinFlashT: 0, coinDelta: 0, coinDeltaAt: -99,
       airT: 0, airDur: 0, airH: 0, trickDone: false, trickQuality: 0,
-      trickSpinT: 0, landT: 0, prevTrick: false, prevDrift: false,
+      trickSpinT: 0, trickBufferT: 0, landT: 0,
+      prevTrick: false, prevDrift: false,
+      hopT: 0, revving: false, revAt: -1,
+      startDashTier: 0, startDashT: 0, stallT: 0,
+      glidePitch: 0,
       height: 0, gliding: false, finishedAt: 0,
     },
     cpus,
@@ -951,14 +976,58 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
 
   if (s.phase === "countdown") {
     s.countT -= dt;
-    // revving on the grid: steering wiggles the kart, the
-    // drift button does nothing yet — no false start, no
-    // charge jump, the launch is simply strong
+    // the start dash, the kart-race way: hold trick (↑)
+    // or drift to rev on the grid. Start holding as "2"
+    // shows and keep holding to GO for a rocket launch;
+    // start at "3" and the engine floods — a stall.
+    // Letting go resets the rev, so an early hold can
+    // still be saved by releasing and re-pressing on 2.
+    // No false start and no charge jump: the kart does
+    // not move until GO either way.
+    const rev = input.trick || input.drift;
+    if (rev && !p.revving) p.revAt = Math.max(0, s.countT);
+    if (!rev) p.revAt = -1;
+    p.revving = rev;
+    p.prevTrick = input.trick;
+    p.prevDrift = input.drift;
     p.steerVis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     p.angle += (p.steerVis * 0.12 - p.angle) * Math.min(1, dt * 8);
     if (s.countT <= 0) {
       s.phase = "racing";
       s.countT = 0;
+      p.startDashT = 1.6;
+      if (p.revving && p.revAt > 1.02) {
+        // revved from "3": flooded engine, coughing smoke
+        p.startDashTier = -1;
+        p.stallT = 0.95;
+      } else if (p.revving && p.revAt > 0.5) {
+        // held from "2": the perfect rocket start
+        p.startDashTier = 2;
+        p.boostTier = 2;
+        p.boostT = 1.15;
+        p.speed = MAX_SPEED * 0.5;
+      } else if (p.revving) {
+        // grabbed it late, on "1": a smaller launch
+        p.startDashTier = 1;
+        p.boostTier = 1;
+        p.boostT = 0.8;
+        p.speed = MAX_SPEED * 0.38;
+      }
+      // the CPUs play the same game: most launch with a
+      // small dash, a few nail it, one in eight stalls
+      for (const c of s.cpus) {
+        const roll = hash(s.seed * 7 + c.phase * 13);
+        if (roll < 0.12) c.stallT = 0.85;
+        else if (roll < 0.27) {
+          c.boostTier = 2;
+          c.boostT = 1.05;
+          c.speed = MAX_SPEED * 0.46;
+        } else if (roll < 0.72) {
+          c.boostTier = 1;
+          c.boostT = 0.75;
+          c.speed = MAX_SPEED * 0.35;
+        }
+      }
     }
     return;
   }
@@ -975,6 +1044,8 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
 
   s.time += dt;
+  p.startDashT = Math.max(0, p.startDashT - dt);
+  p.hopT = Math.max(0, p.hopT - dt);
   const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const me = s.looks[0] as RacerLook;
   const topSpeed = MAX_SPEED * me.topSpeed * s.tire.top *
@@ -1019,6 +1090,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.airT = p.airDur;
         p.trickDone = false;
         p.trickQuality = 0;
+        // a trick pressed a breath before the ramp lip
+        // still counts, and counts well: that is exactly
+        // when a racer's thumb hits it
+        if (p.trickBufferT > 0) {
+          p.trickDone = true;
+          p.trickQuality = 0.85;
+          p.trickSpinT = 0.5;
+          p.trickBufferT = 0;
+        }
         if (p.drifting) {
           p.drifting = false;
           p.driftDir = 0;
@@ -1031,12 +1111,16 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     (input.trick && !p.prevTrick) || (input.drift && !p.prevDrift);
   p.prevTrick = input.trick;
   p.prevDrift = input.drift;
+  p.trickBufferT = Math.max(0, p.trickBufferT - dt);
+  if (trickPressed && p.airT <= 0 && !p.gliding)
+    p.trickBufferT = 0.2;
   if (p.airT > 0) {
     const phase = 1 - p.airT / Math.max(0.01, p.airDur);
-    if (trickPressed && !p.trickDone && phase > 0.06 && phase < 0.97) {
+    if (trickPressed && !p.trickDone && phase > 0.02 && phase < 0.98) {
       p.trickDone = true;
-      // sweet spot is the middle of the flight
-      p.trickQuality = clamp(1 - Math.abs(phase - 0.52) * 1.7, 0.15, 1);
+      // sweet spot is the middle of the flight; any
+      // honest press still earns a real landing boost
+      p.trickQuality = clamp(1 - Math.abs(phase - 0.52) * 1.7, 0.3, 1);
       p.trickSpinT = 0.5;
     }
     p.airT -= dt;
@@ -1060,7 +1144,16 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   } else {
     p.airH = 0;
   }
-  const heightTarget = p.gliding ? s.kite.lift : 0;
+  // glider pitch, the classic way: hold ↓ to dive
+  // (lower and faster), hold ↑ to climb (higher and
+  // slower), let go to cruise. Trading height for
+  // speed on the exit is the whole skill of the zone.
+  const glidePitchTarget = !p.gliding ? 0
+    : input.brake ? -1 : input.trick ? 1 : 0;
+  p.glidePitch += clamp(glidePitchTarget - p.glidePitch, -dt * 3.2, dt * 3.2);
+  const heightTarget = p.gliding
+    ? s.kite.lift * (1 + p.glidePitch * 0.38)
+    : 0;
   if (p.airT > 0) p.height = p.airH;
   else p.height += clamp(heightTarget - p.height, -dt * 1.5, dt * 1.1);
 
@@ -1071,17 +1164,20 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // fire the boost. Counter-steering softens the slide
   // but keeps the drift (and charges slower), so S-curves
   // can be threaded without dropping the charge.
-  if (!p.drifting && !p.gliding && p.airT <= 0 && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.34) {
+  if (!p.drifting && !p.gliding && p.airT <= 0 && p.stallT <= 0 && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.3) {
     p.drifting = true;
     p.driftDir = steer;
     p.charge = Math.max(p.charge, 0.08);
+    p.hopT = 0.22; // the little hop as the kart breaks loose
   }
   if (p.drifting) {
-    if (!input.drift || p.speed < MAX_SPEED * 0.28) {
+    if (!input.drift || p.speed < MAX_SPEED * 0.24) {
       const tier = chargeTier(p.charge);
       if (tier > 0) {
         p.boostTier = tier;
-        p.boostT = 0.7 + p.charge * 0.45;
+        // blue is a snap, orange a real shove, purple a
+        // long burn: the tier you release is the reward
+        p.boostT = [0, 0.8, 1.3, 1.9][tier] as number;
         p.speed = Math.min(
           MAX_SPEED * (1.24 + 0.09 * tier),
           p.speed + 340 + p.charge * 210,
@@ -1091,11 +1187,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       p.driftDir = 0;
       p.charge = 0;
     } else {
-      const withDir = steer === p.driftDir ? 1 : steer === 0 ? 0.55 : 0.2;
+      // steering into the drift charges fastest (and
+      // tightens the line below); counter-steering
+      // widens the arc and charges slowly, so S-curves
+      // can be threaded without dropping the charge
+      const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.85 : 0.4;
       p.charge = Math.min(
         3,
-        p.charge + dt * (1.08 + Math.abs(curve) * 0.1) *
-          (0.5 + 0.5 * withDir) * (0.85 + 0.15 * Math.max(grip, 0.9)),
+        p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
+          withDir * (0.85 + 0.15 * Math.max(grip, 0.9)),
       );
     }
   }
@@ -1117,8 +1217,17 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   let target = topSpeed;
   let accel = 1680 * me.accel * s.tire.accel;
   if (p.gliding) {
-    target = topSpeed * s.kite.speed * me.glide;
+    // diving trades height for speed, climbing the
+    // reverse; a boost earned before the zone still
+    // ticks down while the kite carries it
+    target = topSpeed * s.kite.speed * me.glide *
+      (1 - p.glidePitch * 0.11);
     accel = 2150 * me.accel;
+    if (p.boostT > 0) {
+      p.boostT -= dt;
+      target *= 1.1;
+      if (p.boostT <= 0) p.boostTier = 0;
+    }
   } else if (p.boostT > 0) {
     p.boostT -= dt;
     target = topSpeed * (1.24 + 0.09 * p.boostTier);
@@ -1146,9 +1255,16 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     if (p.boostT <= 0 && !p.drifting)
       accel = Math.max(accel, 3200 / s.tire.offroad);
   }
-  if (input.brake) {
+  if (input.brake && !p.gliding) {
     target = 0;
     accel = 8000;
+  }
+  if (p.stallT > 0) {
+    // flooded engine at the start: the kart coughs and
+    // shakes in place until it catches
+    p.stallT -= dt;
+    target = 0;
+    accel = 9000;
   }
   p.speed += clamp(target - p.speed, -accel * dt, accel * dt);
   p.speed = Math.max(0, p.speed);
@@ -1163,7 +1279,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   const dx = dt * 1.42 * Math.max(0.25, speedPct) * handling *
     (p.airT > 0 ? 0.55 : 1); // some air control, not full grip
   if (p.drifting) {
-    p.x += (p.driftDir * 0.5 + steer * 0.28) * dt *
+    // steering in pulls the arc tight toward the
+    // inside; counter-steering lets it run wide
+    p.x += (p.driftDir * 0.5 + steer * 0.32) * dt *
       Math.max(0.4, speedPct) * (0.85 + 0.15 * grip);
   } else {
     p.x += steer * dx;
@@ -1318,11 +1436,13 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     c.coinDropCd = Math.max(0, c.coinDropCd - dt);
 
     // ----- drift charge, same rules as the player -----
-    if (!c.drifting && !c.gliding && c.airT <= 0 && Math.abs(curveMid) > 1.65 &&
+    c.hopT = Math.max(0, c.hopT - dt);
+    if (!c.drifting && !c.gliding && c.airT <= 0 && c.stallT <= 0 && Math.abs(curveMid) > 1.65 &&
         c.speed > MAX_SPEED * 0.5) {
       c.drifting = true;
       c.driftDir = Math.sign(curveMid) || 1;
       c.charge = Math.max(c.charge, 0.08);
+      c.hopT = 0.22;
     }
     if (c.drifting) {
       if (c.gliding || c.speed < MAX_SPEED * 0.3 ||
@@ -1331,7 +1451,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         const tier = chargeTier(c.charge);
         if (tier > 0 && !c.gliding) {
           c.boostTier = tier;
-          c.boostT = 0.6 + c.charge * 0.42;
+          c.boostT = [0, 0.75, 1.2, 1.75][tier] as number;
           c.speed = Math.min(
             MAX_SPEED * (1.22 + 0.07 * tier),
             c.speed + 300 + c.charge * 200,
@@ -1375,6 +1495,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         : MAX_SPEED * (c.boostT > 0 ? 0.62 : c.drifting ? 0.58 : 0.38) *
             cLook.dirt;
       cTarget = Math.min(cTarget, cap);
+    }
+    if (c.stallT > 0) {
+      c.stallT -= dt;
+      cTarget = 0;
     }
     c.speed += clamp(cTarget - c.speed,
       -2600 * dt, 1550 * cLook.accel * dt);
@@ -1518,6 +1642,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     s.lapTimes.push(s.time - s.lapStart);
     s.lapStart = s.time;
     s.lap = lapNow;
+    s.lapBannerAt = s.time;
     if (s.lap === RACE_LAPS) s.finalLapAt = s.time;
   }
   if (p.dist >= s.track.len * RACE_LAPS) {
@@ -2979,7 +3104,8 @@ export function drawRace(
   const kartX = viewW / 2 + (p.x - s.cam.x) * viewW * 0.3 +
     p.steerVis * viewW * 0.012 - p.angle * viewW * 0.02;
   const kartY = viewH * 0.985 - bounce;
-  const kartLift = p.height * viewH * 0.16;
+  const kartLift = p.height * viewH * 0.16 +
+    (p.hopT > 0 ? Math.sin((1 - p.hopT / 0.22) * Math.PI) * viewH * 0.018 : 0);
 
   // drift smoke + tier sparks from the rear tyres
   if (!perf && s.phase !== "countdown") {
@@ -3261,7 +3387,7 @@ export function drawRaceHud(
     ctx.fillStyle = perf ? "#37474f" : "rgba(255,224,130,0.95)";
     ctx.fillText(
       p.coins > 0
-        ? `最高速 +${(p.coins * 0.6).toFixed(1)}%`
+        ? `最高速 +${(p.coins * COIN_SPEED_PCT).toFixed(1)}%`
         : "コインで最高速UP",
       118, 185,
     );
@@ -3452,7 +3578,12 @@ export function drawRaceHud(
     if (cutHint || rampHint) ctx.fillStyle = "#ffd54f";
     ctx.fillText(
       cutHint ?? rampHint
-        ?? (p.gliding ? "カイト滑空中！ハンドルで風に乗れ"
+        ?? (p.gliding ? (p.glidePitch < -0.4
+            ? "急降下！速いけど低くなる"
+            : p.glidePitch > 0.4
+              ? "上昇中…出口で↓に倒して加速"
+              : "カイト滑空中！↓急降下 ↑上昇")
+        : p.stallT > 0 ? "エンスト…！2が出てから押しっぱなしだよ"
         : p.surface === 1 && p.boostT <= 0 ? "ダート！減速中（茶色い土の上）"
         : p.surface === 2 && p.boostT <= 0 ? "草地！大きく減速中"
         : p.boostT > 0 ? "ブースト！"
@@ -3503,17 +3634,34 @@ export function drawRaceHud(
     ctx.shadowOffsetY = 0;
     ctx.fillStyle = "rgba(13,18,38,0.62)";
     rr(ctx, viewW / 2 - Math.min(330, viewW * 0.46), viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18,
-      Math.min(660, viewW * 0.92), 74, 16);
+      Math.min(660, viewW * 0.92), 104, 16);
     ctx.fill();
     ctx.font = `900 22px ${FONT}`;
     ctx.fillStyle = ink;
-    ctx.fillText("星屑グランプリ ・ 8人対戦 ・ 3周", viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 32);
+    ctx.fillText("星屑グランプリ ・ 8人対戦 ・ 3周", viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 30);
+    // the start-dash lesson, with live feedback on the
+    // rev: green in the zone, red if it started at "3"
+    const revState = !p.revving ? null
+      : p.revAt > 1.02 ? "early" : p.revAt > 0.5 ? "perfect" : "late";
+    ctx.font = `900 ${viewW < 560 ? 16 : 19}px ${FONT}`;
+    ctx.fillStyle = revState === "early" ? "#ef5350"
+      : revState === "perfect" ? "#a5d6a7"
+      : revState === "late" ? "#ffd54f"
+      : perf ? "#37474f" : "#ffe082";
+    ctx.fillText(
+      revState === "early" ? "早すぎ！一度離して、2で押し直して"
+      : revState === "perfect" ? "そのまま押しっぱなし！スタートダッシュ"
+      : revState === "late" ? "押しっぱなしで小さくダッシュ"
+      : viewW < 560
+        ? "2が出たらドリフト押しっぱなしでスタートダッシュ！"
+        : "2が出たら Shift／↑ 押しっぱなしでスタートダッシュ（早すぎるとエンスト）",
+      viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 60);
     ctx.font = `800 ${viewW < 560 ? 15 : 18}px ${FONT}`;
     ctx.fillStyle = perf ? "#37474f" : "rgba(255,255,255,0.9)";
     ctx.fillText(viewW < 560
       ? "◀▶ ハンドル ・ ドリフト→離してブースト ・ 空中でトリック"
       : "←→ ハンドル ・ Shift ドリフト（溜めて離すとブースト）・ ↑ トリック ・ ↓ ブレーキ",
-      viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 62);
+      viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 90);
   } else if (s.time < 0.8 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#a5d6a7";
@@ -3523,6 +3671,28 @@ export function drawRaceHud(
       ctx.shadowOffsetY = 5;
     }
     ctx.fillText("GO!", viewW / 2, viewH * 0.45);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    if (p.startDashTier !== 0) {
+      ctx.font = `900 ${Math.min(44, viewH * 0.07)}px ${FONT}`;
+      ctx.fillStyle = p.startDashTier < 0 ? "#ef5350"
+        : p.startDashTier === 2 ? "#ffd54f" : "#a5d6a7";
+      ctx.fillText(
+        p.startDashTier < 0 ? "エンスト…"
+        : p.startDashTier === 2 ? "スタートダッシュ大成功！"
+        : "スタートダッシュ！",
+        viewW / 2, viewH * 0.45 + Math.min(110, viewH * 0.18) * 0.62);
+    }
+  } else if (s.phase === "racing" && s.lap > 1 && s.lap < RACE_LAPS &&
+      s.time - s.lapBannerAt < 2.2) {
+    ctx.font = `900 ${Math.min(64, viewH * 0.1)}px ${FONT}`;
+    ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
+    if (!perf) {
+      ctx.shadowColor = "rgba(0,0,0,0.55)";
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+    }
+    ctx.fillText(`${s.lap}周目！`, viewW / 2, viewH * 0.3);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
   } else if (s.phase === "racing" && s.time - s.finalLapAt < 2.2 && s.lap === RACE_LAPS) {
