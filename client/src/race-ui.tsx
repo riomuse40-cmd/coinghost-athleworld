@@ -11,6 +11,7 @@ import {
 RACE_LAPS,
 createRace,
 drawRace,
+drawRaceHud,
 raceReward,
 standings,
 stepRace,
@@ -19,6 +20,7 @@ type RaceInput,
 type RaceState,
 type RacerLook,
 } from "./race";
+import { createRace3D, type Race3D } from "./race3d";
 
 export type RaceGearKind = "kart" | "tire" | "kite" | "track";
 
@@ -272,6 +274,8 @@ export function RaceScreen(props: {
   onClose: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hudCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const inGarageRef = useRef(true);
   const inputRef = useRef<RaceInput>({ left: false, right: false, drift: false, brake: false });
   const stateRef = useRef<RaceState | null>(null);
   const claimedRef = useRef(false);
@@ -287,7 +291,11 @@ export function RaceScreen(props: {
   const propsRef = useRef(props);
   propsRef.current = props;
 
-  const [inGarage, setInGarage] = useState(true);
+  const [inGarage, setInGarageState] = useState(true);
+  const setInGarage = useCallback((v: boolean) => {
+    inGarageRef.current = v;
+    setInGarageState(v);
+  }, []);
   // garage feedback lives inside the garage: the tower
   // toast renders underneath this screen, so a purchase
   // (or a shortfall) used to happen in silence
@@ -341,56 +349,121 @@ export function RaceScreen(props: {
     setInGarage(false);
   }, []);
 
-  // animation loop
+  // animation loop: fixed-step physics at 60Hz, WebGL 3D
+  // rendering with adaptive resolution (the frame rate is
+  // defended by shrinking the render target before anything
+  // else), HUD on a 2D overlay redrawn at ~20Hz. If WebGL
+  // is unavailable the old 2D painter takes over.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const hudCanvas = hudCanvasRef.current;
+    if (!canvas || !hudCanvas) return;
+    const hudCtx = hudCanvas.getContext("2d");
+    if (!hudCtx) return;
+    let renderer: Race3D | null = createRace3D(canvas, props.quality);
+    const fallbackCtx = renderer ? null : canvas.getContext("2d");
     let raf = 0;
     let last = performance.now();
-    const dprCap =
-      props.quality === "performance" ? 0.75
-      : props.quality === "light" ? 1
-      : props.quality === "pretty" ? 1.75
-      : 1.3;
+    let accumulator = 0;
+    let hudTimer = 0;
+    let fpsEma = 60;
+    let frameMsEma = 16.7;
+    let adaptCooldown = 0;
+    // render resolution scale, adapted to hold frame rate
+    const prCap =
+      props.quality === "performance" ? 0.6
+      : props.quality === "light" ? 0.85
+      : props.quality === "pretty"
+        ? Math.min(window.devicePixelRatio || 1, 2)
+      : 1.25;
+    const prFloor =
+      props.quality === "pretty" ? prCap
+      : props.quality === "performance" ? 0.5
+      : 0.5;
+    let renderScale = props.quality === "auto" || props.quality === "normal"
+      ? Math.min(prCap, 1.0)
+      : prCap;
     const resize = () => {
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
       const h = parent?.clientHeight ?? window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      canvas.width = Math.max(2, Math.round(w * renderScale));
+      canvas.height = Math.max(2, Math.round(h * renderScale));
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
+      const hudScale = props.quality === "performance"
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 1.5);
+      hudCanvas.width = Math.round(w * hudScale);
+      hudCanvas.height = Math.round(h * hudScale);
+      hudCanvas.style.width = `${w}px`;
+      hudCanvas.style.height = `${h}px`;
+      hudCanvas.dataset.scale = String(hudScale);
+      hudCanvas.dataset.w = String(w);
+      hudCanvas.dataset.h = String(h);
     };
     resize();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : null;
     if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const rawDt = (now - last) / 1000;
       last = now;
+      if (inGarageRef.current) {
+        // garage covers the canvas; build the 3D circuit
+        // now so starting the race never hitches
+        renderer?.preload(trackById(propsRef.current.raceTrack));
+        return;
+      }
+      const dt = Math.min(0.066, rawDt);
+      if (rawDt > 0 && rawDt < 0.25) {
+        fpsEma += (1 / rawDt - fpsEma) * 0.06;
+        frameMsEma += (rawDt * 1000 - frameMsEma) * 0.06;
+      }
+      // adaptive resolution: shrink before dropping frames
+      adaptCooldown -= dt;
+      if (adaptCooldown <= 0 && prFloor < prCap) {
+        if (frameMsEma > 18.5 && renderScale > prFloor) {
+          renderScale = Math.max(prFloor, renderScale * 0.74);
+          resize();
+          adaptCooldown = 0.45;
+        } else if (frameMsEma < 11.5 && renderScale < prCap) {
+          renderScale = Math.min(prCap, renderScale * 1.12);
+          resize();
+          adaptCooldown = 1.6;
+        }
+      }
       const s = stateRef.current;
       if (!s) return;
       // fixed-step physics so drift charge and boost feel
-      // identical at 20fps and 120fps
-      let remain = dt;
-      while (remain > 0) {
-        const step = Math.min(remain, 1 / 120);
-        stepRace(s, inputRef.current, step);
-        remain -= step;
+      // identical at 20fps and 120fps; at most 3 steps so a
+      // slow frame never spirals into more work
+      accumulator = Math.min(accumulator + dt, 4 / 60);
+      while (accumulator >= 1 / 60) {
+        stepRace(s, inputRef.current, 1 / 60);
+        accumulator -= 1 / 60;
       }
-      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawRace(
-        ctx,
-        canvas.width / dpr,
-        canvas.height / dpr,
-        s,
-        propsRef.current.quality,
-        dt,
-      );
+      const quality = propsRef.current.quality;
+      if (renderer) {
+        renderer.setQuality(quality);
+        renderer.render(s, dt);
+        hudTimer -= dt;
+        if (hudTimer <= 0) {
+          hudTimer = quality === "performance" ? 0.066 : 0.05;
+          const hudScale = Number(hudCanvas.dataset.scale ?? 1);
+          const w = Number(hudCanvas.dataset.w ?? hudCanvas.width);
+          const h = Number(hudCanvas.dataset.h ?? hudCanvas.height);
+          hudCtx.setTransform(hudScale, 0, 0, hudScale, 0, 0);
+          hudCtx.clearRect(0, 0, w, h);
+          drawRaceHud(hudCtx, w, h, s, quality === "performance",
+            s.time, fpsEma);
+        }
+      } else if (fallbackCtx) {
+        const w = canvas.parentElement?.clientWidth ?? window.innerWidth;
+        const h = canvas.parentElement?.clientHeight ?? window.innerHeight;
+        fallbackCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        drawRace(fallbackCtx, w, h, s, quality, dt);
+      }
       if (s.phase === "finished" && !claimedRef.current) {
         claimedRef.current = true;
         const place = s.finishPlace;
@@ -441,9 +514,11 @@ export function RaceScreen(props: {
     return () => {
       cancelAnimationFrame(raf);
       ro?.disconnect();
+      renderer?.dispose();
+      renderer = null;
     };
-    // quality is read through propsRef for drawing; the
-    // loop itself only restarts when the DPR cap changes
+    // the loop restarts when quality changes so the
+    // resolution cap and antialiasing follow it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.quality]);
 
@@ -502,6 +577,11 @@ export function RaceScreen(props: {
   return (
     <div className="absolute inset-0 z-40 bg-[#141b3d]" role="dialog" aria-label="星屑グランプリ">
       <canvas ref={canvasRef} className="absolute inset-0" aria-label="レース画面" />
+      <canvas
+        ref={hudCanvasRef}
+        className="pointer-events-none absolute inset-0"
+        aria-hidden="true"
+      />
       <button
         type="button"
         aria-label="レースをやめて集いの広間へ戻る"

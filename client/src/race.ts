@@ -5,8 +5,14 @@
 // the kart slips sideways, sparks flying, while the charge
 // builds blue -> orange -> purple; let go and the stored
 // charge fires as a boost. The engine below is pure (no
-// DOM), so it can be simulated headlessly; drawRace paints
-// it as a pseudo-3D road under a dusk cathedral sky.
+// DOM), so it can be simulated headlessly. Each course is
+// a real closed 3D circuit (a Catmull-Rom loop through
+// hand-shaped control points, arc-length parameterised);
+// the physics curve of every segment is derived from that
+// circuit's actual curvature, so the bend you see is the
+// bend that throws the kart. race3d.ts renders it with
+// WebGL; drawRace below remains only as a 2D fallback for
+// devices without WebGL.
 
 export interface RacerLook {
   id: string;
@@ -152,10 +158,23 @@ export interface TrackTheme {
   roof: string;
 }
 
+// one centreline sample per segment, in world units:
+// position, unit tangent, and road height. The 3D
+// renderer and the minimap both read this.
+export interface PathPoint {
+  x: number; z: number; tx: number; tz: number; y: number;
+}
+// world units per segment (dist scale: SEG_LEN dist =
+// SEG_WORLD world units) and road half-width in world
+// units (player x = 1 is the road edge)
+export const SEG_WORLD = 5;
+export const ROAD_HALF = 10;
+
 export interface TrackData {
   id: string;
   segs: Segment[];
   len: number;
+  path: PathPoint[];
   // kite glide zone in segment indices [from, to)
   glideFrom: number;
   glideTo: number;
@@ -166,9 +185,16 @@ export interface TrackData {
 }
 
 interface TrackLayout {
-  // [enter, hold, exit, curve, yDelta] sections; a
-  // straight is curve 0. yDelta sums back to ~0.
+  // [enter, hold, exit, curve, yDelta] sections; these
+  // now only set the lap length and the hill profile
+  // (yDelta sums back to ~0) — the circuit's shape and
+  // its physics curves come from `shape` below.
   sections: [number, number, number, number, number][];
+  // circuit silhouette: 24 radius multipliers around an
+  // ellipse (rx, rz), starting at the start straight.
+  // A dip in the radius is a hairpin, a swell is a fast
+  // sweeper; every course has its own outline.
+  shape: { radii: number[]; rx: number; rz: number };
   glide: [number, number]; // fractions of the lap
   grip: number;
   theme: TrackTheme;
@@ -183,6 +209,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
       [30, 30, 30, 3, 5], [20, 20, 20, -4, -10], [12, 12, 12, 0, -10],
     ],
     glide: [0.52, 0.6],
+    shape: { radii: [1, 1, 0.98, 0.82, 0.95, 1.12, 1.16, 0.94, 0.74, 0.9, 1.1, 1.14, 0.96, 0.8, 0.98, 1.12, 1.05, 0.88, 0.76, 0.95, 1.1, 1.02, 0.94, 1], rx: 300, rz: 220 },
     grip: 1,
     theme: {
       sky: ["#141b3d", "#3a2a63", "#b5526b", "#f2a65a"], sun: "#ffcc80",
@@ -201,6 +228,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
       [26, 26, 26, -3, -8], [16, 16, 16, 0, -4],
     ],
     glide: [0.4, 0.52],
+    shape: { radii: [1, 0.92, 0.8, 0.96, 1.14, 1.02, 0.84, 0.96, 1.16, 1.06, 0.9, 0.76, 0.96, 1.12, 1.04, 0.9, 0.8, 0.98, 1.14, 1.0, 0.86, 0.94, 1.06, 0.98], rx: 290, rz: 230 },
     grip: 1.04,
     theme: {
       sky: ["#1b4d6b", "#2e7d9b", "#7fc8a9", "#f7e3a1"], sun: "#fff3c4",
@@ -219,6 +247,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
       [14, 14, 14, 0, -8],
     ],
     glide: [0.62, 0.72],
+    shape: { radii: [1, 1, 0.86, 1.01, 0.85, 1.05, 0.9, 0.98, 1.07, 0.91, 1.01, 0.87, 1.03, 0.95, 1.06, 0.98, 0.89, 1.02, 0.92, 1.05, 0.96, 0.88, 1.01, 1], rx: 280, rz: 240 },
     grip: 0.86,
     theme: {
       sky: ["#16283f", "#2c4a6b", "#6b9bbd", "#dceef7"], sun: "#ffffff",
@@ -237,6 +266,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
       [20, 20, 20, 3, -4], [14, 14, 14, 0, -6],
     ],
     glide: [0.3, 0.4],
+    shape: { radii: [1, 1.01, 0.99, 0.86, 0.99, 1.01, 1, 0.9, 0.99, 1.01, 1, 0.92, 0.99, 1.01, 1, 0.88, 0.99, 1.01, 1, 0.94, 0.99, 1, 1.01, 0.98], rx: 320, rz: 200 },
     grip: 1,
     theme: {
       sky: ["#2b2350", "#7a3a63", "#e06a4e", "#ffb74d"], sun: "#ffd54f",
@@ -255,6 +285,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
       [28, 28, 28, -2.2, -10],
     ],
     glide: [0.44, 0.6],
+    shape: { radii: [1, 1, 0.84, 0.98, 0.85, 1.03, 0.87, 0.98, 1.06, 0.9, 0.98, 0.85, 1.01, 0.93, 1.05, 0.97, 0.86, 0.99, 0.91, 1.04, 0.95, 0.88, 1, 1], rx: 260, rz: 250 },
     grip: 0.97,
     theme: {
       sky: ["#0b1030", "#241d52", "#5b3a7a", "#c97a8f"], sun: "#ffe0b2",
@@ -318,39 +349,117 @@ function buildTrack(id: string): TrackData {
       };
     }
   }
+  // ----- the real 3D circuit -----
+  // A closed Catmull-Rom loop through the layout's
+  // silhouette points, scaled so its arc length is
+  // exactly one lap, then resampled by arc length so
+  // segment i sits at fraction i/N of the lap. The
+  // physics curve of each segment is the circuit's own
+  // curvature there (heading change per segment), so
+  // the bend on screen and the force on the kart agree.
+  const N = segs.length;
+  const radii = layout.shape.radii;
+  const M = radii.length;
+  let ctrl = radii.map((r, i) => {
+    const a = Math.PI / 2 + (i / M) * Math.PI * 2;
+    return {
+      x: Math.cos(a) * layout.shape.rx * r,
+      z: Math.sin(a) * layout.shape.rz * r,
+    };
+  });
+  const sampleSpline = (pts: { x: number; z: number }[]) => {
+    const out: { x: number; z: number }[] = [];
+    for (let i = 0; i < M; i++) {
+      const p0 = pts[(i - 1 + M) % M] as { x: number; z: number };
+      const p1 = pts[i] as { x: number; z: number };
+      const p2 = pts[(i + 1) % M] as { x: number; z: number };
+      const p3 = pts[(i + 2) % M] as { x: number; z: number };
+      for (let j = 0; j < 40; j++) {
+        const t = j / 40, t2 = t * t, t3 = t2 * t;
+        out.push({
+          x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t +
+            (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+            (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+          z: 0.5 * (2 * p1.z + (-p0.z + p2.z) * t +
+            (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 +
+            (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3),
+        });
+      }
+    }
+    return out;
+  };
+  const splineLen = (pts: { x: number; z: number }[]) =>
+    pts.reduce((acc, pt, i) => {
+      const q = pts[(i + 1) % pts.length] as { x: number; z: number };
+      return acc + Math.hypot(q.x - pt.x, q.z - pt.z);
+    }, 0);
+  const scale = (N * SEG_WORLD) / splineLen(sampleSpline(ctrl));
+  ctrl = ctrl.map((pt) => ({ x: pt.x * scale, z: pt.z * scale }));
+  const dense = sampleSpline(ctrl);
+  const cum: number[] = [0];
+  for (let i = 0; i < dense.length; i++) {
+    const a = dense[i] as { x: number; z: number };
+    const b = dense[(i + 1) % dense.length] as { x: number; z: number };
+    cum.push((cum[i] as number) + Math.hypot(b.x - a.x, b.z - a.z));
+  }
+  const totalLen = cum[dense.length] as number;
+  const rawPath: { x: number; z: number }[] = [];
+  let di = 0;
+  for (let i = 0; i < N; i++) {
+    const d = (i / N) * totalLen;
+    while (di < dense.length - 1 && (cum[di + 1] as number) < d) di++;
+    const a = dense[di % dense.length] as { x: number; z: number };
+    const b = dense[(di + 1) % dense.length] as { x: number; z: number };
+    const segLen = (cum[di + 1] as number) - (cum[di] as number);
+    const u = segLen > 0 ? (d - (cum[di] as number)) / segLen : 0;
+    rawPath.push({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u });
+  }
+  const path: PathPoint[] = rawPath.map((pt, i) => {
+    const prev = rawPath[(i - 1 + N) % N] as { x: number; z: number };
+    const next = rawPath[(i + 1) % N] as { x: number; z: number };
+    let tx = next.x - prev.x, tz = next.z - prev.z;
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    return {
+      x: pt.x, z: pt.z, tx, tz,
+      y: (segs[i] as Segment).p1.y * (SEG_WORLD / SEG_LEN),
+    };
+  });
+  // curvature -> physics curve (positive = right turn),
+  // smoothed over five segments so the force is steady
+  const dHead = path.map((pt, i) => {
+    const q = path[(i + 1) % N] as PathPoint;
+    let d = Math.atan2(q.tx, q.tz) - Math.atan2(pt.tx, pt.tz);
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  });
+  segs.forEach((sg, i) => {
+    let sum = 0;
+    for (let k = -2; k <= 2; k++) sum += dHead[(i + k + N) % N] as number;
+    sg.curve = clamp(-(sum / 5) / 0.03, -4.6, 4.6);
+  });
+  let lastChevron = -99;
   for (let i = 0; i < segs.length; i++) {
     const ahead = segs[(i + 14) % segs.length];
     const here = segs[i];
-    if (ahead && here && Math.abs(ahead.curve) >= 3.4 && Math.abs(here.curve) < 1)
+    if (ahead && here && Math.abs(ahead.curve) >= 3.2 && Math.abs(here.curve) < 1 &&
+        i - lastChevron > 26) {
       here.chevron = Math.sign(ahead.curve);
+      lastChevron = i;
+    }
   }
-  // minimap outline: a closed circuit whose radius
-  // swells where the course curves hardest, with a
-  // per-course harmonic so every stage has its own
-  // silhouette. Positions travel around it by distance,
-  // which is what the minimap needs to read clearly.
-  const seedNum = [...id].reduce((a, c) => a + c.charCodeAt(0) * 7, 0);
-  const phase1 = hash(seedNum) * Math.PI * 2;
-  const phase2 = hash(seedNum + 31) * Math.PI * 2;
-  const smooth: number[] = segs.map((sg, i) => {
-    let sum = 0;
-    for (let k = -20; k <= 20; k++)
-      sum += Math.abs((segs[(i + k + segs.length) % segs.length] as Segment).curve);
-    return sum / 41;
-  });
-  const maxSmooth = Math.max(...smooth, 0.001);
-  const map = segs.map((sg, i) => {
-    const theta = -Math.PI / 2 + (i / segs.length) * Math.PI * 2;
-    const r = 0.68 + 0.3 * ((smooth[i] as number) / maxSmooth) +
-      0.09 * Math.sin(3 * theta + phase1) +
-      0.05 * Math.sin(5 * theta + phase2);
-    return {
-      x: 0.5 + Math.cos(theta) * r * 0.44,
-      y: 0.5 + Math.sin(theta) * r * 0.44,
-    };
-  });
+  // minimap outline: the circuit itself, normalised
+  const xs = path.map((pt) => pt.x), zs = path.map((pt) => pt.z);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const span = Math.max(maxX - minX, maxZ - minZ) || 1;
+  const map = path.map((pt) => ({
+    x: 0.5 + (pt.x - (minX + maxX) / 2) / span * 0.92,
+    y: 0.5 + (pt.z - (minZ + maxZ) / 2) / span * 0.92,
+  }));
   return {
-    id, segs, len: segs.length * SEG_LEN,
+    id, segs, len: segs.length * SEG_LEN, path,
     glideFrom, glideTo, grip: layout.grip, theme: layout.theme, map,
   };
 }
@@ -379,6 +488,38 @@ export function inGlideZone(track: TrackData, dist: number): boolean {
   return idx >= track.glideFrom && idx < track.glideTo;
 }
 
+// centreline frame at a race distance: world position,
+// unit tangent and right vector, road height and slope.
+// The 3D renderer places karts and the chase camera
+// with this; lateral x (road half-widths) maps along
+// the right vector.
+export interface TrackFrame {
+  x: number; z: number; y: number;
+  tx: number; tz: number; rx: number; rz: number;
+  slope: number;
+}
+export function frameAt(track: TrackData, dist: number): TrackFrame {
+  const N = track.path.length;
+  const f = (((dist / SEG_LEN) % N) + N) % N;
+  const i0 = Math.floor(f) % N;
+  const i1 = (i0 + 1) % N;
+  const u = f - Math.floor(f);
+  const a = track.path[i0] as PathPoint;
+  const b = track.path[i1] as PathPoint;
+  let tx = a.tx + (b.tx - a.tx) * u;
+  let tz = a.tz + (b.tz - a.tz) * u;
+  const tl = Math.hypot(tx, tz) || 1;
+  tx /= tl; tz /= tl;
+  return {
+    x: a.x + (b.x - a.x) * u,
+    z: a.z + (b.z - a.z) * u,
+    y: a.y + (b.y - a.y) * u,
+    tx, tz,
+    rx: -tz, rz: tx,
+    slope: (b.y - a.y) / SEG_WORLD,
+  };
+}
+
 // ---------- race setup / physics ----------
 
 export function createRace(
@@ -386,7 +527,7 @@ export function createRace(
   opts: { trackId?: string; tire?: TireStats; kite?: KiteStats } = {},
 ): RaceState {
   const track = trackById(opts.trackId ?? "stardust");
-  const skills = [1.02, 1.01, 1.0, 0.99, 0.98, 0.97, 0.958];
+  const skills = [1.0, 0.995, 0.985, 0.975, 0.965, 0.955, 0.945];
   // shuffle skills by seed so the strong CPU is not always
   // the same animal
   for (let i = skills.length - 1; i > 0; i--) {
@@ -439,7 +580,7 @@ export function createRace(
 }
 
 export const chargeTier = (charge: number) =>
-  charge >= 2.2 ? 3 : charge >= 1.3 ? 2 : charge >= 0.55 ? 1 : 0;
+  charge >= 1.9 ? 3 : charge >= 1.05 ? 2 : charge >= 0.45 ? 1 : 0;
 
 export function standings(s: RaceState): { look: number; dist: number; isPlayer: boolean }[] {
   const rows = [
@@ -519,7 +660,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // fire the boost. Counter-steering softens the slide
   // but keeps the drift (and charges slower), so S-curves
   // can be threaded without dropping the charge.
-  if (!p.drifting && !p.gliding && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.42) {
+  if (!p.drifting && !p.gliding && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.34) {
     p.drifting = true;
     p.driftDir = steer;
     p.charge = Math.max(p.charge, 0.08);
@@ -529,10 +670,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       const tier = chargeTier(p.charge);
       if (tier > 0) {
         p.boostTier = tier;
-        p.boostT = 0.55 + p.charge * 0.38;
+        p.boostT = 0.7 + p.charge * 0.45;
         p.speed = Math.min(
-          MAX_SPEED * (1.2 + 0.08 * tier),
-          p.speed + 620 + p.charge * 380,
+          MAX_SPEED * (1.24 + 0.09 * tier),
+          p.speed + 850 + p.charge * 480,
         );
       }
       p.drifting = false;
@@ -542,8 +683,8 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       const withDir = steer === p.driftDir ? 1 : steer === 0 ? 0.55 : 0.2;
       p.charge = Math.min(
         3,
-        p.charge + dt * (0.68 + Math.abs(curve) * 0.06) *
-          (0.45 + 0.55 * withDir) * (0.85 + 0.15 * Math.max(grip, 0.9)),
+        p.charge + dt * (1.08 + Math.abs(curve) * 0.1) *
+          (0.5 + 0.5 * withDir) * (0.85 + 0.15 * Math.max(grip, 0.9)),
       );
     }
   }
@@ -551,18 +692,18 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // ----- speed -----
   p.offroad = Math.abs(p.x) > 1.06 && !p.gliding;
   let target = topSpeed;
-  let accel = 4300 * me.accel * s.tire.accel; // a strong launch, never a weak one
+  let accel = 5400 * me.accel * s.tire.accel; // a strong launch, never a weak one
   if (p.gliding) {
     target = topSpeed * s.kite.speed;
     accel = 5200 * me.accel;
   } else if (p.boostT > 0) {
     p.boostT -= dt;
-    target = topSpeed * (1.2 + 0.08 * p.boostTier);
-    accel = 6800 * me.accel;
+    target = topSpeed * (1.24 + 0.09 * p.boostTier);
+    accel = 8600 * me.accel;
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
     target = topSpeed; // drifting holds its speed through the curve
-    accel = 3600 * me.accel;
+    accel = 4600 * me.accel;
   }
   if (p.offroad && p.boostT <= 0) {
     target = Math.min(target, MAX_SPEED * 0.4 * s.tire.offroad);
@@ -577,9 +718,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
 
   // ----- lateral movement -----
   const handling = me.handling * (p.gliding ? s.kite.handling : grip);
-  const dx = dt * 2.05 * Math.max(0.25, speedPct) * handling;
+  const dx = dt * 2.3 * Math.max(0.25, speedPct) * handling;
   if (p.drifting) {
-    p.x += (p.driftDir * 0.74 + steer * 0.42) * dt *
+    p.x += (p.driftDir * 0.92 + steer * 0.5) * dt *
       Math.max(0.4, speedPct) * (0.85 + 0.15 * grip);
   } else {
     p.x += steer * dx;
@@ -587,7 +728,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // the curve throws the kart outward; drifting (or the
   // kite, or sheer weight) is how you answer it
   p.x -= curve * speedPct * speedPct * dt *
-    (p.drifting ? 0.035 : p.gliding ? 0.1 : 0.3 / Math.sqrt(me.weight) / grip);
+    (p.drifting ? 0.05 : p.gliding ? 0.14 : 0.42 / Math.sqrt(me.weight) / grip);
   if (Math.abs(p.x) > 2.25) {
     p.x = Math.sign(p.x) * 2.25;
     p.speed *= 1 - 0.5 * dt;
@@ -628,8 +769,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       c.speed > MAX_SPEED * 0.4;
     c.height += clamp((c.gliding ? 1 : 0) - c.height, -dt * 1.5, dt * 1.1);
     let cTarget = MAX_SPEED * c.skill * cLook.topSpeed *
-      (1 - Math.min(0.1, Math.abs(cCurve) * 0.013)) *
-      (c.gliding ? 1.06 : 1);
+      (1 - Math.min(0.14, Math.abs(cCurve) * 0.02)) *
+      (c.gliding ? 1.06 : 1) *
+      (c.boostT > 0 ? 1.16 : 1);
     // gentle rubber-banding keeps the pack in sight
     // without ever deciding the race by itself
     const gap = c.dist - p.dist;
@@ -2150,7 +2292,7 @@ export function drawRace(
   }
 
   ctx.restore(); // camera roll ends; HUD stays level
-  drawHud(ctx, viewW, viewH, s, perf, t);
+  drawRaceHud(ctx, viewW, viewH, s, perf, t);
 }
 
 const fmtRaceTime = (sec: number) => {
@@ -2159,10 +2301,10 @@ const fmtRaceTime = (sec: number) => {
   return `${m}:${ss.toFixed(2).padStart(5, "0")}`;
 };
 
-function drawHud(
+export function drawRaceHud(
   ctx: CanvasRenderingContext2D,
   viewW: number, viewH: number,
-  s: RaceState, perf: boolean, t: number,
+  s: RaceState, perf: boolean, t: number, fps = 0,
 ) {
   const p = s.player;
   const ink = perf ? "#10222e" : "#ffffff";
@@ -2204,6 +2346,12 @@ function drawHud(
   if (bestLap !== null) {
     ctx.font = `800 16px ${FONT}`;
     ctx.fillText(`ベスト ${fmtRaceTime(bestLap)}`, 112, 140);
+  }
+
+  if (fps > 0) {
+    ctx.font = `800 14px ${FONT}`;
+    ctx.fillStyle = perf ? "rgba(55,71,79,0.75)" : "rgba(255,255,255,0.55)";
+    ctx.fillText(`${Math.round(fps)}fps`, 16, 166);
   }
 
   // progress bar with every racer as a dot (kept clear
@@ -2270,7 +2418,9 @@ function drawHud(
     // course outline, thick enough to read at a glance
     const trace = (from: number, to: number) => {
       ctx.beginPath();
-      for (let i = from; i <= to; i++) {
+      // every 4th segment: the outline is smooth and
+      // the HUD redraw stays cheap on weak devices
+      for (let i = from; i <= to; i += 4) {
         const m = s.track.map[i % s.track.map.length] as { x: number; y: number };
         const x = mx + pad + m.x * iw;
         const y = my + pad + 12 + m.y * ih;
@@ -2378,7 +2528,7 @@ function drawHud(
   if (s.phase === "racing") {
     const bw = Math.min(viewW * 0.4, 380);
     const bx = (viewW - bw) / 2;
-    const by = viewH - 64;
+    const by = viewH - (viewW < 640 ? 126 : 64);
     const tier = chargeTier(p.charge);
     ctx.fillStyle = panel;
     rr(ctx, bx - 12, by - 30, bw + 24, 58, 14);
@@ -2406,7 +2556,7 @@ function drawHud(
       rr(ctx, bx, by + 2, (bw * p.charge) / 3, 14, 7);
       ctx.fill();
     }
-    for (const th of [0.55, 1.3, 2.2]) {
+    for (const th of [0.45, 1.05, 1.9]) {
       ctx.fillStyle = perf ? "#37474f" : "#ffffff";
       ctx.fillRect(bx + (bw * th) / 3 - 1, by, 2, 18);
     }
