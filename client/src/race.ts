@@ -128,6 +128,7 @@ export interface RaceState {
     coinDropCd: number;
     offroadT: number;
     shortcut: boolean; // currently cutting through a shortcut
+    grand: boolean; // ...and it is the grand cut (HUD callout)
     coinFlashT: number; // seconds left of the coin sparkle / HUD pop
     coinDelta: number; // last coin change (+1, -3, ...) for the HUD
     coinDeltaAt: number; // race time of that change
@@ -254,15 +255,24 @@ export const ROAD_HALF = 30;
 // a shortcut: a packed-dirt cut across the inside of a
 // hairpin (kind "dirt", ride the dirt at |x| > 0.96 on
 // the inside, drifting or boosting so the dirt drag
-// lets go), or the inside edge of the glide zone
-// (kind "glide", hold the inside line in the air).
-// While on it, progress along the course runs faster
-// than the road — that is the time it saves.
+// lets go), the inside edge of the glide zone
+// (kind "glide", hold the inside line in the air), or
+// the grand cut (kind "grand"): a longer, far deeper
+// line across the course's hardest hairpin, a narrow
+// band hard against the rail that only counts while
+// drifting or boosting — a huge saving for whoever can
+// hold it, grass and rail-scrape for whoever cannot.
+// While on one, progress along the course runs faster
+// than the road — that is the time it saves. None of
+// them is signposted anywhere: no arrows, no gold
+// paint, no minimap mark, no coin line. The dirt apron
+// on the hairpin's inside is the only hint, and it is
+// coloured exactly like the ordinary shoulder.
 export interface Shortcut {
   from: number; // segment indices [from, to)
   to: number;
   side: number; // -1 left inside, +1 right inside
-  kind: "dirt" | "glide";
+  kind: "dirt" | "glide" | "grand";
 }
 // a coin lying on the course: segment, lateral x, and
 // whether it floats in the glide zone (air) or sits on
@@ -566,11 +576,11 @@ function buildTrack(id: string): TrackData {
   // ----- shortcuts -----
   // Two dirt cuts across the insides of the course's
   // hardest hairpins (found from the real curvature, so
-  // every course gets them where they make sense), plus
-  // the inside edge of the glide zone as an air cut.
-  // The entrance is marked in the renderer with gold
-  // arrow boards, a packed-dirt wedge and a coin line,
-  // so it reads from a long way off.
+  // every course gets them where they make sense), the
+  // inside edge of the glide zone as an air cut, and
+  // one grand cut: a longer, deeper line layered over
+  // the hardest hairpin of all. Nothing marks any of
+  // them — they are found by driving, not by signage.
   const shortcuts: Shortcut[] = [];
   {
     const smoothAbs = segs.map((sg, i) => {
@@ -605,36 +615,55 @@ function buildTrack(id: string): TrackData {
       from: glideFrom + 2, to: glideTo - 2,
       side: Math.sign(glideCurve) || 1, kind: "glide",
     });
+    // grand cut: the course's hardest sustained bend —
+    // scored by signed curvature summed over the whole
+    // span, so an S-curve whose inside flips halfway
+    // (ice is full of them) never wins. The line it
+    // demands is the narrow band against the rail (see
+    // shortcutAt), held sideways the whole way.
+    {
+      const W = Math.floor(N * 0.045);
+      let best = -1, bestScore = 0, bestSide = 1;
+      for (let i = 40 + W; i < N - 40 - W; i++) {
+        if (i - W < glideTo + 6 && i + W > glideFrom - 6) continue;
+        let sum = 0;
+        for (let k = -W; k <= W; k++)
+          sum += (segs[i + k] as Segment).curve;
+        if (Math.abs(sum) > bestScore) {
+          bestScore = Math.abs(sum);
+          best = i;
+          bestSide = Math.sign(sum) || 1;
+        }
+      }
+      if (best >= 0)
+        shortcuts.push({
+          from: best - W,
+          to: best + W + Math.floor(N * 0.01),
+          side: bestSide, kind: "grand",
+        });
+    }
     shortcuts.sort((a, b) => a.from - b.from);
   }
   // ----- coins -----
   // Lines of five along the racing line's neighbourhood
   // (alternating lanes, so collecting means choosing a
-  // line), a line down each shortcut as its reward, and
-  // a floating line along the glide cut.
+  // line). No line runs down a shortcut: a trail of
+  // coins would signpost exactly what is meant to stay
+  // hidden, so the cuts pay in time alone.
   const coins: TrackCoin[] = [];
   {
-    const lanes = [-0.55, 0.45, -0.25, 0.6, 0, -0.45, 0.3, -0.6];
-    for (let k = 0; k < 8; k++) {
-      const start = Math.floor(N * (0.045 + k * 0.115) +
+    const lanes = [-0.55, 0.45, -0.25, 0.6, 0, -0.45, 0.3, -0.6, 0.5, -0.35];
+    for (let k = 0; k < 10; k++) {
+      const start = Math.floor(N * (0.04 + k * 0.095) +
         hash(k * 19 + id.length * 7) * N * 0.02);
       const lane = lanes[k] as number;
       for (let j = 0; j < 5; j++) {
         const seg = (start + j * 3) % N;
         const inGlide = seg >= glideFrom && seg < glideTo;
         const inCut = shortcuts.some((sc) =>
-          sc.kind === "dirt" && seg >= sc.from - 4 && seg < sc.to + 4);
+          sc.kind !== "glide" && seg >= sc.from - 4 && seg < sc.to + 4);
         if (inCut) continue;
         coins.push({ seg, x: lane, air: inGlide });
-      }
-    }
-    for (const sc of shortcuts) {
-      const span = sc.to - sc.from;
-      for (let j = 0; j < 6; j++) {
-        const seg = sc.from + Math.floor((span * (j + 0.5)) / 6);
-        coins.push(sc.kind === "dirt"
-          ? { seg, x: sc.side * 1.2, air: false }
-          : { seg, x: sc.side * 0.78, air: true });
       }
     }
     coins.sort((a, b) => a.seg - b.seg);
@@ -720,12 +749,25 @@ const segIndexAt = (track: TrackData, dist: number): number => {
   return ((Math.floor(dist / SEG_LEN) % n) + n) % n;
 };
 // the shortcut this kart is actually cutting right now,
-// or null: on the inside dirt of a hairpin cut, or
-// holding the inside line through the glide zone
+// or null: on the inside dirt of a hairpin cut, holding
+// the inside line through the glide zone, or threading
+// the grand cut's narrow band against the rail — that
+// one only counts while drifting or boosting (`active`),
+// so it can never be cruised; slip wide of the band and
+// the grass and the rail collect their toll instead.
+// The grand cut is checked first: it overlaps the dirt
+// cut on the same hairpin, and the deeper line wins.
 export function shortcutAt(
   track: TrackData, dist: number, x: number, gliding: boolean,
+  active = false,
 ): Shortcut | null {
   const idx = segIndexAt(track, dist);
+  for (const sc of track.shortcuts) {
+    if (sc.kind !== "grand") continue;
+    if (idx < sc.from || idx >= sc.to) continue;
+    const lat = x * sc.side;
+    if (!gliding && active && lat > 1.18 && lat < 1.46) return sc;
+  }
   for (const sc of track.shortcuts) {
     if (idx < sc.from || idx >= sc.to) continue;
     if (sc.kind === "dirt" && !gliding && x * sc.side > 0.96) return sc;
@@ -735,9 +777,36 @@ export function shortcutAt(
 }
 // how much faster course progress runs on a shortcut:
 // the dirt cut is the shorter way round the hairpin,
-// the glide cut trims the bend in the air
+// the glide cut trims the bend in the air, and the
+// grand cut — longer, deeper, sideways the whole way —
+// is worth seconds a lap to whoever holds it
 export const shortcutRate = (sc: Shortcut | null): number =>
-  sc === null ? 1 : sc.kind === "dirt" ? 1.32 : 1.18;
+  sc === null ? 1
+  : sc.kind === "grand" ? 1.8
+  : sc.kind === "dirt" ? 1.32 : 1.18;
+
+// ----- the glider pad （グライダー台） -----
+// Where the kite opens there is a launch pad: a blue
+// deck across the whole road that rises to a lip, and
+// the kart rides up it into the glide. The lip sits
+// where the glide zone begins for the kart itself
+// (physics reads the zone PLAYER_Z ahead), the deck
+// runs GLIDE_PAD_LEN of course before it, and the
+// height it gives the kart follows the same smoothstep
+// the renderer draws, so wheels stay on the deck.
+export const GLIDE_PAD_LEN = 1400; // course units of deck
+export const GLIDE_PAD_LIFT = 0.52; // height at the lip
+export const glidePadEnd = (track: TrackData): number =>
+  track.glideFrom * SEG_LEN - PLAYER_Z;
+export function glidePadLift(track: TrackData, dist: number): number {
+  const lapDist = ((dist % track.len) + track.len) % track.len;
+  let ahead = glidePadEnd(track) - lapDist;
+  if (ahead > track.len / 2) ahead -= track.len;
+  if (ahead < -track.len / 2) ahead += track.len;
+  if (ahead <= 0 || ahead >= GLIDE_PAD_LEN) return 0;
+  const u = 1 - ahead / GLIDE_PAD_LEN;
+  return GLIDE_PAD_LIFT * u * u * (3 - 2 * u);
+}
 // the next shortcut entrance ahead within `within` dist
 // units (for HUD hints and CPU line choice), or null
 export function nextShortcut(
@@ -872,7 +941,8 @@ export function createRace(
       drifting: false, driftDir: 0, charge: 0,
       boostT: 0, boostTier: 0, offroad: false, surface: 0,
       bumpCd: 0, coins: 0, coinDropCd: 0, offroadT: 0,
-      shortcut: false, coinFlashT: 0, coinDelta: 0, coinDeltaAt: -99,
+      shortcut: false, grand: false,
+      coinFlashT: 0, coinDelta: 0, coinDeltaAt: -99,
       airT: 0, airDur: 0, airH: 0, trickDone: false, trickQuality: 0,
       trickSpinT: 0, trickBufferT: 0, landT: 0,
       prevTrick: false, prevDrift: false,
@@ -1155,7 +1225,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     ? s.kite.lift * (1 + p.glidePitch * 0.38)
     : 0;
   if (p.airT > 0) p.height = p.airH;
-  else p.height += clamp(heightTarget - p.height, -dt * 1.5, dt * 1.1);
+  else {
+    p.height += clamp(heightTarget - p.height, -dt * 1.5, dt * 1.1);
+    // riding up the glider pad: the deck is solid, so
+    // the kart follows it exactly until the lip, where
+    // the kite (or the drop to the bridge) takes over
+    const pad = glidePadLift(s.track, p.dist);
+    if (pad > p.height) p.height = pad;
+  }
 
   // ----- drift: the heart of the race -----
   // Press drift while steering at speed and the kart
@@ -1190,12 +1267,20 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       // steering into the drift charges fastest (and
       // tightens the line below); counter-steering
       // widens the arc and charges slowly, so S-curves
-      // can be threaded without dropping the charge
+      // can be threaded without dropping the charge.
+      // And the charge is earned by the bend itself:
+      // drifting where the road actually turns into the
+      // drift charges at full rate, while snaking down
+      // a straight （直ドリ） only trickles — blue there
+      // takes well over a second of sideways, orange
+      // is out of reach, so the boost belongs to corners
       const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.85 : 0.4;
+      const bendAlign = clamp(curve * p.driftDir / 1.6, 0, 1);
       p.charge = Math.min(
         3,
         p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
-          withDir * (0.85 + 0.15 * Math.max(grip, 0.9)),
+          withDir * (0.85 + 0.15 * Math.max(grip, 0.9)) *
+          (0.16 + 0.84 * bendAlign),
       );
     }
   }
@@ -1209,8 +1294,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // firing the boost to escape the shoulder is a real
   // play. The packed dirt of a shortcut is firmer, and
   // cutting it runs course progress faster (below).
-  const cut = shortcutAt(s.track, p.dist + PLAYER_Z, p.x, p.gliding);
+  const cut = shortcutAt(s.track, p.dist + PLAYER_Z, p.x, p.gliding,
+    p.drifting || p.boostT > 0);
   p.shortcut = cut !== null;
+  p.grand = cut?.kind === "grand";
   const ax = Math.abs(p.x);
   p.surface = p.gliding || p.airT > 0 || ax <= 1.02 ? 0 : ax <= 1.38 ? 1 : 2;
   p.offroad = p.surface > 0;
@@ -1237,7 +1324,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     target = topSpeed; // drifting holds its speed through the curve
     accel = 1900 * me.accel;
   }
-  if (p.surface === 1) {
+  if (p.grand) {
+    // the grand cut's deep line is packed hard: while
+    // you hold the band sideways the drag barely bites,
+    // even where the band crosses the grass verge.
+    // Slip out of the band and the full toll returns
+    target = Math.min(target, MAX_SPEED *
+      (p.boostT > 0 ? 1.12 : 0.98) * s.tire.offroad * me.dirt);
+  } else if (p.surface === 1) {
     // drifting across the dirt is proper rally driving:
     // the drag mostly lets go while the kart is sideways
     const cap = MAX_SPEED *
@@ -1429,9 +1523,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       c.airH = 0;
     }
     if (c.airT > 0) c.height = c.airH;
-    else c.height += clamp((c.gliding ? 1 : 0) - c.height,
-      -dt * 1.5, dt * 1.1);
-    const cCut = shortcutAt(s.track, c.dist + PLAYER_Z, c.x, c.gliding);
+    else {
+      c.height += clamp((c.gliding ? 1 : 0) - c.height,
+        -dt * 1.5, dt * 1.1);
+      const pad = glidePadLift(s.track, c.dist);
+      if (pad > c.height) c.height = pad;
+    }
+    const cCut = shortcutAt(s.track, c.dist + PLAYER_Z, c.x, c.gliding,
+      c.drifting || c.boostT > 0);
     c.shortcut = cCut !== null;
     c.coinDropCd = Math.max(0, c.coinDropCd - dt);
 
@@ -1461,8 +1560,12 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         c.driftDir = 0;
         c.charge = 0;
       } else {
+        // same bend-earned charge as the player: full
+        // rate only where the road turns into the drift
+        const bendAlign = clamp(curveNow * c.driftDir / 1.6, 0, 1);
         c.charge = Math.min(3,
-          c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09));
+          c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09) *
+            (0.16 + 0.84 * bendAlign));
       }
     }
     if (c.boostT > 0) {
@@ -1489,11 +1592,13 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     // boost is carrying them across (shortcut included)
     const cAx = Math.abs(c.x);
     if (!c.gliding && c.airT <= 0 && cAx > 1.02) {
-      const cap = cAx <= 1.38
-        ? MAX_SPEED * (c.boostT > 0 ? 0.98 : c.drifting ? 0.92
-            : c.shortcut ? 0.7 : 0.62) * cLook.dirt
-        : MAX_SPEED * (c.boostT > 0 ? 0.62 : c.drifting ? 0.58 : 0.38) *
-            cLook.dirt;
+      const cap = cCut?.kind === "grand"
+        ? MAX_SPEED * (c.boostT > 0 ? 1.12 : 0.98) * cLook.dirt
+        : cAx <= 1.38
+          ? MAX_SPEED * (c.boostT > 0 ? 0.98 : c.drifting ? 0.92
+              : c.shortcut ? 0.7 : 0.62) * cLook.dirt
+          : MAX_SPEED * (c.boostT > 0 ? 0.62 : c.drifting ? 0.58 : 0.38) *
+              cLook.dirt;
       cTarget = Math.min(cTarget, cap);
     }
     if (c.stallT > 0) {
@@ -1556,18 +1661,26 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       }
     }
     // take the shortcut when this CPU is the type to:
-    // line up on its side well before the entrance
+    // line up on its side well before the entrance.
+    // The grand cut is only for the very best, and only
+    // on some laps — the rest take the dirt line under
+    // it, so the deep band stays a sometimes thing
     const next = nextShortcut(s.track, c.dist, 8500);
     if (next && c.shortcutPref > 0.45 &&
         hash(c.phase * 91 + Math.floor(c.dist / s.track.len) * 7 +
           next.sc.from) < c.shortcutPref) {
-      const want = next.sc.kind === "dirt"
-        ? next.sc.side * 1.2 : next.sc.side * 0.8;
+      const goGrand = next.sc.kind === "grand" &&
+        c.shortcutPref > 0.82 &&
+        hash(c.phase * 57 + Math.floor(c.dist / s.track.len) * 13) < 0.55;
+      const want = next.sc.kind === "glide" ? next.sc.side * 0.8
+        : goGrand ? next.sc.side * 1.3 : next.sc.side * 1.18;
       const urgency = clamp(1 - Math.max(0, next.ahead) / 8500, 0.25, 1);
       lane = lane * (1 - urgency) + want * urgency;
     }
     if (c.shortcut && cCut)
-      lane = cCut.kind === "dirt" ? cCut.side * 1.2 : cCut.side * 0.8;
+      lane = cCut.kind === "glide" ? cCut.side * 0.8
+        : cCut.kind === "grand" ? cCut.side * 1.3
+        : cCut.side * 1.18;
     // steer around whoever is right in front (player
     // included): shift to the side with more room
     const avoid = (oDist: number, oX: number) => {
@@ -2824,24 +2937,53 @@ export function drawRace(
       quad(p1.x - p1.w, p1.y + b1, p1.x - p1.w + e1 * 2, p1.y + b1, p2.x - p2.w + e2 * 2, p2.y + b2, p2.x - p2.w, p2.y + b2, inGlide ? "#81d4fa" : "#c9a227");
       quad(p1.x + p1.w - e1 * 2, p1.y - b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x + p2.w - e2 * 2, p2.y - b2, inGlide ? "#81d4fa" : "#c9a227");
     }
-    // shortcut: the packed-dirt wedge across the inside
-    // of the hairpin, with a gold edge line to follow
+    // the hairpin cuts are not drawn as shortcuts at
+    // all: just the dirt shoulder spilling a little
+    // further onto the inside edge, in the shoulder's
+    // own colours. No gold line, no arrows — hidden.
     for (const sc of s.track.shortcuts) {
-      if (sc.kind !== "dirt") continue;
+      if (sc.kind === "glide") continue;
       if (seg.index < sc.from || seg.index >= sc.to) continue;
-      const inner = 0.55, outer = 1.38;
+      const inner = 0.96, outer = sc.kind === "grand" ? 1.44 : 1.38;
       const a1 = p1.x + sc.side * inner * p1.w;
       const a2 = p1.x + sc.side * outer * p1.w;
       const b1x = p2.x + sc.side * inner * p2.w;
       const b2x = p2.x + sc.side * outer * p2.w;
       quad(a1, p1.y, a2, p1.y, b2x, p2.y, b1x, p2.y,
-        perf ? "#c9b096" : alt ? "#a1887f" : "#8d6e63");
-      ctx.strokeStyle = "#ffd54f";
-      ctx.lineWidth = Math.max(1.5, p1.w * 0.02);
-      ctx.beginPath();
-      ctx.moveTo(a1, p1.y);
-      ctx.lineTo(b1x, p2.y);
-      ctx.stroke();
+        perf ? "#c9b096" : alt ? "#8d6e63" : "#7a5c4d");
+    }
+    // the glider pad: a blue deck across the whole road
+    // rising to the lip where the kite opens, white
+    // chevrons pointing up it. Drawn in every mode —
+    // this is where gliding starts, and it should read
+    // from far down the road.
+    {
+      const padSegs = GLIDE_PAD_LEN / SEG_LEN;
+      const padEndSeg = glidePadEnd(s.track) / SEG_LEN;
+      const u = (seg.index - (padEndSeg - padSegs)) / padSegs;
+      if (u >= 0 && u < 1) {
+        quad(p1.x - p1.w * 1.08, p1.y, p1.x + p1.w * 1.08, p1.y,
+          p2.x + p2.w * 1.08, p2.y, p2.x - p2.w * 1.08, p2.y,
+          perf ? "#64b5f6" : alt ? "#1e88e5" : "#1976d2");
+        // white edge lines up both sides of the deck
+        for (const side of [-1, 1]) {
+          const e = 0.045;
+          quad(p1.x + side * p1.w * (1.08 - e), p1.y,
+            p1.x + side * p1.w * 1.08, p1.y,
+            p2.x + side * p2.w * 1.08, p2.y,
+            p2.x + side * p2.w * (1.08 - e), p2.y, "#ffffff");
+        }
+        // chevron stripes across the deck
+        if (Math.floor(u * 7) % 2 === 0) {
+          const cw1 = p1.w * 0.52, cw2 = p2.w * 0.52;
+          quad(p1.x - cw1, p1.y, p1.x, p1.y - (p1.y - p2.y) * 0.9,
+            p2.x, p2.y - (p1.y - p2.y) * 0.9, p2.x - cw2, p2.y,
+            "rgba(255,255,255,0.9)");
+          quad(p1.x, p1.y - (p1.y - p2.y) * 0.9, p1.x + cw1, p1.y,
+            p2.x + cw2, p2.y, p2.x, p2.y - (p1.y - p2.y) * 0.9,
+            "rgba(255,255,255,0.9)");
+        }
+      }
     }
     // lane dashes
     if (alt && !isStart) {
@@ -3029,31 +3171,6 @@ export function drawRace(
         ctx.textBaseline = "middle";
         ctx.fillText("★", cxp, cyp + 1);
       }
-    }
-    // shortcut entrance: a gold arrow board on the
-    // inside shoulder, pointing into the cut
-    for (const sc of s.track.shortcuts) {
-      if (sc.kind !== "dirt") continue;
-      if (seg.index !== sc.from - 8 && seg.index !== sc.from - 20) continue;
-      const scale = pr.scale;
-      const bw = (scale * 1050 * viewW) / 2;
-      if (bw < 10) continue;
-      const bx = pr.x + sc.side * pr.w * 1.18;
-      ctx.fillStyle = "#263238";
-      ctx.fillRect(bx - bw * 0.04, pr.y - bw * 0.66, bw * 0.08, bw * 0.66);
-      ctx.fillStyle = "#ffd54f";
-      rr(ctx, bx - bw * 0.46, pr.y - bw * 1.14, bw * 0.92, bw * 0.52, bw * 0.07);
-      ctx.fill();
-      ctx.strokeStyle = "#263238";
-      ctx.lineWidth = Math.max(2, bw * 0.08);
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(bx - sc.side * bw * 0.3, pr.y - bw * 0.88);
-      ctx.lineTo(bx + sc.side * bw * 0.3, pr.y - bw * 0.88);
-      ctx.moveTo(bx + sc.side * bw * 0.08, pr.y - bw * 1.04);
-      ctx.lineTo(bx + sc.side * bw * 0.3, pr.y - bw * 0.88);
-      ctx.lineTo(bx + sc.side * bw * 0.08, pr.y - bw * 0.72);
-      ctx.stroke();
     }
     const cpusHere = cpuBySeg.get(seg.index);
     if (cpusHere) {
@@ -3278,9 +3395,7 @@ function minimapBase(
   trace(0, track.map.length);
   g.strokeStyle = "#42a5f5";
   trace(track.glideFrom, track.glideTo);
-  // shortcuts in gold over the outline
-  g.strokeStyle = "#ffd54f";
-  for (const sc of track.shortcuts) trace(sc.from, sc.to);
+  // shortcuts are not marked on the map either
   // goal: a small checker square at the start line
   const gm = track.map[0] as { x: number; y: number };
   const gx0 = pad + gm.x * iw, gy0 = pad + 12 + gm.y * ih;
@@ -3298,10 +3413,8 @@ function minimapBase(
   g.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.85)";
   g.fillText("コース", 12, 15);
   g.textAlign = "right";
-  g.fillStyle = "#ffd54f";
-  g.fillText("金=近道", mw - 12, 15);
   g.fillStyle = "#42a5f5";
-  g.fillText("青=滑空", mw - (mw > 160 ? 78 : 68), 15);
+  g.fillText("青=滑空", mw - 12, 15);
   minimapCache = { key, c };
   return c;
 }
@@ -3545,7 +3658,6 @@ export function drawRaceHud(
     ctx.fillStyle = p.boostT > 0 ? "#ffa726"
       : p.drifting ? (tier > 0 ? (TIER_COLORS[tier] as string) : ink)
       : perf ? "#455a64" : "rgba(255,255,255,0.8)";
-    const nextCut = nextShortcut(s.track, p.dist, 11000);
     const airHint = p.airT > 0
       ? (p.trickDone
         ? (p.trickQuality >= 0.72
@@ -3554,13 +3666,14 @@ export function drawRaceHud(
         : "空中！今だ、トリック（↑キー／トリックボタン）")
       : p.landT > 0.25 && p.boostT > 0 ? "着地ブースト！"
       : null;
-    const cutHint = airHint ?? (p.shortcut
-      ? (p.gliding ? "近道！内側のラインで風を切れ"
-        : "近道！ダートをドリフトで抜けろ")
-      : nextCut && nextCut.ahead > 0
-        ? (nextCut.sc.kind === "glide"
-          ? `近道は滑空の${nextCut.sc.side > 0 ? "右" : "左"}側（金色のコイン列）`
-          : `近道は${nextCut.sc.side > 0 ? "右" : "左"}側のダート（金色の矢印）`)
+    // no advance hint for shortcuts — they are hidden.
+    // The callout only fires once you are actually on
+    // one, as the reward for finding it
+    const cutHint = airHint ?? (p.grand
+      ? "大近道！！深いラインをキープしろ"
+      : p.shortcut
+        ? (p.gliding ? "近道！内側のラインで風を切れ"
+          : "近道！ダートをドリフトで抜けろ")
         : null);
     let rampHint: string | null = null;
     if (!cutHint && p.airT <= 0 && !p.gliding) {

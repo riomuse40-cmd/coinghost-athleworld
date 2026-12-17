@@ -165,12 +165,7 @@ function TrackThumb({ trackId }: { trackId: string }) {
       <polyline points={pts} fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
       <polyline points={pts} fill="none" stroke="#3d4457" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
       <polyline points={glide} fill="none" stroke="#42a5f5" strokeWidth="3" strokeLinecap="round" />
-      {track.shortcuts.map((sc, i) => (
-        <polyline key={i}
-          points={track.map.slice(sc.from, sc.to + 1)
-            .map((m) => `${(m.x * 100).toFixed(1)},${(m.y * 78).toFixed(1)}`).join(" ")}
-          fill="none" stroke="#ffd54f" strokeWidth="3" strokeLinecap="round" />
-      ))}
+      {/* shortcuts stay off the map: hidden means hidden */}
       <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="7" height="7" fill="#ffffff" stroke="#ffd54f" strokeWidth="1.4" />
       <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="3.5" height="3.5" fill="#263238" />
       <rect x={goal.x * 100} y={goal.y * 78} width="3.5" height="3.5" fill="#263238" />
@@ -738,10 +733,9 @@ export function RaceScreen(props: {
               8人対戦・3周。アイテムなし、勝負はドリフトとカイト滑空だけ。
               スタートは「2」が出たらドリフト（Shift／↑でも可）を押しっぱなしでスタートダッシュ。
               「3」から押すとエンストするから注意。
-              カーブでドリフトを溜めて（青→橙→紫）離すとブースト。内側に切り込むほど速く溜まる。
+              カーブでドリフトを溜めて（青→橙→紫）離すとブースト。曲がっている場所ほど速く溜まって、直線ドリフトではほとんど溜まらない。
               道の外の茶色いダートでは減速する（ブースト中は緩い）。
-              青い区間ではカイトが開いて滑空する。↓で急降下して加速、↑で上昇。
-              金色の矢印の先は近道（内側のダートをドリフトで抜けると短縮）。
+              青いグライダー台を駆け上がるとカイトが開いて滑空する。↓で急降下して加速、↑で上昇。
               道のコインを取ると最高速が少し上がる（最大10枚）。
               ぶつかったり草地に出たりするとコインを落とす。
               オレンジのジャンプ台で飛んだら、空中でトリック（↑キー／トリックボタン）。
@@ -810,7 +804,7 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              コースの形と景色が全部違う。青い部分がカイト滑空区間、金色が近道。買ったステージは転生しても消えない。
+              コースの形と景色が全部違う。青い部分がカイト滑空区間。買ったステージは転生しても消えない。
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_TRACKS.map((tr) => {

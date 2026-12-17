@@ -17,8 +17,8 @@
 // sun and most particles, pretty keeps everything at
 // full resolution.
 import {
-COIN_RESPAWN, MAX_SPEED, ROAD_HALF, SEG_LEN, chargeTier,
-frameAt, frameAtInto,
+COIN_RESPAWN, GLIDE_PAD_LEN, GLIDE_PAD_LIFT, MAX_SPEED, ROAD_HALF,
+SEG_LEN, chargeTier, frameAt, frameAtInto, glidePadEnd,
 type RaceQuality, type RaceState, type RacerLook,
 type TrackData, type TrackFrame,
 } from "./race";
@@ -559,72 +559,119 @@ function buildWorldRange(
       sheen, 0, 1, from, to);
   }
 
-  // ----- shortcuts -----
-  // Dirt cuts: a packed-dirt wedge across the inside of
-  // the hairpin (lighter than the shoulder dirt, with a
-  // gold edge line to follow), orange cones along its
-  // outer edge, and big gold arrow boards before the
-  // entrance pointing into the cut. Glide cut: a gold
-  // line along the inside edge of the bridge and a gold
-  // ring at its start. All of it is drawn in every
-  // quality mode — finding the shortcut is gameplay.
+  // ----- shortcuts (hidden) -----
+  // Nothing signposts a cut: no arrow boards, no gold
+  // paint, no cones, no ring. The only trace is the
+  // dirt shoulder spilling a little further onto the
+  // inside edge of the hairpin, in the shoulder's own
+  // colours — terrain, not signage. The grand cut's
+  // apron reaches a touch wider, toward the rail.
+  // The glide cut draws nothing at all.
   for (const sc of track.shortcuts) {
+    if (sc.kind === "glide") continue;
     const sFrom = Math.max(from, sc.from);
     const sTo = Math.min(to, sc.to);
-    if (sc.kind === "dirt") {
-      if (sFrom < sTo) {
-        const latIn = sc.side * ROAD_HALF * 0.55;
-        const latOut = sc.side * ROAD_HALF * 1.38;
-        g.ribbon(track, Math.min(latIn, latOut), Math.max(latIn, latOut),
-          0.045, (i) => perf ? "#c9b096"
-            : alt(i) ? "#a1887f" : "#8d6e63",
-          0, bandStep, sFrom, sTo);
-        // gold edge line where the cut leaves the asphalt
-        const eA = sc.side * ROAD_HALF * 0.55;
-        const eB = sc.side * ROAD_HALF * 0.55 + sc.side * 0.8;
-        g.ribbon(track, Math.min(eA, eB), Math.max(eA, eB), 0.06,
-          () => "#ffd54f", perf ? 0 : 0.35, 1, sFrom, sTo);
+    if (sFrom >= sTo) continue;
+    const latIn = sc.side * ROAD_HALF * 0.96;
+    const latOut = sc.side * ROAD_HALF * (sc.kind === "grand" ? 1.44 : 1.38);
+    g.ribbon(track, Math.min(latIn, latOut), Math.max(latIn, latOut),
+      0.045, (i) => perf ? "#c9b096"
+        : alt(i) ? "#8d6e63" : "#7a5c4d",
+      0, bandStep, sFrom, sTo);
+  }
+  // ----- the glider pad （グライダー台） -----
+  // Where the kite opens: a blue launch deck across
+  // the whole road, rising on the same smoothstep the
+  // physics lifts the kart with, white chevrons
+  // pointing up it, gold-edged sides, support pillars
+  // under the lip and flag pylons at its corners. It
+  // reads from far down the road in every quality
+  // mode, so the moment of becoming a glider has a
+  // place, not just a banner.
+  {
+    const padEnd = glidePadEnd(track);
+    const padStart = padEnd - GLIDE_PAD_LEN;
+    const lipH = GLIDE_PAD_LIFT * 6.5; // height units -> world
+    const deckH = (u: number) => lipH * u * u * (3 - 2 * u);
+    const half = ROAD_HALF * 1.08;
+    const slices = 7;
+    const pt = (d: number, lat: number, y: number): V3 => {
+      const f = frameAt(track, d);
+      return [f.x + f.rx * lat, f.y + y, f.z + f.rz * lat];
+    };
+    for (let k = 0; k < slices; k++) {
+      const d0 = padStart + (GLIDE_PAD_LEN * k) / slices;
+      const d1 = padStart + (GLIDE_PAD_LEN * (k + 1)) / slices;
+      const segIdx = Math.floor(d0 / SEG_LEN);
+      if (segIdx < from || segIdx >= to) continue;
+      const u0 = k / slices, u1 = (k + 1) / slices;
+      const h0 = deckH(u0) + 0.06, h1 = deckH(u1) + 0.06;
+      g.xf = null;
+      // deck surface
+      g.quad(pt(d0, -half, h0), pt(d0, half, h0),
+        pt(d1, half, h1), pt(d1, -half, h1),
+        perf ? "#64b5f6" : k % 2 === 0 ? "#1e88e5" : "#1976d2",
+        perf ? 0 : 0.12);
+      // side skirts down to the road, gold top edge
+      for (const side of [-1, 1]) {
+        g.quad(pt(d0, side * half, h0), pt(d1, side * half, h1),
+          pt(d1, side * half, -0.1), pt(d0, side * half, -0.1),
+          perf ? "#90caf9" : "#0d47a1");
+        const eIn = side * (half - 1.1);
+        g.quad(pt(d0, eIn, h0 + 0.05), pt(d0, side * half, h0 + 0.05),
+          pt(d1, side * half, h1 + 0.05), pt(d1, eIn, h1 + 0.05),
+          "#ffd54f", perf ? 0 : 0.35);
       }
-      // cones along the outer edge of the cut
-      if (!perf)
-        for (let i = sc.from; i < sc.to; i += 5) {
-          if (i < from || i >= to) continue;
-          const f = frameAt(track, i * SEG_LEN);
-          g.xf = xfAt(f, sc.side * ROAD_HALF * 1.34);
-          g.cone(0, 0.85, 0, 0.62, 1.7, "#f57c00", 8);
-          g.box(0, 0.85, 0, 0.95, 0.34, 0.95, "#ffffff");
+      // white chevrons pointing up the deck
+      if (k % 2 === 0) {
+        const cw = ROAD_HALF * 0.52;
+        const mid0 = h0 + (h1 - h0) * 0.85 + 0.07;
+        const base = h0 + 0.07;
+        g.tri(pt(d0, -cw, base), pt(d0, cw, base),
+          pt(d0 + SEG_LEN * 0.85, 0, mid0),
+          "#ffffff", perf ? 0 : 0.25);
+        // deck-coloured notch cut into its base, so it
+        // reads as a chevron stripe, not a solid wedge
+        g.tri(pt(d0, -cw * 0.62, base + 0.01), pt(d0, cw * 0.62, base + 0.01),
+          pt(d0 + SEG_LEN * 0.52, 0, h0 + (h1 - h0) * 0.52 + 0.08),
+          perf ? "#64b5f6" : k % 2 === 0 ? "#1e88e5" : "#1976d2",
+          perf ? 0 : 0.12);
+      }
+      // support pillars under the rising deck
+      if (!perf && (k === 3 || k === 5 || k === 6)) {
+        const f = frameAt(track, d1);
+        for (const side of [-1, 1]) {
+          g.xf = xfAt(f, side * ROAD_HALF * 0.82);
+          const ph = deckH(u1);
+          g.box(0, ph / 2 - 0.4, 0, 1.5, ph + 0.8, 1.5, "#546e7a");
         }
-      // gold arrow boards before the entrance
-      for (const back of [22, 10]) {
-        const idx = sc.from - back;
-        if (idx < from || idx >= to || idx < 0) continue;
-        const f = frameAt(track, idx * SEG_LEN);
-        g.xf = xfAt(f, sc.side * ROAD_HALF * 1.18);
-        g.cylinder(0, 2.6, 0, 0.18, 5.2, "#263238", 6);
-        g.box(0, 6.1, 0, 6.2, 3.1, 0.26, "#ffd54f", 0, perf ? 0 : 0.3);
-        // arrow shaft + head, pointing into the cut
-        g.box(-sc.side * 0.7, 6.1, -0.2, 3.4, 0.85, 0.12, "#263238");
-        g.box(sc.side * 1.55, 6.1, -0.2, 1.7, 1.7, 0.12, "#263238",
-          Math.PI / 4);
+        g.xf = null;
       }
-    } else {
-      // glide cut: gold line on the inside of the bridge
-      if (sFrom < sTo) {
-        const latA = sc.side * ROAD_HALF * 0.66;
-        const latB = sc.side * ROAD_HALF * 0.66 + sc.side * 0.9;
-        g.ribbon(track, Math.min(latA, latB), Math.max(latA, latB), 0.06,
-          () => "#ffd54f", perf ? 0 : 0.4, 1, sFrom, sTo);
-      }
-      // gold ring over the inside line at the entrance
-      const idx = sc.from + 3;
-      if (idx >= from && idx < to) {
-        const f = frameAt(track, idx * SEG_LEN);
-        g.xf = xfAt(f, sc.side * ROAD_HALF * 0.78, 7.2);
-        for (let k = 0; k < 10; k++) {
-          const a = (k / 10) * Math.PI * 2;
-          g.sphere(Math.cos(a) * 3.4, Math.sin(a) * 3.4, 0,
-            0.55, 0.55, 0.55, "#ffd54f", 6, 4, perf ? 0 : 0.55);
-        }
+    }
+    // lip face: the drop the kite launches over, with
+    // a gold lip bar across the top
+    {
+      const segIdx = Math.floor(padEnd / SEG_LEN);
+      if (segIdx >= from && segIdx < to) {
+        g.xf = null;
+        g.quad(pt(padEnd, -half, lipH + 0.06), pt(padEnd, half, lipH + 0.06),
+          pt(padEnd, half, -0.1), pt(padEnd, -half, -0.1),
+          perf ? "#90caf9" : "#0d47a1");
+        const f = frameAt(track, padEnd);
+        g.xf = xfAt(f, 0, lipH + 0.22);
+        g.box(0, 0, 0, half * 2, 0.4, 0.8, "#ffd54f", 0, perf ? 0 : 0.5);
+        // flag pylons at the lip corners
+        if (!perf)
+          for (const side of [-1, 1]) {
+            g.xf = xfAt(f, side * ROAD_HALF * 1.24);
+            g.cylinder(0, 4.6, 0, 0.2, 9.2, "#263238", 6);
+            g.sphere(0, 9.6, 0, 0.55, 0.55, 0.55, "#81d4fa", 8, 5, 0.7);
+            g.box(-side * 1.5, 8.2, 0, 3.0, 1.7, 0.1,
+              side < 0 ? "#42a5f5" : "#1e88e5", 0, 0.3);
+            g.box(-side * 1.5, 8.2, -0.08, 1.9, 0.95, 0.06,
+              "#ffffff", 0, 0.2);
+          }
+        g.xf = null;
       }
     }
   }
