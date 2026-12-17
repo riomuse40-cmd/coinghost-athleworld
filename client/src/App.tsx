@@ -3752,6 +3752,14 @@ export function App() {
               >
                 決闘
               </button>
+              <button
+                type="button"
+                aria-label="星屑グランプリ（8人対戦ドリフトレース・ガレージでキャラやカートをコインで買える）へ行く"
+                className="h-10 rounded-full bg-[#c62828]/85 px-3.5 text-[13px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#b71c1c]"
+                onClick={openRace}
+              >
+                レース
+              </button>
             </div>
           </div>
 

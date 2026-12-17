@@ -521,8 +521,18 @@ export function RaceScreen(props: {
           <div className="mx-auto w-full max-w-[680px]">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-[26px] font-black text-[#f4ecd8]">星屑グランプリ</h2>
-              <div className="rounded-full bg-[#f57c00] px-4 py-1.5 text-[18px] font-black text-white">
-                {fmtShort(props.coins)} 枚
+              <div className="flex items-center gap-2">
+                <div className="rounded-full bg-[#f57c00] px-4 py-1.5 text-[18px] font-black text-white">
+                  {fmtShort(props.coins)} 枚
+                </div>
+                <button
+                  type="button"
+                  aria-label="ガレージを閉じて集いの広間へ戻る"
+                  onClick={props.onClose}
+                  className="rounded-full border border-white/50 bg-white/10 px-4 py-1.5 text-[16px] font-black text-white active:scale-95"
+                >
+                  戻る
+                </button>
               </div>
             </div>
             <p className="mt-1 text-[16px] font-bold text-white/85">
@@ -530,6 +540,10 @@ export function RaceScreen(props: {
               カーブでドリフトを溜めて（青→橙→紫）離すとブースト。
               青い区間ではカイトが開いて滑空する。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
+            </p>
+            <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
+              ガレージ：下のステージ・キャラクター・カート・タイヤ・カイトは全部コインで買える。
+              値札の「◯枚で買う」を押すとその場で購入して装備する。買った物は転生しても消えない。
             </p>
             {notice && (
               <div
@@ -540,7 +554,7 @@ export function RaceScreen(props: {
               </div>
             )}
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ</h3>
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               コースの形と景色が全部違う。青い部分がカイト滑空区間。買ったステージは転生しても消えない。
             </p>
@@ -565,14 +579,14 @@ export function RaceScreen(props: {
                     <span className="mt-1 block text-[16.5px] font-black">{tr.name}</span>
                     <span className="block text-[13px] font-bold leading-snug text-white/70">{tr.desc}</span>
                     <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
-                      {selected ? "選択中" : owned ? "所持" : `${fmtShort(tr.price)} 枚${afford ? "" : "（不足）"}`}
+                      {selected ? "選択中" : owned ? "所持" : `${fmtShort(tr.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">キャラクター</h3>
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">キャラクター（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               体の大きさで最高速と重さが変わる。買ったキャラは塔でも使えて、転生しても消えない。
             </p>
@@ -597,14 +611,14 @@ export function RaceScreen(props: {
                     <span className="mt-0.5 text-[15px] font-black leading-tight">{sk.name}</span>
                     <span className="text-[11px] font-bold leading-tight text-white/65">{raceStatsText(sk)}</span>
                     <span className={`text-[13.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
-                      {selected ? "出走中" : owned ? "所持" : `${fmtShort(sk.price)} 枚${afford ? "" : "（不足）"}`}
+                      {selected ? "出走中" : owned ? "所持" : `${fmtShort(sk.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カート</h3>
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カート（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               色とボディの形が違う。買ったカートは転生しても消えない。
             </p>
@@ -634,14 +648,14 @@ export function RaceScreen(props: {
                     </span>
                     <span className="mt-1 block text-[13.5px] font-bold text-white/70">{k.desc}</span>
                     <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
-                      {selected ? "乗車中" : owned ? "所持" : `${fmtShort(k.price)} 枚${afford ? "" : "（不足）"}`}
+                      {selected ? "乗車中" : owned ? "所持" : `${fmtShort(k.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">タイヤ</h3>
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">タイヤ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               グリップ・最高速・草地の強さが変わる。買ったタイヤは転生しても消えない。
             </p>
@@ -673,14 +687,14 @@ export function RaceScreen(props: {
                     </span>
                     <span className="mt-1 block text-[13.5px] font-bold text-white/70">{tr.desc}</span>
                     <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
-                      {selected ? "装着中" : owned ? "所持" : `${fmtShort(tr.price)} 枚${afford ? "" : "（不足）"}`}
+                      {selected ? "装着中" : owned ? "所持" : `${fmtShort(tr.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カイト</h3>
+            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カイト（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               滑空区間で開く翼。高さ・滑空速度・空中での曲がりやすさが変わる。買ったカイトは転生しても消えない。
             </p>
@@ -710,7 +724,7 @@ export function RaceScreen(props: {
                     </span>
                     <span className="mt-1 block text-[13.5px] font-bold text-white/70">{kt.desc}</span>
                     <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
-                      {selected ? "装着中" : owned ? "所持" : `${fmtShort(kt.price)} 枚${afford ? "" : "（不足）"}`}
+                      {selected ? "装着中" : owned ? "所持" : `${fmtShort(kt.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
                 );
