@@ -58,6 +58,7 @@ export interface RaceInput {
   right: boolean;
   drift: boolean;
   brake: boolean;
+  trick: boolean; // press in the air off a ramp: landing boost
 }
 
 export interface CpuRacer {
@@ -69,7 +70,21 @@ export interface CpuRacer {
   phase: number;
   angle: number;
   drifting: boolean;
+  driftDir: number;
+  charge: number; // drift charge 0..3, same rules as the player
   boostT: number;
+  boostTier: number;
+  coins: number; // held coins 0..COIN_MAX (top-speed bonus)
+  coinDropCd: number;
+  offroadT: number; // seconds spent on grass (coin drop timer)
+  shortcut: boolean; // currently cutting through a shortcut
+  shortcutPref: number; // 0..1: how eagerly this CPU takes shortcuts
+  airT: number; // seconds of ramp airtime left
+  airDur: number;
+  airH: number; // jump height 0..~1.15
+  trickDone: boolean;
+  trickQuality: number; // 0..1 timing of the trick press
+  trickSpinT: number; // flip animation timer
   height: number; // kite glide height 0..~1.4
   gliding: boolean;
   finishedAt: number; // race time when finished, 0 while running
@@ -106,24 +121,55 @@ export interface RaceState {
     offroad: boolean;
     surface: number; // 0 road, 1 dirt shoulder, 2 grass
     bumpCd: number;
+    coins: number; // held coins 0..COIN_MAX (top-speed bonus)
+    coinDropCd: number;
+    offroadT: number;
+    shortcut: boolean; // currently cutting through a shortcut
+    coinFlashT: number; // seconds left of the coin sparkle / HUD pop
+    coinDelta: number; // last coin change (+1, -3, ...) for the HUD
+    coinDeltaAt: number; // race time of that change
+    airT: number; // seconds of ramp airtime left
+    airDur: number;
+    airH: number; // jump height 0..~1.15
+    trickDone: boolean;
+    trickQuality: number; // 0..1 timing of the trick press
+    trickSpinT: number; // flip animation timer
+    landT: number; // landing dust / HUD pop timer
+    prevTrick: boolean;
+    prevDrift: boolean;
     height: number;
     gliding: boolean;
     finishedAt: number;
   };
   cpus: CpuRacer[];
+  // when each track coin was last taken (race time);
+  // a coin reappears COIN_RESPAWN seconds later
+  coinTakenAt: number[];
+  // coins knocked loose by bumps and course-outs,
+  // lying on the road for anyone to pick back up
+  droppedCoins: {
+    dist: number; x: number; air: boolean;
+    at: number; expires: number;
+  }[];
   finishPlace: number; // 0 until the player finishes
   seed: number;
 }
 
 export const RACE_LAPS = 3;
 export const SEG_LEN = 200;
-// top speed lowered again, 6000 -> 4600 -> 3400: even
-// 4600 blurred past faster than anyone could steer.
-// 3400 with much gentler acceleration is a pace you can
-// actually drive and place the kart with; drift charge
-// tiers are unchanged, so the payoff still kicks.
-export const MAX_SPEED = 3400;
-const ROAD_WIDTH = 4400; // wide road (2D fallback scale)
+// top speed lowered again, 6000 -> 4600 -> 3400 -> 3050:
+// still judged "a little too fast" at 3400, so another
+// ~10% off the top and gentler acceleration. Drift
+// charge tiers are unchanged, so the payoff still kicks.
+export const MAX_SPEED = 3050;
+const ROAD_WIDTH = 6800; // wide road (2D fallback scale)
+// held coins raise top speed a little each, capped:
+// 10 coins = +6%, enough to matter on a straight,
+// never enough to decide the race by itself
+export const COIN_MAX = 10;
+export const COIN_RESPAWN = 10;
+export const coinBoost = (coins: number) =>
+  1 + 0.006 * clamp(coins, 0, COIN_MAX);
 const CAMERA_HEIGHT = 1100;
 const CAMERA_DEPTH = 0.84;
 export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
@@ -177,12 +223,44 @@ export interface PathPoint {
 // units (player x = 1 is the road edge)
 export const SEG_WORLD = 5;
 // road half-width in world units; widened 10 -> 13.5
-// -> 20 (still judged narrow at 13.5): a full 40 units
-// across, about twelve kart widths. The kart, the curve
-// force and the drift keep their tuning in lateral x
-// units (x = 1 is the edge), so the extra width is pure
+// -> 20 -> 30: a full 60 units across, about eighteen
+// kart widths. Widening the picture alone was not
+// enough (still judged narrow), so the lateral physics
+// widened with it: the curve's outward throw and the
+// drift's sideways slide are gentler in x units
+// (x = 1 is the edge), which is what actually gives
 // room to place the kart and run eight abreast.
-export const ROAD_HALF = 20;
+export const ROAD_HALF = 30;
+
+// a shortcut: a packed-dirt cut across the inside of a
+// hairpin (kind "dirt", ride the dirt at |x| > 0.96 on
+// the inside, drifting or boosting so the dirt drag
+// lets go), or the inside edge of the glide zone
+// (kind "glide", hold the inside line in the air).
+// While on it, progress along the course runs faster
+// than the road — that is the time it saves.
+export interface Shortcut {
+  from: number; // segment indices [from, to)
+  to: number;
+  side: number; // -1 left inside, +1 right inside
+  kind: "dirt" | "glide";
+}
+// a coin lying on the course: segment, lateral x, and
+// whether it floats in the glide zone (air) or sits on
+// the road. Picking one up raises top speed a little.
+export interface TrackCoin {
+  seg: number;
+  x: number;
+  air: boolean;
+}
+
+// a jump ramp on the road: hit it at speed and the
+// kart flies; press trick in the air with good timing
+// and the landing fires a boost
+export interface TrackRamp {
+  seg: number;
+  x: number; // lateral centre, road half-widths
+}
 
 export interface TrackData {
   id: string;
@@ -192,6 +270,9 @@ export interface TrackData {
   // kite glide zone in segment indices [from, to)
   glideFrom: number;
   glideTo: number;
+  shortcuts: Shortcut[];
+  coins: TrackCoin[];
+  ramps: TrackRamp[];
   grip: number; // ice is slippery, valley is planted
   theme: TrackTheme;
   // minimap outline, normalised 0..1, one point per segment
@@ -463,6 +544,118 @@ function buildTrack(id: string): TrackData {
       lastChevron = i;
     }
   }
+  // ----- shortcuts -----
+  // Two dirt cuts across the insides of the course's
+  // hardest hairpins (found from the real curvature, so
+  // every course gets them where they make sense), plus
+  // the inside edge of the glide zone as an air cut.
+  // The entrance is marked in the renderer with gold
+  // arrow boards, a packed-dirt wedge and a coin line,
+  // so it reads from a long way off.
+  const shortcuts: Shortcut[] = [];
+  {
+    const smoothAbs = segs.map((sg, i) => {
+      let sum = 0;
+      for (let k = -6; k <= 6; k++)
+        sum += Math.abs((segs[(i + k + N) % N] as Segment).curve);
+      return sum / 13;
+    });
+    const peaks: number[] = [];
+    for (let tries = 0; tries < 2; tries++) {
+      let best = -1, bestV = 0;
+      for (let i = 34; i < N - 34; i++) {
+        if (i > glideFrom - 16 && i < glideTo + 16) continue;
+        if (peaks.some((pk) => Math.abs(pk - i) < N * 0.22)) continue;
+        const v = smoothAbs[i] as number;
+        if (v > bestV) { bestV = v; best = i; }
+      }
+      if (best < 0) break;
+      peaks.push(best);
+      const side = Math.sign((segs[best] as Segment).curve) || 1;
+      shortcuts.push({
+        from: Math.max(20, best - Math.floor(N * 0.035)),
+        to: Math.min(N - 12, best + Math.floor(N * 0.045)),
+        side, kind: "dirt",
+      });
+    }
+    // glide cut: hold the inside of the bend in the air
+    let glideCurve = 0;
+    for (let i = glideFrom; i < glideTo; i++)
+      glideCurve += (segs[i] as Segment).curve;
+    shortcuts.push({
+      from: glideFrom + 2, to: glideTo - 2,
+      side: Math.sign(glideCurve) || 1, kind: "glide",
+    });
+    shortcuts.sort((a, b) => a.from - b.from);
+  }
+  // ----- coins -----
+  // Lines of five along the racing line's neighbourhood
+  // (alternating lanes, so collecting means choosing a
+  // line), a line down each shortcut as its reward, and
+  // a floating line along the glide cut.
+  const coins: TrackCoin[] = [];
+  {
+    const lanes = [-0.55, 0.45, -0.25, 0.6, 0, -0.45, 0.3, -0.6];
+    for (let k = 0; k < 8; k++) {
+      const start = Math.floor(N * (0.045 + k * 0.115) +
+        hash(k * 19 + id.length * 7) * N * 0.02);
+      const lane = lanes[k] as number;
+      for (let j = 0; j < 5; j++) {
+        const seg = (start + j * 3) % N;
+        const inGlide = seg >= glideFrom && seg < glideTo;
+        const inCut = shortcuts.some((sc) =>
+          sc.kind === "dirt" && seg >= sc.from - 4 && seg < sc.to + 4);
+        if (inCut) continue;
+        coins.push({ seg, x: lane, air: inGlide });
+      }
+    }
+    for (const sc of shortcuts) {
+      const span = sc.to - sc.from;
+      for (let j = 0; j < 6; j++) {
+        const seg = sc.from + Math.floor((span * (j + 0.5)) / 6);
+        coins.push(sc.kind === "dirt"
+          ? { seg, x: sc.side * 1.2, air: false }
+          : { seg, x: sc.side * 0.78, air: true });
+      }
+    }
+    coins.sort((a, b) => a.seg - b.seg);
+  }
+  // ----- jump ramps -----
+  // Three ramps a lap on the straighter stretches (never
+  // in the glide zone or a shortcut), lanes alternating
+  // so lining one up is a choice, plus one at the exit
+  // of the first dirt cut so the shortcut ends in a jump.
+  const ramps: TrackRamp[] = [];
+  {
+    const lanes = [-0.38, 0.38, 0];
+    const fracs = [0.16, 0.4, 0.66, 0.86];
+    let placed = 0;
+    for (const frac of fracs) {
+      if (placed >= 3) break;
+      // search outward from the fraction for a calm spot
+      for (let off = 0; off < N * 0.13; off += 3) {
+        const seg = Math.floor(N * frac) + (off % 8 === 0 ? off : -off);
+        if (seg < 30 || seg > N - 30) continue;
+        if (seg > glideFrom - 14 && seg < glideTo + 14) continue;
+        if (shortcuts.some((sc) => sc.kind === "dirt" &&
+            seg > sc.from - 12 && seg < sc.to + 12)) continue;
+        if (ramps.some((r) => Math.abs(r.seg - seg) < N * 0.14)) continue;
+        let bend = 0;
+        for (let k = -4; k <= 10; k++)
+          bend = Math.max(bend,
+            Math.abs((segs[(seg + k + N) % N] as Segment).curve));
+        if (bend > 2.3) continue;
+        ramps.push({ seg, x: lanes[placed] as number });
+        placed++;
+        break;
+      }
+    }
+    const dirtCut = shortcuts.find((sc) => sc.kind === "dirt");
+    if (dirtCut && dirtCut.to + 6 < N - 20 &&
+        ramps.every((r) => Math.abs(r.seg - (dirtCut.to + 4)) > N * 0.07))
+      ramps.push({ seg: dirtCut.to + 4, x: dirtCut.side * 0.85 });
+    ramps.sort((a, b) => a.seg - b.seg);
+  }
   // minimap outline: the circuit itself, normalised
   const xs = path.map((pt) => pt.x), zs = path.map((pt) => pt.z);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
@@ -474,7 +667,8 @@ function buildTrack(id: string): TrackData {
   }));
   return {
     id, segs, len: segs.length * SEG_LEN, path,
-    glideFrom, glideTo, grip: layout.grip, theme: layout.theme, map,
+    glideFrom, glideTo, shortcuts, coins, ramps,
+    grip: layout.grip, theme: layout.theme, map,
   };
 }
 
@@ -500,6 +694,47 @@ export function inGlideZone(track: TrackData, dist: number): boolean {
   const seg = Math.floor(dist / SEG_LEN) % track.segs.length;
   const idx = (seg + track.segs.length) % track.segs.length;
   return idx >= track.glideFrom && idx < track.glideTo;
+}
+
+const segIndexAt = (track: TrackData, dist: number): number => {
+  const n = track.segs.length;
+  return ((Math.floor(dist / SEG_LEN) % n) + n) % n;
+};
+// the shortcut this kart is actually cutting right now,
+// or null: on the inside dirt of a hairpin cut, or
+// holding the inside line through the glide zone
+export function shortcutAt(
+  track: TrackData, dist: number, x: number, gliding: boolean,
+): Shortcut | null {
+  const idx = segIndexAt(track, dist);
+  for (const sc of track.shortcuts) {
+    if (idx < sc.from || idx >= sc.to) continue;
+    if (sc.kind === "dirt" && !gliding && x * sc.side > 0.96) return sc;
+    if (sc.kind === "glide" && gliding && x * sc.side > 0.66) return sc;
+  }
+  return null;
+}
+// how much faster course progress runs on a shortcut:
+// the dirt cut is the shorter way round the hairpin,
+// the glide cut trims the bend in the air
+export const shortcutRate = (sc: Shortcut | null): number =>
+  sc === null ? 1 : sc.kind === "dirt" ? 1.32 : 1.18;
+// the next shortcut entrance ahead within `within` dist
+// units (for HUD hints and CPU line choice), or null
+export function nextShortcut(
+  track: TrackData, dist: number, within: number,
+): { sc: Shortcut; ahead: number } | null {
+  const lapDist = ((dist % track.len) + track.len) % track.len;
+  let best: { sc: Shortcut; ahead: number } | null = null;
+  for (const sc of track.shortcuts) {
+    const entry = sc.from * SEG_LEN;
+    let ahead = entry - lapDist;
+    if (ahead < -SEG_LEN * 4) ahead += track.len;
+    if (ahead >= -SEG_LEN * 4 && ahead < within &&
+        (!best || ahead < best.ahead))
+      best = { sc, ahead };
+  }
+  return best;
 }
 
 // centreline frame at a race distance: world position,
@@ -549,7 +784,14 @@ export function createRace(
   opts: { trackId?: string; tire?: TireStats; kite?: KiteStats } = {},
 ): RaceState {
   const track = trackById(opts.trackId ?? "stardust");
-  const skills = [1.0, 0.995, 0.985, 0.975, 0.965, 0.955, 0.945];
+  // CPU pace, judged too weak before: the leaders now
+  // run a touch over the free fox's top speed on a
+  // straight (a bought character matches them), and the
+  // whole pack is close enough to fight over places.
+  // Their real strength is the driving below — racing
+  // line, drift charge and boost, coins, shortcuts —
+  // not raw speed, and nothing warps or reacts instantly.
+  const skills = [1.028, 1.022, 1.016, 1.01, 1.004, 0.998, 0.992];
   // shuffle skills by seed so the strong CPU is not always
   // the same animal
   for (let i = skills.length - 1; i > 0; i--) {
@@ -569,7 +811,20 @@ export function createRace(
     phase: hash(seed * 17 + i * 41) * Math.PI * 2,
     angle: 0,
     drifting: false,
+    driftDir: 0,
+    charge: 0,
     boostT: 0,
+    boostTier: 0,
+    coins: 0,
+    coinDropCd: 0,
+    offroadT: 0,
+    shortcut: false,
+    // the stronger CPUs hunt the shortcuts; the back
+    // markers mostly stay on the road
+    shortcutPref: clamp((skill - 0.984) * 17 +
+      hash(seed * 23 + i * 13) * 0.3, 0.1, 1),
+    airT: 0, airDur: 0, airH: 0,
+    trickDone: false, trickQuality: 0, trickSpinT: 0,
     height: 0,
     gliding: false,
     finishedAt: 0,
@@ -595,9 +850,15 @@ export function createRace(
       dist: 0, x: 0, speed: 0, angle: 0, steerVis: 0,
       drifting: false, driftDir: 0, charge: 0,
       boostT: 0, boostTier: 0, offroad: false, surface: 0,
-      bumpCd: 0, height: 0, gliding: false, finishedAt: 0,
+      bumpCd: 0, coins: 0, coinDropCd: 0, offroadT: 0,
+      shortcut: false, coinFlashT: 0, coinDelta: 0, coinDeltaAt: -99,
+      airT: 0, airDur: 0, airH: 0, trickDone: false, trickQuality: 0,
+      trickSpinT: 0, landT: 0, prevTrick: false, prevDrift: false,
+      height: 0, gliding: false, finishedAt: 0,
     },
     cpus,
+    coinTakenAt: track.coins.map(() => -999),
+    droppedCoins: [],
     finishPlace: 0,
     seed,
   };
@@ -623,6 +884,65 @@ export const playerPlace = (s: RaceState) =>
 export function raceReward(place: number, clearedCount: number): number {
   const base = [3000, 2000, 1400, 1000, 700, 500, 350, 250][place - 1] ?? 250;
   return Math.round(base * Math.pow(2, clamp(clearedCount, 0, 5)));
+}
+
+// ----- coins -----
+// One pickup rule for everyone: drive through a coin
+// (close in course distance and lateral x, at its
+// height) and it is yours, up to COIN_MAX. Track coins
+// reappear after COIN_RESPAWN seconds. A hard bump or
+// a spell on the grass knocks coins loose onto the
+// road behind you, where anyone can scoop them up.
+interface CoinHolder {
+  dist: number; x: number; height: number; gliding: boolean;
+  coins: number; coinDropCd: number;
+}
+function collectCoins(s: RaceState, h: CoinHolder): number {
+  if (h.coins >= COIN_MAX) return 0;
+  const len = s.track.len;
+  const lapDist = ((h.dist % len) + len) % len;
+  let gained = 0;
+  for (let i = 0; i < s.track.coins.length; i++) {
+    if (h.coins >= COIN_MAX) break;
+    if (s.time - (s.coinTakenAt[i] as number) < COIN_RESPAWN) continue;
+    const coin = s.track.coins[i] as TrackCoin;
+    let diff = coin.seg * SEG_LEN - lapDist;
+    if (diff > len / 2) diff -= len;
+    if (diff < -len / 2) diff += len;
+    if (Math.abs(diff) > 250 || Math.abs(h.x - coin.x) > 0.22) continue;
+    if (coin.air ? h.height < 0.4 : h.height > 0.55) continue;
+    s.coinTakenAt[i] = s.time;
+    h.coins++;
+    gained++;
+  }
+  for (let i = s.droppedCoins.length - 1; i >= 0; i--) {
+    if (h.coins >= COIN_MAX) break;
+    const d = s.droppedCoins[i] as RaceState["droppedCoins"][number];
+    if (s.time < d.at + 0.9 || s.time > d.expires) continue;
+    if (Math.abs(d.dist - h.dist) > 250 || Math.abs(h.x - d.x) > 0.22)
+      continue;
+    if (d.air ? h.height < 0.4 : h.height > 0.55) continue;
+    s.droppedCoins.splice(i, 1);
+    h.coins++;
+    gained++;
+  }
+  return gained;
+}
+function dropCoins(s: RaceState, h: CoinHolder, count: number): number {
+  if (h.coins <= 0 || h.coinDropCd > 0) return 0;
+  const lost = Math.min(count, h.coins);
+  h.coins -= lost;
+  h.coinDropCd = 2.5;
+  for (let i = 0; i < lost; i++) {
+    s.droppedCoins.push({
+      dist: h.dist - 260 - i * 190,
+      x: clamp(h.x + (i - (lost - 1) / 2) * 0.24, -1.3, 1.3),
+      air: h.gliding,
+      at: s.time,
+      expires: s.time + 14,
+    });
+  }
+  return lost;
 }
 
 export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
@@ -657,7 +977,8 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   s.time += dt;
   const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const me = s.looks[0] as RacerLook;
-  const topSpeed = MAX_SPEED * me.topSpeed * s.tire.top;
+  const topSpeed = MAX_SPEED * me.topSpeed * s.tire.top *
+    coinBoost(p.coins);
   const speedPct = p.speed / MAX_SPEED;
   const curve = curveAt(p.dist + PLAYER_Z, s.track);
   const grip = s.track.grip * s.tire.grip;
@@ -674,8 +995,74 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     p.drifting = false;
     p.driftDir = 0;
   }
+  if (p.gliding) p.airT = 0; // the kite takes over from a jump
+
+  // ----- jump ramps + trick -----
+  // Hit a ramp at speed and the kart flies for about a
+  // second. Press trick (↑ / トリック button, or a fresh
+  // drift press) in the air: the closer to the middle
+  // of the flight, the stronger the landing boost.
+  // Land without a trick and the landing scrubs a
+  // little speed instead.
+  p.trickSpinT = Math.max(0, p.trickSpinT - dt);
+  p.landT = Math.max(0, p.landT - dt);
+  if (p.airT <= 0 && !p.gliding && p.speed > MAX_SPEED * 0.45) {
+    const travel = p.speed * dt;
+    const len = s.track.len;
+    const lapDist = ((p.dist % len) + len) % len;
+    for (const ramp of s.track.ramps) {
+      let ahead = ramp.seg * SEG_LEN - lapDist;
+      if (ahead < -len / 2) ahead += len;
+      if (ahead >= 0 && ahead <= travel + 60 &&
+          Math.abs(p.x - ramp.x) < 0.36) {
+        p.airDur = 0.82 + speedPct * 0.38;
+        p.airT = p.airDur;
+        p.trickDone = false;
+        p.trickQuality = 0;
+        if (p.drifting) {
+          p.drifting = false;
+          p.driftDir = 0;
+        }
+        break;
+      }
+    }
+  }
+  const trickPressed =
+    (input.trick && !p.prevTrick) || (input.drift && !p.prevDrift);
+  p.prevTrick = input.trick;
+  p.prevDrift = input.drift;
+  if (p.airT > 0) {
+    const phase = 1 - p.airT / Math.max(0.01, p.airDur);
+    if (trickPressed && !p.trickDone && phase > 0.06 && phase < 0.97) {
+      p.trickDone = true;
+      // sweet spot is the middle of the flight
+      p.trickQuality = clamp(1 - Math.abs(phase - 0.52) * 1.7, 0.15, 1);
+      p.trickSpinT = 0.5;
+    }
+    p.airT -= dt;
+    const phaseNow = clamp(1 - p.airT / Math.max(0.01, p.airDur), 0, 1);
+    p.airH = Math.sin(phaseNow * Math.PI) * 1.15;
+    if (p.airT <= 0) {
+      p.airH = 0;
+      p.landT = 0.55;
+      if (p.trickDone) {
+        p.boostTier = p.trickQuality >= 0.72 ? 2 : 1;
+        p.boostT = Math.max(p.boostT, 0.55 + p.trickQuality * 0.55);
+        p.speed = Math.min(
+          MAX_SPEED * (1.24 + 0.09 * p.boostTier),
+          p.speed + 260 + p.trickQuality * 300,
+        );
+      } else {
+        p.speed *= 0.975;
+      }
+      p.trickDone = false;
+    }
+  } else {
+    p.airH = 0;
+  }
   const heightTarget = p.gliding ? s.kite.lift : 0;
-  p.height += clamp(heightTarget - p.height, -dt * 1.5, dt * 1.1);
+  if (p.airT > 0) p.height = p.airH;
+  else p.height += clamp(heightTarget - p.height, -dt * 1.5, dt * 1.1);
 
   // ----- drift: the heart of the race -----
   // Press drift while steering at speed and the kart
@@ -684,7 +1071,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // fire the boost. Counter-steering softens the slide
   // but keeps the drift (and charges slower), so S-curves
   // can be threaded without dropping the charge.
-  if (!p.drifting && !p.gliding && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.34) {
+  if (!p.drifting && !p.gliding && p.airT <= 0 && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.34) {
     p.drifting = true;
     p.driftDir = steer;
     p.charge = Math.max(p.charge, 0.08);
@@ -697,7 +1084,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.boostT = 0.7 + p.charge * 0.45;
         p.speed = Math.min(
           MAX_SPEED * (1.24 + 0.09 * tier),
-          p.speed + 380 + p.charge * 240,
+          p.speed + 340 + p.charge * 210,
         );
       }
       p.drifting = false;
@@ -715,33 +1102,38 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
 
   // ----- speed -----
   // surfaces: asphalt, then the brown dirt shoulder
-  // (|x| 1.02..1.52, drawn as its own band), then grass.
-  // Dirt drags you to ~62% (times tire and character
-  // dirt speed), grass to ~38%; a boost mostly punches
-  // through dirt and softens grass, so firing the boost
-  // to escape the shoulder is a real play.
+  // (|x| 1.02..1.38, drawn as its own band), then grass
+  // out to the rail. Dirt drags you to ~62% (times tire
+  // and character dirt speed), grass to ~38%; a boost
+  // mostly punches through dirt and softens grass, so
+  // firing the boost to escape the shoulder is a real
+  // play. The packed dirt of a shortcut is firmer, and
+  // cutting it runs course progress faster (below).
+  const cut = shortcutAt(s.track, p.dist + PLAYER_Z, p.x, p.gliding);
+  p.shortcut = cut !== null;
   const ax = Math.abs(p.x);
-  p.surface = p.gliding || ax <= 1.02 ? 0 : ax <= 1.52 ? 1 : 2;
+  p.surface = p.gliding || p.airT > 0 || ax <= 1.02 ? 0 : ax <= 1.38 ? 1 : 2;
   p.offroad = p.surface > 0;
   let target = topSpeed;
-  let accel = 1850 * me.accel * s.tire.accel;
+  let accel = 1680 * me.accel * s.tire.accel;
   if (p.gliding) {
     target = topSpeed * s.kite.speed * me.glide;
-    accel = 2350 * me.accel;
+    accel = 2150 * me.accel;
   } else if (p.boostT > 0) {
     p.boostT -= dt;
     target = topSpeed * (1.24 + 0.09 * p.boostTier);
-    accel = 3550 * me.accel;
+    accel = 3200 * me.accel;
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
     target = topSpeed; // drifting holds its speed through the curve
-    accel = 2050 * me.accel;
+    accel = 1900 * me.accel;
   }
   if (p.surface === 1) {
     // drifting across the dirt is proper rally driving:
     // the drag mostly lets go while the kart is sideways
     const cap = MAX_SPEED *
-      (p.boostT > 0 ? 0.98 : p.drifting ? 0.92 : 0.62) *
+      (p.boostT > 0 ? 0.98 : p.drifting ? 0.92
+        : p.shortcut ? 0.7 : 0.62) *
       s.tire.offroad * me.dirt;
     target = Math.min(target, cap);
     if (p.boostT <= 0 && !p.drifting)
@@ -762,10 +1154,16 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.speed = Math.max(0, p.speed);
 
   // ----- lateral movement -----
+  // Tuned for the wider road (ROAD_HALF 30): steering
+  // still answers at once, but crossing the full width
+  // takes longer and the curve's outward throw is much
+  // gentler, so holding a line no longer means fighting
+  // to stay on the asphalt at all.
   const handling = me.handling * (p.gliding ? s.kite.handling : grip);
-  const dx = dt * 1.85 * Math.max(0.25, speedPct) * handling;
+  const dx = dt * 1.42 * Math.max(0.25, speedPct) * handling *
+    (p.airT > 0 ? 0.55 : 1); // some air control, not full grip
   if (p.drifting) {
-    p.x += (p.driftDir * 0.68 + steer * 0.37) * dt *
+    p.x += (p.driftDir * 0.5 + steer * 0.28) * dt *
       Math.max(0.4, speedPct) * (0.85 + 0.15 * grip);
   } else {
     p.x += steer * dx;
@@ -773,9 +1171,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // the curve throws the kart outward; drifting (or the
   // kite, or sheer weight) is how you answer it
   p.x -= curve * speedPct * speedPct * dt *
-    (p.drifting ? 0.05 : p.gliding ? 0.14 : 0.42 / Math.sqrt(me.weight) / grip);
-  if (Math.abs(p.x) > 2.25) {
-    p.x = Math.sign(p.x) * 2.25;
+    (p.drifting ? 0.035 : p.gliding ? 0.09 : p.airT > 0 ? 0.04
+      : 0.25 / Math.sqrt(me.weight) / grip);
+  if (Math.abs(p.x) > 1.5) {
+    // the guardrail: a scrape, not a wall
+    p.x = Math.sign(p.x) * 1.5;
     p.speed *= 1 - 0.5 * dt;
   }
   p.steerVis += (steer - p.steerVis) * Math.min(1, dt * 10);
@@ -784,8 +1184,39 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     : steer * 0.16 * speedPct;
   p.angle += (angleTarget - p.angle) * Math.min(1, dt * (p.drifting ? 9 : 7));
 
-  p.dist += p.speed * dt;
+  // on a shortcut the same speed covers more course:
+  // the cut is shorter than the road it replaces
+  p.dist += p.speed * dt * shortcutRate(cut);
   s.bgOffset += curve * speedPct * dt * 0.0016;
+
+  // ----- coins: pick up, and drop on a course-out -----
+  p.coinDropCd = Math.max(0, p.coinDropCd - dt);
+  p.coinFlashT = Math.max(0, p.coinFlashT - dt);
+  const gained = collectCoins(s, p);
+  if (gained > 0) {
+    p.coinFlashT = 0.7;
+    p.coinDelta = gained;
+    p.coinDeltaAt = s.time;
+  }
+  if (p.surface === 2 && p.speed > MAX_SPEED * 0.3) {
+    p.offroadT += dt;
+    if (p.offroadT > 0.55) {
+      const lost = dropCoins(s, p, 2);
+      if (lost > 0) {
+        p.coinDelta = -lost;
+        p.coinDeltaAt = s.time;
+        p.coinFlashT = 0.7;
+      }
+      p.offroadT = 0;
+    }
+  } else {
+    p.offroadT = 0;
+  }
+  // dropped coins nobody scooped up fade away
+  for (let i = s.droppedCoins.length - 1; i >= 0; i--) {
+    if (s.time > (s.droppedCoins[i] as { expires: number }).expires)
+      s.droppedCoins.splice(i, 1);
+  }
 
   // ----- chase camera -----
   // The camera trails the kart's line with lag, rolls
@@ -807,36 +1238,248 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     Math.min(1, dt * 2.2);
 
   // ----- CPU racers -----
+  // Real driving, not a speed multiplier on rails: they
+  // read the curve ahead, take the inside line, drift
+  // through hard bends charging the same tiers the
+  // player does, fire the boost on exit, hunt coins,
+  // cut the shortcuts, and steer around karts in front.
+  // Every decision goes through a velocity-limited lane
+  // change, so nothing reacts instantly or warps; the
+  // only help is mild rubber-banding far from the pack.
   for (const c of s.cpus) {
     const cLook = s.looks[c.look] as RacerLook;
-    const cCurve = curveAt(c.dist + PLAYER_Z + 900, s.track);
+    const curveNow = curveAt(c.dist + PLAYER_Z, s.track);
+    const curveMid = curveAt(c.dist + PLAYER_Z + 1500, s.track);
+    const curveFar = curveAt(c.dist + PLAYER_Z + 3200, s.track);
     c.gliding = inGlideZone(s.track, c.dist + PLAYER_Z) &&
       c.speed > MAX_SPEED * 0.4;
-    c.height += clamp((c.gliding ? 1 : 0) - c.height, -dt * 1.5, dt * 1.1);
+    if (c.gliding) c.airT = 0;
+    // jump ramps: launch, trick mid-flight (better CPUs
+    // time it better), landing boost — same rules as you
+    c.trickSpinT = Math.max(0, c.trickSpinT - dt);
+    if (c.airT <= 0 && !c.gliding && c.speed > MAX_SPEED * 0.45) {
+      const travel = c.speed * dt;
+      const len = s.track.len;
+      const lapDist = ((c.dist % len) + len) % len;
+      for (const ramp of s.track.ramps) {
+        let ahead = ramp.seg * SEG_LEN - lapDist;
+        if (ahead < -len / 2) ahead += len;
+        if (ahead >= 0 && ahead <= travel + 60 &&
+            Math.abs(c.x - ramp.x) < 0.36) {
+          c.airDur = 0.82 + (c.speed / MAX_SPEED) * 0.38;
+          c.airT = c.airDur;
+          c.trickDone = false;
+          c.trickQuality = 0;
+          if (c.drifting) {
+            c.drifting = false;
+            c.driftDir = 0;
+            c.charge = 0;
+          }
+          break;
+        }
+      }
+    }
+    if (c.airT > 0) {
+      const phase = 1 - c.airT / Math.max(0.01, c.airDur);
+      if (!c.trickDone && phase > 0.34 &&
+          hash(c.phase * 57 + Math.floor(c.dist / 9000)) <
+            0.35 + (c.skill - 0.99) * 9) {
+        c.trickDone = true;
+        c.trickQuality = clamp(
+          0.45 + (c.skill - 0.99) * 7 +
+            hash(c.phase * 31 + c.dist * 0.001) * 0.25, 0.2, 1);
+        c.trickSpinT = 0.5;
+      }
+      c.airT -= dt;
+      const phaseNow = clamp(1 - c.airT / Math.max(0.01, c.airDur), 0, 1);
+      c.airH = Math.sin(phaseNow * Math.PI) * 1.15;
+      if (c.airT <= 0) {
+        c.airH = 0;
+        if (c.trickDone) {
+          c.boostTier = c.trickQuality >= 0.72 ? 2 : 1;
+          c.boostT = Math.max(c.boostT, 0.55 + c.trickQuality * 0.55);
+          c.speed = Math.min(
+            MAX_SPEED * (1.22 + 0.07 * c.boostTier),
+            c.speed + 240 + c.trickQuality * 280,
+          );
+        } else {
+          c.speed *= 0.975;
+        }
+        c.trickDone = false;
+      }
+    } else {
+      c.airH = 0;
+    }
+    if (c.airT > 0) c.height = c.airH;
+    else c.height += clamp((c.gliding ? 1 : 0) - c.height,
+      -dt * 1.5, dt * 1.1);
+    const cCut = shortcutAt(s.track, c.dist + PLAYER_Z, c.x, c.gliding);
+    c.shortcut = cCut !== null;
+    c.coinDropCd = Math.max(0, c.coinDropCd - dt);
+
+    // ----- drift charge, same rules as the player -----
+    if (!c.drifting && !c.gliding && c.airT <= 0 && Math.abs(curveMid) > 1.65 &&
+        c.speed > MAX_SPEED * 0.5) {
+      c.drifting = true;
+      c.driftDir = Math.sign(curveMid) || 1;
+      c.charge = Math.max(c.charge, 0.08);
+    }
+    if (c.drifting) {
+      if (c.gliding || c.speed < MAX_SPEED * 0.3 ||
+          (Math.abs(curveMid) < 0.85 && c.charge > 0.4) ||
+          c.charge >= 2.7) {
+        const tier = chargeTier(c.charge);
+        if (tier > 0 && !c.gliding) {
+          c.boostTier = tier;
+          c.boostT = 0.6 + c.charge * 0.42;
+          c.speed = Math.min(
+            MAX_SPEED * (1.22 + 0.07 * tier),
+            c.speed + 300 + c.charge * 200,
+          );
+        }
+        c.drifting = false;
+        c.driftDir = 0;
+        c.charge = 0;
+      } else {
+        c.charge = Math.min(3,
+          c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09));
+      }
+    }
+    if (c.boostT > 0) {
+      c.boostT -= dt;
+      if (c.boostT <= 0) c.boostTier = 0;
+    }
+
+    // ----- target speed -----
+    const bend = Math.max(Math.abs(curveMid), Math.abs(curveFar) * 0.7);
     let cTarget = MAX_SPEED * c.skill * cLook.topSpeed *
-      (1 - Math.min(0.14, Math.abs(cCurve) * 0.02)) *
+      coinBoost(c.coins) *
+      // a bend costs a little unless drifting through it,
+      // exactly like the player holding speed in a drift
+      (c.drifting ? 1 : 1 - Math.min(0.055, bend * 0.011)) *
       (c.gliding ? 1.04 * cLook.glide : 1) *
-      (c.boostT > 0 ? 1.16 : 1);
-    // gentle rubber-banding keeps the pack in sight
+      (c.boostT > 0 ? 1.2 + 0.07 * c.boostTier : 1);
+    // mild rubber-banding keeps the pack in sight
     // without ever deciding the race by itself
     const gap = c.dist - p.dist;
-    if (gap > 9000) cTarget *= 0.965;
-    else if (gap < -9000) cTarget *= 1.035;
-    if (Math.abs(c.x) > 1.02 && !c.gliding)
-      cTarget = Math.min(cTarget, MAX_SPEED * 0.62 * cLook.dirt);
-    c.speed += clamp(cTarget - c.speed, -3200 * dt, 1650 * cLook.accel * dt);
-    c.dist += c.speed * dt;
-    const lane = clamp(
-      Math.sin(c.dist * 0.00007 + c.phase) * 0.62 - cCurve * 0.07,
-      -0.85, 0.85,
+    if (gap > 8000) cTarget *= 0.978;
+    else if (gap < -8000) cTarget *= 1.028;
+    if (gap < -16000) cTarget *= 1.02;
+    // dirt and grass drag them too, unless the drift or
+    // boost is carrying them across (shortcut included)
+    const cAx = Math.abs(c.x);
+    if (!c.gliding && c.airT <= 0 && cAx > 1.02) {
+      const cap = cAx <= 1.38
+        ? MAX_SPEED * (c.boostT > 0 ? 0.98 : c.drifting ? 0.92
+            : c.shortcut ? 0.7 : 0.62) * cLook.dirt
+        : MAX_SPEED * (c.boostT > 0 ? 0.62 : c.drifting ? 0.58 : 0.38) *
+            cLook.dirt;
+      cTarget = Math.min(cTarget, cap);
+    }
+    c.speed += clamp(cTarget - c.speed,
+      -2600 * dt, 1550 * cLook.accel * dt);
+    c.speed = Math.max(0, c.speed);
+    c.dist += c.speed * dt * shortcutRate(cCut);
+
+    // ----- racing line -----
+    // inside of the bend ahead, with a personal offset
+    // so the pack does not stack on one line
+    let lane = clamp(
+      Math.sign(curveMid) * Math.min(0.66, Math.abs(curveMid) * 0.17) +
+        Math.sign(curveFar) * Math.min(0.2, Math.abs(curveFar) * 0.05) +
+        Math.sin(c.phase) * 0.15,
+      -0.84, 0.84,
     );
-    c.x += clamp(lane - c.x, -dt * 0.65, dt * 0.65);
-    const wasDrifting = c.drifting;
-    c.drifting = Math.abs(cCurve) > 1.8 && c.speed > MAX_SPEED * 0.55;
-    if (wasDrifting && !c.drifting) c.boostT = 0.55; // their mini-boost
-    if (c.boostT > 0) c.boostT -= dt;
-    const cAngle = c.drifting ? Math.sign(cCurve) * 0.42 : 0;
+    // hunt the next coin line when it is not far off-line
+    if (c.coins < COIN_MAX && c.skill > 1.008) {
+      const len = s.track.len;
+      const lapDist = ((c.dist % len) + len) % len;
+      let bestAhead = 3000, bestX = 0;
+      for (let i = 0; i < s.track.coins.length; i++) {
+        if (s.time - (s.coinTakenAt[i] as number) < COIN_RESPAWN) continue;
+        const coin = s.track.coins[i] as TrackCoin;
+        if (coin.air !== c.gliding && Math.abs(coin.x) <= 1) {
+          // ground coins only count on the ground, air
+          // coins only in the air; shortcut coins are
+          // reached by the shortcut line below
+          if (coin.air || c.gliding) continue;
+        }
+        let ahead = coin.seg * SEG_LEN - lapDist;
+        if (ahead < -len / 2) ahead += len;
+        if (ahead > 200 && ahead < bestAhead &&
+            Math.abs(coin.x - c.x) < 0.85) {
+          bestAhead = ahead;
+          bestX = coin.x;
+        }
+      }
+      if (bestAhead < 3000)
+        lane = lane * 0.35 + bestX * 0.65;
+    }
+    // line up a jump ramp when one is coming and this
+    // CPU is keen enough to bother
+    if (c.skill > 1.0 && c.airT <= 0) {
+      const len = s.track.len;
+      const lapDist = ((c.dist % len) + len) % len;
+      for (const ramp of s.track.ramps) {
+        let ahead = ramp.seg * SEG_LEN - lapDist;
+        if (ahead < -len / 2) ahead += len;
+        if (ahead > 300 && ahead < 6500 &&
+            Math.abs(ramp.x - c.x) < 0.95) {
+          const u = clamp(1 - ahead / 6500, 0.3, 0.85);
+          lane = lane * (1 - u) + ramp.x * u;
+          break;
+        }
+      }
+    }
+    // take the shortcut when this CPU is the type to:
+    // line up on its side well before the entrance
+    const next = nextShortcut(s.track, c.dist, 8500);
+    if (next && c.shortcutPref > 0.45 &&
+        hash(c.phase * 91 + Math.floor(c.dist / s.track.len) * 7 +
+          next.sc.from) < c.shortcutPref) {
+      const want = next.sc.kind === "dirt"
+        ? next.sc.side * 1.2 : next.sc.side * 0.8;
+      const urgency = clamp(1 - Math.max(0, next.ahead) / 8500, 0.25, 1);
+      lane = lane * (1 - urgency) + want * urgency;
+    }
+    if (c.shortcut && cCut)
+      lane = cCut.kind === "dirt" ? cCut.side * 1.2 : cCut.side * 0.8;
+    // steer around whoever is right in front (player
+    // included): shift to the side with more room
+    const avoid = (oDist: number, oX: number) => {
+      const ahead = oDist - c.dist;
+      if (ahead < 120 || ahead > 950) return;
+      if (Math.abs(oX - c.x) > 0.36) return;
+      const side = c.x <= oX ? -1 : 1;
+      lane = clamp(lane + side * 0.55 * (1 - ahead / 950), -1.25, 1.25);
+    };
+    avoid(p.dist, p.x);
+    for (const o of s.cpus) if (o !== c) avoid(o.dist, o.x);
+
+    // move to the line at a human lateral speed, while
+    // the curve throws the kart outward like the player
+    const maxLat = (0.46 + (c.skill - 0.99) * 4.5) * cLook.handling;
+    const wantVel = clamp((lane - c.x) * 1.7, -maxLat, maxLat);
+    c.x += wantVel * dt;
+    const cSpeedPct = c.speed / MAX_SPEED;
+    c.x -= curveNow * cSpeedPct * cSpeedPct * dt *
+      (c.drifting ? 0.03 : c.gliding ? 0.07 : 0.16 / cLook.handling);
+    c.x = clamp(c.x, -1.5, 1.5);
+    const cAngle = c.drifting ? c.driftDir * 0.5
+      : clamp(wantVel * 0.22, -0.18, 0.18);
     c.angle += (cAngle - c.angle) * Math.min(1, dt * 6);
+
+    // coins: pick up, and drop after a spell on grass
+    collectCoins(s, c);
+    if (!c.gliding && cAx > 1.38 && c.speed > MAX_SPEED * 0.3) {
+      c.offroadT += dt;
+      if (c.offroadT > 0.55) {
+        dropCoins(s, c, 2);
+        c.offroadT = 0;
+      }
+    } else {
+      c.offroadT = 0;
+    }
     if (!c.finishedAt && c.dist >= s.track.len * RACE_LAPS)
       c.finishedAt = s.time;
   }
@@ -845,15 +1488,24 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.bumpCd = Math.max(0, p.bumpCd - dt);
   if (p.bumpCd <= 0) {
     for (const c of s.cpus) {
-      if (Math.abs(c.dist - p.dist) < 340 && Math.abs(c.x - p.x) < 0.24 &&
+      if (Math.abs(c.dist - p.dist) < 330 && Math.abs(c.x - p.x) < 0.17 &&
           Math.abs(c.height - p.height) < 0.4) {
         const cLook = s.looks[c.look] as RacerLook;
         // mass tells: the giant turtle king barely
-        // notices, and shoves the other kart aside
+        // notices, and shoves the other kart aside.
+        // A solid hit also knocks coins loose from both
+        // karts — they scatter on the road behind.
         p.speed *= 1 - 0.16 / me.weight;
-        p.x += (p.x < c.x ? -1 : 1) * 0.11 / me.weight;
+        p.x += (p.x < c.x ? -1 : 1) * 0.08 / me.weight;
         c.speed *= 1 - 0.06 * (me.weight / cLook.weight);
-        c.x += (c.x < p.x ? -1 : 1) * 0.07 * (me.weight / cLook.weight);
+        c.x += (c.x < p.x ? -1 : 1) * 0.05 * (me.weight / cLook.weight);
+        const lost = dropCoins(s, p, 3);
+        if (lost > 0) {
+          p.coinDelta = -lost;
+          p.coinDeltaAt = s.time;
+          p.coinFlashT = 0.7;
+        }
+        dropCoins(s, c, 3);
         p.bumpCd = 0.7;
         break;
       }
@@ -1031,7 +1683,7 @@ function drawKart(
   look: RacerLook,
   cx: number, groundY: number, wIn: number,
   angle: number, steer: number, t: number,
-  opts: { detail: number; boost: number; wheelSpin: number; name?: string; lift?: number },
+  opts: { detail: number; boost: number; wheelSpin: number; name?: string; lift?: number; kite?: boolean },
 ) {
   const detail = wIn < 64 ? Math.min(opts.detail, 1) : opts.detail;
   const w = wIn * look.size;
@@ -1044,7 +1696,7 @@ function drawKart(
   ellipse(ctx, cx + angle * w * 0.1, groundY - h * 0.015,
     w * 0.54 * shadowScale, h * 0.09 * shadowScale,
     `rgba(10,14,30,${0.38 * shadowScale})`);
-  if (lift > w * 0.12) drawKite(ctx, look, cx, groundY - lift - h * 0.55, w, t, detail);
+  if (lift > w * 0.12 && opts.kite !== false) drawKite(ctx, look, cx, groundY - lift - h * 0.55, w, t, detail);
   ctx.save();
   ctx.translate(cx, groundY - lift);
   ctx.rotate(angle * 0.55);
@@ -2003,7 +2655,7 @@ export function drawRace(
     // the glide bridge), the same brown band as 3D
     if (!inGlide) {
       const dCol = perf ? "#c9b096" : alt ? "#8d6e63" : "#7a5c4d";
-      const dw1 = p1.w * 0.52, dw2 = p2.w * 0.52;
+      const dw1 = p1.w * 0.3, dw2 = p2.w * 0.3;
       quad(p1.x - p1.w - r1 - dw1, p1.y + b1, p1.x - p1.w - r1, p1.y + b1,
         p2.x - p2.w - r2, p2.y + b2, p2.x - p2.w - r2 - dw2, p2.y + b2, dCol);
       quad(p1.x + p1.w + r1, p1.y - b1, p1.x + p1.w + r1 + dw1, p1.y - b1,
@@ -2046,6 +2698,25 @@ export function drawRace(
       const e1 = Math.max(1, p1.w * 0.012), e2 = Math.max(1, p2.w * 0.012);
       quad(p1.x - p1.w, p1.y + b1, p1.x - p1.w + e1 * 2, p1.y + b1, p2.x - p2.w + e2 * 2, p2.y + b2, p2.x - p2.w, p2.y + b2, inGlide ? "#81d4fa" : "#c9a227");
       quad(p1.x + p1.w - e1 * 2, p1.y - b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x + p2.w - e2 * 2, p2.y - b2, inGlide ? "#81d4fa" : "#c9a227");
+    }
+    // shortcut: the packed-dirt wedge across the inside
+    // of the hairpin, with a gold edge line to follow
+    for (const sc of s.track.shortcuts) {
+      if (sc.kind !== "dirt") continue;
+      if (seg.index < sc.from || seg.index >= sc.to) continue;
+      const inner = 0.55, outer = 1.38;
+      const a1 = p1.x + sc.side * inner * p1.w;
+      const a2 = p1.x + sc.side * outer * p1.w;
+      const b1x = p2.x + sc.side * inner * p2.w;
+      const b2x = p2.x + sc.side * outer * p2.w;
+      quad(a1, p1.y, a2, p1.y, b2x, p2.y, b1x, p2.y,
+        perf ? "#c9b096" : alt ? "#a1887f" : "#8d6e63");
+      ctx.strokeStyle = "#ffd54f";
+      ctx.lineWidth = Math.max(1.5, p1.w * 0.02);
+      ctx.beginPath();
+      ctx.moveTo(a1, p1.y);
+      ctx.lineTo(b1x, p2.y);
+      ctx.stroke();
     }
     // lane dashes
     if (alt && !isStart) {
@@ -2097,8 +2768,8 @@ export function drawRace(
       const nextPr = proj.get((seg.index + 1) % s.track.segs.length);
       if (nextPr && pr.w > 14) {
         for (const side of [-1, 1]) {
-          const ex1 = pr.x + side * pr.w * 1.16;
-          const ex2 = nextPr.x + side * nextPr.w * 1.16;
+          const ex1 = pr.x + side * pr.w * 1.46;
+          const ex2 = nextPr.x + side * nextPr.w * 1.46;
           const railH1 = pr.w * 0.055, railH2 = nextPr.w * 0.055;
           ctx.strokeStyle = seg.index % 6 < 3 ? "rgba(236,239,241,0.9)" : "rgba(229,57,53,0.9)";
           ctx.lineWidth = Math.max(1.2, pr.w * 0.014);
@@ -2140,7 +2811,7 @@ export function drawRace(
     if (seg.chevron !== 0) {
       const scale = pr.scale;
       const bw = (scale * 900 * viewW) / 2;
-      const bx = pr.x + (scale * -seg.chevron * 1.45 * ROAD_WIDTH * viewW) / 2;
+      const bx = pr.x + (scale * -seg.chevron * 1.62 * ROAD_WIDTH * viewW) / 2;
       if (bw > 8) {
         ctx.fillStyle = "#263238";
         ctx.fillRect(bx - bw * 0.04, pr.y - bw * 0.62, bw * 0.08, bw * 0.62);
@@ -2189,6 +2860,76 @@ export function drawRace(
         ctx.fillText("星屑グランプリ", pr.x, pr.y - gh + gh * 0.15);
       }
     }
+    // jump ramp on this segment: orange wedge, gold lip
+    for (const ramp of s.track.ramps) {
+      if (ramp.seg !== seg.index) continue;
+      const rw = pr.w * 0.37;
+      const rx0 = pr.x + ramp.x * pr.w;
+      const rh = Math.min(viewH * 0.16, pr.w * 0.34);
+      poly(ctx, [
+        [rx0 - rw, pr.y], [rx0 + rw, pr.y],
+        [rx0 + rw * 0.82, pr.y - rh], [rx0 - rw * 0.82, pr.y - rh],
+      ], perf ? "#ef9a9a" : "#f57c00");
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(rx0 - rw * 0.45, pr.y - rh * 0.3);
+      ctx.lineTo(rx0, pr.y - rh * 0.62);
+      ctx.lineTo(rx0 + rw * 0.45, pr.y - rh * 0.3);
+      ctx.lineTo(rx0 + rw * 0.45, pr.y - rh * 0.12);
+      ctx.lineTo(rx0, pr.y - rh * 0.44);
+      ctx.lineTo(rx0 - rw * 0.45, pr.y - rh * 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffd54f";
+      ctx.fillRect(rx0 - rw * 0.82, pr.y - rh - Math.max(2, rh * 0.08),
+        rw * 1.64, Math.max(2, rh * 0.08));
+    }
+    // coins on this segment: spinning gold discs
+    for (let ci = 0; ci < s.track.coins.length; ci++) {
+      const coin = s.track.coins[ci] as TrackCoin;
+      if (coin.seg !== seg.index) continue;
+      if (s.time - (s.coinTakenAt[ci] as number) < COIN_RESPAWN) continue;
+      const cw = Math.max(4, pr.w * 0.085);
+      const cxp = pr.x + coin.x * pr.w;
+      const cyp = pr.y - cw * (coin.air ? 2.6 : 1.15) +
+        Math.sin(t * 3 + seg.index) * cw * 0.12;
+      const squash = Math.abs(Math.cos(t * 3.4 + seg.index * 0.7));
+      ellipse(ctx, cxp, cyp, cw * (0.25 + 0.75 * squash), cw, "#c9a227");
+      ellipse(ctx, cxp, cyp, cw * 0.78 * (0.25 + 0.75 * squash),
+        cw * 0.78, "#ffd54f");
+      if (cw > 9 && squash > 0.45) {
+        ctx.fillStyle = "#fff8e1";
+        ctx.font = `900 ${Math.round(cw * 0.95)}px ${FONT}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("★", cxp, cyp + 1);
+      }
+    }
+    // shortcut entrance: a gold arrow board on the
+    // inside shoulder, pointing into the cut
+    for (const sc of s.track.shortcuts) {
+      if (sc.kind !== "dirt") continue;
+      if (seg.index !== sc.from - 8 && seg.index !== sc.from - 20) continue;
+      const scale = pr.scale;
+      const bw = (scale * 1050 * viewW) / 2;
+      if (bw < 10) continue;
+      const bx = pr.x + sc.side * pr.w * 1.18;
+      ctx.fillStyle = "#263238";
+      ctx.fillRect(bx - bw * 0.04, pr.y - bw * 0.66, bw * 0.08, bw * 0.66);
+      ctx.fillStyle = "#ffd54f";
+      rr(ctx, bx - bw * 0.46, pr.y - bw * 1.14, bw * 0.92, bw * 0.52, bw * 0.07);
+      ctx.fill();
+      ctx.strokeStyle = "#263238";
+      ctx.lineWidth = Math.max(2, bw * 0.08);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(bx - sc.side * bw * 0.3, pr.y - bw * 0.88);
+      ctx.lineTo(bx + sc.side * bw * 0.3, pr.y - bw * 0.88);
+      ctx.moveTo(bx + sc.side * bw * 0.08, pr.y - bw * 1.04);
+      ctx.lineTo(bx + sc.side * bw * 0.3, pr.y - bw * 0.88);
+      ctx.lineTo(bx + sc.side * bw * 0.08, pr.y - bw * 0.72);
+      ctx.stroke();
+    }
     const cpusHere = cpuBySeg.get(seg.index);
     if (cpusHere) {
       for (const c of cpusHere) {
@@ -2211,6 +2952,7 @@ export function drawRace(
             wheelSpin: c.dist * 0.02,
             name: (s.looks[c.look] as RacerLook).name,
             lift: c.height * destW * 0.62,
+            kite: c.gliding,
           });
         if (c.drifting && !perf && !light && Math.random() < 0.6)
           fxPool.push({
@@ -2320,6 +3062,7 @@ export function drawRace(
       boost: p.boostT > 0 ? p.boostTier : 0,
       wheelSpin: p.dist * 0.02,
       lift: kartLift,
+      kite: p.gliding,
     });
 
   // boost speed lines + vignette (pretty / normal)
@@ -2409,6 +3152,9 @@ function minimapBase(
   trace(0, track.map.length);
   g.strokeStyle = "#42a5f5";
   trace(track.glideFrom, track.glideTo);
+  // shortcuts in gold over the outline
+  g.strokeStyle = "#ffd54f";
+  for (const sc of track.shortcuts) trace(sc.from, sc.to);
   // goal: a small checker square at the start line
   const gm = track.map[0] as { x: number; y: number };
   const gx0 = pad + gm.x * iw, gy0 = pad + 12 + gm.y * ih;
@@ -2421,13 +3167,15 @@ function minimapBase(
   g.strokeStyle = "#ffd54f";
   g.lineWidth = 1.6;
   g.strokeRect(gx0 - gs / 2, gy0 - gs / 2, gs, gs);
-  g.font = `900 14px ${FONT}`;
+  g.font = `900 ${mw > 160 ? 14 : 12}px ${FONT}`;
   g.textAlign = "left";
   g.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.85)";
   g.fillText("コース", 12, 15);
   g.textAlign = "right";
+  g.fillStyle = "#ffd54f";
+  g.fillText("金=近道", mw - 12, 15);
   g.fillStyle = "#42a5f5";
-  g.fillText("青=滑空", mw - 12, 15);
+  g.fillText("青=滑空", mw - (mw > 160 ? 78 : 68), 15);
   minimapCache = { key, c };
   return c;
 }
@@ -2479,10 +3227,58 @@ export function drawRaceHud(
     ctx.fillText(`ベスト ${fmtRaceTime(bestLap)}`, 112, 140);
   }
 
+  // held coins under the lap panel: count, cap, and
+  // the top-speed bonus they are giving right now.
+  // A fresh pickup or loss pops beside it.
+  {
+    const pop = s.time - p.coinDeltaAt < 1.1 && p.coinDelta !== 0;
+    ctx.fillStyle = panel;
+    rr(ctx, 14, 158, 196, 52, 12);
+    ctx.fill();
+    if (!perf) {
+      ctx.strokeStyle = "rgba(255,213,79,0.85)";
+      ctx.lineWidth = 2;
+      rr(ctx, 14, 158, 196, 52, 12);
+      ctx.stroke();
+    }
+    const cx0 = 42, cy0 = 184;
+    const coinR = 15 + (p.coinFlashT > 0 ? Math.sin(p.coinFlashT * 9) * 2.2 : 0);
+    ellipse(ctx, cx0, cy0, coinR, coinR, "#c9a227");
+    ellipse(ctx, cx0, cy0, coinR * 0.8, coinR * 0.8, "#ffd54f");
+    ellipse(ctx, cx0, cy0, coinR * 0.52, coinR * 0.52, "#ffb300");
+    ctx.fillStyle = "#fff8e1";
+    ctx.font = `900 ${Math.round(coinR * 0.95)}px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.fillText("★", cx0, cy0 + 1);
+    ctx.textAlign = "left";
+    ctx.fillStyle = p.coins >= COIN_MAX ? "#ffd54f" : ink;
+    ctx.font = `900 27px ${FONT}`;
+    ctx.fillText(`${p.coins}`, 66, 185);
+    ctx.font = `900 16px ${FONT}`;
+    ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
+    ctx.fillText(`/ ${COIN_MAX}`, 66 + (p.coins >= 10 ? 36 : 20), 189);
+    ctx.font = `800 15px ${FONT}`;
+    ctx.fillStyle = perf ? "#37474f" : "rgba(255,224,130,0.95)";
+    ctx.fillText(
+      p.coins > 0
+        ? `最高速 +${(p.coins * 0.6).toFixed(1)}%`
+        : "コインで最高速UP",
+      118, 185,
+    );
+    if (pop) {
+      ctx.font = `900 24px ${FONT}`;
+      ctx.fillStyle = p.coinDelta > 0 ? "#ffd54f" : "#ef5350";
+      ctx.fillText(
+        p.coinDelta > 0 ? `+${p.coinDelta}` : `${p.coinDelta}`,
+        218, 178 - (s.time - p.coinDeltaAt) * 14,
+      );
+    }
+  }
+
   if (fps > 0) {
     ctx.font = `800 14px ${FONT}`;
     ctx.fillStyle = perf ? "rgba(55,71,79,0.75)" : "rgba(255,255,255,0.55)";
-    ctx.fillText(`${Math.round(fps)}fps`, 16, 166);
+    ctx.fillText(`${Math.round(fps)}fps`, 16, 226);
   }
 
   // progress bar with every racer as a dot (kept clear
@@ -2603,7 +3399,7 @@ export function drawRaceHud(
   ctx.fill();
   ctx.fillStyle = p.boostT > 0 ? "#ffa726" : ink;
   ctx.font = `900 38px ${FONT}`;
-  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 110)}`, viewW - 66, viewH - 174);
+  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 100)}`, viewW - 66, viewH - 174);
   ctx.font = `900 16px ${FONT}`;
   ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
   ctx.fillText("km/h", viewW - 24, viewH - 164);
@@ -2623,8 +3419,40 @@ export function drawRaceHud(
     ctx.fillStyle = p.boostT > 0 ? "#ffa726"
       : p.drifting ? (tier > 0 ? (TIER_COLORS[tier] as string) : ink)
       : perf ? "#455a64" : "rgba(255,255,255,0.8)";
+    const nextCut = nextShortcut(s.track, p.dist, 11000);
+    const airHint = p.airT > 0
+      ? (p.trickDone
+        ? (p.trickQuality >= 0.72
+          ? "トリック大成功！着地で大ブースト"
+          : "トリック成功！着地でブースト")
+        : "空中！今だ、トリック（↑キー／トリックボタン）")
+      : p.landT > 0.25 && p.boostT > 0 ? "着地ブースト！"
+      : null;
+    const cutHint = airHint ?? (p.shortcut
+      ? (p.gliding ? "近道！内側のラインで風を切れ"
+        : "近道！ダートをドリフトで抜けろ")
+      : nextCut && nextCut.ahead > 0
+        ? (nextCut.sc.kind === "glide"
+          ? `近道は滑空の${nextCut.sc.side > 0 ? "右" : "左"}側（金色のコイン列）`
+          : `近道は${nextCut.sc.side > 0 ? "右" : "左"}側のダート（金色の矢印）`)
+        : null);
+    let rampHint: string | null = null;
+    if (!cutHint && p.airT <= 0 && !p.gliding) {
+      const len = s.track.len;
+      const lapDist = ((p.dist % len) + len) % len;
+      for (const ramp of s.track.ramps) {
+        let ahead = ramp.seg * SEG_LEN - lapDist;
+        if (ahead < -len / 2) ahead += len;
+        if (ahead > 0 && ahead < 7500) {
+          rampHint = "ジャンプ台！乗って飛んだら空中でトリック（↑）";
+          break;
+        }
+      }
+    }
+    if (cutHint || rampHint) ctx.fillStyle = "#ffd54f";
     ctx.fillText(
-      p.gliding ? "カイト滑空中！ハンドルで風に乗れ"
+      cutHint ?? rampHint
+        ?? (p.gliding ? "カイト滑空中！ハンドルで風に乗れ"
         : p.surface === 1 && p.boostT <= 0 ? "ダート！減速中（茶色い土の上）"
         : p.surface === 2 && p.boostT <= 0 ? "草地！大きく減速中"
         : p.boostT > 0 ? "ブースト！"
@@ -2632,13 +3460,21 @@ export function drawRaceHud(
           : tier === 2 ? "橙！もっと溜めるか離すか"
           : tier === 1 ? "青！離せばブースト"
           : "ドリフト中…溜めてる")
-        : "カーブでドリフト（Shift／ボタン）→ 離してブースト",
+        : "カーブでドリフト（Shift／ボタン）→ 離してブースト"),
       viewW / 2, by - 13,
     );
     ctx.fillStyle = perf ? "#cfd8dc" : "rgba(255,255,255,0.25)";
     rr(ctx, bx, by + 2, bw, 14, 7);
     ctx.fill();
-    if (p.charge > 0) {
+    if (p.airT > 0) {
+      // trick timing gauge: gold zone is the sweet spot
+      const phase = clamp(1 - p.airT / Math.max(0.01, p.airDur), 0, 1);
+      ctx.fillStyle = "rgba(255,213,79,0.55)";
+      rr(ctx, bx + bw * 0.3, by + 2, bw * 0.44, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = p.trickDone ? "#a5d6a7" : "#ffffff";
+      ctx.fillRect(bx + bw * phase - 2, by - 1, 4, 20);
+    } else if (p.charge > 0) {
       ctx.fillStyle = tier > 0 ? (TIER_COLORS[tier] as string) : "#90caf9";
       rr(ctx, bx, by + 2, (bw * p.charge) / 3, 14, 7);
       ctx.fill();
@@ -2675,8 +3511,8 @@ export function drawRaceHud(
     ctx.font = `800 ${viewW < 560 ? 15 : 18}px ${FONT}`;
     ctx.fillStyle = perf ? "#37474f" : "rgba(255,255,255,0.9)";
     ctx.fillText(viewW < 560
-      ? "◀▶ ハンドル ・ ドリフトを溜めて離すとブースト"
-      : "←→ ハンドル ・ Shift ドリフト（溜めて離すとブースト）・ ↓ ブレーキ",
+      ? "◀▶ ハンドル ・ ドリフト→離してブースト ・ 空中でトリック"
+      : "←→ ハンドル ・ Shift ドリフト（溜めて離すとブースト）・ ↑ トリック ・ ↓ ブレーキ",
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 62);
   } else if (s.time < 0.8 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;

@@ -165,6 +165,12 @@ function TrackThumb({ trackId }: { trackId: string }) {
       <polyline points={pts} fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
       <polyline points={pts} fill="none" stroke="#3d4457" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
       <polyline points={glide} fill="none" stroke="#42a5f5" strokeWidth="3" strokeLinecap="round" />
+      {track.shortcuts.map((sc, i) => (
+        <polyline key={i}
+          points={track.map.slice(sc.from, sc.to + 1)
+            .map((m) => `${(m.x * 100).toFixed(1)},${(m.y * 78).toFixed(1)}`).join(" ")}
+          fill="none" stroke="#ffd54f" strokeWidth="3" strokeLinecap="round" />
+      ))}
       <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="7" height="7" fill="#ffffff" stroke="#ffd54f" strokeWidth="1.4" />
       <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="3.5" height="3.5" fill="#263238" />
       <rect x={goal.x * 100} y={goal.y * 78} width="3.5" height="3.5" fill="#263238" />
@@ -299,7 +305,7 @@ export function RaceScreen(props: {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewViewRef = useRef({ yaw: 0, pitch: 0.12, lastDrag: 0 });
   const inGarageRef = useRef(true);
-  const inputRef = useRef<RaceInput>({ left: false, right: false, drift: false, brake: false });
+  const inputRef = useRef<RaceInput>({ left: false, right: false, drift: false, brake: false, trick: false });
   const stateRef = useRef<RaceState | null>(null);
   const claimedRef = useRef(false);
   const [result, setResult] = useState<{
@@ -410,22 +416,28 @@ export function RaceScreen(props: {
     // frames actually miss, never into mush. きれいMAX
     // never drops: full device pixels plus supersampling.
     const dpr = window.devicePixelRatio || 1;
+    // raised again ("画質をもっとよく"): normal mode now
+    // renders at up to 1.5x with a 2.6M pixel budget so
+    // edges and paint stay crisp on a big window, light
+    // gets a little more headroom, and きれいMAX
+    // supersamples harder (1.5x device pixels, cap 3)
+    // and never drops. Performance stays lean as before.
     const pixelBudget =
       props.quality === "performance" ? 650_000
-      : props.quality === "light" ? 1_000_000
+      : props.quality === "light" ? 1_250_000
       : props.quality === "pretty" ? Infinity
-      : 1_700_000;
+      : 2_600_000;
     const prCap =
       props.quality === "performance" ? 0.75
-      : props.quality === "light" ? 0.9
+      : props.quality === "light" ? 1.0
       : props.quality === "pretty"
-        ? Math.min(Math.max(dpr, 1) * 1.3, 2.6)
-      : Math.min(Math.max(dpr, 1), 1.2);
+        ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
+      : Math.min(Math.max(dpr, 1) * 1.15, 1.5);
     const prFloor =
       props.quality === "pretty" ? prCap
       : props.quality === "performance" ? 0.5
-      : props.quality === "light" ? 0.6
-      : 0.68;
+      : props.quality === "light" ? 0.66
+      : 0.8;
     let renderScale = prCap;
     let headroomT = 0;
     const resize = () => {
@@ -628,7 +640,8 @@ export function RaceScreen(props: {
   }, [inGarage]);
 
   // keyboard: arrows/AD steer, Shift/Space/Z drift,
-  // Down/S brake, Esc back to the hall
+  // Up/W trick (in the air off a ramp), Down/S brake,
+  // Esc back to the hall
   useEffect(() => {
     const set = (key: string, down: boolean) => {
       const k = key.toLowerCase();
@@ -636,6 +649,7 @@ export function RaceScreen(props: {
       if (k === "arrowleft" || k === "a") input.left = down;
       else if (k === "arrowright" || k === "d") input.right = down;
       else if (k === "shift" || k === " " || k === "z" || k === "x") input.drift = down;
+      else if (k === "arrowup" || k === "w") input.trick = down;
       else if (k === "arrowdown" || k === "s") input.brake = down;
       else return false;
       return true;
@@ -691,7 +705,7 @@ export function RaceScreen(props: {
         type="button"
         aria-label="レースをやめて集いの広間へ戻る"
         onClick={props.onClose}
-        className="absolute left-3 top-[168px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+        className="absolute left-3 top-[248px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
       >
         広間へ戻る
       </button>
@@ -725,6 +739,11 @@ export function RaceScreen(props: {
               カーブでドリフトを溜めて（青→橙→紫）離すとブースト。
               道の外の茶色いダートでは減速する（ブースト中は緩い）。
               青い区間ではカイトが開いて滑空する。
+              金色の矢印の先は近道（内側のダートをドリフトで抜けると短縮）。
+              道のコインを取ると最高速が少し上がる（最大10枚）。
+              ぶつかったり草地に出たりするとコインを落とす。
+              オレンジのジャンプ台で飛んだら、空中でトリック（↑キー／トリックボタン）。
+              タイミングがいいほど着地ブーストが強い。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
             </p>
             <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
@@ -789,7 +808,7 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              コースの形と景色が全部違う。青い部分がカイト滑空区間。買ったステージは転生しても消えない。
+              コースの形と景色が全部違う。青い部分がカイト滑空区間、金色が近道。買ったステージは転生しても消えない。
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_TRACKS.map((tr) => {
@@ -1031,6 +1050,14 @@ export function RaceScreen(props: {
         </button>
       </div>
       <div className="absolute bottom-5 right-4 z-10 flex items-end gap-3 pb-safe">
+        <button
+          type="button"
+          aria-label="トリック（ジャンプ台で飛んだ空中で押すと着地ブースト）"
+          className={`${touchBtn} h-[64px] w-[64px] border-[#ffd54f] bg-[#6a1b9a]/80 text-[14px]`}
+          {...bind("trick")}
+        >
+          トリック
+        </button>
         <button
           type="button"
           aria-label="ブレーキ"

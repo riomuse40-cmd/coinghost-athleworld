@@ -17,7 +17,8 @@
 // sun and most particles, pretty keeps everything at
 // full resolution.
 import {
-  MAX_SPEED, ROAD_HALF, SEG_LEN, chargeTier, frameAt, frameAtInto,
+  COIN_RESPAWN, MAX_SPEED, ROAD_HALF, SEG_LEN, chargeTier,
+  frameAt, frameAtInto,
   type RaceQuality, type RaceState, type RacerLook,
   type TrackData, type TrackFrame,
 } from "./race";
@@ -486,8 +487,8 @@ function buildWorldRange(
 ): Geo {
   const g = new Geo();
   if (detail === 1) g.segScale = 0.85;
-  if (detail === 2) g.segScale = 0.92;
-  if (detail === 3) g.segScale = 1.5; // top quality: rounder everything
+  if (detail === 2) g.segScale = 1.05;
+  if (detail === 3) g.segScale = 1.75; // top quality: rounder everything
   const theme = track.theme;
   const perf = detail === 0;
   const inGlide = (i: number) => i >= track.glideFrom && i < track.glideTo;
@@ -495,13 +496,13 @@ function buildWorldRange(
   // in performance the verge is the ground plane's own
   // colour: drawing it is pure overdraw, so it is skipped
   if (!perf)
-    g.ribbon(track, -(ROAD_HALF + 17), ROAD_HALF + 17, -0.14, (i) =>
+    g.ribbon(track, -ROAD_HALF * 1.95, ROAD_HALF * 1.95, -0.14, (i) =>
       inGlide(i) ? null
       : (detail === 3 ? Math.floor(i / 2) % 2 === 0 : alt(i))
         ? theme.ground[0] : theme.ground[1],
       0, detail === 3 ? 1 : 2, from, to);
   if (!perf)
-    g.ribbon(track, -(ROAD_HALF + 46), ROAD_HALF + 46, -7.5, (i) =>
+    g.ribbon(track, -ROAD_HALF * 2.7, ROAD_HALF * 2.7, -7.5, (i) =>
       inGlide(i) ? theme.water : null,
       detail === 3 ? 0.36 : 0.12, detail === 3 ? 1 : 2, from, to);
 
@@ -515,19 +516,19 @@ function buildWorldRange(
     perf ? "#b0bec5"
     : inGlide(i) ? "#42a5f5"
     : alt(i) ? "#e53935" : "#f5f5f5";
-  g.ribbon(track, -ROAD_HALF - 1.7, -ROAD_HALF, 0.01, rumble, 0, bandStep, from, to);
-  g.ribbon(track, ROAD_HALF, ROAD_HALF + 1.7, 0.01, rumble, 0, bandStep, from, to);
+  g.ribbon(track, -ROAD_HALF * 1.06, -ROAD_HALF, 0.01, rumble, 0, bandStep, from, to);
+  g.ribbon(track, ROAD_HALF, ROAD_HALF * 1.06, 0.01, rumble, 0, bandStep, from, to);
   // dirt shoulder: the brown band outside the rumble
   // strip. It reads instantly against asphalt and grass,
-  // and it is exactly the |x| 1.02..1.52 zone where the
+  // and it is exactly the |x| 1.02..1.38 zone where the
   // physics drags (see stepRace). No dirt on the glide
   // bridge — there the edge is the drop.
   const dirt = (i: number) =>
     inGlide(i) ? null
     : perf ? "#c9b096"
     : alt(i) ? "#8d6e63" : "#7a5c4d";
-  g.ribbon(track, -(ROAD_HALF + 7.0), -ROAD_HALF - 1.7, 0.005, dirt, 0, bandStep, from, to);
-  g.ribbon(track, ROAD_HALF + 1.7, ROAD_HALF + 7.0, 0.005, dirt, 0, bandStep, from, to);
+  g.ribbon(track, -ROAD_HALF * 1.38, -ROAD_HALF * 1.06, 0.005, dirt, 0, bandStep, from, to);
+  g.ribbon(track, ROAD_HALF * 1.06, ROAD_HALF * 1.38, 0.005, dirt, 0, bandStep, from, to);
   if (!perf) {
     const edge = (i: number) => (inGlide(i) ? "#81d4fa" : "#c9a227");
     g.ribbon(track, -ROAD_HALF, -ROAD_HALF + 0.55, 0.03, edge, 0, 1, from, to);
@@ -558,6 +559,116 @@ function buildWorldRange(
       sheen, 0, 1, from, to);
   }
 
+  // ----- shortcuts -----
+  // Dirt cuts: a packed-dirt wedge across the inside of
+  // the hairpin (lighter than the shoulder dirt, with a
+  // gold edge line to follow), orange cones along its
+  // outer edge, and big gold arrow boards before the
+  // entrance pointing into the cut. Glide cut: a gold
+  // line along the inside edge of the bridge and a gold
+  // ring at its start. All of it is drawn in every
+  // quality mode — finding the shortcut is gameplay.
+  for (const sc of track.shortcuts) {
+    const sFrom = Math.max(from, sc.from);
+    const sTo = Math.min(to, sc.to);
+    if (sc.kind === "dirt") {
+      if (sFrom < sTo) {
+        const latIn = sc.side * ROAD_HALF * 0.55;
+        const latOut = sc.side * ROAD_HALF * 1.38;
+        g.ribbon(track, Math.min(latIn, latOut), Math.max(latIn, latOut),
+          0.045, (i) => perf ? "#c9b096"
+            : alt(i) ? "#a1887f" : "#8d6e63",
+          0, bandStep, sFrom, sTo);
+        // gold edge line where the cut leaves the asphalt
+        const eA = sc.side * ROAD_HALF * 0.55;
+        const eB = sc.side * ROAD_HALF * 0.55 + sc.side * 0.8;
+        g.ribbon(track, Math.min(eA, eB), Math.max(eA, eB), 0.06,
+          () => "#ffd54f", perf ? 0 : 0.35, 1, sFrom, sTo);
+      }
+      // cones along the outer edge of the cut
+      if (!perf)
+        for (let i = sc.from; i < sc.to; i += 5) {
+          if (i < from || i >= to) continue;
+          const f = frameAt(track, i * SEG_LEN);
+          g.xf = xfAt(f, sc.side * ROAD_HALF * 1.34);
+          g.cone(0, 0.85, 0, 0.62, 1.7, "#f57c00", 8);
+          g.box(0, 0.85, 0, 0.95, 0.34, 0.95, "#ffffff");
+        }
+      // gold arrow boards before the entrance
+      for (const back of [22, 10]) {
+        const idx = sc.from - back;
+        if (idx < from || idx >= to || idx < 0) continue;
+        const f = frameAt(track, idx * SEG_LEN);
+        g.xf = xfAt(f, sc.side * ROAD_HALF * 1.18);
+        g.cylinder(0, 2.6, 0, 0.18, 5.2, "#263238", 6);
+        g.box(0, 6.1, 0, 6.2, 3.1, 0.26, "#ffd54f", 0, perf ? 0 : 0.3);
+        // arrow shaft + head, pointing into the cut
+        g.box(-sc.side * 0.7, 6.1, -0.2, 3.4, 0.85, 0.12, "#263238");
+        g.box(sc.side * 1.55, 6.1, -0.2, 1.7, 1.7, 0.12, "#263238",
+          Math.PI / 4);
+      }
+    } else {
+      // glide cut: gold line on the inside of the bridge
+      if (sFrom < sTo) {
+        const latA = sc.side * ROAD_HALF * 0.66;
+        const latB = sc.side * ROAD_HALF * 0.66 + sc.side * 0.9;
+        g.ribbon(track, Math.min(latA, latB), Math.max(latA, latB), 0.06,
+          () => "#ffd54f", perf ? 0 : 0.4, 1, sFrom, sTo);
+      }
+      // gold ring over the inside line at the entrance
+      const idx = sc.from + 3;
+      if (idx >= from && idx < to) {
+        const f = frameAt(track, idx * SEG_LEN);
+        g.xf = xfAt(f, sc.side * ROAD_HALF * 0.78, 7.2);
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2;
+          g.sphere(Math.cos(a) * 3.4, Math.sin(a) * 3.4, 0,
+            0.55, 0.55, 0.55, "#ffd54f", 6, 4, perf ? 0 : 0.55);
+        }
+      }
+    }
+  }
+  // ----- jump ramps -----
+  // Orange wedges with white chevrons and a gold lip,
+  // readable from far down the straight in every mode.
+  for (const ramp of track.ramps) {
+    if (ramp.seg < from || ramp.seg >= to) continue;
+    const f = frameAt(track, ramp.seg * SEG_LEN);
+    g.xf = xfAt(f, ramp.x * ROAD_HALF, 0.04);
+    const hw = ROAD_HALF * 0.37; // half width
+    const z0 = -10, z1 = 2.2, h = 2.9;
+    // slope face
+    g.quad([-hw, 0, z0], [hw, 0, z0], [hw, h, z1], [-hw, h, z1],
+      perf ? "#ef9a9a" : "#f57c00");
+    // white chevron stripes up the slope
+    for (let k = 0; k < 3; k++) {
+      const t0 = 0.18 + k * 0.27, t1 = t0 + 0.13;
+      const za = z0 + (z1 - z0) * t0, zb = z0 + (z1 - z0) * t1;
+      const ya = h * t0 + 0.05, yb = h * t1 + 0.05;
+      const inset = hw * (1 - k * 0.16);
+      g.quad([-inset, ya, za], [0, ya + 0.55, za + 1.1],
+        [0, yb + 0.55, zb + 1.1], [-inset, yb, zb], "#ffffff");
+      g.quad([0, ya + 0.55, za + 1.1], [inset, ya, za],
+        [inset, yb, zb], [0, yb + 0.55, zb + 1.1], "#ffffff");
+    }
+    // gold lip + drop face + side skirts
+    g.box(0, h + 0.12, z1 + 0.25, hw * 2, 0.34, 0.7,
+      "#ffd54f", 0, perf ? 0 : 0.45);
+    g.quad([-hw, h, z1], [hw, h, z1], [hw, 0, z1 + 1.6],
+      [-hw, 0, z1 + 1.6], "#37474f");
+    g.tri([-hw, 0, z0], [-hw, h, z1], [-hw, 0, z1 + 1.6], "#e65100");
+    g.tri([hw, 0, z0], [hw, 0, z1 + 1.6], [hw, h, z1], "#e65100");
+    // small flags on the lip corners
+    if (!perf) {
+      for (const side of [-1, 1]) {
+        g.cylinder(side * hw, h + 1.5, z1, 0.09, 3.2, "#263238", 5);
+        g.box(side * hw + side * 0.75, h + 2.7, z1, 1.5, 0.85, 0.08,
+          side < 0 ? "#42a5f5" : "#ef5350", 0, 0.25);
+      }
+    }
+  }
+  g.xf = null;
+
   // start line checker (segment 2, like the 2D painter)
   if (from <= 2 && 2 < to) {
     const f = frameAt(track, 2 * SEG_LEN);
@@ -574,7 +685,7 @@ function buildWorldRange(
   // already renders from both sides — the old mirrored
   // duplicate was double fill for nothing.
   for (const side of [-1, 1]) {
-    const lat = side * (ROAD_HALF + 7.6);
+    const lat = side * ROAD_HALF * 1.46;
     for (let i = from; i < to; i += 2) {
       const a = track.path[i % track.path.length] as TrackData["path"][number];
       const b = track.path[(i + 2) % track.path.length] as TrackData["path"][number];
@@ -614,17 +725,18 @@ function buildWorldRange(
       g.xf = xfAt(f, seg.sprite.offset * ROAD_HALF, -0.1);
       buildScenery(g, seg.sprite.kind, seg.index * 13 + 5, theme, detail);
     }
-    // top quality verge dressing: grass tufts and flower
-    // dots lining both shoulders, deterministic per segment
-    if (detail === 3) {
+    // verge dressing: grass tufts and flower dots lining
+    // both shoulders, deterministic per segment — dense
+    // at top quality, sparser in normal mode
+    if (detail >= 2) {
       const flowerCols = ["#f48fb1", "#fff59d", "#ffffff", "#ce93d8"];
-      for (let i = from; i < to; i += 2) {
+      for (let i = from; i < to; i += detail === 3 ? 2 : 4) {
         if (inGlide(i)) continue;
         for (const side of [-1, 1]) {
           const h1 = hash(i * 31 + side * 7);
           if (h1 < 0.35) continue;
           const f = frameAt(track, i * SEG_LEN);
-          const lat = side * (ROAD_HALF + 8.6 + h1 * 5.5);
+          const lat = side * (ROAD_HALF * 1.56 + h1 * 5.5);
           g.xf = xfAt(f, lat, -0.1);
           const tuft = shadeHex(theme.ground[0], 0.16 + h1 * 0.18);
           g.cone(0, 0.55, 0, 0.55, 1.15, tuft, 6);
@@ -641,7 +753,7 @@ function buildWorldRange(
     for (const seg of track.segs) {
       if (!seg.chevron || seg.index < from || seg.index >= to) continue;
       const f = frameAt(track, seg.index * SEG_LEN);
-      g.xf = xfAt(f, -seg.chevron * (ROAD_HALF + 9.4));
+      g.xf = xfAt(f, -seg.chevron * ROAD_HALF * 1.62);
       g.cylinder(0, 2.2, 0, 0.16, 4.4, "#263238", 6);
       g.box(0, 5.4, 0, 4.6, 2.6, 0.24, "#ffb300");
       for (const off of [-1.1, 0.5]) {
@@ -656,12 +768,41 @@ function buildWorldRange(
     }
   }
 
+  // top-quality dressing: festival banner poles along
+  // the straights and glowing reflectors on the rails,
+  // so the road edge sparkles as it streams past
+  if (detail === 3) {
+    const bannerCols = ["#ef5350", "#42a5f5", "#ffee58", "#ab47bc", "#66bb6a"];
+    for (let i = from; i < to; i += 16) {
+      if (inGlide(i)) continue;
+      const side = Math.floor(i / 16) % 2 === 0 ? -1 : 1;
+      const f = frameAt(track, i * SEG_LEN);
+      g.xf = xfAt(f, side * ROAD_HALF * 1.62);
+      g.cylinder(0, 4.6, 0, 0.14, 9.2, "#263238", 6);
+      g.sphere(0, 9.5, 0, 0.42, 0.42, 0.42, "#ffd54f", 8, 5, 0.6);
+      const col = bannerCols[Math.floor(hash(i * 7) * bannerCols.length)] as string;
+      g.box(-side * 1.35, 8.1, 0, 2.7, 1.9, 0.1, col, 0, 0.18);
+      g.box(-side * 1.35, 8.1, -0.08, 1.7, 1.1, 0.06, "#ffffff", 0, 0.1);
+      g.box(-side * 1.35, 6.55, 0, 2.7, 0.5, 0.1,
+        bannerCols[(Math.floor(hash(i * 7) * bannerCols.length) + 2) %
+          bannerCols.length] as string, 0, 0.18);
+    }
+    for (const side of [-1, 1])
+      for (let i = from; i < to; i += 6) {
+        const f = frameAt(track, i * SEG_LEN);
+        g.xf = xfAt(f, side * ROAD_HALF * 1.46);
+        g.box(0, 1.32, 0, 0.34, 0.34, 0.34,
+          i % 12 === 0 ? "#ffd54f" : "#ffecb3", 0, 0.85);
+      }
+    g.xf = null;
+  }
+
   // start gantry + glide gates
   const gate = (segIdx: number, banner: string, checker: boolean) => {
     if (segIdx < from || segIdx >= to) return;
     const f = frameAt(track, segIdx * SEG_LEN);
     g.xf = xfAt(f, 0);
-    const gw = ROAD_HALF + 8.8, gh = 11.5;
+    const gw = ROAD_HALF * 1.58, gh = 12.5;
     for (const side of [-1, 1]) {
       g.box(side * gw, gh / 2, 0, 1.1, gh, 1.1, "#263238");
       if (perf) g.box(side * gw, gh + 0.7, 0, 1.1, 1.1, 1.1, "#ffd54f");
@@ -1155,7 +1296,7 @@ void main() {
   // contrast, never clipped flat
   if (uPretty > 0.5) {
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(luma), col, 1.14);
+    col = mix(vec3(luma), col, 1.18);
     col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.86;
   }
   float fog = smoothstep(uFogRange.x, uFogRange.y, vDist);
@@ -1256,6 +1397,7 @@ interface RacerDraw {
   pos: V3; yaw: number; pitch: number; roll: number;
   frame: TrackFrame; lateral: number; height: number;
   dist: number; steer: number; visible: boolean;
+  gliding: boolean;
 }
 const blankFrame = (): TrackFrame => ({
   x: 0, z: 0, y: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0,
@@ -1297,6 +1439,8 @@ export class Race3D {
   private karts: KartBuffers[] = [];
   private skyBuf: WebGLBuffer;
   private shadowBuf: WebGLBuffer;
+  private coinBuf: GlBuffer | null = null;
+  private coinFrame = blankFrame();
   private cloudBuf: GlBuffer | null = null;
   private sunBuf: GlBuffer | null = null;
   private sunKey = "";
@@ -1328,7 +1472,7 @@ export class Race3D {
   private racers: RacerDraw[] = Array.from({ length: 8 }, () => ({
     pos: [0, 0, 0] as V3, yaw: 0, pitch: 0, roll: 0,
     frame: blankFrame(), lateral: 0, height: 0,
-    dist: 0, steer: 0, visible: true,
+    dist: 0, steer: 0, visible: true, gliding: false,
   }));
   private shadowData = new Float32Array(8 * 12 * 10);
 
@@ -1458,7 +1602,7 @@ export class Race3D {
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
       const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
       const topY = Math.max(...track.path.map((p) => p.y));
-      for (let i = 0; i < (this.detail === 3 ? 22 : 12); i++) {
+      for (let i = 0; i < (this.detail === 3 ? 30 : 16); i++) {
         const a = hash(i * 31) * Math.PI * 2;
         const rad = 260 + hash(i * 37) * 520;
         g.xf = {
@@ -1536,30 +1680,30 @@ export class Race3D {
       pf.y + lift,
       pf.z + pf.rz * p.x * ROAD_HALF,
     ];
-    const cf = frameAtInto(s.track, p.dist - 980, this.cf);
+    const cf = frameAtInto(s.track, p.dist - 1220, this.cf);
     const camPos: V3 = [
       cf.x + cf.rx * s.cam.x * ROAD_HALF * 0.94,
-      Math.max(cf.y + 13.2 + p.height * 4.6, pf.y + 7.4),
+      Math.max(cf.y + 16.4 + p.height * 4.6, pf.y + 8.6),
       cf.z + cf.rz * s.cam.x * ROAD_HALF * 0.94,
     ];
     const lookPos: V3 = [
-      pf.x + pf.tx * 30 + pf.rx * p.x * ROAD_HALF * 0.5,
+      pf.x + pf.tx * 38 + pf.rx * p.x * ROAD_HALF * 0.5,
       pf.y + 2.7 + lift * 0.72,
-      pf.z + pf.tz * 30 + pf.rz * p.x * ROAD_HALF * 0.5,
+      pf.z + pf.tz * 38 + pf.rz * p.x * ROAD_HALF * 0.5,
     ];
     const roll = s.cam.roll * 2.4;
     const up: V3 = vNorm([pf.rx * roll, 1, pf.rz * roll]);
     const canvas = gl.canvas as HTMLCanvasElement;
     const aspect = canvas.width / Math.max(1, canvas.height);
     const speedPct = p.speed / MAX_SPEED;
-    const fov = 65 + (s.cam.fov - 1) * 58 + speedPct * 3 +
+    const fov = 63 + (s.cam.fov - 1) * 54 + speedPct * 3 +
       (aspect < 1 ? (1 - aspect) * 24 : 0);
     // view distance follows the fog: geometry past the
     // fog's far edge is invisible, so it is not drawn
     const viewDist = perf ? 660 : light ? 1180
-      : this.detail === 3 ? 100000 : 1350;
+      : this.detail === 3 ? 100000 : 1520;
     mat4PerspectiveInto(this.mProj, clamp(fov, 60, 88), aspect, 0.5,
-      perf ? 820 : light ? 1400 : 2300);
+      perf ? 820 : light ? 1400 : this.detail === 3 ? 3400 : 2600);
     mat4LookAtInto(this.mView, camPos, lookPos, up);
     mat4MulInto(this.mVp, this.mProj, this.mView);
     // camera forward, for chunk/kart culling
@@ -1588,7 +1732,7 @@ export class Race3D {
       theme.sky.forEach((col, i) => {
         gl.uniform3fv(loc.skyC[i] ?? null, rgb(col));
       });
-      gl.uniform1f(loc.skyPretty, this.detail === 3 ? 1 : 0);
+      gl.uniform1f(loc.skyPretty, this.detail >= 2 ? 1 : 0);
       gl.uniform1f(loc.skyTime, t);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc.skyPos);
@@ -1601,12 +1745,12 @@ export class Race3D {
     gl.uniformMatrix4fv(loc.uView, false, this.mView);
     const fogRange: [number, number] = perf ? [150, 580]
       : light ? [230, 1050]
-      : this.detail === 3 ? [380, 1850] : [300, 1280];
+      : this.detail === 3 ? [430, 2150] : [340, 1440];
     gl.uniform3fv(loc.uFogColor, rgb(perf ? "#e8f5e9" : theme.fog));
     gl.uniform2f(loc.uFogRange, fogRange[0], fogRange[1]);
     gl.uniform1f(loc.uAlpha, 1);
     gl.uniform3f(loc.uCamPos, camPos[0], camPos[1], camPos[2]);
-    gl.uniform1f(loc.uPretty, this.detail === 3 ? 1 : this.detail === 2 ? 0.45 : 0);
+    gl.uniform1f(loc.uPretty, this.detail === 3 ? 1 : this.detail === 2 ? 0.62 : 0);
     gl.uniform1f(loc.uTime, t);
     const bindGeo = (b: GlBuffer) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
@@ -1684,7 +1828,10 @@ export class Race3D {
     r0.pos[1] = kartPos[1] + bounce;
     r0.pos[2] = kartPos[2];
     r0.yaw = Math.atan2(pf.tx, pf.tz) - p.angle;
-    r0.pitch = -Math.atan(pf.slope) + (p.gliding ? -0.06 : 0);
+    r0.pitch = -Math.atan(pf.slope) + (p.gliding ? -0.06 : 0) +
+      // trick backflip: a full turn over the spin timer
+      (p.trickSpinT > 0 ? (0.5 - p.trickSpinT) / 0.5 * Math.PI * 2 : 0);
+    r0.gliding = p.gliding;
     r0.roll = clamp(-p.steerVis * 0.05 - p.angle * 0.16, -0.22, 0.22);
     r0.lateral = p.x; r0.height = p.height;
     r0.dist = p.dist; r0.steer = p.steerVis; r0.visible = true;
@@ -1695,7 +1842,9 @@ export class Race3D {
       r.pos[1] = f.y + c.height * 6.5 + Math.sin(t * 14 + c.phase) * 0.04;
       r.pos[2] = f.z + f.rz * c.x * ROAD_HALF;
       r.yaw = Math.atan2(f.tx, f.tz) - c.angle;
-      r.pitch = -Math.atan(f.slope);
+      r.pitch = -Math.atan(f.slope) +
+        (c.trickSpinT > 0 ? (0.5 - c.trickSpinT) / 0.5 * Math.PI * 2 : 0);
+      r.gliding = c.gliding;
       r.roll = clamp(-c.angle * 0.16, -0.2, 0.2);
       r.lateral = c.x; r.height = c.height;
       r.dist = c.dist; r.steer = Math.sign(c.angle);
@@ -1788,12 +1937,58 @@ export class Race3D {
           drawGeo(kart.wheel as GlBuffer, this.mTmp);
         });
       }
-      if (r.height > 0.04) {
+      if (r.gliding && r.height > 0.04) {
         const sway = Math.sin(t * 2.6 + i * 1.7) * 0.07;
         mat4ModelInto(this.mTmp, [0, (r.height - 1) * 1.2, 0], 0, 0, sway,
           clamp(r.height, 0.25, 1.15));
         mat4MulInto(this.mTmp, this.mModel, this.mTmp);
         drawGeo(kart.kite, this.mTmp);
+      }
+    }
+
+    // ----- coins -----
+    // Spinning gold discs on the course (and the ones
+    // knocked loose), drawn in every quality mode: they
+    // are gameplay, not decoration. Only coins near the
+    // player along the course are drawn.
+    {
+      if (!this.coinBuf) {
+        const g = new Geo();
+        g.cylinder(0, 0, 0, 1.12, 0.3, "#c9a227", 14, "z", 0.3);
+        g.cylinder(0, 0, 0, 0.84, 0.36, "#ffd54f", 14, "z", 0.45);
+        g.cone(0, 0, 0.22, 0.42, 0.3, "#fff8e1", 5, 0.5);
+        this.coinBuf = this.upload(g);
+      }
+      const len = s.track.len;
+      const lapDist = ((p.dist % len) + len) % len;
+      const drawCoin = (
+        dist: number, x: number, air: boolean, seed: number,
+      ) => {
+        const f = frameAtInto(s.track, dist, this.coinFrame);
+        const bob = Math.sin(t * 3 + seed * 1.7) * 0.22;
+        const pos: V3 = [
+          f.x + f.rx * x * ROAD_HALF,
+          f.y + (air ? 7.4 : 1.45) + bob,
+          f.z + f.rz * x * ROAD_HALF,
+        ];
+        const yaw = Math.atan2(f.tx, f.tz) + t * 3.4 + seed;
+        mat4ModelInto(this.mModel, pos, yaw, 0, 0);
+        drawGeo(this.coinBuf as GlBuffer, this.mModel);
+      };
+      for (let i = 0; i < s.track.coins.length; i++) {
+        if (s.time - (s.coinTakenAt[i] as number) < COIN_RESPAWN) continue;
+        const coin = s.track.coins[i] as TrackData["coins"][number];
+        let ahead = coin.seg * SEG_LEN - lapDist;
+        if (ahead > len / 2) ahead -= len;
+        if (ahead < -len / 2) ahead += len;
+        if (ahead < -1600 || ahead > 26000) continue;
+        drawCoin(coin.seg * SEG_LEN, coin.x, coin.air, i * 0.9);
+      }
+      for (const d of s.droppedCoins) {
+        const ahead = d.dist - p.dist;
+        if (ahead < -1600 || ahead > 26000) continue;
+        if (s.time > d.expires) continue;
+        drawCoin(d.dist, d.x, d.air, d.dist * 0.01);
       }
     }
 
@@ -1850,16 +2045,46 @@ export class Race3D {
           cols[Math.floor(Math.random() * cols.length)] as string,
           0.65, 2.2, 0, 0.95);
       }
-      // CPU drift smoke, only near the camera, normal+
+      // landing dust after a jump
+      if (p.landT > 0.3 && Math.random() < 0.9 * spawnScale)
+        this.spawn(rear(player, Math.random() < 0.5 ? -1 : 1),
+          [(Math.random() - 0.5) * 6, 1.8, (Math.random() - 0.5) * 6],
+          "#d7ccc8", 1.5, 0.55, 3.4, 0.45);
+      // coin sparkle around the player on a pickup or loss
+      if (p.coinFlashT > 0 && Math.random() < 0.85 * spawnScale)
+        this.spawn(
+          [kartPos[0] + (Math.random() - 0.5) * 4,
+           kartPos[1] + 1.6 + Math.random() * 1.6,
+           kartPos[2] + (Math.random() - 0.5) * 4],
+          [(Math.random() - 0.5) * 2, 2.6, (Math.random() - 0.5) * 2],
+          p.coinDelta >= 0 ? "#ffd54f" : "#ef5350",
+          0.55, 0.5, 0.2, 0.95);
+      // CPU drift smoke + tier sparks + boost flame,
+      // only near the camera, normal+ — so a rival's
+      // charge and boost read like the player's own
       if (this.detail >= 2)
         s.cpus.forEach((c, ci) => {
-          if (!c.drifting || Math.random() > 0.4) return;
+          if (!c.drifting && c.boostT <= 0) return;
           const r = racers[ci + 1] as RacerDraw;
           if (!r.visible) return;
           const d = Math.hypot(r.pos[0] - camPos[0], r.pos[2] - camPos[2]);
-          if (d > 130) return;
-          this.spawn(rear(r, Math.random() < 0.5 ? -1 : 1),
-            [0, 1.5, 0], "#eceff1", 1.4, 0.5, 3, 0.35);
+          if (d > 150) return;
+          if (c.drifting && Math.random() < 0.5) {
+            const tier = chargeTier(c.charge);
+            const tierCols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
+            this.spawn(rear(r, Math.random() < 0.5 ? -1 : 1),
+              [0, 1.5, 0],
+              tier > 0 && Math.random() < 0.6
+                ? (tierCols[tier] as string) : "#eceff1",
+              tier > 0 ? 0.6 : 1.4, 0.45, tier > 0 ? 0.3 : 3, 0.5);
+          }
+          if (c.boostT > 0 && Math.random() < 0.8) {
+            const cols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
+            const f = r.frame;
+            this.spawn(rear(r, Math.random() < 0.5 ? -0.55 : 0.55),
+              [-f.tx * 15, 0.4, -f.tz * 15],
+              cols[c.boostTier] || "#ffa726", 1.05, 0.3, -1.4, 0.85);
+          }
         });
     }
     // update + draw particles (preallocated upload)
@@ -1920,6 +2145,7 @@ export class Race3D {
     const gl = this.gl;
     this.free(this.farBuf);
     for (const c of this.chunkBufs) this.free(c.buf);
+    this.free(this.coinBuf);
     this.free(this.cloudBuf);
     this.free(this.sunBuf);
     for (const k of this.karts) {
