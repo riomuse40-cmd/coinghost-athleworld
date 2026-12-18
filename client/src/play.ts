@@ -793,13 +793,13 @@ export function gearEffectText(kind: PlayKind, power: number): string {
     case "baseball":
       return `芯の猶予±${(0.09 + p * 0.012).toFixed(3)}秒・球が遅い${p >= 2 ? "・球種が見える" : ""}`;
     case "soccerpk":
-      return `キーパーの届く半径-${Math.min(30, p * 3)}px・ゴールごとに+${p * 8}点`;
+      return `キーパーの届く半径-${Math.min(40, p * 3)}px・ゴールごとに+${p * 8}点`;
     case "boxing":
       return `予告時間${(0.55 + p * 0.04).toFixed(2)}秒・パンチの威力+${p}`;
     case "billiards":
       return `狙いの線+${p * 30}px・ポケット半径${22 + Math.min(14, p * 1.5)}px`;
     case "ski":
-      return `曲がる速さ+${p * 4}%・門の幅+${Math.min(44, p * 4)}px`;
+      return `曲がる速さ+${p * 4}%・門の半分の幅+${Math.min(44, p * 4)}px`;
     case "hitblow":
       return `CPUが迷う確率+${Math.min(42, p * 6)}%${p >= 3 ? "・3回目でヒント" : ""}`;
   }

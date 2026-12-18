@@ -1675,14 +1675,14 @@ export function BoxingGame({ light, perf, power, fee, onFinish }: CardGameProps)
         role="img"
         aria-label="ボクシングの画面。光った拳の反対側へよけて、パンチで反撃する"
       />
-      <div className="mt-2 flex flex-wrap justify-center gap-2">
+      <div className="mt-2 grid grid-cols-3 gap-2">
         <button type="button" aria-label="左へよける" className={btnCls(perf)}
-          onPointerDown={() => act("left")}>◀ 左へよける</button>
+          onPointerDown={() => act("left")}>◀ 左へ</button>
         <button type="button" aria-label="パンチする"
-          className={`rounded-2xl bg-[#c62828] px-8 py-3 font-black text-white active:scale-[0.97] ${perf ? "text-[24px]" : "text-[22px]"}`}
+          className={`rounded-2xl bg-[#c62828] px-4 py-3 font-black text-white active:scale-[0.97] ${perf ? "text-[24px]" : "text-[22px]"}`}
           onPointerDown={() => act("punch")}>パンチ！</button>
         <button type="button" aria-label="右へよける" className={btnCls(perf)}
-          onPointerDown={() => act("right")}>右へよける ▶</button>
+          onPointerDown={() => act("right")}>右へ ▶</button>
       </div>
       <Msg perf={perf}>{msg}</Msg>
     </div>
