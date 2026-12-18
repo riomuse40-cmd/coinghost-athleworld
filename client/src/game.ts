@@ -110,6 +110,11 @@
 // the jump bonus is capped at +8% and run speed at +20%, so no
 // outfit ever leaps a gate that needs a technique.
 
+import {
+  PLAY_FEES, PLAY_GEAR, defaultPlayGear, playGearById,
+  type PlayKind,
+} from "./play";
+
 export interface BestRecord {
   time: number;
   rec: number[][]; // [x, y, facing] absolute samples every 0.08s
@@ -1866,6 +1871,15 @@ export interface SaveData {
   ownedRaceKites: string[];
   raceTrack: string;
   ownedRaceTracks: string[];
+  // 遊び広場 (fishing / archery / putting): gear bought
+  // with coins, best score and rounds played per game.
+  // Like the garage, ownership and records survive
+  // rebirth — they are the fox's, not the life's.
+  playGear: Record<string, string>; // equipped gear id per game
+  ownedPlayGear: string[];
+  playBest: Record<string, number>; // best score per game
+  playPlays: Record<string, number>; // rounds played per game
+  playEarned: number; // total prize coins ever won there
   quality: QualityMode; // render quality / lag setting
   // internal resolution for きれいMAX: fixed supersampling,
   // never learned down (see PRETTY_SCALE)
@@ -1960,6 +1974,18 @@ export function defaultSave(): SaveData {
     ownedRaceKites: ["standard"],
     raceTrack: "stardust",
     ownedRaceTracks: ["stardust"],
+    playGear: {
+      fishing: defaultPlayGear("fishing"),
+      archery: defaultPlayGear("archery"),
+      golf: defaultPlayGear("golf"),
+    },
+    ownedPlayGear: [
+      defaultPlayGear("fishing"), defaultPlayGear("archery"),
+      defaultPlayGear("golf"),
+    ],
+    playBest: {},
+    playPlays: {},
+    playEarned: 0,
     quality: "auto",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
@@ -2638,6 +2664,40 @@ export function normalizeSave(raw: unknown): SaveData {
       r.ownedRaceTracks, (id) => RACE_TRACKS.some((t) => t.id === id),
       ["stardust"],
     ),
+    ...(() => {
+      const ownedPlayGear = ownedList(
+        r.ownedPlayGear, (id) => PLAY_GEAR.some((g) => g.id === id),
+        [defaultPlayGear("fishing"), defaultPlayGear("archery"),
+          defaultPlayGear("golf")],
+      );
+      const rawGear = (r.playGear && typeof r.playGear === "object")
+        ? r.playGear as Record<string, unknown> : {};
+      const playGear: Record<string, string> = {};
+      for (const kind of ["fishing", "archery", "golf"] as PlayKind[]) {
+        const id = rawGear[kind];
+        playGear[kind] = typeof id === "string" &&
+          ownedPlayGear.includes(id) && playGearById(id).kind === kind
+          ? id : defaultPlayGear(kind);
+      }
+      const numRec = (raw: unknown): Record<string, number> => {
+        const out: Record<string, number> = {};
+        if (raw && typeof raw === "object")
+          for (const kind of ["fishing", "archery", "golf"]) {
+            const v = (raw as Record<string, unknown>)[kind];
+            if (typeof v === "number" && Number.isFinite(v) && v > 0)
+              out[kind] = Math.floor(v);
+          }
+        return out;
+      };
+      return {
+        playGear,
+        ownedPlayGear,
+        playBest: numRec(r.playBest),
+        playPlays: numRec(r.playPlays),
+        playEarned: typeof r.playEarned === "number" &&
+          Number.isFinite(r.playEarned) ? clampCoin(r.playEarned) : 0,
+      };
+    })(),
     quality:
       r.quality === "light" || r.quality === "performance" ||
         r.quality === "normal" || r.quality === "pretty"
@@ -2707,6 +2767,11 @@ export interface HudState {
   ownedRaceKites: string[];
   raceTrack: string;
   ownedRaceTracks: string[];
+  playGear: Record<string, string>;
+  ownedPlayGear: string[];
+  playBest: Record<string, number>;
+  playPlays: Record<string, number>;
+  playEarned: number;
   interact: string; // label of the door/stall in reach, "" when none
   emoteName: string; // the current skin+pet greeting, for the button
   // equipped gear totals (jump already capped)
@@ -2941,7 +3006,7 @@ interface Callbacks {
   // rebirth panel (the pause screen, scrolled to it)
   onOpenRebirth: () => void;
   // a door / stall in the gathering hall was used
-  onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena" | "race") => void;
+  onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play") => void;
   // the greeting pose was played; the app broadcasts it
   onEmote?: (text: string) => void;
   // a shot was fired or a hit landed on me in an online
@@ -3416,7 +3481,7 @@ const SPAWN_X = 356;
 // stand in the freed west wing at a wide 220px pitch, clear
 // of the move door, the blocks and the course gate. Every
 // other floor keeps the authored layout untouched.
-const HALL_W = 960;
+const HALL_W = 1180;
 const spawnXFor = (id: number) =>
   SPAWN_X + (FLOOR_OFF[id] ?? 0) + (id === 1 ? HALL_W : 0);
 const DOOR_RETURN_X = 72; // far-left move door: back, always open
@@ -3727,7 +3792,7 @@ export interface DoorEnt {
   y: number; // feet level it stands on
   label: string; // sign over it
   prompt: string; // interact prompt
-  kind: "move" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race";
+  kind: "move" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play";
   toX?: number;
   toFloorY?: number;
   locked?: string; // shown instead of opening (duel gate)
@@ -4621,13 +4686,17 @@ export function buildWorld(): Scene {
         // the board body still clears the practice door
         { x: 624, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
         { x: 800, y: F, label: "試し跳びの庭", prompt: "練習場へ行く", kind: "practice" },
+        // the coin-play corner east of the practice door:
+        // its plate (~950..1090) clears the practice plate
+        // (~716..884) and the workshop starts past HALL_W
+        { x: 1020, y: F, label: "遊び広場", prompt: "遊び広場でコインを使って遊ぶ", kind: "play" },
       );
       // a cloud step up to the workshop galleries: floor 1
       // has no air jump yet, and hopping up via a block top
       // (head-butting it on the way) was the only route to
       // the upper perks. Step -> gallery -> gallery, each
       // rise a plain jump, clear of the door plates.
-      plat(980, F - 150, 120, "cloud");
+      plat(1200, F - 150, 120, "cloud");
     } else {
       shiftFrom(mark, FLOOR_OFF[c.id] as number);
     }
@@ -6214,6 +6283,64 @@ export class Game {
   }
   setRaceKart(id: string) { this.setRaceGear("kart", id); }
   buyRaceKart(id: string): boolean { return this.buyRaceGear("kart", id); }
+  // ----- 遊び広場: gear, entry fees and prizes share the
+  // garage rules — the price on the tag is the price that
+  // leaves the purse, ownership is saved at once and
+  // survives rebirth. -----
+  setPlayGear(id: string): boolean {
+    const def = PLAY_GEAR.find((g) => g.id === id);
+    if (!def || !this.save.ownedPlayGear.includes(id)) return false;
+    this.save.playGear[def.kind] = id;
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  buyPlayGear(id: string): boolean {
+    const def = PLAY_GEAR.find((g) => g.id === id);
+    if (!def) return false;
+    if (this.save.ownedPlayGear.includes(id)) return this.setPlayGear(id);
+    if (this.purse() < def.price) {
+      this.toast(`コインが足りない（あと${fmtNum(def.price - this.purse())}枚）`);
+      return false;
+    }
+    this.spend(def.price);
+    this.save.ownedPlayGear.push(id);
+    this.save.playGear[def.kind] = id;
+    this.toast(`${def.name}を買った。遊び広場で使える`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // the entry fee: only the listed stakes, spent exactly
+  // as shown on the start button, counted as a round
+  payPlayFee(kind: PlayKind, fee: number): boolean {
+    if (!PLAY_FEES.includes(fee)) return false;
+    if (this.purse() < fee) {
+      this.toast(`参加費が足りない（あと${fmtNum(fee - this.purse())}枚）`);
+      return false;
+    }
+    this.spend(fee);
+    this.save.playPlays[kind] = (this.save.playPlays[kind] ?? 0) + 1;
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // prize money at the end of a round: real income like a
+  // lap payout, and the best score is kept for the board
+  grantPlayReward(kind: PlayKind, score: number, reward: number) {
+    const s = Math.max(0, Math.floor(score));
+    if (s > (this.save.playBest[kind] ?? 0)) this.save.playBest[kind] = s;
+    if (reward > 0) {
+      const amount = clampCoin(Math.round(reward));
+      this.save.coins = clampCoin(this.save.coins + amount);
+      this.save.stats.earned = clampCoin(this.save.stats.earned + amount);
+      this.save.lifeEarned = clampCoin(this.save.lifeEarned + amount);
+      this.save.playEarned = clampCoin(this.save.playEarned + amount);
+    }
+    this.dirty();
+    this.emitHud();
+  }
   // an item bought on the board arrives (not auto-equipped:
   // the buyer chooses when to wear / wield it)
   grantItem(kind: string, itemId: string): boolean {
@@ -6882,6 +7009,11 @@ export class Game {
     if (door.kind === "race") {
       this.sfx("ghost");
       this.cb.onOpenPanel?.("race");
+      return;
+    }
+    if (door.kind === "play") {
+      this.sfx("ghost");
+      this.cb.onOpenPanel?.("play");
       return;
     }
     if (door.kind === "practice") {
@@ -10473,6 +10605,11 @@ export class Game {
       ownedRaceKites: this.save.ownedRaceKites,
       raceTrack: this.save.raceTrack,
       ownedRaceTracks: this.save.ownedRaceTracks,
+      playGear: this.save.playGear,
+      ownedPlayGear: this.save.ownedPlayGear,
+      playBest: this.save.playBest,
+      playPlays: this.save.playPlays,
+      playEarned: this.save.playEarned,
       quality: this.save.quality,
       prettyScale: this.save.prettyScale,
       stats: this.save.stats,
@@ -10884,7 +11021,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（釣り・的当て・パット）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -13703,6 +13840,11 @@ export class Game {
       ownedRaceKites: [...this.save.ownedRaceKites],
       raceTrack: this.save.raceTrack,
       ownedRaceTracks: [...this.save.ownedRaceTracks],
+      playGear: { ...this.save.playGear },
+      ownedPlayGear: [...this.save.ownedPlayGear],
+      playBest: { ...this.save.playBest },
+      playPlays: { ...this.save.playPlays },
+      playEarned: this.save.playEarned,
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -13827,6 +13969,10 @@ export class Game {
       hud.raceTire, hud.ownedRaceTires.join(","),
       hud.raceKite, hud.ownedRaceKites.join(","),
       hud.raceTrack, hud.ownedRaceTracks.join(","),
+      hud.ownedPlayGear.join(","),
+      Object.values(hud.playGear).join(","),
+      Object.values(hud.playBest).join(","),
+      Object.values(hud.playPlays).join(","), hud.playEarned,
       hud.shopUnlocked ? 1 : 0,
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,
@@ -15270,6 +15416,34 @@ export class Game {
         ctx.fillRect(d.x + 50, d.y - 92, 6, 48);
         drawIcon(ctx, "starbow", d.x - 26, d.y - 70, 34, "#5d4037", "#f57c00");
         drawIcon(ctx, "bokken", d.x + 24, d.y - 70, 34, "#5d4037", "#f57c00");
+      } else if (d.kind === "play") {
+        // the play corner: a striped tent over a counter
+        // with a rod, a target and a ball on it
+        ctx.fillStyle = "#5d4037";
+        ctx.fillRect(d.x - 52, d.y - 40, 104, 40);
+        ctx.fillStyle = "#8d6e63";
+        ctx.fillRect(d.x - 58, d.y - 48, 116, 10);
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = i % 2 ? "#f4ecd8" : "#2e7d32";
+          ctx.beginPath();
+          ctx.moveTo(d.x - 62 + i * 21, d.y - 88);
+          ctx.lineTo(d.x - 52 + i * 21, d.y - 108);
+          ctx.lineTo(d.x - 31 + i * 21, d.y - 108);
+          ctx.lineTo(d.x - 41 + i * 21, d.y - 88);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = "#4e342e";
+        ctx.fillRect(d.x - 56, d.y - 88, 6, 44);
+        ctx.fillRect(d.x + 50, d.y - 88, 6, 44);
+        // target rings on the counter
+        for (const [r, col] of [[16, "#e53935"], [11, "#ffffff"], [6, "#e53935"]] as const) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(d.x - 26, d.y - 66, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawIcon(ctx, "coin", d.x + 24, d.y - 66, 32, "#8d5a00", "#ffb300");
       } else if (d.kind === "trade") {
         // exchange board: pinned notices and a coin scale
         ctx.fillStyle = "#4e342e";
@@ -15386,6 +15560,7 @@ export class Game {
         : d.kind === "arena" ? d.y - 176
         : d.kind === "wardrobe" ? d.y - 196
         : d.kind === "shop" ? d.y - 190
+        : d.kind === "play" ? d.y - 140
         : d.kind === "race" ? d.y - 140
         : d.y - 152;
       // the duel gate already wears its lock on the gate
@@ -15405,12 +15580,14 @@ export class Game {
         const half = d.kind === "arena" ? 46
           : d.kind === "shop" ? 64
           : d.kind === "trade" ? 56
+          : d.kind === "play" ? 64
           : d.kind === "race" ? 58
           : 36;
         const top = d.kind === "arena" ? d.y - 164
           : d.kind === "shop" ? d.y - 114
           : d.kind === "trade" ? d.y - 152
           : d.kind === "wardrobe" ? d.y - 144
+          : d.kind === "play" ? d.y - 110
           : d.kind === "race" ? d.y - 118
           : d.y - 134;
         roundRect(ctx, d.x - half, top, half * 2, d.y - top, 10);

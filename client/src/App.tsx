@@ -45,6 +45,7 @@ type WeaponRule,
 WEAPON_RULE_LABEL,
 } from "./game";
 import { RaceScreen } from "./race-ui";
+import { PlayScreen } from "./play-ui";
 import {
 decodeSaveCode,
 encodeSaveCode,
@@ -719,7 +720,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
   const H = top + rows.length * rowH + 30;
   return (
     <svg viewBox={`0 0 840 ${H}`} className="w-full" role="img"
-      aria-label="星屑大聖堂の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、カート展示、取引所、試し跳びの庭、その右に強化の工房とアスレの順で、進むドアはアスレの囲いの屋根の上にある。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアはいつでも使えて、進むドアはその階の技を覚えるか、技のない階は一周クリアすると開く。決闘の門は3階の左端。頂上には星冠のゴール。地下は決闘場">
+      aria-label="星屑大聖堂の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、カート展示、取引所、試し跳びの庭、遊び広場、その右に強化の工房とアスレの順で、進むドアはアスレの囲いの屋根の上にある。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアはいつでも使えて、進むドアはその階の技を覚えるか、技のない階は一周クリアすると開く。決闘の門は3階の左端。頂上には星冠のゴール。地下は決闘場">
       <defs>
         <linearGradient id="mapWall" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1b2350" />
@@ -822,7 +823,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
                 <text x="138" y={base - 34} textAnchor="middle" fontSize="17"
                   fontWeight="900" fill="#ffe082">集いの広間</text>
                 <text x="64" y={y + 16} fontSize="15.5"
-                  fontWeight="700" fill="rgba(232,221,196,0.85)">鏡・ショップ・カート・取引所・庭</text>
+                  fontWeight="700" fill="rgba(232,221,196,0.85)">鏡・ショップ・カート・取引所・庭・遊び広場</text>
               </g>
             )}
             {row.kind === "summit" && found && (
@@ -1010,7 +1011,7 @@ export function App() {
   // refs, so the callbacks handed to it at creation always reach
   // the latest panel logic
   const panelActionRef = useRef<
-    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race") => void
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play") => void
   >(() => undefined);
   const emoteActionRef = useRef<(text: string) => void>(() => undefined);
 
@@ -1357,6 +1358,9 @@ export function App() {
   const [raceOpen, setRaceOpen] = useState(false);
   const racePausedRef = useRef(false);
   const raceOpenRef = useRef(false);
+  // 遊び広場: fishing / archery / putting beside the race
+  const [playOpen, setPlayOpen] = useState(false);
+  const playPausedRef = useRef(false);
   const [shopTab, setShopTab] = useState<
     "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit"
   >("weapon");
@@ -3430,10 +3434,32 @@ export function App() {
       gameRef.current?.setPaused(false);
     }
   }, []);
+  const openPlay = useCallback(() => {
+    if (gameRef.current?.inMatch()) {
+      showToast("決闘の試合中は遊び広場に行けない。決着がついてからね");
+      return;
+    }
+    setPlayOpen(true);
+    if (startedRef.current && gameRef.current) {
+      gameRef.current.setPaused(true);
+      playPausedRef.current = true;
+    }
+  }, [showToast]);
+  const closePlay = useCallback(() => {
+    setPlayOpen(false);
+    if (playPausedRef.current) {
+      playPausedRef.current = false;
+      gameRef.current?.setPaused(false);
+    }
+  }, []);
   const openLobby = useCallback(
-    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race") => {
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play") => {
       if (kind === "race") {
         openRace();
+        return;
+      }
+      if (kind === "play") {
+        openPlay();
         return;
       }
       if (kind === "arena") {
@@ -3462,7 +3488,7 @@ export function App() {
       }
       if (kind === "trade") void syncTrade();
     },
-    [openOnline, syncTrade, showToast, openRace],
+    [openOnline, syncTrade, showToast, openRace, openPlay],
   );
   const closeLobby = useCallback(() => {
     setLobbyPanel(null);
@@ -3647,7 +3673,7 @@ export function App() {
               </span>
               <span className="text-[12px] font-bold text-white/55">枚</span>
             </div>
-            <div className="pointer-events-auto flex flex-wrap justify-end gap-1.5">
+            <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap justify-end gap-1.5">
               {started && (
                 <button
                   type="button"
@@ -3768,6 +3794,14 @@ export function App() {
                 onClick={openRace}
               >
                 レース
+              </button>
+              <button
+                type="button"
+                aria-label="遊び広場（釣り・的当て・パット。コインで道具を買い、参加費を払って遊び、得点で報酬）へ行く"
+                className="h-10 rounded-full bg-[#2e7d32]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
+                onClick={openPlay}
+              >
+                遊び広場
               </button>
             </div>
           </div>
@@ -4431,6 +4465,14 @@ export function App() {
                   className="shrink-0 border border-[#ffd54f]/80 bg-[#c62828]/85 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
                   星屑グランプリ
+                </button>
+                <button
+                  type="button"
+                  aria-label="遊び広場（釣り・的当て・パット）へ行く"
+                  onClick={openPlay}
+                  className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
+                >
+                  遊び広場
                 </button>
                 <button
                   type="button"
@@ -6821,7 +6863,7 @@ export function App() {
                   どこかで詰んだらポーズ画面から「この階の工房へ戻る」か
                   「1ステージへ戻る」でいつでも抜け出せる。</p>
                 <p><span className="text-[#2e7d32]">集いの広間</span><br />
-                  1階の左側が集いの広間。左から衣装の鏡、ショップ、取引所、「試し跳びの庭」の順に並んでいて、その右に工房とアスレがある。ショップは2階をクリアすると開放され（初回だけの条件で、転生して1階に戻っても開放済みのまま）、開放後はBキーでどこからでも開ける（決闘試合中は不可）。
+                  1階の左側が集いの広間。左から衣装の鏡、ショップ、星屑グランプリの展示カート、取引所、「試し跳びの庭」、遊び広場の順に並んでいて、その右に工房とアスレがある。ショップは2階をクリアすると開放され（初回だけの条件で、転生して1階に戻っても開放済みのまま）、開放後はBキーでどこからでも開ける（決闘試合中は不可）。
                   近づいてEキーで開く。ショップでは武器・キャラ・ペット・エフェクト・帽子・服装を
                   まとめて買って着替えられる。取引所では財布にコインを預けて、ほかの狐へ送ったり、
                   帽子・服装・武器を掲示板で買い合ったりできる。
@@ -6954,6 +6996,8 @@ export function App() {
                   スタートして競える。相手がオフラインでもゴーストとは競争できる。
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
+                <p><span className="text-[#2e7d32]">遊び広場</span><br />
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び。星屑釣り（合わせと巻き取り）、星的当て（動く的を狙う）、星屑パット（角度と強さ）の3つで、参加費を払って遊び、得点次第で最大 参加費×2.5 の報酬が戻る。竿・弓・ボールはコインで買えて、転生しても残る。塔の周回効率が本筋で、こちらは息抜きだよ。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -7072,6 +7116,24 @@ export function App() {
               showToast(`星屑グランプリ ${place}位！ 報酬 ${fmtCoins(coins)}枚を受け取った`);
             }}
             onClose={closeRace}
+          />
+        )}
+        {playOpen && (
+          <PlayScreen
+            coins={hud?.coins ?? 0}
+            quality={hud?.quality ?? "auto"}
+            playGear={hud?.playGear ?? {}}
+            ownedPlayGear={hud?.ownedPlayGear ?? []}
+            playBest={hud?.playBest ?? {}}
+            playPlays={hud?.playPlays ?? {}}
+            onBuyGear={(id) => gameRef.current?.buyPlayGear(id) ?? false}
+            onSelectGear={(id) => gameRef.current?.setPlayGear(id)}
+            onPayFee={(kind, fee) => gameRef.current?.payPlayFee(kind, fee) ?? false}
+            onReward={(kind, score, reward) => {
+              gameRef.current?.grantPlayReward(kind, score, reward);
+              showToast(`遊び広場の報酬 ${fmtCoins(reward)}枚を受け取った`);
+            }}
+            onClose={closePlay}
           />
         )}
       </OneScreen.Fill>
