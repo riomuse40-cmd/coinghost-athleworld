@@ -111,7 +111,7 @@
 // outfit ever leaps a gate that needs a technique.
 
 import {
-GAMBLE_ITEMS, PLAY_COLLECTION, PLAY_FEES, PLAY_GEAR, PLAY_KIND_IDS,
+GAMBLE_ITEMS, PLAY_COLLECTION, PLAY_FEES_LOG, PLAY_GEAR, PLAY_KIND_IDS,
 defaultPlayGear, gearEffectText, playGearById, playRatingDelta,
 type PlayKind,
 } from "./play";
@@ -1917,6 +1917,7 @@ export interface SaveData {
   // server can settle offline earnings on load without the
   // client having to stay awake to count them
   ghostRate: number;
+  ghostRateLog10: number; // log10 coins/sec, -1 = none (past the cap)
 }
 
 
@@ -1933,7 +1934,7 @@ export interface GambleUpgradeDef {
 export const GAMBLE_UPGRADES: GambleUpgradeDef[] = [
   { id: "payout", name: "配当アップ", base: 800, growth: 2.6,
     desc: "すべての配当が増える",
-    effect: (lv) => `配当 ×${Math.pow(1.15, lv).toFixed(2)}` },
+    effect: (lv) => `配当 ×${(1.25 * Math.pow(1.18, lv)).toFixed(2)}` },
   { id: "luck", name: "大当たり率アップ", base: 1500, growth: 2.9,
     desc: "7と★が出やすくなる",
     effect: (lv) => `7の重み +${(lv * 18).toFixed(0)}%` },
@@ -1958,8 +1959,46 @@ export const GAMBLE_UPGRADES: GambleUpgradeDef[] = [
 ];
 export const gambleUpgradeCost = (def: GambleUpgradeDef, lv: number): number =>
   Math.min(COIN_CAP, Math.round(def.base * Math.pow(def.growth, lv)));
+// bulk buying (x10 / x100 / 買えるだけ): the geometric
+// price sum in log10, so a purse past the double ceiling
+// still buys exactly as many levels as it can afford —
+// no cap, and the total on the button is the total that
+// leaves the purse
+export const gambleUpgradeCostLog10 = (
+  def: GambleUpgradeDef, lv: number,
+): number => Math.log10(def.base) + lv * Math.log10(def.growth);
+export function gambleUpgradeBulk(
+  def: GambleUpgradeDef, lv: number, count: number,
+): { count: number; totalLog: number } {
+  if (count <= 0) return { count: 0, totalLog: -1 };
+  const first = gambleUpgradeCostLog10(def, lv);
+  const g = def.growth;
+  // sum = base*g^lv * (g^count - 1)/(g - 1), in log10
+  // log10(g^count - 1) without materialising g^count
+  const totalLog = first + count * Math.log10(g) +
+    Math.log10(1 - Math.pow(g, -count)) - Math.log10(g - 1);
+  return { count, totalLog };
+}
+export function gambleUpgradeMaxAffordable(
+  def: GambleUpgradeDef, lv: number, purseLog: number,
+): { count: number; totalLog: number } {
+  if (!Number.isFinite(purseLog)) return { count: 0, totalLog: -1 };
+  let lo = 0;
+  let hi = 1;
+  while (gambleUpgradeBulk(def, lv, hi).totalLog <= purseLog) {
+    lo = hi;
+    hi *= 2;
+    if (hi > 100000) break;
+  }
+  while (lo + 1 < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (gambleUpgradeBulk(def, lv, mid).totalLog <= purseLog) lo = mid;
+    else hi = mid;
+  }
+  return gambleUpgradeBulk(def, lv, lo);
+}
 export const gamblePayoutMul = (lv: Record<string, number>): number =>
-  Math.pow(1.15, lv["payout"] ?? 0);
+  1.25 * Math.pow(1.18, lv["payout"] ?? 0);
 
 // The coin economy has no purchase ceiling, so compounding
 // multipliers (stamps x1.5, まるもうけ袋 x1.35, rebirth
@@ -2058,6 +2097,21 @@ export function spendCoinsLog10From(
   const exp = Math.max(0, Math.floor(restLog - 295));
   return normalizeCoins(Math.pow(10, restLog - exp), exp);
 }
+// log10 amounts with -1 as "none": add/subtract without
+// ever materialising the number, so income past 1e308
+// keeps accumulating instead of pinning at the cap
+export const logAddAmount = (a: number, b: number): number => {
+  if (a < 0) return b;
+  if (b < 0) return a;
+  const hi = Math.max(a, b);
+  return hi + Math.log10(1 + Math.pow(10, Math.min(a, b) - hi));
+};
+export const logSubAmount = (a: number, b: number): number => {
+  if (a < 0 || b >= a) return -1;
+  if (b < 0) return a;
+  return a + Math.log10(1 - Math.pow(10, b - a));
+};
+
 // the purse as one number for affordability checks:
 // saturates at COIN_CAP, which is >= every price tag,
 // so a check against any price stays truthful
@@ -2069,7 +2123,7 @@ export function purseAsNumber(purse: CoinAmount): number {
 
 export function defaultSave(): SaveData {
   return {
-    v: 30,
+    v: 31,
     playerName: "",
     // no starting purse: the first lap pays about a dozen coins,
     // and the first technique costs thousands of those laps until
@@ -2154,6 +2208,7 @@ export function defaultSave(): SaveData {
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
     ghostRate: 0,
+    ghostRateLog10: -1,
   };
 }
 
@@ -2615,7 +2670,7 @@ export function normalizeSave(raw: unknown): SaveData {
       : 0,
   );
   return {
-    v: 30,
+    v: 31,
     coins: purseNorm.coins,
     coinExp: purseNorm.coinExp,
     upgrades,
@@ -2755,6 +2810,23 @@ export function normalizeSave(raw: unknown): SaveData {
                       },
                     ];
                   }),
+                )
+              : version < 31
+              ? // v31 widened floor 1's hall by 220px for the
+                // gamble hall building; course 1 recordings
+                // shift east with the floor
+                Object.fromEntries(
+                  Object.entries(r.best).map(([k, rec]) => [
+                    k,
+                    {
+                      time: rec.time,
+                      rec: (rec.rec ?? []).map((pt) => [
+                        (pt[0] ?? 0) + (k === "1" ? 220 : 0),
+                        pt[1] ?? 0,
+                        pt[2] ?? 1,
+                      ]),
+                    },
+                  ]),
                 )
               : r.best
         : {}),
@@ -2966,6 +3038,11 @@ export function normalizeSave(raw: unknown): SaveData {
       typeof r.ghostRate === "number" && Number.isFinite(r.ghostRate)
         ? clampCoin(r.ghostRate)
         : 0,
+    ghostRateLog10:
+      typeof r.ghostRateLog10 === "number" &&
+        Number.isFinite(r.ghostRateLog10)
+        ? Math.max(-1, Math.min(100000, r.ghostRateLog10))
+        : -1,
   };
 }
 
@@ -2995,6 +3072,7 @@ export interface HudState {
   deaths: number;
   ghostsTotal: number;
   ghostRate: number; // coins per minute from all shadow foxes
+  ghostRateText: string; // same rate, true size past the cap
   progress: number; // 0..1 in course
   // rebirth: lives lived, shards in hand, the permanent coin
   // multiplier from every shard ever earned, what rebirthing
@@ -3266,7 +3344,7 @@ interface Callbacks {
   onHud: (h: HudState) => void;
   onToast: (msg: string) => void;
   onSave: (s: SaveData) => void;
-  onOffline: (amount: number) => void;
+  onOffline: (amount: number, amountLog10?: number) => void;
   // a lap just cleared: the app submits the time and ghost
   // recording to the online ranking
   onCourseClear?: (courseId: number, time: number, rec: number[][]) => void;
@@ -3274,7 +3352,7 @@ interface Callbacks {
   // rebirth panel (the pause screen, scrolled to it)
   onOpenRebirth: () => void;
   // a door / stall in the gathering hall was used
-  onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play") => void;
+  onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble") => void;
   // the greeting pose was played; the app broadcasts it
   onEmote?: (text: string) => void;
   // a shot was fired or a hit landed on me in an online
@@ -3771,7 +3849,7 @@ const SPAWN_X = 356;
 // stand in the freed west wing at a wide 220px pitch, clear
 // of the move door, the blocks and the course gate. Every
 // other floor keeps the authored layout untouched.
-const HALL_W = 1180;
+const HALL_W = 1400;
 const spawnXFor = (id: number) =>
   SPAWN_X + (FLOOR_OFF[id] ?? 0) + (id === 1 ? HALL_W : 0);
 const DOOR_RETURN_X = 72; // far-left move door: back, always open
@@ -4082,7 +4160,7 @@ export interface DoorEnt {
   y: number; // feet level it stands on
   label: string; // sign over it
   prompt: string; // interact prompt
-  kind: "move" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play";
+  kind: "move" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble";
   toX?: number;
   toFloorY?: number;
   locked?: string; // shown instead of opening (duel gate)
@@ -4976,17 +5054,22 @@ export function buildWorld(): Scene {
         // the board body still clears the practice door
         { x: 624, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
         { x: 800, y: F, label: "試し跳びの庭", prompt: "練習場へ行く", kind: "practice" },
-        // the coin-play corner east of the practice door:
+      // the coin-play corner east of the practice door:
         // its plate (~950..1090) clears the practice plate
-        // (~716..884) and the workshop starts past HALL_W
+        // (~716..884)
         { x: 1020, y: F, label: "遊び広場", prompt: "遊び広場でコインを使って遊ぶ", kind: "play" },
+        // the gamble hall is a building of its own east of
+        // the plaza (v31 widened the hall by 220px for it):
+        // its plate (~1170..1310) clears the plaza plate and
+        // the workshop starts past HALL_W
+        { x: 1240, y: F, label: "ギャンブルホール", prompt: "ギャンブルホールに入る（台を選んで賭ける）", kind: "gamble" },
       );
       // a cloud step up to the workshop galleries: floor 1
       // has no air jump yet, and hopping up via a block top
       // (head-butting it on the way) was the only route to
       // the upper perks. Step -> gallery -> gallery, each
       // rise a plain jump, clear of the door plates.
-      plat(1200, F - 150, 120, "cloud");
+      plat(1420, F - 150, 120, "cloud");
     } else {
       shiftFrom(mark, FLOOR_OFF[c.id] as number);
     }
@@ -6598,6 +6681,51 @@ export class Game {
     this.emitHud();
     return true;
   }
+  // 買えるだけ一気に買う: every unowned gear tier of
+  // this game the purse can afford, cheapest first, in
+  // one press — the strongest bought tier ends equipped
+  buyPlayGearAll(kind: PlayKind): number {
+    const tiers = PLAY_GEAR
+      .filter((g) => g.kind === kind &&
+        !this.save.ownedPlayGear.includes(g.id))
+      .sort((a, b) => a.price - b.price);
+    let bought = 0;
+    let spentLog = -1;
+    for (const g of tiers) {
+      const priceLog = g.price > 0 ? Math.log10(g.price) : -1;
+      const rest = logSubAmount(this.purseLog10(),
+        spentLog < 0 ? -1 : spentLog);
+      const afford = priceLog < 0 ||
+        (spentLog < 0
+          ? this.purseLog10() >= priceLog
+          : rest >= 0 && rest >= priceLog);
+      if (!afford) break;
+      spentLog = priceLog < 0 ? spentLog
+        : logAddAmount(spentLog, priceLog);
+      this.save.ownedPlayGear.push(g.id);
+      this.save.playGear[kind] = g.id;
+      bought += 1;
+    }
+    if (bought === 0) {
+      this.toast("いま買える道具がない");
+      return 0;
+    }
+    if (spentLog >= 0) {
+      this.settlePendingLog();
+      const next = spendCoinsLog10From(
+        { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
+        spentLog);
+      this.save.coins = next.coins;
+      this.save.coinExp = next.coinExp;
+    }
+    const gear = playGearById(this.save.playGear[kind] ?? "");
+    this.toast(
+      `道具を${bought}個まとめて買った（${spentLog >= 0 ? fmtLog10(spentLog) : "0"}枚）。いま：${gear.name}・効果：${gearEffectText(kind, gear.power)}`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return bought;
+  }
   // 超高額コレクション: plaza treasures priced past
   // 無量大数 (top shelf a full 無量大数^4 and beyond).
   // The tag is exactly what leaves the purse; ownership
@@ -6626,16 +6754,23 @@ export class Game {
       ? Math.log10(this.save.coins) + (this.save.coinExp ?? 0) : -Infinity;
     const pending = this.ghostPending > 0
       ? Math.log10(this.ghostPending) : -Infinity;
-    const hi = Math.max(settled, pending);
+    const pendingLog = this.ghostPendingLog >= 0
+      ? this.ghostPendingLog : -Infinity;
+    const hi = Math.max(settled, pending, pendingLog);
     if (!Number.isFinite(hi)) return -Infinity;
-    const lo = Math.min(settled, pending);
-    return hi + Math.log10(1 + Math.pow(10, lo - hi));
+    let total = hi;
+    for (const v of [settled, pending, pendingLog]) {
+      if (v === hi || !Number.isFinite(v)) continue;
+      total = logAddAmount(total, v);
+    }
+    return total;
   }
   gambleBetLog10(betLog: number): boolean {
     if (!Number.isFinite(betLog) || betLog > this.purseLog10() + 1e-9)
       return false;
     // settle the ghost drip first so the log subtraction
     // is against the whole visible purse
+    this.settlePendingLog();
     if (this.ghostPending > 0) {
       this.earnCoins(Math.floor(this.ghostPending), false);
       this.ghostSpent = clampCoin(
@@ -6665,30 +6800,46 @@ export class Game {
     this.dirty();
     this.emitHud();
   }
+  // count -1 buys every level the purse can afford
+  // (買えるだけ一気に買う); x10/x100 buy that many or
+  // as many as fit. Prices and the total move in log10.
   buyGambleUpgrade(id: string, count = 1): number {
     const def = GAMBLE_UPGRADES.find((d) => d.id === id);
     if (!def) return 0;
-    let bought = 0;
-    for (let i = 0; i < count; i++) {
-      const lv = this.save.gambleLv[id] ?? 0;
-      const cost = gambleUpgradeCost(def, lv);
-      if (this.purse() < cost) break;
-      this.spend(cost);
-      this.save.gambleLv[id] = lv + 1;
-      bought += 1;
-    }
-    if (bought > 0) {
-      const lv = this.save.gambleLv[id] ?? 0;
-      this.toast(`${def.name} Lv${lv}！ ${def.effect(lv)}`);
-      this.sfx("buy");
-      this.dirty();
-      this.emitHud();
-    } else {
-      const lv = this.save.gambleLv[id] ?? 0;
+    const lv0 = this.save.gambleLv[id] ?? 0;
+    const purseLog = this.purseLog10();
+    const want = count < 0
+      ? gambleUpgradeMaxAffordable(def, lv0, purseLog)
+      : (() => {
+          const all = gambleUpgradeBulk(def, lv0, count);
+          return all.totalLog <= purseLog ? all
+            : gambleUpgradeMaxAffordable(def, lv0, purseLog);
+        })();
+    if (want.count <= 0) {
       this.toast(
-        `コインが足りない（あと${fmtNum(gambleUpgradeCost(def, lv) - this.purse())}枚）`);
+        `コインが足りない（次のLvは${fmtLog10(gambleUpgradeCostLog10(def, lv0))}枚）`);
+      return 0;
     }
-    return bought;
+    this.settlePendingLog();
+    if (this.ghostPending > 0) {
+      this.earnCoins(Math.floor(this.ghostPending), false);
+      this.ghostSpent = clampCoin(
+        this.ghostSpent + Math.floor(this.ghostPending));
+      this.ghostPending = 0;
+    }
+    const next = spendCoinsLog10From(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
+      want.totalLog);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
+    this.save.gambleLv[id] = lv0 + want.count;
+    const lv = lv0 + want.count;
+    this.toast(
+      `${def.name} Lv${lv0}→Lv${lv}（+${want.count}・${fmtLog10(want.totalLog)}枚）！ ${def.effect(lv)}`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return want.count;
   }
   // ギャンブル限定アイテム drops: only gambling rounds
   // drop these. Winning and a high score roll extra
@@ -6727,27 +6878,37 @@ export class Game {
   // step — spent exactly as shown, counted as a round.
   // Returns the amount actually spent (0 = refused), so
   // the plaza can settle the prize against the real fee.
-  payPlayFee(kind: PlayKind, fee: number, allIn = false): number {
-    const stake = allIn ? Math.floor(this.purse()) : fee;
-    if (!allIn && !PLAY_FEES.includes(fee)) return 0;
-    if (stake <= 0) {
+  payPlayFeeLog10(kind: PlayKind, feeLog: number, allIn = false): number {
+    const stakeLog = allIn ? this.purseLog10() : feeLog;
+    if (!allIn && !PLAY_FEES_LOG.includes(feeLog)) return -1;
+    if (!Number.isFinite(stakeLog) || stakeLog < 0) {
       this.toast("コインが0枚では参加できない");
-      return 0;
+      return -1;
     }
-    if (this.purse() < stake) {
-      this.toast(`参加費が足りない（あと${fmtNum(stake - this.purse())}枚）`);
-      return 0;
+    if (this.purseLog10() < stakeLog - 1e-9) {
+      this.toast(`参加費が足りない（参加費 ${fmtLog10(stakeLog)}枚）`);
+      return -1;
     }
-    this.spend(stake);
+    this.settlePendingLog();
+    if (this.ghostPending > 0) {
+      this.earnCoins(Math.floor(this.ghostPending), false);
+      this.ghostSpent = clampCoin(
+        this.ghostSpent + Math.floor(this.ghostPending));
+      this.ghostPending = 0;
+    }
+    const next = spendCoinsLog10From(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, stakeLog);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
     this.save.playPlays[kind] = (this.save.playPlays[kind] ?? 0) + 1;
     this.dirty();
     this.emitHud();
-    return stake;
+    return stakeLog;
   }
   // prize money at the end of a round: real income like a
   // lap payout, and the best score is kept for the board
-  grantPlayReward(
-    kind: PlayKind, score: number, reward: number,
+  grantPlayRewardLog10(
+    kind: PlayKind, score: number, rewardLog: number,
     match?: { outcome: "win" | "lose" | "draw"; rivalRating: number },
   ): number {
     const s = Math.max(0, Math.floor(score));
@@ -6768,10 +6929,10 @@ export class Game {
         this.save.playStreak = 0;
       } else this.save.playDraws += 1;
     }
-    if (reward > 0) {
-      const amount = clampCoin(Math.round(reward));
-      this.earnCoins(amount);
-      this.save.playEarned = clampCoin(this.save.playEarned + amount);
+    if (rewardLog >= 0) {
+      this.earnCoinsLog10(rewardLog);
+      this.save.playEarned = clampCoin(this.save.playEarned +
+        (rewardLog >= 308 ? COIN_CAP : Math.pow(10, rewardLog)));
     }
     this.dirty();
     this.emitHud();
@@ -7451,6 +7612,11 @@ export class Game {
     if (door.kind === "play") {
       this.sfx("ghost");
       this.cb.onOpenPanel?.("play");
+      return;
+    }
+    if (door.kind === "gamble") {
+      this.sfx("ghost");
+      this.cb.onOpenPanel?.("gamble");
       return;
     }
     if (door.kind === "practice") {
@@ -10843,6 +11009,8 @@ export class Game {
     this.save.lifeEarned = clampCoin(this.save.lifeEarned);
     this.save.stats.earned = clampCoin(this.save.stats.earned);
     this.save.ghostRate = clampCoin(this.ghostRate() / 60);
+    this.save.ghostRateLog10 = this.ghostsTotal() > 0
+      ? this.ghostRateLog10() - Math.log10(60) : -1;
     return JSON.parse(JSON.stringify(this.save)) as SaveData;
   }
 
@@ -10873,6 +11041,8 @@ export class Game {
     this.ghostsRt = [];
     this.ghostPending = 0;
     this.ghostSpent = 0;
+    this.ghostPendingLog = -1;
+    this.ghostSpentLog = -1;
     this.ghostResetNeeded = true;
     this.ghostHudAcc = 0;
     this.ghostClock = performance.now();
@@ -11367,7 +11537,7 @@ export class Game {
       courseId === 7 ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
     const log = (n: number) => Math.log10(Math.max(1e-300, n));
     return (
-      log(base) +
+      log(base) + log(1.5) +
       this.unitLv(courseId) * Math.log10(1.5) +
       this.perk("coinbag") * Math.log10(1.35) +
       log(1 + 0.08 * this.perk("fortune")) +
@@ -11390,7 +11560,7 @@ export class Game {
     // computed from stampBase alone, so the bag never inflates
     // their rate: it is purely the body's own strength
     return clampCoin(Math.round(
-      this.stampBase(courseId) *
+      this.stampBase(courseId) * 1.5 *
         coinbagMul(this.perk("coinbag")) *
         (1 + 0.08 * this.perk("fortune")) *
         this.coinMul(),
@@ -11458,9 +11628,9 @@ export class Game {
       1,
       Math.round(
         this.stampBase(courseId) *
-          // 40% of the stamp base a lap: 25% starved the foxes,
-          // 60% made them stronger than running yourself
-          0.4 *
+          // 55% of the stamp base a lap (raised from 40%:
+          // the foxes should visibly pile coins up)
+          0.55 *
           // stage ghost refinements x 影の記憶, both always apply
           this.ghostPerkMul() *
           this.coinMul(),
@@ -11518,7 +11688,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全43種類の対戦・課金ショップ）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全38種類の対戦・課金ショップ）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -11558,16 +11728,39 @@ export class Game {
   }
   // exact coins per real minute from every fox; display code
   // floors it (fmtRate) so the written rate never overstates
-  private ghostRate() {
-    let rate = 0;
+  // one fox lap's payout as log10, from the levels
+  // themselves: stamp x1.5/Lv compounds past any double,
+  // and the old clampCoin payout pinned fox income at
+  // 1e308 while the purse grew past it — accumulation
+  // visibly stopped. In log space it never does.
+  private ghostPayoutLog10(courseId: number): number {
+    const base = courseId === 7
+      ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
+    const log = (n: number) => Math.log10(Math.max(1e-300, n));
+    return (
+      log(base) +
+      this.unitLv(courseId) * Math.log10(1.5) +
+      log(0.55) +
+      log(this.ghostPerkMul()) +
+      log(this.coinMul())
+    );
+  }
+  // coins per minute from every fox, as log10 (-1 = none)
+  private ghostRateLog10(): number {
+    let total = -1;
     for (const c of ALL_COURSES) {
       const n = this.save.ghosts[String(c.id)] ?? 0;
-      if (n > 0) {
-        const econ = this.ghostEconFor(c.id);
-        rate += (n * econ.payout * 60) / econ.lap;
-      }
+      if (n <= 0) continue;
+      const term = Math.log10(n) + this.ghostPayoutLog10(c.id) +
+        Math.log10(60 / this.ghostLap(c.id));
+      total = logAddAmount(total, term);
     }
-    return clampCoin(rate);
+    return total;
+  }
+  private ghostRate() {
+    const log = this.ghostRateLog10();
+    if (log < 0) return 0;
+    return log >= 308 ? COIN_CAP : Math.pow(10, log);
   }
   private ghostsTotal() {
     return ALL_COURSES.reduce((s, c) => s + (this.save.ghosts[String(c.id)] ?? 0), 0);
@@ -11596,12 +11789,20 @@ export class Game {
     if (!this.save.savedAt || this.ghostsTotal() === 0) return;
     const elapsed = Math.max(0, (Date.now() - this.save.savedAt) / 1000);
     if (elapsed < 60) return;
-    const amount = Math.floor(
-      (this.ghostRate() / 60) * elapsed * 0.75 * (1 + 0.25 * this.perk("moonseal")),
-    );
+    const rateLog = this.ghostRateLog10();
+    if (rateLog < 0) return;
+    const amountLog = rateLog - Math.log10(60) +
+      Math.log10(elapsed * 0.75 * (1 + 0.25 * this.perk("moonseal")));
+    if (amountLog > 290) {
+      this.earnCoinsLog10(amountLog);
+      window.setTimeout(() => this.cb.onOffline(COIN_CAP, amountLog), 700);
+      this.dirty();
+      return;
+    }
+    const amount = Math.floor(Math.pow(10, amountLog));
     if (amount > 0) {
       this.earnCoins(amount);
-      window.setTimeout(() => this.cb.onOffline(amount), 700);
+      window.setTimeout(() => this.cb.onOffline(amount, amountLog), 700);
       this.dirty();
     }
   }
@@ -11621,6 +11822,8 @@ export class Game {
     this.save.stats.earned = clampCoin(this.save.stats.earned);
     this.save.altarDonated = clampCoin(this.save.altarDonated);
     this.save.ghostRate = clampCoin(this.ghostRate() / 60);
+    this.save.ghostRateLog10 = this.ghostsTotal() > 0
+      ? this.ghostRateLog10() - Math.log10(60) : -1;
     if (!soft) {
       // prices, levels and the purse may all have moved: cached
       // block descriptions are stale from here
@@ -11640,6 +11843,7 @@ export class Game {
   // price checks) plus the shadow-fox drip already
   // shown in the purse
   private purse() {
+    if (this.ghostPendingLog >= 0) return COIN_CAP;
     const settled = purseAsNumber({
       coins: this.save.coins, coinExp: this.save.coinExp ?? 0,
     });
@@ -11648,11 +11852,27 @@ export class Game {
   // purse text with the overflow exponent folded in,
   // so the HUD keeps growing past the double ceiling
   purseText(): string {
-    const withPending = addCoinsTo(
+    let withPending = addCoinsTo(
       { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
       Math.floor(clampCoin(this.ghostPending)),
     );
+    if (this.ghostPendingLog >= 0)
+      withPending = addCoinsLog10To(withPending, this.ghostPendingLog);
     return fmtCoinsExp(withPending.coins, withPending.coinExp);
+  }
+  // fold the displayed log drip into the settled purse
+  // before any log-space subtraction, and remember it as
+  // spent so the server settlement does not pay it twice
+  private settlePendingLog() {
+    if (this.ghostPendingLog < 0) return;
+    const next = addCoinsLog10To(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
+      this.ghostPendingLog);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
+    this.ghostSpentLog = logAddAmount(
+      this.ghostSpentLog, this.ghostPendingLog);
+    this.ghostPendingLog = -1;
   }
   // every coin income lands through here (or the log
   // variant), so no path can re-cap the purse
@@ -11681,6 +11901,7 @@ export class Game {
     this.save.lifeEarned = clampCoin(this.save.lifeEarned + asNum);
   }
   private spend(cost: number) {
+    this.settlePendingLog();
     const fromPending = Math.min(cost, Math.floor(this.ghostPending));
     this.ghostPending = clampCoin(this.ghostPending - fromPending);
     this.ghostSpent = clampCoin(this.ghostSpent + fromPending);
@@ -11692,25 +11913,48 @@ export class Game {
   }
   // the app polls this every few seconds and forwards it to the
   // server, which settles the income into the stored save
-  ghostSyncRequest(): { ratePerSec: number; spent: number } | null {
+  ghostSyncRequest(): {
+    ratePerSec: number; spent: number;
+    rateLog10: number; spentLog10: number;
+  } | null {
     if (this.ghostResetNeeded) {
       this.ghostResetNeeded = false;
-      return { ratePerSec: 0, spent: 0 };
+      return { ratePerSec: 0, spent: 0, rateLog10: -1, spentLog10: -1 };
     }
     const ratePerSec = this.ghostRate() / 60;
-    if (ratePerSec <= 0 && this.ghostSpent <= 0) return null;
-    return { ratePerSec, spent: this.ghostSpent };
+    const rateLog10 = this.ghostRateLog10() - Math.log10(60);
+    if (ratePerSec <= 0 && this.ghostSpent <= 0 &&
+      this.ghostSpentLog < 0) return null;
+    return {
+      ratePerSec, spent: this.ghostSpent,
+      rateLog10: rateLog10 > 290 ? rateLog10 : -1,
+      spentLog10: this.ghostSpentLog,
+    };
   }
   // share version (no server to settle with): the drip
   // already shown in the purse settles into the save on
   // this device, at the same written rate
   settleGhostsLocally() {
+    if (this.ghostPendingLog >= 0) {
+      const pendingLog = this.ghostPendingLog;
+      this.applyGhostAccrual(0, true, pendingLog);
+      return;
+    }
     const added = Math.floor(this.ghostPending);
     if (added > 0 || this.ghostSpent > 0)
       this.applyGhostAccrual(added, true);
   }
-  applyGhostAccrual(added: number, applied: boolean) {
+  applyGhostAccrual(added: number, applied: boolean, addedLog10 = -1) {
     if (!applied) return;
+    if (addedLog10 >= 0) {
+      this.earnCoinsLog10(addedLog10);
+      this.ghostPendingLog = logSubAmount(
+        this.ghostPendingLog, addedLog10);
+      this.ghostSpent = 0;
+      this.ghostSpentLog = -1;
+      this.emitHud();
+      return;
+    }
     const gross = clampCoin(Math.max(0, added + this.ghostSpent));
     if (added >= 0) this.earnCoins(added, false);
     else {
@@ -13117,6 +13361,9 @@ export class Game {
   // and drains the interpolation by the same amount.
   private ghostPending = 0; // displayed, not yet server-settled
   private ghostSpent = 0; // pending coins already spent on purchases
+  private ghostPendingLog = -1; // same drip, log10, past the cap
+  private ghostSpentLog = -1;
+  private ghostPopupAt = 0;
   private ghostResetNeeded = false; // tell the server to restart its clock
   private tickGhosts(now: number) {
     if (!this.ghostClock) {
@@ -13134,6 +13381,26 @@ export class Game {
       elapsed <= 2
         ? elapsed
         : 2 + (elapsed - 2) * 0.75 * (1 + 0.25 * this.perk("moonseal"));
+    // past the double ceiling the drip itself moves in
+    // log space at exactly the written rate
+    const rateLog = this.ghostRateLog10();
+    if (rateLog > 290) {
+      const amountLog = rateLog - Math.log10(60) + Math.log10(effective);
+      this.ghostPendingLog = logAddAmount(this.ghostPendingLog, amountLog);
+      if (now - this.ghostPopupAt > 4000 && this.started && !this.paused) {
+        this.ghostPopupAt = now;
+        this.popup(
+          this.px + PW / 2, this.py - 90,
+          `影狐 +${fmtLog10(amountLog + Math.log10(4 / Math.max(0.01, effective)))}枚`,
+          "#6ee7ff", 22, "ghost:log",
+        );
+      }
+      if (this.ghostHudAcc >= (this.light ? 0.75 : 0.25)) {
+        this.ghostHudAcc = 0;
+        this.emitHud();
+      }
+      return;
+    }
     let paidTotal = 0;
     for (const gh of this.ghostsRt) {
       const count = this.save.ghosts[String(gh.courseId)] ?? 0;
@@ -14381,6 +14648,9 @@ export class Game {
       deaths: this.deaths,
       ghostsTotal: this.ghostsTotal(),
       ghostRate: this.ghostRate(),
+      ghostRateText: this.ghostRateLog10() > 290
+        ? fmtLog10(this.ghostRateLog10())
+        : fmtRate(this.ghostRate()),
       progress: this.progressMax,
       rebirths: this.save.rebirths,
       shards: this.save.shards,
@@ -14527,7 +14797,7 @@ export class Game {
       hud.crown ? 1 : 0, hud.hiddenFound ? 1 : 0, hud.discovered.join(","),
       hud.inCourse ? 1 : 0, hud.best ?? -1, hud.deaths, hud.ghostsTotal,
       hud.starShards,
-      hud.ghostRate, hud.worldPos, hud.rebirths, hud.shards,
+      hud.ghostRateText, hud.worldPos, hud.rebirths, hud.shards,
       hud.totalShards, hud.rebirthGain, hud.skin, hud.pet, hud.effect,
       hud.ownedSkins.join(","), hud.ownedPets.join(","),
       hud.ownedEffects.join(","), hud.hat, hud.outfit,
@@ -16025,6 +16295,53 @@ export class Game {
           ctx.fill();
         }
         drawIcon(ctx, "coin", d.x + 24, d.y - 66, 32, "#8d5a00", "#ffb300");
+      } else if (d.kind === "gamble") {
+        // the gamble hall building: a dark facade with a
+        // neon marquee, slot-machine windows and a red door.
+        // 150px wide, clear of the plaza tent west of it
+        ctx.fillStyle = "#1a1033";
+        ctx.fillRect(d.x - 75, d.y - 168, 150, 168);
+        ctx.fillStyle = "#120826";
+        ctx.fillRect(d.x - 83, d.y - 184, 166, 18);
+        // marquee lights
+        for (let i = 0; i < 9; i++) {
+          const lit = Math.floor(this.time * 2.4 + i) % 2 === 0;
+          ctx.fillStyle = lit ? "#ffd54f" : "#8d6e00";
+          ctx.beginPath();
+          ctx.arc(d.x - 72 + i * 18, d.y - 175, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // slot windows with symbols
+        const syms = ["7", "★", "◆"];
+        const symCols = ["#e53935", "#f9a825", "#ba68c8"];
+        for (let i = 0; i < 3; i++) {
+          const wx = d.x - 52 + i * 38;
+          ctx.fillStyle = "#fff8e1";
+          roundRect(ctx, wx - 16, d.y - 148, 32, 40, 6);
+          ctx.fill();
+          ctx.fillStyle = symCols[i] as string;
+          ctx.font = "900 27px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const spin = Math.floor(this.time * 3 + i * 2) % 3;
+          ctx.fillText(syms[spin] as string, wx, d.y - 127);
+        }
+        // door with warm light + coin sign
+        const grad = ctx.createLinearGradient(0, d.y - 96, 0, d.y);
+        grad.addColorStop(0, near ? "#ffe082" : "#ffca28");
+        grad.addColorStop(1, "#c62828");
+        ctx.fillStyle = grad;
+        roundRect(ctx, d.x - 30, d.y - 96, 60, 96, 10);
+        ctx.fill();
+        ctx.strokeStyle = "#ffd54f";
+        ctx.lineWidth = 3;
+        roundRect(ctx, d.x - 30, d.y - 96, 60, 96, 10);
+        ctx.stroke();
+        drawIcon(ctx, "coin", d.x, d.y - 58, 34, "#8d5a00", "#ffb300");
+        ctx.fillStyle = "#ffd54f";
+        ctx.font = "900 17px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("777", d.x, d.y - 16);
       } else if (d.kind === "trade") {
         // exchange board: pinned notices and a coin scale
         ctx.fillStyle = "#4e342e";
@@ -16142,6 +16459,7 @@ export class Game {
         : d.kind === "wardrobe" ? d.y - 196
         : d.kind === "shop" ? d.y - 190
         : d.kind === "play" ? d.y - 140
+        : d.kind === "gamble" ? d.y - 206
         : d.kind === "race" ? d.y - 140
         : d.y - 152;
       // the duel gate already wears its lock on the gate
@@ -16162,6 +16480,7 @@ export class Game {
           : d.kind === "shop" ? 64
           : d.kind === "trade" ? 56
           : d.kind === "play" ? 64
+          : d.kind === "gamble" ? 84
           : d.kind === "race" ? 58
           : 36;
         const top = d.kind === "arena" ? d.y - 164
@@ -16169,6 +16488,7 @@ export class Game {
           : d.kind === "trade" ? d.y - 152
           : d.kind === "wardrobe" ? d.y - 144
           : d.kind === "play" ? d.y - 110
+          : d.kind === "gamble" ? d.y - 186
           : d.kind === "race" ? d.y - 118
           : d.y - 134;
         roundRect(ctx, d.x - half, top, half * 2, d.y - top, 10);
@@ -16366,6 +16686,18 @@ export class Game {
   }
 
   setRivalGhost(ghost: RivalGhost | null) {
+    // course 1 recordings from before v31 (the hall
+    // widened by 220px) sit 220px west of the real route
+    if (ghost && ghost.courseId === 1 && ghost.rec.length > 1) {
+      const maxX = Math.max(...ghost.rec.map((pt) => pt[0] ?? 0));
+      if (maxX < 2100)
+        ghost = {
+          ...ghost,
+          rec: ghost.rec.map((pt) => [
+            (pt[0] ?? 0) + 220, pt[1] ?? 0, pt[2] ?? 1,
+          ]),
+        };
+    }
     this.rivalGhost = ghost;
     if (ghost)
       this.toast(
@@ -16429,9 +16761,8 @@ export class Game {
       ratedCpuResult: this.ratedCpuResult || undefined,
       // economic power for the ranking: log10 of the purse
       // (plus lifetime earnings) and its short label
-      ecoLog: Math.log10(Math.max(1, this.save.coins) +
-        Math.max(0, this.save.lifeEarned) * 0.1),
-      ecoLabel: fmtShort(this.save.coins),
+      ecoLog: this.purseLog10() === -Infinity ? 0 : this.purseLog10(),
+      ecoLabel: this.purseText(),
     };
   }
 
@@ -17513,11 +17844,15 @@ export class Game {
       const cost = this.price(ghostSpeedCost(c.id, lv));
       const perMin = (mul: number) =>
         (this.ghostPayout(c.id) * 60) / (this.lapTime(c.id) / mul);
+      const perMinText = this.ghostPayoutLog10(c.id) > 290
+        ? fmtLog10(this.ghostPayoutLog10(c.id) +
+            Math.log10(60 / (this.lapTime(c.id) / ghostSpeedMul(lv + 1))))
+        : fmtRate(perMin(ghostSpeedMul(lv + 1)));
       return {
         title: `影狐の速さ Lv${lv}`,
         label: "影狐の速さ",
         lines: [
-          `影狐の速さ ${fmtMul(this.ghostMul(c.id))}→Lv${lv + 1}で${fmtMul(ghostSpeedMul(lv + 1))}・1体約${fmtRate(perMin(ghostSpeedMul(lv + 1)))}枚/分`,
+          `影狐の速さ ${fmtMul(this.ghostMul(c.id))}→Lv${lv + 1}で${fmtMul(ghostSpeedMul(lv + 1))}・1体約${perMinText}枚/分`,
         ],
         face: "ghostspeed",
         done: false,
@@ -17547,13 +17882,19 @@ export class Game {
     const owned = this.save.ghosts[String(c.id)] ?? 0;
     const cost = this.ghostCost(c.id);
     const perMin = (this.ghostPayout(c.id) * 60) / this.ghostLap(c.id);
+    const payoutText = this.ghostPayoutLog10(c.id) > 290
+      ? fmtLog10(this.ghostPayoutLog10(c.id)) : fmtNum(this.ghostPayout(c.id));
+    const perMinText2 = this.ghostPayoutLog10(c.id) > 290
+      ? fmtLog10(this.ghostPayoutLog10(c.id) +
+          Math.log10(60 / this.ghostLap(c.id)))
+      : fmtRate(perMin);
     return {
       title: `影狐 ${fmtNum(owned)}体`,
       label: "影狐",
       lines: [
         hasBest
-          ? `最速${fmtLapSec(this.lapTime(c.id))}秒をなぞって自動周回・1周${fmtNum(this.ghostPayout(c.id))}枚・1体約${fmtRate(perMin)}枚/分`
-          : `目安${c.par}秒で自動周回・1周${fmtNum(this.ghostPayout(c.id))}枚・1体約${fmtRate(perMin)}枚/分`,
+          ? `最速${fmtLapSec(this.lapTime(c.id))}秒をなぞって自動周回・1周${payoutText}枚・1体約${perMinText2}枚/分`
+          : `目安${c.par}秒で自動周回・1周${payoutText}枚・1体約${perMinText2}枚/分`,
       ],
       face: "ghost",
       done: false,

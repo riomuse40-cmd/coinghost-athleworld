@@ -42,6 +42,8 @@ export const ghostAccrual = sqliteTable(
     id: integer("id").notNull(),
     lastAt: integer("last_at").notNull(),
     bank: real("bank").notNull(),
+    // log10 banked income past the double ceiling (-1 = none)
+    bankLog: real("bank_log").notNull().default(-1),
   },
   (t) => [primaryKey({ columns: [t.owner, t.id] })],
 );

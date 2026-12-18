@@ -28,6 +28,7 @@
 @source "./gamble-ui.tsx";
 @source "./gamble-hall-ui.tsx";
 @source "./pve-ui.tsx";
+@source "./versus-games-ui.tsx";
 @source "./main.tsx";
 
 @theme {
@@ -165,4 +166,64 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .dopa-star, .dopa-pop { animation: none; }
+}
+
+/* ギャンブルホール cabinets: marquee lights chase around
+   each machine and the neon sign breathes. perf-light
+   disables animations wholesale; the hall's own
+   パフォーマンス rendering never adds these classes. */
+@keyframes cabinet-chase {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.cabinet-light {
+  animation: cabinet-chase 0.9s ease-in-out infinite;
+}
+@keyframes neon-breathe {
+  0%, 100% { text-shadow: 0 0 14px rgba(255, 213, 79, 0.85), 0 0 42px rgba(198, 40, 40, 0.65); }
+  50% { text-shadow: 0 0 22px rgba(255, 213, 79, 1), 0 0 64px rgba(198, 40, 40, 0.9); }
+}
+.neon-sign {
+  animation: neon-breathe 2.6s ease-in-out infinite;
+}
+@keyframes cabinet-glow {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 213, 79, 0.55), 0 14px 34px rgba(0, 0, 0, 0.55); }
+  50% { box-shadow: 0 0 0 3px rgba(255, 213, 79, 0.95), 0 14px 44px rgba(249, 168, 37, 0.45); }
+}
+.cabinet-hot {
+  animation: cabinet-glow 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cabinet-light, .neon-sign, .cabinet-hot { animation: none; }
+}
+
+/* Quality pass motion: panels settle in, stones drop,
+   reels pop, coins pulse. All of it is decoration only;
+   .perf-light above disables every animation, and the
+   パフォーマンス renderers never add these classes. */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+.panel-in { animation: panel-in 0.28s ease-out; }
+@keyframes stone-drop {
+  0% { transform: translateY(-260%); }
+  62% { transform: translateY(6%); }
+  82% { transform: translateY(-4%); }
+  100% { transform: none; }
+}
+.stone-drop { animation: stone-drop 0.34s ease-in; }
+@keyframes reel-pop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+.reel-pop { animation: reel-pop 0.22s ease-out; }
+@keyframes coin-pop {
+  0% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+.coin-pop { display: inline-block; animation: coin-pop 0.25s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .panel-in, .stone-drop, .reel-pop, .coin-pop { animation: none; }
 }

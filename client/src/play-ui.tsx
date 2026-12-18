@@ -1,4 +1,4 @@
-// 遊び広場 screen: forty-three coin games beside the kart
+// 遊び広場 screen: thirty-eight coin games beside the kart
 // race — fishing, archery, putting, bowling, crane,
 // stacking and the maze, all behind the one stall door.
 // Coins buy the gear, pay the entry fee and come back as
@@ -6,7 +6,7 @@
 // in every quality; 軽量/パフォーマンス drops gradients
 // and decoration so the games stay light on weak devices.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fmtShort, type QualityMode } from "./game";
+import { fmtLog10, fmtShort, type QualityMode } from "./game";
 import { api } from "./api";
 import {
 BlackjackGame, DaifugoGame, MemoryGame, ReversiGame, SpeedGame,
@@ -27,18 +27,24 @@ import {
 BossGame, DanmakuGame, DefenseGame, SlashGame, SniperGame,
 } from "./pve-ui";
 import {
-PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES,
+AirHockeyGame, BaseballGame, BilliardsGame, BoxingGame,
+Connect4Game, HitBlowGame, SkiGame, SoccerPkGame,
+} from "./versus-games-ui";
+import {
+PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
 PLAY_RIVAL_TARGET, gambleItemBonus, gearEffectText,
 playCollectionBonus,
 playGearById, playGearRewardBonus,
-playLeague, playReward, type PlayCategoryId, type PlayKind,
+playLeague, type PlayCategoryId, type PlayKind,
 type PlayRivalLevelId,
 } from "./play";
 
 export interface PlayScreenProps {
   coins: number;
+  purseLog: number; // log10 of the whole purse, past any cap
+  purseText: string;
   playerId: string;
   secret: string;
   playerName: string;
@@ -61,14 +67,17 @@ export interface PlayScreenProps {
   ownedWeapons: string[];
   weaponLv: Record<string, number>;
   onBuyGear: (id: string) => boolean;
+  onBuyGearAll: (kind: PlayKind) => number;
   onGambleDrop: (
     outcome: "win" | "lose" | "draw", ratio: number,
   ) => string[];
   onBuyCollection: (id: string) => boolean;
   onSelectGear: (id: string) => void;
-  onPayFee: (kind: PlayKind, fee: number, allIn: boolean) => number;
+  // fees and prizes move as log10 end to end, so a purse
+  // past the double ceiling stakes and wins at full size
+  onPayFee: (kind: PlayKind, feeLog: number, allIn: boolean) => number;
   onReward: (
-    kind: PlayKind, score: number, reward: number,
+    kind: PlayKind, score: number, rewardLog: number,
     match: { outcome: "win" | "lose" | "draw"; rivalRating: number },
   ) => number;
   onClose: () => void;
@@ -77,9 +86,9 @@ export interface PlayScreenProps {
 
 interface Result {
   kind: PlayKind;
-  fee: number;
+  feeLog: number;
   score: number;
-  reward: number;
+  rewardLog: number;
   note: string;
   best: boolean;
   rankText: string;
@@ -97,24 +106,36 @@ interface Rival {
 const W = 720;
 const H = 420;
 
+// a mark per game so the shelf reads at a glance
+const KIND_SYMBOL: Record<string, string> = {
+  defense: "盾", boss: "鬼", danmaku: "弾", sniper: "的", slash: "剣",
+  connect4: "●", airhockey: "◎", baseball: "球", soccerpk: "蹴",
+  boxing: "拳", billiards: "玉", ski: "旗", hitblow: "数",
+  fishing: "釣", archery: "弓", golf: "穴", bowling: "瓶", crane: "掴",
+  stack: "積", speed: "札", memory: "憶", daifugo: "富", blackjack: "21",
+  reversi: "白", maze: "迷", poker: "♠", oldmaid: "婆", highlow: "⇅",
+  gomoku: "五", slot: "★", whack: "叩", rhythm: "♪", merge: "合",
+  mines: "雷", breakout: "崩", snake: "蛇", blocks: "落", darts: "矢",
+  pong: "跳", shooting: "撃", math: "算", dice: "⚄",
+};
+
 // reward count-up: the prize number visibly jumps instead
 // of appearing finished (log-space so huge fees count too)
-function CountUpCoins(props: { value: number; perf: boolean }) {
-  const [shown, setShown] = useState(0);
+function CountUpCoins(props: { valueLog: number; perf: boolean }) {
+  const [shownLog, setShownLog] = useState(-1);
   useEffect(() => {
     const t0 = performance.now();
     let raf = 0;
     const tick = () => {
       const t = Math.min(1, (performance.now() - t0) / 800);
       const eased = 1 - Math.pow(1 - t, 3);
-      setShown(props.value <= 0 ? 0
-        : Math.round(Math.pow(10, Math.log10(props.value) * eased)));
+      setShownLog(props.valueLog < 0 ? -1 : props.valueLog * eased);
       if (t < 1) raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [props.value]);
-  return <>{fmtShort(shown)}</>;
+  }, [props.valueLog]);
+  return <>{shownLog < 0 ? "0" : fmtLog10(shownLog)}</>;
 }
 
 let playAudio: AudioContext | null = null;
@@ -142,10 +163,10 @@ export function PlayScreen(props: PlayScreenProps) {
   const [tab, setTab] = useState<PlayKind>("fishing");
   const [category, setCategory] = useState<PlayCategoryId>("all");
   const [rivalLevel, setRivalLevel] = useState<PlayRivalLevelId>("normal");
-  const [fee, setFee] = useState<number | "all">(PLAY_FEES[0] as number);
+  const [fee, setFee] = useState<number | "all">(PLAY_FEES_LOG[0] as number); // log10 stake
   const [allInAsk, setAllInAsk] = useState(false);
   const [session, setSession] = useState<
-    { kind: PlayKind; fee: number; rival: Rival } | null>(null);
+    { kind: PlayKind; feeLog: number; rival: Rival } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [quitAsk, setQuitAsk] = useState(false);
   const [ranking, setRanking] = useState<{
@@ -192,9 +213,9 @@ export function PlayScreen(props: PlayScreenProps) {
       setAllInAsk(true);
       return;
     }
-    const paid = props.onPayFee(
-      tab, fee === "all" ? Math.floor(props.coins) : fee, fee === "all");
-    if (!paid) return;
+    const paidLog = props.onPayFee(
+      tab, fee === "all" ? props.purseLog : fee, fee === "all");
+    if (paidLog < 0) return;
     // the rival: the online fox whose best is closest to
     // yours (a fair match), else a CPU rival holding the
     // game's target score. Beating the rival pays 1.2x
@@ -235,7 +256,7 @@ export function PlayScreen(props: PlayScreenProps) {
     setResult(null);
     setQuitAsk(false);
     setAllInAsk(false);
-    setSession({ kind: tab, fee: paid, rival });
+    setSession({ kind: tab, feeLog: paidLog, rival });
   };
   const startRef = useRef(start);
   startRef.current = start;
@@ -244,15 +265,15 @@ export function PlayScreen(props: PlayScreenProps) {
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const finish = useCallback(
-    (kind: PlayKind, sessionFee: number, score: number, ratio: number, note: string) => {
+    (kind: PlayKind, sessionFeeLog: number, score: number, ratio: number, note: string) => {
       const rival = sessionRef.current?.rival;
       const outcome: "win" | "lose" | "draw" = !rival ? "draw"
         : score > rival.score ? "win"
         : score < rival.score ? "lose" : "draw";
       const gearPower = playGearById(
         propsRef.current.playGear[kind] ?? "").power;
-      const baseReward = playReward(
-        sessionFee, Math.min(1, ratio * playGearRewardBonus(gearPower)));
+      const baseMult = PLAY_MAX_MULT * Math.pow(
+        Math.min(1, ratio * playGearRewardBonus(gearPower)), 0.65);
       const streakAfter = outcome === "win"
         ? propsRef.current.playStreak + 1 : 0;
       const streakBonus = outcome === "win"
@@ -263,13 +284,14 @@ export function PlayScreen(props: PlayScreenProps) {
           Object.keys(propsRef.current.gambleItems).length);
       const drops = PLAY_GAMBLE_KINDS.includes(kind)
         ? propsRef.current.onGambleDrop(outcome, ratio) : [];
-      const reward = Math.round(
-        baseReward *
+      const rewardMult = baseMult *
         (outcome === "win" ? (rival?.winMul ?? 1.2)
           : outcome === "draw" ? 1.05 : 1) *
-        (1 + streakBonus) * collectionBonus);
+        (1 + streakBonus) * collectionBonus;
+      const rewardLog = rewardMult > 0
+        ? sessionFeeLog + Math.log10(rewardMult) : -1;
       const best = score > (propsRef.current.playBest[kind] ?? 0) && score > 0;
-      const delta = propsRef.current.onReward(kind, score, reward, {
+      const delta = propsRef.current.onReward(kind, score, rewardLog, {
         outcome, rivalRating: rival?.rating ?? 1500,
       });
       const bonusText = [
@@ -288,9 +310,9 @@ export function PlayScreen(props: PlayScreenProps) {
             : `対戦敗北… ${rival.name}の${rival.score.toLocaleString("ja-JP")}点に届かなかった レート ${delta}`
         : "") + dropText;
       if (!propsRef.current.quality || propsRef.current.quality !== "performance")
-        playFanfare(reward >= sessionFee);
+        playFanfare(rewardLog >= sessionFeeLog);
       setSession(null);
-      setResult({ kind, fee: sessionFee, score, reward, note, best, rankText: "", matchText });
+      setResult({ kind, feeLog: sessionFeeLog, score, rewardLog, note, best, rankText: "", matchText });
       setRankOpen(true);
       if (propsRef.current.onlineEnabled) {
         void (async () => {
@@ -325,7 +347,7 @@ export function PlayScreen(props: PlayScreenProps) {
     <div
       className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（全30種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（全38種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -333,7 +355,7 @@ export function PlayScreen(props: PlayScreenProps) {
             遊び広場
           </h2>
           <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#102027] text-[20px] text-white" : "bg-white/15 text-[18px]"}`}>
-            コイン {fmtShort(props.coins)}枚
+            コイン {props.purseText}枚
           </span>
           <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#f9a825] text-[18px] text-[#263238]" : "bg-[#f9a825] text-[16px] text-[#263238]"}`}>
             レート {props.playRating}（{playLeague(props.playRating)}）
@@ -415,6 +437,19 @@ export function PlayScreen(props: PlayScreenProps) {
               </button>
               <button
                 type="button"
+                aria-label="対戦アリーナ（CPUと直接対決する新競技8種）を見る"
+                className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
+                  perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-[#ad1457] text-[19px] text-white"
+                }`}
+                onClick={() => { setCategory("versus"); setTab("connect4"); setResult(null); }}
+              >
+                対戦アリーナ（新競技8種）
+                <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
+                  四目並べ・エアホッケー・バッティング・PK・ボクシング・ビリヤード・スラローム・数当て（CPUが本気で相手）
+                </span>
+              </button>
+              <button
+                type="button"
                 aria-label="課金ショップへ（コインで買える道具を見る）"
                 className={`rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#f9a825] text-[20px] text-[#263238]" : "bg-[#f9a825] text-[18px] text-[#263238]"
@@ -424,7 +459,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 課金ショップ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  コインで買える道具 全30種×12段階
+                  コインで買える道具 全38種×12段階
                 </span>
               </button>
               <button
@@ -478,6 +513,9 @@ export function PlayScreen(props: PlayScreenProps) {
                   } ${perf ? "text-[19px]" : "text-[15.5px] sm:text-[17px]"}`}
                   onClick={() => { setTab(k.kind); setResult(null); }}
                 >
+                  <span aria-hidden className={`block ${perf ? "text-[22px]" : "text-[20px] leading-none"}`}>
+                    {KIND_SYMBOL[k.kind] ?? "★"}
+                  </span>
                   {k.kind === "blackjack" ? "21"
                     : k.kind === "mines" ? "地雷探し"
                     : k.kind === "highlow" ? "ハイロー"
@@ -500,10 +538,10 @@ export function PlayScreen(props: PlayScreenProps) {
                   {result.note}{result.best ? " ベスト更新！" : ""}
                 </div>
                 <div className="mt-1 text-[18px] font-bold tabular-nums">
-                  得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtShort(result.fee)}枚
+                  得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtLog10(result.feeLog)}枚
                 </div>
                 <div className="dopa-pop relative text-[42px] font-black tabular-nums leading-tight text-[#e65100]">
-                  {!perf && result.reward > result.fee &&
+                  {!perf && result.rewardLog > result.feeLog &&
                     Array.from({ length: 14 }, (_, i) => (
                       <span key={i} aria-hidden className="dopa-star"
                         style={{
@@ -513,7 +551,7 @@ export function PlayScreen(props: PlayScreenProps) {
                           color: "#f9a825",
                         }}>★</span>
                     ))}
-                  報酬 +<CountUpCoins value={result.reward} perf={perf} />枚
+                  報酬 +<CountUpCoins valueLog={result.rewardLog} perf={perf} />枚
                 </div>
                 {result.matchText && (
                   <div className="text-[19px] font-black text-[#2e7d32]">{result.matchText}</div>
@@ -521,24 +559,24 @@ export function PlayScreen(props: PlayScreenProps) {
                 {result.rankText && (
                   <div className="text-[17px] font-black">{result.rankText}</div>
                 )}
-                <div className={`text-[22px] font-black tabular-nums ${result.reward >= result.fee ? "text-[#2e7d32]" : "text-[#c62828]"}`}>
-                  {result.reward >= result.fee
-                    ? `差し引き +${fmtShort(result.reward - result.fee)}枚`
-                    : `差し引き -${fmtShort(result.fee - result.reward)}枚`}
+                <div className={`text-[22px] font-black tabular-nums ${result.rewardLog >= result.feeLog ? "text-[#2e7d32]" : "text-[#c62828]"}`}>
+                  {result.rewardLog >= result.feeLog
+                    ? `差し引き +${result.rewardLog === result.feeLog ? "0" : fmtLog10(result.rewardLog + Math.log10(1 - Math.pow(10, result.feeLog - result.rewardLog)))}枚`
+                    : `差し引き -${result.rewardLog < 0 ? fmtLog10(result.feeLog) : fmtLog10(result.feeLog + Math.log10(1 - Math.pow(10, result.rewardLog - result.feeLog)))}枚`}
                 </div>
                 <button
                   type="button"
-                  aria-label={`同じ参加費${fmtShort(result.fee)}枚でもう1回${def.name}を始める`}
-                  disabled={props.coins < result.fee}
+                  aria-label={`同じ参加費${fmtLog10(result.feeLog)}枚でもう1回${def.name}を始める`}
+                  disabled={props.purseLog < result.feeLog}
                   className={`mt-2 rounded-2xl bg-[#f57c00] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[23px]" : "text-[21px]"}`}
                   onClick={() => {
-                    if ((PLAY_FEES as number[]).includes(result.fee))
-                      setFee(result.fee);
+                    if ((PLAY_FEES_LOG as number[]).includes(result.feeLog))
+                      setFee(result.feeLog);
                     setResult(null);
                     window.setTimeout(() => startRef.current(), 30);
                   }}
                 >
-                  もう1回！（{fmtShort(result.fee)}枚）
+                  もう1回！（{fmtLog10(result.feeLog)}枚）
                 </button>
               </div>
             )}
@@ -583,6 +621,99 @@ export function PlayScreen(props: PlayScreenProps) {
               <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
                 普通はオンラインの狐のベスト記録が相手（いなければCPU普通）。
                 強い・最強のCPUに勝つと報酬1.45倍・1.8倍とレートも大きく上がる
+              </p>
+            </div>
+            <div className="mt-3">
+              <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>参加費</div>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {PLAY_FEES_LOG.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-label={`参加費${fmtLog10(f)}枚`}
+                    aria-pressed={fee === f}
+                    className={`rounded-full px-4 py-2 font-black tabular-nums ${
+                      fee === f
+                        ? "bg-[#2e7d32] text-white"
+                        : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
+                    } ${perf ? "text-[20px]" : "text-[18px]"}`}
+                    onClick={() => { setFee(f); setAllInAsk(false); }}
+                  >
+                    {fmtLog10(f)}枚
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-label={`全ベット（所持コイン全部を参加費にする。確認あり）`}
+                  aria-pressed={fee === "all"}
+                  className={`rounded-full px-4 py-2 font-black tabular-nums ${
+                    fee === "all"
+                      ? "bg-[#c62828] text-white"
+                      : perf ? "bg-[#ffcdd2] text-[#b71c1c]" : "bg-[#c62828]/35 text-[#ffcdd2]"
+                  } ${perf ? "text-[20px]" : "text-[18px]"}`}
+                  onClick={() => { setFee("all"); setAllInAsk(false); }}
+                >
+                  全ベット
+                </button>
+              </div>
+              {fee === "all" && allInAsk ? (
+                <div
+                  className={`mt-3 rounded-2xl p-4 ${perf ? "bg-[#ffebee] text-[#102027] ring-2 ring-[#c62828]" : "bg-[#c62828]/25"}`}
+                  role="alertdialog"
+                  aria-label="全ベットの確認"
+                >
+                  <p className={`font-black leading-snug ${perf ? "text-[21px]" : "text-[19px]"}`}>
+                    所持コイン全部 {props.purseText}枚を
+                    {def.name}の参加費にするよ。
+                    得点が低ければ、コインはほぼ0枚になる。
+                    報酬は最大で参加費×{PLAY_MAX_MULT}。
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      aria-label={`本当に全ベットで${def.name}を始める`}
+                      className={`flex-1 rounded-2xl bg-[#c62828] py-4 font-black text-white ${perf ? "text-[24px]" : "text-[21px]"}`}
+                      onClick={start}
+                    >
+                      本当に全ベットする
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="全ベットをやめる"
+                      className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[21px] text-white" : "bg-white/15 text-[19px] text-white"}`}
+                      onClick={() => setAllInAsk(false)}
+                    >
+                      やめる
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={fee === "all"
+                    ? `${def.name}の全ベット（${props.purseText}枚）を確認する`
+                    : `${def.name}を参加費${fmtLog10(fee)}枚で始める`}
+                  disabled={fee === "all" ? props.purseLog < 0 : props.purseLog < fee}
+                  className={`mt-3 w-full rounded-2xl py-4 font-black ${
+                    (fee === "all" ? props.purseLog < 0 : props.purseLog < fee)
+                      ? "bg-[#90a4ae] text-white"
+                      : fee === "all"
+                        ? "bg-[#c62828] text-white active:scale-[0.99]"
+                        : "bg-[#f57c00] text-white active:scale-[0.99]"
+                  } ${perf ? "text-[26px]" : "text-[23px]"}`}
+                  onClick={start}
+                >
+                  {fee === "all"
+                    ? props.purseLog < 0
+                      ? "コインが0枚では全ベットできない"
+                      : `全ベット ${props.purseText}枚で${def.name}（確認へ）`
+                    : props.purseLog < fee
+                      ? `コインが足りない（参加費 ${fmtLog10(fee)}枚）`
+                      : `参加費 ${fmtLog10(fee)}枚で${def.name}を始める`}
+                </button>
+              )}
+              <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+                途中でやめると参加費は戻らない。道具は転生しても残る
               </p>
             </div>
             <div className={`mt-2 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10"}`}>
@@ -638,6 +769,28 @@ export function PlayScreen(props: PlayScreenProps) {
               <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>
                 課金ショップ（コインで買う道具・いま：{gear.name} 強さ{gear.power}）
               </div>
+              {(() => {
+                const unowned = PLAY_GEAR.filter(
+                  (g) => g.kind === tab &&
+                    !props.ownedPlayGear.includes(g.id));
+                const affordable = unowned.filter(
+                  (g) => g.price <= 0 ||
+                    props.purseLog >= Math.log10(g.price));
+                if (unowned.length === 0) return null;
+                return (
+                  <button
+                    type="button"
+                    aria-label={affordable.length > 0
+                      ? `${def.name}の道具を買えるだけ一気に買う（${affordable.length}個まで）`
+                      : `${def.name}の道具はまだ買えない`}
+                    disabled={affordable.length === 0}
+                    className={`mt-2 w-full rounded-2xl bg-[#f9a825] py-3 font-black tabular-nums text-[#263238] active:scale-[0.99] disabled:opacity-40 ${perf ? "text-[21px]" : "text-[19px]"}`}
+                    onClick={() => props.onBuyGearAll(tab)}
+                  >
+                    買えるだけ一気に買う（残り{unowned.length}個）
+                  </button>
+                );
+              })()}
               <p className={`mt-1 font-bold leading-snug ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
                 いまの効果：{gearEffectText(tab, gear.power)}
                 ・報酬+{(gear.power * 4).toFixed(1)}%
@@ -647,7 +800,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 {PLAY_GEAR.filter((g) => g.kind === tab).map((g) => {
                   const owned = props.ownedPlayGear.includes(g.id);
                   const equipped = gearId === g.id;
-                  const afford = props.coins >= g.price;
+                  const afford = g.price <= 0 || props.purseLog >= Math.log10(g.price);
                   return (
                     <button
                       key={g.id}
@@ -710,7 +863,7 @@ export function PlayScreen(props: PlayScreenProps) {
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {PLAY_COLLECTION.map((c) => {
                   const owned = props.ownedPlayCollection.includes(c.id);
-                  const afford = props.coins >= c.price;
+                  const afford = props.purseLog >= Math.log10(c.price);
                   return (
                     <button
                       key={c.id}
@@ -782,99 +935,6 @@ export function PlayScreen(props: PlayScreenProps) {
               </div>
             </details>
 
-            <div className="mt-3">
-              <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>参加費</div>
-              <div className="mt-1 flex flex-wrap gap-2">
-                {PLAY_FEES.map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-label={`参加費${fmtShort(f)}枚`}
-                    aria-pressed={fee === f}
-                    className={`rounded-full px-4 py-2 font-black tabular-nums ${
-                      fee === f
-                        ? "bg-[#2e7d32] text-white"
-                        : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
-                    } ${perf ? "text-[20px]" : "text-[18px]"}`}
-                    onClick={() => { setFee(f); setAllInAsk(false); }}
-                  >
-                    {fmtShort(f)}枚
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  aria-label={`全ベット（所持コイン全部 ${fmtShort(Math.floor(props.coins))}枚を参加費にする。確認あり）`}
-                  aria-pressed={fee === "all"}
-                  className={`rounded-full px-4 py-2 font-black tabular-nums ${
-                    fee === "all"
-                      ? "bg-[#c62828] text-white"
-                      : perf ? "bg-[#ffcdd2] text-[#b71c1c]" : "bg-[#c62828]/35 text-[#ffcdd2]"
-                  } ${perf ? "text-[20px]" : "text-[18px]"}`}
-                  onClick={() => { setFee("all"); setAllInAsk(false); }}
-                >
-                  全ベット
-                </button>
-              </div>
-              {fee === "all" && allInAsk ? (
-                <div
-                  className={`mt-3 rounded-2xl p-4 ${perf ? "bg-[#ffebee] text-[#102027] ring-2 ring-[#c62828]" : "bg-[#c62828]/25"}`}
-                  role="alertdialog"
-                  aria-label="全ベットの確認"
-                >
-                  <p className={`font-black leading-snug ${perf ? "text-[21px]" : "text-[19px]"}`}>
-                    所持コイン全部 {fmtShort(Math.floor(props.coins))}枚を
-                    {def.name}の参加費にするよ。
-                    得点が低ければ、コインはほぼ0枚になる。
-                    報酬は最大で参加費×{PLAY_MAX_MULT}。
-                  </p>
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      aria-label={`本当に全ベット${fmtShort(Math.floor(props.coins))}枚で${def.name}を始める`}
-                      className={`flex-1 rounded-2xl bg-[#c62828] py-4 font-black text-white ${perf ? "text-[24px]" : "text-[21px]"}`}
-                      onClick={start}
-                    >
-                      本当に全ベットする
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="全ベットをやめる"
-                      className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[21px] text-white" : "bg-white/15 text-[19px] text-white"}`}
-                      onClick={() => setAllInAsk(false)}
-                    >
-                      やめる
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  aria-label={fee === "all"
-                    ? `${def.name}の全ベット（${fmtShort(Math.floor(props.coins))}枚）を確認する`
-                    : `${def.name}を参加費${fmtShort(fee)}枚で始める`}
-                  disabled={fee === "all" ? props.coins < 1 : props.coins < fee}
-                  className={`mt-3 w-full rounded-2xl py-4 font-black ${
-                    (fee === "all" ? props.coins < 1 : props.coins < fee)
-                      ? "bg-[#90a4ae] text-white"
-                      : fee === "all"
-                        ? "bg-[#c62828] text-white active:scale-[0.99]"
-                        : "bg-[#f57c00] text-white active:scale-[0.99]"
-                  } ${perf ? "text-[26px]" : "text-[23px]"}`}
-                  onClick={start}
-                >
-                  {fee === "all"
-                    ? props.coins < 1
-                      ? "コインが0枚では全ベットできない"
-                      : `全ベット ${fmtShort(Math.floor(props.coins))}枚で${def.name}（確認へ）`
-                    : props.coins < fee
-                      ? `コインが足りない（あと${fmtShort(fee - props.coins)}枚）`
-                      : `参加費 ${fmtShort(fee)}枚で${def.name}を始める`}
-                </button>
-              )}
-              <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
-                途中でやめると参加費は戻らない。道具は転生しても残る
-              </p>
-            </div>
           </>
         )}
 
@@ -887,265 +947,313 @@ export function PlayScreen(props: PlayScreenProps) {
         )}
         {session?.kind === "fishing" && (
           <FishingGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("fishing", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("fishing", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "archery" && (
           <ArcheryGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("archery", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("archery", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "golf" && (
           <GolfGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("golf", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("golf", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "bowling" && (
           <BowlingGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("bowling", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("bowling", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "crane" && (
           <CraneGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("crane", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("crane", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "stack" && (
           <StackGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("stack", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("stack", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "speed" && (
           <SpeedGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("speed", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("speed", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "memory" && (
           <MemoryGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("memory", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("memory", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "daifugo" && (
           <DaifugoGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("daifugo", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("daifugo", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "blackjack" && (
           <BlackjackGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("blackjack", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("blackjack", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "reversi" && (
           <ReversiGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("reversi", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("reversi", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "maze" && (
           <MazeGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("maze", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("maze", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "poker" && (
           <PokerGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("poker", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("poker", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "oldmaid" && (
           <OldMaidGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("oldmaid", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("oldmaid", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "highlow" && (
           <HighLowGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("highlow", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("highlow", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "gomoku" && (
           <GomokuGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("gomoku", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("gomoku", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "slot" && (
           <SlotGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("slot", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("slot", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "whack" && (
           <WhackGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("whack", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("whack", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "rhythm" && (
           <RhythmGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("rhythm", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("rhythm", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "merge" && (
           <MergeGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("merge", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("merge", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "mines" && (
           <MinesGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("mines", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("mines", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "breakout" && (
           <BreakoutGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("breakout", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("breakout", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "snake" && (
           <SnakeGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("snake", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("snake", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "blocks" && (
           <BlocksGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("blocks", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("blocks", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "match3" && (
           <Match3Game
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("match3", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("match3", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "darts" && (
           <DartsGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("darts", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("darts", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "pong" && (
           <PongGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("pong", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("pong", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "shooting" && (
           <ShootingGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("shooting", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("shooting", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "math" && (
           <MathGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("math", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("math", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "dice" && (
           <DiceGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("dice", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("dice", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "autoslot" && (
           <AutoSlotGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("autoslot", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("autoslot", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "pachinko" && (
           <PachinkoGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("pachinko", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("pachinko", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "roulette" && (
           <RouletteGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("roulette", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("roulette", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "horserace" && (
           <HorseRaceGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("horserace", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("horserace", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "wheel" && (
           <WheelGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("wheel", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("wheel", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "pusher" && (
           <PusherGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("pusher", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("pusher", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "scratch" && (
           <ScratchGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("scratch", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("scratch", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "bingo" && (
           <BingoGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
-            onFinish={(score, ratio, note) => finish("bingo", session.fee, score, ratio, note)}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("bingo", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "defense" && (
           <DefenseGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
-            onFinish={(score, ratio, note) => finish("defense", session.fee, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish("defense", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "boss" && (
           <BossGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
-            onFinish={(score, ratio, note) => finish("boss", session.fee, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish("boss", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "danmaku" && (
           <DanmakuGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
-            onFinish={(score, ratio, note) => finish("danmaku", session.fee, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish("danmaku", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "sniper" && (
           <SniperGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
-            onFinish={(score, ratio, note) => finish("sniper", session.fee, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish("sniper", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "slash" && (
           <SlashGame
-            light={light} perf={perf} power={gear.power} fee={session.fee}
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
-            onFinish={(score, ratio, note) => finish("slash", session.fee, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish("slash", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "connect4" && (
+          <Connect4Game
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("connect4", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "airhockey" && (
+          <AirHockeyGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("airhockey", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "baseball" && (
+          <BaseballGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("baseball", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "soccerpk" && (
+          <SoccerPkGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("soccerpk", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "boxing" && (
+          <BoxingGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("boxing", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "billiards" && (
+          <BilliardsGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("billiards", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "ski" && (
+          <SkiGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("ski", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "hitblow" && (
+          <HitBlowGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("hitblow", session.feeLog, score, ratio, note)}
           />
         )}
       </div>

@@ -26,7 +26,7 @@ defaultSave,
 effectDataUrl,
 fmtMul,
 fmtRate,
-fmtShort,
+fmtLog10, fmtShort,
 fmtCoinsExp,
 iconDataUrl,
 normalizeSave,
@@ -722,7 +722,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
   const H = top + rows.length * rowH + 30;
   return (
     <svg viewBox={`0 0 840 ${H}`} className="w-full" role="img"
-      aria-label="星屑大聖堂の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、カート展示、取引所、試し跳びの庭、遊び広場、その右に強化の工房とアスレの順で、進むドアはアスレの囲いの屋根の上にある。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアはいつでも使えて、進むドアはその階の技を覚えるか、技のない階は一周クリアすると開く。決闘の門は3階の左端。頂上には星冠のゴール。地下は決闘場">
+      aria-label="星屑大聖堂の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、カート展示、取引所、試し跳びの庭、遊び広場、ギャンブルホール、その右に強化の工房とアスレの順で、進むドアはアスレの囲いの屋根の上にある。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアはいつでも使えて、進むドアはその階の技を覚えるか、技のない階は一周クリアすると開く。決闘の門は3階の左端。頂上には星冠のゴール。地下は決闘場">
       <defs>
         <linearGradient id="mapWall" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1b2350" />
@@ -825,7 +825,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
                 <text x="138" y={base - 34} textAnchor="middle" fontSize="17"
                   fontWeight="900" fill="#ffe082">集いの広間</text>
                 <text x="64" y={y + 16} fontSize="15.5"
-                  fontWeight="700" fill="rgba(232,221,196,0.85)">鏡・ショップ・カート・取引所・庭・遊び広場</text>
+                  fontWeight="700" fill="rgba(232,221,196,0.85)">鏡・ショップ・カート・取引所・庭・遊び広場・ギャンブルホール</text>
               </g>
             )}
             {row.kind === "summit" && found && (
@@ -895,6 +895,7 @@ export function App() {
   const [hud, setHud] = useState<HudState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [offline, setOffline] = useState<number | null>(null);
+  const [offlineLog, setOfflineLog] = useState(-1);
   const [help, setHelp] = useState(false);
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -1013,7 +1014,7 @@ export function App() {
   // refs, so the callbacks handed to it at creation always reach
   // the latest panel logic
   const panelActionRef = useRef<
-    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play") => void
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble") => void
   >(() => undefined);
   const emoteActionRef = useRef<(text: string) => void>(() => undefined);
 
@@ -1157,7 +1158,10 @@ export function App() {
             // offline shadow-fox earnings, settled on the server
             if (res.offlineAmount > 0)
               window.setTimeout(() => {
-                if (!cancelled) setOffline(res.offlineAmount);
+                if (!cancelled) {
+                  setOffline(res.offlineAmount);
+                  setOfflineLog(res.offlineLog10);
+                }
               }, 700);
           }
         }
@@ -1205,7 +1209,10 @@ export function App() {
           toastTimer.current = window.setTimeout(() => setToast(null), 3200);
         },
         onSave: persist,
-        onOffline: (amount) => setOffline(amount),
+        onOffline: (amount, amountLog10) => {
+          setOffline(amount);
+          setOfflineLog(amountLog10 ?? -1);
+        },
         onCourseClear: (courseId, time, rec) =>
           submitClearRef.current(courseId, time, rec),
         onOpenPanel: (kind) => panelActionRef.current(kind),
@@ -1268,7 +1275,7 @@ export function App() {
           ...req, away, slot: slotRef.current,
           ownerSecret: secretRef.current,
         });
-      game.applyGhostAccrual(res.added, res.applied);
+      game.applyGhostAccrual(res.added, res.applied, res.addedLog10);
     } catch {
       // settlement retries on the next poll; the display drip
       // keeps counting at the written rate meanwhile
@@ -2669,7 +2676,10 @@ export function App() {
             save = normalizeSave(JSON.parse(res.data) as unknown);
             exists = true;
             if (res.offlineAmount > 0)
-              window.setTimeout(() => setOffline(res.offlineAmount), 700);
+              window.setTimeout(() => {
+                setOffline(res.offlineAmount);
+                setOfflineLog(res.offlineLog10);
+              }, 700);
           }
         } catch {
           try {
@@ -3475,13 +3485,17 @@ export function App() {
     }
   }, []);
   const openLobby = useCallback(
-    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play") => {
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble") => {
       if (kind === "race") {
         openRace();
         return;
       }
       if (kind === "play") {
         openPlay();
+        return;
+      }
+      if (kind === "gamble") {
+        openGamble();
         return;
       }
       if (kind === "arena") {
@@ -3510,7 +3524,7 @@ export function App() {
       }
       if (kind === "trade") void syncTrade();
     },
-    [openOnline, syncTrade, showToast, openRace, openPlay],
+    [openOnline, syncTrade, showToast, openRace, openPlay, openGamble],
   );
   const closeLobby = useCallback(() => {
     setLobbyPanel(null);
@@ -3819,7 +3833,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="遊び広場（全30種類・ライバル対戦とレート・課金ショップ）へ行く"
+                aria-label="遊び広場（全38種類・ライバル対戦とレート・課金ショップ）へ行く"
                 className="h-10 rounded-full bg-[#2e7d32]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={openPlay}
               >
@@ -3866,7 +3880,7 @@ export function App() {
             {hud && !hud.inArena && hud.lapPerMin > 0 && (
               <div className={`mt-0.5 font-bold tabular-nums ${hud.quality === "performance" ? "text-[14.5px] text-[#ffe082]" : "text-[12.5px] text-[#ffe082]/85"}`}>
                 周回効率 目安 約{fmtRate(hud.lapPerMin)}枚/分 ・ 1周 +{fmtPurse(hud.lapPayout)}枚
-                {hud.ghostsTotal > 0 ? ` ・ 影狐 約${fmtRate(hud.ghostRate)}枚/分` : ""}
+                {hud.ghostsTotal > 0 ? ` ・ 影狐 約${hud.ghostRateText}枚/分` : ""}
               </div>
             )}
             {hud?.inCourse && (
@@ -4498,7 +4512,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="遊び広場（全30種類・対戦レート・課金ショップ）へ行く"
+                  aria-label="遊び広場（全38種類・対戦レート・課金ショップ）へ行く"
                   onClick={openPlay}
                   className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
@@ -4555,7 +4569,7 @@ export function App() {
                 <br />
                 （表示の速さの75%ぶん）
               </p>
-              <div className="mt-1 text-4xl font-black tabular-nums text-[#0277bd]">コイン+{fmtPurse(offline)}枚</div>
+              <div className="mt-1 text-4xl font-black tabular-nums text-[#0277bd]">コイン+{offlineLog > 290 ? fmtLog10(offlineLog) : fmtPurse(offline)}枚</div>
               <button
                 type="button"
                 className="mt-5 w-full rounded-full bg-[#039be5] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
@@ -7035,7 +7049,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び全30種類。武器で戦うPVE（防衛戦・ボス討伐・弾幕・狙撃・剣戟）、星屑釣り、星的当て、星屑パット（全18コース）、ボウリング、クレーン、つみあげ、迷路、スピード・神経衰弱・大富豪・リバーシ・ババ抜き・五目並べ・星たたき・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・ダーツ・卓球・シューティング・計算バトルなど。毎回ライバルと対戦して、勝てば報酬アップとレート上昇。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは遊び広場とは別に「ギャンブルホール」として独立していて、所持金の一部や全部を賭けて配当がそのままコインで跳ね返り、配当・大当たり率・オート速度・同時台数などを上限なしに強化できる。ギャンブルでしか落ちない限定アイテムも48種ある。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び全38種類。CPUと直接対決する対戦アリーナ（四目並べ・エアホッケー・バッティング・PK対決・ボクシング・ビリヤード・スラローム・数当て対決）、武器で戦うPVE（防衛戦・ボス討伐・弾幕・狙撃・剣戟）、星屑釣り、星的当て、星屑パット（全18コース）、ボウリング、クレーン、つみあげ、迷路、スピード・神経衰弱・大富豪・リバーシ・ババ抜き・五目並べ・星たたき・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・ダーツ・卓球・シューティング・計算バトルなど。毎回ライバルと対戦して、勝てば報酬は最大で参加費の6倍超えとレート上昇。参加費と報酬は巨大な所持金でもそのままの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がそのままコインで跳ね返り、配当・大当たり率・オート速度・同時台数などを上限なしに強化できる。ギャンブルでしか落ちない限定アイテムも48種ある。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -7159,6 +7173,8 @@ export function App() {
         {playOpen && (
           <PlayScreen
             coins={hud?.coins ?? 0}
+            purseLog={hud?.purseLog ?? -Infinity}
+            purseText={hud?.purseText ?? "0"}
             playerId={playerId}
             secret={secretRef.current}
             playerName={playerName}
@@ -7183,13 +7199,14 @@ export function App() {
             onGambleDrop={(outcome, ratio) =>
               gameRef.current?.rollGambleDrops(outcome, ratio) ?? []}
             onBuyGear={(id) => gameRef.current?.buyPlayGear(id) ?? false}
+            onBuyGearAll={(kind) => gameRef.current?.buyPlayGearAll(kind) ?? 0}
             onBuyCollection={(id) => gameRef.current?.buyPlayCollection(id) ?? false}
             onSelectGear={(id) => gameRef.current?.setPlayGear(id)}
-            onPayFee={(kind, fee, allIn) => gameRef.current?.payPlayFee(kind, fee, allIn) ?? 0}
-            onReward={(kind, score, reward, match) => {
+            onPayFee={(kind, feeLog, allIn) => gameRef.current?.payPlayFeeLog10(kind, feeLog, allIn) ?? -1}
+            onReward={(kind, score, rewardLog, match) => {
               const delta =
-                gameRef.current?.grantPlayReward(kind, score, reward, match) ?? 0;
-              showToast(`遊び広場の報酬 ${fmtCoins(reward)}枚を受け取った`);
+                gameRef.current?.grantPlayRewardLog10(kind, score, rewardLog, match) ?? 0;
+              showToast(`遊び広場の報酬 ${rewardLog >= 0 ? fmtLog10(rewardLog) : "0"}枚を受け取った`);
               return delta;
             }}
             onClose={closePlay}

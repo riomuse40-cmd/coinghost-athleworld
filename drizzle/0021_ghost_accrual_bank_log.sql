@@ -1,0 +1,1 @@
+ALTER TABLE ghost_accrual ADD COLUMN bank_log REAL NOT NULL DEFAULT -1;

@@ -1,5 +1,9 @@
-// ギャンブルホール: gambling as its own independent wing,
-// separate from 遊び広場. The slot is the main machine and
+// ギャンブルホール: a building in the gathering hall,
+// separate from 遊び広場. Inside is an arcade floor: rows
+// of cabinets with marquee lights, and the fox picks a
+// machine, sits down, puts coins in and plays — selecting
+// a cabinet never charges; the bet is taken at the seat.
+// The slot is the main machine and
 // it pays in real coins — the bet is a share of the purse
 // (or a fixed tier, or everything), the payout lands in
 // the purse as a number that visibly jumps, and eight
@@ -11,6 +15,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   GAMBLE_UPGRADES, fmtLog10, fmtShort, gamblePayoutMul,
   gambleUpgradeCost,
+  gambleUpgradeBulk,
+  gambleUpgradeMaxAffordable,
 } from "./game";
 import { BlackjackGame } from "./cards-ui";
 import { HighLowGame, PokerGame, SlotGame } from "./more-games-ui";
@@ -100,18 +106,30 @@ const BETS: BetChoice[] = [
 ];
 
 const SIDE_GAMES = [
-  { id: "pachinko", name: "パチンコ" },
-  { id: "roulette", name: "ルーレット" },
-  { id: "horserace", name: "競馬" },
-  { id: "wheel", name: "ホイール" },
-  { id: "pusher", name: "コイン落とし" },
-  { id: "scratch", name: "スクラッチ" },
-  { id: "bingo", name: "ビンゴ" },
-  { id: "blackjack", name: "ブラックジャック" },
-  { id: "poker", name: "ポーカー" },
-  { id: "highlow", name: "ハイ＆ロー" },
-  { id: "dice", name: "ダイス" },
-  { id: "minislot", name: "ミニスロット" },
+  { id: "pachinko", name: "パチンコ", symbol: "●", color: "#42a5f5",
+    desc: "オート発射で大当たり抽選", pay: "大当たりで跳ねる" },
+  { id: "roulette", name: "ルーレット", symbol: "◎", color: "#e53935",
+    desc: "赤黒・数字に賭ける", pay: "数字的中36倍" },
+  { id: "horserace", name: "競馬", symbol: "馬", color: "#66bb6a",
+    desc: "6頭の狐レースに賭ける", pay: "人気薄ほど高配当" },
+  { id: "wheel", name: "ホイール", symbol: "✿", color: "#ab47bc",
+    desc: "大きな円盤を回す", pay: "50倍マスあり" },
+  { id: "pusher", name: "コイン落とし", symbol: "◉", color: "#ffb300",
+    desc: "山を押して落とす", pay: "金のコイン150点" },
+  { id: "scratch", name: "スクラッチ", symbol: "？", color: "#ec407a",
+    desc: "9マス削ってそろえる", pay: "7がそろえば50倍" },
+  { id: "bingo", name: "ビンゴ", symbol: "▦", color: "#26a69a",
+    desc: "数字をそろえて配当", pay: "全部そろえば大当たり" },
+  { id: "blackjack", name: "ブラックジャック", symbol: "21", color: "#5c6bc0",
+    desc: "21を目指すカード勝負", pay: "持ち点が配当" },
+  { id: "poker", name: "ポーカー", symbol: "♠", color: "#8e24aa",
+    desc: "CPUと役勝負", pay: "強い役ほど高配当" },
+  { id: "highlow", name: "ハイ＆ロー", symbol: "⇅", color: "#fb8c00",
+    desc: "次のカードを当てる", pay: "連続で跳ね上がる" },
+  { id: "dice", name: "ダイス", symbol: "⚄", color: "#26c6da",
+    desc: "サイコロで役を作る", pay: "同じ目ほど強い" },
+  { id: "minislot", name: "ミニスロット", symbol: "★", color: "#fdd835",
+    desc: "リールを止める腕試し", pay: "星がそろえば大当たり" },
 ] as const;
 type SideId = (typeof SIDE_GAMES)[number]["id"];
 
@@ -121,7 +139,9 @@ export function GambleHall(props: GambleHallProps) {
   const payoutMul = gamblePayoutMul(lv);
   const machines = 1 + (lv["machines"] ?? 0);
   const spinSec = Math.max(0.22, 0.95 * Math.pow(0.88, lv["speed"] ?? 0));
-  const [tab, setTab] = useState<"slot" | SideId>("slot");
+  // the floor first: pick a cabinet, then sit at it
+  const [view, setView] = useState<"floor" | "slot" | "counter" | SideId>("floor");
+  const [leaveAsk, setLeaveAsk] = useState(false);
   const [betIdx, setBetIdx] = useState(4);
   const [confirmAll, setConfirmAll] = useState(false);
   const [grid, setGrid] = useState<number[]>([0, 1, 2, 3, 4, 5, 6, 0, 1]);
@@ -344,14 +364,24 @@ export function GambleHall(props: GambleHallProps) {
   };
   useEffect(() => () => { stateRef.current.auto = false; }, []);
 
-  const startSide = (id: SideId) => {
+  // sitting at a cabinet is free; coins go in here
+  const startSide = () => {
     if (!canBet) { setFlash("コインが足りない。ベットを下げよう"); return; }
     if (isAll && !confirmAll) { setConfirmAll(true); return; }
     setConfirmAll(false);
     if (!props.onBet(betLog)) { setFlash("コインが足りない"); return; }
     setSideFeeLog(betLog);
-    setTab(id);
     setSideKey((k) => k + 1);
+    setFlash("");
+    setDrops([]);
+  };
+  const leaveSeat = () => {
+    if (sideFeeLog > 0 && !leaveAsk) { setLeaveAsk(true); return; }
+    setLeaveAsk(false);
+    setSideFeeLog(-1);
+    stateRef.current.auto = false;
+    setAuto(false);
+    setView("floor");
     setFlash("");
   };
   const finishSide = (score: number, ratio: number, note: string) => {
@@ -381,19 +411,20 @@ export function GambleHall(props: GambleHallProps) {
     light: perf, perf, power: Math.min(10, lv["payout"] ?? 0),
     fee: sideFee, onFinish: finishSide,
   };
-  const sideGame: ReactNode = tab === "slot" ? null
-    : tab === "pachinko" ? <PachinkoGame key={sideKey} {...sideProps} />
-    : tab === "roulette" ? <RouletteGame key={sideKey} {...sideProps} />
-    : tab === "horserace" ? <HorseRaceGame key={sideKey} {...sideProps} />
-    : tab === "wheel" ? <WheelGame key={sideKey} {...sideProps} />
-    : tab === "pusher" ? <PusherGame key={sideKey} {...sideProps} />
-    : tab === "scratch" ? <ScratchGame key={sideKey} {...sideProps} />
-    : tab === "bingo" ? <BingoGame key={sideKey} {...sideProps} />
-    : tab === "blackjack" ? <BlackjackGame key={sideKey} {...sideProps} />
-    : tab === "poker" ? <PokerGame key={sideKey} {...sideProps} />
-    : tab === "highlow" ? <HighLowGame key={sideKey} {...sideProps} />
-    : tab === "dice" ? <DiceGame key={sideKey} {...sideProps} />
-    : <SlotGame key={sideKey} {...sideProps} />;
+  const sideGame: ReactNode = view === "pachinko" ? <PachinkoGame key={sideKey} {...sideProps} />
+    : view === "roulette" ? <RouletteGame key={sideKey} {...sideProps} />
+    : view === "horserace" ? <HorseRaceGame key={sideKey} {...sideProps} />
+    : view === "wheel" ? <WheelGame key={sideKey} {...sideProps} />
+    : view === "pusher" ? <PusherGame key={sideKey} {...sideProps} />
+    : view === "scratch" ? <ScratchGame key={sideKey} {...sideProps} />
+    : view === "bingo" ? <BingoGame key={sideKey} {...sideProps} />
+    : view === "blackjack" ? <BlackjackGame key={sideKey} {...sideProps} />
+    : view === "poker" ? <PokerGame key={sideKey} {...sideProps} />
+    : view === "highlow" ? <HighLowGame key={sideKey} {...sideProps} />
+    : view === "dice" ? <DiceGame key={sideKey} {...sideProps} />
+    : view === "minislot" ? <SlotGame key={sideKey} {...sideProps} />
+    : null;
+  const seatedGame = SIDE_GAMES.find((g) => g.id === view);
 
   const panel = perf
     ? "bg-white text-[#102027]"
@@ -404,15 +435,147 @@ export function GambleHall(props: GambleHallProps) {
       : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
     } ${perf ? "text-[19px]" : "text-[16.5px]"}`;
 
+  const cabinet = (
+    name: string, symbol: string, color: string, desc: string,
+    pay: string, onClick: () => void, hot = false,
+  ) => (
+    <button
+      key={name}
+      type="button"
+      aria-label={`${name}の台に座る（${desc}・${pay}）`}
+      className={`group relative overflow-hidden rounded-t-[2rem] rounded-b-2xl text-left active:scale-[0.985] ${
+        perf
+          ? "border-4 border-[#102027] bg-white text-[#102027]"
+          : `bg-gradient-to-b from-[#2a1650] via-[#1a1033] to-[#0d0620] text-white ring-2 ring-white/15 ${hot ? "cabinet-hot" : ""}`
+      }`}
+      onClick={onClick}
+    >
+      {/* marquee with chasing lights */}
+      <span className={`flex items-center justify-between px-3 pt-2.5 ${perf ? "" : ""}`}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <span
+            key={i}
+            aria-hidden
+            className={`inline-block h-2.5 w-2.5 rounded-full ${perf ? "" : "cabinet-light"}`}
+            style={{
+              background: perf ? "#102027" : i % 2 ? "#ffd54f" : color,
+              animationDelay: `${i * 0.13}s`,
+            }}
+          />
+        ))}
+      </span>
+      <span className={`block px-3 pt-1 text-center font-black leading-tight ${perf ? "text-[22px]" : "text-[20px]"}`}
+        style={perf ? undefined : { color: "#ffd54f", textShadow: `0 0 12px ${color}` }}>
+        {name}
+      </span>
+      {/* screen */}
+      <span className={`mx-3 mt-2 flex h-24 items-center justify-center rounded-2xl ${
+        perf ? "border-[3px] border-[#102027] bg-[#eceff1]"
+          : "bg-[radial-gradient(circle_at_50%_35%,#263238,#050a14_75%)] ring-2 ring-black/60"
+      }`}>
+        <span
+          aria-hidden
+          className={`font-black ${perf ? "text-[54px]" : "text-[58px]"}`}
+          style={perf ? { color: "#102027" } : { color, textShadow: `0 0 22px ${color}` }}
+        >
+          {symbol}
+        </span>
+      </span>
+      <span className={`block px-3 pt-2 text-center font-bold leading-snug ${perf ? "text-[16px]" : "text-[14.5px] text-white/85"}`}>
+        {desc}
+      </span>
+      <span className={`block px-3 pb-1 text-center font-black ${perf ? "text-[16px]" : "text-[14.5px] text-[#ffd54f]"}`}>
+        {pay}
+      </span>
+      {/* coin slot, lever and stool */}
+      <span className="flex items-center justify-center gap-3 pb-2.5 pt-1" aria-hidden>
+        <span className={`inline-block h-7 w-2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f] shadow-[0_0_8px_#ffd54f]"}`} />
+        <span className={`inline-block h-3.5 w-3.5 rounded-full ${perf ? "bg-[#102027]" : ""}`}
+          style={perf ? undefined : { background: color, boxShadow: `0 0 10px ${color}` }} />
+        <span className={`inline-block h-2 w-16 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
+      </span>
+    </button>
+  );
+
+  const betPanel = (
+    <div className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-3xl px-3 py-2.5 ${panel}`}
+      role="group" aria-label="ベット額（コイン投入額）">
+      <span className={`font-black ${perf ? "text-[19px]" : "text-[16.5px]"}`}>コイン投入</span>
+      {BETS.map((b, i) => (
+        <button
+          key={b.label} type="button"
+          aria-label={`ベット ${b.label}`}
+          aria-pressed={betIdx === i}
+          className={chip(betIdx === i)}
+          onClick={() => { setBetIdx(i); setConfirmAll(false); }}
+        >
+          {b.label}
+        </button>
+      ))}
+      <span className={`font-black tabular-nums text-[#f9a825] ${perf ? "text-[19px]" : "text-[16.5px]"}`}>
+        = {canBet ? `${fmtLog10(betLog)}枚` : "足りない"}
+      </span>
+    </div>
+  );
+
+  const seatHeader = (name: string, symbol: string, color: string) => (
+    <div className={`mt-3 overflow-hidden rounded-t-[2rem] rounded-b-3xl px-4 pb-3 pt-2.5 ${panel}`}>
+      <div className="flex items-center justify-between" aria-hidden>
+        {Array.from({ length: 11 }, (_, i) => (
+          <span key={i}
+            className={`inline-block h-2.5 w-2.5 rounded-full ${perf ? "" : "cabinet-light"}`}
+            style={{
+              background: perf ? "#102027" : i % 2 ? "#ffd54f" : color,
+              animationDelay: `${i * 0.11}s`,
+            }} />
+        ))}
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-3">
+        <span aria-hidden className={`font-black ${perf ? "text-[40px]" : "text-[44px]"}`}
+          style={perf ? { color: "#102027" } : { color, textShadow: `0 0 18px ${color}` }}>
+          {symbol}
+        </span>
+        <span className={`font-black ${perf ? "text-[26px]" : "text-[24px] text-[#ffd54f]"}`}>
+          {name}の台
+        </span>
+        <span className="flex-1" />
+        {leaveAsk ? (
+          <>
+            <span className={`font-black ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
+              遊んでいる途中だよ。ベットは戻らない。本当に離れる？
+            </span>
+            <button type="button" aria-label="本当に台を離れる"
+              className="rounded-full bg-[#c62828] px-4 py-2 font-black text-white active:scale-[0.97]"
+              onClick={leaveSeat}>
+              離れる
+            </button>
+            <button type="button" aria-label="台に残る"
+              className={chip(false)} onClick={() => setLeaveAsk(false)}>
+              残る
+            </button>
+          </>
+        ) : (
+          <button type="button" aria-label="台を離れてフロアへ戻る"
+            className={chip(false)} onClick={leaveSeat}>
+            台を離れる
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className={`absolute inset-0 z-40 overflow-y-auto ${perf ? "bg-white" : "bg-[#120826]"}`}>
-      <div className="mx-auto max-w-3xl px-3 pb-10 pt-3">
+    <div className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in bg-[#0a0518]"}`}>
+      {!perf && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_50%_0%,rgba(198,40,40,0.35),transparent_65%)]" />
+      )}
+      <div className="relative mx-auto max-w-3xl px-3 pb-10 pt-3">
         <div className="flex items-center gap-2">
-          <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[24px] text-[#102027]" : "text-[22px] text-[#ffd54f]"}`}>
+          <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[26px] text-[#102027]" : "neon-sign text-[26px] text-[#ffd54f]"}`}>
             ギャンブルホール
           </h2>
           <span className={`hidden font-bold sm:block ${perf ? "text-[16px]" : "text-[14px] text-white/70"}`}>
-            遊び広場とは別の、賭け専用の館
+            台を選んで座って遊ぶ、賭け専用の館
           </span>
           <span className="flex-1" />
           <button
@@ -426,11 +589,11 @@ export function GambleHall(props: GambleHallProps) {
           </button>
           <button
             type="button"
-            aria-label="ギャンブルホールを出る"
+            aria-label="ギャンブルホールを出て集いの広間へ戻る"
             className={`shrink-0 whitespace-nowrap rounded-full bg-[#37474f] px-4 py-2 font-black text-white active:scale-[0.97] ${perf ? "text-[19px]" : "text-[16.5px]"}`}
             onClick={() => { stateRef.current.auto = false; props.onClose(); }}
           >
-            出る
+            店を出る
           </button>
         </div>
 
@@ -455,47 +618,55 @@ export function GambleHall(props: GambleHallProps) {
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="ギャンブルの種類">
-          <button
-            type="button" role="tab" aria-selected={tab === "slot"}
-            aria-label="メインスロット（オート・強化対応）"
-            className={chip(tab === "slot")}
-            onClick={() => setTab("slot")}
-          >
-            ★メインスロット
-          </button>
-          {SIDE_GAMES.map((g) => (
+        {view === "floor" && (
+          <>
+            <p className={`mt-3 text-center font-black ${perf ? "text-[21px] text-[#102027]" : "text-[19px] text-white"}`} role="status">
+              {flash || "どの台に座る？ 台を選ぶだけではコインは減らないよ"}
+            </p>
+            {drops.length > 0 && (
+              <p className="text-center font-black text-[#ba68c8]" role="status">
+                限定アイテム入手：{drops.join("、")}
+              </p>
+            )}
+            <div className="mt-2">
+              {cabinet(
+                "★メインスロット", "777", "#e53935",
+                `オート回転・${machines}台同時・配当×${payoutMul.toFixed(2)}${feverLeft > 0 ? `・フィーバー残り${feverLeft}回転` : ""}`,
+                "777で50倍＋ジャックポット積立全部",
+                () => { setView("slot"); setFlash(""); },
+                true,
+              )}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {SIDE_GAMES.map((g) => cabinet(
+                g.name, g.symbol, g.color, g.desc, g.pay,
+                () => { setView(g.id); setFlash(""); setLeaveAsk(false); },
+              ))}
+            </div>
             <button
-              key={g.id} type="button" role="tab" aria-selected={tab === g.id}
-              aria-label={`${g.name}で賭ける（ベット額が参加費になる）`}
-              className={chip(tab === g.id)}
-              onClick={() => startSide(g.id)}
+              type="button"
+              aria-label="強化カウンターへ行く（ホール強化を買う）"
+              className={`mt-3 w-full rounded-3xl px-4 py-4 text-left font-black leading-tight active:scale-[0.99] ${
+                perf ? "border-4 border-[#102027] bg-[#f9a825] text-[22px] text-[#102027]"
+                  : "bg-gradient-to-r from-[#6a1b9a] to-[#ad1457] text-[20px] text-white ring-2 ring-[#ffd54f]/50"
+              }`}
+              onClick={() => setView("counter")}
             >
-              {g.name}
+              強化カウンター
+              <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px] text-white/90"}`}>
+                配当・大当たり率・オート速度・同時台数などを上限なしに強化（転生しても残る）
+              </span>
             </button>
-          ))}
-        </div>
+            {!perf && (
+              <div aria-hidden className="mt-4 h-10 rounded-[50%] bg-[radial-gradient(ellipse_at_50%_50%,rgba(255,213,79,0.22),transparent_70%)]" />
+            )}
+          </>
+        )}
 
-        <div className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-3xl px-3 py-2.5 ${panel}`}
-          role="group" aria-label="ベット額">
-          <span className={`font-black ${perf ? "text-[19px]" : "text-[16.5px]"}`}>ベット</span>
-          {BETS.map((b, i) => (
-            <button
-              key={b.label} type="button"
-              aria-label={`ベット ${b.label}`}
-              aria-pressed={betIdx === i}
-              className={chip(betIdx === i)}
-              onClick={() => { setBetIdx(i); setConfirmAll(false); }}
-            >
-              {b.label}
-            </button>
-          ))}
-          <span className={`font-black tabular-nums text-[#f9a825] ${perf ? "text-[19px]" : "text-[16.5px]"}`}>
-            = {canBet ? `${fmtLog10(betLog)}枚` : "足りない"}
-          </span>
-        </div>
-
-        {tab === "slot" ? (
+        {view === "slot" && (
+          <>
+            {seatHeader("メインスロット", "777", "#e53935")}
+            {betPanel}
           <div className={`relative mt-2 overflow-hidden rounded-3xl px-3 py-3 ${panel}`}>
             {!perf && winTier >= 2 && Array.from({ length: 26 }, (_, i) => (
               <span key={i} aria-hidden className="dopa-star"
@@ -528,8 +699,8 @@ export function GambleHall(props: GambleHallProps) {
               {grid.map((v, i) => {
                 const sym = SYMBOLS[v] as typeof SYMBOLS[number];
                 return (
-                  <div key={i}
-                    className={`flex aspect-square items-center justify-center rounded-2xl bg-white font-black ${perf ? "text-[56px]" : "text-[52px]"}`}
+                  <div key={`${i}-${v}-${spinning ? "s" : "d"}`}
+                    className={`flex aspect-square items-center justify-center rounded-2xl bg-white font-black ${perf ? "text-[56px]" : "reel-pop text-[52px] shadow-[inset_0_-6px_12px_rgba(0,0,0,0.18)]"}`}
                     style={{ color: sym.color }}>
                     {sym.mark}
                   </div>
@@ -604,65 +775,138 @@ export function GambleHall(props: GambleHallProps) {
               配当表（1ライン）：777=50倍 ★★★=25倍 ◆=12倍 ♥=6倍 ●=4倍 ▲=3倍 ■=2倍／中段ペア0.5倍・7は1つ0.3倍
             </p>
           </div>
-        ) : (
-          <div className={`mt-2 rounded-3xl px-3 py-3 ${panel}`}>
-            {flash && (
-              <p className={`text-center font-black tabular-nums ${perf ? "text-[21px]" : "text-[19px]"}`} role="status">
-                {flash}
-              </p>
-            )}
-            {drops.length > 0 && (
-              <p className="text-center font-black text-[#ba68c8]" role="status">
-                限定アイテム入手：{drops.join("、")}
-              </p>
-            )}
-            {sideFeeLog > 0 ? sideGame : (
-              <p className={`py-6 text-center font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                上のタブを押すとベット額で参加できる。精算した持ち点がそのまま配当になる
-              </p>
-            )}
-          </div>
+          </>
         )}
 
-        <h3 className={`mt-4 font-black ${perf ? "text-[23px] text-[#102027]" : "text-[21px] text-[#ffd54f]"}`}>
-          ホール強化（転生しても残る・上限なし）
-        </h3>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          {GAMBLE_UPGRADES.map((def) => {
-            const cur = lv[def.id] ?? 0;
-            const cost = gambleUpgradeCost(def, cur);
-            const afford = props.purseLog >= Math.log10(cost);
-            return (
-              <div key={def.id} className={`rounded-3xl px-4 py-3 ${panel}`}>
-                <div className="flex items-baseline gap-2">
-                  <span className={`font-black ${perf ? "text-[21px]" : "text-[19px]"}`}>{def.name}</span>
-                  <span className="font-black tabular-nums text-[#f9a825]">Lv{cur}</span>
-                </div>
-                <p className={`font-bold ${perf ? "text-[16px]" : "text-[14.5px] opacity-85"}`}>{def.desc}</p>
-                <p className={`font-black tabular-nums ${perf ? "text-[18px]" : "text-[16.5px]"}`}>
-                  {def.effect(cur)} → <span className="text-[#66bb6a]">{def.effect(cur + 1)}</span>
+        {seatedGame && (
+          <>
+            {seatHeader(seatedGame.name, seatedGame.symbol, seatedGame.color)}
+            {betPanel}
+            <div className={`mt-2 rounded-3xl px-3 py-3 ${panel}`}>
+              {flash && (
+                <p className={`text-center font-black tabular-nums ${perf ? "text-[21px]" : "text-[19px]"}`} role="status">
+                  {flash}
                 </p>
-                <div className="mt-1.5 flex gap-2">
-                  <button type="button"
-                    aria-label={`${def.name}を1レベル買う（${fmtShort(cost)}枚）`}
-                    disabled={!afford}
-                    className="rounded-2xl bg-[#6a1b9a] px-4 py-2.5 font-black tabular-nums text-white active:scale-[0.98] disabled:opacity-40"
-                    onClick={() => props.onBuyUpgrade(def.id, 1)}>
-                    買う {fmtShort(cost)}枚
-                  </button>
-                  <button type="button"
-                    aria-label={`${def.name}を10レベルまとめて買う`}
-                    disabled={!afford}
-                    className={`rounded-2xl px-4 py-2.5 font-black active:scale-[0.98] disabled:opacity-40 ${
-                      perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/15 text-white"}`}
-                    onClick={() => props.onBuyUpgrade(def.id, 10)}>
-                    ×10
-                  </button>
+              )}
+              {drops.length > 0 && (
+                <p className="text-center font-black text-[#ba68c8]" role="status">
+                  限定アイテム入手：{drops.join("、")}
+                </p>
+              )}
+              {sideFeeLog > 0 ? sideGame : (
+                <div className="py-4 text-center">
+                  <p className={`font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
+                    {seatedGame.desc}。{seatedGame.pay}
+                  </p>
+                  <p className={`mt-1 font-bold ${perf ? "text-[17px]" : "text-[15.5px] opacity-85"}`}>
+                    コイン投入額が参加費になり、精算した持ち点がそのまま配当倍率になる
+                  </p>
+                  {confirmAll && isAll ? (
+                    <div className="mt-3 flex flex-wrap justify-center gap-2">
+                      <button type="button"
+                        aria-label="全ベットを確定してコインを入れる"
+                        className="rounded-2xl bg-[#c62828] px-6 py-3 text-[20px] font-black text-white active:scale-[0.98]"
+                        onClick={() => { setConfirmAll(false); startSide(); }}>
+                        本当に全部入れる！
+                      </button>
+                      <button type="button" aria-label="全ベットをやめる"
+                        className={chip(false)}
+                        onClick={() => setConfirmAll(false)}>
+                        やめる
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button"
+                      aria-label={`${seatedGame.name}にコインを入れて遊ぶ（${canBet ? fmtLog10(betLog) : "0"}枚）`}
+                      disabled={!canBet}
+                      className={`mt-3 rounded-2xl bg-[#c62828] px-8 py-3.5 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[24px]" : "text-[22px]"}`}
+                      onClick={startSide}>
+                      コインを入れて遊ぶ（{canBet ? fmtLog10(betLog) : "足りない"}枚）
+                    </button>
+                  )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {view === "counter" && (
+          <>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <h3 className={`font-black ${perf ? "text-[24px] text-[#102027]" : "text-[22px] text-[#ffd54f]"}`}>
+                強化カウンター
+              </h3>
+              <span className={`font-bold ${perf ? "text-[16px]" : "text-[14.5px] text-white/80"}`}>
+                転生しても残る・上限なし
+              </span>
+              <span className="flex-1" />
+              <button type="button" aria-label="フロアへ戻る"
+                className={chip(false)} onClick={() => setView("floor")}>
+                フロアへ戻る
+              </button>
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {GAMBLE_UPGRADES.map((def) => {
+                const cur = lv[def.id] ?? 0;
+                const cost = gambleUpgradeCost(def, cur);
+                const afford = props.purseLog >= Math.log10(cost);
+                return (
+                  <div key={def.id} className={`rounded-3xl px-4 py-3 ${panel}`}>
+                    <div className="flex items-baseline gap-2">
+                      <span className={`font-black ${perf ? "text-[21px]" : "text-[19px]"}`}>{def.name}</span>
+                      <span className="font-black tabular-nums text-[#f9a825]">Lv{cur}</span>
+                    </div>
+                    <p className={`font-bold ${perf ? "text-[16px]" : "text-[14.5px] opacity-85"}`}>{def.desc}</p>
+                    <p className={`font-black tabular-nums ${perf ? "text-[18px]" : "text-[16.5px]"}`}>
+                      {def.effect(cur)} → <span className="text-[#66bb6a]">{def.effect(cur + 1)}</span>
+                    </p>
+                    {(() => {
+                      const maxBuy = gambleUpgradeMaxAffordable(
+                        def, cur, props.purseLog);
+                      const bulkBtn = `rounded-2xl px-3.5 py-2.5 font-black tabular-nums active:scale-[0.98] disabled:opacity-40 ${
+                        perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/15 text-white"}`;
+                      return (
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      <button type="button"
+                        aria-label={`${def.name}を1レベル買う（${fmtShort(cost)}枚）`}
+                        disabled={!afford}
+                        className="rounded-2xl bg-[#6a1b9a] px-4 py-2.5 font-black tabular-nums text-white active:scale-[0.98] disabled:opacity-40"
+                        onClick={() => props.onBuyUpgrade(def.id, 1)}>
+                        買う {fmtShort(cost)}枚
+                      </button>
+                      {[10, 100].map((n) => {
+                        const bulk = gambleUpgradeBulk(def, cur, n);
+                        const can = props.purseLog >= bulk.totalLog;
+                        return (
+                          <button key={n} type="button"
+                            aria-label={`${def.name}を${n}レベルまとめて買う（合計${fmtLog10(bulk.totalLog)}枚）`}
+                            disabled={!can}
+                            className={bulkBtn}
+                            onClick={() => props.onBuyUpgrade(def.id, n)}>
+                            ×{n}
+                          </button>
+                        );
+                      })}
+                      <button type="button"
+                        aria-label={maxBuy.count > 0
+                          ? `${def.name}を買えるだけ一気に買う（+${maxBuy.count}レベル・合計${fmtLog10(maxBuy.totalLog)}枚）`
+                          : `${def.name}はまだ買えない`}
+                        disabled={maxBuy.count <= 0}
+                        className="rounded-2xl bg-[#f9a825] px-4 py-2.5 font-black tabular-nums text-[#263238] active:scale-[0.98] disabled:opacity-40"
+                        onClick={() => props.onBuyUpgrade(def.id, -1)}>
+                        買えるだけ{maxBuy.count > 0
+                          ? ` +${maxBuy.count}Lv（${fmtLog10(maxBuy.totalLog)}枚）`
+                          : ""}
+                      </button>
+                    </div>
+                      );
+                    })()}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

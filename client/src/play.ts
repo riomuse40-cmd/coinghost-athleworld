@@ -1,5 +1,5 @@
 // 遊び広場: the coin-play corner of the gathering hall —
-// forty-three coin games beside the kart race, all inside the
+// fifty-one coin games beside the kart race, all inside the
 // one stall so the hall itself never gets denser. Every
 // one is played with the hands, never by tapping alone:
 // fishing is timing the strike and working the reel,
@@ -24,7 +24,9 @@ export type PlayKind =
   | "pong" | "shooting" | "math" | "dice"
   | "autoslot" | "pachinko" | "roulette" | "horserace"
   | "wheel" | "pusher" | "scratch" | "bingo"
-  | "defense" | "boss" | "danmaku" | "sniper" | "slash";
+  | "defense" | "boss" | "danmaku" | "sniper" | "slash"
+  | "connect4" | "airhockey" | "baseball" | "soccerpk"
+  | "boxing" | "billiards" | "ski" | "hitblow";
 
 export const PLAY_KIND_IDS: PlayKind[] = [
   "fishing", "archery", "golf", "bowling", "crane", "stack", "maze",
@@ -36,14 +38,17 @@ export const PLAY_KIND_IDS: PlayKind[] = [
   "autoslot", "pachinko", "roulette", "horserace",
   "wheel", "pusher", "scratch", "bingo",
   "defense", "boss", "danmaku", "sniper", "slash",
+  "connect4", "airhockey", "baseball", "soccerpk",
+  "boxing", "billiards", "ski", "hitblow",
 ];
 
-// Category shelves so forty-three games stay browsable without
+// Category shelves so fifty-one games stay browsable without
 // a wall of tabs: the plaza filters by these, the hall
 // itself never gets denser.
 export const PLAY_CATEGORIES = [
   { id: "all", name: "全部" },
   { id: "pve", name: "PVE" },
+  { id: "versus", name: "対戦" },
   { id: "action", name: "アクション" },
   { id: "card", name: "カード" },
   { id: "board", name: "盤上・パズル" },
@@ -67,6 +72,10 @@ export const PLAY_CATEGORY: Record<PlayKind, Exclude<PlayCategoryId, "all"> | "g
   scratch: "gamble", bingo: "gamble",
   defense: "pve", boss: "pve", danmaku: "pve",
   sniper: "pve", slash: "pve",
+  connect4: "versus", airhockey: "versus",
+  baseball: "versus", soccerpk: "versus",
+  boxing: "versus", billiards: "versus",
+  ski: "versus", hitblow: "versus",
 };
 
 export interface PlayGearDef {
@@ -161,6 +170,54 @@ export const PLAY_KINDS: {
     name: "星屑剣戟アリーナ",
     tagline: "剣でモンスターを斬れ",
     how: "左右から迫るモンスターが剣の届く範囲に入ったら、その方向を斬る。連続で斬るほど高得点",
+  },
+  {
+    kind: "connect4",
+    name: "星屑四目並べ",
+    tagline: "CPUと先読み対決",
+    how: "列をタップして石を落とし、先に縦横斜めどれか4つ並べたら勝ち。CPUは数手先まで読んでくる。勝ちが早いほど高得点",
+  },
+  {
+    kind: "airhockey",
+    name: "星屑エアホッケー",
+    tagline: "CPUと先に5点",
+    how: "下半分のマレットをドラッグ（矢印キーでも可）してパックを打ち返す。上のゴールに入れれば得点、先に5点で勝ち。速く打つほど鋭く飛ぶ",
+  },
+  {
+    kind: "baseball",
+    name: "星屑バッティング",
+    tagline: "10球・投手と読み合い",
+    how: "投手は直球・変化球・緩い球を投げ分ける。左・中・右の狙いを決めて、ボールが手元に来た瞬間にスイング。芯を食えばホームラン",
+  },
+  {
+    kind: "soccerpk",
+    name: "星屑PK対決",
+    tagline: "8本・キーパーは学習する",
+    how: "ゴールの狙う場所をタップして、パワーメーターを止めて蹴る。隅ほど高得点だが外しやすい。キーパーはあなたの蹴る方向の癖を覚えて飛ぶ",
+  },
+  {
+    kind: "boxing",
+    name: "星屑ボクシング",
+    tagline: "よけてカウンター",
+    how: "相手の拳が光ったら反対側へよける（←→キーでも可）。よけた直後が反撃のチャンス。60秒以内にKOするか、与えたダメージで勝負",
+  },
+  {
+    kind: "billiards",
+    name: "星屑ビリヤード",
+    tagline: "10ショットで落とせ",
+    how: "台をドラッグして狙いと強さを決め、離して撞く。色玉をポケットに落とすと得点、白玉を落とすと減点。全部落とせばボーナス",
+  },
+  {
+    kind: "ski",
+    name: "星屑スラローム",
+    tagline: "30門をくぐり抜け",
+    how: "ドラッグか←→キーで滑り、赤と青の門の間をくぐる。だんだん速くなる。門を外すと減点、全部くぐれば完走ボーナス",
+  },
+  {
+    kind: "hitblow",
+    name: "星屑数当て対決",
+    tagline: "CPUより先に当てろ",
+    how: "重ならない4桁の数字を当てる。位置も数字も合えばヒット、数字だけ合えばブロー。CPUも同時にあなたの数字を当てに来るので、先に当てた方が勝ち",
   },
   {
     kind: "fishing",
@@ -471,6 +528,14 @@ const NEW_GEAR_BASE: { kind: PlayKind; item: string; loaner: string; helps: stri
   { kind: "danmaku", item: "弾幕装備", loaner: "広間の装備", helps: "武器の威力とライフが上がる" },
   { kind: "sniper", item: "狙撃スコープ", loaner: "広間のスコープ", helps: "弾が増え、得点も増える" },
   { kind: "slash", item: "星屑の剣", loaner: "広間の剣", helps: "剣の威力と制限時間が上がる" },
+  { kind: "connect4", item: "四目盤", loaner: "広間の盤", helps: "良い列が光り、CPUが迷いやすくなる" },
+  { kind: "airhockey", item: "マレット", loaner: "広間のマレット", helps: "マレットが大きくなり、CPUが少し遅くなる" },
+  { kind: "baseball", item: "バット", loaner: "広間のバット", helps: "芯が広くなり、球種も見分けやすくなる" },
+  { kind: "soccerpk", item: "スパイク", loaner: "広間のスパイク", helps: "キーパーの届く範囲が狭くなり、隅の得点も増える" },
+  { kind: "boxing", item: "グローブ", loaner: "広間のグローブ", helps: "予告が長くなり、パンチも重くなる" },
+  { kind: "billiards", item: "キュー", loaner: "広間のキュー", helps: "狙いの線が長くなり、ポケットも広くなる" },
+  { kind: "ski", item: "スキー板", loaner: "広間の板", helps: "曲がりやすくなり、門も少し広くなる" },
+  { kind: "hitblow", item: "推理ノート", loaner: "広間のノート", helps: "CPUが迷いやすくなり、ヒントも出る" },
 ];
 for (const base of NEW_GEAR_BASE) {
   GEAR_TIERS.forEach((tier, power) => {
@@ -530,6 +595,8 @@ export const PLAY_RIVAL_TARGET: Record<PlayKind, number> = {
   autoslot: 1000, pachinko: 1000, roulette: 1000, horserace: 1000,
   wheel: 1000, pusher: 900, scratch: 1000, bingo: 1000,
   defense: 900, boss: 900, danmaku: 900, sniper: 800, slash: 900,
+  connect4: 850, airhockey: 850, baseball: 800, soccerpk: 850,
+  boxing: 850, billiards: 800, ski: 900, hitblow: 700,
 };
 
 // Rival strength the fox chooses before the round: a
@@ -598,13 +665,21 @@ export const PLAY_FEES = [
   100, 10000, 1000000, 100000000, 10000000000,
   1e14, 1e20, 1e34, 1e48, 1e68, 1e136, 1e204, 1e272,
 ];
+// the same stakes as log10, plus shelves past the double
+// ceiling: fees and prizes move in log space end to end,
+// so a purse past 1e308 can still stake a real share of
+// itself and the prize still lands at full size
+export const PLAY_FEES_LOG = [
+  2, 4, 6, 8, 10, 14, 20, 34, 48, 68, 136, 204, 272,
+  340, 408, 544, 680, 816, 1088,
+];
 
 // Prize money: scoreRatio 0..1 (how well the round went)
-// maps to 0..4x the fee on a front-loaded curve, so even
+// maps to 0..6x the fee on a front-loaded curve, so even
 // a middling round pays visibly more than the fee and a
 // good round makes the number jump. Flat 2.5x linear felt
 // like nothing happened — the prize is the payoff moment.
-export const PLAY_MAX_MULT = 4;
+export const PLAY_MAX_MULT = 6;
 export function playReward(fee: number, scoreRatio: number): number {
   const r = Math.max(0, Math.min(1, scoreRatio));
   return Math.round(fee * PLAY_MAX_MULT * Math.pow(r, 0.65));
@@ -711,6 +786,22 @@ export function gearEffectText(kind: PlayKind, power: number): string {
       return `弾${10 + p * 2}発・得点+${p * 8}%`;
     case "slash":
       return `剣の威力+${p * 12}%・制限時間${45 + p * 4}秒`;
+    case "connect4":
+      return `CPUが迷う確率${Math.round(Math.min(0.6, p * 0.045) * 100)}%・勝つと+${p * 30}点${p >= 2 ? "・良い列が光る" : ""}`;
+    case "airhockey":
+      return `マレット半径${34 + Math.min(16, p * 2)}px・CPUの速さ-${Math.min(130, p * 14)}`;
+    case "baseball":
+      return `芯の猶予±${(0.09 + p * 0.012).toFixed(3)}秒・球が遅い${p >= 2 ? "・球種が見える" : ""}`;
+    case "soccerpk":
+      return `キーパーの届く半径-${Math.min(30, p * 3)}px・ゴールごとに+${p * 8}点`;
+    case "boxing":
+      return `予告時間${(0.55 + p * 0.04).toFixed(2)}秒・パンチの威力+${p}`;
+    case "billiards":
+      return `狙いの線+${p * 30}px・ポケット半径${22 + Math.min(14, p * 1.5)}px`;
+    case "ski":
+      return `曲がる速さ+${p * 4}%・門の幅+${Math.min(44, p * 4)}px`;
+    case "hitblow":
+      return `CPUが迷う確率+${Math.min(42, p * 6)}%${p >= 3 ? "・3回目でヒント" : ""}`;
   }
 }
 

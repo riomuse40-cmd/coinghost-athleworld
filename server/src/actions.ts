@@ -84,6 +84,53 @@ function creditSave(save: SaveJson, gross: number, net: number, now: number) {
   save.savedAt = now;
 }
 
+// log10 amounts with -1 as "none", mirroring the client:
+// fox income past 1e308 settles in log space so the purse
+// keeps accumulating instead of pinning at the cap
+const logAddAmount = (a: number, b: number): number => {
+  if (a < 0) return b;
+  if (b < 0) return a;
+  const hi = Math.max(a, b);
+  return hi + Math.log10(1 + Math.pow(10, Math.min(a, b) - hi));
+};
+const logSubAmount = (a: number, b: number): number => {
+  if (a < 0 || b >= a) return -1;
+  if (b < 0) return a;
+  return a + Math.log10(1 - Math.pow(10, b - a));
+};
+function creditSaveLog(
+  save: SaveJson, grossLog: number, netLog: number, now: number,
+) {
+  let coins = num(save, "coins");
+  let coinExp = Math.max(0, Math.floor(num(save, "coinExp")));
+  const purseLog = coins > 0 ? Math.log10(coins) + coinExp : -1;
+  const totalLog = logAddAmount(purseLog, netLog);
+  if (totalLog < 0) {
+    coins = 0;
+    coinExp = 0;
+  } else {
+    coinExp = Math.max(0, Math.floor(totalLog - 295));
+    coins = Math.pow(10, totalLog - coinExp);
+    while (coins >= 1e300) { coins /= 1e10; coinExp += 10; }
+    while (coinExp >= 10 && coins > 0 && coins < 1e290) {
+      coins *= 1e10;
+      coinExp -= 10;
+    }
+  }
+  save.coins = clampCoin(coins);
+  save.coinExp = coinExp;
+  const grossNum = grossLog >= 308 ? COIN_CAP
+    : grossLog >= 0 ? Math.pow(10, grossLog) : 0;
+  save.lifeEarned = clampCoin(num(save, "lifeEarned") + grossNum);
+  const stats =
+    save.stats && typeof save.stats === "object"
+      ? (save.stats as SaveJson)
+      : {};
+  stats.earned = clampCoin(num(stats, "earned") + grossNum);
+  save.stats = stats;
+  save.savedAt = now;
+}
+
 // ---------- online play ----------
 // Realtime presence, rankings, rival ghosts and chat all ride
 // on these actions: clients heartbeat their fox's position a
@@ -814,6 +861,7 @@ export const Actions = {
       data: z.string().nullable(),
       updatedAt: z.number().nullable(),
       offlineAmount: z.number(),
+      offlineLog10: z.number(),
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -826,7 +874,7 @@ export const Actions = {
         )
         .limit(1);
       const row = rows[0];
-      if (!row) return { data: null, updatedAt: null, offlineAmount: 0 };
+      if (!row) return { data: null, updatedAt: null, offlineAmount: 0, offlineLog10: -1 };
       const now = Date.now();
       // a fresh session starts the server's fox clock now; away
       // time is paid by the offline settlement below, never twice
@@ -838,13 +886,33 @@ export const Actions = {
           set: { lastAt: now, bank: 0 },
         });
       const save = parseSave(row.data);
-      if (!save) return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0 };
+      if (!save) return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1 };
       // offline earnings, settled server-side: 75% of the written
       // rate for the whole time away (月影の札 raises it), once the
       // game has been closed for at least a minute
       const rate = num(save, "ghostRate");
+      const rateLog = num(save, "ghostRateLog10");
       const savedAt = num(save, "savedAt");
       const elapsed = savedAt > 0 ? (now - savedAt) / 1000 : 0;
+      if (rateLog > 290 && elapsed >= 60) {
+        const amountLog = rateLog +
+          Math.log10(elapsed * 0.75 * moonsealFactor(save));
+        creditSaveLog(save, amountLog, amountLog, now);
+        const data = JSON.stringify(save);
+        await db
+          .update(schema.saves)
+          .set({ data, updatedAt: now })
+          .where(
+            and(
+              eq(schema.saves.owner, owner),
+              eq(schema.saves.id, args.slot),
+            ),
+          );
+        return {
+          data, updatedAt: now,
+          offlineAmount: COIN_CAP, offlineLog10: amountLog,
+        };
+      }
       if (rate > 0 && elapsed >= 60) {
         const amount = clampCoin(Math.floor(
           rate * elapsed * 0.75 * moonsealFactor(save),
@@ -861,10 +929,13 @@ export const Actions = {
                 eq(schema.saves.id, args.slot),
               ),
             );
-          return { data, updatedAt: now, offlineAmount: amount };
+          return {
+            data, updatedAt: now, offlineAmount: amount,
+            offlineLog10: amount > 0 ? Math.log10(amount) : -1,
+          };
         }
       }
-      return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0 };
+      return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1 };
     },
   }),
 
@@ -877,11 +948,16 @@ export const Actions = {
       // made late-game settlements fail validation outright
       ratePerSec: z.number().min(0).max(1e308),
       spent: z.number().min(0).max(1e308),
+      // log10 rate/spent for income past the double ceiling
+      rateLog10: z.number().min(-1).max(100000).default(-1),
+      spentLog10: z.number().min(-1).max(100000).default(-1),
       away: z.boolean(),
       slot: slotArg,
       ownerSecret: ownerSecretArg,
     }),
-    response: z.object({ added: z.number(), applied: z.boolean() }),
+    response: z.object({
+      added: z.number(), applied: z.boolean(), addedLog10: z.number(),
+    }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const owner = await resolveSaveOwner(ctx, args.ownerSecret);
@@ -899,7 +975,8 @@ export const Actions = {
       const accrual = accrualRows[0];
       // a zero rate with nothing spent is the client's clock-reset
       // signal (rebirth / fresh life): restart from now, bank empty
-      if (args.ratePerSec <= 0 && args.spent <= 0) {
+      if (args.ratePerSec <= 0 && args.spent <= 0 &&
+        args.rateLog10 < 0 && args.spentLog10 < 0) {
         await db
           .insert(schema.ghostAccrual)
           .values({ owner, id: args.slot, lastAt: now, bank: 0 })
@@ -907,13 +984,13 @@ export const Actions = {
             target: [schema.ghostAccrual.owner, schema.ghostAccrual.id],
             set: { lastAt: now, bank: 0 },
           });
-        return { added: 0, applied: true };
+        return { added: 0, applied: true, addedLog10: -1 };
       }
       if (!accrual) {
         await db
           .insert(schema.ghostAccrual)
           .values({ owner, id: args.slot, lastAt: now, bank: 0 });
-        return { added: 0, applied: false };
+        return { added: 0, applied: false, addedLog10: -1 };
       }
       const saveRows = await db
         .select()
@@ -924,7 +1001,7 @@ export const Actions = {
         .limit(1);
       const saveRow = saveRows[0];
       const save = saveRow ? parseSave(saveRow.data) : null;
-      if (!saveRow || !save) return { added: 0, applied: false };
+      if (!saveRow || !save) return { added: 0, applied: false, addedLog10: -1 };
       const elapsed = Math.min(
         7 * 24 * 3600,
         Math.max(0, (now - accrual.lastAt) / 1000),
@@ -937,6 +1014,30 @@ export const Actions = {
           Math.max(0, elapsed - 2) * 0.75 * moonsealFactor(save)
         : Math.min(elapsed, 180) +
           Math.max(0, elapsed - 180) * 0.75 * moonsealFactor(save);
+      if (args.rateLog10 > 290) {
+        const grossLog = args.rateLog10 + Math.log10(effective);
+        const totalLog = logAddAmount(accrual.bankLog, grossLog);
+        const netLog = logSubAmount(totalLog, args.spentLog10);
+        creditSaveLog(save, grossLog, netLog, now);
+        save.ghostRate = args.ratePerSec;
+        save.ghostRateLog10 = args.rateLog10;
+        await db
+          .update(schema.saves)
+          .set({ data: JSON.stringify(save), updatedAt: now })
+          .where(
+            and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+          );
+        await db
+          .update(schema.ghostAccrual)
+          .set({ lastAt: now, bank: 0, bankLog: -1 })
+          .where(
+            and(
+              eq(schema.ghostAccrual.owner, owner),
+              eq(schema.ghostAccrual.id, args.slot),
+            ),
+          );
+        return { added: COIN_CAP, applied: true, addedLog10: netLog };
+      }
       const gross = clampCoin(args.ratePerSec * effective);
       const bank = clampCoin(accrual.bank + gross - args.spent) *
         (accrual.bank + gross - args.spent < 0 ? -1 : 1);
@@ -958,7 +1059,7 @@ export const Actions = {
             eq(schema.ghostAccrual.id, args.slot),
           ),
         );
-      return { added, applied: true };
+      return { added, applied: true, addedLog10: -1 };
     },
   }),
 
@@ -3671,6 +3772,8 @@ export const Actions = {
         "autoslot", "pachinko", "roulette", "horserace",
         "wheel", "pusher", "scratch", "bingo",
         "defense", "boss", "danmaku", "sniper", "slash",
+        "connect4", "airhockey", "baseball", "soccerpk",
+        "boxing", "billiards", "ski", "hitblow",
       ]),
       score: z.number().int().min(0).max(100000),
     }),
@@ -3702,6 +3805,9 @@ export const Actions = {
         horserace: 45000, wheel: 60000, pusher: 9000,
         scratch: 60000, bingo: 60000, defense: 6000,
         boss: 6000, danmaku: 6000, sniper: 5000, slash: 6000,
+        connect4: 2600, airhockey: 2600, baseball: 3200,
+        soccerpk: 3000, boxing: 3000, billiards: 3200,
+        ski: 3200, hitblow: 2000,
       };
       if (args.score > (caps[args.kind] ?? 0))
         return refuse("ありえない得点は登録できない");
@@ -3789,6 +3895,8 @@ export const Actions = {
         "autoslot", "pachinko", "roulette", "horserace",
         "wheel", "pusher", "scratch", "bingo",
         "defense", "boss", "danmaku", "sniper", "slash",
+        "connect4", "airhockey", "baseball", "soccerpk",
+        "boxing", "billiards", "ski", "hitblow",
       ]),
     }),
     response: z.object({
