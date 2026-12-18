@@ -15205,16 +15205,19 @@ export class Game {
         ctx.font = `900 ${this.perf ? 23 : 21}px ${FONT}`;
         const gLabel = "入口";
         const gw = this.textW(gLabel, ctx.font) + 34;
-        // plaque top at F-204: below the HUD band when the
-        // fox stands at the gate, and clear of the lower
-        // block card's top (F-168) beside it
+        // plaque at F-262..F-224: the old F-210 seat sat on
+        // the eastmost lower block's name tag (tag top
+        // F-183, reaching to the seal wall), covering its
+        // right end on every floor. Up here it clears the
+        // tag by 40px, the atelier gallery slab above
+        // (bottom F-267) and the gate pier east of it.
         ctx.fillStyle = "rgba(29,43,69,0.82)";
-        roundRect(ctx, SX0 - gw - 14, F - 210, gw, 38, 19);
+        roundRect(ctx, SX0 - gw - 14, F - 262, gw, 38, 19);
         ctx.fill();
         ctx.fillStyle = "#e3c565";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 190);
+        ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 242);
       }
     }
     ctx.restore();
@@ -22382,13 +22385,17 @@ export const fmtShort = (n: number): string => {
     v /= 1e4;
     u += 1;
   }
-  // past 無量大数 (10^68) the top unit stacks:
-  // 10^136 reads 1無量大数無量大数, 10^204 reads
-  // 1無量大数無量大数無量大数, coefficient under one 無量大数
+  // past 無量大数 (10^68) the top unit stacks twice, then
+  // switches to a power suffix so the tag stays short:
+  // 10^136 reads 1無量大数無量大数, 10^300 (the coin cap)
+  // reads 1穣無量大数^4 instead of a wall of repeated units
   if (u === units.length - 1 && v >= 1e68) {
     const power = Math.floor(Math.log10(a) / 68);
     const coeff = a / Math.pow(10, 68 * power);
-    return `${sign}${fmtShort(Math.round(coeff))}${"無量大数".repeat(power)}`;
+    const head = `${sign}${fmtShort(Math.round(coeff))}`;
+    return power <= 2
+      ? `${head}${"無量大数".repeat(power)}`
+      : `${head}無量大数^${power}`;
   }
   const body = v >= 10000 ? fmtShort(v)
     : v >= 100 ? fmtExact(v) : trim(v, v >= 10 ? 1 : 2);
