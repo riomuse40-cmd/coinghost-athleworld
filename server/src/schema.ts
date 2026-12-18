@@ -230,7 +230,7 @@ export const pvpEvents = sqliteTable("pvp_events", {
 export const wallets = sqliteTable("wallets", {
   playerId: text("player_id").primaryKey(),
   // REAL, not INTEGER: purses pass 無量大数 (10^68) and the
-  // wallet must hold them (clamped to 1e300 server-side)
+  // wallet must hold them (clamped to 1e308 server-side)
   coins: real("coins").notNull().default(0),
   updatedAt: integer("updated_at").notNull().default(0),
 });

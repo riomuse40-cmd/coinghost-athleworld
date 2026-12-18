@@ -1457,6 +1457,7 @@ export class Race3D {
   private ptProg: WebGLProgram;
   private quality: RaceQuality;
   private detail: number;
+  camY = Number.NaN; // smoothed camera height
   // cached attribute/uniform locations: string lookups
   // every frame were a steady tax on weak CPUs
   private loc: {
@@ -1728,28 +1729,38 @@ export class Race3D {
       pf.z + pf.rz * p.x * ROAD_HALF,
     ];
     const cf = frameAtInto(s.track, p.dist - 1220, this.cf);
+    // smoothed camera height: the raw max() over hills
+    // made the whole view bob and jump
+    const camYTarget = Math.max(
+      cf.y + 16.4 + p.height * 3.2, pf.y + 8.6);
+    if (!Number.isFinite(this.camY) ||
+        Math.abs(camYTarget - this.camY) > 60)
+      this.camY = camYTarget;
+    else
+      this.camY += (camYTarget - this.camY) *
+        Math.min(1, dt * 3.2);
     const camPos: V3 = [
       cf.x + cf.rx * s.cam.x * ROAD_HALF * 0.94,
-      Math.max(cf.y + 16.4 + p.height * 4.6, pf.y + 8.6),
+      this.camY,
       cf.z + cf.rz * s.cam.x * ROAD_HALF * 0.94,
     ];
     const lookPos: V3 = [
-      pf.x + pf.tx * 38 + pf.rx * p.x * ROAD_HALF * 0.5,
+      pf.x + pf.tx * 38 + pf.rx * p.x * ROAD_HALF * 0.8,
       pf.y + 2.7 + lift * 0.72,
-      pf.z + pf.tz * 38 + pf.rz * p.x * ROAD_HALF * 0.5,
+      pf.z + pf.tz * 38 + pf.rz * p.x * ROAD_HALF * 0.8,
     ];
-    const roll = s.cam.roll * 2.4;
+    const roll = s.cam.roll;
     const up: V3 = vNorm([pf.rx * roll, 1, pf.rz * roll]);
     const canvas = gl.canvas as HTMLCanvasElement;
     const aspect = canvas.width / Math.max(1, canvas.height);
     const speedPct = p.speed / MAX_SPEED;
-    const fov = 63 + (s.cam.fov - 1) * 54 + speedPct * 3 +
-      (aspect < 1 ? (1 - aspect) * 24 : 0);
+    const fov = 64 + (s.cam.fov - 1) * 30 + speedPct * 1.5 +
+      (aspect < 1 ? (1 - aspect) * 18 : 0);
     // view distance follows the fog: geometry past the
     // fog's far edge is invisible, so it is not drawn
     const viewDist = perf ? 660 : light ? 1180
       : this.detail === 3 ? 100000 : 1520;
-    mat4PerspectiveInto(this.mProj, clamp(fov, 60, 88), aspect, 0.5,
+    mat4PerspectiveInto(this.mProj, clamp(fov, 62, 78), aspect, 0.5,
       perf ? 820 : light ? 1400 : this.detail === 3 ? 3400 : 2600);
     mat4LookAtInto(this.mView, camPos, lookPos, up);
     mat4MulInto(this.mVp, this.mProj, this.mView);

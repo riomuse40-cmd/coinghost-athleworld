@@ -579,20 +579,20 @@ export function RaceScreen(props: {
     // supersamples harder (1.5x device pixels, cap 3)
     // and never drops. Performance stays lean as before.
     const pixelBudget =
-      props.quality === "performance" ? 650_000
-      : props.quality === "light" ? 1_250_000
+      props.quality === "performance" ? 380_000
+      : props.quality === "light" ? 800_000
       : props.quality === "pretty" ? Infinity
       : 2_600_000;
     const prCap =
-      props.quality === "performance" ? 0.75
-      : props.quality === "light" ? 1.0
+      props.quality === "performance" ? 0.6
+      : props.quality === "light" ? 0.85
       : props.quality === "pretty"
         ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
       : Math.min(Math.max(dpr, 1) * 1.15, 1.5);
     const prFloor =
       props.quality === "pretty" ? prCap
-      : props.quality === "performance" ? 0.5
-      : props.quality === "light" ? 0.66
+      : props.quality === "performance" ? 0.38
+      : props.quality === "light" ? 0.5
       : 0.8;
     let renderScale = prCap;
     let headroomT = 0;
@@ -609,7 +609,9 @@ export function RaceScreen(props: {
       // HUD text is always rendered at (near) device
       // resolution so it stays big and crisp in every
       // quality mode, however the 3D target adapts
-      const hudScale = Math.min(window.devicePixelRatio || 1, 1.6);
+      const hudScale = Math.min(window.devicePixelRatio || 1,
+        props.quality === "performance" ? 1.0
+        : props.quality === "light" ? 1.25 : 1.6);
       hudCanvas.width = Math.round(w * hudScale);
       hudCanvas.height = Math.round(h * hudScale);
       hudCanvas.style.width = `${w}px`;
@@ -633,8 +635,10 @@ export function RaceScreen(props: {
       }
       const dt = Math.min(0.066, rawDt);
       if (rawDt > 0 && rawDt < 0.25) {
-        fpsEma += (1 / rawDt - fpsEma) * 0.06;
-        frameMsEma += (rawDt * 1000 - frameMsEma) * 0.06;
+        const emaK = props.quality === "performance" ||
+          props.quality === "light" ? 0.14 : 0.06;
+        fpsEma += (1 / rawDt - fpsEma) * emaK;
+        frameMsEma += (rawDt * 1000 - frameMsEma) * emaK;
       }
       // adaptive resolution: shrink before dropping
       // frames, proportionally to how badly they miss;
@@ -644,7 +648,7 @@ export function RaceScreen(props: {
       if (frameMsEma < 12.5) headroomT += dt;
       else headroomT = 0;
       if (adaptCooldown <= 0 && prFloor < prCap) {
-        if (frameMsEma > 17.8 && renderScale > prFloor) {
+        if (frameMsEma > 17.2 && renderScale > prFloor) {
           // shrink in proportion to the miss: a frame
           // taking 4x too long halves the target at once
           // instead of creeping down over seconds of lag
@@ -652,7 +656,7 @@ export function RaceScreen(props: {
             Math.min(0.92, Math.sqrt(16.7 / frameMsEma)));
           renderScale = Math.max(prFloor, renderScale * factor);
           resize();
-          adaptCooldown = 0.3;
+          adaptCooldown = 0.15;
           headroomT = 0;
         } else if (headroomT > 2.5 && renderScale < prCap) {
           renderScale = Math.min(prCap, renderScale * 1.08);
@@ -666,7 +670,9 @@ export function RaceScreen(props: {
       // fixed-step physics so drift charge and boost feel
       // identical at 20fps and 120fps; at most 3 steps so a
       // slow frame never spirals into more work
-      accumulator = Math.min(accumulator + dt, 4 / 60);
+      accumulator = Math.min(accumulator + dt,
+        props.quality === "performance" || props.quality === "light"
+          ? 3 / 60 : 4 / 60);
       while (accumulator >= 1 / 60) {
         stepRace(s, inputRef.current, 1 / 60);
         accumulator -= 1 / 60;
@@ -677,8 +683,8 @@ export function RaceScreen(props: {
         renderer.render(s, dt);
         hudTimer -= dt;
         if (hudTimer <= 0) {
-          hudTimer = quality === "performance" ? 0.083
-            : quality === "light" ? 0.066 : 0.05;
+          hudTimer = quality === "performance" ? 0.125
+            : quality === "light" ? 0.1 : 0.05;
           const hudScale = Number(hudCanvas.dataset.scale ?? 1);
           const w = Number(hudCanvas.dataset.w ?? hudCanvas.width);
           const h = Number(hudCanvas.dataset.h ?? hudCanvas.height);

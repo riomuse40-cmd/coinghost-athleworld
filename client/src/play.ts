@@ -1,5 +1,5 @@
 // 遊び広場: the coin-play corner of the gathering hall —
-// twenty-one skill games beside the kart race, all inside the
+// forty-three coin games beside the kart race, all inside the
 // one stall so the hall itself never gets denser. Every
 // one is played with the hands, never by tapping alone:
 // fishing is timing the strike and working the reel,
@@ -19,14 +19,56 @@ export type PlayKind =
   | "bowling" | "crane" | "stack" | "maze"
   | "speed" | "memory" | "daifugo" | "blackjack" | "reversi"
   | "poker" | "oldmaid" | "highlow" | "gomoku"
-  | "slot" | "whack" | "rhythm" | "merge" | "mines";
+  | "slot" | "whack" | "rhythm" | "merge" | "mines"
+  | "breakout" | "snake" | "blocks" | "match3" | "darts"
+  | "pong" | "shooting" | "math" | "dice"
+  | "autoslot" | "pachinko" | "roulette" | "horserace"
+  | "wheel" | "pusher" | "scratch" | "bingo"
+  | "defense" | "boss" | "danmaku" | "sniper" | "slash";
 
 export const PLAY_KIND_IDS: PlayKind[] = [
   "fishing", "archery", "golf", "bowling", "crane", "stack", "maze",
   "speed", "memory", "daifugo", "blackjack", "reversi",
   "poker", "oldmaid", "highlow", "gomoku",
   "slot", "whack", "rhythm", "merge", "mines",
+  "breakout", "snake", "blocks", "match3", "darts",
+  "pong", "shooting", "math", "dice",
+  "autoslot", "pachinko", "roulette", "horserace",
+  "wheel", "pusher", "scratch", "bingo",
+  "defense", "boss", "danmaku", "sniper", "slash",
 ];
+
+// Category shelves so forty-three games stay browsable without
+// a wall of tabs: the plaza filters by these, the hall
+// itself never gets denser.
+export const PLAY_CATEGORIES = [
+  { id: "all", name: "全部" },
+  { id: "gamble", name: "ギャンブル" },
+  { id: "pve", name: "PVE" },
+  { id: "action", name: "アクション" },
+  { id: "card", name: "カード" },
+  { id: "board", name: "盤上・パズル" },
+  { id: "skill", name: "腕試し" },
+] as const;
+export type PlayCategoryId = (typeof PLAY_CATEGORIES)[number]["id"];
+export const PLAY_CATEGORY: Record<PlayKind, Exclude<PlayCategoryId, "all">> = {
+  fishing: "skill", archery: "skill", golf: "skill",
+  bowling: "skill", crane: "skill", stack: "skill", maze: "action",
+  speed: "card", memory: "card", daifugo: "card",
+  blackjack: "gamble", reversi: "board", poker: "gamble",
+  oldmaid: "card", highlow: "gamble", gomoku: "board",
+  slot: "gamble", whack: "action", rhythm: "action",
+  merge: "board", mines: "board",
+  breakout: "action", snake: "action", blocks: "board",
+  match3: "board", darts: "skill", pong: "action",
+  shooting: "action", math: "skill", dice: "gamble",
+  autoslot: "gamble", pachinko: "gamble",
+  roulette: "gamble", horserace: "gamble",
+  wheel: "gamble", pusher: "gamble",
+  scratch: "gamble", bingo: "gamble",
+  defense: "pve", boss: "pve", danmaku: "pve",
+  sniper: "pve", slash: "pve",
+};
 
 export interface PlayGearDef {
   id: string;
@@ -43,6 +85,84 @@ export const PLAY_KINDS: {
   tagline: string;
   how: string;
 }[] = [
+  {
+    kind: "autoslot",
+    name: "オートスロット",
+    tagline: "自動で回して大当たり",
+    how: "参加費が持ち点1000点になる。賭け点を決めて回す（オートで自動回転もできる）。5ラインで絵柄がそろうと配当、777は50倍。精算したときの持ち点が得点",
+  },
+  {
+    kind: "pachinko",
+    name: "星屑パチンコ",
+    tagline: "オート発射・大当たり",
+    how: "玉を自動で発射して釘の間を落とす。入賞口に入ると玉と得点が増え、真ん中に入ると大当たり抽選。玉がなくなるか精算で終了",
+  },
+  {
+    kind: "roulette",
+    name: "星屑ルーレット",
+    tagline: "赤黒・数字に賭ける",
+    how: "持ち点1000点で、赤/黒・偶数/奇数・数字に賭けて回す。オートで繰り返しもできる。数字が当たれば36倍。精算時の持ち点が得点",
+  },
+  {
+    kind: "horserace",
+    name: "星屑競馬",
+    tagline: "狐レースに賭ける",
+    how: "持ち点1000点で、6頭の狐のどれが勝つか賭ける。人気のない狐ほど配当が大きい。オートで次レースも回せる。精算時の持ち点が得点",
+  },
+  {
+    kind: "wheel",
+    name: "星屑ラッキーホイール",
+    tagline: "回して50倍を狙え",
+    how: "持ち点1000点で賭けて大きな円盤を回す。オートで繰り返しもできる。50倍マスに止まれば大当たり。精算時の持ち点が得点",
+  },
+  {
+    kind: "pusher",
+    name: "星屑コイン落とし",
+    tagline: "コインを押して落とせ",
+    how: "コインを落として山を押し、手前から落とすと得点。金のコインは150点。オート投入もできる。持ちコインがなくなるか精算で終了",
+  },
+  {
+    kind: "scratch",
+    name: "星屑スクラッチ",
+    tagline: "削ってそろえて大当たり",
+    how: "持ち点でくじを買って9マスを削る。同じ絵柄が3つそろうと配当、7がそろうと50倍。オートで買い続けもできる",
+  },
+  {
+    kind: "bingo",
+    name: "星屑ビンゴ",
+    tagline: "数字をそろえて配当",
+    how: "持ち点でカードを買い、数字が自動で抽選される。縦横斜めがそろうたび配当、全部そろうと大当たり。オートで次のカードも買える",
+  },
+  {
+    kind: "defense",
+    name: "星屑防衛戦",
+    tagline: "武器で城を守れ",
+    how: "持っている武器で、城に迫るモンスターを撃ち倒す。武器は切り替えられる。60秒守り切れ",
+  },
+  {
+    kind: "boss",
+    name: "星屑ボス討伐",
+    tagline: "巨大ボスを撃ち倒せ",
+    how: "持っている武器で巨大ボスを撃ち、弾幕をよけながら体力を削る。倒せば大得点",
+  },
+  {
+    kind: "danmaku",
+    name: "星屑弾幕サバイバル",
+    tagline: "弾をよけて撃ち落とせ",
+    how: "自機を動かして弾をよけ、武器で敵を撃ち落とす。60秒生き残れ",
+  },
+  {
+    kind: "sniper",
+    name: "星屑狙撃ミッション",
+    tagline: "的を正確に撃ち抜け",
+    how: "出てくる的をタップして撃つ。真ん中ほど高得点。弾がなくなったらリロード",
+  },
+  {
+    kind: "slash",
+    name: "星屑剣戟アリーナ",
+    tagline: "剣でモンスターを斬れ",
+    how: "左右から迫るモンスターが剣の届く範囲に入ったら、その方向を斬る。連続で斬るほど高得点",
+  },
   {
     kind: "fishing",
     name: "星屑釣り",
@@ -169,6 +289,60 @@ export const PLAY_KINDS: {
     tagline: "地雷を避けて開ける",
     how: "数字は周りの地雷の数。地雷を踏まずに安全なマスを全部開けたらクリア。旗モードで目印も付けられる",
   },
+  {
+    kind: "breakout",
+    name: "星屑ブロック崩し",
+    tagline: "60秒で全部崩せ",
+    how: "バーを左右に動かしてボールを跳ね返し、上のブロックを崩す。バーの端で返すと角度が変わる。全部崩すと次の面",
+  },
+  {
+    kind: "snake",
+    name: "星屑スネーク",
+    tagline: "星を食べて長くなれ",
+    how: "矢印キーかボタンでヘビを操り、星を食べて伸びる。壁と自分の体に当たったら終わり。長く生きるほど高得点",
+  },
+  {
+    kind: "blocks",
+    name: "星屑ブロック落とし",
+    tagline: "横一列そろえて消す",
+    how: "落ちてくるブロックを左右・回転・落下で積み、横一列をそろえて消す。まとめて消すほど高得点",
+  },
+  {
+    kind: "match3",
+    name: "星屑宝石そろえ",
+    tagline: "60秒で宝石をそろえる",
+    how: "隣の宝石と入れ替えて、同じ色を3つ以上そろえて消す。連鎖するほど得点が跳ね上がる",
+  },
+  {
+    kind: "darts",
+    name: "星屑ダーツ",
+    tagline: "ダーツ10本・真ん中狙い",
+    how: "照準がぐるぐる動く。真ん中に重なった瞬間にタップして投げる。真ん中ほど高得点",
+  },
+  {
+    kind: "pong",
+    name: "星屑卓球",
+    tagline: "CPUと打ち合い",
+    how: "ラケットを上下に動かしてボールを打ち返す。CPUの裏をかいて先に7点取れ。ラケットの端で返すと鋭く曲がる",
+  },
+  {
+    kind: "shooting",
+    name: "星屑シューティング",
+    tagline: "45秒で敵を撃ち落とせ",
+    how: "自機を左右に動かして、降ってくる敵を撃つ。撃ち漏らすとライフが減る。金の敵は高得点",
+  },
+  {
+    kind: "math",
+    name: "星屑計算バトル",
+    tagline: "10問・速く正確に",
+    how: "計算問題の答えを4択から選ぶ。速く正解するほど高得点、連続正解でボーナス。だんだん難しくなる",
+  },
+  {
+    kind: "dice",
+    name: "星屑ダイスポーカー",
+    tagline: "5回戦・役を作れ",
+    how: "サイコロ5個を振り、残す目を選んで2回まで振り直す。同じ目をそろえるほど強い役で高得点",
+  },
 ];
 
 export const PLAY_GEAR: PlayGearDef[] = [
@@ -276,6 +450,28 @@ const NEW_GEAR_BASE: { kind: PlayKind; item: string; loaner: string; helps: stri
   { kind: "rhythm", item: "星太鼓", loaner: "広間の太鼓", helps: "判定が甘くなり、得点も増える" },
   { kind: "merge", item: "合体ボード", loaner: "広間のボード", helps: "大きいタイルが出やすく、得点も増える" },
   { kind: "mines", item: "探知機", loaner: "広間の探知機", helps: "地雷が減り、安全なマスも教えてくれる" },
+  { kind: "breakout", item: "バー", loaner: "広間のバー", helps: "バーが長くなり、ボールも少しゆっくり" },
+  { kind: "snake", item: "星ヘビ", loaner: "広間のヘビ", helps: "星が増え、得点も少し増える" },
+  { kind: "blocks", item: "落下ボード", loaner: "広間のボード", helps: "落下がゆっくりになり、消した得点も増える" },
+  { kind: "match3", item: "宝石盤", loaner: "広間の宝石盤", helps: "時間が長くなり、連鎖の得点も増える" },
+  { kind: "darts", item: "ダーツ", loaner: "広間のダーツ", helps: "照準の動きがゆっくりになり、真ん中の得点も増える" },
+  { kind: "pong", item: "ラケット", loaner: "広間のラケット", helps: "ラケットが長くなり、CPUも少し弱くなる" },
+  { kind: "shooting", item: "星戦闘機", loaner: "広間の戦闘機", helps: "弾が増え、ライフも少し増える" },
+  { kind: "math", item: "計算ドリル", loaner: "広間のドリル", helps: "考える時間が長くなり、得点も増える" },
+  { kind: "dice", item: "サイコロ", loaner: "広間のサイコロ", helps: "振り直しが増え、役の得点も増える" },
+  { kind: "autoslot", item: "スロット台", loaner: "広間の台", helps: "配当が増え、大当たりも出やすくなる" },
+  { kind: "pachinko", item: "パチンコ台", loaner: "広間の台", helps: "持ち玉が増え、大当たりも出やすくなる" },
+  { kind: "roulette", item: "ルーレット盤", loaner: "広間の盤", helps: "配当が少し増える" },
+  { kind: "horserace", item: "競馬新聞", loaner: "広間の新聞", helps: "配当が少し増える" },
+  { kind: "wheel", item: "ラッキー円盤", loaner: "広間の円盤", helps: "配当が増え、大当たりマスも増える" },
+  { kind: "pusher", item: "コイン台", loaner: "広間の台", helps: "持ちコインが増え、押し出しも強くなる" },
+  { kind: "scratch", item: "スクラッチくじ", loaner: "広間のくじ", helps: "配当が増え、当たりくじも増える" },
+  { kind: "bingo", item: "ビンゴカード", loaner: "広間のカード", helps: "抽選が速くなり、配当も増える" },
+  { kind: "defense", item: "防衛装備", loaner: "広間の装備", helps: "武器の威力と城の体力が上がる" },
+  { kind: "boss", item: "討伐装備", loaner: "広間の装備", helps: "武器の威力と自分の体力が上がる" },
+  { kind: "danmaku", item: "弾幕装備", loaner: "広間の装備", helps: "武器の威力とライフが上がる" },
+  { kind: "sniper", item: "狙撃スコープ", loaner: "広間のスコープ", helps: "弾が増え、得点も増える" },
+  { kind: "slash", item: "星屑の剣", loaner: "広間の剣", helps: "剣の威力と制限時間が上がる" },
 ];
 for (const base of NEW_GEAR_BASE) {
   GEAR_TIERS.forEach((tier, power) => {
@@ -330,7 +526,47 @@ export const PLAY_RIVAL_TARGET: Record<PlayKind, number> = {
   memory: 650, daifugo: 600, blackjack: 900, reversi: 650,
   poker: 800, oldmaid: 800, highlow: 650, gomoku: 800,
   slot: 800, whack: 800, rhythm: 1200, merge: 1000, mines: 800,
+  breakout: 900, snake: 700, blocks: 800, match3: 900,
+  darts: 700, pong: 800, shooting: 900, math: 800, dice: 700,
+  autoslot: 1000, pachinko: 1000, roulette: 1000, horserace: 1000,
+  wheel: 1000, pusher: 900, scratch: 1000, bingo: 1000,
+  defense: 900, boss: 900, danmaku: 900, sniper: 800, slash: 900,
 };
+
+// Rival strength the fox chooses before the round: a
+// stronger CPU rival holds a higher target and a higher
+// rating, and beating it pays a bigger prize multiplier —
+// so skilled foxes can stake their skill, not just coins.
+// (An online rival, when one exists, keeps its own record
+// and the 普通 multiplier.)
+export const PLAY_RIVAL_LEVELS = [
+  { id: "easy", name: "弱い", targetMul: 0.6, rating: 1300, winMul: 1.1 },
+  { id: "normal", name: "普通", targetMul: 1, rating: 1500, winMul: 1.2 },
+  { id: "hard", name: "強い", targetMul: 1.35, rating: 1750, winMul: 1.45 },
+  { id: "master", name: "最強", targetMul: 1.7, rating: 2050, winMul: 1.8 },
+] as const;
+export type PlayRivalLevelId = (typeof PLAY_RIVAL_LEVELS)[number]["id"];
+
+// 超高額コレクション: one-of-one plaza treasures priced
+// for purses past 無量大数 — the top shelf costs a full
+// 無量大数^4 (10^272) and beyond, so even that purse has
+// somewhere to go. Each treasure owned adds +3% to every
+// plaza prize, forever, through rebirth.
+export interface PlayCollectionDef {
+  id: string;
+  name: string;
+  desc: string;
+  price: number;
+}
+export const PLAY_COLLECTION: PlayCollectionDef[] = [
+  { id: "col-muryo", name: "無量大数の星杯", desc: "広場の報酬 +3%（ずっと）", price: 1e68 },
+  { id: "col-muryo2", name: "無量大数^2の星冠", desc: "広場の報酬 +3%（ずっと）", price: 1e136 },
+  { id: "col-muryo3", name: "無量大数^3の星玉座", desc: "広場の報酬 +3%（ずっと）", price: 1e204 },
+  { id: "col-muryo4", name: "無量大数^4の星大聖堂", desc: "広場の報酬 +3%（ずっと）", price: 1e272 },
+  { id: "col-muryo4x8", name: "星屑宇宙そのもの", desc: "広場の報酬 +3%（ずっと）", price: 8e272 },
+];
+export const playCollectionBonus = (ownedCount: number): number =>
+  1 + 0.03 * Math.max(0, Math.min(PLAY_COLLECTION.length, ownedCount));
 
 export const playLeague = (rating: number): string =>
   rating >= 2200 ? "レジェンド"
@@ -373,3 +609,149 @@ export function playReward(fee: number, scoreRatio: number): number {
   const r = Math.max(0, Math.min(1, scoreRatio));
   return Math.round(fee * PLAY_MAX_MULT * r);
 }
+
+// What a piece of gear actually does, in numbers, so the
+// shop can show the effect before buying and the change
+// after. Every number here is the formula the game itself
+// uses (power = the gear's tier, 0 = loaner .. 11 = top
+// shelf). On top of the per-game effect, every tier adds
+// +4% to the plaza prize ratio, so even the highest
+// shelf always does something visible.
+export const playGearRewardBonus = (power: number): number =>
+  1 + Math.max(0, power) * 0.04;
+
+export function gearEffectText(kind: PlayKind, power: number): string {
+  const p = Math.max(0, power);
+  switch (kind) {
+    case "fishing":
+      return `合わせの猶予${(0.55 + p * 0.16).toFixed(2)}秒・巻き取り+${Math.round(p * 20)}%・大物が寄る+${p * 30}%`;
+    case "archery":
+      return `当たり判定+${p * 6}px・得点+${p * 9}%`;
+    case "golf":
+      return `カップ判定の半径${13 + p * 5}px・転がりが安定`;
+    case "bowling":
+      return `ピンの連鎖範囲+${p * 10}px・連鎖確率+${p * 10}%`;
+    case "crane":
+      return `掴める幅${40 + p * 11}px・落とす確率-${p * 16}%`;
+    case "stack":
+      return `最初の幅${230 + p * 26}px・ぴったり判定+${p * 5}px・動きが遅い`;
+    case "maze":
+      return `制限時間${40 + p * 6}秒・玉の速さ+${p * 11}%・星の判定+${p * 6}px`;
+    case "speed":
+      return `CPUが出す間隔${(1.45 / (1 + p * 0.4)).toFixed(2)}秒${p >= 2 ? "・出せるカードが光る" : ""}`;
+    case "memory":
+      return `CPUの記憶率${Math.round(Math.max(0.05, 0.72 / (1 + p * 0.6)) * 100)}%${p >= 3 ? "・カードが長く見える" : ""}${p >= 4 ? "・ペアが光る" : ""}`;
+    case "daifugo":
+      return `強い手札になるまで最大${p * 4}回引き直し`;
+    case "blackjack":
+      return `勝ち点+${p * 7}%${p >= 1 ? "・バースト確率表示" : ""}${p >= 2 ? "・おすすめ行動表示" : ""}`;
+    case "reversi":
+      return p >= 2
+        ? `CPUが適当に打つ確率${Math.round(Math.min(0.95, 0.2 + p * 0.1) * 100)}%・一番返せる場所が光る`
+        : "一番返せる場所が光る（強さ2から）";
+    case "poker":
+      return `勝つと+${p * 35}点${p >= 2 ? "・残すべきカードが光る" : ""}`;
+    case "oldmaid":
+      return `勝つと+${p * 45}点${p >= 3 ? "・ジョーカーが光る" : ""}`;
+    case "highlow":
+      return `正解ごとに+${p * 18}点${p >= 2 ? "・当たる確率表示" : ""}`;
+    case "gomoku":
+      return `CPUのミス率${Math.round(Math.min(0.95, 0.3 + p * 0.09) * 100)}%・勝つと+${p * 60}点${p >= 2 ? "・良い手が光る" : ""}`;
+    case "slot":
+      return `リールの速さ-${Math.round((1 - 110 / (110 + p * 34)) * 100)}%（止めやすい）`;
+    case "whack":
+      return `制限時間${25 + p * 4}秒・金の星の確率${Math.round(14 + p * 3)}%`;
+    case "rhythm":
+      return `判定の猶予±${(0.22 + p * 0.045).toFixed(2)}秒・1音ごとに+${p * 7}点`;
+    case "merge":
+      return `得点+${p * 13}%・4タイル出現率${Math.round(12 + p * 5.5)}%`;
+    case "mines":
+      return `地雷${Math.max(2, 10 - Math.floor(p * 0.9))}個${p >= 2 ? "・安全なマスが光る" : ""}`;
+    case "breakout":
+      return `バーの長さ${Math.min(300, 104 + p * 18)}px・ボールの速さ-${p * 5}%`;
+    case "snake":
+      return `星1個+${p * 8}点・金の星の確率${(16 + p * 2.5).toFixed(1)}%${p >= 3 ? "・星が2個出る" : ""}`;
+    case "blocks":
+      return `落下が遅い・列を消すごとに+${p * 20}点`;
+    case "match3":
+      return `制限時間${60 + p * 7}秒・消すごとに+${p * 9}点`;
+    case "darts":
+      return `照準の速さ-${p * 7}%・100点以上で+${p * 8}点`;
+    case "pong":
+      return `ラケットの長さ${Math.min(230, 96 + p * 13)}px・CPUの速さ低下`;
+    case "shooting":
+      return `弾${p >= 6 ? 5 : p >= 2 ? 3 : 1}発同時・ライフ${3 + Math.floor(p / 3)}・撃墜ごとに+${p * 3}点`;
+    case "math":
+      return `1問の制限${12 + p * 2}秒・正解ごとに+${p * 9}点`;
+    case "dice":
+      return `振り直し${2 + Math.floor(p / 3)}回・役の得点+${p * 14}点`;
+    case "autoslot":
+      return `配当+${p * 9}%・7の出やすさアップ`;
+    case "pachinko":
+      return `持ち玉${150 + p * 14}発・大当たり確率${Math.round(14 + p * 2)}%`;
+    case "roulette":
+      return `配当+${p * 7}%`;
+    case "horserace":
+      return `配当+${p * 7}%`;
+    case "wheel":
+      return `配当+${p * 7}%・大当たりマスが増える`;
+    case "pusher":
+      return `持ちコイン${100 + p * 12}枚・押し出しが強い`;
+    case "scratch":
+      return `配当+${p * 7}%・当たりくじが増える`;
+    case "bingo":
+      return `抽選が速い・配当+${p * 7}%`;
+    case "defense":
+      return `武器の威力+${p * 12}%・城の体力+${p * 15}`;
+    case "boss":
+      return `武器の威力+${p * 12}%・自分の体力+${p * 10}`;
+    case "danmaku":
+      return `武器の威力+${p * 12}%・ライフ${3 + Math.floor(p / 3)}`;
+    case "sniper":
+      return `弾${10 + p * 2}発・得点+${p * 8}%`;
+    case "slash":
+      return `剣の威力+${p * 12}%・制限時間${45 + p * 4}秒`;
+  }
+}
+
+// ギャンブル限定アイテム: treasures that only drop from
+// gambling rounds (never sold in the shop). 48 kinds in
+// six rarities; each distinct kind owned adds +0.3% to
+// every plaza prize, forever, through rebirth. Winning
+// and high scores roll more drops at better odds.
+export const GAMBLE_RARITIES = [
+  "ノーマル", "レア", "スーパーレア", "ウルトラレア",
+  "レジェンド", "ミシック",
+] as const;
+const GAMBLE_ITEM_NAMES: string[][] = [
+  ["星屑チップ", "銅のサイコロ", "幸運の羽根", "赤いルーレット玉",
+   "銀の蹄鉄", "星のトランプ", "小さな金貨袋", "光るビンゴ玉"],
+  ["金のサイコロ", "月影チップ", "幸運の四つ葉", "銀のダーツ",
+   "星屑の蹄鉄", "金のビンゴ玉", "虹色スクラッチ", "狐の金貨"],
+  ["星冠チップ", "ダイヤのサイコロ", "黄金の蹄鉄", "星屑ルーレット盤",
+   "月影の金貨袋", "虹のトランプ", "星のジャックポット玉", "金のパチンコ玉"],
+  ["銀河チップ", "星神のサイコロ", "無量大数の小判", "宇宙ルーレット盤",
+   "星屑の大金貨袋", "幻のスクラッチ", "黄金のパチンコ台の鍵", "星冠の蹄鉄"],
+  ["無量大数チップ", "星神の王冠", "銀河のジャックポット", "宇宙の金貨山",
+   "星屑宇宙の鍵", "幻影の大当たり札", "無量大数の蹄鉄", "星神のルーレット盤"],
+  ["無量大数^4の王冠", "星屑宇宙そのものの証", "大当たりの神像",
+   "無限ジャックポットの心臓", "星神の大金貨", "宇宙一の幸運",
+   "無量大数^4チップ", "ギャンブルの神のサイコロ"],
+];
+export interface GambleItemDef {
+  id: string;
+  name: string;
+  rarity: number; // 0..5
+}
+export const GAMBLE_ITEMS: GambleItemDef[] = GAMBLE_ITEM_NAMES.flatMap(
+  (names, rarity) =>
+    names.map((name, i) => ({ id: `gamble-${rarity}-${i}`, name, rarity })),
+);
+export const gambleItemBonus = (distinctOwned: number): number =>
+  1 + Math.min(GAMBLE_ITEMS.length, Math.max(0, distinctOwned)) * 0.003;
+// kinds whose rounds can drop the limited items
+export const PLAY_GAMBLE_KINDS: PlayKind[] = [
+  "autoslot", "pachinko", "roulette", "horserace", "wheel",
+  "pusher", "scratch", "bingo", "slot", "blackjack",
+  "poker", "highlow", "dice",
+];

@@ -111,8 +111,8 @@
 // outfit ever leaps a gate that needs a technique.
 
 import {
-PLAY_FEES, PLAY_GEAR, PLAY_KIND_IDS, defaultPlayGear, playGearById,
-  playRatingDelta,
+GAMBLE_ITEMS, PLAY_COLLECTION, PLAY_FEES, PLAY_GEAR, PLAY_KIND_IDS,
+defaultPlayGear, gearEffectText, playGearById, playRatingDelta,
 type PlayKind,
 } from "./play";
 
@@ -1782,7 +1782,7 @@ export interface SaveData {
   coins: number;
   upgrades: Record<string, number>; // key techniques, learned once (0/1)
   perks: Record<string, number>; // workshop refinements, by level (no ceiling)
-  unit: Record<string, number>; // reward-stamp level per stage (no ceiling)
+  unit: Record<string, number>; // reward-stamp levels BOUGHT this life per stage; 刻印の記憶 adds on top in unitLv() and never inflates the price, so rebirth drops the tag back to base
   ghostSpeed: Record<string, number>; // shadow-fox speed level per stage (no ceiling)
   unlocked: number[];
   cleared: number[];
@@ -1797,6 +1797,13 @@ export interface SaveData {
   // course 7, the summit 8. Undiscovered areas stay unnamed in the
   // UI; discovery is by climbing there, never by a lock opening.
   discovered: number[];
+  // areas emerged into THIS life, for the workshop price
+  // level only. Remembered techniques/clears after rebirth
+  // light the map (discovered) but must not re-inflate
+  // prices: rebirth resets this to [1] and prices fall
+  // back to the foot of the tower until the fox climbs
+  // into a richer stage again this life.
+  priceSeen: number[];
   best: Record<string, BestRecord>; // fastest run per stage (foxes replay it)
   ghosts: Record<string, number>;
   // rebirth （転生）: what survives from life to life. Shards in
@@ -1885,6 +1892,10 @@ export interface SaveData {
   playWins: number; // rival matches won
   playLosses: number; // rival matches lost
   playDraws: number; // rival matches drawn
+  playStreak: number; // current rival win streak
+  playBestStreak: number; // longest rival win streak
+  ownedPlayCollection: string[]; // 超高額コレクション owned
+  gambleItems: Record<string, number>; // ギャンブル限定アイテム counts
   quality: QualityMode; // render quality / lag setting
   // internal resolution for きれいMAX: fixed supersampling,
   // never learned down (see PRETTY_SCALE)
@@ -1906,7 +1917,7 @@ export interface SaveData {
 // purse can sit at the ceiling and keep buying forever,
 // but it can never become Infinity or NaN, in memory, in
 // the save document, or on screen.
-export const COIN_CAP = 1e300;
+export const COIN_CAP = 1e308;
 export const clampCoin = (n: number): number =>
   Number.isNaN(n) ? 0
   : n === Infinity ? COIN_CAP
@@ -1919,7 +1930,7 @@ export const clampMul = (n: number): number =>
 
 export function defaultSave(): SaveData {
   return {
-    v: 28,
+    v: 29,
     playerName: "",
     // no starting purse: the first lap pays about a dozen coins,
     // and the first technique costs thousands of those laps until
@@ -1936,6 +1947,7 @@ export function defaultSave(): SaveData {
     crown: false,
     hiddenFound: false,
     discovered: [1], // only the foot of the tower is known at first
+    priceSeen: [1],
     best: {},
     ghosts: {},
     rebirths: 0,
@@ -1990,6 +2002,10 @@ export function defaultSave(): SaveData {
     playWins: 0,
     playLosses: 0,
     playDraws: 0,
+    playStreak: 0,
+    playBestStreak: 0,
+    ownedPlayCollection: [],
+    gambleItems: {},
     quality: "auto",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
@@ -2360,6 +2376,15 @@ export function normalizeSave(raw: unknown): SaveData {
   // counts, and the phantom discovery (and its x2600
   // prices) is repaired away. Nothing owned is touched.
   const repairDiscovery = version < 28 && kokuinLv > 0;
+  // v29: save.unit now holds only levels bought this life
+  // (刻印の記憶 is added in unitLv, never priced). Old saves
+  // folded the blessing into unit — at rebirth it was set
+  // to exactly kokuinLv and each blessing purchase added
+  // one — so subtracting it recovers the bought levels and
+  // the price tag falls back where rebirth should put it.
+  if (version < 29 && kokuinLv > 0)
+    for (const k of Object.keys(unit))
+      unit[k] = Math.max(0, (unit[k] ?? 0) - kokuinLv);
   const discoveredSet = new Set<number>(provenSet);
   if (!repairDiscovery && Array.isArray(r.discovered))
     for (const id of r.discovered)
@@ -2437,7 +2462,7 @@ export function normalizeSave(raw: unknown): SaveData {
       if (lv > 0 && WEAPONS.some((w) => w.id === k)) weaponLv[k] = lv;
     }
   return {
-    v: 28,
+    v: 29,
     coins,
     upgrades,
     perks,
@@ -2449,6 +2474,34 @@ export function normalizeSave(raw: unknown): SaveData {
     crown: !!r.crown,
     hiddenFound,
     discovered: [...discoveredSet].sort((a, b) => a - b),
+    // priceSeen: stored from v29; older saves infer this
+    // life's climb from what this life bought/recorded
+    // (stamps, foxes, refinements, best times all reset
+    // at rebirth) — remembered techniques and clears do
+    // not count, so a fresh life's prices sit at the foot
+    priceSeen: (() => {
+      if (Array.isArray(r.priceSeen)) {
+        const seen = new Set<number>([1]);
+        for (const id of r.priceSeen)
+          if (id >= 1 && id <= 8) seen.add(id);
+        return [...seen].sort((a, b) => a - b);
+      }
+      const seen = new Set<number>([1]);
+      for (const rec of [unit, ghosts, ghostSpeed])
+        for (const [k, v] of Object.entries(rec))
+          if (v > 0) seen.add(Number(k));
+      for (const [k, v] of Object.entries(perks)) {
+        if (v <= 0) continue;
+        const def = PERKS.find((p) => p.id === k);
+        if (def) seen.add(def.stage);
+      }
+      if (r.best && typeof r.best === "object" && !layoutChanged)
+        for (const k of Object.keys(r.best)) {
+          const n = Number(k);
+          if (n >= 1 && n <= 7) seen.add(n);
+        }
+      return [...seen].sort((a, b) => a - b);
+    })(),
     best: sanitizeBest(layoutChanged || movesChanged || paceChanged
       ? {}
       : r.best && typeof r.best === "object"
@@ -2705,6 +2758,23 @@ export function normalizeSave(raw: unknown): SaveData {
         playWins: nonNegInt(r.playWins),
         playLosses: nonNegInt(r.playLosses),
         playDraws: nonNegInt(r.playDraws),
+        playStreak: nonNegInt(r.playStreak),
+        playBestStreak: nonNegInt(r.playBestStreak),
+        ownedPlayCollection: ownedList(
+          r.ownedPlayCollection,
+          (id) => PLAY_COLLECTION.some((c) => c.id === id),
+          [],
+        ),
+        gambleItems: (() => {
+          const out: Record<string, number> = {};
+          if (r.gambleItems && typeof r.gambleItems === "object")
+            for (const item of GAMBLE_ITEMS) {
+              const v = (r.gambleItems as Record<string, unknown>)[item.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[item.id] = Math.floor(v);
+            }
+          return out;
+        })(),
       };
     })(),
     quality:
@@ -2785,6 +2855,10 @@ export interface HudState {
   playWins: number;
   playLosses: number;
   playDraws: number;
+  playStreak: number;
+  playBestStreak: number;
+  ownedPlayCollection: string[];
+  gambleItems: Record<string, number>;
   interact: string; // label of the door/stall in reach, "" when none
   emoteName: string; // the current skin+pet greeting, for the button
   // equipped gear totals (jump already capped)
@@ -3415,32 +3489,41 @@ export function homingTurn(
     Math.min(HOMING_TURN_RATE * dt, diff));
   return Math.max(-budget, Math.min(budget, step));
 }
-// Goal touch, judged against what is drawn: the flag
-// pole stands 210px tall on the goal ledge, with a
-// checker strip at its foot. A lap counts when the fox's
-// body sweeps through the pole at pole height (airborne
-// through the flag counts — flying through the goal and
-// landing past it used to count for nothing), or when it
-// stands anywhere on the goal ledge (the east tip past
-// the old 96px box used to count for nothing either).
-// Passing UNDER the ledge never counts: feet more than
-// 12px below the ledge top are below the bridge, however
-// close to the pole's x — that was the old glide-course
-// skip. Pure, so every floor's geometry can be checked.
+// Goal touch, judged against what is drawn: the pole
+// (gx-4..gx+4, gy-210..gy), the cloth flying east of it
+// (gx+4..gx+92, gy-208..gy-162) and the gold ball on top.
+// The fox's whole body rect (34x44), swept from the last
+// step to this one, must overlap one of those drawn
+// rects — passing through the cloth in the air counts,
+// brushing the pole counts, and standing anywhere the
+// body overlaps the goal ledge counts, edge included.
+// Under the bridge never counts: if the feet stayed more
+// than 2px below the ledge top for the whole step, the
+// fox is under the bridge however close its head pokes
+// to the flag's foot. Pure, so geometry can be checked.
 export function goalTouched(
-  prevCx: number, cx: number, py: number, grounded: boolean,
+  prevCx: number, cx: number, prevPy: number, py: number,
+  grounded: boolean,
   goalX: number, goalY: number, ledgeMinX: number, ledgeMaxX: number,
 ): boolean {
   const feet = py + 44; // PH, declared below
+  const prevFeet = prevPy + 44;
   const onLedge = grounded &&
     Math.abs(feet - goalY) < 24 &&
-    cx >= ledgeMinX - 12 && cx <= ledgeMaxX + 12;
+    cx + 17 >= ledgeMinX && cx - 17 <= ledgeMaxX;
   if (onLedge) return true;
-  // body overlaps the pole's drawn span [goalY-210, goalY],
-  // feet at most a hop below the ledge top
-  if (feet > goalY + 12 || feet < goalY - 226) return false;
-  const lo = Math.min(prevCx, cx), hi = Math.max(prevCx, cx);
-  return hi >= goalX - 20 && lo <= goalX + 20;
+  if (Math.min(feet, prevFeet) > goalY + 2) return false;
+  const lo = Math.min(prevCx, cx) - 17;
+  const hi = Math.max(prevCx, cx) + 17;
+  const top = Math.min(prevPy, py);
+  const bottom = Math.max(feet, prevFeet);
+  const hit = (x0: number, x1: number, y0: number, y1: number) =>
+    hi >= x0 && lo <= x1 && bottom >= y0 && top <= y1;
+  return (
+    hit(goalX - 4, goalX + 4, goalY - 210, goalY) ||
+    hit(goalX + 4, goalX + 92, goalY - 208, goalY - 162) ||
+    hit(goalX - 11, goalX + 11, goalY - 231, goalY - 209)
+  );
 }
 // who a fighter is to me, for the arena markers: colour
 // AND shape carry it (ally = blue circle, enemy = red
@@ -6319,11 +6402,63 @@ export class Game {
     this.spend(def.price);
     this.save.ownedPlayGear.push(id);
     this.save.playGear[def.kind] = id;
-    this.toast(`${def.name}を買った。遊び広場で使える`);
+    this.toast(
+      `${def.name}を買った。効果：${gearEffectText(def.kind, def.power)}・報酬+${(def.power * 4).toFixed(1)}%`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
     return true;
+  }
+  // 超高額コレクション: plaza treasures priced past
+  // 無量大数 (top shelf a full 無量大数^4 and beyond).
+  // The tag is exactly what leaves the purse; ownership
+  // survives rebirth and each piece raises plaza prizes.
+  buyPlayCollection(id: string): boolean {
+    const def = PLAY_COLLECTION.find((c) => c.id === id);
+    if (!def || this.save.ownedPlayCollection.includes(id)) return false;
+    if (this.purse() < def.price) {
+      this.toast(`コインが足りない（あと${fmtNum(def.price - this.purse())}枚）`);
+      return false;
+    }
+    this.spend(def.price);
+    this.save.ownedPlayCollection.push(id);
+    this.toast(`${def.name}を買った。遊び広場の報酬が増える`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ギャンブル限定アイテム drops: only gambling rounds
+  // drop these. Winning and a high score roll extra
+  // times; rarity weights favour the common shelf, with
+  // the ミシック shelf a genuine chase.
+  rollGambleDrops(
+    outcome: "win" | "lose" | "draw", ratio: number,
+  ): string[] {
+    const rolls = 1 + (outcome === "win" ? 1 : 0) +
+      (ratio >= 0.6 ? 1 : 0) + (ratio >= 1 ? 1 : 0);
+    const weights = [52, 26, 13, 6, 2.2, 0.8];
+    const names: string[] = [];
+    for (let r = 0; r < rolls; r++) {
+      let roll = Math.random() * 100;
+      let rarity = 0;
+      for (let i = 0; i < weights.length; i++) {
+        roll -= weights[i] as number;
+        if (roll <= 0) { rarity = i; break; }
+        rarity = i;
+      }
+      const shelf = GAMBLE_ITEMS.filter((it) => it.rarity === rarity);
+      const item = shelf[Math.floor(Math.random() * shelf.length)];
+      if (!item) continue;
+      this.save.gambleItems[item.id] =
+        (this.save.gambleItems[item.id] ?? 0) + 1;
+      names.push(item.name);
+    }
+    if (names.length > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+    return names;
   }
   // the entry fee: only the listed stakes — or the whole
   // purse on an all-in bet, after the plaza's own confirm
@@ -6361,9 +6496,15 @@ export class Game {
         this.save.playRating, match.rivalRating, match.outcome);
       this.save.playRating = Math.max(
         100, Math.min(4000, this.save.playRating + ratingDelta));
-      if (match.outcome === "win") this.save.playWins += 1;
-      else if (match.outcome === "lose") this.save.playLosses += 1;
-      else this.save.playDraws += 1;
+      if (match.outcome === "win") {
+        this.save.playWins += 1;
+        this.save.playStreak += 1;
+        if (this.save.playStreak > this.save.playBestStreak)
+          this.save.playBestStreak = this.save.playStreak;
+      } else if (match.outcome === "lose") {
+        this.save.playLosses += 1;
+        this.save.playStreak = 0;
+      } else this.save.playDraws += 1;
     }
     if (reward > 0) {
       const amount = clampCoin(Math.round(reward));
@@ -6719,6 +6860,7 @@ export class Game {
   }
   cheatUnlockAll() {
     this.save.discovered = [1, 2, 3, 4, 5, 6, 7, 8];
+    this.save.priceSeen = [1, 2, 3, 4, 5, 6, 7, 8];
     this.save.cleared = [1, 2, 3, 4, 5, 6, 7];
     this.save.unlocked = [1, 2, 3, 4, 5, 6, 7];
     this.save.crown = true;
@@ -10370,6 +10512,14 @@ export class Game {
   // is always the athletic route over the stage below.
   private discoverArea(id: number): boolean {
     if (id > 8) return false; // the arena is not a discovery
+    // emerging this life is what raises the price level,
+    // even when a remembered technique already lit the map
+    if (!this.save.priceSeen.includes(id)) {
+      this.save.priceSeen.push(id);
+      this.save.priceSeen.sort((a, b) => a - b);
+      this.saveEpoch += 1;
+      this.infoCache.clear();
+    }
     if (this.isDiscovered(id)) return false;
     this.save.discovered.push(id);
     this.save.discovered.sort((a, b) => a - b);
@@ -10568,16 +10718,10 @@ export class Game {
     if (this.save.shards < cost) return false;
     this.save.shards -= cost;
     this.save.rebirthPerks[id] = lv + 1;
-    if (id === "kokuin") {
-      // 刻印の記憶 applies the moment it is bought, on top
-      // of whatever stamps this life already bought in the
-      // workshops — and again at every rebirth (see
-      // rebirth()). Existing stamp levels are never reset
-      // or replaced by it; the two sources add.
-      for (const cid of [1, 2, 3, 4, 5, 6, 7])
-        this.save.unit[String(cid)] =
-          (this.save.unit[String(cid)] ?? 0) + 1;
-    }
+    // 刻印の記憶 applies the moment it is bought, on top of
+    // whatever stamps this life bought — unitLv() adds it,
+    // so the blessing raises the payout without ever
+    // raising the stamp's price tag.
     this.toast(def.once
       ? `${def.name}を手に入れた。${rebirthPerkTotalText(id, 1)}`
       : `${def.name} Lv${lv + 1}。${rebirthPerkTotalText(id, lv + 1)}`);
@@ -10649,6 +10793,10 @@ export class Game {
       playWins: this.save.playWins,
       playLosses: this.save.playLosses,
       playDraws: this.save.playDraws,
+      playStreak: this.save.playStreak,
+      playBestStreak: this.save.playBestStreak,
+      ownedPlayCollection: this.save.ownedPlayCollection,
+      gambleItems: this.save.gambleItems,
       quality: this.save.quality,
       prettyScale: this.save.prettyScale,
       stats: this.save.stats,
@@ -10663,10 +10811,10 @@ export class Game {
     const startUpgrades: Record<string, number> = {};
     for (const tech of ["double", "triple", "dash", "glide", "wallkick"])
       if (perks[`waza-${tech}`]) startUpgrades[tech] = 1;
-    const stampLv = perks["kokuin"] ?? 0;
+    // bought stamp levels reset to zero; 刻印の記憶 still
+    // adds its levels in unitLv(), but the price tag is
+    // priced on bought levels only, so it falls to base
     const startUnit: Record<string, number> = {};
-    if (stampLv > 0)
-      for (const id of [1, 2, 3, 4, 5, 6, 7]) startUnit[String(id)] = stampLv;
     // a remembered technique counts as that floor cleared,
     // the same definition as buying it in the workshop
     const startCleared = [1, 2, 3, 4, 5]
@@ -10782,7 +10930,7 @@ export class Game {
   // else was bought — and rebirth resets it with discovery.
   priceLevel() {
     let level = 1;
-    for (const id of this.save.discovered)
+    for (const id of this.save.priceSeen)
       level = Math.max(level, PRICE_LEVELS[id] ?? 1);
     return level;
   }
@@ -10896,7 +11044,10 @@ export class Game {
     return this.save.unit[String(courseId)] ?? 0;
   }
   private unitLv(courseId: number) {
-    return this.unitOwned(courseId);
+    // effective stamp level: bought this life + 刻印の記憶.
+    // Prices use unitOwned alone, so rebirth (bought -> 0)
+    // always drops the tag back to its base.
+    return this.unitOwned(courseId) + this.rebirthPerkLv("kokuin");
   }
   private unitPrice(courseId: number, lv: number, craftLv = this.perk("unitcraft")) {
     const craft = discountFactor(0.08, craftLv);
@@ -11060,7 +11211,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全21種類の対戦・課金ショップ）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全43種類の対戦・課金ショップ）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -11539,6 +11690,8 @@ export class Game {
         this.save.cleared.push(def.soldAt);
       if (!this.save.discovered.includes(def.soldAt))
         this.save.discovered.push(def.soldAt);
+      if (!this.save.priceSeen.includes(def.soldAt))
+        this.save.priceSeen.push(def.soldAt);
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, def.id);
       this.confetti(b.x + BLOCK / 2, b.y, 60);
@@ -11575,7 +11728,7 @@ export class Game {
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, "unit");
       this.toast(
-        `${c.short}の刻印 Lv${lv + 1}。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
+        `${c.short}の刻印 Lv${this.unitLv(c.id)}。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
       );
       this.sfx("buy");
       this.dirty();
@@ -11694,7 +11847,8 @@ export class Game {
       kind: b.kind,
       ref: b.ref,
       title: info.title,
-      current: this.bulkLevel(b),
+      current: b.kind === "unit"
+        ? this.unitLv(Number(b.ref)) : this.bulkLevel(b),
       unit: b.kind === "ghost" ? "体" : "Lv",
       purse: this.purse(),
       options,
@@ -11730,7 +11884,7 @@ export class Game {
     } else if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
       this.save.unit[String(c.id)] = after;
-      msg = `${c.short}の刻印 Lv${fmtNum(start)}→Lv${fmtNum(after)}（合計${fmtNum(quote.total)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
+      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（合計${fmtNum(quote.total)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
       this.buyFx(b, "#ffd93b");
     } else if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
@@ -13661,7 +13815,7 @@ export class Game {
       // anywhere on the goal ledge. Under the bridge never
       // counts (see goalTouched)
       if (goalTouched(
-        prevPx + PW / 2, cx, this.py, this.grounded,
+        prevPx + PW / 2, cx, prevPy, this.py, this.grounded,
         cs.goalX, cs.goalY, cs.goalMinX, cs.goalMaxX,
       )) {
         this.clearCourse();
@@ -13687,7 +13841,7 @@ export class Game {
       // height, or standing on the crown pedestal — not a
       // 100x130 proximity box floating around it
       (goalTouched(
-        prevPx + PW / 2, this.px + PW / 2, this.py, this.grounded,
+        prevPx + PW / 2, this.px + PW / 2, prevPy, this.py, this.grounded,
         SUMMIT_GOAL_X + 92, TOP_Y,
         SUMMIT_GOAL_X - 40, SUMMIT_GOAL_X + 40,
       ) || (this.grounded &&
@@ -13888,6 +14042,10 @@ export class Game {
       playWins: this.save.playWins,
       playLosses: this.save.playLosses,
       playDraws: this.save.playDraws,
+      playStreak: this.save.playStreak,
+      playBestStreak: this.save.playBestStreak,
+      ownedPlayCollection: [...this.save.ownedPlayCollection],
+      gambleItems: { ...this.save.gambleItems },
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -14017,6 +14175,9 @@ export class Game {
       Object.values(hud.playBest).join(","),
       Object.values(hud.playPlays).join(","), hud.playEarned,
       hud.playRating, hud.playWins, hud.playLosses, hud.playDraws,
+      hud.playStreak, hud.playBestStreak,
+      hud.ownedPlayCollection.join(","),
+      Object.entries(hud.gambleItems).map(([k, v]) => `${k}:${v}`).join(","),
       hud.shopUnlocked ? 1 : 0,
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,
@@ -16950,8 +17111,8 @@ export class Game {
     }
     if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
-      const lv = this.unitOwned(c.id);
-      const cost = this.unitPrice(c.id, lv);
+      const lv = this.unitLv(c.id);
+      const cost = this.unitPrice(c.id, this.unitOwned(c.id));
       const nextBase = Math.round(
         (this.clearBase(c.id) * unitMul(lv + 1)) / unitMul(lv),
       );
@@ -22608,8 +22769,8 @@ export const fmtShort = (n: number): string => {
   }
   // past 無量大数 (10^68) the top unit stacks twice, then
   // switches to a power suffix so the tag stays short:
-  // 10^136 reads 1無量大数無量大数, 10^300 (the coin cap)
-  // reads 1穣無量大数^4 instead of a wall of repeated units
+  // 10^136 reads 1無量大数無量大数, 10^308 (near the coin
+  // cap) reads 1溝無量大数^4 instead of repeated units
   if (u === units.length - 1 && v >= 1e68) {
     const power = Math.floor(Math.log10(a) / 68);
     const coeff = a / Math.pow(10, 68 * power);

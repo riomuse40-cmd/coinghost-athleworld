@@ -162,7 +162,7 @@ export function SpeedGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.done) return;
       s.time += 0.1;
       s.cpuT += 0.1;
-      const cpuInterval = Math.max(0.55, 1.45 - power * 0.17);
+      const cpuInterval = 1.45 / (1 + power * 0.4);
       let changed = false;
       if (s.cpuT >= cpuInterval) {
         s.cpuT = 0;
@@ -319,7 +319,7 @@ export function MemoryGame({ perf, power, fee, onFinish }: CardGameProps) {
       .filter((i) => !s.taken[i] && !s.open.includes(i));
     if (closed.length < 2) return;
     // CPU remembers seen cards, worse with better gear
-    const rememberP = Math.max(0.15, 0.72 - power * 0.11);
+    const rememberP = Math.max(0.05, 0.72 / (1 + power * 0.6));
     let first = -1;
     let second = -1;
     const known = closed.filter((i) => s.seen.has(i));
@@ -447,7 +447,7 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
   const st = useRef((() => {
     let deck = shuffledDeck();
     // better gear: re-deal until the player's hand is kind
-    for (let tries = 0; tries < power * 2; tries++) {
+    for (let tries = 0; tries < power * 4; tries++) {
       const mine = deck.filter((_, i) => i % 3 === 0);
       const strong = mine.filter((c) => c.rank === 2 || c.rank === 1).length;
       if (strong >= 2) break;
@@ -782,7 +782,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
     const s = st.current;
     const mine = bjValue(s.mine);
     const dealer = bjValue(s.dealer);
-    const bonus = power >= 3 ? 1.1 : 1;
+    const bonus = 1 + power * 0.07;
     let gain = 0;
     let note = "";
     if (mine > 21) {
@@ -1078,7 +1078,7 @@ export function ReversiGame({ perf, power, fee, onFinish }: CardGameProps) {
       i === 0 || i === REV_N - 1 ||
       i === REV_N * (REV_N - 1) || i === REV_N * REV_N - 1;
     let choice = moves[0] as number;
-    if (power >= 3 && Math.random() < 0.45) {
+    if (power >= 2 && Math.random() < Math.min(0.95, 0.2 + power * 0.1)) {
       choice = moves[Math.floor(Math.random() * moves.length)] as number;
     } else {
       let bestScore = -Infinity;

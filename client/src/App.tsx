@@ -3236,7 +3236,7 @@ export function App() {
       ? Math.pow(1e68, unit.length / 4)
       : units[unit] ?? 1;
     const n = Math.floor(Number(m[1]) * mult);
-    if (!Number.isFinite(n) || n < 1 || n > 1e300) return null;
+    if (!Number.isFinite(n) || n < 1 || n > 1e308) return null;
     return n;
   };
   // "1.2億枚（123,456,789枚）": the short reading the game
@@ -3302,7 +3302,7 @@ export function App() {
     const game = gameRef.current;
     if (!game) return;
     // the whole purse goes in, however huge (the wallet
-    // holds up to the same 1e300 ceiling as the purse)
+    // holds up to the same 1e308 ceiling as the purse)
     const purse = Math.floor(game.purseCoins());
     depositAmount(purse, false);
   };
@@ -3797,7 +3797,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="遊び広場（全21種類・ライバル対戦とレート・課金ショップ）へ行く"
+                aria-label="遊び広場（全43種類・ライバル対戦とレート・課金ショップ）へ行く"
                 className="h-10 rounded-full bg-[#2e7d32]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={openPlay}
               >
@@ -4468,7 +4468,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="遊び広場（全21種類・対戦レート・課金ショップ）へ行く"
+                  aria-label="遊び広場（全43種類・対戦レート・課金ショップ）へ行く"
                   onClick={openPlay}
                   className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
@@ -6997,7 +6997,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び。星屑釣り（合わせと巻き取り）、星的当て（動く的を狙う）、星屑パット（角度と強さ）、星屑ボウリング（狙いと強さでピンを倒す）、星屑クレーン（真上を掴む）、星屑つみあげ（タイミングよく重ねる）、星屑迷路（星を集めてゴールへ）、スピード・神経衰弱・大富豪・ブラックジャック・リバーシ・ポーカー・ババ抜き・ハイ＆ロー・五目並べ・スロット・星たたき・リズム・合体・マインスイーパーの全21種類。毎回ライバル（オンラインの狐のベスト記録かCPU）と対戦して、勝てば報酬1.2倍とレート上昇、負ければレート下降。課金ショップの道具はコインで買えて転生しても残り、無量大数^4級の道具や参加費まである。得点はオンラインランキングにも登録されて、他の狐と競える。塔の周回効率が本筋で、こちらは息抜きだよ。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び。メインはギャンブルで、オートで回せるオートスロット・パチンコ・ルーレット・競馬・ラッキーホイール・コイン落とし・スクラッチ・ビンゴがあり、持ち点を賭けて増やして精算する（全ベットも可）。ギャンブルでしか落ちない限定アイテムも48種ある。武器で戦うPVE（防衛戦・ボス討伐・弾幕・狙撃・剣戟）もある。星屑釣り（合わせと巻き取り）、星的当て（動く的を狙う）、星屑パット（角度と強さ）、星屑ボウリング（狙いと強さでピンを倒す）、星屑クレーン（真上を掴む）、星屑つみあげ（タイミングよく重ねる）、星屑迷路（星を集めてゴールへ）、スピード・神経衰弱・大富豪・ブラックジャック・リバーシ・ポーカー・ババ抜き・ハイ＆ロー・五目並べ・スロット・星たたき・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・ダーツ・卓球・シューティング・計算バトル・ダイスポーカーなど全43種類。毎回ライバル（オンラインの狐のベスト記録か、強さを選べるCPU）と対戦して、勝てば報酬アップとレート上昇、連勝ボーナスも付く。課金ショップの道具はコインで買えて転生しても残り、無量大数^4級の道具・参加費・超高額コレクションまである。得点はオンラインランキングにも登録されて、他の狐と競える。塔の周回効率が本筋で、こちらは息抜きだよ。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -7136,7 +7136,16 @@ export function App() {
             playWins={hud?.playWins ?? 0}
             playLosses={hud?.playLosses ?? 0}
             playDraws={hud?.playDraws ?? 0}
+            playStreak={hud?.playStreak ?? 0}
+            playBestStreak={hud?.playBestStreak ?? 0}
+            ownedPlayCollection={hud?.ownedPlayCollection ?? []}
+            gambleItems={hud?.gambleItems ?? {}}
+            ownedWeapons={hud?.ownedWeapons ?? []}
+            weaponLv={hud?.weaponLv ?? {}}
+            onGambleDrop={(outcome, ratio) =>
+              gameRef.current?.rollGambleDrops(outcome, ratio) ?? []}
             onBuyGear={(id) => gameRef.current?.buyPlayGear(id) ?? false}
+            onBuyCollection={(id) => gameRef.current?.buyPlayCollection(id) ?? false}
             onSelectGear={(id) => gameRef.current?.setPlayGear(id)}
             onPayFee={(kind, fee, allIn) => gameRef.current?.payPlayFee(kind, fee, allIn) ?? 0}
             onReward={(kind, score, reward, match) => {

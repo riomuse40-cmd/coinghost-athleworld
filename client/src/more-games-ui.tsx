@@ -191,7 +191,7 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
     const cmp = pokerCompare(myNew, cpuNew);
     const myCat = pokerEval(myNew).cat;
     const gained =
-      cmp > 0 ? 120 + myCat * 70 + power * 10
+      cmp > 0 ? 120 + myCat * 70 + power * 35
       : cmp === 0 ? 80
       : myCat * 25;
     setHand(myNew);
@@ -314,7 +314,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
     if (doneRef.current) return;
     doneRef.current = true;
     const score = won
-      ? 800 + cpuLeft * 20 + power * 15
+      ? 800 + cpuLeft * 20 + power * 45
       : 150 + myPairs * 15;
     window.setTimeout(() => {
       onFinish(score, Math.min(1, score / 950),
@@ -439,7 +439,7 @@ export function HighLowGame({ perf, power, fee, onFinish }: CardGameProps) {
     const nextCard = deck[pos + 1] as Card;
     const diff = val(nextCard.rank) - val(current.rank);
     const correct = diff === 0 || (higher ? diff > 0 : diff < 0);
-    const gained = correct ? 60 + streak * 20 + power * 5 : 0;
+    const gained = correct ? 60 + streak * 20 + power * 18 : 0;
     const newScore = score + gained;
     setRevealed(nextCard);
     setScore(newScore);
@@ -580,7 +580,7 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
     doneRef.current = true;
     const empties = b.filter((s) => s === 0).length;
     const mine = b.filter((s) => s === 1).length;
-    const score = result === "win" ? 800 + empties * 4 + power * 20
+    const score = result === "win" ? 800 + empties * 4 + power * 60
       : result === "draw" ? 400
       : 120 + mine * 3;
     window.setTimeout(() => {
@@ -619,7 +619,7 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
       const b = [...board];
       const empties = b.map((s, i) => (s === 0 ? i : -1)).filter((i) => i >= 0);
       let choice = empties[0] ?? 40;
-      const mistakeP = Math.max(0, 0.3 - power * 0.05);
+      const mistakeP = Math.min(0.95, 0.3 + power * 0.09);
       if (Math.random() < mistakeP) {
         choice = empties[Math.floor(Math.random() * empties.length)] ?? choice;
       } else {
@@ -718,7 +718,7 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
     const iv = window.setInterval(() => {
       setReels((r) => r.map((v, i) =>
         spinning[i] ? (v + 1) % SLOT_SYMBOLS.length : v));
-    }, 110 + power * 18);
+    }, 110 + power * 34);
     return () => window.clearInterval(iv);
   }, [anySpinning, spinning, power]);
 
@@ -804,7 +804,7 @@ type WhackKind = "star" | "gold" | "bomb";
 interface WhackTarget { idx: number; kind: WhackKind; until: number }
 
 export function WhackGame({ perf, power, fee, onFinish }: CardGameProps) {
-  const duration = 25 + power * 2;
+  const duration = 25 + power * 4;
   const [timeLeft, setTimeLeft] = useState(duration);
   const [score, setScore] = useState(0);
   const [hits, setHits] = useState(0);
@@ -837,7 +837,7 @@ export function WhackGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (!s.target && now >= nextSpawn) {
         const roll = Math.random();
         const kind: WhackKind =
-          roll < 0.14 + power * 0.015 ? "gold"
+          roll < 0.14 + power * 0.03 ? "gold"
           : roll < 0.30 ? "bomb"
           : "star";
         const elapsed = duration - left;
@@ -929,7 +929,7 @@ export function RhythmGame({ perf, power, fee, onFinish }: CardGameProps) {
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const doneRef = useRef(false);
-  const windowSec = 0.22 + power * 0.02;
+  const windowSec = 0.22 + power * 0.045;
 
   useEffect(() => {
     let raf = 0;
@@ -969,10 +969,10 @@ export function RhythmGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (diff < bestDiff) { bestDiff = diff; best = n; }
     }
     if (!best || bestDiff > windowSec) return;
-    const perfect = bestDiff <= 0.09 + power * 0.008;
+    const perfect = bestDiff <= 0.09 + power * 0.02;
     best.judged = perfect ? "perfect" : "good";
     comboRef.current += 1;
-    const gained = (perfect ? 100 : 60) + Math.min(40, comboRef.current * 2) + power * 2;
+    const gained = (perfect ? 100 : 60) + Math.min(40, comboRef.current * 2) + power * 7;
     scoreRef.current += gained;
     setScore(scoreRef.current);
     setCombo(comboRef.current);
@@ -1044,7 +1044,7 @@ function mergeSpawn(board: number[], power: number): number[] {
   if (empties.length === 0) return board;
   const idx = empties[Math.floor(Math.random() * empties.length)] as number;
   const b = [...board];
-  b[idx] = Math.random() < 0.12 + power * 0.03 ? 4 : 2;
+  b[idx] = Math.random() < 0.12 + power * 0.055 ? 4 : 2;
   return b;
 }
 
@@ -1110,7 +1110,7 @@ export function MergeGame({ perf, power, fee, onFinish }: CardGameProps) {
     setBoard((prev) => {
       const res = mergeMove(prev, dir);
       if (!res.moved) return prev;
-      const gained = Math.round(res.gained * (1 + power * 0.05));
+      const gained = Math.round(res.gained * (1 + power * 0.13));
       const total = score + gained;
       setScore(total);
       const next = mergeSpawn(res.board, power);
@@ -1207,7 +1207,7 @@ const mineNeighbors = (idx: number): number[] => {
 };
 
 export function MinesGame({ perf, power, fee, onFinish }: CardGameProps) {
-  const mineCount = Math.max(5, 10 - power);
+  const mineCount = Math.max(2, 10 - Math.floor(power * 0.9));
   const [mines, setMines] = useState<Set<number> | null>(null);
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [flags, setFlags] = useState<Set<number>>(new Set());

@@ -1364,18 +1364,19 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       // widens the arc and charges slowly, so S-curves
       // can be threaded without dropping the charge.
       // And the charge is earned by the bend itself:
-      // drifting where the road actually turns into the
-      // drift charges at full rate, while snaking down
-      // a straight （直ドリ） only trickles — blue there
-      // takes well over a second of sideways, orange
-      // is out of reach, so the boost belongs to corners
+      // only a real corner (the road turning hard into
+      // the drift) charges fast. Snaking down a straight
+      // （直ドリ） earns almost nothing — at ~0.04/s blue
+      // would take nine seconds sideways, so it never
+      // pays; mild bends are slow too, full rate needs
+      // curve >= 2.2 into the drift.
       const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.85 : 0.4;
-      const bendAlign = clamp(curve * p.driftDir / 1.6, 0, 1);
+      const bendAlign = clamp(curve * p.driftDir / 2.2, 0, 1);
       p.charge = Math.min(
         3,
         p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
           withDir * (0.85 + 0.15 * Math.max(grip, 0.9)) *
-          (0.16 + 0.84 * bendAlign),
+          (0.03 + 0.97 * Math.pow(bendAlign, 1.5)),
       );
     }
   }
@@ -1398,6 +1399,12 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.offroad = p.surface > 0;
   let target = topSpeed;
   let accel = 1680 * me.accel * s.tire.accel;
+  // how much real corner the drift is using: 0 on a
+  // straight, 1 in a hard bend into the drift. Speed
+  // holding and offroad grip scale with it, so 直ドリ
+  // neither charges nor carries speed.
+  const driftAlign = p.drifting
+    ? clamp(curve * p.driftDir / 2.2, 0, 1) : 0;
   if (p.gliding) {
     // diving trades height for speed, climbing the
     // reverse; a boost earned before the zone still
@@ -1416,7 +1423,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     accel = 3200 * me.accel;
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
-    target = topSpeed; // drifting holds its speed through the curve
+    // drifting holds speed through a real curve; on a
+    // straight it scrubs to 92% — sideways is slow there
+    target = topSpeed * (0.92 + 0.08 * driftAlign);
     accel = 1900 * me.accel;
   }
   if (p.grand) {
@@ -1430,7 +1439,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     // drifting across the dirt is proper rally driving:
     // the drag mostly lets go while the kart is sideways
     const cap = MAX_SPEED *
-      (p.boostT > 0 ? 0.98 : p.drifting ? 0.92
+      (p.boostT > 0 ? 0.98 : p.drifting ? 0.7 + 0.22 * driftAlign
         : p.shortcut ? 0.7 : 0.62) *
       s.tire.offroad * me.dirt;
     target = Math.min(target, cap);
@@ -1438,7 +1447,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       accel = Math.max(accel, 2600 / s.tire.offroad);
   } else if (p.surface === 2) {
     const cap = MAX_SPEED *
-      (p.boostT > 0 ? 0.62 : p.drifting ? 0.58 : 0.38) *
+      (p.boostT > 0 ? 0.62 : p.drifting ? 0.42 + 0.16 * driftAlign : 0.38) *
       s.tire.offroad * me.dirt;
     target = Math.min(target, cap);
     if (p.boostT <= 0 && !p.drifting)
@@ -1532,17 +1541,20 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // kart moves inside the frame instead of being glued
   // to its centre.
   const cam = s.cam;
-  cam.x += (p.x * 0.86 - cam.x) * Math.min(1, dt * 4.2);
+  // comfort first: gentle roll, small FOV swing and a
+  // steady lateral follow — the old roll/FOV/lag combo
+  // was motion-sickening (カメラの動きが気持ち悪い)
+  cam.x += (p.x * 0.9 - cam.x) * Math.min(1, dt * 4.5);
   const rollTarget = clamp(
-    -curve * speedPct * 0.011 - p.angle * 0.035, -0.05, 0.05);
-  cam.roll += (rollTarget - cam.roll) * Math.min(1, dt * 3.5);
-  const fovTarget = 1 + speedPct * 0.13 + (p.boostT > 0 ? 0.09 : 0) +
-    (p.gliding ? 0.05 : 0);
-  cam.fov += (fovTarget - cam.fov) * Math.min(1, dt * 2.6);
+    -curve * speedPct * 0.004 - p.angle * 0.012, -0.018, 0.018);
+  cam.roll += (rollTarget - cam.roll) * Math.min(1, dt * 2.2);
+  const fovTarget = 1 + speedPct * 0.05 + (p.boostT > 0 ? 0.03 : 0) +
+    (p.gliding ? 0.02 : 0);
+  cam.fov += (fovTarget - cam.fov) * Math.min(1, dt * 1.8);
   const segHere = segAt(s.track, p.dist + PLAYER_Z);
   const slope = (segHere.p2.y - segHere.p1.y) / SEG_LEN;
-  cam.pitch += (clamp(slope * 0.55, -0.09, 0.09) - cam.pitch) *
-    Math.min(1, dt * 2.2);
+  cam.pitch += (clamp(slope * 0.3, -0.04, 0.04) - cam.pitch) *
+    Math.min(1, dt * 1.6);
 
   // ----- CPU racers -----
   // Real driving, not a speed multiplier on rails: they
@@ -1657,10 +1669,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       } else {
         // same bend-earned charge as the player: full
         // rate only where the road turns into the drift
-        const bendAlign = clamp(curveNow * c.driftDir / 1.6, 0, 1);
+        const bendAlign = clamp(curveNow * c.driftDir / 2.2, 0, 1);
         c.charge = Math.min(3,
           c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09) *
-            (0.16 + 0.84 * bendAlign));
+            (0.03 + 0.97 * Math.pow(bendAlign, 1.5)));
       }
     }
     if (c.boostT > 0) {

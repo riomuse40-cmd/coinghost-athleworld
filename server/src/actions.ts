@@ -37,7 +37,7 @@ function parseSave(data: string): SaveJson | null {
 // coin ceiling shared with the client: far past
 // 無量大数無量大数無量大数 (10^204), still finite, so no
 // wallet, payout or save field can become Infinity/NaN
-const COIN_CAP = 1e300;
+const COIN_CAP = 1e308;
 const clampCoin = (n: number): number =>
   Number.isNaN(n) ? 0
   : n === Infinity ? COIN_CAP
@@ -611,7 +611,7 @@ const emptyPvp = {
 // created on first use. Coin amounts are whole coins.
 // not .int(): zod ints must be safe integers, and purses
 // pass that by 無量大数^3; handlers floor the amount
-const coinAmount = z.number().min(1).max(1e300);
+const coinAmount = z.number().min(1).max(1e308);
 const coinAmt = (n: number) => clampCoin(Math.floor(n));
 const tradeAuth = z.object({
   playerId: playerIdSchema,
@@ -860,8 +860,8 @@ export const Actions = {
       // the coin economy inflates without a ceiling, so these
       // caps sit far past any reachable rate — a tighter cap
       // made late-game settlements fail validation outright
-      ratePerSec: z.number().min(0).max(1e300),
-      spent: z.number().min(0).max(1e300),
+      ratePerSec: z.number().min(0).max(1e308),
+      spent: z.number().min(0).max(1e308),
       away: z.boolean(),
       slot: slotArg,
       ownerSecret: ownerSecretArg,
@@ -3651,8 +3651,13 @@ export const Actions = {
         "daifugo", "blackjack", "reversi",
         "poker", "oldmaid", "highlow", "gomoku",
         "slot", "whack", "rhythm", "merge", "mines",
+        "breakout", "snake", "blocks", "match3", "darts",
+        "pong", "shooting", "math", "dice",
+        "autoslot", "pachinko", "roulette", "horserace",
+        "wheel", "pusher", "scratch", "bingo",
+        "defense", "boss", "danmaku", "sniper", "slash",
       ]),
-      score: z.number().int().min(0).max(10000),
+      score: z.number().int().min(0).max(100000),
     }),
     response: z.object({
       accepted: z.boolean(),
@@ -3669,13 +3674,19 @@ export const Actions = {
         bestScore: 0, reason,
       });
       const caps: Record<string, number> = {
-        fishing: 2600, archery: 5200, golf: 1000,
-        bowling: 1600, crane: 1800, stack: 2000, maze: 2000,
-        speed: 1800, memory: 1400, daifugo: 1200,
-        blackjack: 2000, reversi: 1400,
-        poker: 2400, oldmaid: 1400, highlow: 2000, gomoku: 1400,
-        slot: 3600, whack: 6000, rhythm: 3400, merge: 3000,
-        mines: 1600,
+        fishing: 4200, archery: 9000, golf: 1600,
+        bowling: 2600, crane: 3000, stack: 3400, maze: 3400,
+        speed: 3000, memory: 2400, daifugo: 2000,
+        blackjack: 3600, reversi: 2400,
+        poker: 4200, oldmaid: 2600, highlow: 3600, gomoku: 2600,
+        slot: 6000, whack: 12000, rhythm: 6000, merge: 6000,
+        mines: 2600, breakout: 9000, snake: 7000,
+        blocks: 14000, match3: 14000, darts: 3400,
+        pong: 2600, shooting: 9000, math: 4200, dice: 4200,
+        autoslot: 90000, pachinko: 14000, roulette: 60000,
+        horserace: 45000, wheel: 60000, pusher: 9000,
+        scratch: 60000, bingo: 60000, defense: 6000,
+        boss: 6000, danmaku: 6000, sniper: 5000, slash: 6000,
       };
       if (args.score > (caps[args.kind] ?? 0))
         return refuse("ありえない得点は登録できない");
@@ -3758,6 +3769,11 @@ export const Actions = {
         "daifugo", "blackjack", "reversi",
         "poker", "oldmaid", "highlow", "gomoku",
         "slot", "whack", "rhythm", "merge", "mines",
+        "breakout", "snake", "blocks", "match3", "darts",
+        "pong", "shooting", "math", "dice",
+        "autoslot", "pachinko", "roulette", "horserace",
+        "wheel", "pusher", "scratch", "bingo",
+        "defense", "boss", "danmaku", "sniper", "slash",
       ]),
     }),
     response: z.object({
