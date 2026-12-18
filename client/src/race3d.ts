@@ -480,7 +480,12 @@ export interface WorldGeo {
   far: Geo;
   chunks: WorldChunk[];
 }
-const CHUNK_SEGS = 64;
+// smaller chunks on the light details so distance
+// culling actually drops most of the circuit: at 64
+// segments a chunk's bounding radius was so large
+// that nearly every chunk passed the view test
+const chunkSegsFor = (detail: number) =>
+  detail === 3 ? 64 : detail === 2 ? 40 : 28;
 
 function buildWorldRange(
   track: TrackData, detail: number, from: number, to: number,
@@ -940,8 +945,9 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
   far.xf = null;
 
   const chunks: WorldChunk[] = [];
-  for (let from = 0; from < N; from += CHUNK_SEGS) {
-    const to = Math.min(N, from + CHUNK_SEGS);
+  const chunkSegs = chunkSegsFor(detail);
+  for (let from = 0; from < N; from += chunkSegs) {
+    const to = Math.min(N, from + chunkSegs);
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     let y0 = Infinity, y1 = -Infinity;
     for (let i = from; i < to; i++) {
@@ -1450,6 +1456,17 @@ const blankFrame = (): TrackFrame => ({
   x: 0, z: 0, y: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0,
 });
 
+// quality -> geometry detail. "auto" starts at light
+// detail: it used to fall through to normal (detail 2,
+// ~200k world verts + antialias), which is exactly the
+// lag weak devices reported; race-ui drops it further
+// to performance if frames still miss. きれいMAX (3)
+// is never reduced.
+const detailFor = (quality: RaceQuality): number =>
+  quality === "performance" ? 0
+  : quality === "light" || quality === "auto" ? 1
+  : quality === "pretty" ? 3 : 2;
+
 export class Race3D {
   private gl: WebGLRenderingContext;
   private prog: WebGLProgram;
@@ -1540,9 +1557,7 @@ export class Race3D {
     if (!gl) throw new Error("no webgl");
     this.gl = gl;
     this.quality = quality;
-    this.detail = quality === "performance" ? 0
-      : quality === "light" ? 1
-      : quality === "pretty" ? 3 : 2;
+    this.detail = detailFor(quality);
     this.prog = this.makeProgram(VERT, FRAG);
     this.skyProg = this.makeProgram(SKY_VERT, SKY_FRAG);
     this.ptProg = this.makeProgram(PT_VERT, PT_FRAG);
@@ -1585,9 +1600,7 @@ export class Race3D {
   setQuality(quality: RaceQuality) {
     if (quality === this.quality) return;
     this.quality = quality;
-    this.detail = quality === "performance" ? 0
-      : quality === "light" ? 1
-      : quality === "pretty" ? 3 : 2;
+    this.detail = detailFor(quality);
     this.worldDetail = -1;
     this.kartDetail = -1;
     this.pMaxLife.fill(0);
@@ -1729,39 +1742,43 @@ export class Race3D {
       pf.z + pf.rz * p.x * ROAD_HALF,
     ];
     const cf = frameAtInto(s.track, p.dist - 1220, this.cf);
-    // smoothed camera height: the raw max() over hills
-    // made the whole view bob and jump
-    const camYTarget = Math.max(
-      cf.y + 16.4 + p.height * 3.2, pf.y + 8.6);
+    // camera height follows the road behind the kart,
+    // smoothed hard: the old max() of two heights
+    // switched sources over every hill and bobbed the
+    // whole view up and down （気持ち悪い）. One source,
+    // slow smoothing, and the look height is steadier
+    // than the kart's own bounce.
+    const camYTarget = cf.y + 15.5 + p.height * 2.2;
     if (!Number.isFinite(this.camY) ||
         Math.abs(camYTarget - this.camY) > 60)
       this.camY = camYTarget;
     else
       this.camY += (camYTarget - this.camY) *
-        Math.min(1, dt * 3.2);
+        Math.min(1, dt * 1.9);
     const camPos: V3 = [
-      cf.x + cf.rx * s.cam.x * ROAD_HALF * 0.94,
+      cf.x + cf.rx * s.cam.x * ROAD_HALF * 0.98,
       this.camY,
-      cf.z + cf.rz * s.cam.x * ROAD_HALF * 0.94,
+      cf.z + cf.rz * s.cam.x * ROAD_HALF * 0.98,
     ];
     const lookPos: V3 = [
-      pf.x + pf.tx * 38 + pf.rx * p.x * ROAD_HALF * 0.8,
-      pf.y + 2.7 + lift * 0.72,
-      pf.z + pf.tz * 38 + pf.rz * p.x * ROAD_HALF * 0.8,
+      pf.x + pf.tx * 38 + pf.rx * p.x * ROAD_HALF * 0.98,
+      pf.y + 2.7 + lift * 0.55,
+      pf.z + pf.tz * 38 + pf.rz * p.x * ROAD_HALF * 0.98,
     ];
-    const roll = s.cam.roll;
-    const up: V3 = vNorm([pf.rx * roll, 1, pf.rz * roll]);
+    // horizon stays level: no camera roll, ever
+    const up: V3 = [0, 1, 0];
     const canvas = gl.canvas as HTMLCanvasElement;
     const aspect = canvas.width / Math.max(1, canvas.height);
     const speedPct = p.speed / MAX_SPEED;
-    const fov = 64 + (s.cam.fov - 1) * 30 + speedPct * 1.5 +
-      (aspect < 1 ? (1 - aspect) * 18 : 0);
+    // fixed FOV (aspect only): speed/boost FOV swing
+    // was half the nausea
+    const fov = 64 + (aspect < 1 ? (1 - aspect) * 18 : 0);
     // view distance follows the fog: geometry past the
     // fog's far edge is invisible, so it is not drawn
-    const viewDist = perf ? 660 : light ? 1180
-      : this.detail === 3 ? 100000 : 1520;
+    const viewDist = perf ? 520 : light ? 900
+      : this.detail === 3 ? 100000 : 1300;
     mat4PerspectiveInto(this.mProj, clamp(fov, 62, 78), aspect, 0.5,
-      perf ? 820 : light ? 1400 : this.detail === 3 ? 3400 : 2600);
+      perf ? 680 : light ? 1080 : this.detail === 3 ? 3400 : 2200);
     mat4LookAtInto(this.mView, camPos, lookPos, up);
     mat4MulInto(this.mVp, this.mProj, this.mView);
     // camera forward, for chunk/kart culling
@@ -1801,8 +1818,8 @@ export class Race3D {
     gl.useProgram(this.prog);
     gl.uniformMatrix4fv(loc.uProj, false, this.mProj);
     gl.uniformMatrix4fv(loc.uView, false, this.mView);
-    const fogRange: [number, number] = perf ? [150, 580]
-      : light ? [230, 1050]
+    const fogRange: [number, number] = perf ? [130, 460]
+      : light ? [200, 820]
       : this.detail === 3 ? [430, 2150] : [340, 1440];
     gl.uniform3fv(loc.uFogColor, rgb(perf ? "#e8f5e9" : theme.fog));
     gl.uniform2f(loc.uFogRange, fogRange[0], fogRange[1]);
@@ -2378,9 +2395,7 @@ export class KartPreview {
   }
 
   setLook(look: RacerLook, quality: RaceQuality) {
-    const detail = quality === "performance" ? 0
-      : quality === "light" ? 1
-      : quality === "pretty" ? 3 : 2;
+    const detail = detailFor(quality);
     const key = [look.id, look.kart, look.kartStyle, look.tireStripe,
       look.tireHub, look.tireWidth, look.tireTread, look.kiteColor,
       look.kiteColor2, detail].join("|");

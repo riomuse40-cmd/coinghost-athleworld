@@ -549,7 +549,14 @@ export function RaceScreen(props: {
     if (!canvas || !hudCanvas) return;
     const hudCtx = hudCanvas.getContext("2d");
     if (!hudCtx) return;
-    let renderer: Race3D | null = createRace3D(canvas, props.quality);
+    // effective quality for this race: "auto" starts at
+    // light (it used to mean normal detail + a 2.6M pixel
+    // budget — the reported kart lag on weak devices),
+    // and the frame loop drops it a step at a time if
+    // frames keep missing. きれいMAX never drops.
+    let effQuality: QualityMode =
+      props.quality === "auto" ? "light" : props.quality;
+    let renderer: Race3D | null = createRace3D(canvas, effQuality);
     const fallbackCtx = renderer ? null : canvas.getContext("2d");
     let raf = 0;
     let last = performance.now();
@@ -578,24 +585,28 @@ export function RaceScreen(props: {
     // gets a little more headroom, and きれいMAX
     // supersamples harder (1.5x device pixels, cap 3)
     // and never drops. Performance stays lean as before.
-    const pixelBudget =
-      props.quality === "performance" ? 380_000
-      : props.quality === "light" ? 800_000
-      : props.quality === "pretty" ? Infinity
-      : 2_600_000;
-    const prCap =
-      props.quality === "performance" ? 0.6
-      : props.quality === "light" ? 0.85
-      : props.quality === "pretty"
-        ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-      : Math.min(Math.max(dpr, 1) * 1.15, 1.5);
-    const prFloor =
-      props.quality === "pretty" ? prCap
-      : props.quality === "performance" ? 0.38
-      : props.quality === "light" ? 0.5
-      : 0.8;
+    const budgetsFor = (q: QualityMode) => ({
+      pixelBudget:
+        q === "performance" ? 320_000
+        : q === "light" || q === "auto" ? 650_000
+        : q === "pretty" ? Infinity
+        : 2_600_000,
+      prCap:
+        q === "performance" ? 0.55
+        : q === "light" || q === "auto" ? 0.75
+        : q === "pretty"
+          ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
+        : Math.min(Math.max(dpr, 1) * 1.15, 1.5),
+      prFloor:
+        q === "pretty" ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
+        : q === "performance" ? 0.34
+        : q === "light" || q === "auto" ? 0.45
+        : 0.8,
+    });
+    let { pixelBudget, prCap, prFloor } = budgetsFor(effQuality);
     let renderScale = prCap;
     let headroomT = 0;
+    let slowT = 0;
     const resize = () => {
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
@@ -610,8 +621,8 @@ export function RaceScreen(props: {
       // resolution so it stays big and crisp in every
       // quality mode, however the 3D target adapts
       const hudScale = Math.min(window.devicePixelRatio || 1,
-        props.quality === "performance" ? 1.0
-        : props.quality === "light" ? 1.25 : 1.6);
+        effQuality === "performance" ? 1.0
+        : effQuality === "light" ? 1.25 : 1.6);
       hudCanvas.width = Math.round(w * hudScale);
       hudCanvas.height = Math.round(h * hudScale);
       hudCanvas.style.width = `${w}px`;
@@ -635,8 +646,8 @@ export function RaceScreen(props: {
       }
       const dt = Math.min(0.066, rawDt);
       if (rawDt > 0 && rawDt < 0.25) {
-        const emaK = props.quality === "performance" ||
-          props.quality === "light" ? 0.14 : 0.06;
+        const emaK = effQuality === "performance" ||
+          effQuality === "light" ? 0.14 : 0.06;
         fpsEma += (1 / rawDt - fpsEma) * emaK;
         frameMsEma += (rawDt * 1000 - frameMsEma) * emaK;
       }
@@ -665,19 +676,34 @@ export function RaceScreen(props: {
           headroomT = 0;
         }
       }
+      // geometry downgrade: resolution alone was not
+      // enough on weak GPUs (vertex-bound), so sustained
+      // missed frames also drop the detail level for the
+      // rest of this race — normal -> light -> performance
+      if (effQuality !== "pretty" && effQuality !== "performance") {
+        if (frameMsEma > 21) slowT += dt; else slowT = 0;
+        if (slowT > 1.2) {
+          slowT = 0;
+          effQuality = effQuality === "normal" ? "light" : "performance";
+          ({ pixelBudget, prCap, prFloor } = budgetsFor(effQuality));
+          renderScale = Math.min(renderScale, prCap);
+          renderer?.setQuality(effQuality);
+          resize();
+        }
+      }
       const s = stateRef.current;
       if (!s) return;
       // fixed-step physics so drift charge and boost feel
       // identical at 20fps and 120fps; at most 3 steps so a
       // slow frame never spirals into more work
       accumulator = Math.min(accumulator + dt,
-        props.quality === "performance" || props.quality === "light"
+        effQuality === "performance" || effQuality === "light"
           ? 3 / 60 : 4 / 60);
       while (accumulator >= 1 / 60) {
         stepRace(s, inputRef.current, 1 / 60);
         accumulator -= 1 / 60;
       }
-      const quality = propsRef.current.quality;
+      const quality = effQuality;
       if (renderer) {
         renderer.setQuality(quality);
         renderer.render(s, dt);

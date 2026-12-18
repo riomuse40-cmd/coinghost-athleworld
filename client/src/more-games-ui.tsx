@@ -422,7 +422,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
 // ---------- ハイ＆ロー ----------
 
 export function HighLowGame({ perf, power, fee, onFinish }: CardGameProps) {
-  const [deck, setDeck] = useState<Card[]>(() => shuffledDeck());
+  const [deck] = useState<Card[]>(() => shuffledDeck());
   const [pos, setPos] = useState(0);
   const [round, setRound] = useState(1);
   const [streak, setStreak] = useState(0);

@@ -22,6 +22,7 @@ export interface TransferInfo {
   slot: number;
   exportedAt: number;
   coins: number;
+  coinExp: number;
   rebirths: number;
   cleared: number;
   crown: boolean;
@@ -209,6 +210,7 @@ export async function decodeSaveCode(code: string): Promise<DecodedTransfer> {
       slot,
       exportedAt: typeof parsed.exportedAt === "number" ? parsed.exportedAt : 0,
       coins: save.coins,
+      coinExp: save.coinExp ?? 0,
       rebirths: save.rebirths,
       cleared: save.cleared.length,
       crown: save.crown,

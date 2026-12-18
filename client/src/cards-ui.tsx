@@ -315,7 +315,7 @@ export function MemoryGame({ perf, power, fee, onFinish }: CardGameProps) {
     const s = st.current;
     if (s.done) return;
     const closed = s.cards
-      .map((c, i) => i)
+      .map((_c, i) => i)
       .filter((i) => !s.taken[i] && !s.open.includes(i));
     if (closed.length < 2) return;
     // CPU remembers seen cards, worse with better gear

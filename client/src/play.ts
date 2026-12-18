@@ -43,7 +43,6 @@ export const PLAY_KIND_IDS: PlayKind[] = [
 // itself never gets denser.
 export const PLAY_CATEGORIES = [
   { id: "all", name: "全部" },
-  { id: "gamble", name: "ギャンブル" },
   { id: "pve", name: "PVE" },
   { id: "action", name: "アクション" },
   { id: "card", name: "カード" },
@@ -51,7 +50,7 @@ export const PLAY_CATEGORIES = [
   { id: "skill", name: "腕試し" },
 ] as const;
 export type PlayCategoryId = (typeof PLAY_CATEGORIES)[number]["id"];
-export const PLAY_CATEGORY: Record<PlayKind, Exclude<PlayCategoryId, "all">> = {
+export const PLAY_CATEGORY: Record<PlayKind, Exclude<PlayCategoryId, "all"> | "gamble"> = {
   fishing: "skill", archery: "skill", golf: "skill",
   bowling: "skill", crane: "skill", stack: "skill", maze: "action",
   speed: "card", memory: "card", daifugo: "card",
@@ -601,13 +600,14 @@ export const PLAY_FEES = [
 ];
 
 // Prize money: scoreRatio 0..1 (how well the round went)
-// maps to 0..2.5x the fee, rounded to whole coins. A
-// middling round roughly breaks even; only genuinely
-// good play profits, so the tower stays the earner.
-export const PLAY_MAX_MULT = 2.5;
+// maps to 0..4x the fee on a front-loaded curve, so even
+// a middling round pays visibly more than the fee and a
+// good round makes the number jump. Flat 2.5x linear felt
+// like nothing happened — the prize is the payoff moment.
+export const PLAY_MAX_MULT = 4;
 export function playReward(fee: number, scoreRatio: number): number {
   const r = Math.max(0, Math.min(1, scoreRatio));
-  return Math.round(fee * PLAY_MAX_MULT * r);
+  return Math.round(fee * PLAY_MAX_MULT * Math.pow(r, 0.65));
 }
 
 // What a piece of gear actually does, in numbers, so the

@@ -993,6 +993,17 @@ export function createRace(
 export const chargeTier = (charge: number) =>
   charge >= 1.9 ? 3 : charge >= 1.05 ? 2 : charge >= 0.45 ? 1 : 0;
 
+// How much of a real corner a drift is using: 0 until
+// the road turns into the drift harder than curve 0.9
+// (a straight or a mild bend — most of every course),
+// 1 from curve 3.0 (a hard bend). Charge and speed
+// holding both scale with this, squared for charge, so
+// snaking / counter-steering down a straight （直ドリ）
+// earns ~0.02 charge a second and scrubs speed, while
+// a hard bend still charges blue in well under a second.
+export const driftBendAlign = (curve: number, driftDir: number) =>
+  clamp((curve * driftDir - 0.9) / 2.1, 0, 1);
+
 // where the ghost kart is at race time t (interpolated
 // between its 0.1s samples; null before GO / no ghost)
 export function ghostAt(
@@ -1339,7 +1350,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   if (!p.drifting && !p.gliding && p.airT <= 0 && p.stallT <= 0 && input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.3) {
     p.drifting = true;
     p.driftDir = steer;
-    p.charge = Math.max(p.charge, 0.08);
+    p.charge = Math.max(p.charge, 0.02);
     p.hopT = 0.22; // the little hop as the kart breaks loose
   }
   if (p.drifting) {
@@ -1365,18 +1376,18 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       // can be threaded without dropping the charge.
       // And the charge is earned by the bend itself:
       // only a real corner (the road turning hard into
-      // the drift) charges fast. Snaking down a straight
-      // （直ドリ） earns almost nothing — at ~0.04/s blue
-      // would take nine seconds sideways, so it never
-      // pays; mild bends are slow too, full rate needs
-      // curve >= 2.2 into the drift.
+      // the drift) charges fast. Snaking or counter-
+      // steering down a straight or a mild bend （直ドリ）
+      // earns ~0.02/s — blue would take twenty seconds
+      // sideways, so it never pays. Full rate needs
+      // curve >= 3.0 into the drift (see driftBendAlign).
       const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.85 : 0.4;
-      const bendAlign = clamp(curve * p.driftDir / 2.2, 0, 1);
+      const bendAlign = driftBendAlign(curve, p.driftDir);
       p.charge = Math.min(
         3,
         p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
           withDir * (0.85 + 0.15 * Math.max(grip, 0.9)) *
-          (0.03 + 0.97 * Math.pow(bendAlign, 1.5)),
+          (0.015 + 0.985 * bendAlign * bendAlign),
       );
     }
   }
@@ -1404,7 +1415,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // holding and offroad grip scale with it, so 直ドリ
   // neither charges nor carries speed.
   const driftAlign = p.drifting
-    ? clamp(curve * p.driftDir / 2.2, 0, 1) : 0;
+    ? driftBendAlign(curve, p.driftDir) : 0;
   if (p.gliding) {
     // diving trades height for speed, climbing the
     // reverse; a boost earned before the zone still
@@ -1424,8 +1435,8 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
     // drifting holds speed through a real curve; on a
-    // straight it scrubs to 92% — sideways is slow there
-    target = topSpeed * (0.92 + 0.08 * driftAlign);
+    // straight it scrubs to 88% — sideways is slow there
+    target = topSpeed * (0.88 + 0.12 * driftAlign);
     accel = 1900 * me.accel;
   }
   if (p.grand) {
@@ -1535,26 +1546,21 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
 
   // ----- chase camera -----
-  // The camera trails the kart's line with lag, rolls
-  // into curves and drifts, widens its field of view
-  // with speed and boost, and pitches over hills — the
-  // kart moves inside the frame instead of being glued
-  // to its centre.
+  // Comfort first （カメラの動きが気持ち悪い）: no roll
+  // at all, no FOV breathing with speed/boost, almost
+  // no pitch over hills, and the lateral follow is
+  // tight so the kart stays near the frame centre
+  // instead of swinging across it while the camera
+  // lags behind. The road moves; the kart and the
+  // horizon stay put.
   const cam = s.cam;
-  // comfort first: gentle roll, small FOV swing and a
-  // steady lateral follow — the old roll/FOV/lag combo
-  // was motion-sickening (カメラの動きが気持ち悪い)
-  cam.x += (p.x * 0.9 - cam.x) * Math.min(1, dt * 4.5);
-  const rollTarget = clamp(
-    -curve * speedPct * 0.004 - p.angle * 0.012, -0.018, 0.018);
-  cam.roll += (rollTarget - cam.roll) * Math.min(1, dt * 2.2);
-  const fovTarget = 1 + speedPct * 0.05 + (p.boostT > 0 ? 0.03 : 0) +
-    (p.gliding ? 0.02 : 0);
-  cam.fov += (fovTarget - cam.fov) * Math.min(1, dt * 1.8);
+  cam.x += (p.x * 0.98 - cam.x) * Math.min(1, dt * 7);
+  cam.roll = 0;
+  cam.fov = 1;
   const segHere = segAt(s.track, p.dist + PLAYER_Z);
   const slope = (segHere.p2.y - segHere.p1.y) / SEG_LEN;
-  cam.pitch += (clamp(slope * 0.3, -0.04, 0.04) - cam.pitch) *
-    Math.min(1, dt * 1.6);
+  cam.pitch += (clamp(slope * 0.12, -0.015, 0.015) - cam.pitch) *
+    Math.min(1, dt * 1.2);
 
   // ----- CPU racers -----
   // Real driving, not a speed multiplier on rails: they
@@ -1647,7 +1653,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         c.speed > MAX_SPEED * 0.5) {
       c.drifting = true;
       c.driftDir = Math.sign(curveMid) || 1;
-      c.charge = Math.max(c.charge, 0.08);
+      c.charge = Math.max(c.charge, 0.02);
       c.hopT = 0.22;
     }
     if (c.drifting) {
@@ -1668,11 +1674,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         c.charge = 0;
       } else {
         // same bend-earned charge as the player: full
-        // rate only where the road turns into the drift
-        const bendAlign = clamp(curveNow * c.driftDir / 2.2, 0, 1);
+        // rate only where the road turns hard into it
+        const bendAlign = driftBendAlign(curveNow, c.driftDir);
         c.charge = Math.min(3,
           c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09) *
-            (0.03 + 0.97 * Math.pow(bendAlign, 1.5)));
+            (0.015 + 0.985 * bendAlign * bendAlign));
       }
     }
     if (c.boostT > 0) {

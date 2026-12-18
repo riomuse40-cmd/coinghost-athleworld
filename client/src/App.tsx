@@ -27,6 +27,7 @@ effectDataUrl,
 fmtMul,
 fmtRate,
 fmtShort,
+fmtCoinsExp,
 iconDataUrl,
 normalizeSave,
 petDataUrl,
@@ -46,6 +47,7 @@ WEAPON_RULE_LABEL,
 } from "./game";
 import { RaceScreen } from "./race-ui";
 import { PlayScreen } from "./play-ui";
+import { GambleHall } from "./gamble-hall-ui";
 import {
 decodeSaveCode,
 encodeSaveCode,
@@ -943,7 +945,7 @@ export function App() {
   const [wakingServer, setWakingServer] = useState(false);
   const [slotList, setSlotList] = useState<
     { slot: number; exists: boolean; updatedAt: number | null;
-      coins: number; rebirths: number; cleared: number; crown: boolean }[]
+      coins: number; coinExp: number; rebirths: number; cleared: number; crown: boolean }[]
   >([]);
   const [slotConfirm, setSlotConfirm] = useState<
     { slot: number; kind: "new" | "delete" } | null
@@ -973,14 +975,14 @@ export function App() {
           const raw = window.localStorage.getItem(`cg-save-local-${slot}`);
           if (!raw)
             return { slot, exists: false, updatedAt: null,
-              coins: 0, rebirths: 0, cleared: 0, crown: false };
+              coins: 0, coinExp: 0, rebirths: 0, cleared: 0, crown: false };
           const sv = normalizeSave(JSON.parse(raw) as unknown);
           return { slot, exists: true, updatedAt: sv.savedAt ?? null,
-            coins: sv.coins, rebirths: sv.rebirths,
+            coins: sv.coins, coinExp: sv.coinExp ?? 0, rebirths: sv.rebirths,
             cleared: sv.cleared.length, crown: sv.crown };
         } catch {
           return { slot, exists: false, updatedAt: null,
-            coins: 0, rebirths: 0, cleared: 0, crown: false };
+            coins: 0, coinExp: 0, rebirths: 0, cleared: 0, crown: false };
         }
       }));
       return;
@@ -1360,7 +1362,9 @@ export function App() {
   const raceOpenRef = useRef(false);
   // 遊び広場: seven coin-play games beside the race
   const [playOpen, setPlayOpen] = useState(false);
+  const [gambleOpen, setGambleOpen] = useState(false);
   const playPausedRef = useRef(false);
+  const gamblePausedRef = useRef(false);
   const [shopTab, setShopTab] = useState<
     "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit"
   >("weapon");
@@ -2732,7 +2736,7 @@ export function App() {
       const code = await encodeSaveCode(snap, slotRef.current);
       setExportCode(code);
       setExportSummary(
-        `スロット${slotRef.current} ・ コイン${fmtCoins(snap.coins)}枚 ・ 転生${snap.rebirths}回 ・ クリア${snap.cleared.length}階${snap.crown ? " ・ 星冠" : ""}`,
+        `スロット${slotRef.current} ・ コイン${fmtCoinsExp(snap.coins, snap.coinExp ?? 0)}枚 ・ 転生${snap.rebirths}回 ・ クリア${snap.cleared.length}階${snap.crown ? " ・ 星冠" : ""}`,
       );
     } catch {
       setExportSummary("コードを作れなかった。もう一度試してね。");
@@ -2988,13 +2992,13 @@ export function App() {
                 <div className={`mt-2 rounded-xl p-3 ${dark ? "bg-white/10" : "bg-white/90"}`}>
                   <p className={`text-[14.5px] font-black leading-relaxed ${label}`}>
                     スロット{importPending.info.slot}のセーブ
-                    （コイン{fmtCoins(importPending.info.coins)}枚 ・
+                    （コイン{fmtCoinsExp(importPending.info.coins, importPending.info.coinExp)}枚 ・
                     転生{importPending.info.rebirths}回 ・
                     クリア{importPending.info.cleared}階
                     {importPending.info.crown ? " ・ 星冠" : ""}）を
                     スロット{importDest}に読み込むよ。
                     {destInfo?.exists
-                      ? `スロット${importDest}の今のセーブ（コイン${fmtCoins(destInfo.coins)}枚）は上書きされて消える。`
+                      ? `スロット${importDest}の今のセーブ（コイン${fmtCoinsExp(destInfo.coins, destInfo.coinExp)}枚）は上書きされて消える。`
                       : `スロット${importDest}は空きスロットだよ。`}
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-2">
@@ -3073,7 +3077,7 @@ export function App() {
                 )}
                 <span className={`mt-0.5 block text-[14px] font-bold ${dark ? "text-white/70" : "text-[#607d8b]"}`}>
                   {info?.exists
-                    ? `コイン${fmtCoins(info.coins)}枚 ・ 転生${info.rebirths}回 ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
+                    ? `コイン${fmtCoinsExp(info.coins, info.coinExp)}枚 ・ 転生${info.rebirths}回 ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
                     : "空きスロット（まだ何もない）"}
                 </span>
               </span>
@@ -3452,6 +3456,24 @@ export function App() {
       gameRef.current?.setPaused(false);
     }
   }, []);
+  const openGamble = useCallback(() => {
+    if (gameRef.current?.inMatch()) {
+      showToast("決闘の試合中はギャンブルホールに行けない。決着がついてからね");
+      return;
+    }
+    setGambleOpen(true);
+    if (startedRef.current && gameRef.current) {
+      gameRef.current.setPaused(true);
+      gamblePausedRef.current = true;
+    }
+  }, [showToast]);
+  const closeGamble = useCallback(() => {
+    setGambleOpen(false);
+    if (gamblePausedRef.current) {
+      gamblePausedRef.current = false;
+      gameRef.current?.setPaused(false);
+    }
+  }, []);
   const openLobby = useCallback(
     (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play") => {
       if (kind === "race") {
@@ -3667,9 +3689,9 @@ export function App() {
               {hud?.quality !== "performance" && <ItemIcon id="coin" size={22} />}
               <span
                 className={`whitespace-nowrap font-extrabold tabular-nums leading-none ${hud?.quality === "performance" ? "text-[clamp(17px,4.6vw,22px)]" : hud?.quality === "pretty" ? "text-[clamp(16px,4.2vw,21px)]" : "text-[clamp(15px,4vw,19px)]"}`}
-                title={hud ? `${fmtCoins(hud.coins)}枚` : undefined}
+                title={hud ? `${hud.purseText}枚` : undefined}
               >
-                {hud ? fmtPurse(hud.coins) : "0"}
+                {hud ? hud.purseText : "0"}
               </span>
               <span className="text-[12px] font-bold text-white/55">枚</span>
             </div>
@@ -3797,11 +3819,19 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="遊び広場（全43種類・ライバル対戦とレート・課金ショップ）へ行く"
+                aria-label="遊び広場（全30種類・ライバル対戦とレート・課金ショップ）へ行く"
                 className="h-10 rounded-full bg-[#2e7d32]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={openPlay}
               >
                 遊び広場
+              </button>
+              <button
+                type="button"
+                aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・オートスロットと強化）へ行く"
+                className="h-10 rounded-full bg-[#6a1b9a]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
+                onClick={openGamble}
+              >
+                ギャンブル
               </button>
             </div>
           </div>
@@ -4468,11 +4498,19 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="遊び広場（全43種類・対戦レート・課金ショップ）へ行く"
+                  aria-label="遊び広場（全30種類・対戦レート・課金ショップ）へ行く"
                   onClick={openPlay}
                   className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
                   遊び広場
+                </button>
+                <button
+                  type="button"
+                  aria-label="ギャンブルホール（独立した賭け場・オートスロット・パチンコ・強化）へ行く"
+                  onClick={openGamble}
+                  className="shrink-0 border border-[#ffd54f]/80 bg-[#6a1b9a]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
+                >
+                  ギャンブルホール
                 </button>
                 <button
                   type="button"
@@ -5281,7 +5319,7 @@ export function App() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="text-[17px] font-black text-[#e3c565]">武器屋（全{WEAPONS.length}種）</div>
                   <div className="text-[14px] font-black tabular-nums text-white/75">
-                    所持 {hud ? fmtPurse(hud.coins) : 0}枚
+                    所持 {hud ? hud.purseText : 0}枚
                   </div>
                 </div>
                 <p className="mt-0.5 text-[14px] font-bold text-white/65">
@@ -5735,7 +5773,7 @@ export function App() {
 
                     <div className="rounded-2xl bg-[#f4ecd8] px-3.5 py-2.5 ring-1 ring-[#c9a227]/70">
                       <div className="text-[18px] font-black text-[#3d2f08]">
-                        ショップの武器棚 — コインで買える（所持 {hud ? fmtPurse(hud.coins) : 0}枚・全{WEAPONS.length}種）
+                        ショップの武器棚 — コインで買える（所持 {hud ? hud.purseText : 0}枚・全{WEAPONS.length}種）
                       </div>
                       <div className="text-[14px] font-bold text-[#8a7a4a]">
                         {shopUnlocked
@@ -6273,7 +6311,7 @@ export function App() {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="font-display text-[24px] font-black text-[#1d2b45]">ショップ</div>
                 <div className="text-[14.5px] font-black tabular-nums text-[#e65100]">
-                  所持 {hud ? fmtPurse(hud.coins) : 0}枚
+                  所持 {hud ? hud.purseText : 0}枚
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-1.5" role="tablist" aria-label="ショップの棚">
@@ -6349,7 +6387,7 @@ export function App() {
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-[#fff3e0] px-3.5 py-2.5">
                 <span className="flex items-center gap-1.5 text-[17px] font-black tabular-nums text-[#5d4037]">
                   <ItemIcon id="coin" size={22} />
-                  {fmtPurse(hud?.coins ?? 0)}枚
+                  {hud?.purseText ?? "0"}枚
                 </span>
                 <span className="text-[14.5px] font-black text-[#e65100]">
                   スキル合計 移動+{hud?.gearSpeed ?? 0}% ・ 跳躍+{hud?.gearJump ?? 0}%
@@ -6566,7 +6604,7 @@ export function App() {
                 <div className="rounded-2xl bg-[#fff3e0] px-3 py-2.5 ring-1 ring-[#ffcc80]">
                   <div className="text-[13px] font-black text-[#e65100]">手持ち</div>
                   <div className="text-[19px] font-black tabular-nums text-[#5d4037]">
-                    {hud ? fmtPurse(hud.coins) : 0}枚
+                    {hud ? hud.purseText : 0}枚
                   </div>
                 </div>
                 <div className="rounded-2xl bg-[#e8f5e9] px-3 py-2.5 ring-1 ring-[#a5d6a7]">
@@ -6615,7 +6653,7 @@ export function App() {
                       aria-label="手持ちのコインを全額財布へ預ける"
                       onClick={doDepositAll}
                       className="shrink-0 rounded-full bg-[#e8f5e9] px-3 py-1 text-[14px] font-black tabular-nums text-[#2e7d32] ring-1 ring-[#a5d6a7] active:scale-[0.97] disabled:opacity-45">
-                      全額預ける（{fmtPurse(hud?.coins ?? 0)}枚）
+                      全額預ける（{hud?.purseText ?? "0"}枚）
                     </button>
                   </div>
                 </div>
@@ -6997,7 +7035,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び。メインはギャンブルで、オートで回せるオートスロット・パチンコ・ルーレット・競馬・ラッキーホイール・コイン落とし・スクラッチ・ビンゴがあり、持ち点を賭けて増やして精算する（全ベットも可）。ギャンブルでしか落ちない限定アイテムも48種ある。武器で戦うPVE（防衛戦・ボス討伐・弾幕・狙撃・剣戟）もある。星屑釣り（合わせと巻き取り）、星的当て（動く的を狙う）、星屑パット（角度と強さ）、星屑ボウリング（狙いと強さでピンを倒す）、星屑クレーン（真上を掴む）、星屑つみあげ（タイミングよく重ねる）、星屑迷路（星を集めてゴールへ）、スピード・神経衰弱・大富豪・ブラックジャック・リバーシ・ポーカー・ババ抜き・ハイ＆ロー・五目並べ・スロット・星たたき・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・ダーツ・卓球・シューティング・計算バトル・ダイスポーカーなど全43種類。毎回ライバル（オンラインの狐のベスト記録か、強さを選べるCPU）と対戦して、勝てば報酬アップとレート上昇、連勝ボーナスも付く。課金ショップの道具はコインで買えて転生しても残り、無量大数^4級の道具・参加費・超高額コレクションまである。得点はオンラインランキングにも登録されて、他の狐と競える。塔の周回効率が本筋で、こちらは息抜きだよ。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び全30種類。武器で戦うPVE（防衛戦・ボス討伐・弾幕・狙撃・剣戟）、星屑釣り、星的当て、星屑パット（全18コース）、ボウリング、クレーン、つみあげ、迷路、スピード・神経衰弱・大富豪・リバーシ・ババ抜き・五目並べ・星たたき・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・ダーツ・卓球・シューティング・計算バトルなど。毎回ライバルと対戦して、勝てば報酬アップとレート上昇。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは遊び広場とは別に「ギャンブルホール」として独立していて、所持金の一部や全部を賭けて配当がそのままコインで跳ね返り、配当・大当たり率・オート速度・同時台数などを上限なしに強化できる。ギャンブルでしか落ちない限定アイテムも48種ある。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -7155,6 +7193,27 @@ export function App() {
               return delta;
             }}
             onClose={closePlay}
+            onOpenGamble={() => { closePlay(); openGamble(); }}
+          />
+        )}
+        {gambleOpen && (
+          <GambleHall
+            perf={hud?.quality === "performance"}
+            purseText={hud?.purseText ?? fmtCoinsExp(hud?.coins ?? 0, hud?.coinExp ?? 0)}
+            purseLog={hud?.purseLog ?? -Infinity}
+            gambleLv={hud?.gambleLv ?? {}}
+            jackpotLog={hud?.gambleJackpotLog ?? 0}
+            spins={hud?.gambleSpins ?? 0}
+            wonLog={hud?.gambleWonLog ?? 0}
+            itemKinds={Object.keys(hud?.gambleItems ?? {}).length}
+            onBet={(betLog) => gameRef.current?.gambleBetLog10(betLog) ?? false}
+            onWin={(winLog) => gameRef.current?.gambleWinLog10(winLog)}
+            onJackpot={(log) => gameRef.current?.setGambleJackpotLog(log)}
+            onBuyUpgrade={(id, count) =>
+              gameRef.current?.buyGambleUpgrade(id, count) ?? 0}
+            onDrop={(outcome, ratio) =>
+              gameRef.current?.rollGambleDrops(outcome, ratio) ?? []}
+            onClose={closeGamble}
           />
         )}
       </OneScreen.Fill>

@@ -60,7 +60,20 @@ function moonsealFactor(save: SaveJson): number {
 }
 
 function creditSave(save: SaveJson, gross: number, net: number, now: number) {
-  save.coins = clampCoin(num(save, "coins") + net);
+  // purse is coins × 10^coinExp (client v30): credit the
+  // scaled amount and re-fold, never flatten the exponent
+  let coins = num(save, "coins");
+  let coinExp = Math.max(0, Math.floor(num(save, "coinExp")));
+  const scaled = coinExp > 0
+    ? net / Math.pow(10, Math.min(coinExp, 400)) : net;
+  coins = Math.max(0, coins + scaled);
+  if (coins <= 0) { coins = 0; coinExp = 0; }
+  while (coins >= 1e300) { coins /= 1e10; coinExp += 10; }
+  while (coinExp >= 10 && coins > 0 && coins < 1e290) {
+    coins *= 1e10; coinExp -= 10;
+  }
+  save.coins = clampCoin(coins);
+  save.coinExp = coinExp;
   save.lifeEarned = clampCoin(num(save, "lifeEarned") + Math.max(0, gross));
   const stats =
     save.stats && typeof save.stats === "object"
@@ -759,6 +772,7 @@ export const Actions = {
         exists: z.boolean(),
         updatedAt: z.number().nullable(),
         coins: z.number(),
+        coinExp: z.number(),
         rebirths: z.number(),
         cleared: z.number(),
         crown: z.boolean(),
@@ -781,6 +795,7 @@ export const Actions = {
             exists: !!row,
             updatedAt: row ? row.updatedAt : null,
             coins: save ? num(save, "coins") : 0,
+            coinExp: save ? num(save, "coinExp") : 0,
             rebirths: save ? num(save, "rebirths") : 0,
             cleared: save && Array.isArray(save.cleared)
               ? save.cleared.length : 0,

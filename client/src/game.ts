@@ -1780,6 +1780,14 @@ export interface SaveData {
   // localStorage) so it survives a cleared browser store
   playerName: string;
   coins: number;
+  // purse overflow exponent: the real purse is
+  // coins × 10^coinExp. A double stops at ~1.8e308
+  // (1穣無量大数^4 = 1e300 was where the purse visibly
+  // stopped growing), so once coins would pass 1e300
+  // the excess folds into this exponent instead and
+  // the purse keeps growing without a ceiling.
+  // coinExp is 0 for every ordinary purse.
+  coinExp: number;
   upgrades: Record<string, number>; // key techniques, learned once (0/1)
   perks: Record<string, number>; // workshop refinements, by level (no ceiling)
   unit: Record<string, number>; // reward-stamp levels BOUGHT this life per stage; 刻印の記憶 adds on top in unitLv() and never inflates the price, so rebirth drops the tag back to base
@@ -1896,6 +1904,10 @@ export interface SaveData {
   playBestStreak: number; // longest rival win streak
   ownedPlayCollection: string[]; // 超高額コレクション owned
   gambleItems: Record<string, number>; // ギャンブル限定アイテム counts
+  gambleLv: Record<string, number>; // ギャンブルホール強化 levels
+  gambleJackpotLog: number; // ジャックポット積立 log10 (0 = empty)
+  gambleSpins: number; // hall spins ever
+  gambleWonLog: number; // biggest hall win log10
   quality: QualityMode; // render quality / lag setting
   // internal resolution for きれいMAX: fixed supersampling,
   // never learned down (see PRETTY_SCALE)
@@ -1907,16 +1919,60 @@ export interface SaveData {
   ghostRate: number;
 }
 
+
+// ----- ギャンブルホール (independent of 遊び広場): the
+// incremental gambling wing. Upgrades never cap; each
+// level's price grows geometrically and the effect is a
+// concrete number the hall shows before and after buying.
+// They survive rebirth like the garage and plaza gear.
+export interface GambleUpgradeDef {
+  id: string; name: string; desc: string;
+  base: number; growth: number;
+  effect: (lv: number) => string;
+}
+export const GAMBLE_UPGRADES: GambleUpgradeDef[] = [
+  { id: "payout", name: "配当アップ", base: 800, growth: 2.6,
+    desc: "すべての配当が増える",
+    effect: (lv) => `配当 ×${Math.pow(1.15, lv).toFixed(2)}` },
+  { id: "luck", name: "大当たり率アップ", base: 1500, growth: 2.9,
+    desc: "7と★が出やすくなる",
+    effect: (lv) => `7の重み +${(lv * 18).toFixed(0)}%` },
+  { id: "speed", name: "オート速度アップ", base: 600, growth: 2.2,
+    desc: "オート回転が速くなる",
+    effect: (lv) => `1回転 ${Math.max(0.22, 0.95 * Math.pow(0.88, lv)).toFixed(2)}秒` },
+  { id: "machines", name: "同時台数アップ", base: 20000, growth: 4.2,
+    desc: "スロットを同時に何台も回す",
+    effect: (lv) => `${1 + lv}台同時` },
+  { id: "combo", name: "連チャンボーナス", base: 3000, growth: 2.7,
+    desc: "連続で当たるほど配当が跳ねる",
+    effect: (lv) => `連チャン1回ごとに +${8 + lv * 4}%` },
+  { id: "jackpot", name: "ジャックポット積立", base: 5000, growth: 3.1,
+    desc: "賭け金の一部が積立に回り、777で全部もらえる",
+    effect: (lv) => `積立率 ${(2 + lv * 1.5).toFixed(1)}%` },
+  { id: "fever", name: "フィーバー延長", base: 12000, growth: 3.4,
+    desc: "大当たり後のフィーバーが長く、配当が跳ねる",
+    effect: (lv) => `フィーバー ${5 + lv * 2}回転・配当×${(2 + lv * 0.25).toFixed(2)}` },
+  { id: "drop", name: "限定アイテム運", base: 9000, growth: 3.0,
+    desc: "ギャンブル限定アイテムの抽選が増える",
+    effect: (lv) => `抽選 +${lv}回` },
+];
+export const gambleUpgradeCost = (def: GambleUpgradeDef, lv: number): number =>
+  Math.min(COIN_CAP, Math.round(def.base * Math.pow(def.growth, lv)));
+export const gamblePayoutMul = (lv: Record<string, number>): number =>
+  Math.pow(1.15, lv["payout"] ?? 0);
+
 // The coin economy has no purchase ceiling, so compounding
 // multipliers (stamps x1.5, まるもうけ袋 x1.35, rebirth
 // blessings) eventually overflow a double and the purse
 // read ∞ — and JSON.stringify(Infinity) is null, so the
-// saved purse silently became nothing. Every coin amount
-// therefore clamps to a finite ceiling far past any price
-// tag (prices cap at the same ceiling): the
-// purse can sit at the ceiling and keep buying forever,
-// but it can never become Infinity or NaN, in memory, in
-// the save document, or on screen.
+// saved purse silently became nothing. A single amount
+// (a price, one reward) therefore clamps to a finite
+// ceiling far past any price tag. The purse itself is
+// NOT capped there any more: it is coins × 10^coinExp
+// (see SaveData.coinExp), folding into the exponent
+// past 1e300, so money keeps increasing past
+// 1穣無量大数^4 (1e300) and past the old 1e308 ceiling,
+// in memory, in the save document, and on screen.
 export const COIN_CAP = 1e308;
 export const clampCoin = (n: number): number =>
   Number.isNaN(n) ? 0
@@ -1928,14 +1984,98 @@ export const clampCoin = (n: number): number =>
 export const clampMul = (n: number): number =>
   Number.isNaN(n) || n <= 0 ? 1 : Math.min(1e290, n);
 
+// --- purse overflow (coins × 10^coinExp) ---
+// Invariant after normalising: coinExp = 0 with
+// coins < 1e300, or coinExp > 0 with coins in
+// [1e290, 1e300). Pure, so the arithmetic is checkable.
+export interface CoinAmount { coins: number; coinExp: number }
+export function normalizeCoins(coins: number, coinExp: number): CoinAmount {
+  let c = clampCoin(coins);
+  let e = Number.isFinite(coinExp) ? Math.max(0, Math.floor(coinExp)) : 0;
+  if (c <= 0) return { coins: 0, coinExp: 0 };
+  while (c >= 1e300) { c /= 1e10; e += 10; }
+  while (e >= 10 && c < 1e290) { c *= 1e10; e -= 10; }
+  if (e > 0 && e < 10 && c < 1e290) {
+    // a small leftover exponent folds back into coins
+    const folded = c * Math.pow(10, e);
+    if (folded < 1e300) { c = folded; e = 0; }
+  }
+  return { coins: c, coinExp: e };
+}
+// add a plain amount (<= COIN_CAP) to the purse
+export function addCoinsTo(
+  purse: CoinAmount, amount: number,
+): CoinAmount {
+  const a = clampCoin(amount);
+  if (a <= 0) return normalizeCoins(purse.coins, purse.coinExp);
+  const scaled = purse.coinExp > 0
+    ? a / Math.pow(10, Math.min(purse.coinExp, 400))
+    : a;
+  return normalizeCoins(purse.coins + scaled, purse.coinExp);
+}
+// add an amount given as log10 (a lap reward whose true
+// size overflowed a double): the purse grows by the
+// real reward however large the exponent gets
+export function addCoinsLog10To(
+  purse: CoinAmount, log10Amount: number,
+): CoinAmount {
+  if (!Number.isFinite(log10Amount)) return purse;
+  if (log10Amount < 300 && purse.coinExp === 0)
+    return addCoinsTo(purse, Math.pow(10, log10Amount));
+  const purseLog = purse.coins > 0
+    ? Math.log10(purse.coins) + purse.coinExp : -Infinity;
+  const hi = Math.max(purseLog, log10Amount);
+  const lo = Math.min(purseLog, log10Amount);
+  // sum in log space, then split back into coins/exp
+  const sumLog = hi + Math.log10(1 + Math.pow(10, lo - hi));
+  const exp = Math.max(0, Math.floor(sumLog - 295));
+  const coins = Math.pow(10, sumLog - exp);
+  return normalizeCoins(coins, exp);
+}
+// spend a plain amount; caller checked affordability
+export function spendCoinsFrom(
+  purse: CoinAmount, amount: number,
+): CoinAmount {
+  const a = clampCoin(amount);
+  if (a <= 0) return normalizeCoins(purse.coins, purse.coinExp);
+  const scaled = purse.coinExp > 0
+    ? a / Math.pow(10, Math.min(purse.coinExp, 400))
+    : a;
+  return normalizeCoins(Math.max(0, purse.coins - scaled), purse.coinExp);
+}
+// spend an amount given as log10 (a hall bet that is a
+// share of a purse past the double ceiling): subtract
+// in log space so a 10% bet really leaves 90%
+export function spendCoinsLog10From(
+  purse: CoinAmount, log10Amount: number,
+): CoinAmount {
+  if (!Number.isFinite(log10Amount)) return purse;
+  const purseLog = purse.coins > 0
+    ? Math.log10(purse.coins) + purse.coinExp : -Infinity;
+  if (log10Amount >= purseLog) return { coins: 0, coinExp: 0 };
+  const restLog = purseLog +
+    Math.log10(1 - Math.pow(10, log10Amount - purseLog));
+  const exp = Math.max(0, Math.floor(restLog - 295));
+  return normalizeCoins(Math.pow(10, restLog - exp), exp);
+}
+// the purse as one number for affordability checks:
+// saturates at COIN_CAP, which is >= every price tag,
+// so a check against any price stays truthful
+export function purseAsNumber(purse: CoinAmount): number {
+  if (purse.coinExp <= 0) return clampCoin(purse.coins);
+  const log = Math.log10(Math.max(1, purse.coins)) + purse.coinExp;
+  return log >= 308 ? COIN_CAP : Math.pow(10, log);
+}
+
 export function defaultSave(): SaveData {
   return {
-    v: 29,
+    v: 30,
     playerName: "",
     // no starting purse: the first lap pays about a dozen coins,
     // and the first technique costs thousands of those laps until
     // stamps and foxes have grown the payout
     coins: 0,
+    coinExp: 0,
     upgrades: {},
     perks: {},
     unit: {},
@@ -2006,6 +2146,10 @@ export function defaultSave(): SaveData {
     playBestStreak: 0,
     ownedPlayCollection: [],
     gambleItems: {},
+    gambleLv: {},
+    gambleJackpotLog: 0,
+    gambleSpins: 0,
+    gambleWonLog: 0,
     quality: "auto",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
@@ -2461,9 +2605,19 @@ export function normalizeSave(raw: unknown): SaveData {
       const lv = nonNegInt(v);
       if (lv > 0 && WEAPONS.some((w) => w.id === k)) weaponLv[k] = lv;
     }
-  return {
-    v: 29,
+  // v30: purse overflow exponent. An old purse sitting
+  // at/above 1e300 (where it stopped growing) folds
+  // into coinExp on load, so it can grow again at once.
+  const purseNorm = normalizeCoins(
     coins,
+    typeof r.coinExp === "number" && Number.isFinite(r.coinExp)
+      ? Math.min(1_000_000, Math.max(0, Math.floor(r.coinExp)))
+      : 0,
+  );
+  return {
+    v: 30,
+    coins: purseNorm.coins,
+    coinExp: purseNorm.coinExp,
     upgrades,
     perks,
     unit,
@@ -2495,11 +2649,14 @@ export function normalizeSave(raw: unknown): SaveData {
         const def = PERKS.find((p) => p.id === k);
         if (def) seen.add(def.stage);
       }
-      if (r.best && typeof r.best === "object" && !layoutChanged)
-        for (const k of Object.keys(r.best)) {
-          const n = Number(k);
-          if (n >= 1 && n <= 7) seen.add(n);
-        }
+      // best times are NOT evidence for this life's price
+      // level: a save from before rebirth wiped them can
+      // carry every floor's record into a fresh life, and
+      // counting them put floor-1 tags back at the top
+      // price level the moment the save loaded — rebirth
+      // looked like it had not lowered prices at all.
+      // Stamps/foxes/refinements above all reset at
+      // rebirth, so they alone prove this life's climb.
       return [...seen].sort((a, b) => a - b);
     })(),
     best: sanitizeBest(layoutChanged || movesChanged || paceChanged
@@ -2775,6 +2932,23 @@ export function normalizeSave(raw: unknown): SaveData {
             }
           return out;
         })(),
+        gambleLv: (() => {
+          const out: Record<string, number> = {};
+          if (r.gambleLv && typeof r.gambleLv === "object")
+            for (const def of GAMBLE_UPGRADES) {
+              const v = (r.gambleLv as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        gambleJackpotLog: typeof r.gambleJackpotLog === "number" &&
+          Number.isFinite(r.gambleJackpotLog)
+          ? Math.max(0, Math.min(100000, r.gambleJackpotLog)) : 0,
+        gambleSpins: nonNegInt(r.gambleSpins),
+        gambleWonLog: typeof r.gambleWonLog === "number" &&
+          Number.isFinite(r.gambleWonLog)
+          ? Math.max(0, Math.min(100000, r.gambleWonLog)) : 0,
       };
     })(),
     quality:
@@ -2796,7 +2970,9 @@ export function normalizeSave(raw: unknown): SaveData {
 }
 
 export interface HudState {
-  coins: number;
+  coins: number; // saturates at COIN_CAP, for price checks
+  purseText: string; // true purse incl. overflow exponent
+  coinExp: number;
   abilities: { id: string; name: string; owned: boolean; on: boolean }[];
   worldPos: number; // 0 = foot of the tower, 1 = summit
   floorId: number; // 1..6 stages, 7 hidden, 8 summit, 9 arena
@@ -2859,6 +3035,11 @@ export interface HudState {
   playBestStreak: number;
   ownedPlayCollection: string[];
   gambleItems: Record<string, number>;
+  gambleLv: Record<string, number>;
+  gambleJackpotLog: number;
+  gambleSpins: number;
+  gambleWonLog: number;
+  purseLog: number;
   interact: string; // label of the door/stall in reach, "" when none
   emoteName: string; // the current skin+pet greeting, for the button
   // equipped gear totals (jump already capped)
@@ -3489,18 +3670,25 @@ export function homingTurn(
     Math.min(HOMING_TURN_RATE * dt, diff));
   return Math.max(-budget, Math.min(budget, step));
 }
-// Goal touch, judged against what is drawn: the pole
-// (gx-4..gx+4, gy-210..gy), the cloth flying east of it
-// (gx+4..gx+92, gy-208..gy-162) and the gold ball on top.
-// The fox's whole body rect (34x44), swept from the last
-// step to this one, must overlap one of those drawn
-// rects — passing through the cloth in the air counts,
-// brushing the pole counts, and standing anywhere the
-// body overlaps the goal ledge counts, edge included.
-// Under the bridge never counts: if the feet stayed more
-// than 2px below the ledge top for the whole step, the
-// fox is under the bridge however close its head pokes
-// to the flag's foot. Pure, so geometry can be checked.
+// Goal touch, judged against everything that is drawn
+// as the goal (see drawGoalFlag): the pole
+// (gx-4..gx+4, gy-210..gy), the cloth east of it
+// (gx+4..gx+92, gy-208..gy-162), the gold ball on top,
+// the 「ゴール」 label pill under the cloth
+// (gx-52..gx+52, gy-158..gy-122) and the checker strip
+// at the pole's foot (gx-66..gx+66, gy-12..gy). The
+// fox's whole body rect (34x44), swept from the last
+// step to this one, overlapping any of those counts —
+// the label and checker used to be drawn but not
+// judged, so brushing them read as a miss. Landing on
+// the goal ledge counts the moment the feet reach its
+// top anywhere along it, edge included, without
+// waiting for the grounded flag a frame later.
+// Under the bridge never counts: if the feet stayed
+// more than 2px below the ledge top for the whole
+// step, the fox is under the bridge however close its
+// head pokes to the flag's foot. Pure, so geometry
+// can be checked.
 export function goalTouched(
   prevCx: number, cx: number, prevPy: number, py: number,
   grounded: boolean,
@@ -3508,9 +3696,13 @@ export function goalTouched(
 ): boolean {
   const feet = py + 44; // PH, declared below
   const prevFeet = prevPy + 44;
-  const onLedge = grounded &&
-    Math.abs(feet - goalY) < 24 &&
-    cx + 17 >= ledgeMinX && cx - 17 <= ledgeMaxX;
+  const bodyOnLedgeX = cx + 17 >= ledgeMinX && cx - 17 <= ledgeMaxX;
+  const onLedge = bodyOnLedgeX && (
+    (grounded && Math.abs(feet - goalY) < 24) ||
+    // feet arriving at the ledge top this step, from
+    // above: the landing itself, grounded or not yet
+    (prevFeet <= goalY + 2 && feet >= goalY - 28 && feet <= goalY + 2)
+  );
   if (onLedge) return true;
   if (Math.min(feet, prevFeet) > goalY + 2) return false;
   const lo = Math.min(prevCx, cx) - 17;
@@ -3522,7 +3714,9 @@ export function goalTouched(
   return (
     hit(goalX - 4, goalX + 4, goalY - 210, goalY) ||
     hit(goalX + 4, goalX + 92, goalY - 208, goalY - 162) ||
-    hit(goalX - 11, goalX + 11, goalY - 231, goalY - 209)
+    hit(goalX - 11, goalX + 11, goalY - 231, goalY - 209) ||
+    hit(goalX - 52, goalX + 52, goalY - 158, goalY - 122) ||
+    hit(goalX - 66, goalX + 66, goalY - 12, goalY)
   );
 }
 // who a fighter is to me, for the arena markers: colour
@@ -5697,9 +5891,7 @@ export class Game {
     const w = window as unknown as Record<string, unknown>;
     w.__coinGhost = {
       grant: (n: number) => {
-        this.save.coins += n;
-        this.save.lifeEarned += n;
-        this.save.stats.earned += n;
+        this.earnCoins(n);
         this.dirty();
         this.emitHud();
       },
@@ -6315,7 +6507,7 @@ export class Game {
   }
   grantCoins(n: number) {
     if (!(n > 0)) return;
-    this.save.coins = clampCoin(this.save.coins + clampCoin(n));
+    this.earnCoins(n, false);
     this.dirty();
     this.emitHud();
   }
@@ -6323,10 +6515,7 @@ export class Game {
   // toward lifetime earnings like a lap payout does
   grantRaceReward(n: number) {
     if (!(n > 0)) return;
-    const amount = clampCoin(Math.round(n));
-    this.save.coins = clampCoin(this.save.coins + amount);
-    this.save.stats.earned = clampCoin(this.save.stats.earned + amount);
-    this.save.lifeEarned = clampCoin(this.save.lifeEarned + amount);
+    this.earnCoins(n);
     this.dirty();
     this.emitHud();
   }
@@ -6428,6 +6617,79 @@ export class Game {
     this.emitHud();
     return true;
   }
+  // ----- ギャンブルホール: bets and wins move in log10
+  // so a share-of-purse bet works at any exponent, and
+  // the payout number the player sees is the number that
+  // actually lands in the purse. -----
+  purseLog10(): number {
+    const settled = this.save.coins > 0
+      ? Math.log10(this.save.coins) + (this.save.coinExp ?? 0) : -Infinity;
+    const pending = this.ghostPending > 0
+      ? Math.log10(this.ghostPending) : -Infinity;
+    const hi = Math.max(settled, pending);
+    if (!Number.isFinite(hi)) return -Infinity;
+    const lo = Math.min(settled, pending);
+    return hi + Math.log10(1 + Math.pow(10, lo - hi));
+  }
+  gambleBetLog10(betLog: number): boolean {
+    if (!Number.isFinite(betLog) || betLog > this.purseLog10() + 1e-9)
+      return false;
+    // settle the ghost drip first so the log subtraction
+    // is against the whole visible purse
+    if (this.ghostPending > 0) {
+      this.earnCoins(Math.floor(this.ghostPending), false);
+      this.ghostSpent = clampCoin(
+        this.ghostSpent + Math.floor(this.ghostPending));
+      this.ghostPending = 0;
+    }
+    const next = spendCoinsLog10From(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, betLog);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
+    this.save.gambleSpins += 1;
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  gambleWinLog10(winLog: number) {
+    if (!Number.isFinite(winLog)) return;
+    this.earnCoinsLog10(winLog);
+    if (winLog > this.save.gambleWonLog)
+      this.save.gambleWonLog = winLog;
+    this.dirty();
+    this.emitHud();
+  }
+  setGambleJackpotLog(log: number) {
+    this.save.gambleJackpotLog =
+      Number.isFinite(log) ? Math.max(0, Math.min(100000, log)) : 0;
+    this.dirty();
+    this.emitHud();
+  }
+  buyGambleUpgrade(id: string, count = 1): number {
+    const def = GAMBLE_UPGRADES.find((d) => d.id === id);
+    if (!def) return 0;
+    let bought = 0;
+    for (let i = 0; i < count; i++) {
+      const lv = this.save.gambleLv[id] ?? 0;
+      const cost = gambleUpgradeCost(def, lv);
+      if (this.purse() < cost) break;
+      this.spend(cost);
+      this.save.gambleLv[id] = lv + 1;
+      bought += 1;
+    }
+    if (bought > 0) {
+      const lv = this.save.gambleLv[id] ?? 0;
+      this.toast(`${def.name} Lv${lv}！ ${def.effect(lv)}`);
+      this.sfx("buy");
+      this.dirty();
+      this.emitHud();
+    } else {
+      const lv = this.save.gambleLv[id] ?? 0;
+      this.toast(
+        `コインが足りない（あと${fmtNum(gambleUpgradeCost(def, lv) - this.purse())}枚）`);
+    }
+    return bought;
+  }
   // ギャンブル限定アイテム drops: only gambling rounds
   // drop these. Winning and a high score roll extra
   // times; rarity weights favour the common shelf, with
@@ -6508,9 +6770,7 @@ export class Game {
     }
     if (reward > 0) {
       const amount = clampCoin(Math.round(reward));
-      this.save.coins = clampCoin(this.save.coins + amount);
-      this.save.stats.earned = clampCoin(this.save.stats.earned + amount);
-      this.save.lifeEarned = clampCoin(this.save.lifeEarned + amount);
+      this.earnCoins(amount);
       this.save.playEarned = clampCoin(this.save.playEarned + amount);
     }
     this.dirty();
@@ -6605,7 +6865,7 @@ export class Game {
       return false;
     }
     this.save.shards -= 1;
-    this.save.coins += Game.SHARD_SELL;
+    this.earnCoins(Game.SHARD_SELL, false);
     this.toast(`星の欠片を売って${fmtNum(Game.SHARD_SELL)}枚になった`);
     this.sfx("buy");
     this.dirty();
@@ -6825,7 +7085,7 @@ export class Game {
   // code is entered in settings; they write straight into
   // the save like any purchase would.
   cheatCoins(n: number) {
-    this.save.coins += n;
+    this.earnCoins(n, false);
     this.toast(`[開発] コイン+${fmtNum(n)}枚`);
     this.sfx("buy");
     this.dirty();
@@ -8470,9 +8730,7 @@ export class Game {
           // KO reward: coins scaled to the tower's price
           // level, so a win always buys something real
           const reward = Math.round(40 * this.priceLevel() * this.coinMul());
-          this.save.coins += reward;
-          this.save.stats.earned += reward;
-          this.save.lifeEarned += reward;
+          this.earnCoins(reward);
           this.popup(
             this.px + PW / 2, this.py - 92,
             `KO！ +${fmtNum(reward)}枚`, "#69f0ae", 28,
@@ -10434,9 +10692,7 @@ export class Game {
         40 * this.priceLevel() * this.coinMul() * diffMul *
           (1 + Math.min(8, this.pvpStreak - 1) * 0.25),
       );
-      this.save.coins += reward;
-      this.save.stats.earned += reward;
-      this.save.lifeEarned += reward;
+      this.earnCoins(reward);
       this.pvpScore += 100 * (this.cpuDifficulty + 1) + this.pvpStreak * 25;
       this.popup(
         b.x + PW / 2, b.y - 76,
@@ -10581,7 +10837,9 @@ export class Game {
   // the game autosaves on its own, this is only for peace of mind
   snapshotSave(): SaveData {
     this.save.savedAt = Date.now();
-    this.save.coins = clampCoin(this.save.coins);
+    const norm = normalizeCoins(this.save.coins, this.save.coinExp ?? 0);
+    this.save.coins = norm.coins;
+    this.save.coinExp = norm.coinExp;
     this.save.lifeEarned = clampCoin(this.save.lifeEarned);
     this.save.stats.earned = clampCoin(this.save.stats.earned);
     this.save.ghostRate = clampCoin(this.ghostRate() / 60);
@@ -10797,6 +11055,10 @@ export class Game {
       playBestStreak: this.save.playBestStreak,
       ownedPlayCollection: this.save.ownedPlayCollection,
       gambleItems: this.save.gambleItems,
+      gambleLv: this.save.gambleLv,
+      gambleJackpotLog: this.save.gambleJackpotLog,
+      gambleSpins: this.save.gambleSpins,
+      gambleWonLog: this.save.gambleWonLog,
       quality: this.save.quality,
       prettyScale: this.save.prettyScale,
       stats: this.save.stats,
@@ -10805,9 +11067,16 @@ export class Game {
     // 持ち越しの袋 never caps: Lv20 keeps the whole purse,
     // and every level past that adds its 5% on top as a
     // bonus (Lv37 starts the next life with 185% of it)
-    const startCoins = clampCoin(
-      (perks["hajime"] ? 30000 : 0) +
-      Math.floor(clampCoin(this.save.coins) * 0.05 * (perks["mochikoshi"] ?? 0)));
+    //持ち越し keeps its share of the whole purse,
+    // overflow exponent included
+    const startPurse = normalizeCoins(
+      this.save.coins * 0.05 * (perks["mochikoshi"] ?? 0) +
+        (perks["hajime"]
+          ? 30000 / Math.pow(10, Math.min(this.save.coinExp ?? 0, 400))
+          : 0),
+      this.save.coinExp ?? 0,
+    );
+    const startCoins = startPurse.coins;
     const startUpgrades: Record<string, number> = {};
     for (const tech of ["double", "triple", "dash", "glide", "wallkick"])
       if (perks[`waza-${tech}`]) startUpgrades[tech] = 1;
@@ -10824,6 +11093,7 @@ export class Game {
     this.save = {
       ...defaultSave(), ...keep,
       coins: startCoins,
+      coinExp: startPurse.coinExp,
       upgrades: startUpgrades,
       unit: startUnit,
       cleared: startCleared,
@@ -11050,8 +11320,22 @@ export class Game {
     return this.unitOwned(courseId) + this.rebirthPerkLv("kokuin");
   }
   private unitPrice(courseId: number, lv: number, craftLv = this.perk("unitcraft")) {
+    // The stamp （コイン単価上げ） is priced by its own
+    // bought level and its own floor only — NOT by the
+    // tower price level. The price level used to sneak
+    // back in here: rebirth reset the bought levels, but
+    // climbing back up (remembered techniques, doors)
+    // raised the price level again before a single stamp
+    // was bought, so the tag looked like it had never
+    // come down （転生しても値段が下がらない）. Now the
+    // tag after rebirth is the base tag until stamps are
+    // actually bought again; only the discount札 bend it.
     const craft = discountFactor(0.08, craftLv);
-    return this.price(unitCost(courseId, lv) * craft);
+    const raw = unitCost(courseId, lv) * craft *
+      this.priceDiscountMul();
+    return Number.isFinite(raw)
+      ? Math.min(COIN_CAP, Math.max(1, Math.round(raw)))
+      : COIN_CAP;
   }
   private stampBase(courseId: number) {
     // the hidden course pays more for every emblem won, so its lap
@@ -11072,6 +11356,29 @@ export class Game {
       (1 + 0.02 * this.save.altarLv) *
       // 星のかけら found exploring: +1% each, this life
       (1 + 0.01 * this.save.starShards.length)
+    );
+  }
+  // log10 of the lap payout, computed from the levels
+  // themselves so it stays true past the double ceiling
+  // (stamp x1.5/Lv and bag x1.35/Lv are the compounding
+  // terms; everything else is a plain factor)
+  private clearBaseLog10(courseId: number): number {
+    const base =
+      courseId === 7 ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
+    const log = (n: number) => Math.log10(Math.max(1e-300, n));
+    return (
+      log(base) +
+      this.unitLv(courseId) * Math.log10(1.5) +
+      this.perk("coinbag") * Math.log10(1.35) +
+      log(1 + 0.08 * this.perk("fortune")) +
+      log(1 + 0.1 * this.perk("crownstamp")) +
+      log(1 + 0.12 * this.perk("stardust")) +
+      log(1 + 0.02 * this.perk("emblembonus") * this.emblems()) +
+      log(1 + 0.15 * this.rebirthPerkLv("hoshi")) +
+      log(1 + 0.2 * this.save.totalShards) +
+      log(1 + this.gearStats().coin / 100) +
+      log(1 + 0.02 * this.save.altarLv) +
+      log(1 + 0.01 * this.save.starShards.length)
     );
   }
   private clearBase(courseId: number) {
@@ -11293,9 +11600,7 @@ export class Game {
       (this.ghostRate() / 60) * elapsed * 0.75 * (1 + 0.25 * this.perk("moonseal")),
     );
     if (amount > 0) {
-      this.save.coins += amount;
-      this.save.stats.earned += amount;
-      this.save.lifeEarned += amount;
+      this.earnCoins(amount);
       window.setTimeout(() => this.cb.onOffline(amount), 700);
       this.dirty();
     }
@@ -11309,7 +11614,9 @@ export class Game {
   // refreshed on its own slower clock in blockInfo().
   private dirty(soft = false) {
     this.save.savedAt = Date.now();
-    this.save.coins = clampCoin(this.save.coins);
+    const norm = normalizeCoins(this.save.coins, this.save.coinExp ?? 0);
+    this.save.coins = norm.coins;
+    this.save.coinExp = norm.coinExp;
     this.save.lifeEarned = clampCoin(this.save.lifeEarned);
     this.save.stats.earned = clampCoin(this.save.stats.earned);
     this.save.altarDonated = clampCoin(this.save.altarDonated);
@@ -11328,16 +11635,60 @@ export class Game {
   // that could change them is bought (dirty() clears the cache);
   // recomputing the multiplier chain every frame for every stage
   // was pure waste
-  // what the player can actually spend: settled coins plus the
-  // shadow-fox drip already shown in the purse
+  // what the player can actually spend: settled coins
+  // (coins × 10^coinExp, saturating at COIN_CAP for
+  // price checks) plus the shadow-fox drip already
+  // shown in the purse
   private purse() {
-    return clampCoin(this.save.coins + Math.floor(clampCoin(this.ghostPending)));
+    const settled = purseAsNumber({
+      coins: this.save.coins, coinExp: this.save.coinExp ?? 0,
+    });
+    return clampCoin(settled + Math.floor(clampCoin(this.ghostPending)));
+  }
+  // purse text with the overflow exponent folded in,
+  // so the HUD keeps growing past the double ceiling
+  purseText(): string {
+    const withPending = addCoinsTo(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
+      Math.floor(clampCoin(this.ghostPending)),
+    );
+    return fmtCoinsExp(withPending.coins, withPending.coinExp);
+  }
+  // every coin income lands through here (or the log
+  // variant), so no path can re-cap the purse
+  earnCoins(amount: number, countEarned = true) {
+    const a = clampCoin(Math.round(amount));
+    if (a <= 0) return;
+    const next = addCoinsTo(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, a);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
+    if (countEarned) {
+      this.save.stats.earned = clampCoin(this.save.stats.earned + a);
+      this.save.lifeEarned = clampCoin(this.save.lifeEarned + a);
+    }
+  }
+  earnCoinsLog10(log10Amount: number) {
+    if (!Number.isFinite(log10Amount)) return;
+    const next = addCoinsLog10To(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
+      log10Amount);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
+    const asNum = log10Amount >= 308 ? COIN_CAP
+      : Math.pow(10, Math.max(0, log10Amount));
+    this.save.stats.earned = clampCoin(this.save.stats.earned + asNum);
+    this.save.lifeEarned = clampCoin(this.save.lifeEarned + asNum);
   }
   private spend(cost: number) {
     const fromPending = Math.min(cost, Math.floor(this.ghostPending));
     this.ghostPending = clampCoin(this.ghostPending - fromPending);
     this.ghostSpent = clampCoin(this.ghostSpent + fromPending);
-    this.save.coins = clampCoin(this.save.coins - (cost - fromPending));
+    const next = spendCoinsFrom(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
+      cost - fromPending);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
   }
   // the app polls this every few seconds and forwards it to the
   // server, which settles the income into the stored save
@@ -11361,7 +11712,13 @@ export class Game {
   applyGhostAccrual(added: number, applied: boolean) {
     if (!applied) return;
     const gross = clampCoin(Math.max(0, added + this.ghostSpent));
-    this.save.coins = clampCoin(this.save.coins + added);
+    if (added >= 0) this.earnCoins(added, false);
+    else {
+      const next = spendCoinsFrom(
+        { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, -added);
+      this.save.coins = next.coins;
+      this.save.coinExp = next.coinExp;
+    }
     this.save.stats.earned = clampCoin(this.save.stats.earned + gross);
     this.save.lifeEarned = clampCoin(this.save.lifeEarned + gross);
     this.ghostPending = clampCoin(Math.max(0, this.ghostPending - added));
@@ -11573,9 +11930,24 @@ export class Game {
       1,
       base + timeBonus + firstBonus + bestBonus + sealBonus + luckBonus,
     );
-    this.save.coins += total;
-    this.save.stats.earned += total;
-    this.save.lifeEarned += total;
+    // past the double ceiling the reward is paid in log
+    // space at its true size, so the purse (coins ×
+    // 10^coinExp) keeps growing instead of pinning
+    const baseLog = this.clearBaseLog10(c.id);
+    const totalLog = baseLog + Math.log10(Math.max(1,
+      1 +
+      bonusRate * (1 + 0.15 * this.perk("timebonus") +
+        0.2 * this.perk("lapbell")) +
+      (isFirstClear ? 0.5 * (1 + 0.25 * this.perk("firstbonus")) : 0) +
+      (isNewBest && prevBest !== null
+        ? 0.15 * (1 + 0.5 * this.perk("recordpen")) : 0) +
+      (sealLv > 0
+        ? seals.filter((x) => x.isNew).length *
+          (0.25 + 0.05 * (sealLv - 1)) : 0) +
+      (luckBonus > 0 ? luckBonusRate(luckLv) : 0),
+    ));
+    if (totalLog > 290) this.earnCoinsLog10(totalLog);
+    else this.earnCoins(total);
     this.save.stats.clears += 1;
     // a lap alone clears only stages with no technique to
     // take (6 and the hidden corridor); elsewhere the
@@ -11622,7 +11994,7 @@ export class Game {
     this.confetti(this.px + PW / 2, this.py, 70);
     this.popup(
       this.px + PW / 2, this.py - 76,
-      `${rank}ランク ${t.toFixed(2)}秒 +${fmtNum(total)}枚${timeBonus > 0 ? `（速さ+${fmtNum(timeBonus)}）` : ""}`,
+      `${rank}ランク ${t.toFixed(2)}秒 +${totalLog > 290 ? fmtLog10(totalLog) : fmtNum(total)}枚${timeBonus > 0 && totalLog <= 290 ? `（速さ+${fmtNum(timeBonus)}）` : ""}`,
       "#ffd93b", 30,
     );
     if (rival) {
@@ -13855,9 +14227,7 @@ export class Game {
         ? 50000000
         : Math.max(1, Math.round(36000 * 90 * this.coinMul()));
       if (first) this.save.crown = true;
-      this.save.coins += reward;
-      this.save.stats.earned += reward;
-      this.save.lifeEarned += reward;
+      this.earnCoins(reward);
       this.banner = "頂上クリア！";
       this.bannerUntil = this.time + 2.2;
       this.confetti(SUMMIT_GOAL_X, TOP_Y - 180, 140);
@@ -13940,9 +14310,7 @@ export class Game {
       const amount = Math.max(
         1, Math.round(cache.base * 4 * this.coinMul()),
       );
-      this.save.coins += amount;
-      this.save.stats.earned += amount;
-      this.save.lifeEarned += amount;
+      this.earnCoins(amount);
       this.popup(cache.x, cache.y - 56, `隠しコイン +${fmtNum(amount)}枚`, "#ffd93b", 24);
       this.toast("壁の向こうに隠しコインの山を見つけた");
       this.confetti(cache.x, cache.y - 20, 46);
@@ -13957,9 +14325,7 @@ export class Game {
       const amount = Math.max(
         1, Math.round(shard.base * 2 * this.coinMul()),
       );
-      this.save.coins += amount;
-      this.save.stats.earned += amount;
-      this.save.lifeEarned += amount;
+      this.earnCoins(amount);
       const n = this.save.starShards.length;
       this.popup(shard.x, shard.y - 56, `星のかけら +${fmtNum(amount)}枚`, "#ce93d8", 24);
       this.toast(
@@ -13986,6 +14352,8 @@ export class Game {
     const c = this.activeCourseId ? courseById(this.activeCourseId) : null;
     const hud: HudState = {
       coins: this.purse(),
+      purseText: this.purseText(),
+      coinExp: this.save.coinExp ?? 0,
       abilities: ABILITIES.map((a) => ({
         id: a.id, name: a.short, owned: this.ownedTech(a.id),
         on: this.techOn(a.id),
@@ -14046,6 +14414,11 @@ export class Game {
       playBestStreak: this.save.playBestStreak,
       ownedPlayCollection: [...this.save.ownedPlayCollection],
       gambleItems: { ...this.save.gambleItems },
+      gambleLv: { ...this.save.gambleLv },
+      gambleJackpotLog: this.save.gambleJackpotLog,
+      gambleSpins: this.save.gambleSpins,
+      gambleWonLog: this.save.gambleWonLog,
+      purseLog: this.purseLog10(),
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -14178,6 +14551,9 @@ export class Game {
       hud.playStreak, hud.playBestStreak,
       hud.ownedPlayCollection.join(","),
       Object.entries(hud.gambleItems).map(([k, v]) => `${k}:${v}`).join(","),
+      Object.entries(hud.gambleLv).map(([k, v]) => `${k}:${v}`).join(","),
+      Math.round(hud.gambleJackpotLog * 100), hud.gambleSpins,
+      Math.round(hud.purseLog * 1000),
       hud.shopUnlocked ? 1 : 0,
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,
@@ -22784,6 +23160,26 @@ export const fmtShort = (n: number): string => {
   return `${sign}${body}${units[u]}`;
 };
 const fmtNum = fmtShort;
+
+// purse display with the overflow exponent: the same
+// 万/億/…/無量大数^N notation, for amounts past the
+// double ceiling (coins × 10^coinExp)
+export const fmtCoinsExp = (coins: number, coinExp: number): string => {
+  if (!coinExp || coinExp <= 0 || !(coins > 0)) return fmtShort(coins);
+  const log = Math.log10(coins) + coinExp;
+  if (log < 308) return fmtShort(Math.pow(10, log));
+  const power = Math.floor(log / 68);
+  const coeff = Math.pow(10, log - 68 * power);
+  return `${fmtShort(Math.round(coeff))}無量大数^${power}`;
+};
+// an amount given as log10, in the same notation
+export const fmtLog10 = (log: number): string => {
+  if (!Number.isFinite(log) || log < 0) return "0";
+  if (log < 308) return fmtShort(Math.pow(10, log));
+  const power = Math.floor(log / 68);
+  const coeff = Math.pow(10, log - 68 * power);
+  return `${fmtShort(Math.round(coeff))}無量大数^${power}`;
+};
 
 // a multiplier (×1.35 while small, ×12.3万 once it is not)
 export const fmtMul = (n: number): string =>

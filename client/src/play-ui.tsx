@@ -72,6 +72,7 @@ export interface PlayScreenProps {
     match: { outcome: "win" | "lose" | "draw"; rivalRating: number },
   ) => number;
   onClose: () => void;
+  onOpenGamble?: () => void;
 }
 
 interface Result {
@@ -96,9 +97,50 @@ interface Rival {
 const W = 720;
 const H = 420;
 
+// reward count-up: the prize number visibly jumps instead
+// of appearing finished (log-space so huge fees count too)
+function CountUpCoins(props: { value: number; perf: boolean }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - t0) / 800);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setShown(props.value <= 0 ? 0
+        : Math.round(Math.pow(10, Math.log10(props.value) * eased)));
+      if (t < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [props.value]);
+  return <>{fmtShort(shown)}</>;
+}
+
+let playAudio: AudioContext | null = null;
+function playBeep(freq: number, at: number, dur = 0.1) {
+  try {
+    playAudio ??= new AudioContext();
+    const ctx = playAudio;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = freq;
+    osc.type = "triangle";
+    gain.gain.setValueAtTime(0.07, ctx.currentTime + at);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + at + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(ctx.currentTime + at);
+    osc.stop(ctx.currentTime + at + dur);
+  } catch { /* sound is decoration */ }
+}
+function playFanfare(win: boolean) {
+  if (win) [523, 659, 784, 1047].forEach((n, i) => playBeep(n, i * 0.08, 0.15));
+  else playBeep(220, 0, 0.16);
+}
+
 export function PlayScreen(props: PlayScreenProps) {
-  const [tab, setTab] = useState<PlayKind>("autoslot");
-  const [category, setCategory] = useState<PlayCategoryId>("gamble");
+  const [tab, setTab] = useState<PlayKind>("fishing");
+  const [category, setCategory] = useState<PlayCategoryId>("all");
   const [rivalLevel, setRivalLevel] = useState<PlayRivalLevelId>("normal");
   const [fee, setFee] = useState<number | "all">(PLAY_FEES[0] as number);
   const [allInAsk, setAllInAsk] = useState(false);
@@ -189,11 +231,14 @@ export function PlayScreen(props: PlayScreenProps) {
           online: false,
           winMul: level.winMul,
         };
+    playBeep(660, 0, 0.07); playBeep(880, 0.07, 0.09);
     setResult(null);
     setQuitAsk(false);
     setAllInAsk(false);
     setSession({ kind: tab, fee: paid, rival });
   };
+  const startRef = useRef(start);
+  startRef.current = start;
   const propsRef = useRef(props);
   propsRef.current = props;
   const sessionRef = useRef(session);
@@ -242,6 +287,8 @@ export function PlayScreen(props: PlayScreenProps) {
             ? `対戦引き分け（${rival.name}と同点） レート ${delta >= 0 ? "+" : ""}${delta}`
             : `対戦敗北… ${rival.name}の${rival.score.toLocaleString("ja-JP")}点に届かなかった レート ${delta}`
         : "") + dropText;
+      if (!propsRef.current.quality || propsRef.current.quality !== "performance")
+        playFanfare(reward >= sessionFee);
       setSession(null);
       setResult({ kind, fee: sessionFee, score, reward, note, best, rankText: "", matchText });
       setRankOpen(true);
@@ -278,7 +325,7 @@ export function PlayScreen(props: PlayScreenProps) {
     <div
       className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（全43種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（全30種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -342,15 +389,15 @@ export function PlayScreen(props: PlayScreenProps) {
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                aria-label="ギャンブル（オートスロット・パチンコ・ルーレット・競馬）を見る"
+                aria-label="ギャンブルホールへ行く（遊び広場とは別の独立した賭け場）"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#c62828] text-[23px] text-white" : "bg-[#c62828] text-[21px] text-white"
                 }`}
-                onClick={() => { setCategory("gamble"); setTab("autoslot"); setResult(null); }}
+                onClick={() => props.onOpenGamble?.()}
               >
-                ギャンブル
+                ギャンブルホールへ
                 <span className={`block font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
-                  オートスロット・パチンコ・ルーレット・競馬・ホイール・コイン落とし・スクラッチ・ビンゴ（オートで回せる・全ベット可・限定アイテムが落ちる）
+                  遊び広場とは別に独立。メインスロットは所持金を賭けて配当がコインで跳ね返り、強化でどんどん強くなる
                 </span>
               </button>
               <button
@@ -377,7 +424,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 課金ショップ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  コインで買える道具 全43種×12段階
+                  コインで買える道具 全30種×12段階
                 </span>
               </button>
               <button
@@ -415,7 +462,8 @@ export function PlayScreen(props: PlayScreenProps) {
             </div>
             <div className="mt-2 grid grid-cols-4 gap-2" role="tablist" aria-label="遊びの種類">
               {PLAY_KINDS.filter(
-                (k) => category === "all" || PLAY_CATEGORY[k.kind] === category,
+                (k) => PLAY_CATEGORY[k.kind] !== "gamble" &&
+                  (category === "all" || PLAY_CATEGORY[k.kind] === category),
               ).map((k) => (
                 <button
                   key={k.kind}
@@ -454,8 +502,18 @@ export function PlayScreen(props: PlayScreenProps) {
                 <div className="mt-1 text-[18px] font-bold tabular-nums">
                   得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtShort(result.fee)}枚
                 </div>
-                <div className="text-[34px] font-black tabular-nums leading-tight text-[#e65100]">
-                  報酬 +{fmtShort(result.reward)}枚
+                <div className="dopa-pop relative text-[42px] font-black tabular-nums leading-tight text-[#e65100]">
+                  {!perf && result.reward > result.fee &&
+                    Array.from({ length: 14 }, (_, i) => (
+                      <span key={i} aria-hidden className="dopa-star"
+                        style={{
+                          left: `${(i * 61) % 100}%`,
+                          animationDelay: `${(i % 5) * 0.13}s`,
+                          fontSize: 15 + (i % 3) * 7,
+                          color: "#f9a825",
+                        }}>★</span>
+                    ))}
+                  報酬 +<CountUpCoins value={result.reward} perf={perf} />枚
                 </div>
                 {result.matchText && (
                   <div className="text-[19px] font-black text-[#2e7d32]">{result.matchText}</div>
@@ -463,11 +521,25 @@ export function PlayScreen(props: PlayScreenProps) {
                 {result.rankText && (
                   <div className="text-[17px] font-black">{result.rankText}</div>
                 )}
-                <div className="text-[16px] font-bold tabular-nums">
+                <div className={`text-[22px] font-black tabular-nums ${result.reward >= result.fee ? "text-[#2e7d32]" : "text-[#c62828]"}`}>
                   {result.reward >= result.fee
                     ? `差し引き +${fmtShort(result.reward - result.fee)}枚`
                     : `差し引き -${fmtShort(result.fee - result.reward)}枚`}
                 </div>
+                <button
+                  type="button"
+                  aria-label={`同じ参加費${fmtShort(result.fee)}枚でもう1回${def.name}を始める`}
+                  disabled={props.coins < result.fee}
+                  className={`mt-2 rounded-2xl bg-[#f57c00] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[23px]" : "text-[21px]"}`}
+                  onClick={() => {
+                    if ((PLAY_FEES as number[]).includes(result.fee))
+                      setFee(result.fee);
+                    setResult(null);
+                    window.setTimeout(() => startRef.current(), 30);
+                  }}
+                >
+                  もう1回！（{fmtShort(result.fee)}枚）
+                </button>
               </div>
             )}
 
