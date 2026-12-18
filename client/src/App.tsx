@@ -3797,7 +3797,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="遊び広場（釣り・的当て・パット・ボウリング・クレーン・つみあげ・迷路・スピード・神経衰弱・大富豪・ブラックジャック・リバーシ。コインで道具を買い、参加費を払って遊び、得点で報酬）へ行く"
+                aria-label="遊び広場（全21種類・ライバル対戦とレート・課金ショップ）へ行く"
                 className="h-10 rounded-full bg-[#2e7d32]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={openPlay}
               >
@@ -4468,7 +4468,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="遊び広場（釣り・的当て・パット・ボウリング・クレーン・つみあげ・迷路・スピード・神経衰弱・大富豪・ブラックジャック・リバーシ）へ行く"
+                  aria-label="遊び広場（全21種類・対戦レート・課金ショップ）へ行く"
                   onClick={openPlay}
                   className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
@@ -6997,7 +6997,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び。星屑釣り（合わせと巻き取り）、星的当て（動く的を狙う）、星屑パット（角度と強さ）、星屑ボウリング（狙いと強さでピンを倒す）、星屑クレーン（真上を掴む）、星屑つみあげ（タイミングよく重ねる）、星屑迷路（星を集めてゴールへ）、スピード・神経衰弱・大富豪・ブラックジャック・リバーシ（CPU対戦）の12種類で、参加費を払って遊び、得点次第で最大 参加費×2.5 の報酬が戻る。道具はコインで買えて、転生しても残る。得点はオンラインランキングにも登録されて、他の狐と競える。塔の周回効率が本筋で、こちらは息抜きだよ。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び。星屑釣り（合わせと巻き取り）、星的当て（動く的を狙う）、星屑パット（角度と強さ）、星屑ボウリング（狙いと強さでピンを倒す）、星屑クレーン（真上を掴む）、星屑つみあげ（タイミングよく重ねる）、星屑迷路（星を集めてゴールへ）、スピード・神経衰弱・大富豪・ブラックジャック・リバーシ・ポーカー・ババ抜き・ハイ＆ロー・五目並べ・スロット・星たたき・リズム・合体・マインスイーパーの全21種類。毎回ライバル（オンラインの狐のベスト記録かCPU）と対戦して、勝てば報酬1.2倍とレート上昇、負ければレート下降。課金ショップの道具はコインで買えて転生しても残り、無量大数^4級の道具や参加費まである。得点はオンラインランキングにも登録されて、他の狐と競える。塔の周回効率が本筋で、こちらは息抜きだよ。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -7132,12 +7132,18 @@ export function App() {
             playBest={hud?.playBest ?? {}}
             playPlays={hud?.playPlays ?? {}}
             playEarned={hud?.playEarned ?? 0}
+            playRating={hud?.playRating ?? 1500}
+            playWins={hud?.playWins ?? 0}
+            playLosses={hud?.playLosses ?? 0}
+            playDraws={hud?.playDraws ?? 0}
             onBuyGear={(id) => gameRef.current?.buyPlayGear(id) ?? false}
             onSelectGear={(id) => gameRef.current?.setPlayGear(id)}
             onPayFee={(kind, fee, allIn) => gameRef.current?.payPlayFee(kind, fee, allIn) ?? 0}
-            onReward={(kind, score, reward) => {
-              gameRef.current?.grantPlayReward(kind, score, reward);
+            onReward={(kind, score, reward, match) => {
+              const delta =
+                gameRef.current?.grantPlayReward(kind, score, reward, match) ?? 0;
               showToast(`遊び広場の報酬 ${fmtCoins(reward)}枚を受け取った`);
+              return delta;
             }}
             onClose={closePlay}
           />

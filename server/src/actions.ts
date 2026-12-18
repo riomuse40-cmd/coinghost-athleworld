@@ -3649,6 +3649,8 @@ export const Actions = {
         "fishing", "archery", "golf", "bowling",
         "crane", "stack", "maze", "speed", "memory",
         "daifugo", "blackjack", "reversi",
+        "poker", "oldmaid", "highlow", "gomoku",
+        "slot", "whack", "rhythm", "merge", "mines",
       ]),
       score: z.number().int().min(0).max(10000),
     }),
@@ -3667,10 +3669,13 @@ export const Actions = {
         bestScore: 0, reason,
       });
       const caps: Record<string, number> = {
-        fishing: 1800, archery: 3600, golf: 1000,
-        bowling: 1200, crane: 1350, stack: 1500, maze: 1400,
-        speed: 1400, memory: 1100, daifugo: 1000,
-        blackjack: 1600, reversi: 1100,
+        fishing: 2600, archery: 5200, golf: 1000,
+        bowling: 1600, crane: 1800, stack: 2000, maze: 2000,
+        speed: 1800, memory: 1400, daifugo: 1200,
+        blackjack: 2000, reversi: 1400,
+        poker: 2400, oldmaid: 1400, highlow: 2000, gomoku: 1400,
+        slot: 3600, whack: 6000, rhythm: 3400, merge: 3000,
+        mines: 1600,
       };
       if (args.score > (caps[args.kind] ?? 0))
         return refuse("ありえない得点は登録できない");
@@ -3751,6 +3756,8 @@ export const Actions = {
         "fishing", "archery", "golf", "bowling",
         "crane", "stack", "maze", "speed", "memory",
         "daifugo", "blackjack", "reversi",
+        "poker", "oldmaid", "highlow", "gomoku",
+        "slot", "whack", "rhythm", "merge", "mines",
       ]),
     }),
     response: z.object({

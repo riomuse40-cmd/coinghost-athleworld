@@ -112,6 +112,7 @@
 
 import {
 PLAY_FEES, PLAY_GEAR, PLAY_KIND_IDS, defaultPlayGear, playGearById,
+  playRatingDelta,
 type PlayKind,
 } from "./play";
 
@@ -1880,6 +1881,10 @@ export interface SaveData {
   playBest: Record<string, number>; // best score per game
   playPlays: Record<string, number>; // rounds played per game
   playEarned: number; // total prize coins ever won there
+  playRating: number; // plaza ladder rating (starts 1500)
+  playWins: number; // rival matches won
+  playLosses: number; // rival matches lost
+  playDraws: number; // rival matches drawn
   quality: QualityMode; // render quality / lag setting
   // internal resolution for きれいMAX: fixed supersampling,
   // never learned down (see PRETTY_SCALE)
@@ -1981,6 +1986,10 @@ export function defaultSave(): SaveData {
     playBest: {},
     playPlays: {},
     playEarned: 0,
+    playRating: 1500,
+    playWins: 0,
+    playLosses: 0,
+    playDraws: 0,
     quality: "auto",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
@@ -2690,6 +2699,12 @@ export function normalizeSave(raw: unknown): SaveData {
         playPlays: numRec(r.playPlays),
         playEarned: typeof r.playEarned === "number" &&
           Number.isFinite(r.playEarned) ? clampCoin(r.playEarned) : 0,
+        playRating: typeof r.playRating === "number" &&
+          Number.isFinite(r.playRating)
+          ? Math.max(100, Math.min(4000, Math.round(r.playRating))) : 1500,
+        playWins: nonNegInt(r.playWins),
+        playLosses: nonNegInt(r.playLosses),
+        playDraws: nonNegInt(r.playDraws),
       };
     })(),
     quality:
@@ -2766,6 +2781,10 @@ export interface HudState {
   playBest: Record<string, number>;
   playPlays: Record<string, number>;
   playEarned: number;
+  playRating: number;
+  playWins: number;
+  playLosses: number;
+  playDraws: number;
   interact: string; // label of the door/stall in reach, "" when none
   emoteName: string; // the current skin+pet greeting, for the button
   // equipped gear totals (jump already capped)
@@ -6330,9 +6349,22 @@ export class Game {
   }
   // prize money at the end of a round: real income like a
   // lap payout, and the best score is kept for the board
-  grantPlayReward(kind: PlayKind, score: number, reward: number) {
+  grantPlayReward(
+    kind: PlayKind, score: number, reward: number,
+    match?: { outcome: "win" | "lose" | "draw"; rivalRating: number },
+  ): number {
     const s = Math.max(0, Math.floor(score));
     if (s > (this.save.playBest[kind] ?? 0)) this.save.playBest[kind] = s;
+    let ratingDelta = 0;
+    if (match) {
+      ratingDelta = playRatingDelta(
+        this.save.playRating, match.rivalRating, match.outcome);
+      this.save.playRating = Math.max(
+        100, Math.min(4000, this.save.playRating + ratingDelta));
+      if (match.outcome === "win") this.save.playWins += 1;
+      else if (match.outcome === "lose") this.save.playLosses += 1;
+      else this.save.playDraws += 1;
+    }
     if (reward > 0) {
       const amount = clampCoin(Math.round(reward));
       this.save.coins = clampCoin(this.save.coins + amount);
@@ -6342,6 +6374,7 @@ export class Game {
     }
     this.dirty();
     this.emitHud();
+    return ratingDelta;
   }
   // an item bought on the board arrives (not auto-equipped:
   // the buyer chooses when to wear / wield it)
@@ -10612,6 +10645,10 @@ export class Game {
       playBest: this.save.playBest,
       playPlays: this.save.playPlays,
       playEarned: this.save.playEarned,
+      playRating: this.save.playRating,
+      playWins: this.save.playWins,
+      playLosses: this.save.playLosses,
+      playDraws: this.save.playDraws,
       quality: this.save.quality,
       prettyScale: this.save.prettyScale,
       stats: this.save.stats,
@@ -11023,7 +11060,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（釣り・的当て・パット・ボウリング・クレーン・つみあげ・迷路）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全21種類の対戦・課金ショップ）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -13847,6 +13884,10 @@ export class Game {
       playBest: { ...this.save.playBest },
       playPlays: { ...this.save.playPlays },
       playEarned: this.save.playEarned,
+      playRating: this.save.playRating,
+      playWins: this.save.playWins,
+      playLosses: this.save.playLosses,
+      playDraws: this.save.playDraws,
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -13975,6 +14016,7 @@ export class Game {
       Object.values(hud.playGear).join(","),
       Object.values(hud.playBest).join(","),
       Object.values(hud.playPlays).join(","), hud.playEarned,
+      hud.playRating, hud.playWins, hud.playLosses, hud.playDraws,
       hud.shopUnlocked ? 1 : 0,
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,

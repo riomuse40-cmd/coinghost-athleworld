@@ -9,11 +9,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtShort, type QualityMode } from "./game";
 import { api } from "./api";
 import {
-  BlackjackGame, DaifugoGame, MemoryGame, ReversiGame, SpeedGame,
+BlackjackGame, DaifugoGame, MemoryGame, ReversiGame, SpeedGame,
 } from "./cards-ui";
 import {
-PLAY_FEES, PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, playGearById,
-playReward, type PlayKind,
+GomokuGame, HighLowGame, MergeGame, MinesGame, OldMaidGame,
+PokerGame, RhythmGame, SlotGame, WhackGame,
+} from "./more-games-ui";
+import {
+PLAY_FEES, PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, PLAY_RIVAL_TARGET,
+playGearById, playLeague, playReward, type PlayKind,
 } from "./play";
 
 export interface PlayScreenProps {
@@ -29,10 +33,17 @@ export interface PlayScreenProps {
   playBest: Record<string, number>;
   playPlays: Record<string, number>;
   playEarned: number;
+  playRating: number;
+  playWins: number;
+  playLosses: number;
+  playDraws: number;
   onBuyGear: (id: string) => boolean;
   onSelectGear: (id: string) => void;
   onPayFee: (kind: PlayKind, fee: number, allIn: boolean) => number;
-  onReward: (kind: PlayKind, score: number, reward: number) => void;
+  onReward: (
+    kind: PlayKind, score: number, reward: number,
+    match: { outcome: "win" | "lose" | "draw"; rivalRating: number },
+  ) => number;
   onClose: () => void;
 }
 
@@ -44,6 +55,14 @@ interface Result {
   note: string;
   best: boolean;
   rankText: string;
+  matchText: string;
+}
+
+interface Rival {
+  name: string;
+  score: number;
+  rating: number;
+  online: boolean;
 }
 
 const W = 720;
@@ -53,7 +72,8 @@ export function PlayScreen(props: PlayScreenProps) {
   const [tab, setTab] = useState<PlayKind>("fishing");
   const [fee, setFee] = useState<number | "all">(PLAY_FEES[0] as number);
   const [allInAsk, setAllInAsk] = useState(false);
-  const [session, setSession] = useState<{ kind: PlayKind; fee: number } | null>(null);
+  const [session, setSession] = useState<
+    { kind: PlayKind; fee: number; rival: Rival } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [quitAsk, setQuitAsk] = useState(false);
   const [ranking, setRanking] = useState<{
@@ -103,20 +123,61 @@ export function PlayScreen(props: PlayScreenProps) {
     const paid = props.onPayFee(
       tab, fee === "all" ? Math.floor(props.coins) : fee, fee === "all");
     if (!paid) return;
+    // the rival: the online fox whose best is closest to
+    // yours (a fair match), else a CPU rival holding the
+    // game's target score. Beating the rival pays 1.2x
+    // and moves the plaza rating.
+    const target = PLAY_RIVAL_TARGET[tab];
+    const others = ranking && ranking.kind === tab
+      ? ranking.entries.filter((e) => !e.isMe && e.score > 0)
+      : [];
+    const myBest = props.playBest[tab] ?? 0;
+    const foe = others.length
+      ? [...others].sort(
+          (a, b) =>
+            Math.abs(a.score - Math.max(myBest, target)) -
+            Math.abs(b.score - Math.max(myBest, target)))[0]
+      : undefined;
+    const rival: Rival = foe
+      ? {
+          name: foe.name,
+          score: foe.score,
+          rating: Math.max(1200, Math.min(2300,
+            Math.round(1300 + 400 * (foe.score / target)))),
+          online: true,
+        }
+      : { name: "CPUライバル", score: target, rating: 1500, online: false };
     setResult(null);
     setQuitAsk(false);
     setAllInAsk(false);
-    setSession({ kind: tab, fee: paid });
+    setSession({ kind: tab, fee: paid, rival });
   };
   const propsRef = useRef(props);
   propsRef.current = props;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const finish = useCallback(
     (kind: PlayKind, sessionFee: number, score: number, ratio: number, note: string) => {
-      const reward = playReward(sessionFee, ratio);
+      const rival = sessionRef.current?.rival;
+      const outcome: "win" | "lose" | "draw" = !rival ? "draw"
+        : score > rival.score ? "win"
+        : score < rival.score ? "lose" : "draw";
+      const baseReward = playReward(sessionFee, ratio);
+      const reward = Math.round(
+        baseReward * (outcome === "win" ? 1.2 : outcome === "draw" ? 1.05 : 1));
       const best = score > (propsRef.current.playBest[kind] ?? 0) && score > 0;
-      propsRef.current.onReward(kind, score, reward);
+      const delta = propsRef.current.onReward(kind, score, reward, {
+        outcome, rivalRating: rival?.rating ?? 1500,
+      });
+      const matchText = rival
+        ? outcome === "win"
+          ? `対戦勝利！ ${rival.name}の${rival.score.toLocaleString("ja-JP")}点を上回った（報酬1.2倍） レート ${delta >= 0 ? "+" : ""}${delta}`
+          : outcome === "draw"
+            ? `対戦引き分け（${rival.name}と同点） レート ${delta >= 0 ? "+" : ""}${delta}`
+            : `対戦敗北… ${rival.name}の${rival.score.toLocaleString("ja-JP")}点に届かなかった レート ${delta}`
+        : "";
       setSession(null);
-      setResult({ kind, fee: sessionFee, score, reward, note, best, rankText: "" });
+      setResult({ kind, fee: sessionFee, score, reward, note, best, rankText: "", matchText });
       setRankOpen(true);
       if (propsRef.current.onlineEnabled) {
         void (async () => {
@@ -151,7 +212,7 @@ export function PlayScreen(props: PlayScreenProps) {
     <div
       className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（釣り・的当て・パット・ボウリング・クレーン・つみあげ・迷路・スピード・神経衰弱・大富豪・ブラックジャック・リバーシ。コインで道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（全21種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -160,6 +221,10 @@ export function PlayScreen(props: PlayScreenProps) {
           </h2>
           <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#102027] text-[20px] text-white" : "bg-white/15 text-[18px]"}`}>
             コイン {fmtShort(props.coins)}枚
+          </span>
+          <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#f9a825] text-[18px] text-[#263238]" : "bg-[#f9a825] text-[16px] text-[#263238]"}`}>
+            レート {props.playRating}（{playLeague(props.playRating)}）
+            ・{props.playWins}勝{props.playLosses}敗{props.playDraws}分
           </span>
           <span className="flex-1" />
           {!session && (
@@ -223,6 +288,8 @@ export function PlayScreen(props: PlayScreenProps) {
                   onClick={() => { setTab(k.kind); setResult(null); }}
                 >
                   {k.kind === "blackjack" ? "21"
+                    : k.kind === "mines" ? "地雷探し"
+                    : k.kind === "highlow" ? "ハイロー"
                     : k.name.replace("星屑", "").replace("星", "")}
                   <span className={`hidden font-bold sm:block ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
                     {k.tagline}
@@ -245,6 +312,9 @@ export function PlayScreen(props: PlayScreenProps) {
                 <div className="text-[34px] font-black tabular-nums leading-tight text-[#e65100]">
                   報酬 +{fmtShort(result.reward)}枚
                 </div>
+                {result.matchText && (
+                  <div className="text-[19px] font-black text-[#2e7d32]">{result.matchText}</div>
+                )}
                 {result.rankText && (
                   <div className="text-[17px] font-black">{result.rankText}</div>
                 )}
@@ -267,6 +337,12 @@ export function PlayScreen(props: PlayScreenProps) {
             <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>
               広場の記録：合計 {totalPlays}回 ・ 報酬合計 {fmtShort(props.playEarned)}枚 ・
               称号「{playTitle}」
+            </p>
+            <p className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}>
+              対戦：ライバル（オンラインの狐のベスト記録、なければCPUライバル
+              {PLAY_RIVAL_TARGET[tab].toLocaleString("ja-JP")}点）より高得点で勝ち。
+              勝てば報酬1.2倍＆レート上昇、負ければレート下降。
+              いまのレート {props.playRating}（{playLeague(props.playRating)}）
             </p>
             <div className={`mt-2 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10"}`}>
               <button
@@ -315,6 +391,57 @@ export function PlayScreen(props: PlayScreenProps) {
                   </p>
                 )
               )}
+            </div>
+
+            <div className="mt-4">
+              <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>
+                課金ショップ（コインで買う道具・いま：{gear.name}）
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {PLAY_GEAR.filter((g) => g.kind === tab).map((g) => {
+                  const owned = props.ownedPlayGear.includes(g.id);
+                  const equipped = gearId === g.id;
+                  const afford = props.coins >= g.price;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      disabled={equipped || (!owned && !afford)}
+                      aria-label={
+                        equipped ? `${g.name}（装備中）`
+                        : owned ? `${g.name}に持ち替える`
+                        : `${g.name}を${fmtShort(g.price)}枚で買う（${g.desc}）`
+                      }
+                      className={`rounded-2xl p-3 text-left ${
+                        equipped
+                          ? "bg-[#2e7d32] text-white"
+                          : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
+                      } ${!owned && !afford ? "opacity-55" : ""}`}
+                      onClick={() => {
+                        if (owned) props.onSelectGear(g.id);
+                        else props.onBuyGear(g.id);
+                      }}
+                    >
+                      <span className={`block font-black leading-tight ${perf ? "text-[20px]" : "text-[18px]"}`}>
+                        {g.name}
+                        {equipped ? "（装備中）" : ""}
+                      </span>
+                      <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+                        {g.desc}
+                      </span>
+                      <span className={`mt-1 inline-block rounded-full px-3 py-1 font-black tabular-nums ${
+                        owned ? "bg-black/15"
+                        : afford ? "bg-[#f9a825] text-[#263238]"
+                        : "bg-black/20"
+                      } ${perf ? "text-[19px]" : "text-[17px]"}`}>
+                        {owned ? (equipped ? "使っている" : "持ち替える")
+                          : afford ? `買う ${fmtShort(g.price)}枚`
+                          : `${fmtShort(g.price)}枚（あと${fmtShort(g.price - props.coins)}枚）`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="mt-3">
@@ -410,56 +537,16 @@ export function PlayScreen(props: PlayScreenProps) {
                 途中でやめると参加費は戻らない。道具は転生しても残る
               </p>
             </div>
-
-            <div className="mt-4">
-              <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>
-                道具（いま：{gear.name}）
-              </div>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                {PLAY_GEAR.filter((g) => g.kind === tab).map((g) => {
-                  const owned = props.ownedPlayGear.includes(g.id);
-                  const equipped = gearId === g.id;
-                  const afford = props.coins >= g.price;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      disabled={equipped || (!owned && !afford)}
-                      aria-label={
-                        equipped ? `${g.name}（装備中）`
-                        : owned ? `${g.name}に持ち替える`
-                        : `${g.name}を${fmtShort(g.price)}枚で買う（${g.desc}）`
-                      }
-                      className={`rounded-2xl p-3 text-left ${
-                        equipped
-                          ? "bg-[#2e7d32] text-white"
-                          : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
-                      } ${!owned && !afford ? "opacity-55" : ""}`}
-                      onClick={() => {
-                        if (owned) props.onSelectGear(g.id);
-                        else props.onBuyGear(g.id);
-                      }}
-                    >
-                      <span className={`block font-black leading-tight ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                        {g.name}
-                        {equipped ? "（装備中）" : ""}
-                      </span>
-                      <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
-                        {g.desc}
-                      </span>
-                      <span className={`block font-black tabular-nums ${perf ? "text-[18px]" : "text-[16px]"}`}>
-                        {owned ? (equipped ? "使っている" : "持ち替える")
-                          : afford ? `${fmtShort(g.price)}枚で買う`
-                          : `${fmtShort(g.price)}枚（あと${fmtShort(g.price - props.coins)}枚）`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </>
         )}
 
+        {session && (
+          <p className={`mt-3 rounded-2xl p-3 text-center font-black tabular-nums ${perf ? "bg-[#fff8e1] text-[20px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/25 text-[18px]"}`} role="status">
+            対戦相手：{session.rival.name}{session.rival.online ? "（オンライン）" : ""}
+            ・目標 {session.rival.score.toLocaleString("ja-JP")}点を超えれば勝ち
+            （報酬1.2倍・レート上昇）
+          </p>
+        )}
         {session?.kind === "fishing" && (
           <FishingGame
             light={light} perf={perf} power={gear.power} fee={session.fee}
@@ -530,6 +617,60 @@ export function PlayScreen(props: PlayScreenProps) {
           <MazeGame
             light={light} perf={perf} power={gear.power} fee={session.fee}
             onFinish={(score, ratio, note) => finish("maze", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "poker" && (
+          <PokerGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("poker", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "oldmaid" && (
+          <OldMaidGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("oldmaid", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "highlow" && (
+          <HighLowGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("highlow", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "gomoku" && (
+          <GomokuGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("gomoku", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "slot" && (
+          <SlotGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("slot", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "whack" && (
+          <WhackGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("whack", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "rhythm" && (
+          <RhythmGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("rhythm", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "merge" && (
+          <MergeGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("merge", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "mines" && (
+          <MinesGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("mines", session.fee, score, ratio, note)}
           />
         )}
       </div>
@@ -1210,6 +1351,66 @@ const GOLF_COURSES = [
       [140, 286, 180, 24], [400, 286, 180, 24],
       [347, 40, 26, 70]] as [number, number, number, number][],
     circles: [] as [number, number, number][],
+  },
+  {
+    name: "三日月グリーン",
+    ball: [90, 210], hole: [640, 210],
+    walls: [[347, 0, 26, 150], [347, 270, 26, 150]] as [number, number, number, number][],
+    circles: [[360, 210, 30], [200, 90, 26], [520, 330, 26]] as [number, number, number][],
+  },
+  {
+    name: "階段グリーン",
+    ball: [70, 370], hole: [650, 60],
+    walls: [[140, 300, 220, 24], [360, 210, 220, 24],
+      [140, 120, 220, 24]] as [number, number, number, number][],
+    circles: [] as [number, number, number][],
+  },
+  {
+    name: "星型グリーン",
+    ball: [360, 380], hole: [360, 60],
+    circles: [[360, 210, 42], [190, 140, 28], [530, 140, 28],
+      [190, 290, 28], [530, 290, 28]] as [number, number, number][],
+    walls: [] as [number, number, number, number][],
+  },
+  {
+    name: "迷路グリーン",
+    ball: [70, 70], hole: [650, 350],
+    walls: [[170, 0, 24, 260], [330, 160, 24, 260],
+      [490, 0, 24, 260]] as [number, number, number, number][],
+    circles: [[250, 350, 24], [570, 80, 24]] as [number, number, number][],
+  },
+  {
+    name: "橋グリーン",
+    ball: [360, 380], hole: [360, 50],
+    walls: [[0, 197, 300, 26], [420, 197, 300, 26]] as [number, number, number, number][],
+    circles: [[180, 100, 30], [540, 100, 30],
+      [180, 320, 30], [540, 320, 30]] as [number, number, number][],
+  },
+  {
+    name: "四隅グリーン",
+    ball: [80, 80], hole: [640, 340],
+    walls: [[300, 170, 120, 24], [348, 110, 24, 140]] as [number, number, number, number][],
+    circles: [[150, 320, 34], [570, 90, 34]] as [number, number, number][],
+  },
+  {
+    name: "波グリーン",
+    ball: [70, 340], hole: [650, 80],
+    walls: [[200, 240, 24, 180], [360, 0, 24, 180],
+      [520, 240, 24, 180]] as [number, number, number, number][],
+    circles: [[280, 120, 26], [440, 310, 26]] as [number, number, number][],
+  },
+  {
+    name: "宝島グリーン",
+    ball: [100, 360], hole: [600, 90],
+    walls: [[250, 150, 220, 24], [250, 150, 24, 150],
+      [446, 150, 24, 150]] as [number, number, number, number][],
+    circles: [[360, 330, 30]] as [number, number, number][],
+  },
+  {
+    name: "銀河グリーン",
+    ball: [70, 210], hole: [650, 210],
+    walls: [[230, 60, 24, 200], [466, 160, 24, 200]] as [number, number, number, number][],
+    circles: [[360, 210, 36], [130, 80, 24], [590, 340, 24]] as [number, number, number][],
   },
 ] as const;
 
