@@ -606,7 +606,7 @@ function buildTrack(id: string): TrackData {
   // them — they are found by driving, not by signage.
   const shortcuts: Shortcut[] = [];
   {
-    const smoothAbs = segs.map((sg, i) => {
+    const smoothAbs = segs.map((_sg, i) => {
       let sum = 0;
       for (let k = -6; k <= 6; k++)
         sum += Math.abs((segs[(i + k + N) % N] as Segment).curve);

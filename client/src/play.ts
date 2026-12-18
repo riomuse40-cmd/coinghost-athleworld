@@ -1,16 +1,28 @@
 // 遊び広場: the coin-play corner of the gathering hall —
-// three skill games beside the kart race. Every one is
-// played with the hands, never by tapping alone: fishing
-// is timing the strike and working the reel against the
-// fish's pull, archery is aiming at moving targets, and
-// the putting green is reading angle and power. Coins
+// seven skill games beside the kart race, all inside the
+// one stall so the hall itself never gets denser. Every
+// one is played with the hands, never by tapping alone:
+// fishing is timing the strike and working the reel,
+// archery is aiming at moving targets, putting is angle
+// and power, bowling is aim plus a power throw into the
+// pins, the crane is positioning and judging the drop,
+// stacking is timing each falling block, and the maze is
+// steering the ball to the goal against the clock. Coins
 // buy the gear (kept through rebirth, like the garage),
 // pay the entry fee, and come back as prize money scaled
 // by how well the fox actually played. The main loop is
 // still the tower's self-efficiency; this is side play,
 // so prizes cap at a small multiple of the fee.
 
-export type PlayKind = "fishing" | "archery" | "golf";
+export type PlayKind =
+  | "fishing" | "archery" | "golf"
+  | "bowling" | "crane" | "stack" | "maze"
+  | "speed" | "memory" | "daifugo" | "blackjack" | "reversi";
+
+export const PLAY_KIND_IDS: PlayKind[] = [
+  "fishing", "archery", "golf", "bowling", "crane", "stack", "maze",
+  "speed", "memory", "daifugo", "blackjack", "reversi",
+];
 
 export interface PlayGearDef {
   id: string;
@@ -31,19 +43,73 @@ export const PLAY_KINDS: {
     kind: "fishing",
     name: "星屑釣り",
     tagline: "3匹釣り上げる",
-    how: "浮きが沈んだ瞬間に合わせて、長押しと離しで糸の張りを保ちながら巻き取る。張りすぎると糸が切れる",
+    how: "池・川・海のどこかで釣る。浮きが沈んだ瞬間に合わせて、長押しと離しで糸の張りを保ちながら巻き取る。海は大物がいるが合わせがシビア",
   },
   {
     kind: "archery",
     name: "星的当て",
     tagline: "矢10本で的を射る",
-    how: "動く的を狙って撃つ。真ん中ほど高得点、金の的は大当たり。矢印キーでも照準を動かせる",
+    how: "動く的を狙って撃つ。金の的3倍・風船2倍・星は矢+1、黒い爆弾は-60点。矢印キーでも照準を動かせる",
   },
   {
     kind: "golf",
     name: "星屑パット",
-    tagline: "5打以内にカップイン",
-    how: "角度を決めて、長押しで強さを溜めて離して打つ。壁で跳ね返る。少ない打数ほど高得点",
+    tagline: "全9コース・5打以内",
+    how: "全9コースから毎回変わる。角度を決めて、長押しで強さを溜めて離して打つ。壁で跳ね返る。少ない打数ほど高得点",
+  },
+  {
+    kind: "bowling",
+    name: "星屑ボウリング",
+    tagline: "3投でピンを倒す",
+    how: "レーンをタップして狙いを決め、長押しで強さを溜めて離して投げる。真ん中のピンほど連鎖して倒れる",
+  },
+  {
+    kind: "crane",
+    name: "星屑クレーン",
+    tagline: "3回つかんで景品を取る",
+    how: "アームを左右に動かして、景品の真上で落とす。中心を掴むほど落としにくく、重い景品ほど高得点",
+  },
+  {
+    kind: "stack",
+    name: "星屑つみあげ",
+    tagline: "10段つみあげる",
+    how: "左右に動くブロックをタイミングよく落とす。はみ出した分は崩れて細くなる。ぴったり重なるとボーナス",
+  },
+  {
+    kind: "speed",
+    name: "スピード",
+    tagline: "CPUと早出し対決",
+    how: "場の2枚のどちらかと数字が1つ違いの手札をタップして出す。先に手札と山札をなくした方が勝ち",
+  },
+  {
+    kind: "memory",
+    name: "神経衰弱",
+    tagline: "CPUとペア取り",
+    how: "カードを2枚めくって同じ数字なら取れる。CPUと交互にめくり、多く取った方が勝ち",
+  },
+  {
+    kind: "daifugo",
+    name: "大富豪",
+    tagline: "CPU2人と対戦",
+    how: "場より強いカードを同じ枚数出す。8切りと革命あり。先に手札をなくせば大富豪",
+  },
+  {
+    kind: "blackjack",
+    name: "星屑ブラックジャック",
+    tagline: "5回戦・21を目指す",
+    how: "カードを引くか止めるか決めて21に近づける。ダブルダウンもできる。持ち点が得点になる",
+  },
+  {
+    kind: "reversi",
+    name: "星屑リバーシ",
+    tagline: "6×6でCPUと対戦",
+    how: "相手の石を挟んでひっくり返す。置ける場所は光る。最後に石が多い方が勝ち",
+  },
+  {
+    kind: "maze",
+    name: "星屑迷路",
+    tagline: "制限時間にゴールへ",
+    how: "ボールを転がして星を集めながらゴールへ。矢印キー・画面のボタン・ドラッグで動かせる。速いほど高得点",
   },
 ];
 
@@ -66,6 +132,70 @@ export const PLAY_GEAR: PlayGearDef[] = [
   { id: "ball-star", kind: "golf", name: "星屑ボール", desc: "転がりが安定する", price: 30000, power: 2 },
   { id: "ball-moon", kind: "golf", name: "月影ボール", desc: "カップにかなり入りやすい", price: 400000, power: 3 },
   { id: "ball-crown", kind: "golf", name: "星冠ボール", desc: "吸い込まれるように入る", price: 5000000, power: 4 },
+  // bowling balls: heavier, wider pin chain
+  { id: "bowl-plain", kind: "bowling", name: "木のボール", desc: "広間の貸しボール", price: 0, power: 0 },
+  { id: "bowl-striped", kind: "bowling", name: "縞の重球", desc: "ピンが少し連鎖しやすい", price: 2000, power: 1 },
+  { id: "bowl-star", kind: "bowling", name: "星屑の重球", desc: "連鎖が広がる", price: 30000, power: 2 },
+  { id: "bowl-moon", kind: "bowling", name: "月影の重球", desc: "重くて真っすぐ転がる", price: 400000, power: 3 },
+  { id: "bowl-crown", kind: "bowling", name: "星冠の重球", desc: "当たれば根こそぎ倒れる", price: 5000000, power: 4 },
+  // crane claws: wider grab, surer grip
+  { id: "claw-plain", kind: "crane", name: "鉄のアーム", desc: "広間のアーム", price: 0, power: 0 },
+  { id: "claw-rubber", kind: "crane", name: "ゴム付きアーム", desc: "少し落としにくい", price: 2000, power: 1 },
+  { id: "claw-star", kind: "crane", name: "星屑アーム", desc: "掴める幅が広い", price: 30000, power: 2 },
+  { id: "claw-moon", kind: "crane", name: "月影アーム", desc: "重い景品も持ち上げる", price: 400000, power: 3 },
+  { id: "claw-crown", kind: "crane", name: "星冠アーム", desc: "ほぼ落とさない最高のアーム", price: 5000000, power: 4 },
+  // stacking blocks: wider start, slower slide
+  { id: "block-wood", kind: "stack", name: "木のブロック", desc: "広間のブロック", price: 0, power: 0 },
+  { id: "block-bamboo", kind: "stack", name: "竹のブロック", desc: "動きが少しゆっくり", price: 2000, power: 1 },
+  { id: "block-star", kind: "stack", name: "星屑ブロック", desc: "最初から少し幅広い", price: 30000, power: 2 },
+  { id: "block-moon", kind: "stack", name: "月影ブロック", desc: "ゆっくり幅広い", price: 400000, power: 3 },
+  { id: "block-crown", kind: "stack", name: "星冠ブロック", desc: "ぴったりが決まりやすい", price: 5000000, power: 4 },
+  // maze balls: faster roll, more time
+  { id: "maze-plain", kind: "maze", name: "木の玉", desc: "広間の貸し玉", price: 0, power: 0 },
+  { id: "maze-striped", kind: "maze", name: "縞の玉", desc: "少し速く転がる", price: 2000, power: 1 },
+  { id: "maze-star", kind: "maze", name: "星屑の玉", desc: "制限時間が少し長い", price: 30000, power: 2 },
+  { id: "maze-moon", kind: "maze", name: "月影の玉", desc: "速くて時間も長い", price: 400000, power: 3 },
+  { id: "maze-crown", kind: "maze", name: "星冠の玉", desc: "星を引き寄せる最高の玉", price: 5000000, power: 4 },
+  // card decks: the better the deck, the kinder the game
+  { id: "deck-speed-plain", kind: "speed", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
+  { id: "deck-speed-striped", kind: "speed", name: "縞のトランプ", desc: "CPUが少しゆっくり", price: 2000, power: 1 },
+  { id: "deck-speed-star", kind: "speed", name: "星屑トランプ", desc: "出せるカードが光る", price: 30000, power: 2 },
+  { id: "deck-speed-moon", kind: "speed", name: "月影トランプ", desc: "CPUがかなりゆっくり", price: 400000, power: 3 },
+  { id: "deck-speed-crown", kind: "speed", name: "星冠トランプ", desc: "手が勝手に速くなる", price: 5000000, power: 4 },
+  { id: "deck-memory-plain", kind: "memory", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
+  { id: "deck-memory-striped", kind: "memory", name: "縞のトランプ", desc: "CPUが少し忘れっぽい", price: 2000, power: 1 },
+  { id: "deck-memory-star", kind: "memory", name: "星屑トランプ", desc: "CPUがよく忘れる", price: 30000, power: 2 },
+  { id: "deck-memory-moon", kind: "memory", name: "月影トランプ", desc: "めくったカードが長く見える", price: 400000, power: 3 },
+  { id: "deck-memory-crown", kind: "memory", name: "星冠トランプ", desc: "ペアがうっすら光る", price: 5000000, power: 4 },
+  { id: "deck-daifugo-plain", kind: "daifugo", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
+  { id: "deck-daifugo-striped", kind: "daifugo", name: "縞のトランプ", desc: "少し強い手札が来やすい", price: 2000, power: 1 },
+  { id: "deck-daifugo-star", kind: "daifugo", name: "星屑トランプ", desc: "強い手札が来やすい", price: 30000, power: 2 },
+  { id: "deck-daifugo-moon", kind: "daifugo", name: "月影トランプ", desc: "かなり強い手札が来やすい", price: 400000, power: 3 },
+  { id: "deck-daifugo-crown", kind: "daifugo", name: "星冠トランプ", desc: "大富豪の手札が来る", price: 5000000, power: 4 },
+  { id: "deck-blackjack-plain", kind: "blackjack", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
+  { id: "deck-blackjack-striped", kind: "blackjack", name: "縞のトランプ", desc: "バースト確率が見える", price: 2000, power: 1 },
+  { id: "deck-blackjack-star", kind: "blackjack", name: "星屑トランプ", desc: "おすすめ行動が見える", price: 30000, power: 2 },
+  { id: "deck-blackjack-moon", kind: "blackjack", name: "月影トランプ", desc: "勝ち点が少し増える", price: 400000, power: 3 },
+  { id: "deck-blackjack-crown", kind: "blackjack", name: "星冠トランプ", desc: "21がよく来る", price: 5000000, power: 4 },
+  { id: "board-reversi-plain", kind: "reversi", name: "木の盤", desc: "広間の貸し盤", price: 0, power: 0 },
+  { id: "board-reversi-striped", kind: "reversi", name: "縞の盤", desc: "一番多く返せる場所が光る", price: 2000, power: 1 },
+  { id: "board-reversi-star", kind: "reversi", name: "星屑の盤", desc: "CPUが少し弱い", price: 30000, power: 2 },
+  { id: "board-reversi-moon", kind: "reversi", name: "月影の盤", desc: "CPUがかなり弱い", price: 400000, power: 3 },
+  { id: "board-reversi-crown", kind: "reversi", name: "星冠の盤", desc: "盤が勝ち筋を教えてくれる", price: 5000000, power: 4 },
+  // the top shelf, one per game: a real coin sink for
+  // foxes whose purse has outgrown the crown tier
+  { id: "rod-god", kind: "fishing", name: "星神の釣り竿", desc: "大物しかかからない伝説の竿", price: 60000000, power: 5 },
+  { id: "bow-god", kind: "archery", name: "星神の弓", desc: "矢が的へ吸い寄せられる", price: 60000000, power: 5 },
+  { id: "ball-god", kind: "golf", name: "星神ボール", desc: "カップが呼んでいる", price: 60000000, power: 5 },
+  { id: "bowl-god", kind: "bowling", name: "星神の重球", desc: "ピンが恐れて倒れる", price: 60000000, power: 5 },
+  { id: "claw-god", kind: "crane", name: "星神アーム", desc: "掴んだら絶対に離さない", price: 60000000, power: 5 },
+  { id: "block-god", kind: "stack", name: "星神ブロック", desc: "塔が自分で整う", price: 60000000, power: 5 },
+  { id: "maze-god", kind: "maze", name: "星神の玉", desc: "迷路が道を開ける", price: 60000000, power: 5 },
+  { id: "deck-speed-god", kind: "speed", name: "星神トランプ", desc: "CPUが置いていかれる", price: 60000000, power: 5 },
+  { id: "deck-memory-god", kind: "memory", name: "星神トランプ", desc: "全部のペアが見える気がする", price: 60000000, power: 5 },
+  { id: "deck-daifugo-god", kind: "daifugo", name: "星神トランプ", desc: "最初から大富豪", price: 60000000, power: 5 },
+  { id: "deck-blackjack-god", kind: "blackjack", name: "星神トランプ", desc: "ディーラーが震える", price: 60000000, power: 5 },
+  { id: "board-reversi-god", kind: "reversi", name: "星神の盤", desc: "全ての石が味方に見える", price: 60000000, power: 5 },
 ];
 
 export const playGearById = (id: string): PlayGearDef =>
@@ -76,7 +206,7 @@ export const defaultPlayGear = (kind: PlayKind): string =>
 
 // Entry fees the fox can stake. The chosen fee is shown
 // on the start button and exactly that amount is spent.
-export const PLAY_FEES = [100, 10000, 1000000, 100000000];
+export const PLAY_FEES = [100, 10000, 1000000, 100000000, 10000000000];
 
 // Prize money: scoreRatio 0..1 (how well the round went)
 // maps to 0..2.5x the fee, rounded to whole coins. A

@@ -22,6 +22,7 @@
 @source "./game.ts";
 @source "./race-ui.tsx";
 @source "./play-ui.tsx";
+@source "./cards-ui.tsx";
 @source "./main.tsx";
 
 @theme {

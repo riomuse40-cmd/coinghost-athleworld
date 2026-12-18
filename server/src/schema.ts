@@ -311,3 +311,21 @@ export const raceRecords = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.playerId, t.trackId] })],
 );
+
+// 遊び広場 online records: one best score per player per
+// coin-play game, so the plaza ranks like the race TA
+// does. Only a higher score replaces the row; the server
+// caps each game's score at what its rules can produce.
+export const playRecords = sqliteTable(
+  "play_records",
+  {
+    playerId: text("player_id").notNull(),
+    kind: text("kind").notNull(),
+    name: text("name").notNull().default(""),
+    skin: text("skin").notNull().default("akagitsune"),
+    score: integer("score").notNull(),
+    plays: integer("plays").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.playerId, t.kind] })],
+);

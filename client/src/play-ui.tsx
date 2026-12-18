@@ -1,27 +1,37 @@
-// 遊び広場 screen: three coin-play games beside the kart
-// race — fishing (strike timing + reel control), archery
-// (aiming at moving targets) and putting (angle + power).
+// 遊び広場 screen: seven coin-play games beside the kart
+// race — fishing, archery, putting, bowling, crane,
+// stacking and the maze, all behind the one stall door.
 // Coins buy the gear, pay the entry fee and come back as
 // prizes scaled by the score. Flat shapes and big text
 // in every quality; 軽量/パフォーマンス drops gradients
 // and decoration so the games stay light on weak devices.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtShort, type QualityMode } from "./game";
+import { api } from "./api";
 import {
-  PLAY_FEES, PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, playGearById,
-  playReward, type PlayKind,
+  BlackjackGame, DaifugoGame, MemoryGame, ReversiGame, SpeedGame,
+} from "./cards-ui";
+import {
+PLAY_FEES, PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, playGearById,
+playReward, type PlayKind,
 } from "./play";
 
 export interface PlayScreenProps {
   coins: number;
+  playerId: string;
+  secret: string;
+  playerName: string;
+  skin: string;
+  onlineEnabled: boolean;
   quality: QualityMode;
   playGear: Record<string, string>;
   ownedPlayGear: string[];
   playBest: Record<string, number>;
   playPlays: Record<string, number>;
+  playEarned: number;
   onBuyGear: (id: string) => boolean;
   onSelectGear: (id: string) => void;
-  onPayFee: (kind: PlayKind, fee: number) => boolean;
+  onPayFee: (kind: PlayKind, fee: number, allIn: boolean) => number;
   onReward: (kind: PlayKind, score: number, reward: number) => void;
   onClose: () => void;
 }
@@ -32,6 +42,8 @@ interface Result {
   score: number;
   reward: number;
   note: string;
+  best: boolean;
+  rankText: string;
 }
 
 const W = 720;
@@ -39,39 +51,107 @@ const H = 420;
 
 export function PlayScreen(props: PlayScreenProps) {
   const [tab, setTab] = useState<PlayKind>("fishing");
-  const [fee, setFee] = useState<number>(PLAY_FEES[0] as number);
+  const [fee, setFee] = useState<number | "all">(PLAY_FEES[0] as number);
+  const [allInAsk, setAllInAsk] = useState(false);
   const [session, setSession] = useState<{ kind: PlayKind; fee: number } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [quitAsk, setQuitAsk] = useState(false);
+  const [ranking, setRanking] = useState<{
+    kind: PlayKind;
+    entries: { rank: number; name: string; score: number; isMe: boolean; online: boolean }[];
+    myRank: number;
+    total: number;
+  } | null>(null);
+  const [rankOpen, setRankOpen] = useState(false);
+  const fetchRanking = useCallback(async (kind: PlayKind) => {
+    try {
+      const res = await api.getPlayRanking({
+        playerId: props.playerId, kind,
+      });
+      setRanking({
+        kind,
+        entries: res.entries.map((e) => ({
+          rank: e.rank, name: e.name, score: e.score,
+          isMe: e.isMe, online: e.online,
+        })),
+        myRank: res.myRank,
+        total: res.total,
+      });
+    } catch {
+      setRanking(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.playerId]);
+  useEffect(() => {
+    if (!session) void fetchRanking(tab);
+  }, [tab, session, fetchRanking]);
   const light = props.quality === "light" || props.quality === "performance";
   const perf = props.quality === "performance";
   const def = PLAY_KINDS.find((k) => k.kind === tab) ?? (PLAY_KINDS[0] as typeof PLAY_KINDS[number]);
+  const totalPlays = Object.values(props.playPlays).reduce((a, b) => a + b, 0);
+  const playTitle =
+    totalPlays >= 100 ? "広場の主" : totalPlays >= 30 ? "広場の名人"
+    : totalPlays >= 10 ? "広場の常連" : totalPlays >= 1 ? "広場の客" : "はじめての客";
   const gearId = props.playGear[tab] ?? "";
   const gear = playGearById(gearId);
 
   const start = () => {
-    if (!props.onPayFee(tab, fee)) return;
+    if (fee === "all" && !allInAsk) {
+      setAllInAsk(true);
+      return;
+    }
+    const paid = props.onPayFee(
+      tab, fee === "all" ? Math.floor(props.coins) : fee, fee === "all");
+    if (!paid) return;
     setResult(null);
     setQuitAsk(false);
-    setSession({ kind: tab, fee });
+    setAllInAsk(false);
+    setSession({ kind: tab, fee: paid });
   };
+  const propsRef = useRef(props);
+  propsRef.current = props;
   const finish = useCallback(
     (kind: PlayKind, sessionFee: number, score: number, ratio: number, note: string) => {
       const reward = playReward(sessionFee, ratio);
-      props.onReward(kind, score, reward);
+      const best = score > (propsRef.current.playBest[kind] ?? 0) && score > 0;
+      propsRef.current.onReward(kind, score, reward);
       setSession(null);
-      setResult({ kind, fee: sessionFee, score, reward, note });
+      setResult({ kind, fee: sessionFee, score, reward, note, best, rankText: "" });
+      setRankOpen(true);
+      if (propsRef.current.onlineEnabled) {
+        void (async () => {
+          try {
+            const res = await api.submitPlayScore({
+              playerId: propsRef.current.playerId,
+              secret: propsRef.current.secret,
+              name: propsRef.current.playerName,
+              skin: propsRef.current.skin,
+              kind,
+              score: Math.max(0, Math.floor(score)),
+            });
+            setResult((r) => r && r.kind === kind ? {
+              ...r,
+              rankText: res.accepted
+                ? `オンライン ${res.total}人中 ${res.rank}位${res.isBest ? "（自己ベスト）" : ""}`
+                : `オンライン登録できなかった（${res.reason}）`,
+            } : r);
+          } catch {
+            setResult((r) => r && r.kind === kind
+              ? { ...r, rankText: "オンライン登録できなかった（通信エラー）" }
+              : r);
+          }
+          void fetchRanking(kind);
+        })();
+      }
     },
-    // props callbacks are stable enough via gameRef in App
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [fetchRanking],
   );
 
   return (
     <div
       className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（釣り・的当て・パット。コインで道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（釣り・的当て・パット・ボウリング・クレーン・つみあげ・迷路・スピード・神経衰弱・大富豪・ブラックジャック・リバーシ。コインで道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +207,7 @@ export function PlayScreen(props: PlayScreenProps) {
 
         {!session && (
           <>
-            <div className="mt-3 grid grid-cols-3 gap-2" role="tablist" aria-label="遊びの種類">
+            <div className="mt-3 grid grid-cols-4 gap-2" role="tablist" aria-label="遊びの種類">
               {PLAY_KINDS.map((k) => (
                 <button
                   key={k.kind}
@@ -139,11 +219,12 @@ export function PlayScreen(props: PlayScreenProps) {
                     tab === k.kind
                       ? "bg-[#f9a825] text-[#263238]"
                       : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
-                  } ${perf ? "text-[21px]" : "text-[19px]"}`}
+                  } ${perf ? "text-[19px]" : "text-[15.5px] sm:text-[17px]"}`}
                   onClick={() => { setTab(k.kind); setResult(null); }}
                 >
-                  {k.name}
-                  <span className={`block font-bold ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
+                  {k.kind === "blackjack" ? "21"
+                    : k.name.replace("星屑", "").replace("星", "")}
+                  <span className={`hidden font-bold sm:block ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
                     {k.tagline}
                   </span>
                 </button>
@@ -155,13 +236,18 @@ export function PlayScreen(props: PlayScreenProps) {
                 className={`mt-3 rounded-2xl p-4 text-center ${perf ? "bg-[#fff8e1] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#fff8e1] text-[#263238]"}`}
                 role="status"
               >
-                <div className="text-[20px] font-black">{result.note}</div>
+                <div className="text-[20px] font-black">
+                  {result.note}{result.best ? " ベスト更新！" : ""}
+                </div>
                 <div className="mt-1 text-[18px] font-bold tabular-nums">
                   得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtShort(result.fee)}枚
                 </div>
                 <div className="text-[34px] font-black tabular-nums leading-tight text-[#e65100]">
                   報酬 +{fmtShort(result.reward)}枚
                 </div>
+                {result.rankText && (
+                  <div className="text-[17px] font-black">{result.rankText}</div>
+                )}
                 <div className="text-[16px] font-bold tabular-nums">
                   {result.reward >= result.fee
                     ? `差し引き +${fmtShort(result.reward - result.fee)}枚`
@@ -178,6 +264,58 @@ export function PlayScreen(props: PlayScreenProps) {
               遊んだ回数 {props.playPlays[tab] ?? 0}回 ・
               報酬は得点次第で最大 参加費×{PLAY_MAX_MULT}
             </p>
+            <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>
+              広場の記録：合計 {totalPlays}回 ・ 報酬合計 {fmtShort(props.playEarned)}枚 ・
+              称号「{playTitle}」
+            </p>
+            <div className={`mt-2 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10"}`}>
+              <button
+                type="button"
+                aria-expanded={rankOpen}
+                aria-label={`${def.name}のオンラインランキングを${rankOpen ? "閉じる" : "開く"}`}
+                className={`w-full text-left font-black ${perf ? "text-[19px]" : "text-[17px]"}`}
+                onClick={() => setRankOpen((v) => !v)}
+              >
+                オンライン対戦ランキング（{def.name}）
+                {ranking && ranking.kind === tab
+                  ? ranking.myRank > 0
+                    ? ` ・ あなたは${ranking.total}人中${ranking.myRank}位`
+                    : ` ・ ${ranking.total}人が参加中`
+                  : ""}
+                {rankOpen ? " ▲" : " ▼"}
+              </button>
+              {rankOpen && (
+                ranking && ranking.kind === tab && ranking.entries.length > 0 ? (
+                  <ol className="mt-2 grid gap-1">
+                    {ranking.entries.slice(0, 10).map((e) => (
+                      <li
+                        key={e.rank}
+                        className={`flex items-baseline gap-2 rounded-xl px-3 py-1.5 font-bold tabular-nums ${
+                          e.isMe ? "bg-[#f9a825] text-[#263238]" : ""
+                        } ${perf ? "text-[18px]" : "text-[16px]"}`}
+                      >
+                        <span className="w-10 shrink-0 font-black">{e.rank}位</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {e.name}{e.isMe ? "（あなた）" : ""}{e.online ? " ●" : ""}
+                        </span>
+                        <span className="font-black">{e.score.toLocaleString("ja-JP")}点</span>
+                      </li>
+                    ))}
+                    {ranking.myRank > 10 && (
+                      <li className={`px-3 py-1 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
+                        あなたは{ranking.myRank}位。上の人を抜かそう
+                      </li>
+                    )}
+                  </ol>
+                ) : (
+                  <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
+                    {props.onlineEnabled
+                      ? "まだ記録がない。遊んで最初の記録を作ろう"
+                      : "オンラインがオフのためランキングは表示できない"}
+                  </p>
+                )
+              )}
+            </div>
 
             <div className="mt-3">
               <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>参加費</div>
@@ -193,27 +331,81 @@ export function PlayScreen(props: PlayScreenProps) {
                         ? "bg-[#2e7d32] text-white"
                         : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
                     } ${perf ? "text-[20px]" : "text-[18px]"}`}
-                    onClick={() => setFee(f)}
+                    onClick={() => { setFee(f); setAllInAsk(false); }}
                   >
                     {fmtShort(f)}枚
                   </button>
                 ))}
+                <button
+                  type="button"
+                  aria-label={`全ベット（所持コイン全部 ${fmtShort(Math.floor(props.coins))}枚を参加費にする。確認あり）`}
+                  aria-pressed={fee === "all"}
+                  className={`rounded-full px-4 py-2 font-black tabular-nums ${
+                    fee === "all"
+                      ? "bg-[#c62828] text-white"
+                      : perf ? "bg-[#ffcdd2] text-[#b71c1c]" : "bg-[#c62828]/35 text-[#ffcdd2]"
+                  } ${perf ? "text-[20px]" : "text-[18px]"}`}
+                  onClick={() => { setFee("all"); setAllInAsk(false); }}
+                >
+                  全ベット
+                </button>
               </div>
-              <button
-                type="button"
-                aria-label={`${def.name}を参加費${fmtShort(fee)}枚で始める`}
-                disabled={props.coins < fee}
-                className={`mt-3 w-full rounded-2xl py-4 font-black ${
-                  props.coins < fee
-                    ? "bg-[#90a4ae] text-white"
-                    : "bg-[#f57c00] text-white active:scale-[0.99]"
-                } ${perf ? "text-[26px]" : "text-[23px]"}`}
-                onClick={start}
-              >
-                {props.coins < fee
-                  ? `コインが足りない（あと${fmtShort(fee - props.coins)}枚）`
-                  : `参加費 ${fmtShort(fee)}枚で${def.name}を始める`}
-              </button>
+              {fee === "all" && allInAsk ? (
+                <div
+                  className={`mt-3 rounded-2xl p-4 ${perf ? "bg-[#ffebee] text-[#102027] ring-2 ring-[#c62828]" : "bg-[#c62828]/25"}`}
+                  role="alertdialog"
+                  aria-label="全ベットの確認"
+                >
+                  <p className={`font-black leading-snug ${perf ? "text-[21px]" : "text-[19px]"}`}>
+                    所持コイン全部 {fmtShort(Math.floor(props.coins))}枚を
+                    {def.name}の参加費にするよ。
+                    得点が低ければ、コインはほぼ0枚になる。
+                    報酬は最大で参加費×{PLAY_MAX_MULT}。
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      aria-label={`本当に全ベット${fmtShort(Math.floor(props.coins))}枚で${def.name}を始める`}
+                      className={`flex-1 rounded-2xl bg-[#c62828] py-4 font-black text-white ${perf ? "text-[24px]" : "text-[21px]"}`}
+                      onClick={start}
+                    >
+                      本当に全ベットする
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="全ベットをやめる"
+                      className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[21px] text-white" : "bg-white/15 text-[19px] text-white"}`}
+                      onClick={() => setAllInAsk(false)}
+                    >
+                      やめる
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={fee === "all"
+                    ? `${def.name}の全ベット（${fmtShort(Math.floor(props.coins))}枚）を確認する`
+                    : `${def.name}を参加費${fmtShort(fee)}枚で始める`}
+                  disabled={fee === "all" ? props.coins < 1 : props.coins < fee}
+                  className={`mt-3 w-full rounded-2xl py-4 font-black ${
+                    (fee === "all" ? props.coins < 1 : props.coins < fee)
+                      ? "bg-[#90a4ae] text-white"
+                      : fee === "all"
+                        ? "bg-[#c62828] text-white active:scale-[0.99]"
+                        : "bg-[#f57c00] text-white active:scale-[0.99]"
+                  } ${perf ? "text-[26px]" : "text-[23px]"}`}
+                  onClick={start}
+                >
+                  {fee === "all"
+                    ? props.coins < 1
+                      ? "コインが0枚では全ベットできない"
+                      : `全ベット ${fmtShort(Math.floor(props.coins))}枚で${def.name}（確認へ）`
+                    : props.coins < fee
+                      ? `コインが足りない（あと${fmtShort(fee - props.coins)}枚）`
+                      : `参加費 ${fmtShort(fee)}枚で${def.name}を始める`}
+                </button>
+              )}
               <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
                 途中でやめると参加費は戻らない。道具は転生しても残る
               </p>
@@ -286,6 +478,60 @@ export function PlayScreen(props: PlayScreenProps) {
             onFinish={(score, ratio, note) => finish("golf", session.fee, score, ratio, note)}
           />
         )}
+        {session?.kind === "bowling" && (
+          <BowlingGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("bowling", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "crane" && (
+          <CraneGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("crane", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "stack" && (
+          <StackGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("stack", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "speed" && (
+          <SpeedGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("speed", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "memory" && (
+          <MemoryGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("memory", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "daifugo" && (
+          <DaifugoGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("daifugo", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "blackjack" && (
+          <BlackjackGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("blackjack", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "reversi" && (
+          <ReversiGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("reversi", session.fee, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "maze" && (
+          <MazeGame
+            light={light} perf={perf} power={gear.power} fee={session.fee}
+            onFinish={(score, ratio, note) => finish("maze", session.fee, score, ratio, note)}
+          />
+        )}
       </div>
     </div>
   );
@@ -325,11 +571,29 @@ type FishPhase = "ready" | "waiting" | "bite" | "reel" | "caught" | "escaped";
 const FISH_KINDS = [
   { name: "星屑フナ", pts: 100, color: "#90caf9", size: 34 },
   { name: "銀鱗アユ", pts: 180, color: "#eceff1", size: 42 },
+  { name: "虹鱗ニジマス", pts: 240, color: "#f48fb1", size: 46 },
   { name: "金鱗コイ", pts: 300, color: "#ffd54f", size: 52 },
+  { name: "深海アンコウ", pts: 420, color: "#4db6ac", size: 58 },
   { name: "星冠マグロ", pts: 500, color: "#ba68c8", size: 64 },
 ] as const;
 
+// three fishing spots, picked per round: the pond is
+// gentle, the river bites fast, the sea hides the big
+// ones but the strike window is tight
+const FISH_SPOTS = [
+  { name: "星屑の池", sky: "#0b3550", water: "#1565c0", windowMul: 1.15,
+    table: [52, 30, 10, 6, 0, 2] },
+  { name: "月影の川", sky: "#123524", water: "#1b7a6b", windowMul: 0.85,
+    table: [34, 30, 20, 10, 2, 4] },
+  { name: "星冠の海", sky: "#1a2340", water: "#0d47a1", windowMul: 0.72,
+    table: [22, 24, 18, 18, 12, 6] },
+] as const;
+
 function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
+  const spotRef = useRef(
+    FISH_SPOTS[Math.floor(Math.random() * FISH_SPOTS.length)] ?? FISH_SPOTS[0],
+  );
+  const spot = spotRef.current;
   const st = useRef({
     phase: "ready" as FishPhase,
     fishIndex: 0,
@@ -348,7 +612,7 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
     holding: false,
     phaseT: 0,
     done: false,
-    msg: "投げて、浮きが沈むのを待とう",
+    msg: `${spot.name}。投げて、浮きが沈むのを待とう`,
   });
   const [, setTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -389,8 +653,17 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
       s.msg = "早合わせ！逃げられた";
     } else if (s.phase === "bite") {
       s.reaction = now - s.biteStart;
-      const roll = Math.random() * 100;
-      s.fish = roll < 4 + power * 1.5 ? 3 : roll < 15 + power * 2 ? 2 : roll < 40 ? 1 : 0;
+      // the spot's table, tilted toward the big fish by
+      // better gear
+      const weights = spot.table.map((w, i) =>
+        w > 0 ? w * (1 + power * 0.16 * i) : 0);
+      const total = weights.reduce((a, b) => a + b, 0);
+      let roll = Math.random() * total;
+      s.fish = 0;
+      for (let i = 0; i < weights.length; i++) {
+        roll -= weights[i] as number;
+        if (roll <= 0) { s.fish = i; break; }
+      }
       s.phase = "reel";
       s.progress = 0;
       s.tension = 35;
@@ -399,7 +672,7 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
       s.goodT = 0;
       s.msg = "かかった！長押しで巻いて、張りすぎたら離す";
     }
-  }, [power]);
+  }, [power, spot]);
 
   useEffect(() => {
     let raf = 0;
@@ -417,7 +690,7 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
       if (s.phase === "waiting" && now >= s.biteAt) {
         s.phase = "bite";
         s.biteStart = now;
-        s.window = 0.55 + power * 0.09;
+        s.window = (0.55 + power * 0.09) * spot.windowMul;
         s.msg = "いまだ！合わせろ！";
       } else if (s.phase === "bite" && now - s.biteStart > s.window) {
         s.phase = "escaped";
@@ -462,13 +735,13 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
       } else if ((s.phase === "caught" || s.phase === "escaped") && now - s.phaseT > 1.6) {
         nextFish();
       }
-      drawFishing(canvasRef.current, s, light, now);
+      drawFishing(canvasRef.current, s, light, now, spot);
       const key = `${s.phase}|${s.msg}|${s.score}|${s.fishIndex}|${Math.round(s.progress)}|${Math.round(s.tension)}`;
       if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [light, power, nextFish]);
+  }, [light, power, nextFish, spot]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -498,7 +771,7 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
   return (
     <div className="mt-3">
       <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
-        <span>星屑釣り {Math.min(3, s.fishIndex + 1)}匹目 / 3匹</span>
+        <span>星屑釣り（{spot.name}）{Math.min(3, s.fishIndex + 1)}匹目 / 3匹</span>
         <span>得点 {s.score}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </div>
@@ -543,13 +816,20 @@ function drawFishing(
   cv: HTMLCanvasElement | null,
   s: { phase: FishPhase; fish: number; progress: number; tension: number },
   light: boolean, t: number,
+  spot: (typeof FISH_SPOTS)[number],
 ) {
   const ctx = cv?.getContext("2d");
   if (!ctx) return;
-  ctx.fillStyle = light ? "#e3f2fd" : "#0b3550";
+  ctx.fillStyle = light ? "#e3f2fd" : spot.sky;
   ctx.fillRect(0, 0, W, H);
+  if (!light) {
+    ctx.fillStyle = "#fff8e1";
+    ctx.font = "900 26px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(spot.name, W - 18, 40);
+  }
   // water
-  ctx.fillStyle = light ? "#90caf9" : "#1565c0";
+  ctx.fillStyle = light ? "#90caf9" : spot.water;
   ctx.fillRect(0, 190, W, H - 190);
   if (!light) {
     ctx.strokeStyle = "rgba(255,255,255,0.35)";
@@ -625,7 +905,8 @@ function drawFishing(
 
 // ---------- 星的当て ----------
 
-interface Target { x: number; y: number; vx: number; r: number; gold: boolean; id: number }
+type TargetKind = "normal" | "gold" | "balloon" | "bomb" | "star";
+interface Target { x: number; y: number; vx: number; r: number; kind: TargetKind; id: number }
 
 function ArcheryGame({ light, perf, power, fee, onFinish }: GameProps) {
   const st = useRef({
@@ -662,13 +943,24 @@ function ArcheryGame({ light, perf, power, fee, onFinish }: GameProps) {
       const d = Math.hypot(tg.x - s.aimX, tg.y - s.aimY);
       if (d <= tg.r + power * 3 && d < bestD) { best = tg; bestD = d; }
     }
-    if (best) {
+    if (best && best.kind === "bomb") {
+      s.score = Math.max(0, s.score - 60);
+      s.flash = { x: best.x, y: best.y - best.r - 8, text: "爆弾！-60", until: now + 0.9 };
+      s.targets = s.targets.filter((tg) => tg.id !== (best as Target).id);
+    } else if (best) {
       const ratio = bestD / best.r;
       const base = ratio < 0.25 ? 100 : ratio < 0.55 ? 60 : ratio < 0.85 ? 30 : 15;
-      const pts = Math.round(base * (best.gold ? 3 : 1) * (1 + power * 0.04));
+      const mul = best.kind === "gold" ? 3 : best.kind === "balloon" ? 2
+        : best.kind === "star" ? 1.5 : 1;
+      const pts = Math.round(base * mul * (1 + power * 0.04));
       s.score += pts;
       s.hits += 1;
-      s.flash = { x: best.x, y: best.y - best.r - 8, text: `+${pts}`, until: now + 0.8 };
+      if (best.kind === "star") s.arrows = Math.min(12, s.arrows + 1);
+      s.flash = {
+        x: best.x, y: best.y - best.r - 8,
+        text: best.kind === "star" ? `+${pts} 矢+1` : `+${pts}`,
+        until: now + 0.8,
+      };
       s.targets = s.targets.filter((tg) => tg.id !== (best as Target).id);
     } else {
       s.flash = { x: s.aimX, y: s.aimY - 24, text: "はずれ", until: now + 0.6 };
@@ -703,15 +995,23 @@ function ArcheryGame({ light, perf, power, fee, onFinish }: GameProps) {
       if (s.spawnT <= 0 && s.targets.length < 4 && s.arrows > 0) {
         s.spawnT = 0.75;
         const lane = Math.floor(Math.random() * 3);
-        const gold = Math.random() < 0.12;
+        const roll = Math.random();
+        const kind: TargetKind =
+          roll < 0.1 ? "gold" : roll < 0.22 ? "balloon"
+          : roll < 0.32 ? "bomb" : roll < 0.4 ? "star" : "normal";
         const dir = Math.random() < 0.5 ? 1 : -1;
-        const r = gold ? 20 : [36, 30, 24][lane] ?? 30;
+        const r = kind === "gold" ? 20 : kind === "balloon" ? 17
+          : kind === "bomb" ? 26 : kind === "star" ? 24
+          : [36, 30, 24][lane] ?? 30;
+        const speed = kind === "gold" ? 215 : kind === "balloon" ? 255
+          : kind === "bomb" ? 105 : kind === "star" ? 135
+          : [72, 118, 168][lane] ?? 110;
         s.targets.push({
           id: s.nextId++,
           x: dir > 0 ? -50 : W + 50,
           y: [92, 202, 312][lane] ?? 202,
-          vx: dir * (gold ? 215 : [72, 118, 168][lane] ?? 110) * (0.85 + Math.random() * 0.4),
-          r, gold,
+          vx: dir * speed * (0.85 + Math.random() * 0.4),
+          r, kind,
         });
       }
       for (const tg of s.targets) tg.x += tg.vx * dt;
@@ -767,7 +1067,7 @@ function ArcheryGame({ light, perf, power, fee, onFinish }: GameProps) {
         onPointerDown={(e) => { aimFromPointer(e); shoot(); }}
       />
       <p className={`mt-2 font-bold ${perf ? "text-[18px]" : "text-[16px]"}`}>
-        的をタップ／クリックで撃つ。真ん中100点・金色の的は3倍。矢印キー＋スペースでも撃てる
+        的をタップ／クリックで撃つ。金色3倍・風船2倍・星は矢+1、黒い爆弾は-60点。矢印キー＋スペースでも撃てる
       </p>
     </div>
   );
@@ -789,14 +1089,45 @@ function drawArchery(
     ctx.beginPath(); ctx.moveTo(0, y + 46); ctx.lineTo(W, y + 46); ctx.stroke();
   }
   for (const tg of s.targets) {
-    const rings: [number, string][] = tg.gold
+    if (tg.kind === "balloon") {
+      ctx.fillStyle = "#ec407a";
+      ctx.beginPath(); ctx.ellipse(tg.x, tg.y, tg.r * 0.85, tg.r * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = light ? "#37474f" : "#eceff1";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tg.x, tg.y + tg.r * 1.1);
+      ctx.lineTo(tg.x + 5, tg.y + tg.r * 1.9);
+      ctx.stroke();
+      continue;
+    }
+    if (tg.kind === "bomb") {
+      ctx.fillStyle = "#263238";
+      ctx.beginPath(); ctx.arc(tg.x, tg.y, tg.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffb300";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(tg.x, tg.y - tg.r);
+      ctx.quadraticCurveTo(tg.x + 12, tg.y - tg.r - 14, tg.x + 20, tg.y - tg.r - 8);
+      ctx.stroke();
+      ctx.fillStyle = "#ff7043";
+      ctx.beginPath(); ctx.arc(tg.x + 21, tg.y - tg.r - 8, 5, 0, Math.PI * 2); ctx.fill();
+      continue;
+    }
+    if (tg.kind === "star") {
+      ctx.fillStyle = "#fdd835";
+      ctx.font = `900 ${tg.r * 2.2}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText("★", tg.x, tg.y + tg.r * 0.78);
+      continue;
+    }
+    const rings: [number, string][] = tg.kind === "gold"
       ? [[1, "#ffb300"], [0.66, "#ffe082"], [0.36, "#ff8f00"]]
       : [[1, "#e53935"], [0.66, "#ffffff"], [0.36, "#e53935"]];
     for (const [f, col] of rings) {
       ctx.fillStyle = col;
       ctx.beginPath(); ctx.arc(tg.x, tg.y, tg.r * f, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = tg.gold ? "#fff8e1" : "#263238";
+    ctx.fillStyle = tg.kind === "gold" ? "#fff8e1" : "#263238";
     ctx.beginPath(); ctx.arc(tg.x, tg.y, Math.max(4, tg.r * 0.13), 0, Math.PI * 2); ctx.fill();
   }
   if (s.flash && now < s.flash.until) {
@@ -821,19 +1152,64 @@ function drawArchery(
 
 const GOLF_COURSES = [
   {
+    name: "星屑グリーン",
     ball: [86, 332], hole: [624, 92],
     walls: [[300, 60, 26, 190], [470, 220, 26, 150]] as [number, number, number, number][],
     circles: [[392, 322, 34]] as [number, number, number][],
   },
   {
+    name: "月影グリーン",
     ball: [86, 92], hole: [628, 330],
     walls: [[250, 170, 190, 26], [520, 40, 26, 170]] as [number, number, number, number][],
     circles: [[356, 316, 36]] as [number, number, number][],
   },
   {
+    name: "星冠グリーン",
     ball: [360, 356], hole: [360, 66],
     walls: [[120, 190, 180, 26], [420, 190, 180, 26]] as [number, number, number, number][],
     circles: [[360, 210, 30]] as [number, number, number][],
+  },
+  {
+    name: "渦巻きグリーン",
+    ball: [70, 360], hole: [360, 210],
+    walls: [[150, 90, 26, 230], [150, 90, 420, 26], [544, 90, 26, 230],
+      [300, 320, 270, 26]] as [number, number, number, number][],
+    circles: [[250, 230, 28]] as [number, number, number][],
+  },
+  {
+    name: "双子岩グリーン",
+    ball: [360, 368], hole: [360, 56],
+    walls: [[90, 150, 150, 24], [480, 150, 150, 24],
+      [90, 270, 150, 24], [480, 270, 150, 24]] as [number, number, number, number][],
+    circles: [[268, 210, 34], [452, 210, 34]] as [number, number, number][],
+  },
+  {
+    name: "ジグザググリーン",
+    ball: [66, 66], hole: [654, 354],
+    walls: [[0, 130, 470, 24], [250, 226, 470, 24],
+      [0, 322, 380, 24]] as [number, number, number, number][],
+    circles: [] as [number, number, number][],
+  },
+  {
+    name: "池ポチャ注意グリーン",
+    ball: [80, 210], hole: [640, 210],
+    walls: [[330, 30, 26, 120], [330, 270, 26, 120]] as [number, number, number, number][],
+    circles: [[210, 110, 30], [210, 310, 30], [500, 110, 30],
+      [500, 310, 30]] as [number, number, number][],
+  },
+  {
+    name: "十字路グリーン",
+    ball: [70, 356], hole: [650, 64],
+    walls: [[347, 60, 26, 300], [110, 197, 500, 26]] as [number, number, number, number][],
+    circles: [[180, 300, 30], [540, 120, 30]] as [number, number, number][],
+  },
+  {
+    name: "王冠グリーン",
+    ball: [360, 372], hole: [360, 210],
+    walls: [[140, 110, 180, 24], [400, 110, 180, 24],
+      [140, 286, 180, 24], [400, 286, 180, 24],
+      [347, 40, 26, 70]] as [number, number, number, number][],
+    circles: [] as [number, number, number][],
   },
 ] as const;
 
@@ -1011,7 +1387,7 @@ function GolfGame({ light, perf, power, fee, onFinish }: GameProps) {
   return (
     <div className="mt-3">
       <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
-        <span>星屑パット</span>
+        <span>星屑パット（{course.name}）</span>
         <span>{s.strokes}打 / 5打</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </div>
@@ -1133,4 +1509,983 @@ function drawGolf(
     ctx.fillStyle = "#f9a825";
     ctx.beginPath(); ctx.arc(s.x - 3, s.y - 3, 3, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+// ---------- 星屑ボウリング ----------
+
+const PIN_POS: [number, number][] = [
+  [360, 152],
+  [332, 120], [388, 120],
+  [304, 88], [360, 88], [416, 88],
+  [276, 56], [332, 56], [388, 56], [444, 56],
+];
+
+function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
+  const st = useRef({
+    throwIdx: 0,
+    score: 0,
+    pins: PIN_POS.map(() => true),
+    fallAt: PIN_POS.map(() => 0),
+    aimX: 360,
+    charging: false, charge: 0, chargeDir: 1,
+    rolling: false,
+    bx: 360, by: 382, vx: 0, vy: 0,
+    curve: 0,
+    gutter: false,
+    settleAt: 0,
+    done: false,
+    msg: "レーンをタップして狙い、長押しで溜めて離す",
+  });
+  const [, setTick] = useState(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const keys = useRef<Set<string>>(new Set());
+  const finishRef = useRef(onFinish);
+  finishRef.current = onFinish;
+  const hudKey = useRef("");
+
+  const release = useCallback(() => {
+    const s = st.current;
+    if (!s.charging || s.rolling || s.done) return;
+    s.charging = false;
+    const speed = 250 + s.charge * 4.6;
+    const ang = Math.atan2(120 - 382, s.aimX - 360);
+    s.vx = Math.cos(ang) * speed;
+    s.vy = Math.sin(ang) * speed;
+    s.bx = 360; s.by = 382;
+    s.rolling = true;
+    s.gutter = false;
+    s.msg = "転がっている間に ← → で曲げられる";
+    s.charge = 0;
+  }, []);
+
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const nowMs = performance.now();
+      const dt = Math.max(0, Math.min(0.033, (nowMs - last) / 1000));
+      last = nowMs;
+      const now = nowMs / 1000;
+      const s = st.current;
+      if (!s.rolling && !s.done) {
+        if (keys.current.has("ArrowLeft")) s.aimX = Math.max(190, s.aimX - 320 * dt);
+        if (keys.current.has("ArrowRight")) s.aimX = Math.min(530, s.aimX + 320 * dt);
+        if (s.charging) {
+          s.charge += s.chargeDir * 85 * dt;
+          if (s.charge >= 100) { s.charge = 100; s.chargeDir = -1; }
+          if (s.charge <= 0) { s.charge = 0; s.chargeDir = 1; }
+        }
+      }
+      if (s.rolling) {
+        const curveIn =
+          (keys.current.has("ArrowLeft") ? -1 : 0) +
+          (keys.current.has("ArrowRight") ? 1 : 0) + s.curve;
+        s.vx += curveIn * 210 * dt;
+        const sp = Math.hypot(s.vx, s.vy);
+        const ns = Math.max(0, sp - 118 * dt);
+        if (sp > 0) { s.vx *= ns / sp; s.vy *= ns / sp; }
+        s.bx += s.vx * dt;
+        s.by += s.vy * dt;
+        if (s.bx < 196 || s.bx > 524) s.gutter = true;
+        if (!s.gutter) {
+          PIN_POS.forEach(([px, py], i) => {
+            if (!s.pins[i]) return;
+            if (Math.hypot(s.bx - px, s.by - py) < 27 + power * 2) {
+              s.pins[i] = false;
+              s.fallAt[i] = now;
+              s.vx += (s.bx < px ? -1 : 1) * 26;
+              // the falling pin knocks the ones behind it
+              PIN_POS.forEach(([qx, qy], j) => {
+                if (s.pins[j] && qy < py &&
+                    Math.hypot(px - qx, py - qy) < 66 + power * 5) {
+                  s.pins[j] = false;
+                  s.fallAt[j] = now + 0.12 + Math.abs(px - qx) / 900;
+                  // and those knock theirs, one ring further
+                  PIN_POS.forEach(([rx, ry], k) => {
+                    if (s.pins[k] && ry < qy &&
+                        Math.hypot(qx - rx, qy - ry) < 62 + power * 5 &&
+                        Math.random() < 0.55 + power * 0.07) {
+                      s.pins[k] = false;
+                      s.fallAt[k] = now + 0.26;
+                    }
+                  });
+                }
+              });
+            }
+          });
+        }
+        if ((s.by < 16 || ns < 26) && s.settleAt === 0) s.settleAt = now + 0.9;
+        if (s.settleAt > 0 && now >= s.settleAt) {
+          const down = s.pins.filter((p) => !p).length;
+          const pts = down * 30 + (down === 10 ? 100 : 0);
+          s.score += pts;
+          s.throwIdx += 1;
+          s.rolling = false;
+          s.settleAt = 0;
+          if (s.throwIdx >= 3) {
+            s.done = true;
+            const note = s.score >= 900 ? "ストライク連発！広場の王者だ"
+              : `${s.score}点ぶん倒した`;
+            finishRef.current(s.score, s.score / 1050, note);
+          } else {
+            s.pins = PIN_POS.map(() => true);
+            s.bx = 360; s.by = 382; s.vx = 0; s.vy = 0;
+            s.msg = down === 10 ? `ストライク！ +${pts}点。次の投球`
+              : s.gutter ? `ガター… +${pts}点。次の投球`
+              : `${down}本倒した！ +${pts}点。次の投球`;
+          }
+        }
+      }
+      drawBowling(canvasRef.current, s, light, now);
+      const key = `${s.throwIdx}|${s.score}|${Math.round(s.charge)}|${s.msg}|${s.rolling}`;
+      if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [light, power]);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
+        e.preventDefault(); keys.current.add(e.code);
+      }
+      if (e.code === "Space") {
+        e.preventDefault();
+        const s = st.current;
+        if (!s.rolling && !s.done && !s.charging) {
+          s.charging = true; s.charge = 0; s.chargeDir = 1;
+        }
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      keys.current.delete(e.code);
+      if (e.code === "Space") release();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [release]);
+
+  const s = st.current;
+  const aimFromPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (s.rolling || s.charging) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    s.aimX = Math.max(190, Math.min(530,
+      ((e.clientX - rect.left) / rect.width) * W));
+  };
+  return (
+    <div className="mt-3">
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        <span>星屑ボウリング {Math.min(3, s.throwIdx + 1)}投目 / 3投</span>
+        <span>得点 {s.score}</span>
+        <span>参加費 {fmtShort(fee)}枚</span>
+      </div>
+      <canvas
+        ref={canvasRef} width={W} height={H}
+        className="mt-2 w-full touch-none rounded-2xl"
+        aria-label="ボウリングのレーン。タップで狙いを決め、長押しで強さを溜めて離して投げる。転がっている間は左右ボタンで曲げられる"
+        onPointerDown={aimFromPointer}
+        onPointerMove={(e) => { if (e.buttons > 0) aimFromPointer(e); }}
+      />
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+        {s.msg}
+      </p>
+      <div className="flex items-center gap-2">
+        <button
+          type="button" aria-label="左へ曲げる（投げる前は狙いを左へ）"
+          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          onPointerDown={() => { keys.current.add("ArrowLeft"); }}
+          onPointerUp={() => keys.current.delete("ArrowLeft")}
+          onPointerLeave={() => keys.current.delete("ArrowLeft")}
+        >←</button>
+        <button
+          type="button" aria-label="右へ曲げる（投げる前は狙いを右へ）"
+          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          onPointerDown={() => { keys.current.add("ArrowRight"); }}
+          onPointerUp={() => keys.current.delete("ArrowRight")}
+          onPointerLeave={() => keys.current.delete("ArrowRight")}
+        >→</button>
+        <div className="flex-1">
+          <Bar label="強さ" value={s.charge} color="#f57c00" perf={perf} />
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-label="長押しで強さを溜めて、離して投げる"
+        disabled={s.rolling || s.done}
+        className={`mt-3 w-full touch-none select-none rounded-2xl py-5 font-black text-white ${
+          s.rolling || s.done ? "bg-[#90a4ae]" : "bg-[#6a1b9a]"
+        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (!s.rolling && !s.done) {
+            s.charging = true; s.charge = 0; s.chargeDir = 1;
+          }
+        }}
+        onPointerUp={release}
+        onPointerLeave={release}
+        onPointerCancel={release}
+      >
+        {s.rolling ? "転がっている…" : "長押しで溜めて、離して投げる"}
+      </button>
+      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+        弱すぎるとピンまで届かない。端に寄りすぎるとガターになる
+      </p>
+    </div>
+  );
+}
+
+function drawBowling(
+  cv: HTMLCanvasElement | null,
+  s: {
+    pins: boolean[]; fallAt: number[]; aimX: number; charge: number;
+    rolling: boolean; bx: number; by: number; gutter: boolean;
+  },
+  light: boolean, now: number,
+) {
+  const ctx = cv?.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = light ? "#eceff1" : "#263238";
+  ctx.fillRect(0, 0, W, H);
+  // lane + gutters
+  ctx.fillStyle = light ? "#ffe0b2" : "#a1887f";
+  ctx.fillRect(180, 0, 360, H);
+  ctx.fillStyle = light ? "#90a4ae" : "#37474f";
+  ctx.fillRect(150, 0, 30, H);
+  ctx.fillRect(540, 0, 30, H);
+  if (!light) {
+    ctx.strokeStyle = "rgba(255,255,255,0.25)";
+    ctx.lineWidth = 2;
+    for (let x = 225; x < 540; x += 45) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+  }
+  // aim guide
+  if (!s.rolling) {
+    ctx.strokeStyle = light ? "#6a1b9a" : "#ce93d8";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 9]);
+    ctx.beginPath();
+    ctx.moveTo(360, 382);
+    ctx.lineTo(s.aimX, 382 - (382 - 120) * (0.35 + s.charge / 130));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // pins
+  PIN_POS.forEach(([px, py], i) => {
+    const standing = s.pins[i];
+    const fall = standing ? 0 : Math.min(1, Math.max(0, (now - (s.fallAt[i] ?? 0)) / 0.35));
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(fall * (px < 360 ? -1.2 : 1.2));
+    ctx.globalAlpha = 1 - fall * 0.45;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 13, 19, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e53935";
+    ctx.fillRect(-10, -9, 20, 5);
+    ctx.restore();
+  });
+  // ball
+  ctx.fillStyle = s.gutter ? "#78909c" : "#4a148c";
+  ctx.beginPath(); ctx.arc(s.bx, s.by, 17, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.beginPath(); ctx.arc(s.bx - 6, s.by - 6, 5, 0, Math.PI * 2); ctx.fill();
+}
+
+// ---------- 星屑クレーン ----------
+
+const PRIZE_KINDS = [
+  { name: "星屑キャンディ", pts: 80, weight: 0.4, color: "#f48fb1", r: 20 },
+  { name: "星のぬいぐるみ", pts: 150, weight: 0.8, color: "#90caf9", r: 26 },
+  { name: "金の星", pts: 260, weight: 1.3, color: "#ffd54f", r: 24 },
+  { name: "星冠", pts: 450, weight: 1.9, color: "#ba68c8", r: 28 },
+] as const;
+
+interface Prize { x: number; y: number; hx: number; hy: number; kind: number; taken: boolean }
+
+function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
+  const st = useRef({
+    tries: 0,
+    score: 0,
+    got: [] as string[],
+    clawX: 360,
+    clawY: 64,
+    phase: "move" as "move" | "drop" | "grab" | "lift" | "carry" | "release" | "done",
+    phaseT: 0,
+    target: -1,
+    slipY: -1,
+    prizes: Array.from({ length: 9 }, (_, i): Prize => {
+      const roll = Math.random();
+      const hx = 150 + (i % 5) * 118 + (Math.random() * 36 - 18);
+      const hy = i < 5 ? 348 : 292;
+      return {
+        x: hx, y: hy, hx, hy,
+        kind: roll < 0.08 ? 3 : roll < 0.3 ? 2 : roll < 0.65 ? 1 : 0,
+        taken: false,
+      };
+    }),
+    msg: "アームを動かして、景品の真上で落とす",
+  });
+  const [, setTick] = useState(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const keys = useRef<Set<string>>(new Set());
+  const finishRef = useRef(onFinish);
+  finishRef.current = onFinish;
+  const hudKey = useRef("");
+
+  const drop = useCallback(() => {
+    const s = st.current;
+    if (s.phase !== "move") return;
+    s.phase = "drop";
+    s.msg = "落下中…";
+  }, []);
+
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const nowMs = performance.now();
+      const dt = Math.max(0, Math.min(0.033, (nowMs - last) / 1000));
+      last = nowMs;
+      const now = nowMs / 1000;
+      const s = st.current;
+      if (s.phase === "move") {
+        if (keys.current.has("ArrowLeft")) s.clawX -= 300 * dt;
+        if (keys.current.has("ArrowRight")) s.clawX += 300 * dt;
+        s.clawX = Math.max(80, Math.min(660, s.clawX));
+      } else if (s.phase === "drop") {
+        s.clawY += 300 * dt;
+        // nearest prize under the claw decides the depth
+        let best = -1;
+        let bestD = 40 + power * 6;
+        s.prizes.forEach((p, i) => {
+          if (p.taken) return;
+          const d = Math.abs(p.x - s.clawX);
+          if (d < bestD) { bestD = d; best = i; }
+        });
+        const floorY = best >= 0 ? (s.prizes[best] as Prize).y - 8 : 372;
+        if (s.clawY >= floorY) {
+          s.clawY = floorY;
+          s.target = best;
+          s.phase = "grab";
+          s.phaseT = now;
+          s.msg = best >= 0 ? "掴んだ…？" : "空振り…";
+          if (best >= 0) {
+            const p = s.prizes[best] as Prize;
+            const kind = PRIZE_KINDS[p.kind] ?? PRIZE_KINDS[0];
+            const grip = 1 - bestD / (40 + power * 6);
+            const slip = Math.max(0.02, Math.min(0.92,
+              kind.weight * 0.34 - power * 0.09 - grip * 0.42));
+            s.slipY = Math.random() < slip
+              ? floorY - (0.3 + Math.random() * 0.55) * (floorY - 64) : -1;
+          }
+        }
+      } else if (s.phase === "grab") {
+        if (now - s.phaseT > 0.55) { s.phase = "lift"; s.phaseT = now; }
+      } else if (s.phase === "lift") {
+        s.clawY -= 215 * dt;
+        const p = s.target >= 0 ? s.prizes[s.target] : undefined;
+        if (p && !p.taken) {
+          if (s.slipY > 0 && s.clawY <= s.slipY) {
+            p.x = p.hx;
+            p.y = p.hy;
+            s.target = -1;
+            s.slipY = -1;
+            s.msg = "あっ、落とした！";
+          } else {
+            p.x = s.clawX;
+            p.y = s.clawY + 30;
+          }
+        }
+        if (s.clawY <= 64) {
+          s.clawY = 64;
+          s.phase = s.target >= 0 ? "carry" : "release";
+          s.phaseT = now;
+        }
+      } else if (s.phase === "carry") {
+        s.clawX -= 320 * dt;
+        const p = s.target >= 0 ? s.prizes[s.target] : undefined;
+        if (p) { p.x = s.clawX; p.y = s.clawY + 30; }
+        if (s.clawX <= 84) {
+          s.clawX = 84;
+          if (p) {
+            const kind = PRIZE_KINDS[p.kind] ?? PRIZE_KINDS[0];
+            p.taken = true;
+            s.score += kind.pts;
+            s.got.push(kind.name);
+            s.msg = `${kind.name}をゲット！ +${kind.pts}点`;
+          }
+          s.target = -1;
+          s.phase = "release";
+          s.phaseT = now;
+        }
+      } else if (s.phase === "release") {
+        if (now - s.phaseT > 0.8) {
+          s.tries += 1;
+          if (s.tries >= 3) {
+            s.phase = "done";
+            const note = s.got.length
+              ? `${s.got.join("・")}を取った！`
+              : "景品は取れなかった…";
+            finishRef.current(s.score, s.score / 750, note);
+          } else {
+            s.phase = "move";
+            s.clawX = 360;
+            s.msg = `${s.tries + 1}回目。真上を狙おう`;
+          }
+        }
+      }
+      drawCrane(canvasRef.current, s, light);
+      const key = `${s.tries}|${s.score}|${s.phase}|${s.msg}`;
+      if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [light, power]);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
+        e.preventDefault(); keys.current.add(e.code);
+      }
+      if (e.code === "Space") { e.preventDefault(); if (!e.repeat) drop(); }
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(e.code);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [drop]);
+
+  const s = st.current;
+  const dragClaw = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (s.phase !== "move") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    s.clawX = Math.max(80, Math.min(660,
+      ((e.clientX - rect.left) / rect.width) * W));
+  };
+  return (
+    <div className="mt-3">
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        <span>星屑クレーン {Math.min(3, s.tries + 1)}回目 / 3回</span>
+        <span>得点 {s.score}</span>
+        <span>参加費 {fmtShort(fee)}枚</span>
+      </div>
+      <canvas
+        ref={canvasRef} width={W} height={H}
+        className="mt-2 w-full touch-none rounded-2xl"
+        aria-label="クレーンゲーム。ドラッグか左右ボタンでアームを動かし、景品の真上で落とすボタンで掴む"
+        onPointerDown={dragClaw}
+        onPointerMove={(e) => { if (e.buttons > 0) dragClaw(e); }}
+      />
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+        {s.msg}
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button" aria-label="アームを左へ"
+          className={`flex-1 rounded-2xl py-4 font-black ${perf ? "bg-[#37474f] text-[26px] text-white" : "bg-white/15 text-[24px] text-white"}`}
+          onPointerDown={() => keys.current.add("ArrowLeft")}
+          onPointerUp={() => keys.current.delete("ArrowLeft")}
+          onPointerLeave={() => keys.current.delete("ArrowLeft")}
+        >←</button>
+        <button
+          type="button" aria-label="アームを右へ"
+          className={`flex-1 rounded-2xl py-4 font-black ${perf ? "bg-[#37474f] text-[26px] text-white" : "bg-white/15 text-[24px] text-white"}`}
+          onPointerDown={() => keys.current.add("ArrowRight")}
+          onPointerUp={() => keys.current.delete("ArrowRight")}
+          onPointerLeave={() => keys.current.delete("ArrowRight")}
+        >→</button>
+      </div>
+      <button
+        type="button"
+        aria-label="アームを落として掴む"
+        disabled={s.phase !== "move"}
+        className={`mt-3 w-full rounded-2xl py-5 font-black text-white ${
+          s.phase !== "move" ? "bg-[#90a4ae]" : "bg-[#00838f]"
+        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        onClick={drop}
+      >
+        {s.phase === "move" ? "落として掴む" : "アームが動いている…"}
+      </button>
+      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+        金の星と星冠は重い。中心を掴まないと持ち上げ途中で落ちる
+      </p>
+    </div>
+  );
+}
+
+function drawCrane(
+  cv: HTMLCanvasElement | null,
+  s: { clawX: number; clawY: number; phase: string; prizes: Prize[]; target: number },
+  light: boolean,
+) {
+  const ctx = cv?.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = light ? "#e0f2f1" : "#0b2e35";
+  ctx.fillRect(0, 0, W, H);
+  // machine frame + chute
+  ctx.strokeStyle = light ? "#00838f" : "#4dd0e1";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(14, 14, W - 28, H - 28);
+  ctx.fillStyle = light ? "#b2dfdb" : "#134e57";
+  ctx.fillRect(24, 300, 92, 96);
+  ctx.fillStyle = light ? "#006064" : "#b2ebf2";
+  ctx.font = "900 22px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("出口", 70, 356);
+  // prize floor
+  ctx.fillStyle = light ? "#fff3e0" : "#3e2723";
+  ctx.fillRect(120, 378, W - 140, 28);
+  // prizes
+  for (const p of s.prizes) {
+    if (p.taken) continue;
+    const kind = PRIZE_KINDS[p.kind] ?? PRIZE_KINDS[0];
+    ctx.fillStyle = kind.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, kind.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.font = `900 ${kind.r}px sans-serif`;
+    ctx.fillText("★", p.x, p.y + kind.r * 0.36);
+    ctx.fillStyle = light ? "#263238" : "#eceff1";
+    ctx.font = "900 15px sans-serif";
+    ctx.fillText(`${kind.pts}`, p.x, p.y + kind.r + 17);
+  }
+  // rail + claw
+  ctx.strokeStyle = light ? "#546e7a" : "#90a4ae";
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(30, 44); ctx.lineTo(W - 30, 44); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(s.clawX, 44); ctx.lineTo(s.clawX, s.clawY); ctx.stroke();
+  ctx.fillStyle = light ? "#37474f" : "#eceff1";
+  ctx.fillRect(s.clawX - 20, s.clawY - 12, 40, 16);
+  const open = s.phase === "move" || s.phase === "drop" ? 20 : 11;
+  ctx.strokeStyle = light ? "#37474f" : "#eceff1";
+  ctx.lineWidth = 6;
+  for (const dir of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(s.clawX + dir * 8, s.clawY + 4);
+    ctx.lineTo(s.clawX + dir * open, s.clawY + 30);
+    ctx.lineTo(s.clawX + dir * (open - 9), s.clawY + 44);
+    ctx.stroke();
+  }
+}
+
+// ---------- 星屑つみあげ ----------
+
+const STACK_COLORS = ["#ef5350", "#ffa726", "#ffee58", "#66bb6a", "#42a5f5", "#ab47bc"];
+
+function StackGame({ light, perf, power, fee, onFinish }: GameProps) {
+  const startW = 230 + power * 16;
+  const st = useRef({
+    level: 0,
+    score: 0,
+    perfects: 0,
+    topX: 360 - startW / 2,
+    topW: startW,
+    baseX: 360 - startW / 2,
+    baseW: startW,
+    moveX: 60,
+    dir: 1,
+    falling: null as { x: number; w: number; y: number; vy: number } | null,
+    placed: [] as { x: number; w: number }[],
+    done: false,
+    msg: "動くブロックを、真下のブロックに重ねて落とす",
+  });
+  const [, setTick] = useState(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const finishRef = useRef(onFinish);
+  finishRef.current = onFinish;
+  const hudKey = useRef("");
+  const BH = 30;
+  const baseY = 392;
+
+  const drop = useCallback(() => {
+    const s = st.current;
+    if (s.done || s.falling) return;
+    const overlapL = Math.max(s.moveX, s.topX);
+    const overlapR = Math.min(s.moveX + s.topW, s.topX + s.topW);
+    const overlap = overlapR - overlapL;
+    if (overlap <= 4) {
+      s.falling = { x: s.moveX, w: s.topW, y: baseY - (s.level + 2) * BH, vy: 0 };
+      s.msg = "崩れた！";
+      return;
+    }
+    const offset = Math.abs(s.moveX - s.topX);
+    const perfect = offset <= 9 + power * 2.5;
+    s.level += 1;
+    s.score += 100 + (perfect ? 50 : 0);
+    if (perfect) {
+      s.perfects += 1;
+      s.topW = Math.min(startW, s.topW + 14);
+      s.topX = Math.max(30, Math.min(W - 30 - s.topW, s.topX - 7));
+      s.msg = `ぴったり！ +150点（${s.level}段目）`;
+    } else {
+      s.topX = overlapL;
+      s.topW = overlap;
+      s.msg = `重なった +100点（${s.level}段目）`;
+    }
+    s.placed.push({ x: s.topX, w: s.topW });
+    s.moveX = s.dir > 0 ? 30 : W - 30 - s.topW;
+    if (s.level >= 10) {
+      s.done = true;
+      finishRef.current(s.score, s.score / 1150,
+        `10段つみあげた！ぴったり${s.perfects}回`);
+    }
+  }, [power, startW]);
+
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const nowMs = performance.now();
+      const dt = Math.max(0, Math.min(0.033, (nowMs - last) / 1000));
+      last = nowMs;
+      const s = st.current;
+      if (!s.done && !s.falling) {
+        const speed = 185 + s.level * 30 - power * 13;
+        s.moveX += s.dir * speed * dt;
+        if (s.moveX < 30) { s.moveX = 30; s.dir = 1; }
+        if (s.moveX > W - 30 - s.topW) { s.moveX = W - 30 - s.topW; s.dir = -1; }
+      }
+      if (s.falling) {
+        s.falling.vy += 900 * dt;
+        s.falling.y += s.falling.vy * dt;
+        if (s.falling.y > H + 40 && !s.done) {
+          s.done = true;
+          finishRef.current(s.score, s.score / 1150,
+            s.level > 0 ? `${s.level}段で崩れた` : "1段目で崩れた…");
+        }
+      }
+      drawStack(canvasRef.current, s, light, BH, baseY);
+      const key = `${s.level}|${s.score}|${s.msg}`;
+      if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [light, power]);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "Space") { e.preventDefault(); if (!e.repeat) drop(); }
+    };
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, [drop]);
+
+  const s = st.current;
+  return (
+    <div className="mt-3">
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        <span>星屑つみあげ {s.level}段 / 10段</span>
+        <span>得点 {s.score}</span>
+        <span>参加費 {fmtShort(fee)}枚</span>
+      </div>
+      <canvas
+        ref={canvasRef} width={W} height={H}
+        className="mt-2 w-full touch-none rounded-2xl"
+        aria-label="ブロックつみあげ。左右に動くブロックをタイミングよく落として重ねる。キャンバスをタップしても落とせる"
+        onPointerDown={(e) => { e.preventDefault(); drop(); }}
+      />
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+        {s.msg}
+      </p>
+      <button
+        type="button"
+        aria-label="ブロックを落とす"
+        disabled={s.done || !!s.falling}
+        className={`mt-1 w-full touch-none select-none rounded-2xl py-5 font-black text-white ${
+          s.done || s.falling ? "bg-[#90a4ae]" : "bg-[#ef6c00]"
+        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        onPointerDown={(e) => { e.preventDefault(); drop(); }}
+      >
+        落とす！
+      </button>
+      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+        段が上がるほど速くなる。ぴったり重なると幅が少し戻る
+      </p>
+    </div>
+  );
+}
+
+function drawStack(
+  cv: HTMLCanvasElement | null,
+  s: {
+    level: number; topX: number; topW: number; moveX: number;
+    baseX: number; baseW: number;
+    placed: { x: number; w: number }[];
+    falling: { x: number; w: number; y: number } | null; done: boolean;
+  },
+  light: boolean, bh: number, baseY: number,
+) {
+  const ctx = cv?.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = light ? "#fff8e1" : "#1a2340";
+  ctx.fillRect(0, 0, W, H);
+  // ground
+  ctx.fillStyle = light ? "#bcaaa4" : "#4e342e";
+  ctx.fillRect(0, baseY, W, H - baseY);
+  const block = (x: number, y: number, w: number, i: number) => {
+    ctx.fillStyle = STACK_COLORS[i % STACK_COLORS.length] as string;
+    ctx.fillRect(x, y, w, bh - 3);
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.fillRect(x, y, w, 6);
+  };
+  // base block, then each placed level above it
+  block(s.baseX, baseY - bh, s.baseW, 0);
+  s.placed.forEach((b, i) => {
+    block(b.x, baseY - (i + 2) * bh, b.w, i + 1);
+  });
+  if (!s.done && !s.falling) {
+    const y = baseY - (s.level + 2) * bh;
+    // guide line down to the tower top
+    ctx.strokeStyle = light ? "rgba(38,50,56,0.4)" : "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 7]);
+    ctx.beginPath();
+    ctx.moveTo(s.moveX + s.topW / 2, y + bh);
+    ctx.lineTo(s.moveX + s.topW / 2, baseY - (s.level + 1) * bh);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    block(s.moveX, y, s.topW, s.level + 1);
+  }
+  if (s.falling) block(s.falling.x, s.falling.y, s.falling.w, s.level);
+}
+
+// ---------- 星屑迷路 ----------
+
+const MAZE_WALLS: [number, number, number, number][] = [
+  [0, 292, 500, 18],
+  [220, 204, 500, 18],
+  [0, 116, 500, 18],
+  [150, 310, 18, 64],
+  [430, 222, 18, 40],
+  [300, 134, 18, 38],
+  [560, 134, 18, 40],
+];
+const MAZE_STARS: [number, number][] = [
+  [620, 352], [92, 256], [620, 164], [92, 66], [360, 256],
+];
+
+function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
+  const timeLimit = 40 + power * 3;
+  const st = useRef({
+    x: 55, y: 362, vx: 0, vy: 0,
+    stars: MAZE_STARS.map(() => false),
+    starCount: 0,
+    time: 0,
+    done: false,
+    drag: null as { x: number; y: number } | null,
+    msg: "星を集めながら右上のゴールへ",
+  });
+  const [, setTick] = useState(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const keys = useRef<Set<string>>(new Set());
+  const finishRef = useRef(onFinish);
+  finishRef.current = onFinish;
+  const hudKey = useRef("");
+
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const nowMs = performance.now();
+      const dt = Math.max(0, Math.min(0.033, (nowMs - last) / 1000));
+      last = nowMs;
+      const s = st.current;
+      if (!s.done) {
+        s.time += dt;
+        let ax = 0;
+        let ay = 0;
+        if (keys.current.has("ArrowLeft")) ax -= 1;
+        if (keys.current.has("ArrowRight")) ax += 1;
+        if (keys.current.has("ArrowUp")) ay -= 1;
+        if (keys.current.has("ArrowDown")) ay += 1;
+        if (s.drag) {
+          const dx = s.drag.x - s.x;
+          const dy = s.drag.y - s.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 18) { ax = dx / d; ay = dy / d; }
+        }
+        const accel = 1500 + power * 130;
+        s.vx += ax * accel * dt;
+        s.vy += ay * accel * dt;
+        const damp = Math.pow(0.12, dt);
+        s.vx *= damp;
+        s.vy *= damp;
+        const maxV = 265 + power * 16;
+        const sp = Math.hypot(s.vx, s.vy);
+        if (sp > maxV) { s.vx *= maxV / sp; s.vy *= maxV / sp; }
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        const R = 13;
+        s.x = Math.max(R, Math.min(W - R, s.x));
+        s.y = Math.max(R, Math.min(H - R, s.y));
+        for (const [wx, wy, ww, wh] of MAZE_WALLS) {
+          const cx = Math.max(wx, Math.min(wx + ww, s.x));
+          const cy = Math.max(wy, Math.min(wy + wh, s.y));
+          const d = Math.hypot(s.x - cx, s.y - cy);
+          if (d < R && d > 0.01) {
+            const nx = (s.x - cx) / d;
+            const ny = (s.y - cy) / d;
+            s.x = cx + nx * R;
+            s.y = cy + ny * R;
+            const dot = s.vx * nx + s.vy * ny;
+            if (dot < 0) { s.vx -= dot * nx; s.vy -= dot * ny; }
+          } else if (d <= 0.01) {
+            s.y = wy - R;
+            s.vy = Math.min(s.vy, 0);
+          }
+        }
+        MAZE_STARS.forEach(([sx, sy], i) => {
+          if (!s.stars[i] && Math.hypot(s.x - sx, s.y - sy) < 30 + power * 3) {
+            s.stars[i] = true;
+            s.starCount += 1;
+            s.msg = `星を取った！ ${s.starCount} / 5`;
+          }
+        });
+        if (Math.hypot(s.x - 662, s.y - 58) < 34) {
+          s.done = true;
+          const left = Math.max(0, timeLimit - s.time);
+          const score = Math.round(300 + s.starCount * 100 + left * 12);
+          finishRef.current(score, score / 1100,
+            `ゴール！星${s.starCount}個・残り${Math.ceil(left)}秒`);
+        } else if (s.time >= timeLimit) {
+          s.done = true;
+          const score = s.starCount * 60;
+          finishRef.current(score, score / 1100,
+            `時間切れ…星${s.starCount}個ぶんの得点`);
+        }
+      }
+      drawMaze(canvasRef.current, s, light);
+      const key = `${s.starCount}|${Math.ceil(timeLimit - s.time)}|${s.msg}`;
+      if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [light, power, timeLimit]);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const map: Record<string, string> = {
+        ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
+        ArrowUp: "ArrowUp", ArrowDown: "ArrowDown",
+        KeyA: "ArrowLeft", KeyD: "ArrowRight",
+        KeyW: "ArrowUp", KeyS: "ArrowDown",
+      };
+      const k = map[e.code];
+      if (k) { e.preventDefault(); keys.current.add(k); }
+    };
+    const up = (e: KeyboardEvent) => {
+      const map: Record<string, string> = {
+        ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
+        ArrowUp: "ArrowUp", ArrowDown: "ArrowDown",
+        KeyA: "ArrowLeft", KeyD: "ArrowRight",
+        KeyW: "ArrowUp", KeyS: "ArrowDown",
+      };
+      const k = map[e.code];
+      if (k) keys.current.delete(k);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  const s = st.current;
+  const left = Math.max(0, Math.ceil(timeLimit - s.time));
+  const dragTo = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    s.drag = {
+      x: ((e.clientX - rect.left) / rect.width) * W,
+      y: ((e.clientY - rect.top) / rect.height) * H,
+    };
+  };
+  const padBtn = (label: string, key: string, glyph: string) => (
+    <button
+      type="button" aria-label={label}
+      className={`rounded-2xl px-6 py-4 font-black ${perf ? "bg-[#37474f] text-[26px] text-white" : "bg-white/15 text-[24px] text-white"}`}
+      onPointerDown={() => keys.current.add(key)}
+      onPointerUp={() => keys.current.delete(key)}
+      onPointerLeave={() => keys.current.delete(key)}
+      onPointerCancel={() => keys.current.delete(key)}
+    >{glyph}</button>
+  );
+  return (
+    <div className="mt-3">
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        <span>星屑迷路</span>
+        <span>星 {s.starCount} / 5</span>
+        <span>残り {left}秒</span>
+        <span>参加費 {fmtShort(fee)}枚</span>
+      </div>
+      <canvas
+        ref={canvasRef} width={W} height={H}
+        className="mt-2 w-full touch-none rounded-2xl"
+        aria-label="迷路。ドラッグした方向へボールが転がる。矢印キーや画面のボタンでも動かせる。星を集めて右上のゴールへ"
+        onPointerDown={(e) => { e.preventDefault(); dragTo(e); }}
+        onPointerMove={(e) => { if (e.buttons > 0) dragTo(e); }}
+        onPointerUp={() => { s.drag = null; }}
+        onPointerCancel={() => { s.drag = null; }}
+        onPointerLeave={() => { s.drag = null; }}
+      />
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+        {s.msg}
+      </p>
+      <div className="flex items-center justify-center gap-2">
+        {padBtn("左へ転がす", "ArrowLeft", "←")}
+        <div className="grid gap-2">
+          {padBtn("上へ転がす", "ArrowUp", "↑")}
+          {padBtn("下へ転がす", "ArrowDown", "↓")}
+        </div>
+        {padBtn("右へ転がす", "ArrowRight", "→")}
+      </div>
+      <p className={`mt-1 text-center font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+        迷路をドラッグしても転がせる。星は1個100点、速いほど残り時間ボーナス
+      </p>
+    </div>
+  );
+}
+
+function drawMaze(
+  cv: HTMLCanvasElement | null,
+  s: { x: number; y: number; stars: boolean[] },
+  light: boolean,
+) {
+  const ctx = cv?.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = light ? "#e8eaf6" : "#141b33";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = light ? "#5c6bc0" : "#3949ab";
+  for (const [x, y, w, h] of MAZE_WALLS) ctx.fillRect(x, y, w, h);
+  // goal gate
+  ctx.fillStyle = "#ffd54f";
+  ctx.beginPath(); ctx.arc(662, 58, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#5d4037";
+  ctx.font = "900 20px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("ゴール", 662, 65);
+  // stars
+  MAZE_STARS.forEach(([sx, sy], i) => {
+    if (s.stars[i]) return;
+    ctx.fillStyle = "#ffb300";
+    ctx.font = "900 40px sans-serif";
+    ctx.fillText("★", sx, sy + 14);
+  });
+  // ball
+  ctx.fillStyle = "#e53935";
+  ctx.beginPath(); ctx.arc(s.x, s.y, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  ctx.beginPath(); ctx.arc(s.x - 4, s.y - 4, 4.5, 0, Math.PI * 2); ctx.fill();
 }

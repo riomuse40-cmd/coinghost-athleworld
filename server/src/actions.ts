@@ -3630,4 +3630,184 @@ export const Actions = {
     },
   }),
 
+
+  // ----- 遊び広場 オンライン対戦（スコアランキング） -----
+  // Each coin-play game's best score registers here, one
+  // row per player per game, ranked against everyone
+  // else's. The server caps every score at what that
+  // game's rules can actually produce, so a forged claim
+  // cannot top the board.
+  submitPlayScore: defineAction({
+    description:
+      "Registers a 遊び広場 coin-play score (fishing, archery, putting, bowling, crane, stacking or maze) to that game's online ranking; only a higher score replaces the stored best, and scores past what the game can produce are refused.",
+    request: z.object({
+      playerId: playerIdSchema,
+      secret: secretSchema,
+      name: z.string().max(12),
+      skin: z.string().max(40),
+      kind: z.enum([
+        "fishing", "archery", "golf", "bowling",
+        "crane", "stack", "maze", "speed", "memory",
+        "daifugo", "blackjack", "reversi",
+      ]),
+      score: z.number().int().min(0).max(10000),
+    }),
+    response: z.object({
+      accepted: z.boolean(),
+      isBest: z.boolean(),
+      rank: z.number(),
+      total: z.number(),
+      bestScore: z.number(),
+      reason: z.string(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const refuse = (reason: string) => ({
+        accepted: false, isBest: false, rank: 0, total: 0,
+        bestScore: 0, reason,
+      });
+      const caps: Record<string, number> = {
+        fishing: 1800, archery: 3600, golf: 1000,
+        bowling: 1200, crane: 1350, stack: 1500, maze: 1400,
+        speed: 1400, memory: 1100, daifugo: 1000,
+        blackjack: 1600, reversi: 1100,
+      };
+      if (args.score > (caps[args.kind] ?? 0))
+        return refuse("ありえない得点は登録できない");
+      const playerRows = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.playerId))
+        .limit(1);
+      const verdict = await secretVerdict(
+        ctx, playerRows[0], args.playerId, args.secret);
+      if (verdict === "bad") return refuse("この名前では登録できない");
+      const now = Date.now();
+      if (verdict === "new") {
+        await db.insert(schema.onlinePlayers).values({
+          id: args.playerId,
+          name: cleanName(args.name),
+          skin: cleanText(args.skin, 40) || "akagitsune",
+          secretHash: await sha256Hex(args.secret),
+          createdAt: now,
+          lastSeen: 0,
+        });
+      } else if (verdict === "claim") {
+        await db
+          .update(schema.onlinePlayers)
+          .set({ secretHash: await sha256Hex(args.secret) })
+          .where(eq(schema.onlinePlayers.id, args.playerId));
+      }
+      const prevRows = await db
+        .select()
+        .from(schema.playRecords)
+        .where(and(
+          eq(schema.playRecords.playerId, args.playerId),
+          eq(schema.playRecords.kind, args.kind),
+        ))
+        .limit(1);
+      const prev = prevRows[0];
+      const isBest = !prev || args.score > prev.score;
+      const values = {
+        playerId: args.playerId,
+        kind: args.kind,
+        name: cleanName(args.name),
+        skin: cleanText(args.skin, 40) || "akagitsune",
+        score: isBest ? args.score : (prev?.score ?? args.score),
+        plays: (prev?.plays ?? 0) + 1,
+        updatedAt: now,
+      };
+      await db
+        .insert(schema.playRecords)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [
+            schema.playRecords.playerId,
+            schema.playRecords.kind,
+          ],
+          set: values,
+        });
+      const rows = await db
+        .select({
+          playerId: schema.playRecords.playerId,
+          score: schema.playRecords.score,
+        })
+        .from(schema.playRecords)
+        .where(eq(schema.playRecords.kind, args.kind));
+      const rank = 1 + rows.filter((r) => r.score > values.score).length;
+      return {
+        accepted: true, isBest, rank,
+        total: rows.length, bestScore: values.score, reason: "",
+      };
+    },
+  }),
+
+  getPlayRanking: defineAction({
+    description:
+      "Returns the online 遊び広場 ranking for one coin-play game (highest score first, with this player's own rank and best), so the plaza can show who to beat.",
+    request: z.object({
+      playerId: playerIdSchema,
+      kind: z.enum([
+        "fishing", "archery", "golf", "bowling",
+        "crane", "stack", "maze", "speed", "memory",
+        "daifugo", "blackjack", "reversi",
+      ]),
+    }),
+    response: z.object({
+      kind: z.string(),
+      entries: z.array(z.object({
+        rank: z.number(),
+        playerId: z.string(),
+        name: z.string(),
+        skin: z.string(),
+        score: z.number(),
+        plays: z.number(),
+        isMe: z.boolean(),
+        online: z.boolean(),
+        updatedAt: z.number(),
+      })),
+      myRank: z.number(),
+      myScore: z.number(),
+      total: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const now = Date.now();
+      const [rows, players] = await Promise.all([
+        Promise.resolve(db
+          .select()
+          .from(schema.playRecords)
+          .where(eq(schema.playRecords.kind, args.kind))
+          .orderBy(desc(schema.playRecords.score))),
+        Promise.resolve(db
+          .select({
+            id: schema.onlinePlayers.id,
+            lastSeen: schema.onlinePlayers.lastSeen,
+          })
+          .from(schema.onlinePlayers)),
+      ]);
+      const onlineIds = new Set(
+        players.filter((p) => now - p.lastSeen < ONLINE_WINDOW_MS)
+          .map((p) => p.id));
+      const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+      return {
+        kind: args.kind,
+        entries: rows.slice(0, 20).map((r, i) => ({
+          rank: i + 1,
+          playerId: r.playerId,
+          name: r.name || "名無しの狐",
+          skin: r.skin,
+          score: r.score,
+          plays: r.plays,
+          isMe: r.playerId === args.playerId,
+          online: onlineIds.has(r.playerId),
+          updatedAt: r.updatedAt,
+        })),
+        myRank: myIdx >= 0 ? myIdx + 1 : 0,
+        myScore: myIdx >= 0 ? (rows[myIdx]?.score ?? 0) : 0,
+        total: rows.length,
+      };
+    },
+  }),
+
 } satisfies ActionsModule;

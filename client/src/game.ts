@@ -111,8 +111,8 @@
 // outfit ever leaps a gate that needs a technique.
 
 import {
-  PLAY_FEES, PLAY_GEAR, defaultPlayGear, playGearById,
-  type PlayKind,
+PLAY_FEES, PLAY_GEAR, PLAY_KIND_IDS, defaultPlayGear, playGearById,
+type PlayKind,
 } from "./play";
 
 export interface BestRecord {
@@ -1871,7 +1871,7 @@ export interface SaveData {
   ownedRaceKites: string[];
   raceTrack: string;
   ownedRaceTracks: string[];
-  // 遊び広場 (fishing / archery / putting): gear bought
+  // 遊び広場 (seven coin-play games): gear bought
   // with coins, best score and rounds played per game.
   // Like the garage, ownership and records survive
   // rebirth — they are the fox's, not the life's.
@@ -1974,15 +1974,10 @@ export function defaultSave(): SaveData {
     ownedRaceKites: ["standard"],
     raceTrack: "stardust",
     ownedRaceTracks: ["stardust"],
-    playGear: {
-      fishing: defaultPlayGear("fishing"),
-      archery: defaultPlayGear("archery"),
-      golf: defaultPlayGear("golf"),
-    },
-    ownedPlayGear: [
-      defaultPlayGear("fishing"), defaultPlayGear("archery"),
-      defaultPlayGear("golf"),
-    ],
+    playGear: Object.fromEntries(
+      PLAY_KIND_IDS.map((k) => [k, defaultPlayGear(k)]),
+    ),
+    ownedPlayGear: PLAY_KIND_IDS.map((k) => defaultPlayGear(k)),
     playBest: {},
     playPlays: {},
     playEarned: 0,
@@ -2667,13 +2662,12 @@ export function normalizeSave(raw: unknown): SaveData {
     ...(() => {
       const ownedPlayGear = ownedList(
         r.ownedPlayGear, (id) => PLAY_GEAR.some((g) => g.id === id),
-        [defaultPlayGear("fishing"), defaultPlayGear("archery"),
-          defaultPlayGear("golf")],
+        PLAY_KIND_IDS.map((k) => defaultPlayGear(k)),
       );
       const rawGear = (r.playGear && typeof r.playGear === "object")
         ? r.playGear as Record<string, unknown> : {};
       const playGear: Record<string, string> = {};
-      for (const kind of ["fishing", "archery", "golf"] as PlayKind[]) {
+      for (const kind of PLAY_KIND_IDS) {
         const id = rawGear[kind];
         playGear[kind] = typeof id === "string" &&
           ownedPlayGear.includes(id) && playGearById(id).kind === kind
@@ -2682,7 +2676,7 @@ export function normalizeSave(raw: unknown): SaveData {
       const numRec = (raw: unknown): Record<string, number> => {
         const out: Record<string, number> = {};
         if (raw && typeof raw === "object")
-          for (const kind of ["fishing", "archery", "golf"]) {
+          for (const kind of PLAY_KIND_IDS) {
             const v = (raw as Record<string, unknown>)[kind];
             if (typeof v === "number" && Number.isFinite(v) && v > 0)
               out[kind] = Math.floor(v);
@@ -6312,19 +6306,27 @@ export class Game {
     this.emitHud();
     return true;
   }
-  // the entry fee: only the listed stakes, spent exactly
-  // as shown on the start button, counted as a round
-  payPlayFee(kind: PlayKind, fee: number): boolean {
-    if (!PLAY_FEES.includes(fee)) return false;
-    if (this.purse() < fee) {
-      this.toast(`参加費が足りない（あと${fmtNum(fee - this.purse())}枚）`);
-      return false;
+  // the entry fee: only the listed stakes — or the whole
+  // purse on an all-in bet, after the plaza's own confirm
+  // step — spent exactly as shown, counted as a round.
+  // Returns the amount actually spent (0 = refused), so
+  // the plaza can settle the prize against the real fee.
+  payPlayFee(kind: PlayKind, fee: number, allIn = false): number {
+    const stake = allIn ? Math.floor(this.purse()) : fee;
+    if (!allIn && !PLAY_FEES.includes(fee)) return 0;
+    if (stake <= 0) {
+      this.toast("コインが0枚では参加できない");
+      return 0;
     }
-    this.spend(fee);
+    if (this.purse() < stake) {
+      this.toast(`参加費が足りない（あと${fmtNum(stake - this.purse())}枚）`);
+      return 0;
+    }
+    this.spend(stake);
     this.save.playPlays[kind] = (this.save.playPlays[kind] ?? 0) + 1;
     this.dirty();
     this.emitHud();
-    return true;
+    return stake;
   }
   // prize money at the end of a round: real income like a
   // lap payout, and the best score is kept for the board
@@ -11021,7 +11023,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（釣り・的当て・パット）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（釣り・的当て・パット・ボウリング・クレーン・つみあげ・迷路）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
