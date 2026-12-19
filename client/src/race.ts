@@ -162,8 +162,11 @@ export interface RaceState {
     trickQuality: number; // 0..1 timing of the trick press
     trickSpinT: number; // flip animation timer
     trickBufferT: number; // trick pressed just before a ramp
-    slideJump: boolean; // left the ramp mid-drift (SJ)
-    slideJumpT: number; // SJ landing callout timer
+    slideJump: boolean; // left the ramp mid-drift
+    slideJumpT: number; // (kept, unused for display)
+    sjArmT: number; // window after a boost where a drift triggers the surge
+    sjSurgeT: number; // hidden surge: brief extra acceleration
+    sjSlowT: number; // the slight slowdown that follows it
     landT: number; // landing dust / HUD pop timer
     prevTrick: boolean;
     prevDrift: boolean;
@@ -204,16 +207,15 @@ export const SEG_LEN = 200;
 // charge tiers are unchanged, so the payoff still kicks.
 export const MAX_SPEED = 3050;
 const ROAD_WIDTH = 6800; // wide road (2D fallback scale)
-// held coins raise top speed a little each, capped:
-// 10 coins = +5%, enough to matter on a straight,
-// never enough to decide the race by itself
+// held coins raise top speed: +1% per coin, capped
+// at 10 coins = +10% (user spec 2026-12-19)
 export const COIN_MAX = 10;
 export const COIN_RESPAWN = 10;
-// each held coin is worth +0.5% top speed, so a full
-// purse of ten is a felt +5% on a straight — worth
+// each held coin is worth +1% top speed, so a full
+// purse of ten is a felt +10% on a straight — worth
 // detouring for, worth defending in a bump, and the
 // HUD percentage is the real applied rate
-export const COIN_SPEED_PCT = 0.5;
+export const COIN_SPEED_PCT = 1;
 export const coinBoost = (coins: number) =>
   1 + (COIN_SPEED_PCT / 100) * clamp(coins, 0, COIN_MAX);
 const CAMERA_HEIGHT = 1100;
@@ -978,7 +980,8 @@ export function createRace(
       shortcut: false, grand: false,
       coinFlashT: 0, coinDelta: 0, coinDeltaAt: -99,
       airT: 0, airDur: 0, airH: 0, trickDone: false, trickQuality: 0,
-      trickSpinT: 0, trickBufferT: 0, slideJump: false, slideJumpT: 0, landT: 0,
+      trickSpinT: 0, trickBufferT: 0, slideJump: false, slideJumpT: 0,
+      sjArmT: 0, sjSurgeT: 0, sjSlowT: 0, landT: 0,
       prevTrick: false, prevDrift: false,
       hopT: 0, revving: false, revAt: -1,
       startDashTier: 0, startDashT: 0, stallT: 0,
@@ -996,14 +999,12 @@ export function createRace(
 export const chargeTier = (charge: number) =>
   charge >= 1.9 ? 3 : charge >= 1.05 ? 2 : charge >= 0.45 ? 1 : 0;
 
-// How much of a real corner a drift is using: 0 until
-// the road turns into the drift harder than curve 0.9
-// (a straight or a mild bend — most of every course),
-// 1 from curve 3.0 (a hard bend). Charge and speed
-// holding both scale with this, squared for charge, so
-// snaking / counter-steering down a straight （直ドリ）
-// earns ~0.02 charge a second and scrubs speed, while
-// a hard bend still charges blue in well under a second.
+// How much of a real corner a drift is using. Kept for
+// reference only: since 2026-12-19 the anti-直ドリ
+// measures are gone at the user's request （直ドリ環境で
+// いい） — charge and speed holding no longer scale
+// with the bend, so drifting down a straight charges
+// and carries speed exactly like drifting a corner.
 export const driftBendAlign = (curve: number, driftDir: number) =>
   clamp((curve * driftDir - 0.15) / 1.55, 0, 1);
 
@@ -1255,12 +1256,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // breath before the lip — for the strongest landing
   // boost; the later in the flight, the weaker it gets.
   // Land without a JA and the landing scrubs a little
-  // speed instead. SJ (slide jump): leave the ramp
-  // while drifting, or hold drift+steer through the
-  // landing, and the drift (and its charge) carries
-  // straight through the jump with a small charge bonus.
+  // speed instead. Hidden technique, in sequence:
+  // a boost (ramp landing, mini-turbo) -> start a
+  // drift (no charge needed) -> the kart surges
+  // briefly -> then slows a little to pay for it.
+  // Nothing in the UI names or hints at it.
   p.trickSpinT = Math.max(0, p.trickSpinT - dt);
   p.slideJumpT = Math.max(0, p.slideJumpT - dt);
+  p.sjArmT = Math.max(0, p.sjArmT - dt);
   p.landT = Math.max(0, p.landT - dt);
   if (p.airT <= 0 && !p.gliding && p.speed > MAX_SPEED * 0.45) {
     const travel = p.speed * dt;
@@ -1283,8 +1286,8 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
           p.trickSpinT = 0.5;
           p.trickBufferT = 0;
         }
-        // SJ: leaving the ramp mid-drift keeps the drift
-        // alive through the air (charge included)
+        // leaving the ramp mid-drift arms the hidden
+        // landing surge (charge carries through the air)
         p.slideJump = p.drifting;
         if (p.drifting) {
           p.drifting = false;
@@ -1324,20 +1327,26 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
           MAX_SPEED * (1.24 + 0.09 * p.boostTier),
           p.speed + 260 + p.trickQuality * 300,
         );
+        p.sjArmT = 1.1; // boost -> drift window opens
       } else {
         p.speed *= 0.975;
       }
-      // SJ landing: drift+steer held through touchdown
-      // drops straight back into the drift, charge kept
-      // (plus a small bonus when the jump itself was an
-      // SJ). No re-press, no dead moment on landing.
+      // drift+steer held through touchdown drops
+      // straight back into the drift, charge kept. That
+      // drift right after the landing boost is exactly
+      // the hidden sequence, so the surge fires here.
       if (input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.3) {
         p.drifting = true;
         p.driftDir = steer;
         p.charge = Math.min(3, Math.max(p.charge, 0.1) +
           (p.slideJump ? 0.12 : 0));
         p.hopT = 0.22;
-        p.slideJumpT = 0.9;
+        if (p.sjArmT > 0) {
+          p.sjArmT = 0;
+          p.sjSurgeT = 0.5;
+          p.sjSlowT = 0;
+          p.speed = Math.min(MAX_SPEED * 1.42, p.speed * 1.06 + 120);
+        }
       }
       p.slideJump = false;
       p.trickDone = false;
@@ -1377,6 +1386,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     p.driftDir = steer;
     p.charge = Math.max(p.charge, 0.02);
     p.hopT = 0.22; // the little hop as the kart breaks loose
+    // hidden sequence: boost -> drift (no charge
+    // needed) -> surge -> slight slowdown
+    if (p.sjArmT > 0) {
+      p.sjArmT = 0;
+      p.sjSurgeT = 0.5;
+      p.sjSlowT = 0;
+      p.speed = Math.min(MAX_SPEED * 1.42, p.speed * 1.06 + 120);
+    }
   }
   if (p.drifting) {
     if (!input.drift || p.speed < MAX_SPEED * 0.24) {
@@ -1390,6 +1407,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
           MAX_SPEED * (1.24 + 0.09 * tier),
           p.speed + 340 + p.charge * 210,
         );
+        p.sjArmT = p.boostT + 0.3; // boost -> drift window
       }
       p.drifting = false;
       p.driftDir = 0;
@@ -1397,29 +1415,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     } else {
       // steering into the drift charges fastest (and
       // tightens the line below); counter-steering
-      // widens the arc and charges slowly, so S-curves
+      // widens the arc and charges slower, so S-curves
       // can be threaded without dropping the charge.
-      // And the charge is earned by the bend itself:
-      // only a real corner (the road turning hard into
-      // the drift) charges fast. Snaking or counter-
-      // steering down a straight or a mild bend （直ドリ）
-      // earns ~0.02/s — blue would take twenty seconds
-      // sideways, so it never pays. Full rate needs
-      // curve >= 3.0 into the drift (see driftBendAlign).
+      // No bend gating: a straight charges at the same
+      // rate as a corner （直ドリ環境, user 2026-12-19).
       const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.9 : 0.55;
-      const bendAlign = driftBendAlign(curve, p.driftDir);
       p.charge = Math.min(
         3,
-        // The gauge always visibly moves while drifting:
-        // a straight now charges ~0.16/s (blue in ~2.8s,
-        // still slow enough that snaking loses to just
-        // driving, and straight drift scrubs to 92%), a
-        // normal corner charges blue in about a second,
-        // a hard bend faster. "Only corners charge at
-        // all" felt broken, so the floor is real.
         p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
-          withDir * (0.85 + 0.15 * Math.max(grip, 0.9)) *
-          (0.12 + 0.88 * Math.pow(bendAlign, 1.25)),
+          withDir * (0.85 + 0.15 * Math.max(grip, 0.9)),
       );
     }
   }
@@ -1442,12 +1446,8 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.offroad = p.surface > 0;
   let target = topSpeed;
   let accel = 1680 * me.accel * s.tire.accel;
-  // how much real corner the drift is using: 0 on a
-  // straight, 1 in a hard bend into the drift. Speed
-  // holding and offroad grip scale with it, so 直ドリ
-  // neither charges nor carries speed.
-  const driftAlign = p.drifting
-    ? driftBendAlign(curve, p.driftDir) : 0;
+  // drifting carries full speed everywhere, straight
+  // included （直ドリ環境）
   if (p.gliding) {
     // diving trades height for speed, climbing the
     // reverse; a boost earned before the zone still
@@ -1466,10 +1466,8 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     accel = 3200 * me.accel;
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
-    // drifting holds speed through a real curve; on a
-    // straight it scrubs to 92% — sideways is slower
-    // there, but no longer feels like hitting a wall
-    target = topSpeed * (0.92 + 0.08 * driftAlign);
+    // drifting holds full top speed, straight included
+    target = topSpeed;
     accel = 1900 * me.accel;
   }
   if (p.grand) {
@@ -1483,7 +1481,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     // drifting across the dirt is proper rally driving:
     // the drag mostly lets go while the kart is sideways
     const cap = MAX_SPEED *
-      (p.boostT > 0 ? 0.98 : p.drifting ? 0.7 + 0.22 * driftAlign
+      (p.boostT > 0 ? 0.98 : p.drifting ? 0.92
         : p.shortcut ? 0.7 : 0.62) *
       s.tire.offroad * me.dirt;
     target = Math.min(target, cap);
@@ -1491,11 +1489,26 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       accel = Math.max(accel, 2600 / s.tire.offroad);
   } else if (p.surface === 2) {
     const cap = MAX_SPEED *
-      (p.boostT > 0 ? 0.62 : p.drifting ? 0.42 + 0.16 * driftAlign : 0.38) *
+      (p.boostT > 0 ? 0.62 : p.drifting ? 0.58 : 0.38) *
       s.tire.offroad * me.dirt;
     target = Math.min(target, cap);
     if (p.boostT <= 0 && !p.drifting)
       accel = Math.max(accel, 3200 / s.tire.offroad);
+  }
+  // hidden surge after a drifted ramp landing: half a
+  // second of extra acceleration on top of whatever
+  // boost is running, then ~0.8s slightly slower than
+  // normal before it settles. Net gain is small and
+  // only for drivers who find it.
+  if (p.sjSurgeT > 0) {
+    p.sjSurgeT -= dt;
+    target *= 1.13;
+    accel = Math.max(accel, 4200 * me.accel);
+    if (p.sjSurgeT <= 0) p.sjSlowT = 0.8;
+  } else if (p.sjSlowT > 0) {
+    p.sjSlowT -= dt;
+    target *= 0.93;
+    accel = Math.max(accel, 2400 * me.accel);
   }
   if (input.brake && !p.gliding) {
     target = 0;
@@ -1706,12 +1719,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         c.driftDir = 0;
         c.charge = 0;
       } else {
-        // same bend-earned charge as the player: full
-        // rate only where the road turns hard into it
-        const bendAlign = driftBendAlign(curveNow, c.driftDir);
+        // same charge as the player: no bend gating
         c.charge = Math.min(3,
-          c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09) *
-            (0.12 + 0.88 * Math.pow(bendAlign, 1.25)));
+          c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09));
       }
     }
     if (c.boostT > 0) {
@@ -3902,7 +3912,6 @@ export function drawRaceHud(
           ? "JA大成功！着地で大ブースト"
           : "JA成功！着地でブースト")
         : "JAは離れる瞬間！今すぐトリック（↑）")
-      : p.slideJumpT > 0 ? "SJ！着地ドリフト継続・チャージ保持"
       : p.landT > 0.25 && p.boostT > 0 ? "着地ブースト！"
       : null;
     // no advance hint for shortcuts — they are hidden.
@@ -3922,7 +3931,7 @@ export function drawRaceHud(
         let ahead = ramp.seg * SEG_LEN - lapDist;
         if (ahead < -len / 2) ahead += len;
         if (ahead > 0 && ahead < 7500) {
-          rampHint = "ジャンプ台！離れる瞬間にトリック（↑）でJA・ドリフトのまま飛べばSJ";
+          rampHint = "ジャンプ台！離れる瞬間にトリック（↑）でJA";
           break;
         }
       }
@@ -3943,7 +3952,7 @@ export function drawRaceHud(
           : tier === 2 ? "橙！もっと溜めるか離すか"
           : tier === 1 ? "青！離せばブースト"
           : "ドリフト中…溜めてる")
-        : "ドリフトで溜めて離してブースト（カーブほど速く溜まる）"),
+        : "ドリフトで溜めて離してブースト（直線でも溜まる）"),
       viewW / 2, by - 13,
     );
     ctx.fillStyle = perf ? "#cfd8dc" : "rgba(255,255,255,0.25)";

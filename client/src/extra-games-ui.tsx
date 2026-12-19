@@ -1348,14 +1348,14 @@ function diceHand(dice: number[]): { name: string; pts: number } {
   const groups = [...counts.values()].sort((a, b) => b - a);
   const uniq = [...counts.keys()].sort((a, b) => a - b);
   const sum = dice.reduce((a, b) => a + b, 0);
-  if (groups[0] === 5) return { name: "5つそろい！", pts: 500 };
-  if (groups[0] === 4) return { name: "4つそろい", pts: 350 };
+  if (groups[0] === 5) return { name: "5つそろい！", pts: 750 };
+  if (groups[0] === 4) return { name: "4つそろい", pts: 525 };
   if (uniq.length === 5 && (uniq[4] as number) - (uniq[0] as number) === 4)
-    return { name: "ストレート", pts: 320 };
-  if (groups[0] === 3 && groups[1] === 2) return { name: "フルハウス", pts: 300 };
-  if (groups[0] === 3) return { name: "3つそろい", pts: 180 };
-  if (groups[0] === 2 && groups[1] === 2) return { name: "2ペア", pts: 120 };
-  if (groups[0] === 2) return { name: "1ペア", pts: 60 };
+    return { name: "ストレート", pts: 480 };
+  if (groups[0] === 3 && groups[1] === 2) return { name: "フルハウス", pts: 450 };
+  if (groups[0] === 3) return { name: "3つそろい", pts: 270 };
+  if (groups[0] === 2 && groups[1] === 2) return { name: "2ペア", pts: 180 };
+  if (groups[0] === 2) return { name: "1ペア", pts: 90 };
   return { name: "役なし", pts: sum };
 }
 

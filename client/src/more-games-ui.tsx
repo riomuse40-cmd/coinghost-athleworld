@@ -191,9 +191,9 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
     const cmp = pokerCompare(myNew, cpuNew);
     const myCat = pokerEval(myNew).cat;
     const gained =
-      cmp > 0 ? 120 + myCat * 70 + power * 35
-      : cmp === 0 ? 80
-      : myCat * 25;
+      cmp > 0 ? 380 + myCat * 110 + power * 35
+      : cmp === 0 ? 260
+      : 140 + myCat * 40;
     setHand(myNew);
     setCpu(cpuNew);
     setDeck(rest);
@@ -439,7 +439,7 @@ export function HighLowGame({ perf, power, fee, onFinish }: CardGameProps) {
     const nextCard = deck[pos + 1] as Card;
     const diff = val(nextCard.rank) - val(current.rank);
     const correct = diff === 0 || (higher ? diff > 0 : diff < 0);
-    const gained = correct ? 60 + streak * 20 + power * 18 : 0;
+    const gained = correct ? 90 + streak * 30 + power * 18 : 0;
     const newScore = score + gained;
     setRevealed(nextCard);
     setScore(newScore);
@@ -701,7 +701,7 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
 
 const SLOT_SYMBOLS = ["★", "7", "◆", "♥", "●", "♣"] as const;
 const SLOT_TRIPLE: Record<string, number> = {
-  "★": 700, "7": 600, "◆": 380, "♥": 320, "●": 280, "♣": 240,
+  "★": 1000, "7": 900, "◆": 600, "♥": 520, "●": 460, "♣": 400,
 };
 
 export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
@@ -738,13 +738,13 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
     let gained = 0;
     let note = "はずれ…";
     if (syms[0] === syms[1] && syms[1] === syms[2]) {
-      gained = SLOT_TRIPLE[syms[0] as string] ?? 240;
+      gained = SLOT_TRIPLE[syms[0] as string] ?? 400;
       note = `${syms[0]}が3つそろった！ +${gained}点`;
     } else if (syms[0] === syms[1] || syms[1] === syms[2] || syms[0] === syms[2]) {
-      gained = 90;
+      gained = 160;
       note = `2つそろった +${gained}点`;
     } else if (syms.includes("★")) {
-      gained = 30;
+      gained = 60;
       note = `星が1つ +${gained}点`;
     }
     const total = score + gained;
@@ -792,7 +792,7 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
         onClick={startSpin}
       />
       <p className={`mt-2 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
-        3つそろうと ★700点・7は600点・◆380点・♥320点・●280点・♣240点。2つで90点
+        3つそろうと ★1000点・7は900点・◆600点・♥520点・●460点・♣400点。2つで160点、星1つで60点
       </p>
     </div>
   );

@@ -135,8 +135,8 @@ export function BigWin(props: { perf: boolean; text: string }) {
 // ---------- オートスロット ----------
 
 const SLOT_SYMBOLS = [
-  { mark: "7", color: "#e53935", weight: 1, pay: 50 },
-  { mark: "★", color: "#f9a825", weight: 2, pay: 25 },
+  { mark: "7", color: "#e53935", weight: 2, pay: 50 },
+  { mark: "★", color: "#f9a825", weight: 3, pay: 25 },
   { mark: "◆", color: "#8e24aa", weight: 3, pay: 12 },
   { mark: "♥", color: "#ec407a", weight: 4, pay: 6 },
   { mark: "●", color: "#1e88e5", weight: 5, pay: 4 },
@@ -410,20 +410,20 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
         // average score ~1700, fever is where it jumps.
         const centerHalf = fever ? 74 : 46;
         if (Math.abs(b.x - W / 2) < centerHalf) {
-          const gain = fever ? 80 : 30;
+          const gain = fever ? 100 : 40;
           s.score += gain;
           if (fever) s.balls += 1;
           s.pops.push({ x: b.x, y: H - 70, text: `+${gain}`, until: now + 900 });
-          if (!fever && Math.random() < 0.10 + power * 0.015) {
+          if (!fever && Math.random() < 0.16 + power * 0.015) {
             s.feverUntil = now + 15000;
             s.jackpots += 1;
-            s.score += 150;
-            s.pops.push({ x: W / 2, y: 150, text: "大当たり！ +150", until: now + 1600 });
+            s.score += 250;
+            s.pops.push({ x: W / 2, y: 150, text: "大当たり！ +250", until: now + 1600 });
           }
         } else if (
           Math.abs(b.x - 130) < 42 || Math.abs(b.x - (W - 130)) < 42
         ) {
-          const gain = fever ? 40 : 10;
+          const gain = fever ? 60 : 20;
           s.score += gain;
           s.pops.push({ x: b.x, y: H - 70, text: `+${gain}`, until: now + 900 });
         }
@@ -560,13 +560,13 @@ const RED_NUMBERS = new Set([
 ]);
 type RouletteBet = "red" | "black" | "even" | "odd" | "low" | "high" | "number";
 const ROULETTE_BETS: { id: RouletteBet; name: string; pay: number }[] = [
-  { id: "red", name: "赤", pay: 2 },
-  { id: "black", name: "黒", pay: 2 },
-  { id: "even", name: "偶数", pay: 2 },
-  { id: "odd", name: "奇数", pay: 2 },
-  { id: "low", name: "1〜18", pay: 2 },
-  { id: "high", name: "19〜36", pay: 2 },
-  { id: "number", name: "数字指定", pay: 36 },
+  { id: "red", name: "赤", pay: 2.2 },
+  { id: "black", name: "黒", pay: 2.2 },
+  { id: "even", name: "偶数", pay: 2.2 },
+  { id: "odd", name: "奇数", pay: 2.2 },
+  { id: "low", name: "1〜18", pay: 2.2 },
+  { id: "high", name: "19〜36", pay: 2.2 },
+  { id: "number", name: "数字指定", pay: 40 },
 ];
 
 export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
@@ -670,7 +670,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "賭け方を選んで回そう。数字指定は36倍"}</Msg>
+        <Msg perf={perf}>{flash || "賭け方を選んで回そう。数字指定は40倍、赤黒は2.2倍"}</Msg>
       )}
       <div className="mt-2 flex flex-wrap justify-center gap-2" role="group" aria-label="賭け方">
         {ROULETTE_BETS.map((b) => (
@@ -740,7 +740,7 @@ const RACERS = [
 ] as const;
 const RACE_TOTAL = RACERS.reduce((a, r) => a + r.weight, 0);
 const raceOdds = (i: number) =>
-  Math.round((0.85 / ((RACERS[i] as typeof RACERS[number]).weight / RACE_TOTAL)) * 10) / 10;
+  Math.round((1.02 / ((RACERS[i] as typeof RACERS[number]).weight / RACE_TOTAL)) * 10) / 10;
 
 export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [chips, setChips] = useState(1000);
@@ -865,7 +865,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "勝つ狐を選んで賭けよう。大穴は17倍"}</Msg>
+        <Msg perf={perf}>{flash || "勝つ狐を選んで賭けよう。大穴は20倍"}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -1144,9 +1144,9 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
       const fallen = s.pile.filter((c) => c.x > edgeX && c.y > floorY - 40);
       if (fallen.length > 0) {
         for (const c of fallen) {
-          const gain = c.gold ? 150 : 30;
+          const gain = c.gold ? 220 : 45;
           s.score += gain;
-          if (c.gold) setFlash("金のコインが落ちた！ +150点");
+          if (c.gold) setFlash("金のコインが落ちた！ +220点");
           else if (fallen.length >= 4)
             setFlash(`まとめて${fallen.length}枚落ちた！`);
         }
@@ -1235,7 +1235,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
         aria-label="コイン落としの台。コインを落として山を押す"
         onPointerDown={drop}
       />
-      <Msg perf={perf}>{flash || "タップでも落とせる。金のコインは150点"}</Msg>
+      <Msg perf={perf}>{flash || "タップでも落とせる。金のコインは220点"}</Msg>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
         <button type="button" aria-label="コインを落とす" className={btnCls(perf)} onClick={drop}>
           コインを落とす

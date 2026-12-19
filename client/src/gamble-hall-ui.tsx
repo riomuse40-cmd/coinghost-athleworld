@@ -12,14 +12,14 @@
 // without a cap. The other gambling games live here too,
 // settled the same way: fee in, chips out as coins.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { fmtLog10, fmtShort } from "./game";
+import { fmtLog10 } from "./game";
 import { BlackjackGame } from "./cards-ui";
 import { HighLowGame, PokerGame, SlotGame } from "./more-games-ui";
 import { DiceGame } from "./extra-games-ui";
 import { CrashGame } from "./new-games-ui";
 import {
-  BingoGame, HorseRaceGame, PachinkoGame, PusherGame,
-  RouletteGame, ScratchGame, WheelGame,
+BingoGame, HorseRaceGame, PachinkoGame, PusherGame,
+RouletteGame, ScratchGame, WheelGame,
 } from "./gamble-ui";
 
 export interface GambleHallProps {
@@ -41,16 +41,21 @@ export interface GambleHallProps {
 
 // Paytable (user spec, no incremental upgrades):
 // 777 = 777x, ★★★ = 100x, every other triple = 4x.
-// Weights retuned so the whole machine returns ~92%
-// (simulated: EV 0.920, any win 17.5% of spins).
+// Odds raised 2026-12-19 (user: 絶対勝てない): common
+// symbols are much heavier so a triple lands on ~27% of
+// spins (was ~17.5%), and 7 / ★ are heavier too, so
+// 777 is ~1/7,900 and ★★★ ~1/980 (both better than
+// before). Simulated return ~144% — deliberately
+// player-favourable, since the old ~93% machine with a
+// 4x minimum payout meant most spins lost the whole bet.
 const SYMBOLS = [
-  { mark: "7", color: "#e53935", weight: 1, pay: 777 },
-  { mark: "★", color: "#f9a825", weight: 2, pay: 100 },
-  { mark: "◆", color: "#8e24aa", weight: 4, pay: 4 },
-  { mark: "♥", color: "#ec407a", weight: 5, pay: 4 },
-  { mark: "●", color: "#1e88e5", weight: 7, pay: 4 },
-  { mark: "▲", color: "#43a047", weight: 8, pay: 4 },
-  { mark: "■", color: "#fb8c00", weight: 9, pay: 4 },
+  { mark: "7", color: "#e53935", weight: 3, pay: 777 },
+  { mark: "★", color: "#f9a825", weight: 6, pay: 100 },
+  { mark: "◆", color: "#8e24aa", weight: 7, pay: 4 },
+  { mark: "♥", color: "#ec407a", weight: 10, pay: 4 },
+  { mark: "●", color: "#1e88e5", weight: 16, pay: 4 },
+  { mark: "▲", color: "#43a047", weight: 24, pay: 4 },
+  { mark: "■", color: "#fb8c00", weight: 36, pay: 4 },
 ] as const;
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]] as const;
 
@@ -105,7 +110,7 @@ const SIDE_GAMES = [
   { id: "pachinko", name: "パチンコ", symbol: "●", color: "#42a5f5",
     desc: "オート発射で大当たり抽選", pay: "大当たりで跳ねる" },
   { id: "roulette", name: "ルーレット", symbol: "◎", color: "#e53935",
-    desc: "赤黒・数字に賭ける", pay: "数字的中36倍" },
+    desc: "赤黒・数字に賭ける", pay: "数字的中40倍・赤黒2.2倍" },
   { id: "horserace", name: "競馬", symbol: "馬", color: "#66bb6a",
     desc: "6頭の狐レースに賭ける", pay: "人気薄ほど高配当" },
   { id: "wheel", name: "ホイール", symbol: "✿", color: "#ab47bc",
@@ -127,13 +132,22 @@ const SIDE_GAMES = [
   { id: "minislot", name: "ミニスロット", symbol: "★", color: "#fdd835",
     desc: "リールを止める腕試し", pay: "星がそろえば大当たり" },
   { id: "crash", name: "星屑クラッシュ", symbol: "墜", color: "#26c6da",
-    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約97%" },
+    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約108%" },
 ] as const;
 type SideId = (typeof SIDE_GAMES)[number]["id"];
 
+// Settlement divisor per cabinet (see finishSide): the
+// score that returns exactly the bet. Shown at the seat
+// so the break-even point is never a mystery.
+const SIDE_DIVISORS: Record<string, number> = {
+  pachinko: 1400, roulette: 900, horserace: 900,
+  wheel: 900, pusher: 700, scratch: 900, bingo: 900,
+  blackjack: 900, poker: 700, highlow: 900,
+  dice: 1300, minislot: 400, crash: 900,
+};
+
 export function GambleHall(props: GambleHallProps) {
   const { perf } = props;
-  const lv = props.gambleLv;
   const payoutMul = 1; // 強化なし: 配当表そのまま
   const machines = 1;
   // no floor: every speed level really does spin faster
@@ -406,15 +420,36 @@ export function GambleHall(props: GambleHallProps) {
     setFlash("");
   };
   const finishSide = (score: number, ratio: number, note: string) => {
-    // chip games settle score/1000 (1000 chips = the bet);
-    // pachinko scores points, not chips: its average
-    // session is ~1700 points, so /2000 settles near
-    // 0.85x before the payout upgrade lifts it past 1x
-    const chipsMul = Math.max(0, score) / (view === "pachinko" ? 1500 : 760);
+    // Settlement divisor per cabinet, calibrated to what
+    // each game actually scores (2026-12-19 odds raise):
+    // chip games start at 1000 chips and settle 1000 =
+    // the bet exactly, amplifying only gains above it;
+    // score games
+    // (poker, high-low, mini slot...) never reach 1000 in
+    // a normal session, and the old flat /760 made them
+    // near-unwinnable (poker averaged ~0.3x). Each divisor
+    // sits below that game's typical score, so a normal
+    // session profits and a good one jumps.
+    // chip games start at 1000 chips: settling at or
+    // below 1000 returns exactly that share of the bet
+    // (no free profit for cashing out untouched), and
+    // only the part above 1000 is amplified by /900
+    const CHIP_GAMES = new Set([
+      "roulette", "horserace", "wheel", "scratch",
+      "bingo", "crash", "blackjack",
+    ]);
+    const chipsMul = CHIP_GAMES.has(view as string)
+      ? score <= 1000
+        ? Math.max(0, score) / 1000
+        : 1 + (score - 1000) / 900
+      : Math.max(0, score) / (SIDE_DIVISORS[view as string] ?? 900);
     // 連勝ボーナス: consecutive profitable finishes at the
     // side cabinets pay +10% each, up to +50% — the other
     // machines get a hot streak like the main slot's 連チャン
-    const streakBonus = 1 + Math.min(0.8, sideStreak * 0.1);
+    // streak bonus only on a genuinely profitable finish,
+    // so cashing out untouched chips cannot farm it
+    const streakBonus = chipsMul > 1.05
+      ? 1 + Math.min(0.8, sideStreak * 0.1) : 1;
     const effMul = chipsMul * payoutMul * streakBonus;
     if (effMul > 0 && sideFeeLog > 0) {
       const winLog = sideFeeLog + Math.log10(effMul);
@@ -696,7 +731,7 @@ export function GambleHall(props: GambleHallProps) {
               {cabinet(
                 "★メインスロット", "777", "#e53935",
                 "オート回転・配当表そのまま（強化なし）",
-                "777で777倍・星3連100倍・その他3連は全部4倍",
+                "777で777倍・星3連100倍・その他3連4倍（3連 約27%）",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
               )}
@@ -799,7 +834,7 @@ export function GambleHall(props: GambleHallProps) {
                 </div>
               ) : null}
               <p className={`font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                {flash || "3つそろった列だけ配当。777は50倍＋ジャックポット積立全部"}
+                {flash || "3つそろった列だけ配当。777は777倍＋ジャックポット積立全部"}
               </p>
               {drops.length > 0 && (
                 <p className={`font-black text-[#ba68c8] ${perf ? "text-[18px]" : "text-[16px]"}`}>
@@ -855,7 +890,7 @@ export function GambleHall(props: GambleHallProps) {
               </div>
             )}
             <p className={`mt-2 text-center font-bold ${perf ? "text-[16px]" : "text-[14.5px] opacity-80"}`}>
-              配当表（そろった1ライン）：777=50倍 ★★★=25倍 ◆=12倍 ♥=6倍 ●=4倍 ▲=3倍 ■=2倍
+              配当表（そろった1ライン）：777=777倍 ★★★=100倍 その他の3連は全部4倍。3連は約27%で出る
             </p>
           </div>
           </>
@@ -888,7 +923,9 @@ export function GambleHall(props: GambleHallProps) {
                     {seatedGame.desc}。{seatedGame.pay}
                   </p>
                   <p className={`mt-1 font-bold ${perf ? "text-[17px]" : "text-[15.5px] opacity-85"}`}>
-                    持ち点{Math.round(1000 / payoutMul).toLocaleString("ja-JP")}点でトントン（配当×{payoutMul.toFixed(2)}込み）。増やして精算しよう
+                    {["roulette","horserace","wheel","scratch","bingo","crash","blackjack"].includes(seatedGame.id)
+                      ? "1000点でベットとトントン。超えた分は上乗せして精算されるよ"
+                      : `${(SIDE_DIVISORS[seatedGame.id] ?? 900).toLocaleString("ja-JP")}点でベットとトントン。それを超えた分が利益になるよ`}
                   </p>
                   {confirmAll && isAll ? (
                     <div className="mt-3 flex flex-wrap justify-center gap-2">

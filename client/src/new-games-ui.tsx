@@ -37,7 +37,7 @@ const chipCls = (perf: boolean, active: boolean) =>
 // ---------- 星屑クラッシュ ----------
 // 倍率が指数で跳ね上がる星のロケット。墜落する前に
 // 降りれば倍率ぶん持ち点が増え、墜落すれば賭け点は消える。
-// 墜落点は P(墜落点>m)=0.97/m（還元率約97%）で決まる。
+// 墜落点は P(墜落点>m)=1.08/m（還元率約108%）で決まる。
 // 配当強化（power）は墜落点を少しだけ先へずらす。
 
 const CRASH_BETS = [100, 250, 500, 1000] as const;
@@ -200,10 +200,10 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
     const b = Math.min(bet, chipsRef.current);
     if (b < 10) { setMsg("持ち点が足りない。精算しよう"); return; }
     setChips((c) => c - b);
-    // crash point: P(crash > m) = 0.97 / m, capped at 100x;
+    // crash point: P(crash > m) = 1.08 / m, capped at 100x;
     // payout power nudges the point a little further out
     const u = Math.random();
-    const raw = 0.97 / Math.max(0.001, 1 - u);
+    const raw = 1.08 / Math.max(0.001, 1 - u);
     s.crashAt = Math.min(100, Math.max(1, raw * (1 + Math.min(10, power) * 0.008)));
     s.bet = b;
     s.autoAt = autoAt;
@@ -263,7 +263,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
         <span className={lastNet > 0 ? "text-[#a5d6a7]" : lastNet < 0 ? "text-[#ef9a9a]" : ""}>
           {lastNet !== 0 ? `前回 ${lastNet > 0 ? "+" : ""}${lastNet}点` : "1000点でトントン"}
         </span>
-        <span>還元率 約97%</span>
+        <span>還元率 約108%</span>
       </Hud>
       <div className="relative">
         <canvas

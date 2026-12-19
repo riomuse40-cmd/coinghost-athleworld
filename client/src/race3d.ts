@@ -551,10 +551,13 @@ function buildWorldRange(
   const dashLat = ROAD_HALF * 0.34;
   g.ribbon(track, -dashLat - 0.45, -dashLat, 0.05, dash, 0, 1, from, to);
   g.ribbon(track, dashLat, dashLat + 0.45, 0.05, dash, 0, 1, from, to);
-  if (detail === 3) {
-    // top quality road paint: centre dashes, outer lane
-    // lines and a pale worn wheel-track sheen each side
+  if (detail >= 1) {
+    // road paint: centre dashes at every non-perf
+    // quality; outer lane lines and a pale worn
+    // wheel-track sheen from normal up
     g.ribbon(track, -0.28, 0.28, 0.055, dash, 0, 1, from, to);
+  }
+  if (detail >= 2) {
     const outer = ROAD_HALF * 0.68;
     g.ribbon(track, -outer - 0.32, -outer, 0.05, dash, 0, 1, from, to);
     g.ribbon(track, outer, outer + 0.32, 0.05, dash, 0, 1, from, to);
@@ -1104,8 +1107,8 @@ export function buildKart(look: RacerLook, detail: number, isCpu: boolean): Kart
   g.quad([-nw / 2, 0.55, 2.45 * sz], [-nw / 2, 1.2, 1.15 * sz],
     [-nw / 2, 0.9, 1.15 * sz], [-nw / 2, 0.35, 2.45 * sz], look.kartDark);
   g.box(0, 0.48, 2.42 * sz, nw, 0.34, 0.24, "#263238"); // front bumper
-  // headlights
-  if (!lite) {
+  // headlights (every quality: they read at a glance)
+  {
     g.sphere(-nw * 0.32, 0.82, 2.3 * sz, 0.21, 0.21, 0.14, "#fff9c4", 7, 5, 0.8);
     g.sphere(nw * 0.32, 0.82, 2.3 * sz, 0.21, 0.21, 0.14, "#fff9c4", 7, 5, 0.8);
   }
@@ -1169,8 +1172,7 @@ export function buildKart(look: RacerLook, detail: number, isCpu: boolean): Kart
     look.cream, 8, 6);
   g.sphere(0, hy - 0.16 * sz, hz + hr * 1.08, 0.2 * sz, 0.16 * sz, 0.16 * sz,
     "#263238", 7, 5);
-  if (!lite)
-    for (const side of [-1, 1]) {
+  for (const side of [-1, 1]) {
       g.sphere(side * 0.38 * sz, hy + 0.18 * sz, hz + hr * 0.86,
         0.13 * sz, 0.17 * sz, 0.1 * sz, "#263238", 6, 5);
       g.sphere(side * 0.72 * sz, hy - 0.3 * sz, hz + hr * 0.62,
@@ -1716,7 +1718,7 @@ export class Race3D {
 
   private particleCap(): number {
     return this.detail === 0 ? 0
-      : this.detail === 1 ? 120
+      : this.detail === 1 ? 200
       : this.detail === 3 ? Race3D.MAXP : 360;
   }
 
@@ -1822,7 +1824,7 @@ export class Race3D {
       theme.sky.forEach((col, i) => {
         gl.uniform3fv(loc.skyC[i] ?? null, rgb(col));
       });
-      gl.uniform1f(loc.skyPretty, this.detail >= 2 ? 1 : 0);
+      gl.uniform1f(loc.skyPretty, this.detail >= 2 ? 1 : this.detail === 1 ? 0.65 : 0);
       gl.uniform1f(loc.skyTime, t);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc.skyPos);
@@ -1840,7 +1842,7 @@ export class Race3D {
     gl.uniform2f(loc.uFogRange, fogRange[0], fogRange[1]);
     gl.uniform1f(loc.uAlpha, 1);
     gl.uniform3f(loc.uCamPos, camPos[0], camPos[1], camPos[2]);
-    gl.uniform1f(loc.uPretty, this.detail === 3 ? 1 : this.detail === 2 ? 0.62 : 0);
+    gl.uniform1f(loc.uPretty, this.detail === 3 ? 1 : this.detail === 2 ? 0.72 : this.detail === 1 ? 0.45 : 0);
     gl.uniform1f(loc.uTime, t);
     const bindGeo = (b: GlBuffer) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
@@ -2129,7 +2131,7 @@ export class Race3D {
     // ----- particles -----
     const cap = this.particleCap();
     if (cap > 0 && dt > 0) {
-      const spawnScale = light ? 0.25 : this.detail === 3 ? 1 : 0.8;
+      const spawnScale = light ? 0.5 : this.detail === 3 ? 1 : 0.9;
       const rear = (r: RacerDraw, side: number): V3 => {
         const f = r.frame;
         const lat = r.lateral * ROAD_HALF + side * 1.7;
@@ -2158,12 +2160,18 @@ export class Race3D {
       }
       if (p.boostT > 0) {
         const cols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
-        for (const side of [-1, 1])
+        for (const side of [-1, 1]) {
           if (Math.random() < 0.95 * spawnScale)
             this.spawn(rear(player, side * 0.55),
               [-pf.tx * (16 + Math.random() * 8), 0.4,
                -pf.tz * (16 + Math.random() * 8)],
-              cols[p.boostTier] || "#ffa726", 1.15, 0.3, -1.6, 0.9);
+              cols[p.boostTier] || "#ffa726", 1.35, 0.32, -1.6, 0.95);
+          if (Math.random() < 0.7 * spawnScale)
+            this.spawn(rear(player, side * 0.55),
+              [-pf.tx * (11 + Math.random() * 5), 0.3,
+               -pf.tz * (11 + Math.random() * 5)],
+              "#fff8e1", 0.7, 0.2, -1.2, 0.9);
+        }
       }
       // revving on the grid: exhaust flame whose colour
       // is the verdict — red too early, green in the
@@ -2211,9 +2219,9 @@ export class Race3D {
           p.coinDelta >= 0 ? "#ffd54f" : "#ef5350",
           0.55, 0.5, 0.2, 0.95);
       // CPU drift smoke + tier sparks + boost flame,
-      // only near the camera, normal+ — so a rival's
-      // charge and boost read like the player's own
-      if (this.detail >= 2)
+      // only near the camera — so a rival's charge and
+      // boost read like the player's own
+      if (this.detail >= 1)
         s.cpus.forEach((c, ci) => {
           if (!c.drifting && c.boostT <= 0) return;
           const r = racers[ci + 1] as RacerDraw;

@@ -3516,26 +3516,26 @@ export const PERKS: PerkDef[] = [
   // the stamp (x1.35 a level, every stage, own laps only) at a
   // price that makes running laps yourself clearly out-pay
   // leaving the work to shadow foxes
-  { id: "coinbag", name: "まるもうけ袋", desc: "自分のクリア報酬 1段ごとに×1.35", stage: 1, base: 240, growth: 2.95 },
-  { id: "fortune", name: "幸運の小判", desc: "試練の報酬 +8%", stage: 1, base: 1200, growth: 2.35 },
-  { id: "shadowbell", name: "影の鈴", desc: "影狐の持ち帰り +10%", stage: 1, base: 1100, growth: 2.50 },
-  { id: "timebonus", name: "韋駄天の褒美", desc: "速さの褒美 +15%", stage: 1, base: 300, growth: 2.55 },
-  { id: "recordpen", name: "記録の羽ペン", desc: "最速を塗り替えたときの褒美が増える", stage: 2, base: 720, growth: 2.75 },
-  { id: "merchant", name: "商いの札", desc: "工房の値段が少しずつ下がる", stage: 2, base: 800, growth: 3.20 },
-  { id: "firstbonus", name: "開拓の札", desc: "初めてのクリアの褒美 +25%", stage: 2, base: 640, growth: 2.55 },
-  { id: "moonseal", name: "月影の札", desc: "留守のあいだの持ち帰り +25%", stage: 3, base: 540, growth: 2.55 },
-  { id: "sealbonus", name: "印の小判", desc: "新しい印を取るたび、コインをもらえる", stage: 3, base: 456, growth: 2.50 },
-  { id: "ghostcall", name: "影狐の呼び声", desc: "影狐を呼ぶ値段が少しずつ下がる", stage: 3, base: 420, growth: 2.95 },
-  { id: "unitcraft", name: "刻印の匠", desc: "報酬の刻印の値段が少しずつ下がる", stage: 4, base: 340, growth: 3.05 },
-  { id: "emblembonus", name: "紋章の加護", desc: "紋章1つにつき、すべてのコイン +2%", stage: 4, base: 360, growth: 2.60 },
-  { id: "luck", name: "宝探しの札", desc: "クリアのとき、たまに報酬が増える", stage: 4, base: 350, growth: 2.60 },
-  { id: "starfeather", name: "星の羽", desc: "試練で落ちても、回数分だけ受け止める", stage: 5, base: 420, growth: 2.45 },
-  { id: "ghostnest", name: "影狐の巣", desc: "影狐の持ち帰り +6%", stage: 5, base: 420, growth: 2.55 },
-  { id: "crownstamp", name: "王冠の刻印", desc: "すべてのコイン +10%", stage: 6, base: 400, growth: 3.00 },
-  { id: "shadowclone", name: "影分身の札", desc: "影狐の持ち帰り +8%", stage: 6, base: 360, growth: 2.65 },
-  { id: "stardust", name: "星屑の小判", desc: "すべてのコイン +12%", stage: 7, base: 300, growth: 3.05 },
-  { id: "foxstar", name: "星狐の首輪", desc: "影狐の持ち帰り +12%", stage: 7, base: 270, growth: 2.60 },
-  { id: "lapbell", name: "周回の鈴", desc: "速さの褒美 +20%", stage: 7, base: 240, growth: 2.65 },
+  { id: "coinbag", name: "まるもうけ袋", desc: "自分のクリア報酬 1段ごとに×1.35", stage: 1, base: 240, growth: 1.95 },
+  { id: "fortune", name: "幸運の小判", desc: "試練の報酬 +8%", stage: 1, base: 1200, growth: 1.95 },
+  { id: "shadowbell", name: "影の鈴", desc: "影狐の持ち帰り +10%", stage: 1, base: 1100, growth: 2.10 },
+  { id: "timebonus", name: "韋駄天の褒美", desc: "速さの褒美 +15%", stage: 1, base: 300, growth: 2.15 },
+  { id: "recordpen", name: "記録の羽ペン", desc: "最速を塗り替えたときの褒美が増える", stage: 2, base: 720, growth: 2.35 },
+  { id: "merchant", name: "商いの札", desc: "工房の値段が少しずつ下がる", stage: 2, base: 800, growth: 2.80 },
+  { id: "firstbonus", name: "開拓の札", desc: "初めてのクリアの褒美 +25%", stage: 2, base: 640, growth: 2.15 },
+  { id: "moonseal", name: "月影の札", desc: "留守のあいだの持ち帰り +25%", stage: 3, base: 540, growth: 2.15 },
+  { id: "sealbonus", name: "印の小判", desc: "新しい印を取るたび、コインをもらえる", stage: 3, base: 456, growth: 2.10 },
+  { id: "ghostcall", name: "影狐の呼び声", desc: "影狐を呼ぶ値段が少しずつ下がる", stage: 3, base: 420, growth: 2.55 },
+  { id: "unitcraft", name: "刻印の匠", desc: "報酬の刻印の値段が少しずつ下がる", stage: 4, base: 340, growth: 2.65 },
+  { id: "emblembonus", name: "紋章の加護", desc: "紋章1つにつき、すべてのコイン +2%", stage: 4, base: 360, growth: 2.20 },
+  { id: "luck", name: "宝探しの札", desc: "クリアのとき、たまに報酬が増える", stage: 4, base: 350, growth: 2.20 },
+  { id: "starfeather", name: "星の羽", desc: "試練で落ちても、回数分だけ受け止める", stage: 5, base: 420, growth: 2.05 },
+  { id: "ghostnest", name: "影狐の巣", desc: "影狐の持ち帰り +6%", stage: 5, base: 420, growth: 2.15 },
+  { id: "crownstamp", name: "王冠の刻印", desc: "すべてのコイン +10%", stage: 6, base: 400, growth: 2.60 },
+  { id: "shadowclone", name: "影分身の札", desc: "影狐の持ち帰り +8%", stage: 6, base: 360, growth: 2.25 },
+  { id: "stardust", name: "星屑の小判", desc: "すべてのコイン +12%", stage: 7, base: 300, growth: 2.65 },
+  { id: "foxstar", name: "星狐の首輪", desc: "影狐の持ち帰り +12%", stage: 7, base: 270, growth: 2.20 },
+  { id: "lapbell", name: "周回の鈴", desc: "速さの褒美 +20%", stage: 7, base: 240, growth: 2.25 },
 ];
 
 export const perkById = (id: string): PerkDef =>
@@ -3945,9 +3945,9 @@ export const COURSES: CourseDef[] = [
   { id: 1, name: "翡翠の回廊", short: "翡翠", par: 8, base: 18, color: "#2e7d6b", desc: "翡翠の紋章", floorY: STAGE_Y[1] as number },
   { id: 2, name: "黄昏の礼拝堂", short: "黄昏", par: 8.5, base: 270, color: "#b45a2d", desc: "黄昏の紋章", floorY: STAGE_Y[2] as number },
   { id: 3, name: "蒼氷の聖堂", short: "蒼氷", par: 9, base: 1200, color: "#2d6fa3", desc: "蒼氷の紋章", floorY: STAGE_Y[3] as number },
-  { id: 4, name: "深淵の泉", short: "深淵", par: 8.5, base: 4000, color: "#274b8f", desc: "深淵の紋章", floorY: STAGE_Y[4] as number },
-  { id: 5, name: "紫苑の回廊", short: "紫苑", par: 8.5, base: 11000, color: "#6a4a9e", desc: "紫苑の紋章", floorY: STAGE_Y[5] as number },
-  { id: 6, name: "星冠への階段", short: "星冠階段", par: 8, base: 27000, color: "#8a6d1f", desc: "星冠階段の紋章", floorY: STAGE_Y[6] as number },
+  { id: 4, name: "深淵の泉", short: "深淵", par: 8.5, base: 7000, color: "#274b8f", desc: "深淵の紋章", floorY: STAGE_Y[4] as number },
+  { id: 5, name: "紫苑の回廊", short: "紫苑", par: 8.5, base: 22000, color: "#6a4a9e", desc: "紫苑の紋章", floorY: STAGE_Y[5] as number },
+  { id: 6, name: "星冠への階段", short: "星冠階段", par: 8, base: 60000, color: "#8a6d1f", desc: "星冠階段の紋章", floorY: STAGE_Y[6] as number },
 ];
 
 // The hidden course: a short loop above the summit, reached the
@@ -3957,7 +3957,7 @@ export const COURSES: CourseDef[] = [
 // so once found it is the most efficient lap in the tower, and it
 // keeps getting richer. base here only seeds its stamp price.
 export const HIDDEN_COURSE: CourseDef = {
-  id: 7, name: "星屑の秘回廊", short: "秘回廊", par: 6, base: 42000,
+  id: 7, name: "星屑の秘回廊", short: "秘回廊", par: 6, base: 90000,
   color: "#ab47bc", desc: "星屑の印", floorY: HIDDEN_Y,
 };
 export const ALL_COURSES: CourseDef[] = [...COURSES, HIDDEN_COURSE];
@@ -4001,18 +4001,18 @@ const growPriceLog = (base: number, rate: number, lv: number): number => {
 };
 
 // 星屑の泉: the endgame coin sink. The first offering is
-// thirty million coins and every level costs seven times the
+// thirty million coins and every level costs 4.5 times the
 // last, forever — leftover wealth always has somewhere
 // grand to go. Each level decorates the tower (lanterns,
-// banners, fireworks, a crown of light) and adds +2% to
+// banners, fireworks, a crown of light) and adds +5% to
 // all coin income; it never touches speed or jump, so no
 // technique gate is ever bought past.
 export const altarCost = (lv: number) => {
-  const raw = 30_000_000 * Math.pow(7, lv);
+  const raw = 30_000_000 * Math.pow(4.5, lv);
   return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
 export const altarCostLog = (lv: number): number =>
-  Math.log10(30_000_000) + lv * Math.log10(7);
+  Math.log10(30_000_000) + lv * Math.log10(4.5);
 export const ALTAR_TITLES = [
   "星屑の泉", "灯火の塔", "旗はためく塔", "花火の塔",
   "星冠の塔", "極光の塔", "伝説の塔",
@@ -4024,22 +4024,22 @@ export const altarTitle = (lv: number) =>
 // clear & fox payout by another ×1.5 — compounding, and scoped
 // to its own stage only. It is the widest enhancement in the
 // workshop, so its price inflates the most violently of all
-// from the second level on (×3.1 a level, base rising with the
+// from the second level on (×2.3 a level, base rising with the
 // stage), and a level also raises every shadow fox's payout
 // with it.
 export const unitMul = (lv: number) => clampMul(Math.pow(1.5, lv));
 export const unitCost = (courseId: number, lv: number) =>
-  growPrice(120 * Math.pow(2.2, courseId - 1), 3.05 + 0.03 * courseId, lv);
+  growPrice(120 * Math.pow(2.2, courseId - 1), 1.95 + 0.02 * courseId, lv);
 export const unitCostLog = (courseId: number, lv: number) =>
-  growPriceLog(120 * Math.pow(2.2, courseId - 1), 3.05 + 0.03 * courseId, lv);
+  growPriceLog(120 * Math.pow(2.2, courseId - 1), 1.95 + 0.02 * courseId, lv);
 
 // shadow-fox speed: +20% replay speed per level, forever — a
 // wide enhancement, priced to inflate accordingly.
 export const ghostSpeedMul = (lv: number) => clampMul(1 + 0.2 * lv);
 export const ghostSpeedCost = (courseId: number, lv: number) =>
-  growPrice(1000 * Math.pow(2.2, courseId - 1), 2.7 + 0.04 * courseId, lv);
+  growPrice(1000 * Math.pow(1.6, courseId - 1), 2.05 + 0.02 * courseId, lv);
 export const ghostSpeedCostLog = (courseId: number, lv: number) =>
-  growPriceLog(1000 * Math.pow(2.2, courseId - 1), 2.7 + 0.04 * courseId, lv);
+  growPriceLog(1000 * Math.pow(1.6, courseId - 1), 2.05 + 0.02 * courseId, lv);
 
 // a refinement's price: its base, inflated by its own growth
 // rate (set by the width of its effect) plus a stage premium,
@@ -4071,7 +4071,7 @@ export const discountFactor = (perLevel: number, lv: number) =>
 // hesitating over, paced so the last stage clears in roughly
 // five hours of a first life.
 export const PRICE_LEVELS: Record<number, number> = {
-  1: 1, 2: 20, 3: 80, 4: 240, 5: 650, 6: 1500, 7: 2600, 8: 1500,
+  1: 1, 2: 20, 3: 80, 4: 120, 5: 260, 6: 520, 7: 800, 8: 520,
 };
 
 // ---------- scene data ----------
@@ -11676,7 +11676,7 @@ export class Game {
     // the hidden course pays more for every emblem won, so its lap
     // stays the most efficient in the tower all the way up
     const base =
-      courseId === 7 ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
+      courseId === 7 ? 40000 + 30000 * this.emblems() : courseById(courseId).base;
     return clampCoin(base * unitMul(this.unitLv(courseId)));
   }
   private coinMul() {
@@ -11687,8 +11687,8 @@ export class Game {
       this.rebirthMul() *
       // skin / pet / effect coin skill
       (1 + this.gearStats().coin / 100) *
-      // 星屑の泉 offerings: +2% a level, forever
-      (1 + 0.02 * this.save.altarLv) *
+      // 星屑の泉 offerings: +5% a level, forever
+      (1 + 0.05 * this.save.altarLv) *
       // 星のかけら found exploring: +1% each, this life
       (1 + 0.01 * this.save.starShards.length)
     );
@@ -11699,7 +11699,7 @@ export class Game {
   // terms; everything else is a plain factor)
   private clearBaseLog10(courseId: number): number {
     const base =
-      courseId === 7 ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
+      courseId === 7 ? 40000 + 30000 * this.emblems() : courseById(courseId).base;
     const log = (n: number) => Math.log10(Math.max(1e-300, n));
     return (
       log(base) + log(1.5) +
@@ -11712,7 +11712,7 @@ export class Game {
       log(1 + 0.15 * this.rebirthPerkLv("hoshi")) +
       log(1 + 0.2 * this.save.totalShards) +
       log(1 + this.gearStats().coin / 100) +
-      log(1 + 0.02 * this.save.altarLv) +
+      log(1 + 0.05 * this.save.altarLv) +
       log(1 + 0.01 * this.save.starShards.length)
     );
   }
@@ -11818,7 +11818,7 @@ export class Game {
     callLv = this.perk("ghostcall"),
   ) {
     const call = discountFactor(0.08, callLv);
-    const raw = growPrice(1500 * Math.pow(2.2, courseId - 1), 2.45 + 0.03 * courseId, owned);
+    const raw = growPrice(1500 * Math.pow(1.6, courseId - 1), 1.95 + 0.02 * courseId, owned);
     return this.price(raw * call);
   }
   private ghostCostLog(
@@ -11827,7 +11827,7 @@ export class Game {
     callLv = this.perk("ghostcall"),
   ) {
     return this.priceLog(
-      growPriceLog(1500 * Math.pow(2.2, courseId - 1), 2.45 + 0.03 * courseId, owned) +
+      growPriceLog(1500 * Math.pow(1.6, courseId - 1), 1.95 + 0.02 * courseId, owned) +
       Math.log10(discountFactor(0.08, callLv)));
   }
   private emblems() {
@@ -11915,7 +11915,7 @@ export class Game {
   // visibly stopped. In log space it never does.
   private ghostPayoutLog10(courseId: number): number {
     const base = courseId === 7
-      ? 18000 + 13000 * this.emblems() : courseById(courseId).base;
+      ? 40000 + 30000 * this.emblems() : courseById(courseId).base;
     const log = (n: number) => Math.log10(Math.max(1e-300, n));
     return (
       log(base) +
