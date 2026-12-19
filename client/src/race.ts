@@ -3939,30 +3939,34 @@ export function drawRaceHud(
     });
   }
 
-  // speed, bottom right above the touch buttons
+  // speed, bottom right above the touch buttons; on a
+  // phone it sits one row higher so the drift gauge
+  // below it never slides underneath either panel
+  const speedTop = viewH - (viewW < 640 ? 252 : 206);
   ctx.textAlign = "right";
   ctx.fillStyle = panel;
-  rr(ctx, viewW - 168, viewH - 206, 154, 62, 14);
+  rr(ctx, viewW - 168, speedTop, 154, 62, 14);
   ctx.fill();
   ctx.fillStyle = p.boostT > 0 ? "#ffa726" : ink;
   ctx.font = `900 38px ${FONT}`;
-  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 100)}`, viewW - 66, viewH - 174);
+  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 100)}`, viewW - 66, speedTop + 32);
   ctx.font = `900 16px ${FONT}`;
   ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
-  ctx.fillText("km/h", viewW - 24, viewH - 164);
+  ctx.fillText("km/h", viewW - 24, speedTop + 42);
 
   // drift charge bar, bottom centre — the gauge the
-  // whole race is played around
+  // whole race is played around. On a phone the whole
+  // panel clears the big touch keys underneath it.
   if (s.phase === "racing") {
-    const bw = Math.min(viewW * 0.4, 380);
+    const bw = Math.min(viewW * (viewW < 640 ? 0.44 : 0.4), 380);
     const bx = (viewW - bw) / 2;
-    const by = viewH - (viewW < 640 ? 126 : 64);
+    const by = viewH - (viewW < 640 ? 150 : 64);
     const tier = chargeTier(p.charge);
     ctx.fillStyle = panel;
     rr(ctx, bx - 12, by - 30, bw + 24, 58, 14);
     ctx.fill();
     ctx.textAlign = "center";
-    ctx.font = `900 17px ${FONT}`;
+    ctx.font = `900 ${viewW < 640 ? 15 : 17}px ${FONT}`;
     ctx.fillStyle = p.boostT > 0 ? "#ffa726"
       : p.drifting ? (tier > 0 ? (TIER_COLORS[tier] as string) : ink)
       : perf ? "#455a64" : "rgba(255,255,255,0.8)";
@@ -3971,7 +3975,7 @@ export function drawRaceHud(
         ? (p.trickQuality >= 0.72
           ? "JA大成功！着地で大ブースト"
           : "JA成功！着地でブースト")
-        : "JAは離れる瞬間！今すぐトリック（↑）")
+        : "JAは離れる瞬間！ドリフト／JAキー")
       : p.landT > 0.25 && p.boostT > 0 ? "着地ブースト！"
       : null;
     // no advance hint for shortcuts — they are hidden.
@@ -3991,7 +3995,7 @@ export function drawRaceHud(
         let ahead = ramp.seg * SEG_LEN - lapDist;
         if (ahead < -len / 2) ahead += len;
         if (ahead > 0 && ahead < 7500) {
-          rampHint = "ジャンプ台！離れる瞬間にトリック（↑）でJA";
+          rampHint = viewW < 640 ? "ジャンプ台！離れる瞬間にドリフト／JA" : "ジャンプ台！離れる瞬間にドリフトと同じキーでJA";
           break;
         }
       }
@@ -4012,7 +4016,9 @@ export function drawRaceHud(
           : tier === 2 ? "橙！もっと溜めるか離すか"
           : tier === 1 ? "青！離せばブースト"
           : "ドリフト中…溜めてる")
-        : "ドリフトで溜めて離してブースト（直線でも溜まる）"),
+        : viewW < 640
+          ? "ドリフト→離してブースト"
+          : "ドリフトで溜めて離してブースト（直線でも溜まる）"),
       viewW / 2, by - 13,
     );
     ctx.fillStyle = perf ? "#cfd8dc" : "rgba(255,255,255,0.25)";
@@ -4054,18 +4060,18 @@ export function drawRaceHud(
     ctx.fillText(String(n), viewW / 2, viewH * 0.45);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
-    ctx.fillStyle = "rgba(13,18,38,0.62)";
+    ctx.fillStyle = panel;
     rr(ctx, viewW / 2 - Math.min(330, viewW * 0.46), viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18,
       Math.min(660, viewW * 0.92), 104, 16);
     ctx.fill();
-    ctx.font = `900 22px ${FONT}`;
+    ctx.font = `900 ${viewW < 560 ? 18 : 22}px ${FONT}`;
     ctx.fillStyle = ink;
     ctx.fillText(s.mode === "ta" ? `タイムアタック ・ 3周${s.ghost ? ` ・ ゴースト ${s.ghost.name} ${fmtRaceTime(s.ghost.time)}` : ""}` : "星屑グランプリ ・ 8人対戦 ・ 3周", viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 30);
     // the start-dash lesson, with live feedback on the
     // rev: green in the zone, red if it started at "3"
     const revState = !p.revving ? null
       : p.revAt > 2.3 ? "early" : p.revAt > 1.15 ? "perfect" : "late";
-    ctx.font = `900 ${viewW < 560 ? 16 : 19}px ${FONT}`;
+    ctx.font = `900 ${viewW < 560 ? 15 : 19}px ${FONT}`;
     ctx.fillStyle = revState === "early" ? "#ef5350"
       : revState === "perfect" ? "#a5d6a7"
       : revState === "late" ? "#ffd54f"
@@ -4075,14 +4081,14 @@ export function drawRaceHud(
       : revState === "perfect" ? "そのまま押しっぱなし！スタートダッシュ"
       : revState === "late" ? "押しっぱなしで小さくダッシュ"
       : viewW < 560
-        ? "2が出たらドリフト押しっぱなしでスタートダッシュ！"
+        ? "2でドリフト押しっぱなし！"
         : "2が出たら Shift／↑ 押しっぱなしでスタートダッシュ（早すぎるとエンスト）",
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 60);
-    ctx.font = `800 ${viewW < 560 ? 15 : 18}px ${FONT}`;
-    ctx.fillStyle = perf ? "#37474f" : "rgba(255,255,255,0.9)";
+    ctx.font = `800 ${viewW < 560 ? 14 : 18}px ${FONT}`;
+    ctx.fillStyle = perf ? "#10222e" : "rgba(255,255,255,0.9)";
     ctx.fillText(viewW < 560
-      ? "◀▶ ハンドル ・ ドリフト→離してブースト ・ 空中でトリック"
-      : "←→ ハンドル ・ Shift ドリフト（溜めて離すとブースト）・ ↑ トリック ・ ↓ ブレーキ",
+      ? "◀▶ ハンドル ・ ドリフト／JAは同じボタン"
+      : "←→ ハンドル ・ Shift／↑ ドリフトとJA（同じキー）・ ↓ ブレーキ",
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 90);
   } else if (s.time < 0.8 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;

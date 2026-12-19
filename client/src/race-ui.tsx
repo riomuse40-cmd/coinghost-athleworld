@@ -1565,11 +1565,11 @@ export function RaceScreen(props: {
         try { return window.localStorage.getItem("cg-device-mode") !== "pc"; }
         catch { return true; }
       })() && (<>
-      <div className="absolute bottom-5 left-4 z-10 flex gap-3 pb-safe">
+      <div className="absolute bottom-4 left-3 z-10 flex gap-2 pb-safe">
         <button
           type="button"
           aria-label="左へハンドル"
-          className={`${touchBtn} h-[min(7rem,24vw)] w-[min(7rem,24vw)] border-white/60 bg-black/45 text-[40px]`}
+          className={`${touchBtn} h-[min(7rem,21vw)] w-[min(7rem,21vw)] border-white/60 bg-black/45 text-[40px]`}
           {...bind("left")}
         >
           ◀
@@ -1577,17 +1577,17 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="右へハンドル"
-          className={`${touchBtn} h-[min(7rem,24vw)] w-[min(7rem,24vw)] border-white/60 bg-black/45 text-[40px]`}
+          className={`${touchBtn} h-[min(7rem,21vw)] w-[min(7rem,21vw)] border-white/60 bg-black/45 text-[40px]`}
           {...bind("right")}
         >
           ▶
         </button>
       </div>
-      <div className="absolute bottom-5 right-4 z-10 flex items-end gap-3 pb-safe">
+      <div className="absolute bottom-4 right-3 z-10 flex items-end gap-2 pb-safe">
         <button
           type="button"
           aria-label="ブレーキ"
-          className={`${touchBtn} h-[min(5.5rem,19vw)] w-[min(5.5rem,19vw)] border-white/60 bg-black/45 text-[17px]`}
+          className={`${touchBtn} h-[min(5.5rem,16vw)] w-[min(5.5rem,16vw)] border-white/60 bg-black/45 text-[17px]`}
           {...bind("brake")}
         >
           ブレーキ
@@ -1595,7 +1595,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="ドリフトとJA（同じボタン。押し続けて溜め、離すとブースト。ジャンプ台を離れる瞬間に押すとJA）"
-          className={`${touchBtn} h-[min(8rem,28vw)] w-[min(8rem,28vw)] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[21px]`}
+          className={`${touchBtn} h-[min(8rem,24vw)] w-[min(8rem,24vw)] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[21px]`}
           onPointerDown={(e) => {
             e.preventDefault();
             (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
