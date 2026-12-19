@@ -3925,6 +3925,10 @@ export function App() {
                 </span>
               )}
             </div>
+            {hud && (() => { const m = hud.objective.match(/(\d+(?:\.\d+)?)%/); const pct = m ? Math.min(100, parseFloat(m[1] ?? "0")) : null; return pct !== null ? (
+              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-white/18" aria-label={`目標の進み具合 ${pct}%`}>
+                <div className="h-full rounded-full bg-[#ffd93b]" style={{ width: `${pct}%` }} />
+              </div>) : null; })()}
             {hud && !hud.inArena && hud.lapPerMin > 0 && (
               <div className={`mt-0.5 font-bold tabular-nums ${hud.quality === "performance" ? "text-[14.5px] text-[#ffe082]" : "text-[12.5px] text-[#ffe082]/85"}`}>
                 周回効率 目安 約{fmtRate(hud.lapPerMin)}枚/分 ・ 1周 +{fmtPurse(hud.lapPayout)}枚
