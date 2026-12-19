@@ -16428,6 +16428,42 @@ export class Game {
     for (let x = -mistDrift - 512; x < cssW; x += 512)
       ctx.drawImage(mist, x, cssH - 92, 512, 128);
     ctx.restore();
+    // cg-max-starfall-0053: slow starlight streaks drifting
+    // down the foreground, tinted by the floor jewel —
+    // one pre-painted sprite blitted a few times, alpha
+    // kept low and streaks thin so the centre stays clear.
+    // This pass only runs at きれいMAX (drawPrettyForeground
+    // is gated on !flat, i.e. quality === "pretty"), so
+    // 普通・軽量・パフォーマンス never pay for it.
+    const streak = this.fxSprite(`fg-starfall:${theme.accent}`, (g) => {
+      for (let i = 0; i < 9; i++) {
+        const sx = 24 + i * 56 + rand(i * 37) * 26;
+        const sy = rand(i * 53) * 150;
+        const len = 44 + rand(i * 71) * 52;
+        const grad = g.createLinearGradient(sx, sy, sx - 10, sy + len);
+        grad.addColorStop(0, hexA(theme.accent, 0));
+        grad.addColorStop(0.55, hexA(theme.accent, 0.5));
+        grad.addColorStop(1, "rgba(255,248,225,0.85)");
+        g.strokeStyle = grad;
+        g.lineWidth = 2.2;
+        g.lineCap = "round";
+        g.beginPath();
+        g.moveTo(sx, sy);
+        g.lineTo(sx - 10, sy + len);
+        g.stroke();
+        g.fillStyle = "rgba(255,248,225,0.9)";
+        g.beginPath();
+        g.arc(sx - 10, sy + len, 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+    }, 512, 256);
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    const fall = mod(t * 26 + this.camY * 0.22, 256);
+    for (let x = -mod(this.camX * 0.42, 512) - 512; x < cssW; x += 512)
+      for (let y = fall - 256; y < cssH; y += 256)
+        ctx.drawImage(streak, x, y, 512, 256);
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
