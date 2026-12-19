@@ -2921,3 +2921,8 @@ Gemini総合判定は「単作で売れるゴールには未到達」。未確�
   raw値を札の値へ書き換えると価格レベルで再び掛け算され
   ペースが壊れるため、読み違い防止の注記だけを入れた。
   既存セーブの所持技・レベルへの影響なし。
+- 公開反映: My Dev Tools経由でmainへ2ファイルpush
+  （commit e6fe47d0、app.dbとdeploy/.env不含）。配信JSは
+  index-rswa0zkx.js → index-j43ya5w5.js へ切替、/healthz
+  200、マーカー cg-cellskip-0812 と「777で600倍」を配信JS
+  実物で確認、旧777倍・星屑の泉は0件。
