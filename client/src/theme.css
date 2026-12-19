@@ -19,16 +19,6 @@
    these lines its CSS loses nearly every utility. The Muse
    build scans the same files either way. */
 @source "./App.tsx";
-@source "./game.ts";
-@source "./race-ui.tsx";
-@source "./play-ui.tsx";
-@source "./cards-ui.tsx";
-@source "./more-games-ui.tsx";
-@source "./extra-games-ui.tsx";
-@source "./gamble-ui.tsx";
-@source "./gamble-hall-ui.tsx";
-@source "./pve-ui.tsx";
-@source "./versus-games-ui.tsx";
 @source "./main.tsx";
 
 @theme {
