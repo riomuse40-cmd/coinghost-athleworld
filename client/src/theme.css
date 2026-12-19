@@ -330,6 +330,16 @@
   filter: saturate(1.18) brightness(1.05);
 }
 
+/* cg-normal-actor-kart-0618: below きれいMAX the
+   gamble floor's off-screen cabinets skip layout/paint
+   until they approach the viewport. The intrinsic size
+   keeps the scroll length honest; pretty keeps every
+   cabinet fully painted with its glow. */
+.perf-light .cg-cabinet {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+
 /* Low-height windows (~590px: half-height browser,
    landscape phones): the HUD info column narrows and
    the efficiency line (also in the pause sheet) steps
@@ -368,4 +378,30 @@
      up into the HUD info column */
   .cg-touch { transform: scale(0.84); transform-origin: bottom center; }
   .cg-bulk { bottom: 9.75rem; }
+  /* cg-duel-play-0618: 390x590 duel lobby + play plaza.
+     The duel sheet's fixed head (shop / name / tabs)
+     compresses so the lobby's own controls start inside
+     the first screen instead of below a long head; the
+     plaza's entry banners shrink to name + one line so
+     categories and the first game row are reachable
+     without a long scroll. Nothing is removed. */
+  .cg-duel-wrap { padding: 8px; }
+  .cg-duel-head { padding: 10px 14px 0; }
+  .cg-duel-shop { margin-top: 6px; padding-top: 5px; padding-bottom: 5px; }
+  .cg-duel-name { margin-top: 6px; }
+  .cg-duel-tabs { margin-top: 6px; }
+  .cg-duel-tabs > button { padding-top: 5px; padding-bottom: 5px; }
+  .cg-duel-scroll { padding: 10px 14px 14px; }
+  .cg-play-entries { margin-top: 8px; gap: 6px; }
+  .cg-play-entries > button { padding: 7px 10px; font-size: 16px; }
+  .cg-play-entries > button > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 12.5px;
+  }
+  .cg-play-cats { margin-top: 8px; gap: 5px; }
+  .cg-play-cats > button { padding: 4px 10px; font-size: 14px; }
+  .cg-play-kinds { gap: 5px; }
 }

@@ -1472,6 +1472,21 @@ void main() {
       clamp(n.y, 0.0, 1.0) * clamp(diff, 0.0, 1.0) * 0.10;
     col += vec3(0.45, 0.62, 0.92) * irid *
       clamp(n.y * 0.5 + 0.5, 0.0, 1.0) * 0.08;
+    // cg-max-road-sheen-0618: anisotropic sheen on
+    // up-facing ground at grazing view angles — long
+    // aggregate streaks stretch toward the camera the
+    // way real asphalt catches low sun, fading by 190m
+    // so it never shimmers across the course. Inside
+    // uPretty > 0.9 only; light details never enter.
+    if (n.y > 0.78 && vDist < 190.0) {
+      float graze = pow(1.0 - clamp(viewDir2.y, 0.0, 1.0), 3.0);
+      vec2 streak = vec2(vWorld.x * 0.55 + vWorld.z * 0.18,
+        vWorld.z * 2.6 - vWorld.x * 0.12);
+      float grain = 0.55 + 0.45 * hash12(floor(streak));
+      col += vec3(1.0, 0.90, 0.74) * graze * grain *
+        towardSun * (1.0 - vDist / 190.0) *
+        clamp(1.0 - vEmissive, 0.0, 1.0) * 0.16;
+    }
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
     // static per pixel, so it reads as grain, not shimmer

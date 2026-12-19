@@ -588,7 +588,7 @@ export function GambleHall(props: GambleHallProps) {
       key={name}
       type="button"
       aria-label={`${name}の台に座る（${desc}・${pay}）`}
-      className={`group relative overflow-hidden rounded-t-[2rem] rounded-b-2xl text-left active:scale-[0.985] ${
+      className={`cg-cabinet group relative overflow-hidden rounded-t-[2rem] rounded-b-2xl text-left active:scale-[0.985] ${
         perf
           ? "border-4 border-[#102027] bg-white text-[#102027]"
           : `text-white ring-2 ${pretty ? "bg-[linear-gradient(165deg,#4a2a7a_0%,#2a1650_38%,#150a2e_72%,#0d0620_100%)] ring-[#ffd54f]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-18px_28px_rgba(0,0,0,0.55),0_18px_36px_rgba(0,0,0,0.5)]" : "bg-gradient-to-b from-[#2a1650] via-[#1a1033] to-[#0d0620] ring-white/15"} ${hot && pretty ? "cabinet-hot" : ""}`
@@ -720,7 +720,7 @@ export function GambleHall(props: GambleHallProps) {
       <div className="cg-short-inner relative mx-auto max-w-3xl px-3 pb-4 pt-2 sm:pb-10 sm:pt-3">
         {/* the header rides the top edge so 店を出る is
             reachable at any scroll depth / screen height */}
-        <div className={`sticky top-0 z-20 -mx-3 flex flex-nowrap items-center gap-1.5 px-3 py-1.5 sm:flex-wrap sm:gap-2 sm:py-2 ${perf ? "bg-white" : "bg-[#120826]/94"}`}>
+        <div className={`sticky top-0 z-20 -mx-3 flex flex-nowrap items-center gap-1.5 px-3 py-1.5 sm:flex-wrap sm:gap-2 sm:py-2 ${perf ? "bg-white" : "bg-[#120826]"}`}>
           <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[19px] text-[#102027]" : "neon-sign text-[19px] text-[#ffd54f]"} sm:text-[26px]`}>
             ギャンブルホール
           </h2>

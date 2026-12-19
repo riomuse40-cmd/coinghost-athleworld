@@ -522,7 +522,7 @@ export function PlayScreen(props: PlayScreenProps) {
               </div>
             )}
 
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="cg-play-entries mt-3 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 aria-label="ギャンブルホールへ行く（遊び広場とは別の独立した賭け場）"
@@ -591,7 +591,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 </span>
               </button>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="遊びのカテゴリ">
+            <div className="cg-play-cats mt-3 flex flex-wrap gap-2" role="group" aria-label="遊びのカテゴリ">
               {PLAY_CATEGORIES.map((c) => (
                 <button
                   key={c.id}
@@ -609,7 +609,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 </button>
               ))}
             </div>
-            <div className="mt-2 grid grid-cols-4 gap-2" role="tablist" aria-label="遊びの種類">
+            <div className="cg-play-kinds mt-2 grid grid-cols-4 gap-2" role="tablist" aria-label="遊びの種類">
               {PLAY_KINDS.filter(
                 (k) => PLAY_PUBLISHED.has(k.kind) &&
                   PLAY_CATEGORY[k.kind] !== "gamble" &&

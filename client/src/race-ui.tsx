@@ -624,6 +624,7 @@ export function RaceScreen(props: {
     let renderScale = prCap;
     let headroomT = 0;
     let slowT = 0;
+    let preloadedTrack = "";
     const resize = () => {
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
@@ -658,8 +659,14 @@ export function RaceScreen(props: {
       last = now;
       if (inGarageRef.current) {
         // garage covers the canvas; build the 3D circuit
-        // now so starting the race never hitches
-        renderer?.preload(trackById(propsRef.current.raceTrack));
+        // once per selected track so starting never
+        // hitches, instead of re-checking it every frame
+        // behind the garage (cg-normal-actor-kart-0618)
+        const trackId = propsRef.current.raceTrack;
+        if (preloadedTrack !== trackId) {
+          preloadedTrack = trackId;
+          renderer?.preload(trackById(trackId));
+        }
         return;
       }
       const dt = Math.min(0.066, rawDt);
@@ -888,9 +895,12 @@ export function RaceScreen(props: {
     if (!preview) return;
     const resize = () => {
       const w = canvas.parentElement?.clientWidth ?? 560;
+      // cg-normal-actor-kart-0618: 普通・軽量 preview at
+      // near-CSS pixels; きれいMAX keeps its 1.8x model
       const scale = propsRef.current.quality === "performance" ? 0.85
-        : propsRef.current.quality === "light" ? 1.1
-        : propsRef.current.quality === "pretty" ? 1.8 : 1.35;
+        : propsRef.current.quality === "light" ? 0.95
+        : propsRef.current.quality === "pretty" ? 1.8
+        : propsRef.current.quality === "normal" ? 1.1 : 1.35;
       canvas.width = Math.round(Math.min(w, 620) * scale);
       canvas.height = Math.round(230 * scale);
       canvas.style.width = "100%";
@@ -899,9 +909,23 @@ export function RaceScreen(props: {
     resize();
     let raf = 0;
     let last = 0;
+    let visible = true;
+    const io = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver((entries) => {
+          visible = entries.some((e) => e.isIntersecting);
+        }, { rootMargin: "120px" })
+      : null;
+    io?.observe(canvas);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (now - last < 33) return; // ~30fps is plenty here
+      // the garage opens on the course list with this
+      // model far below the fold; rendering it unseen
+      // was the garage's whole frame cost in 普通
+      if (!visible) { last = now; return; }
+      const frameMs = propsRef.current.quality === "pretty" ? 33
+        : propsRef.current.quality === "performance" ||
+          propsRef.current.quality === "light" ? 66 : 50;
+      if (now - last < frameMs) return;
       const dt = Math.min(0.1, (now - last) / 1000 || 0.033);
       last = now;
       const view = previewViewRef.current;
@@ -916,6 +940,7 @@ export function RaceScreen(props: {
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
+      io?.disconnect();
       preview.dispose();
     };
   }, [inGarage]);

@@ -6435,7 +6435,7 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-short-hudemit-0601",
+        buildMark: "cg-normal-actor-kart-0618",
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
         inputPct: this.pct(this.inputRaw),
@@ -21238,8 +21238,16 @@ export class Game {
     const hat = hatOverride ?? (skinOverride ? "none" : this.save.hat);
     const outfit =
       outfitOverride ?? (skinOverride ? "none" : this.save.outfit);
-    const fps = 12;
-    const runSteps = 12;
+    // cg-normal-actor-0618: draw-part profiling put the
+    // actor section first in 普通 (about 21ms EMA under a
+    // 4x CPU throttle, vs 5ms dynamic scenery): the fox
+    // sprite repainted its 320px vector at 12fps time
+    // buckets and 24fps motion buckets even though a
+    // phone shows it near 110 CSS px. 普通・軽量 now
+    // repaint fewer buckets; 自動 keeps the old cadence
+    // and きれいMAX never uses this sprite for the player.
+    const fps = this.light ? 6 : this.normal ? 8 : 12;
+    const runSteps = this.light || this.normal ? 8 : 12;
     const runBucket =
       pose === "run" && !skinOverride
         ? Math.floor(this.runPhase / ((Math.PI * 2) / runSteps)) % runSteps
@@ -21250,20 +21258,28 @@ export class Game {
     const timeBucket = skinOverride || pose === "run"
       ? 0
       : Math.floor(this.time * fps) % (fps * 4);
-    const motionFps = this.light ? 12 : 24;
+    const motionFps = this.light || this.normal ? 12 : 24;
     const motionBucket = skinOverride
       ? 0
       : Math.min(20, Math.floor(this.motionT * motionFps));
+    // cg-normal-actor-0618: size the sprite to the pixels
+    // it will actually cover (160 world px through the
+    // camera scale and internal DPR, plus headroom),
+    // rounded to 32px steps. A 390px phone in 普通 gets
+    // a 160px sprite instead of sampling a 320px one on
+    // every blit and repainting four times the area; a
+    // large window still reaches the old 320px.
+    const spritePx = this.pretty ? 320 : Math.max(160, Math.min(320,
+      Math.ceil(160 * viewScale(this.cssW || 390, this.cssH || 590) *
+        Math.max(1, this.lastDpr || 1) * 1.15 / 32) * 32));
     const key =
-      `2|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
+      `3|${spritePx}|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
       `${runBucket}|${timeBucket}|${motionBucket}|${hat}|${outfit}`;
     let sprite = this.charSprites.get(key);
     if (!sprite) {
       if (this.charSprites.size > 420) this.charSprites.clear();
-      // painted at 2x and blitted down: the fox stays crisp
-      // at 自動's 1.5x device pixels instead of softening
-      const [c, g] = makeCanvas(320, 320);
-      g.scale(2, 2);
+      const [c, g] = makeCanvas(spritePx, spritePx);
+      g.scale(spritePx / 160, spritePx / 160);
       const realCtx = this.ctx;
       const realTime = this.time;
       const realMotionT = this.motionT;

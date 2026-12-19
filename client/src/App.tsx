@@ -5598,9 +5598,9 @@ export function App() {
         )}
 
         {onlinePanel && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-white/97 shadow-2xl">
-              <div className="p-5 pb-0">
+          <div className="cg-duel-wrap absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="cg-duel-panel flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-white/97 shadow-2xl">
+              <div className="cg-duel-head p-5 pb-0">
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-display text-[24px] font-black text-[#1d2b45]">
                     オンライン
@@ -5650,11 +5650,11 @@ export function App() {
                   aria-label={inMatch ? "ショップは試合中使えない" : "オンライン画面からショップを開く"}
                   disabled={inMatch}
                   onClick={() => openShop()}
-                  className="mt-3 w-full rounded-full bg-[#f57c00] py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+                  className="cg-duel-shop mt-3 w-full rounded-full bg-[#f57c00] py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
                 >
                   {inMatch ? "ショップは試合中使えない" : "ショップを開く（Bキーでも開く）"}
                 </button>
-                <div className="mt-3 flex items-center gap-2">
+                <div className="cg-duel-name mt-3 flex items-center gap-2">
                   <label
                     htmlFor="player-name"
                     className="shrink-0 text-[15px] font-black text-[#37474f]"
@@ -5688,7 +5688,7 @@ export function App() {
                   </button>
                 </div>
                 <div
-                  className="mt-3 grid grid-cols-4 gap-1.5"
+                  className="cg-duel-tabs mt-3 grid grid-cols-4 gap-1.5"
                   role="tablist"
                   aria-label="オンラインの画面"
                 >
@@ -5711,7 +5711,7 @@ export function App() {
                         if (tab === "chat") setChatUnread(0);
                         if (tab === "ranking" || tab === "arena") void refreshRankings();
                       }}
-                      className={`rounded-full py-2.5 text-[15.5px] font-black active:scale-[0.98] ${
+                      className={`whitespace-nowrap rounded-full px-0.5 py-2.5 text-[14.5px] font-black active:scale-[0.98] ${
                         onlineTab === tab
                           ? "bg-[#1d2b45] text-white"
                           : "bg-[#eceff1] text-[#37474f]"
@@ -5728,14 +5728,14 @@ export function App() {
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-3">
+              <div className="cg-duel-scroll min-h-0 flex-1 overflow-y-auto p-5 pt-3">
 
                 {onlineTab === "arena" && (
                   <div className="space-y-3">
                     <div className="rounded-2xl bg-gradient-to-b from-[#6e1430] to-[#311b4d] p-3.5 text-white ring-2 ring-[#ffd93b]/60">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-[19px] font-black text-[#ffd93b]">⚔ 決闘ロビー</div>
-                        <div className="shrink-0 text-[14px] font-bold text-white/75">
+                        <div className="shrink-0 whitespace-nowrap text-[19px] font-black text-[#ffd93b]">⚔ 決闘ロビー</div>
+                        <div className="min-w-0 text-right text-[13px] font-bold leading-tight text-white/75">
                           {hud?.inArena
                             ? hud.arenaMode === "cpu"
                               ? `CPU戦（${["弱い", "ふつう", "強い", "鬼"][hud.cpuDifficulty] ?? ""}）`
@@ -5743,12 +5743,15 @@ export function App() {
                             : "マップでも場所を確認できる"}
                         </div>
                       </div>
-                      <p className="mt-1 text-[14.5px] font-bold leading-relaxed text-white/85">
-                        武器はショップで買えて2つまで持てる（Rキーで持ち替え）。キャラの決闘性能も効く。
-                        オンライン1対1は相手が来てから、フリーフォーオールとチーム戦は人を20秒募集してから、3・2・1のカウントダウンで始まる（募集のあいだは撃てないし当たらないし、自由に出られる）。右上のマップで全員の位置が見える。
-                        1対1は先に3KO、フリーフォーオールとチーム戦は先に5KOで決着し、勝者が表示されてから集いの広間へ戻る。
-                        {!hud?.duelUnlocked && "決闘は3ステージに着いてから解放される。まずは登って周回を速くしよう。"}
-                      </p>
+                      <details className="cg-duel-rules mt-1">
+                        <summary className="cursor-pointer text-[14px] font-black text-[#ffe082]">決闘の進み方</summary>
+                        <p className="mt-1 text-[14.5px] font-bold leading-relaxed text-white/85">
+                          武器はショップで買えて2つまで持てる（Rキーで持ち替え）。キャラの決闘性能も効く。
+                          オンライン1対1は相手が来てから、フリーフォーオールとチーム戦は人を20秒募集してから、3・2・1のカウントダウンで始まる（募集のあいだは撃てないし当たらないし、自由に出られる）。右上のマップで全員の位置が見える。
+                          1対1は先に3KO、フリーフォーオールとチーム戦は先に5KOで決着し、勝者が表示されてから集いの広間へ戻る。
+                          {!hud?.duelUnlocked && "決闘は3ステージに着いてから解放される。まずは登って周回を速くしよう。"}
+                        </p>
+                      </details>
                       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[14.5px] font-black tabular-nums">
                         <span>HP {hud ? `${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}` : "-"}</span>
                         <span>{hud ? `${hud.pvpKills}勝 ${hud.pvpDeaths}敗` : ""}</span>
