@@ -1395,6 +1395,20 @@ void main() {
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(luma), col, 1.28);
     col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.86;
+    // near-ground sun glitter: fine sparkle on up-facing
+    // surfaces close to the camera (road aggregate and
+    // grass catching the light), fading with distance so
+    // it never shimmers across the whole course
+    if (n.y > 0.72 && vDist < 150.0) {
+      vec2 gcell = floor(vWorld.xz * 3.1);
+      float glint = step(0.965, hash12(gcell));
+      col += vec3(1.0, 0.97, 0.88) * glint * 0.30 *
+        (1.0 - vDist / 150.0) * clamp(diff, 0.0, 1.0);
+    }
+    // ordered dither at one 8-bit step: at 4K the sky and
+    // fog gradients band visibly without it; the noise is
+    // static per pixel, so it reads as grain, not shimmer
+    col += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
   }
   float fog = smoothstep(uFogRange.x, uFogRange.y, vDist);
   gl_FragColor = vec4(mix(col, uFogColor, fog), uAlpha);

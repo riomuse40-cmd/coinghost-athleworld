@@ -4151,7 +4151,7 @@ export function App() {
             sequential total and the next price, then a
             confirm step before anything is spent */}
         {bulk && (
-          <div className={`absolute ${isMobileKeys ? "bottom-[11.75rem] px-2 py-1" : "bottom-[5.9rem] px-2.5 py-1.5"} left-1/2 w-[min(96vw,32rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
+          <div className={`absolute ${isMobileKeys ? "bottom-[11.75rem] px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
             <div className={`flex flex-wrap items-center justify-between gap-x-2 ${isMobileKeys ? "gap-y-0" : "gap-y-1"}`}>
               <span className={`flex flex-wrap items-center gap-1.5 font-black text-[#ffe082] ${isMobileKeys ? "text-[12.5px]" : "text-[14.5px]"}`}>
                 まとめ買い ・ {bulk.title}

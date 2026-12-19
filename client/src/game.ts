@@ -5786,6 +5786,15 @@ export class Game {
   private frameEma = 1 / 60;
   private drawEma = 0;
   private updateEma = 0;
+  // input latency, measured not guessed: stamped when a
+  // key / touch press lands, settled at the end of the
+  // first frame that draws its effect. perf() reports
+  // the average and the worst recent sample in ms, so a
+  // regression past one frame is a number, not a feeling.
+  private inputStampAt = 0;
+  private inputLatencyEma = 0;
+  private inputLatencyMax = 0;
+  private inputSamples = 0;
   private adaptFrames = 0;
   private adaptCooldown = 0; // frames to wait before climbing back up
   // dynamic pixel-budget scale: the static picture is
@@ -6243,6 +6252,9 @@ export class Game {
         prettyTileHits: this.prettyTileHits,
         prettyTileMisses: this.prettyTileMisses,
         physics60: this.physics60,
+        inputLatencyMs: Math.round(this.inputLatencyEma * 10) / 10,
+        inputLatencyMaxMs: Math.round(this.inputLatencyMax * 10) / 10,
+        inputSamples: this.inputSamples,
         candidates: this.lastCandidates,
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
@@ -6261,7 +6273,14 @@ export class Game {
       // written 枚/分 is a promise about real minutes.
       this.tickGhosts(now);
       const rawDt = Math.max(0, (now - this.last) / 1000);
-      const dt = Math.min(0.034, rawDt);
+      // Cap at 50ms, not 34ms: at 23fps the old cap made
+      // game time run at ~79% of real time, so every input
+      // felt heavy and laps timed slower than the clock on
+      // the wall. Physics substeps keep their fixed size
+      // (dt/steps stays <=1/60 or 1/120), so gates and jump
+      // heights are unchanged — the world simply keeps up
+      // with real time down to 20fps instead of slowing.
+      const dt = Math.min(0.05, rawDt);
       this.last = now;
       this.frameDt = dt;
       // frame-time average drives the adaptive render scale; it is
@@ -6400,6 +6419,21 @@ export class Game {
           this.drawEma * 0.88 + Math.min(0.034, (t2 - t1) / 1000) * 0.12;
       }
       if (this.paused) this.pausedDrawn = true;
+      // settle the input-latency sample: this frame is the
+      // first one drawn after the press, so press->pixels
+      // is exactly the delay the player can feel
+      if (this.inputStampAt > 0 && this.started && !this.paused) {
+        const ms = performance.now() - this.inputStampAt;
+        this.inputStampAt = 0;
+        if (ms >= 0 && ms < 1000) {
+          this.inputLatencyEma = this.inputSamples === 0
+            ? ms
+            : this.inputLatencyEma * 0.8 + ms * 0.2;
+          this.inputLatencyMax = Math.max(
+            ms, this.inputLatencyMax * 0.92);
+          this.inputSamples += 1;
+        }
+      }
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
@@ -7653,17 +7687,21 @@ export class Game {
     return this.shed ? Math.min(base, 1) : base;
   }
   private particleMul() {
+    // 自動 under load drops to 普通's particle rate: it is
+    // the default mode on the weakest devices, and its old
+    // 0.6 rate kept paying for sparkle while frames missed
     return this.perf ? 0.02
       : this.light ? 0.14
       : this.normal ? 0.26
-      : this.save.quality === "pretty" ? 1.7 : 0.6;
+      : this.save.quality === "pretty" ? 1.7
+      : this.shed ? 0.26 : 0.6;
   }
   private particleCap() {
     if (this.perf) return this.shed ? 1 : 3;
     if (this.light) return this.shed ? 6 : 16;
     if (this.save.quality === "pretty") return 300; // MAX sheds nothing
-    if (this.normal) return this.shed ? 18 : 32;
-    return this.shed ? 20 : 44;
+    if (this.normal) return this.shed ? 14 : 32;
+    return this.shed ? 14 : 44;
   }
 
   unlockAudio() {
@@ -7731,6 +7769,8 @@ export class Game {
 
   touch(name: "left" | "right" | "down" | "jump" | "dash" | "attack", down: boolean) {
     this.unlockAudio();
+    if (down && this.started && !this.paused && this.inputStampAt === 0)
+      this.inputStampAt = performance.now();
     if (name === "attack") {
       this.input.attack = down;
       if (down) this.tryFire(); // no frame of input lag
@@ -12447,6 +12487,8 @@ export class Game {
       e.preventDefault();
     this.unlockAudio();
     if (e.repeat) return;
+    if (this.started && !this.paused && this.inputStampAt === 0)
+      this.inputStampAt = performance.now();
     const wasJump = this.input.jump;
     const wasDash = this.input.dash;
     const wasDown = this.input.down;
@@ -15511,8 +15553,14 @@ export class Game {
     const clampedY = area.y1 - area.y0 < viewH
       ? (area.y0 + area.y1 - viewH) / 2
       : Math.min(area.y1 - viewH, Math.max(area.y0, targetY));
-    const kx = 1 - Math.exp(-this.frameDt * 10);
-    const ky = 1 - Math.exp(-this.frameDt * 9);
+    // camera catch-up: at 23fps the old rates (10/9) left
+    // the frame trailing ~3 frames behind the fox, which
+    // reads as input lag even when physics answers at
+    // once. 15/13 settles in about two frames at low fps
+    // and is still smooth at 60; the fox-margin clamp
+    // below remains the hard guarantee.
+    const kx = 1 - Math.exp(-this.frameDt * 15);
+    const ky = 1 - Math.exp(-this.frameDt * 13);
     this.camX += (clampedX - this.camX) * kx;
     this.camY += (clampedY - this.camY) * ky;
     if (Math.abs(clampedX - this.camX) > viewW) this.camX = clampedX;
@@ -16250,6 +16298,62 @@ export class Game {
       const r = 22 + depth * 52;
       ctx.globalAlpha = 0.16 + depth * 0.2;
       ctx.drawImage(bokeh, bx - r, by - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+    // light shafts slanting in from the top corners,
+    // tinted by the floor jewel and breathing slowly.
+    // Screen-space wedges with a soft sprite falloff;
+    // they lean over the edges and never cross the
+    // middle of the frame where the fox plays.
+    const shaft = this.fxSprite(`fg-shaft:${theme.accent}`, (g) => {
+      const grad = g.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, hexA(theme.accent, 0.34));
+      grad.addColorStop(0.7, hexA(theme.accent, 0.10));
+      grad.addColorStop(1, hexA(theme.accent, 0));
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(70, 0);
+      g.lineTo(150, 0);
+      g.lineTo(230, 512);
+      g.lineTo(10, 512);
+      g.closePath();
+      g.fill();
+    }, 256, 512);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 3; i++) {
+      const breathe = 0.55 + 0.45 * Math.sin(t * 0.35 + i * 2.1);
+      ctx.globalAlpha = 0.16 + 0.14 * breathe;
+      const sx = cssW * (0.02 + i * 0.13) +
+        Math.sin(t * 0.11 + i * 1.7) * 18;
+      ctx.drawImage(shaft, sx, -40, cssW * 0.20, cssH * 0.92);
+      ctx.save();
+      ctx.translate(cssW, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(shaft, sx + cssW * 0.04, -40, cssW * 0.17, cssH * 0.85);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    // drifting pollen motes in the near plane: tiny,
+    // bright, faster than the bokeh — the closest depth
+    // layer, so running reads as moving through air
+    ctx.fillStyle = "#fff8e1";
+    for (let i = 0; i < 26; i++) {
+      const mx = mod(
+        rand(i * 61) * (cssW + 160) - this.camX * 0.55 -
+          t * (14 + (i % 5) * 5),
+        cssW + 160,
+      ) - 80;
+      const my = mod(
+        rand(i * 83) * (cssH + 120) - this.camY * 0.3 +
+          Math.sin(t * 0.9 + i * 2.4) * 16,
+        cssH + 120,
+      ) - 60;
+      ctx.globalAlpha = 0.25 + 0.5 * Math.abs(Math.sin(t * 1.3 + i * 1.9));
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.6 + (i % 3) * 0.9, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
     // warm light falling from the top edge, tinted by
@@ -19270,96 +19374,89 @@ export class Game {
       `${Math.round(this.px / 24)}:${Math.round(this.py / 24)}`;
     type Rect = { x: number; y: number; w: number; h: number; weight: number };
     const phone = cssW < 560;
-    const avoid: Rect[] = [
-      { ...fox, weight: 40 },
-      // HUD: top bar across, compact panel at the left
-      { x: 0, y: 0, w: cssW, h: phone ? 96 : 52, weight: 40 },
-      { x: 0, y: 0, w: 356, h: phone ? 236 : 164, weight: 40 },
-      // bottom controls: touch pads, emote, interact
-      { x: 0, y: cssH - 96, w: 164, h: 96, weight: 40 },
-      { x: cssW - 238, y: cssH - 96, w: 238, h: 96, weight: 40 },
-      { x: 8, y: cssH - 156, w: 148, h: 56, weight: 40 },
-      { x: cssW - 230, y: cssH - 156, w: 222, h: 56, weight: 40 },
-      // the bulk-buy panel, bottom centre over the pads
-      ...(b.kind !== "upgrade" && b.kind !== "rebirth"
-        ? [{ x: cssW / 2 - 256, y: cssH - 276, w: 512, h: 132, weight: 40 }]
-        : []),
-    ];
-    for (const ob of this.scene.blocks) {
-      const cx = (ob.x + BLOCK / 2 - this.camX) * scale;
-      const cy = (ob.y - this.camY) * scale;
-      if (cx < -90 || cx > cssW + 90 || cy < -110 || cy > cssH + 110) continue;
-      // the card itself: scope badge top (y-62) to price
-      // pill bottom (y+80), 112px wide
-      avoid.push({
-        x: cx - 58 * scale, y: cy - 66 * scale,
-        w: 116 * scale, h: 148 * scale, weight: 20,
-      });
-    }
-    for (const d of this.scene.doors) {
-      const cx = (d.x - this.camX) * scale;
-      const plateY = d.kind === "trade" ? d.y - 172
-        : d.kind === "arena" ? d.y - 176
-        : d.kind === "wardrobe" ? d.y - 196
-        : d.y - 152;
-      const cy = (plateY - this.camY) * scale;
-      if (cx < -110 || cx > cssW + 110 || cy < -60 || cy > cssH + 60) continue;
-      const pw = ([...d.label].length * 23 + 66) * scale;
-      avoid.push({
-        x: cx - pw / 2, y: cy - 26 * scale,
-        w: pw, h: 52 * scale, weight: 8,
-      });
-    }
-    // a few px of clearance around the bubble, so its
-    // border and pop-in never kiss a name tag or price pill
-    const overlap = (x: number, y: number, r: Rect) => {
-      const ox = Math.min(x + bw + 4, r.x + r.w) - Math.max(x - 4, r.x);
-      const oy = Math.min(y + bh + 4, r.y + r.h) - Math.max(y - 4, r.y);
-      return ox > 0 && oy > 0 ? ox * oy * r.weight : 0;
-    };
-    const clearOf = (x: number, y: number) =>
-      avoid.every((r) => overlap(x, y, r) === 0);
     let bx: number;
     let by: number;
-    // the cached spot is only reused while it is still
-    // clear: it may have been chosen mid-camera-move, and
-    // a settled frame must not keep a bubble parked over
-    // the name tags it was meant to avoid
-    if (this.bubblePlace?.key === placeKey &&
-        (clearOf(this.bubblePlace.x, this.bubblePlace.y) ||
-          // no clear spot existed a moment ago: retry at
-          // most four times a second, not every frame
-          performance.now() - this.bubblePlace.at < 250)) {
+    // Cached spot, reused while the quantised camera/fox
+    // key holds: the key already bounds how far anything
+    // moved since the search, so re-testing every avoid
+    // rect (and rebuilding that list) each frame was pure
+    // workshop frame cost for the same answer.
+    if (this.bubblePlace?.key === placeKey) {
       bx = this.bubblePlace.x;
       by = this.bubblePlace.y;
     } else {
+      const avoid: Rect[] = [
+        { ...fox, weight: 40 },
+        { x: 0, y: 0, w: cssW, h: phone ? 96 : 52, weight: 40 },
+        { x: 0, y: 0, w: 356, h: phone ? 236 : 164, weight: 40 },
+        { x: 0, y: cssH - 96, w: 164, h: 96, weight: 40 },
+        { x: cssW - 238, y: cssH - 96, w: 238, h: 96, weight: 40 },
+        { x: 8, y: cssH - 156, w: 148, h: 56, weight: 40 },
+        { x: cssW - 230, y: cssH - 156, w: 222, h: 56, weight: 40 },
+        ...(b.kind !== "upgrade" && b.kind !== "rebirth"
+          ? [{ x: cssW / 2 - 224, y: cssH - 190, w: 448, h: 120, weight: 40 }]
+          : []),
+      ];
+      for (const ob of this.scene.blocks) {
+        const cx = (ob.x + BLOCK / 2 - this.camX) * scale;
+        const cy = (ob.y - this.camY) * scale;
+        if (cx < -90 || cx > cssW + 90 || cy < -110 || cy > cssH + 110) continue;
+        avoid.push({
+          x: cx - 58 * scale, y: cy - 66 * scale,
+          w: 116 * scale, h: 148 * scale, weight: 20,
+        });
+      }
+      for (const d of this.scene.doors) {
+        const cx = (d.x - this.camX) * scale;
+        const plateY = d.kind === "trade" ? d.y - 172
+          : d.kind === "arena" ? d.y - 176
+          : d.kind === "wardrobe" ? d.y - 196
+          : d.y - 152;
+        const cy = (plateY - this.camY) * scale;
+        if (cx < -110 || cx > cssW + 110 || cy < -60 || cy > cssH + 60) continue;
+        const pw = ([...d.label].length * 23 + 66) * scale;
+        avoid.push({
+          x: cx - pw / 2, y: cy - 26 * scale,
+          w: pw, h: 52 * scale, weight: 8,
+        });
+      }
+      const overlap = (x: number, y: number, r: Rect) => {
+        const ox = Math.min(x + bw + 4, r.x + r.w) - Math.max(x - 4, r.x);
+        const oy = Math.min(y + bh + 4, r.y + r.h) - Math.max(y - 4, r.y);
+        return ox > 0 && oy > 0 ? ox * oy * r.weight : 0;
+      };
+      const scoreAt = (x: number, y: number) => {
+        let score = Math.hypot(x + bw / 2 - blockSx, y + bh / 2 - blockSy);
+        for (const r of avoid) score += overlap(x, y, r);
+        return score;
+      };
       bx = 8;
       by = phone ? 200 : 140;
       let bestScore = Infinity;
       const maxX = Math.max(8, cssW - bw - 8);
       const maxY = Math.max(8, cssH - bh - 8);
-      for (let x = 8; x <= maxX; x += 8) {
-        for (let y = 8; y <= maxY; y += 8) {
-          let score = 0;
-          for (const r of avoid) score += overlap(x, y, r);
-          score += Math.hypot(x + bw / 2 - blockSx, y + bh / 2 - blockSy) * 1;
-          if (score < bestScore) {
-            bestScore = score;
-            bx = x;
-            by = y;
-          }
+      // Coarse-to-fine search: the old 8px grid scored
+      // ~20k spots against every avoid rect whenever the
+      // camera crossed a 24px quantum — the single most
+      // expensive thing in the workshop frame. A 32px
+      // sweep plus an 8px refinement around the winner
+      // lands on the same clear spots for ~1/12 the work.
+      for (let x = 8; x <= maxX; x += 32) {
+        for (let y = 8; y <= maxY; y += 32) {
+          const score = scoreAt(x, y);
+          if (score < bestScore) { bestScore = score; bx = x; by = y; }
         }
       }
-      // the grid may miss the exact right/bottom edge
-      for (const [x, y] of [[maxX, by], [bx, maxY], [maxX, maxY]] as const) {
-        let score = 0;
-        for (const r of avoid) score += overlap(x, y, r);
-        score += Math.hypot(x + bw / 2 - blockSx, y + bh / 2 - blockSy) * 1;
-        if (score < bestScore) {
-          bestScore = score;
-          bx = x;
-          by = y;
+      const cx0 = bx, cy0 = by;
+      for (let x = Math.max(8, cx0 - 32); x <= Math.min(maxX, cx0 + 32); x += 8) {
+        for (let y = Math.max(8, cy0 - 32); y <= Math.min(maxY, cy0 + 32); y += 8) {
+          const score = scoreAt(x, y);
+          if (score < bestScore) { bestScore = score; bx = x; by = y; }
         }
+      }
+      for (const [x, y] of [[maxX, by], [bx, maxY], [maxX, maxY]] as const) {
+        const score = scoreAt(x, y);
+        if (score < bestScore) { bestScore = score; bx = x; by = y; }
       }
       this.bubblePlace = { key: placeKey, x: bx, y: by, at: performance.now() };
     }
