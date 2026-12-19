@@ -3515,14 +3515,14 @@ export const ABILITIES: AbilityDef[] = [
   },
   {
     id: "glide", name: "滑空", short: "滑空",
-    cost: 1500000, soldAt: 4, requiredFor: 5,
+    cost: 3000000, soldAt: 4, requiredFor: 5,
     desc: "翼で滑り、急降下を上昇に変える",
     how: "落下中に↑、↓で急降下、↑で上昇",
     where: "覚えると進むドアが開く。次のトゲの海を滑って渡る",
   },
   {
     id: "wallkick", name: "壁キック", short: "壁キック",
-    cost: 1700000, soldAt: 5, requiredFor: 6,
+    cost: 4250000, soldAt: 5, requiredFor: 6,
     desc: "壁を蹴って登れる",
     how: "壁で↑（押し続けると蹴り続ける）",
     where: "覚えると進むドアが開く。次の煙突は壁キックで登る",
@@ -4873,15 +4873,23 @@ export function buildWorld(): Scene {
         solids.push({ x, y: F + off, w: 160, h: 22, kind: "brick", icon: "glide" });
         spikes.push({ x, y: F + off - 26, w: 160, h: 26 });
       }
+      // shelves sit 30px lower than the first build: the
+      // seal roof (bottom F-1040) caps the corridor, so
+      // the old shelf line left only a ~40px band between
+      // roof and spike tips — a glide entry had to thread
+      // it perfectly. Lowered, the band is ~70px and a
+      // held flare crosses with room, while a wingless
+      // triple jump still falls onto the spikes (simmed
+      // both ways, 2026-12-20).
       const c5Shelf: [number, number, number][] = [
-        [1120, -930, 160], [1280, -883, 160],
+        [1120, -900, 160], [1280, -853, 160],
         // the last shelf stops 56px short of the seal wall:
         // the slot east of it is where wings sink onto the
         // goal bridge. At the old 160 width the slot was
         // 16px — narrower than the fox — so a corridor glide
         // met the shelf's spike tips against the seal wall
         // and died at the goal's doorstep
-        [1440, -836, 120],
+        [1440, -806, 120],
       ];
       for (const [x, off, w] of c5Shelf) {
         plat(x, F + off, w);
@@ -7734,8 +7742,12 @@ export class Game {
   private get shed(): boolean {
     // 普通・自動 shed decoration too once frames pass
     // ~24ms: holding 30fps on any device outranks decor
+    // cg-normal-shed-0212: 普通 sheds at ~55fps instead
+    // of ~55->42fps, so decoration thins before the
+    // 30fps floor is ever approached; resolution and
+    // text are untouched, きれいMAX never sheds
     return this.save.quality !== "pretty" &&
-      this.frameEma > (this.flat ? 0.018 : 0.02);
+      this.frameEma > (this.normal ? 0.0165 : this.flat ? 0.018 : 0.02);
   }
   // 軽量 keeps the look — backdrop tile, themed terrain,
   // sprites, a little sparkle — at a small pixel budget.
@@ -7768,7 +7780,7 @@ export class Game {
     if (this.perf) return this.shed ? 1 : 3;
     if (this.light) return this.shed ? 6 : 16;
     if (this.save.quality === "pretty") return 300; // MAX sheds nothing
-    if (this.normal) return this.shed ? 14 : 32;
+    if (this.normal) return this.shed ? 10 : 22; // cg-normal-shed-0212
     return this.shed ? 14 : 44;
   }
 
@@ -16527,6 +16539,36 @@ export class Game {
     for (let x = -mod(this.camX * 0.42, 512) - 512; x < cssW; x += 512)
       for (let y = fall - 256; y < cssH; y += 256)
         ctx.drawImage(streak, x, y, 512, 256);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    // cg-max-prism-0212: a slow prism fan from the top
+    // corners — three tinted wedges per side, sprite
+    // painted once, additive, edges only. This pass is
+    // きれいMAX only (!flat gate at the call site), so
+    // light modes pay nothing for it.
+    const prism = this.fxSprite(`fg-prism:${theme.accent}`, (g) => {
+      const hues = [theme.accent, "#ffd54f", "#80deea"];
+      hues.forEach((c, i) => {
+        const grad = g.createLinearGradient(0, 0, 256, 384);
+        grad.addColorStop(0, hexA(c, 0.30 - i * 0.07));
+        grad.addColorStop(1, hexA(c, 0));
+        g.fillStyle = grad;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(46 + i * 30, 0);
+        g.lineTo(256, 300 + i * 42);
+        g.lineTo(256, 384);
+        g.closePath();
+        g.fill();
+      });
+    }, 256, 384);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.20 + 0.08 * Math.sin(t * 0.23);
+    ctx.drawImage(prism, 0, 0, cssW * 0.34, cssH * 0.62);
+    ctx.translate(cssW, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(prism, 0, 0, cssW * 0.34, cssH * 0.62);
     ctx.restore();
     ctx.globalAlpha = 1;
     // cg-max-aurora-0148: a slow aurora ribbon breathing
