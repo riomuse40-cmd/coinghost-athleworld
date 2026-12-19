@@ -197,6 +197,12 @@ function course(floor: number): Plat[] {
   return g;
 }
 const FLOOR_HUES = [205, 262, 168, 322, 196, 24, 282, 46];
+const courseCache = new Map<number, Plat[]>();
+function courseCached(floor: number): Plat[] {
+  let c = courseCache.get(floor);
+  if (!c) { c = course(floor); courseCache.set(floor, c); }
+  return c;
+}
 
 // ---------- sound (synth, no assets) ----------
 let AC: AudioContext | null = null;
@@ -305,6 +311,8 @@ export function App() {
   const bulkRef = useRef(bulk);
   bulkRef.current = bulk;
   const fpsRef = useRef({ acc: 0, n: 0, bad: 0, downgraded: false });
+  const bgLayerRef = useRef<{ key: string; canvas: HTMLCanvasElement | null; iw: number; ih: number }>({ key: "", canvas: null, iw: 0, ih: 0 });
+  const rateCacheRef = useRef({ at: 0, rate: 0 });
 
   if (!secretRef.current) {
     try {
@@ -408,6 +416,7 @@ export function App() {
 
   const burst = (x: number, y: number, n: number, color: string, coin = false) => {
     if (saveRef.current.quality === "perf") return;
+    if (particlesRef.current.length > 240) particlesRef.current.splice(0, particlesRef.current.length - 240);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 320;
       particlesRef.current.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 160,
@@ -474,7 +483,7 @@ export function App() {
     if (screen !== "game") return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
     if (!ctx) return;
     let raf = 0;
     let last = performance.now();
@@ -490,11 +499,14 @@ export function App() {
       const s = saveRef.current;
       const g = gameRef.current;
       const inp = inputRef.current;
-      const plats = course(s.floor);
+      const plats = courseCached(s.floor);
       const maxJumps = 1 + (hasTech(s, 0) ? 1 : 0) + (hasTech(s, 2) ? 1 : 0);
 
-      // fox income, real-time
-      const rate = foxRate(s);
+      // fox income, real-time (rate cached, refreshed 4x/sec)
+      if (tNow - rateCacheRef.current.at > 0.25) {
+        rateCacheRef.current = { at: tNow, rate: foxRate(s) };
+      }
+      const rate = rateCacheRef.current.rate;
       if (rate > 0) { s.coins += rate * dt; s.totalEarned += rate * dt; dirtyRef.current = true; }
 
       if (panelRef.current) { inp.upPressed = false; inp.dashPressed = false; return; }
@@ -762,7 +774,7 @@ export function App() {
     const draw = (tNow: number) => {
       const s = saveRef.current;
       const g = gameRef.current;
-      const dpr = Math.min(window.devicePixelRatio || 1, s.quality === "pretty" ? 2 : 1.3);
+      const dpr = Math.min(window.devicePixelRatio || 1, s.quality === "pretty" ? 1.5 : s.quality === "auto" ? 1.25 : 1);
       const W = canvas.clientWidth, H = canvas.clientHeight;
       if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
         canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -781,12 +793,22 @@ export function App() {
         if (pretty) {
           const img = bgImage(s.floor >= 5 ? bgNightUrl : bgDayUrl);
           if (img.complete && img.naturalWidth > 0) {
-            const iw = Math.max(W, H * 16 / 9) * 1.25;
-            const ih = iw * 9 / 16;
+            // prerender the painting at half resolution once per
+            // floor/size; each frame is then two cheap blits
+            const key = `${s.floor >= 5 ? "n" : "d"}-${Math.round(W / 64)}x${Math.round(H / 64)}`;
+            if (bgLayerRef.current.key !== key) {
+              const iw0 = Math.max(W, H * 16 / 9) * 1.25;
+              const c = document.createElement("canvas");
+              c.width = Math.ceil(iw0 / 2); c.height = Math.ceil(iw0 * 9 / 16 / 2);
+              c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+              bgLayerRef.current = { key, canvas: c, iw: iw0, ih: iw0 * 9 / 16 };
+            }
+            const layer = bgLayerRef.current;
+            const iw = layer.iw, ih = layer.ih;
             const ox = -((g.camX * 0.12) % iw);
             const oy = (H - ih) / 2 - g.camY * 0.3;
-            ctx.drawImage(img, ox, oy, iw, ih);
-            ctx.drawImage(img, ox + iw, oy, iw, ih);
+            ctx.drawImage(layer.canvas!, ox, oy, iw, ih);
+            ctx.drawImage(layer.canvas!, ox + iw, oy, iw, ih);
             // per-floor tint + veil so platforms and text stay readable
             ctx.fillStyle = `hsla(${hue} 70% 60% / 0.16)`;
             ctx.fillRect(0, 0, W, H);
@@ -796,7 +818,7 @@ export function App() {
             ctx.fillStyle = veil; ctx.fillRect(0, 0, W, H);
           }
         }
-        if (pretty) {
+        if (pretty && !bgImage(s.floor >= 5 ? bgNightUrl : bgDayUrl).complete) {
           ctx.fillStyle = "rgba(255,255,255,0.85)";
           for (let i = 0; i < 40; i++) {
             const sx = ((i * 173.3 - g.camX * 0.15) % (W + 40) + W + 40) % (W + 40) - 20;
@@ -818,7 +840,7 @@ export function App() {
       ctx.translate(0, H - GY * scale - 56);
       ctx.scale(scale, scale);
       ctx.translate(-g.camX, -g.camY);
-      const plats = course(s.floor);
+      const plats = courseCached(s.floor);
       // workshop backdrop sign
       if (!perf) {
         ctx.font = "900 30px 'M PLUS Rounded 1c', sans-serif";
@@ -983,7 +1005,7 @@ export function App() {
       const f = fpsRef.current;
       f.acc += dt; f.n++;
       if (f.acc >= 2) {
-        if (f.n / f.acc < 38) { f.bad++; if (f.bad >= 2) f.downgraded = true; }
+        if (f.n / f.acc < 45) { f.bad++; if (f.bad >= 1) f.downgraded = true; }
         f.acc = 0; f.n = 0;
       }
       step(dt, now / 1000);
