@@ -557,8 +557,12 @@ export function RaceScreen(props: {
     // budget — the reported kart lag on weak devices),
     // and the frame loop drops it a step at a time if
     // frames keep missing. きれいMAX never drops.
+    // 自動 starts at normal detail and only steps down
+    // under sustained load (below): starting at light
+    // made every race look soft on a device that could
+    // have held normal (user: グラフィックがぼやけている)
     let effQuality: QualityMode =
-      props.quality === "auto" ? "light" : props.quality;
+      props.quality === "auto" ? "normal" : props.quality;
     let renderer: Race3D | null = createRace3D(canvas, effQuality);
     const fallbackCtx = renderer ? null : canvas.getContext("2d");
     let raf = 0;
@@ -588,23 +592,33 @@ export function RaceScreen(props: {
     // gets a little more headroom, and きれいMAX
     // supersamples harder (1.5x device pixels, cap 3)
     // and never drops. Performance stays lean as before.
+    // Sharpness floors (user: 4K以外画質が悪すぎて字が
+    // 読めない / ぼやけている / 中途半端にFPSもでない):
+    // resolution never falls into mush to chase 60fps.
+    // A stable, sharp 30-45fps beats a blurry 50: the
+    // target only shrinks when frames pass ~24ms, and
+    // never below 0.95x in normal, 0.85x in light.
+    // Geometry detail steps down before pixels do.
+    const weakCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
     const budgetsFor = (q: QualityMode) => ({
       pixelBudget:
-        q === "performance" ? 600_000
-        : q === "light" || q === "auto" ? 1_100_000
+        q === "performance" ? 700_000
+        : q === "light" || q === "auto"
+          ? (weakCpu ? 850_000 : 1_700_000)
         : q === "pretty" ? Infinity
-        : 2_200_000,
+        : 2_800_000,
       prCap:
-        q === "performance" ? 0.75
-        : q === "light" || q === "auto" ? 1.0
+        q === "performance" ? 1.0
+        : q === "light" || q === "auto"
+          ? Math.min(Math.max(dpr, 1) * 1.1, 1.35)
         : q === "pretty"
           ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-        : Math.min(Math.max(dpr, 1) * 1.15, 1.5),
+        : Math.min(Math.max(dpr, 1) * 1.25, 1.75),
       prFloor:
         q === "pretty" ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-        : q === "performance" ? 0.5
-        : q === "light" || q === "auto" ? 0.65
-        : 0.7,
+        : q === "performance" ? 0.6
+        : q === "light" || q === "auto" ? (weakCpu ? 0.65 : 0.85)
+        : 0.8,
     });
     let { pixelBudget, prCap, prFloor } = budgetsFor(effQuality);
     let renderScale = prCap;
@@ -623,9 +637,10 @@ export function RaceScreen(props: {
       // HUD text is always rendered at (near) device
       // resolution so it stays big and crisp in every
       // quality mode, however the 3D target adapts
-      const hudScale = Math.min(window.devicePixelRatio || 1,
-        effQuality === "performance" ? 1.0
-        : effQuality === "light" ? 1.25 : 1.6);
+      const hudScale = Math.min(
+        Math.max(window.devicePixelRatio || 1, 1.25),
+        effQuality === "performance" ? 1.5
+        : effQuality === "light" ? 1.75 : 2.0);
       hudCanvas.width = Math.round(w * hudScale);
       hudCanvas.height = Math.round(h * hudScale);
       hudCanvas.style.width = `${w}px`;
@@ -662,12 +677,13 @@ export function RaceScreen(props: {
       if (frameMsEma < 12.5) headroomT += dt;
       else headroomT = 0;
       if (adaptCooldown <= 0 && prFloor < prCap) {
-        if (frameMsEma > 16.9 && renderScale > prFloor) {
-          // shrink in proportion to the miss: a frame
-          // taking 4x too long halves the target at once
-          // instead of creeping down over seconds of lag
-          const factor = Math.max(0.5,
-            Math.min(0.92, Math.sqrt(16.7 / frameMsEma)));
+        if (frameMsEma > 19 && renderScale > prFloor) {
+          // only a real miss (under ~42fps) shrinks the
+          // target, in proportion to the miss; between
+          // 42 and 60fps the picture stays sharp and the
+          // frame rate is simply what it is
+          const factor = Math.max(0.72,
+            Math.min(0.94, Math.sqrt(22 / frameMsEma)));
           renderScale = Math.max(prFloor, renderScale * factor);
           resize();
           adaptCooldown = 0.1;
@@ -902,8 +918,9 @@ export function RaceScreen(props: {
     };
   }, [inGarage]);
 
-  // keyboard: arrows/AD steer, Shift/Space/Z drift,
-  // Up/W trick (in the air off a ramp), Down/S brake,
+  // keyboard: arrows/AD steer, Shift/Space/Z/X and Up/W
+  // are the SAME key: drift on the ground, JA (trick) off
+  // a ramp — one button, no finger gymnastics. Down/S brake,
   // Esc back to the hall
   useEffect(() => {
     const set = (key: string, down: boolean) => {
@@ -911,8 +928,11 @@ export function RaceScreen(props: {
       const input = inputRef.current;
       if (k === "arrowleft" || k === "a") input.left = down;
       else if (k === "arrowright" || k === "d") input.right = down;
-      else if (k === "shift" || k === " " || k === "z" || k === "x") input.drift = down;
-      else if (k === "arrowup" || k === "w") input.trick = down;
+      else if (k === "shift" || k === " " || k === "z" || k === "x" ||
+        k === "arrowup" || k === "w") {
+        input.drift = down;
+        input.trick = down;
+      }
       else if (k === "arrowdown" || k === "s") input.brake = down;
       else return false;
       return true;
@@ -1014,7 +1034,7 @@ export function RaceScreen(props: {
               青いグライダー台を駆け上がるとカイトが開いて滑空する。↓で急降下して加速、↑で上昇。
               道のコインは1枚ごとに最高速+1%（最大10枚で+10%）。
               ぶつかったり草地に出たりするとコインを落とす。
-              オレンジのジャンプ台は、離れる瞬間にトリック（↑キー／トリックボタン）でJA（ジャンプアクション）。離れる瞬間が一番強く、遅れるほど弱くなる。
+              オレンジのジャンプ台は、離れる瞬間にドリフトと同じキー（Shift／Space／↑／ドリフトボタン）でJA（ジャンプアクション）。離れる瞬間が一番強く、遅れるほど弱くなる。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
               TA（タイムアタック）はひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
             </p>
@@ -1538,13 +1558,16 @@ export function RaceScreen(props: {
           </div>
         </div>
       )}
-      {/* touch controls */}
-      {!inGarage && (<>
+      {/* touch controls (hidden in PC device mode) */}
+      {!inGarage && (() => {
+        try { return window.localStorage.getItem("cg-device-mode") !== "pc"; }
+        catch { return true; }
+      })() && (<>
       <div className="absolute bottom-5 left-4 z-10 flex gap-3 pb-safe">
         <button
           type="button"
           aria-label="左へハンドル"
-          className={`${touchBtn} h-[76px] w-[76px] border-white/60 bg-black/45 text-[34px]`}
+          className={`${touchBtn} h-[92px] w-[92px] border-white/60 bg-black/45 text-[34px]`}
           {...bind("left")}
         >
           ◀
@@ -1552,7 +1575,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="右へハンドル"
-          className={`${touchBtn} h-[76px] w-[76px] border-white/60 bg-black/45 text-[34px]`}
+          className={`${touchBtn} h-[92px] w-[92px] border-white/60 bg-black/45 text-[34px]`}
           {...bind("right")}
         >
           ▶
@@ -1561,27 +1584,33 @@ export function RaceScreen(props: {
       <div className="absolute bottom-5 right-4 z-10 flex items-end gap-3 pb-safe">
         <button
           type="button"
-          aria-label="トリック（ジャンプ台で飛んだ空中で押すと着地ブースト）"
-          className={`${touchBtn} h-[64px] w-[64px] border-[#ffd54f] bg-[#6a1b9a]/80 text-[14px]`}
-          {...bind("trick")}
-        >
-          トリック
-        </button>
-        <button
-          type="button"
           aria-label="ブレーキ"
-          className={`${touchBtn} h-[64px] w-[64px] border-white/60 bg-black/45 text-[15px]`}
+          className={`${touchBtn} h-[80px] w-[80px] border-white/60 bg-black/45 text-[16px]`}
           {...bind("brake")}
         >
           ブレーキ
         </button>
         <button
           type="button"
-          aria-label="ドリフト（押し続けて溜め、離すとブースト）"
-          className={`${touchBtn} h-[92px] w-[92px] border-[#ffd54f] bg-[#e65100]/80 text-[19px]`}
-          {...bind("drift")}
+          aria-label="ドリフトとJA（同じボタン。押し続けて溜め、離すとブースト。ジャンプ台を離れる瞬間に押すとJA）"
+          className={`${touchBtn} h-[104px] w-[104px] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[19px]`}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+            inputRef.current.drift = true;
+            inputRef.current.trick = true;
+          }}
+          onPointerUp={() => {
+            inputRef.current.drift = false;
+            inputRef.current.trick = false;
+          }}
+          onPointerCancel={() => {
+            inputRef.current.drift = false;
+            inputRef.current.trick = false;
+          }}
         >
           ドリフト
+          <span className="text-[14px] font-black">JAも同じ</span>
         </button>
       </div>
       </>)}

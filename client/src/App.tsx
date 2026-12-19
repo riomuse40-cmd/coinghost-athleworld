@@ -898,6 +898,22 @@ export function App() {
   const [offlineLog, setOfflineLog] = useState(-1);
   const [help, setHelp] = useState(false);
   const [muted, setMuted] = useState(false);
+  // device mode: mobile = big touch keys, pc = keyboard
+  // (touch keys hidden), auto = coarse pointer decides
+  const [deviceMode, setDeviceMode] = useState<"auto" | "mobile" | "pc">(
+    () => {
+      try {
+        const v = window.localStorage.getItem("cg-device-mode");
+        return v === "mobile" || v === "pc" ? v : "auto";
+      } catch { return "auto"; }
+    });
+  const isMobileKeys = deviceMode === "mobile" ||
+    (deviceMode === "auto" && typeof window !== "undefined" &&
+      window.matchMedia?.("(pointer: coarse)").matches);
+  const pickDeviceMode = (m: "auto" | "mobile" | "pc") => {
+    setDeviceMode(m);
+    try { window.localStorage.setItem("cg-device-mode", m); } catch { /* ignore */ }
+  };
   const [paused, setPaused] = useState(false);
   const toastTimer = useRef<number | null>(null);
   // autosave is the norm; the pause screen also offers a manual
@@ -2038,7 +2054,7 @@ export function App() {
     const t = window.setInterval(() => {
       if (raceOpenRef.current && ++raceBeatSkip % 8 !== 0) return;
       void syncOnline();
-    }, hud?.inArena ? 90 : 500);
+    }, hud?.inArena ? 90 : 1000);
     const onVis = () => {
       if (document.visibilityState === "hidden") {
         // mid-match, a brief hide (notification shade, app
@@ -4286,20 +4302,26 @@ export function App() {
         )}
 
         {/* touch controls */}
-        {started && hud?.arenaMode !== "spectate" && (
+        {started && hud?.arenaMode !== "spectate" && deviceMode !== "pc" && (
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-3 pb-safe">
-            <div className="flex gap-2.5">
-              <button type="button" aria-label="左へ移動（←キー・Aキー）" className={`${touchBtn} flex h-16 w-16 flex-col items-center justify-center text-2xl leading-none`} {...bind("left")}>
+            <div className="flex items-end gap-2.5">
+              <button type="button" aria-label="左へ移動（←キー・Aキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-24 w-24 text-4xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("left")}>
                 ◀
-                <span className="mt-1 text-[12px] font-black tracking-wide opacity-90">← / A</span>
+                <span className={`mt-1 font-black tracking-wide opacity-90 ${isMobileKeys ? "text-[15px]" : "text-[12px]"}`}>← / A</span>
               </button>
-              <button type="button" aria-label="右へ移動（→キー・Dキー）" className={`${touchBtn} flex h-16 w-16 flex-col items-center justify-center text-2xl leading-none`} {...bind("right")}>
-                ▶
-                <span className="mt-1 text-[12px] font-black tracking-wide opacity-90">→ / D</span>
-              </button>
+              <div className="flex flex-col gap-2.5">
+                <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-20 w-24 text-3xl" : "h-14 w-16 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
+                  ↑
+                  <span className={`mt-0.5 font-black opacity-95 ${isMobileKeys ? "text-[15px]" : "text-[11.5px]"}`}>上・跳ぶ</span>
+                </button>
+                <button type="button" aria-label="右へ移動（→キー・Dキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-24 w-24 text-4xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("right")}>
+                  ▶
+                  <span className={`mt-1 font-black tracking-wide opacity-90 ${isMobileKeys ? "text-[15px]" : "text-[12px]"}`}>→ / D</span>
+                </button>
+              </div>
             </div>
             <div className="flex items-end gap-2.5">
-              <button type="button" aria-label="下（↓キー・Sキー）" className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center text-lg leading-none`} {...bind("down")}>
+              <button type="button" aria-label="下（↓キー・Sキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-20 w-20 text-3xl" : "h-14 w-14 text-lg"} flex-col items-center justify-center leading-none`} {...bind("down")}>
                 ↓
                 <span className="mt-0.5 text-[11.5px] font-black opacity-90">↓ / S</span>
               </button>
@@ -4338,7 +4360,7 @@ export function App() {
               )}
               {(hud?.inArena || hud?.inPractice ||
                 (hud?.abilities ?? []).some((a) => a.id === "dash" && a.owned)) && (
-              <button type="button" aria-label="ダッシュ（Shiftキー）" className={`${touchBtn} flex h-14 w-16 flex-col items-center justify-center text-[12px] font-black leading-none`} {...bind("dash")}>
+              <button type="button" aria-label="ダッシュ（Shiftキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-20 w-24 text-[15px]" : "h-14 w-16 text-[12px]"} flex-col items-center justify-center font-black leading-none`} {...bind("dash")}>
                 <span className="text-[13px]">ダッシュ</span>
                 <span className="mt-1 text-[11.5px] font-black opacity-90">Shift</span>
               </button>
@@ -4346,11 +4368,11 @@ export function App() {
               <button
                 type="button"
                 aria-label="ジャンプ（↑キー・Wキー・Space）"
-                className={`${touchBtn} flex h-[4.25rem] w-20 flex-col items-center justify-center bg-[#f57c00]/80 text-base leading-none active:bg-[#f57c00]`}
+                className={`${touchBtn} flex ${isMobileKeys ? "h-28 w-28 text-2xl" : "h-[4.25rem] w-20 text-base"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`}
                 {...bind("jump")}
               >
-                ↑ 跳ぶ
-                <span className="mt-1 text-[11.5px] font-black opacity-90">↑ / W / Space</span>
+                ↑ 上・跳ぶ
+                <span className={`mt-1 font-black opacity-90 ${isMobileKeys ? "text-[14px]" : "text-[11.5px]"}`}>↑ / W / Space</span>
               </button>
             </div>
           </div>
@@ -5127,6 +5149,38 @@ export function App() {
                     : `注ぐには${fmtLog10(hud?.altarCostLog ?? 6)}枚必要`}
                 </button>
               </div>
+              <div className="mt-5 text-[17px] font-black text-[#37474f]">
+                操作する端末
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="操作する端末">
+                {([
+                  ["auto", "自動", "端末に合わせる"],
+                  ["mobile", "携帯", "操作キーを大きく"],
+                  ["pc", "PC", "キーボードで操作"],
+                ] as const).map(([id, name, desc]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={deviceMode === id}
+                    aria-label={`操作する端末を${name}にする`}
+                    onClick={() => pickDeviceMode(id)}
+                    className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
+                      deviceMode === id
+                        ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                        : "bg-[#eceff1] text-[#37474f]"
+                    }`}
+                  >
+                    <span className="block text-[17px] font-black">{name}</span>
+                    <span className={`mt-0.5 block text-[12.5px] font-bold leading-snug ${deviceMode === id ? "text-white/75" : "text-[#78909c]"}`}>
+                      {desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
+                携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。PCでは画面のキーを消してキーボード操作に集中できる。
+              </p>
               <div className="mt-5 text-[17px] font-black text-[#37474f]">
                 画質とラグ
               </div>

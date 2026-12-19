@@ -6000,13 +6000,15 @@ export class Game {
     // starting 軽量 at 0.8 and パフォーマンス at 0.7
     // made the whole game soft before the governor had
     // measured anything (user: 4K以外字が読めない)
+    const weakCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
     this.autoScale =
-      save.quality === "light" ? 1
-      : save.quality === "performance" ? 0.92
+      save.quality === "light" ? (weakCpu ? 0.85 : 1)
+      : save.quality === "performance" ? 0.8
       : save.quality === "pretty" ? PRETTY_SCALE
-      : 1;
+      : weakCpu ? 0.85 : 1;
     this.physics60 =
-      save.quality === "light" || save.quality === "performance";
+      save.quality === "light" || save.quality === "performance" ||
+      (save.quality === "auto" && weakCpu);
     const parent = canvas.parentElement;
     this.cssW = parent?.clientWidth ?? window.innerWidth;
     this.cssH = parent?.clientHeight ?? window.innerHeight;
@@ -6247,8 +6249,12 @@ export class Game {
           // readable floors (user: 4K以外字が読めない):
           // the governor may shed decoration and physics
           // rate, but never resolution into mush
-          const floor = this.perf ? 0.85 : this.light ? 0.95
-            : 1;
+          // floor must actually shed: auto/normal at 1.0
+          // meant the governor could never help a weak CPU
+          // (Intel N100 report: ラグが酷い). Text sprites
+          // stay readable at these floors.
+          const floor = this.perf ? 0.65 : this.light ? 0.75
+            : this.normal ? 0.85 : 0.75;
           const work = this.drawEma + this.updateEma;
           // a missed 60fps frame is not a reason to blur
           // the game: decoration sheds first (shed/fxLevel
@@ -7556,7 +7562,7 @@ export class Game {
     // 普通・自動 shed decoration too once frames pass
     // ~24ms: holding 30fps on any device outranks decor
     return this.save.quality !== "pretty" &&
-      this.frameEma > (this.flat ? 0.02 : 0.024);
+      this.frameEma > (this.flat ? 0.018 : 0.02);
   }
   // 軽量 keeps the look — backdrop tile, themed terrain,
   // sprites, a little sparkle — at a small pixel budget.
@@ -7585,8 +7591,8 @@ export class Game {
     if (this.perf) return this.shed ? 1 : 3;
     if (this.light) return this.shed ? 6 : 16;
     if (this.save.quality === "pretty") return 300; // MAX sheds nothing
-    if (this.normal) return this.shed ? 24 : 42;
-    return 90;
+    if (this.normal) return this.shed ? 18 : 32;
+    return this.shed ? 20 : 44;
   }
 
   unlockAudio() {
@@ -13465,9 +13471,9 @@ export class Game {
     this.dashPressed = false;
     this.downPressed = false;
     this.hudAcc += dt;
-    if (this.hudAcc > (this.light ? (this.activeCourseId ? 0.2 : 0.45)
-      : this.save.quality === "pretty" && !this.activeCourseId ? 0.22
-      : this.activeCourseId ? 0.15 : 0.2)) {
+    if (this.hudAcc > (this.light ? (this.activeCourseId ? 0.25 : 0.5)
+      : this.save.quality === "pretty" && !this.activeCourseId ? 0.25
+      : this.activeCourseId ? 0.2 : 0.35)) {
       this.hudAcc = 0;
       this.emitHud();
     }
