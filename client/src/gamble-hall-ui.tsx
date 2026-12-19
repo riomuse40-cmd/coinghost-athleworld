@@ -128,7 +128,7 @@ const SIDE_GAMES = [
   { id: "horserace", name: "競馬", symbol: "馬", color: "#66bb6a",
     desc: "6頭の狐レースに賭ける", pay: "人気薄ほど高配当" },
   { id: "wheel", name: "ホイール", symbol: "✿", color: "#ab47bc",
-    desc: "大きな円盤を回す", pay: "12倍マスあり・当たり半分" },
+    desc: "大きな円盤を回す", pay: "12倍マスあり・当たり約7割5分" },
   { id: "pusher", name: "コイン落とし", symbol: "◉", color: "#ffb300",
     desc: "山を押して落とす", pay: "金のコイン220点" },
   { id: "scratch", name: "スクラッチ", symbol: "？", color: "#ec407a",

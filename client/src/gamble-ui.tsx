@@ -1585,7 +1585,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "1列そろうごとに賭け点の2倍、全部で30倍"}</Msg>
+        <Msg perf={perf}>{flash || "1列そろうごとに賭け点の2.2倍、全部で30倍"}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">

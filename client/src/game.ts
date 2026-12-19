@@ -12236,13 +12236,19 @@ export class Game {
     const base = courseId === 7
       ? 40000 + 30000 * this.emblems() : courseById(courseId).base;
     const log = (n: number) => Math.log10(Math.max(1e-300, n));
-    return (
+    const raw =
       log(base) +
       this.unitLv(courseId) * Math.log10(1.5) +
       log(0.55) +
       log(this.ghostPerkMul()) +
-      log(this.coinMul())
-    );
+      log(this.coinMul());
+    // Below the log-space regime the fox actually banks the
+    // rounded whole-coin payout (ghostPayout), so the rate
+    // must be built from that same rounded figure: the raw
+    // 9.9-coin lap wrote 118枚/分 while 120 actually landed.
+    if (raw < 290)
+      return Math.log10(Math.max(1, Math.round(Math.pow(10, raw))));
+    return raw;
   }
   // coins per minute from every fox, as log10 (-1 = none)
   private ghostRateLog10(): number {
@@ -15204,6 +15210,11 @@ export class Game {
     const gear = this.gearStats();
     const duel = this.duelStats();
     const lap = this.lapEstimate();
+    // one walk of the course table per emit: ghostRate()
+    // and the text both derive from this single log value
+    const ghostLog = this.ghostRateLog10();
+    const ghostRate =
+      ghostLog < 0 ? 0 : ghostLog >= 308 ? COIN_CAP : Math.pow(10, ghostLog);
     const hud: HudState = {
       coins: this.purse(),
       purseText: this.purseText(),
@@ -15234,10 +15245,10 @@ export class Game {
       swift: c ? swiftTime(c) : null,
       deaths: this.deaths,
       ghostsTotal: this.ghostsTotal(),
-      ghostRate: this.ghostRate(),
-      ghostRateText: this.ghostRateLog10() > 290
-        ? fmtLog10(this.ghostRateLog10())
-        : fmtRate(this.ghostRate()),
+      ghostRate,
+      ghostRateText: ghostLog > 290
+        ? fmtLog10(ghostLog)
+        : fmtRate(ghostRate),
       progress: this.progressMax,
       rebirths: this.save.rebirths,
       shards: this.save.shards,
@@ -16516,6 +16527,39 @@ export class Game {
     for (let x = -mod(this.camX * 0.42, 512) - 512; x < cssW; x += 512)
       for (let y = fall - 256; y < cssH; y += 256)
         ctx.drawImage(streak, x, y, 512, 256);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    // cg-max-aurora-0148: a slow aurora ribbon breathing
+    // along the top edge, tinted by the floor jewel with a
+    // cool counter-band under it. One pre-painted sprite,
+    // two blits with a gentle vertical sway; the band hugs
+    // the top so the play field stays clear. きれいMAX
+    // only — this whole pass is gated on !flat.
+    const aurora = this.fxSprite(`fg-aurora:${theme.accent}`, (g) => {
+      for (let i = 0; i < 5; i++) {
+        const yBase = 26 + i * 17;
+        const grad = g.createLinearGradient(0, yBase - 22, 0, yBase + 46);
+        grad.addColorStop(0, hexA(theme.accent, 0));
+        grad.addColorStop(0.45, hexA(theme.accent, 0.20 - i * 0.03));
+        grad.addColorStop(1, "rgba(120,200,255,0)");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.moveTo(0, yBase);
+        for (let x = 0; x <= 512; x += 32)
+          g.lineTo(x, yBase + Math.sin(x * 0.014 + i * 1.3) * 13);
+        g.lineTo(512, yBase + 52);
+        g.lineTo(0, yBase + 52);
+        g.closePath();
+        g.fill();
+      }
+    }, 512, 160);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const swayY = Math.sin(t * 0.16) * 7;
+    ctx.globalAlpha = 0.5 + 0.18 * Math.sin(t * 0.23);
+    const ax = -mod(this.camX * 0.18 + t * 6, 512);
+    for (let x = ax - 512; x < cssW; x += 512)
+      ctx.drawImage(aurora, x, -34 + swayY, 512, 160);
     ctx.restore();
     ctx.globalAlpha = 1;
   }

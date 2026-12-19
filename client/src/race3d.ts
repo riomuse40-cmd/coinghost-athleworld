@@ -1439,6 +1439,16 @@ void main() {
       (0.55 + 0.45 * sin(vWorld.x * 18.0 + vWorld.z * 7.0));
     col += vec3(1.0, 0.94, 0.82) * brush *
       clamp(1.0 - vEmissive, 0.0, 1.0) * 0.38;
+    // cg-max-iridescence-0148: a faint view-angle hue drift
+    // on glossy paint, so kart shells shift warm-to-cool as
+    // they turn past the camera instead of holding one flat
+    // colour. MAX only (uPretty>0.9); emissive excluded.
+    float irid = pow(1.0 - max(dot(n, viewDir2), 0.0), 3.0);
+    col += vec3(0.10, 0.02, 0.16) * irid *
+      clamp(1.0 - vEmissive, 0.0, 1.0) *
+      clamp(diff + 0.25, 0.0, 1.0);
+    col += vec3(0.02, 0.10, 0.08) * irid * irid *
+      clamp(1.0 - vEmissive, 0.0, 1.0);
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
     // static per pixel, so it reads as grain, not shimmer
