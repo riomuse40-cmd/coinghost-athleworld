@@ -227,3 +227,20 @@
 @media (prefers-reduced-motion: reduce) {
   .panel-in, .stone-drop, .reel-pop, .coin-pop { animation: none; }
 }
+
+/* Graphics pass: cathedral light rays behind the title
+   panel and a carpet aisle on the gamble floor. Pure CSS
+   gradients, no image download; perf-light kills the
+   animation and the perf renderers never add these. */
+.title-rays {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(227,197,101,0.35), transparent 55%),
+    repeating-conic-gradient(from -90deg at 50% -20%,
+      rgba(227,197,101,0.07) 0deg 6deg, transparent 6deg 14deg);
+}
+.hall-carpet {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(198,40,40,0.30), transparent 60%),
+    repeating-linear-gradient(90deg, rgba(255,213,79,0.05) 0 26px, transparent 26px 52px),
+    linear-gradient(180deg, #160a2e 0%, #0a0518 70%);
+}

@@ -1940,7 +1940,12 @@ export const GAMBLE_UPGRADES: GambleUpgradeDef[] = [
     effect: (lv) => `7の重み +${(lv * 18).toFixed(0)}%` },
   { id: "speed", name: "オート速度アップ", base: 600, growth: 2.2,
     desc: "オート回転が速くなる",
-    effect: (lv) => `1回転 ${Math.max(0.22, 0.95 * Math.pow(0.88, lv)).toFixed(2)}秒` },
+    effect: (lv) => {
+      const sec = 0.95 * Math.pow(0.88, lv);
+      return sec >= 0.1 ? `1回転 ${sec.toFixed(2)}秒`
+        : sec >= 0.01 ? `1回転 ${sec.toFixed(3)}秒`
+        : `1回転 ${(sec * 1000).toFixed(1)}ms`;
+    } },
   { id: "machines", name: "同時台数アップ", base: 20000, growth: 4.2,
     desc: "スロットを同時に何台も回す",
     effect: (lv) => `${1 + lv}台同時` },
@@ -17852,7 +17857,7 @@ export class Game {
         title: `影狐の速さ Lv${lv}`,
         label: "影狐の速さ",
         lines: [
-          `影狐の速さ ${fmtMul(this.ghostMul(c.id))}→Lv${lv + 1}で${fmtMul(ghostSpeedMul(lv + 1))}・1体約${perMinText}枚/分`,
+          `影狐の速さ ${fmtMul(this.ghostMul(c.id))}→Lv${lv + 1}で${fmtMul(ghostSpeedMul(lv + 1))}・Lv${lv + 1}で1体約${perMinText}枚/分`,
         ],
         face: "ghostspeed",
         done: false,

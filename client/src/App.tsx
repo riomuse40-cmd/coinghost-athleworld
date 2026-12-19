@@ -3697,7 +3697,14 @@ export function App() {
             pause/settings sheets: a tall always-on panel
             covered the workshop's upper block row and its
             price tags on every floor. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 p-1.5 pt-safe">
+        {/* on the title screen the panel carries its own
+            buttons; the HUD behind it only peeked out
+            clipped at the top edge, so it stays hidden
+            until the fox actually enters */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 p-1.5 pt-safe"
+          style={started ? undefined : { display: "none" }}
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 shrink items-center gap-1.5 rounded-full bg-[#141c3d]/72 py-1.5 pl-2 pr-3.5 text-white ring-1 ring-[#ffd93b]/60">
               {hud?.quality !== "performance" && <ItemIcon id="coin" size={22} />}
@@ -3976,14 +3983,16 @@ export function App() {
             </div>
           </div>
 
-          {/* toast, under the same quiet panel; it is temporary,
-              so it may speak a little louder */}
-          {toast && (
-            <div className="max-w-[min(82vw,22rem)] rounded-lg bg-[#1d2b45]/72 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94">
-              {toast}
-            </div>
-          )}
         </div>
+
+        {/* toast lives outside the HUD so title-screen
+            feedback (save-code import, slot changes) still
+            shows while the HUD itself is hidden */}
+        {toast && (
+          <div className="pointer-events-none absolute left-1.5 top-36 z-50 max-w-[min(82vw,22rem)] rounded-lg bg-[#1d2b45]/85 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94">
+            {toast}
+          </div>
+        )}
 
         {/* vertical tower mini-map: tap to open the full map.
             Discovered floors and the arena (always known, under
@@ -3992,6 +4001,7 @@ export function App() {
           type="button"
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
+          style={started ? undefined : { display: "none" }}
           className={`absolute right-2.5 top-[17rem] h-56 w-14 border border-[#c9a227]/70 bg-[#0d1230]/70 active:bg-[#0d1230]/90 [@media(max-height:560px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
         >
           <span className="absolute inset-x-0 top-1 text-center text-[13px] font-black text-[#e3c565]">地図</span>
@@ -4319,7 +4329,7 @@ export function App() {
 
         {/* title / start overlay */}
         {!started && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#070b1e]/55 p-4">
+          <div className={`absolute inset-0 flex items-center justify-center bg-[#070b1e]/55 p-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
             <div className="max-h-full w-full max-w-md overflow-y-auto border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-5 text-center text-white shadow-2xl sm:px-7">
               <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
                 <span className="h-px w-12 bg-[#c9a227]/70" />

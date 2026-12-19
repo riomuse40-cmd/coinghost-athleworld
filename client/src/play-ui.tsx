@@ -413,7 +413,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="ギャンブルホールへ行く（遊び広場とは別の独立した賭け場）"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#c62828] text-[23px] text-white" : "bg-[#c62828] text-[21px] text-white"
+                  perf ? "bg-[#c62828] text-[23px] text-white" : "bg-gradient-to-r from-[#8e0000] via-[#c62828] to-[#ef6c00] text-[21px] text-white shadow-[0_10px_28px_rgba(198,40,40,0.45)]"
                 }`}
                 onClick={() => props.onOpenGamble?.()}
               >
@@ -439,7 +439,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="対戦アリーナ（CPUと直接対決する新競技8種）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-[#ad1457] text-[19px] text-white"
+                  perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white shadow-[0_10px_28px_rgba(173,20,87,0.45)]"
                 }`}
                 onClick={() => { setCategory("versus"); setTab("connect4"); setResult(null); }}
               >

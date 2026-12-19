@@ -138,7 +138,9 @@ export function GambleHall(props: GambleHallProps) {
   const lv = props.gambleLv;
   const payoutMul = gamblePayoutMul(lv);
   const machines = 1 + (lv["machines"] ?? 0);
-  const spinSec = Math.max(0.22, 0.95 * Math.pow(0.88, lv["speed"] ?? 0));
+  // no floor: every speed level really does spin faster
+  // (the old 0.22s floor made Lv12+ a paid no-op)
+  const spinSec = 0.95 * Math.pow(0.88, lv["speed"] ?? 0);
   // the floor first: pick a cabinet, then sit at it
   const [view, setView] = useState<"floor" | "slot" | "counter" | SideId>("floor");
   const [leaveAsk, setLeaveAsk] = useState(false);
@@ -241,7 +243,7 @@ export function GambleHall(props: GambleHallProps) {
     const main = grids[0] as number[];
     const reach = main[3] === 0 && main[4] === 0;
     let ticks = 0;
-    const tickMs = Math.max(28, (spinSec * 1000) / 9);
+    const tickMs = (spinSec * 1000) / 9;
     const iv = window.setInterval(() => {
       ticks += 1;
       setGrid(main.map((v, i) => {
@@ -267,8 +269,10 @@ export function GambleHall(props: GambleHallProps) {
       }
       const inFever = s.fever > 0;
       const feverMul = inFever ? 2 + (lv["fever"] ?? 0) * 0.25 : 1;
+      // uncapped, as the counter promises (+8% a streak):
+      // the old min(streak, 20) silently stopped paying
       const comboMul = totalMul > 0
-        ? 1 + Math.min(s.streak, 20) * (0.08 + (lv["combo"] ?? 0) * 0.04)
+        ? 1 + s.streak * (0.08 + (lv["combo"] ?? 0) * 0.04)
         : 1;
       const effMul = totalMul * payoutMul * feverMul * comboMul;
       let winLog = effMul > 0 ? curBetLog + Math.log10(effMul) : -1;
@@ -345,8 +349,7 @@ export function GambleHall(props: GambleHallProps) {
       s.spinning = false;
       setSpinning(false);
       if (s.auto) {
-        window.setTimeout(() => spinRef.current(),
-          Math.max(60, spinSec * 350));
+        window.setTimeout(() => spinRef.current(), spinSec * 350);
       }
     }, tickMs);
   };
@@ -565,7 +568,7 @@ export function GambleHall(props: GambleHallProps) {
   );
 
   return (
-    <div className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in bg-[#0a0518]"}`}>
+    <div className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}>
       {!perf && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_50%_0%,rgba(198,40,40,0.35),transparent_65%)]" />
       )}
