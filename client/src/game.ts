@@ -4758,10 +4758,22 @@ export function buildWorld(): Scene {
       // the first lap teaches spring and steps.
       ground(0, F, EAST_X);
       spring(1150, F, 1340);
-      step(1050, 230, 320);
-      step(780, 360, 300);
-      step(1020, 490, 320);
-      step(1120, 620, 320);
+      // wide shelves with generous overlap at every turn
+      // (the old 300-320px shelves left only ~30px of
+      // overlap at the westward turn, so a plain
+      // hold-right run overshot the first shelf and
+      // stranded the fox against the east enclosure wall
+      // under the steps — a newcomer's first lap read as
+      // progression-blocked). Each rise is 130 against a
+      // 187 plain jump, each shelf one-way.
+      step(1020, 230, 450);
+      step(760, 360, 450);
+      step(1000, 490, 450);
+      step(1100, 620, 450);
+      // rescue spring at the east ground: overshooting
+      // every shelf still bounces back up to the steps
+      // instead of ending at a bare wall
+      spring(1500, F, 1500);
       checkpoints.push({ courseId: 1, x: 1180, y: F - 490, rx: 1180, ry: F - 490 });
     } else if (c.id === 2) {
       // 黄昏の礼拝堂: 二段ジャンプ mandatory — a 300px wall
@@ -6492,6 +6504,12 @@ export class Game {
       this.adaptFrames = 0;
       this.adaptCooldown = 0;
       this.adaptWarmup = 20;
+      // the spawn stands in the workshop, so the nearest
+      // block's bubble + bulk panel used to cover the fox
+      // the moment the tower opened (worst on a phone).
+      // A short quiet first: the player sees the floor,
+      // then the explanation arrives as they approach.
+      this.bubbleSuppressUntil = this.time + 2.2;
     }
   }
 
@@ -14012,13 +14030,17 @@ export class Game {
       (this.districtId === 1 ? HALL_W : 0);
     if (localX > WORKSHOP_EDGE + 90) return null; // workshop: left side
     let nearest: BlockEnt | null = null;
-    let best = 320 * 320;
+    // 185px, not 320: the bubble + bulk panel follow the
+    // block the fox is actually standing by (blocks sit
+    // at a 120px pitch), instead of covering the centre
+    // of the screen from halfway across the workshop
+    let best = 185 * 185;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
     for (const b of this.scene.blocks) {
       const dx = cx - (b.x + BLOCK / 2);
-      if (dx > 320 || dx < -320) continue;
+      if (dx > 185 || dx < -185) continue;
       const dy = cy - (b.y + BLOCK / 2);
-      if (dy > 320 || dy < -320) continue;
+      if (dy > 185 || dy < -185) continue;
       const d = dx * dx + dy * dy;
       if (d < best) {
         best = d;
@@ -14716,7 +14738,7 @@ export class Game {
     for (const sp of this.scene.springs) {
       sp.squash = Math.max(0, sp.squash - dt * 3.2);
       if (
-        Math.abs(this.px + PW / 2 - sp.x) < 34 &&
+        Math.abs(this.px + PW / 2 - sp.x) < 46 &&
         this.py + PH > sp.y - 26 && this.py + PH < sp.y + 14 &&
         this.vy >= -60
       ) {
@@ -15312,7 +15334,7 @@ export class Game {
     // at or below native: their promise is frame rate.
     const dprCap =
       q === "light" ? 1.1 : q === "performance" ? 1
-      : q === "normal" ? 1.5 : q === "pretty" ? 4 : 1.75;
+      : q === "normal" ? 1.25 : q === "pretty" ? 4 : 1.5;
     const rawDpr = q === "pretty"
       ? Math.min(dprCap, (window.devicePixelRatio || 1) * PRETTY_SCALE)
       : Math.min(dprCap, window.devicePixelRatio || 1) * this.autoScale;
@@ -15330,8 +15352,8 @@ export class Game {
       const budget = Math.sqrt(
         (q === "performance" ? 420_000
           : q === "light" ? (this.weakCpu ? 650_000 : 800_000)
-          : q === "normal" ? (this.weakCpu ? 1_050_000 : 1_600_000)
-          : (this.weakCpu ? 1_150_000 : 1_900_000)) *
+          : q === "normal" ? (this.weakCpu ? 920_000 : 1_300_000)
+          : (this.weakCpu ? 1_000_000 : 1_550_000)) *
           this.budgetScale /
           Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 20) / 20));
@@ -15353,8 +15375,13 @@ export class Game {
     // upscaling is what made 軽量 look like a mosaic, and the
     // bilinear filter costs far less than the pixels it saves
     ctx.imageSmoothingEnabled = true;
+    // "high" smoothing on every scaled blit (backdrop tile,
+    // scenery tiles, block cards) was a steady tax in
+    // 普通・自動 on software canvas; only きれいMAX pays it.
+    // 自動 keeps "medium" so its picture stays crisper than
+    // 普通, matching its larger pixel budget above.
     ctx.imageSmoothingQuality =
-      q === "performance" || q === "light" ? "low" : "high";
+      q === "pretty" ? "high" : q === "auto" ? "medium" : "low";
     // a closer camera than before: the fox is big enough to read on a
     // phone, and the roomy stages scroll past instead of shrinking
     const scale = viewScale(cssW, cssH) *
@@ -15612,7 +15639,10 @@ export class Game {
       // identical picture. Shed modes keep the blue (it
       // carries floor identity) and drop only the drift.
       const blueA = this.blueWash > 0.004 ? this.blueWash : 0;
-      const driftOn = !(this.shed && (this.light || this.normal));
+      // a struggling flat mode drops the drift wash (and
+      // with it one translucent full-screen fill a frame);
+      // the blue floor-identity wash always stays
+      const driftOn = !this.flat || this.frameEma <= 0.02;
       const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
       const wash = blendHex(theme.accent, theme.skyBot, drift);
       const driftA = driftOn
@@ -15743,6 +15773,7 @@ export class Game {
       ctx.fillStyle = this.vignetteGrad.grad;
       ctx.fillRect(0, 0, cssW, cssH);
     }
+    if (!this.flat) this.drawPrettyForeground(cssW, cssH, theme);
     this.drawBubble(cssW, cssH, scale);
     if (this.inArena) {
       // hurt vignette flash, hitmarker, KO feed (right side,
@@ -16161,6 +16192,78 @@ export class Game {
   // floor-change crossfade: the old floor's tile under
   // the new one fading in over ~4 seconds (one extra
   // blit, only while the fade runs)
+  // きれいMAX foreground plane: out-of-focus fronds and
+  // bokeh drifting past faster than the camera, plus a
+  // warm light fall from the top. Screen space, corners
+  // and the bottom edge only — the centre of the frame,
+  // where the fox plays, is never covered. Sprites are
+  // painted once; a frame is a handful of alpha blits.
+  private drawPrettyForeground(cssW: number, cssH: number, theme: Theme) {
+    const ctx = this.ctx;
+    const t = this.time;
+    const frond = this.fxSprite("fg-frond", (g) => {
+      g.strokeStyle = "rgba(10,24,20,0.85)";
+      g.lineCap = "round";
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI / 2 + (i - 4) * 0.24;
+        const len = 150 - Math.abs(i - 4) * 16;
+        g.lineWidth = 13 - Math.abs(i - 4) * 1.6;
+        g.beginPath();
+        g.moveTo(110, 190);
+        g.quadraticCurveTo(
+          110 + Math.cos(a) * len * 0.55,
+          190 + Math.sin(a) * len * 0.8,
+          110 + Math.cos(a) * len,
+          190 + Math.sin(a) * len + 34,
+        );
+        g.stroke();
+      }
+    }, 220, 200);
+    const sway = Math.sin(t * 0.7) * 7;
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    const fx0 = -70 - mod(this.camX * 0.16, 46) + sway;
+    ctx.drawImage(frond, fx0, cssH - 150, 240, 218);
+    ctx.translate(cssW, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(frond, fx0, cssH - 138, 224, 204);
+    ctx.restore();
+    // bokeh: big soft discs at three depths, slowest
+    // smallest — depth you can feel while running
+    const bokeh = this.fxSprite("fg-bokeh", (g) => {
+      const grad = g.createRadialGradient(40, 40, 2, 40, 40, 40);
+      grad.addColorStop(0, "rgba(255,244,200,0.55)");
+      grad.addColorStop(0.7, "rgba(255,244,200,0.16)");
+      grad.addColorStop(1, "rgba(255,244,200,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 80, 80);
+    }, 80, 80);
+    for (let i = 0; i < 12; i++) {
+      const depth = 0.25 + (i % 3) * 0.3;
+      const bx = mod(
+        rand(i * 31) * (cssW + 220) - this.camX * depth * 0.22 -
+          t * (3 + depth * 7),
+        cssW + 220,
+      ) - 110;
+      const by = rand(i * 47) * cssH * 0.72 +
+        Math.sin(t * (0.4 + depth * 0.5) + i * 2.2) * 12;
+      const r = 22 + depth * 52;
+      ctx.globalAlpha = 0.16 + depth * 0.2;
+      ctx.drawImage(bokeh, bx - r, by - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+    // warm light falling from the top edge, tinted by
+    // the floor jewel
+    const glow = this.fxSprite(`fg-topglow:${theme.accent}`, (g) => {
+      const grad = g.createRadialGradient(256, -60, 10, 256, -60, 300);
+      grad.addColorStop(0, hexA(theme.accent, 0.3));
+      grad.addColorStop(1, hexA(theme.accent, 0));
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 512, 240);
+    }, 512, 240);
+    ctx.drawImage(glow, cssW / 2 - cssW * 0.42, -30, cssW * 0.84, cssH * 0.34);
+  }
+
   private drawBackdropCrossfade(cssW: number, cssH: number, theme: Theme) {
     if (this.bgPrevTheme && this.bgFade < 1) {
       this.drawBackdropTile(cssW, cssH, this.bgPrevTheme);
@@ -16299,12 +16402,12 @@ export class Game {
         ctx.fillStyle = hexA(theme.accent, 0.8);
         ctx.beginPath(); ctx.arc(tx, iy - 28, 11, 0, Math.PI * 2); ctx.fill();
       }
-      // waterfall thread
-      const fall = ctx.createLinearGradient(0, iy, 0, iy + w * 0.85);
-      fall.addColorStop(0, "rgba(200,235,255,0.5)");
-      fall.addColorStop(1, "rgba(200,235,255,0)");
-      ctx.fillStyle = fall;
+      // waterfall thread: two flat translucent strands,
+      // no gradient allocated per island per frame
+      ctx.fillStyle = "rgba(200,235,255,0.34)";
       ctx.fillRect(ix + w * 0.3, iy, 4.5, w * 0.85);
+      ctx.fillStyle = "rgba(255,255,255,0.4)";
+      ctx.fillRect(ix + w * 0.3 + 1.4, iy, 1.6, w * 0.6);
     }
     // slow cloud bands crossing the view
     for (let i = 0; i < 6; i++) {
@@ -16319,6 +16422,41 @@ export class Game {
       ctx.beginPath();
       ctx.ellipse(cx - r * 0.4, cy - r * 0.16, r * 0.9, r * 0.15, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // near hill silhouette sliding faster than the mid
+    // layer: the third parallax plane that gives
+    // きれいMAX its depth. Deterministic humps seeded by
+    // index, tinted by the floor jewel, kept to the lower
+    // fifth so the route stays readable.
+    {
+      const baseY = viewH * 0.94;
+      ctx.fillStyle = hexA(theme.deep, 0.34);
+      ctx.beginPath();
+      ctx.moveTo(-40, viewH + 40);
+      const step = 150;
+      const off = mod(this.camX * 0.42, step);
+      for (let x = -step; x < viewW + step; x += step) {
+        const idx = Math.floor((x + this.camX * 0.42) / step);
+        const h = 34 + rand(idx * 13) * 58;
+        ctx.quadraticCurveTo(
+          x - off + step * 0.5, baseY - h,
+          x - off + step, baseY - (18 + rand((idx + 1) * 13) * 30),
+        );
+      }
+      ctx.lineTo(viewW + 40, viewH + 40);
+      ctx.closePath();
+      ctx.fill();
+      // tree crowns riding the near ridge
+      ctx.fillStyle = hexA(theme.deep, 0.42);
+      for (let i = 0; i < 7; i++) {
+        const tx = mod(i * 271 - this.camX * 0.42, viewW + 240) - 120;
+        const ty = baseY - 26 - rand(i * 17) * 34;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 15 + rand(i * 7) * 9, 0, Math.PI * 2);
+        ctx.arc(tx + 16, ty + 5, 11 + rand(i * 11) * 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(tx - 2.5, ty + 8, 5, 20);
+      }
     }
     // distant birds on day floors, fireflies on night floors
     if (!theme.night) {
@@ -19769,13 +19907,24 @@ export class Game {
       ctx.fillRect(sp.x - 24, sp.y - 6, 48, 2.4);
       // cushion
       const cw = 56 + sq * 14;
-      const grad = ctx.createLinearGradient(0, sp.y - hgt - 14, 0, sp.y - hgt + 4);
-      grad.addColorStop(0, "#ff8a80");
-      grad.addColorStop(0.45, "#e53935");
-      grad.addColorStop(1, "#b71c1c");
-      ctx.fillStyle = grad;
-      roundRect(ctx, sp.x - cw / 2, sp.y - hgt - 13, cw, 16, 8);
-      ctx.fill();
+      if (this.flat) {
+        // no per-frame gradient in the light modes: two
+        // flat bands read the same at spring size
+        ctx.fillStyle = "#e53935";
+        roundRect(ctx, sp.x - cw / 2, sp.y - hgt - 13, cw, 16, 8);
+        ctx.fill();
+        ctx.fillStyle = "#ff8a80";
+        roundRect(ctx, sp.x - cw / 2, sp.y - hgt - 13, cw, 7, 8);
+        ctx.fill();
+      } else {
+        const grad = ctx.createLinearGradient(0, sp.y - hgt - 14, 0, sp.y - hgt + 4);
+        grad.addColorStop(0, "#ff8a80");
+        grad.addColorStop(0.45, "#e53935");
+        grad.addColorStop(1, "#b71c1c");
+        ctx.fillStyle = grad;
+        roundRect(ctx, sp.x - cw / 2, sp.y - hgt - 13, cw, 16, 8);
+        ctx.fill();
+      }
       ctx.strokeStyle = "#ffd93b";
       ctx.lineWidth = 2.6;
       roundRect(ctx, sp.x - cw / 2, sp.y - hgt - 13, cw, 16, 8);

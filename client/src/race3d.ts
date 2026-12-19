@@ -1373,6 +1373,25 @@ void main() {
   // top quality colour grade: richer saturation, gentle
   // contrast, never clipped flat
   if (uPretty > 0.5) {
+    // second, tighter specular lobe + warm back-rim so
+    // kart shells and scenery edges catch a highlight
+    // band instead of one flat gloss dot (4K mode only;
+    // light details never enter this branch)
+    vec3 viewDir2 = normalize(uCamPos - vWorld);
+    vec3 halfDir2 = normalize(sunDir + viewDir2);
+    float spec2 = pow(max(dot(n, halfDir2), 0.0), 140.0);
+    col += vec3(1.0, 0.96, 0.88) * spec2 *
+      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.85;
+    float rim = pow(1.0 - max(dot(n, viewDir2), 0.0), 4.0) *
+      clamp(dot(n, sunDir) * 0.5 + 0.5, 0.0, 1.0);
+    col += vec3(1.0, 0.82, 0.55) * rim * 0.28;
+    // aerial perspective: distant scenery cools toward
+    // the sky before the fog takes it, so depth reads
+    // at 4K instead of flattening into the fog colour
+    float aerial = smoothstep(uFogRange.x * 0.35,
+      uFogRange.y, vDist);
+    col = mix(col, col * vec3(0.82, 0.90, 1.08) +
+      uFogColor * 0.10, aerial * 0.55);
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(luma), col, 1.28);
     col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.86;

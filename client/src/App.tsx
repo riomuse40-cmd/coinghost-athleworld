@@ -3851,16 +3851,16 @@ export function App() {
             </div>
           </div>
 
-          <div className="pointer-events-auto flex gap-1.5">
+          <div className="pointer-events-auto flex flex-wrap gap-1.5">
               <button
                 type="button"
                 aria-label={`決闘場を開く（CPU戦・オンライン戦・レート戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
-                className="relative h-8 min-h-0 flex-1 whitespace-nowrap rounded-full bg-[#283593]/92 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
+                className="relative h-8 min-h-0 whitespace-nowrap rounded-full bg-[#283593]/88 pl-3.5 pr-5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
                 onClick={() => openOnline("arena")}
               >
                 ⚔ 決闘
                 {onlineEnabled && onlineCount > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 rounded-full bg-[#c62828] px-1.5 py-px text-[11px] font-black text-white">
+                  <span className="absolute -right-1 -top-2 rounded-full bg-[#c62828] px-1.5 py-px text-[11px] font-black text-white ring-1 ring-white/70">
                     {onlineCount}人
                   </span>
                 )}
@@ -3868,7 +3868,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="星屑グランプリ（8人対戦ドリフトレース・ガレージでキャラやカートをコインで買える）へ行く"
-                className="h-9 flex-1 rounded-full bg-[#c62828]/85 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#b71c1c]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#c62828]/85 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#b71c1c]"
                 onClick={openRace}
               >
                 レース
@@ -3876,7 +3876,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="遊び広場（厳選40種類・ライバル対戦とレート・課金ショップ）へ行く"
-                className="h-9 flex-1 rounded-full bg-[#2e7d32]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#2e7d32]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={() => openPlay()}
               >
                 広場
@@ -3884,7 +3884,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決するエアホッケー・ビリヤード・バッティング・PK・卓球）へ直接行く"
-                className="h-9 flex-1 rounded-full bg-[#ad1457]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#f8bbd0]/70 active:bg-[#880e4f]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#ad1457]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#f8bbd0]/70 active:bg-[#880e4f]"
                 onClick={() => openPlay(true)}
               >
                 対戦
@@ -3892,7 +3892,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・オートスロットと強化）へ行く"
-                className="h-9 flex-1 rounded-full bg-[#6a1b9a]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#6a1b9a]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
                 onClick={openGamble}
               >
                 賭け場
@@ -4126,7 +4126,7 @@ export function App() {
             type="button"
             aria-label={`${hud.interact}（Eキー）`}
             onClick={() => gameRef.current?.interact()}
-            className={`absolute ${deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-24"} right-3 max-w-[62vw] truncate whitespace-nowrap rounded-full bg-[#ffd93b] px-6 py-3.5 text-[17px] font-black text-[#5d4037] shadow-lg ring-2 ring-white/70 active:scale-[0.97]`}
+            className={`absolute ${isMobileKeys ? "bottom-[11.75rem]" : "bottom-24"} right-3 max-w-[62vw] truncate whitespace-nowrap rounded-full bg-[#ffd93b] px-6 py-3.5 text-[17px] font-black text-[#5d4037] shadow-lg ring-2 ring-white/70 active:scale-[0.97]`}
           >
             {hud.interact}
             <span className="ml-2 rounded-md bg-[#5d4037]/15 px-1.5 py-0.5 text-[13px]">E</span>
@@ -4138,7 +4138,7 @@ export function App() {
             aria-label={`エモート「${hud?.emoteName ?? ""}」（Gキー）`}
             title={hud?.emoteName}
             onClick={() => gameRef.current?.playEmote()}
-            className={`absolute ${bulk ? "hidden" : deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
+            className={`absolute ${bulk ? "hidden" : isMobileKeys ? "bottom-[11.75rem]" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
           >
             <span aria-hidden="true" className="text-lg leading-none text-[#ffd93b]">★</span>
             エモート
@@ -4151,9 +4151,9 @@ export function App() {
             sequential total and the next price, then a
             confirm step before anything is spent */}
         {bulk && (
-          <div className={`absolute ${deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-[5.9rem]"} left-1/2 w-[min(94vw,32rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 px-2.5 py-1.5 text-white ring-1 ring-[#ffd93b]/60 sm:bottom-[11.75rem]`}>
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <span className="flex flex-wrap items-center gap-1.5 text-[14.5px] font-black text-[#ffe082]">
+          <div className={`absolute ${isMobileKeys ? "bottom-[11.75rem] px-2 py-1" : "bottom-[5.9rem] px-2.5 py-1.5"} left-1/2 w-[min(96vw,32rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
+            <div className={`flex flex-wrap items-center justify-between gap-x-2 ${isMobileKeys ? "gap-y-0" : "gap-y-1"}`}>
+              <span className={`flex flex-wrap items-center gap-1.5 font-black text-[#ffe082] ${isMobileKeys ? "text-[12.5px]" : "text-[14.5px]"}`}>
                 まとめ買い ・ {bulk.title}
                 <span
                   className={`rounded-full px-2 py-0.5 text-[12.5px] font-black text-white ring-1 ring-white/70 ${bulk.scope === "all" ? "bg-[#1b5e20]" : "bg-[#01579b]"}`}
@@ -4215,13 +4215,13 @@ export function App() {
                           totalLog: o.totalLog, nextLog: o.nextLog,
                         })
                       }
-                      className="rounded-xl bg-[#f57c00]/90 px-2 py-1.5 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45"
+                      className={`rounded-xl bg-[#f57c00]/90 px-2 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45 ${isMobileKeys ? "py-1" : "py-1.5"}`}
                     >
-                      <span className="block text-[15px] font-black">{label}</span>
-                      <span className="block text-[12.5px] font-bold tabular-nums opacity-90">
+                      <span className={`block font-black ${isMobileKeys ? "text-[13px]" : "text-[15px]"}`}>{label}</span>
+                      <span className={`block font-bold tabular-nums opacity-90 ${isMobileKeys ? "text-[11px]" : "text-[12.5px]"}`}>
                         合計{fmtLog10(o.totalLog)}枚
                       </span>
-                      <span className="block text-[12px] font-bold tabular-nums opacity-75">
+                      <span className={`font-bold tabular-nums opacity-75 ${isMobileKeys ? "hidden" : "block text-[12px]"}`}>
                         {o.affordable
                           ? `次は${fmtLog10(o.nextLog)}枚`
                           : o.count === 0
@@ -4322,7 +4322,7 @@ export function App() {
             narrow phone, and grow on landscape/tablet.
             上 (jump/glide-rise) sits over ◀▶ on the left and
             again as the big right key — no missing up key. */}
-        {started && hud?.arenaMode !== "spectate" && deviceMode !== "pc" && (
+        {started && hud?.arenaMode !== "spectate" && isMobileKeys && (
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 pb-safe">
             <div className="flex flex-col items-start gap-2">
               <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.5rem,19vw)] w-[min(11.5rem,42vw)] whitespace-nowrap text-[27px]" : "h-14 w-36 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
