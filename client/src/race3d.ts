@@ -493,7 +493,7 @@ function buildWorldRange(
   const g = new Geo();
   if (detail === 1) g.segScale = 0.85;
   if (detail === 2) g.segScale = 1.05;
-  if (detail === 3) g.segScale = 1.75; // top quality: rounder everything
+  if (detail === 3) g.segScale = 2.2; // top quality: rounder everything
   const theme = track.theme;
   const perf = detail === 0;
   const inGlide = (i: number) => i >= track.glideFrom && i < track.glideTo;
@@ -1359,14 +1359,14 @@ void main() {
     col += vec3(1.0, 0.97, 0.9) * spec * gloss *
       mix(0.10, 0.55, uPretty);
     float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
-    col += uFogColor * fres * 0.22 * uPretty;
+    col += uFogColor * fres * 0.34 * uPretty;
   }
   // water (authored with emissive ~0.36 in top quality):
   // animated sun glitter on the surface
   if (vEmissive > 0.30 && vEmissive < 0.44) {
     vec2 cell = floor(vWorld.xz * 1.4) +
       floor(uTime * 2.6) * vec2(17.0, 29.0);
-    float sparkle = step(0.93, hash12(cell));
+    float sparkle = step(0.90, hash12(cell));
     col += vec3(1.0, 0.98, 0.92) * sparkle * 0.55 * uPretty;
   }
   col += vColor * vEmissive * 0.9;
@@ -1374,7 +1374,7 @@ void main() {
   // contrast, never clipped flat
   if (uPretty > 0.5) {
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(luma), col, 1.18);
+    col = mix(vec3(luma), col, 1.28);
     col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.86;
   }
   float fog = smoothstep(uFogRange.x, uFogRange.y, vDist);
