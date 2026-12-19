@@ -4151,7 +4151,7 @@ export function App() {
             sequential total and the next price, then a
             confirm step before anything is spent */}
         {bulk && (
-          <div className={`absolute ${deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-[5.9rem]"} left-1/2 w-[min(94vw,32rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 px-3 py-2 text-white ring-1 ring-[#ffd93b]/60 sm:bottom-[11.75rem]`}>
+          <div className={`absolute ${deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-[5.9rem]"} left-1/2 w-[min(94vw,32rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 px-2.5 py-1.5 text-white ring-1 ring-[#ffd93b]/60 sm:bottom-[11.75rem]`}>
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <span className="flex flex-wrap items-center gap-1.5 text-[14.5px] font-black text-[#ffe082]">
                 まとめ買い ・ {bulk.title}
@@ -4196,7 +4196,7 @@ export function App() {
                 </div>
               </div>
             ) : (
-              <div className="mt-1.5 grid grid-cols-3 gap-2">
+              <div className="mt-1 grid grid-cols-3 gap-1.5">
                 {bulk.options.map((o, oi) => {
                   const isMax = oi === bulk.options.length - 1;
                   const label = isMax
