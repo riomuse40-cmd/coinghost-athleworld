@@ -4774,8 +4774,13 @@ export function buildWorld(): Scene {
       step(1100, 620, 450);
       // rescue spring at the east ground: overshooting
       // every shelf still bounces back up to the steps
-      // instead of ending at a bare wall
-      spring(1500, F, 1500, -300);
+      // instead of ending at a bare wall. It sits close
+      // enough to the east wall that a fox holding
+      // right+up against the wall (centre ~1600) still
+      // lands inside its trigger span — at 1500 the span
+      // ended at 1546 and the wall-hugger jumped in place
+      // forever without ever touching it (sim-verified).
+      spring(1562, F, 1500, -380);
       checkpoints.push({ courseId: 1, x: 1180, y: F - 490, rx: 1180, ry: F - 490 });
     } else if (c.id === 2) {
       // 黄昏の礼拝堂: 二段ジャンプ mandatory — a 300px wall
@@ -15136,6 +15141,12 @@ export class Game {
     if (this.started && nowHud - this.lastHudAt < 160) return;
     this.lastHudAt = nowHud;
     const c = this.activeCourseId ? courseById(this.activeCourseId) : null;
+    // computed once: these three walk the whole gear /
+    // weapon tables, and the HUD used to call each of
+    // them two or three times per emit (every 160ms)
+    const gear = this.gearStats();
+    const duel = this.duelStats();
+    const lap = this.lapEstimate();
     const hud: HudState = {
       coins: this.purse(),
       purseText: this.purseText(),
@@ -15217,9 +15228,9 @@ export class Game {
           : this.nearDoor.prompt
         : "",
       emoteName: emoteFor(this.save.skin, this.save.pet).name,
-      gearSpeed: this.gearStats().speed,
-      gearJump: this.gearStats().jump,
-      gearCoin: this.gearStats().coin,
+      gearSpeed: gear.speed,
+      gearJump: gear.jump,
+      gearCoin: gear.coin,
       altarLv: this.save.altarLv,
       altarDonated: this.save.altarDonated,
       altarCost: altarCost(this.save.altarLv),
@@ -15262,13 +15273,13 @@ export class Game {
       specMode: this.specMode,
       specTarget: this.specTargetName(),
       specZoom: Math.round(this.specZoom * 100),
-      duelHp: this.duelStats().hp,
-      duelAtk: this.duelStats().atk,
-      duelDef: this.duelStats().def,
+      duelHp: duel.hp,
+      duelAtk: duel.atk,
+      duelDef: duel.def,
       cpuDifficulty: this.cpuDifficulty,
       cpuCount: this.bots.filter((b) => !b.dead).length,
-      lapPayout: this.lapEstimate().payout,
-      lapPerMin: this.lapEstimate().perMin,
+      lapPayout: lap.payout,
+      lapPerMin: lap.perMin,
       hp: this.pvpHp,
       maxHp: this.myMaxHp(),
       pvpKills: this.pvpKills,

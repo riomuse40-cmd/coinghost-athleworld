@@ -4057,7 +4057,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started ? undefined : { display: "none" }}
-          className={`absolute right-2.5 top-[17rem] h-56 w-14 border border-[#c9a227]/70 bg-[#0d1230]/70 active:bg-[#0d1230]/90 [@media(max-height:560px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
+          className={`absolute right-2.5 top-[17rem] h-56 w-14 border border-[#c9a227]/70 bg-[#0d1230]/70 active:bg-[#0d1230]/90 [@media(max-height:720px)]:top-[10.5rem] [@media(max-height:720px)]:h-36 [@media(max-height:480px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
         >
           <span className="absolute inset-x-0 top-1 text-center text-[13px] font-black text-[#e3c565]">地図</span>
           {[

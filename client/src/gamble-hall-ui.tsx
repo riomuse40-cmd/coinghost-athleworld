@@ -598,7 +598,8 @@ export function GambleHall(props: GambleHallProps) {
         perf ? "border-[3px] border-[#102027] bg-[#eceff1]"
           : "bg-[radial-gradient(circle_at_50%_35%,#263238,#050a14_75%)] ring-2 ring-black/60"
       }`}>
-        {pretty && <span aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0.06)_32%,transparent_55%),radial-gradient(circle_at_50%_110%,rgba(255,213,79,0.35),transparent_60%)]" />}
+        {pretty && <span aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0.06)_32%,transparent_55%),radial-gradient(circle_at_50%_110%,rgba(255,213,79,0.35),transparent_60%)] shadow-[inset_0_0_0_2px_rgba(255,213,79,0.25),inset_0_-14px_22px_rgba(0,0,0,0.65),inset_0_10px_16px_rgba(255,255,255,0.10)]" />}
+        {pretty && <span aria-hidden className="pointer-events-none absolute inset-0 opacity-25 bg-[repeating-linear-gradient(180deg,rgba(255,255,255,0.10)_0_1px,transparent_1px_4px)]" />}
         <span
           aria-hidden
           className={`relative font-black ${perf ? "text-[54px]" : "text-[58px]"}`}

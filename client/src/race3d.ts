@@ -1372,7 +1372,7 @@ void main() {
   col += vColor * vEmissive * 0.9;
   // top quality colour grade: richer saturation, gentle
   // contrast, never clipped flat
-  if (uPretty > 0.5) {
+  if (uPretty > 0.9) {
     // second, tighter specular lobe + warm back-rim so
     // kart shells and scenery edges catch a highlight
     // band instead of one flat gloss dot (4K mode only;
@@ -1405,6 +1405,17 @@ void main() {
       col += vec3(1.0, 0.97, 0.88) * glint * 0.30 *
         (1.0 - vDist / 150.0) * clamp(diff, 0.0, 1.0);
     }
+    // cg-max-clearcoat-2343: clearcoat sheen on glossy
+    // shells (kart body, scenery gloss) — a broad warm
+    // fresnel band plus a cool sky reflection on
+    // up-facing gloss, so painted surfaces read as
+    // lacquered instead of matte plastic at 4K
+    float coat = pow(1.0 - max(dot(n, viewDir2), 0.0), 2.0);
+    col += vec3(1.0, 0.88, 0.66) * coat *
+      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.16;
+    col += vec3(0.55, 0.68, 0.90) *
+      clamp(n.y, 0.0, 1.0) * coat *
+      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.10;
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
     // static per pixel, so it reads as grain, not shimmer
@@ -1439,7 +1450,7 @@ void main() {
   vec3 col = mix(uC3, uC2, smoothstep(0.32, 0.52, y));
   col = mix(col, uC1, smoothstep(0.52, 0.78, y));
   col = mix(col, uC0, smoothstep(0.78, 1.0, y));
-  if (uPretty > 0.5) {
+  if (uPretty > 0.9) {
     // sun glow low over the horizon, warm core + halo
     vec2 sunUv = vec2(0.70, 0.60);
     float d = distance(vUv * vec2(1.6, 1.0), sunUv * vec2(1.6, 1.0));
