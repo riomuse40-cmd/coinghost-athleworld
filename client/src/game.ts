@@ -11999,7 +11999,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（厳選36種類・ライバル対戦）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（厳選40種類・ライバル対戦）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -12306,15 +12306,50 @@ export class Game {
   // Physical keys are tracked in a set and the logical input is
   // derived from it, so holding ↑ and Space together and releasing
   // one still counts as holding jump. Key repeat never re-triggers.
+  private pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+  private padPrev = { jump: false, dash: false, down: false, attack: false, interact: false };
   private syncKeys() {
     const k = this.keysDown;
-    this.input.left = k.has("arrowleft") || k.has("a");
-    this.input.right = k.has("arrowright") || k.has("d");
-    this.input.down = k.has("arrowdown") || k.has("s");
+    const p = this.pad;
+    this.input.left = k.has("arrowleft") || k.has("a") || p.left;
+    this.input.right = k.has("arrowright") || k.has("d") || p.right;
+    this.input.down = k.has("arrowdown") || k.has("s") || p.down;
     this.input.jump =
-      k.has("arrowup") || k.has("w") || k.has(" ") || k.has("z") || k.has("k");
-    this.input.dash = k.has("shift") || k.has("x") || k.has("j");
-    this.input.attack = k.has("f") || k.has("c") || k.has("l");
+      k.has("arrowup") || k.has("w") || k.has(" ") || k.has("z") || k.has("k") || p.jump;
+    this.input.dash = k.has("shift") || k.has("x") || k.has("j") || p.dash;
+    this.input.attack = k.has("f") || k.has("c") || k.has("l") || p.attack;
+  }
+  // gamepad: stick/dpad move, A jump, X/B dash, Y interact,
+  // RB attack. Polled once per frame; edge presses match
+  // the keyboard path exactly.
+  private pollPad() {
+    const pads = navigator.getGamepads?.() ?? [];
+    let gp: Gamepad | null = null;
+    for (const g of pads) if (g && g.connected) { gp = g; break; }
+    if (!gp) {
+      if (this.pad.left || this.pad.right || this.pad.jump) {
+        this.pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+        this.syncKeys();
+      }
+      return;
+    }
+    const ax = gp.axes[0] ?? 0;
+    const ay = gp.axes[1] ?? 0;
+    const btn = (i: number) => gp.buttons[i]?.pressed ?? false;
+    this.pad.left = ax < -0.35 || btn(14);
+    this.pad.right = ax > 0.35 || btn(15);
+    this.pad.down = ay > 0.5 || btn(13);
+    this.pad.jump = btn(0) || ay < -0.6 || btn(12);
+    this.pad.dash = btn(2) || btn(1) || btn(6);
+    this.pad.attack = btn(5) || btn(7);
+    const interact = btn(3);
+    if (this.pad.jump && !this.padPrev.jump) this.jumpPressed = true;
+    if (this.pad.dash && !this.padPrev.dash) this.dashPressed = true;
+    if (this.pad.down && !this.padPrev.down) this.downPressed = true;
+    if (this.pad.attack && !this.padPrev.attack) this.tryFire();
+    if (interact && !this.padPrev.interact && this.started && !this.paused) this.interact();
+    this.padPrev = { jump: this.pad.jump, dash: this.pad.dash, down: this.pad.down, attack: this.pad.attack, interact };
+    this.syncKeys();
   }
 
   private onBlur = () => {
@@ -13141,6 +13176,7 @@ export class Game {
 
   // ----- update -----
   private update(dt: number) {
+    this.pollPad();
     if (this.hallAt > 0 && this.time >= this.hallAt) this.flyToHall();
     if (this.paused) return; // time itself freezes in the pause menu
     this.time += dt;
@@ -13471,7 +13507,8 @@ export class Game {
     this.dashPressed = false;
     this.downPressed = false;
     this.hudAcc += dt;
-    if (this.hudAcc > (this.light ? (this.activeCourseId ? 0.25 : 0.5)
+    if (this.hudAcc > (this.perf ? (this.activeCourseId ? 0.3 : 0.6)
+      : this.light ? (this.activeCourseId ? 0.25 : 0.5)
       : this.save.quality === "pretty" && !this.activeCourseId ? 0.25
       : this.activeCourseId ? 0.2 : 0.35)) {
       this.hudAcc = 0;
@@ -15199,7 +15236,7 @@ export class Game {
     // the device cannot hold it. 軽量/パフォーマンス stay
     // at or below native: their promise is frame rate.
     const dprCap =
-      q === "light" ? 1.25 : q === "performance" ? 1.1
+      q === "light" ? 1.1 : q === "performance" ? 1
       : q === "normal" ? 1.5 : q === "pretty" ? 4 : 1.75;
     const rawDpr = q === "pretty"
       ? Math.min(dprCap, (window.devicePixelRatio || 1) * PRETTY_SCALE)
@@ -15216,9 +15253,9 @@ export class Game {
       // picture soft, never mosaic; the governor sheds
       // further if frames actually miss.
       const budget = Math.sqrt(
-        (q === "performance" ? 1_100_000
-          : q === "light" ? 1_700_000
-          : q === "normal" ? 2_600_000 : 3_000_000) /
+        (q === "performance" ? 420_000
+          : q === "light" ? 800_000
+          : q === "normal" ? 1_600_000 : 1_900_000) /
           Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
     }
@@ -15239,7 +15276,8 @@ export class Game {
     // upscaling is what made 軽量 look like a mosaic, and the
     // bilinear filter costs far less than the pixels it saves
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
+    ctx.imageSmoothingQuality =
+      q === "performance" || q === "light" ? "low" : "high";
     // a closer camera than before: the fox is big enough to read on a
     // phone, and the roomy stages scroll past instead of shrinking
     const scale = viewScale(cssW, cssH) *
@@ -15717,6 +15755,41 @@ export class Game {
           ctx.fillText(label, lx + 15, my + mh + 10.5);
           lx += 15 + ctx.measureText(label).width + 14;
         }
+        ctx.restore();
+      }
+      // course pace pill: the efficiency loop made visible
+      // while running — timer, gap to your best, and the
+      // speed bonus you are currently earning
+      if (this.activeCourseId && !this.inArena) {
+        const c = courseById(this.activeCourseId);
+        const best = this.save.best[String(c.id)]?.time;
+        const bonus = Math.round(this.speedBonusRate(this.timer, c.par) * 100);
+        const gap = best === undefined
+          ? "初クリアで報酬+50%"
+          : this.timer < best
+            ? `自己ベストまであと${(best - this.timer).toFixed(2)}秒`
+            : `自己ベスト+${(this.timer - best).toFixed(2)}秒`;
+        const text = `⏱ ${this.timer.toFixed(2)}秒 ・ ${gap} ・ 速さボーナス+${bonus}%`;
+        ctx.save();
+        let fs = 16.5;
+        ctx.font = `900 ${fs}px ${FONT}`;
+        if (ctx.measureText(text).width + 32 > cssW - 16) {
+          fs = 13.5;
+          ctx.font = `900 ${fs}px ${FONT}`;
+        }
+        const tw = Math.min(cssW - 16, ctx.measureText(text).width + 32);
+        const pillY = cssW < 560 ? 198 : 148;
+        ctx.fillStyle = "rgba(13,18,38,0.82)";
+        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 38, 19);
+        ctx.fill();
+        ctx.strokeStyle = bonus > 0 ? "#ffd54f" : "rgba(255,255,255,0.35)";
+        ctx.lineWidth = 2;
+        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 38, 19);
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, cssW / 2, pillY + 20);
         ctx.restore();
       }
       // rated search: a quiet pill under the HUD, never a

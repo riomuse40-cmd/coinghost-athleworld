@@ -1039,11 +1039,11 @@ interface Bullet { x: number; y: number; vx: number }
 
 export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [hud, setHud] = useState({ score: 0, time: 45, lives: 3, kills: 0 });
+  const [hud, setHud] = useState({ score: 0, time: 45, lives: 3, kills: 0, combo: 0 });
   const doneRef = useRef(false);
   const stateRef = useRef({
     shipX: W / 2, enemies: [] as Enemy[], bullets: [] as Bullet[],
-    score: 0, kills: 0, lives: 3 + Math.floor(power / 3),
+    score: 0, kills: 0, combo: 0, lives: 3 + Math.floor(power / 3),
     keys: new Set<string>(), end: 0,
   });
 
@@ -1103,13 +1103,16 @@ export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
           hit.hp -= 1;
           if (hit.hp <= 0) {
             s.kills += 1;
-            s.score += (hit.big ? 120 : hit.gold ? 120 : 30) + power * 3;
+            s.combo += 1;
+            const mult = 1 + Math.min(2, Math.floor(s.combo / 8));
+            s.score += ((hit.big ? 120 : hit.gold ? 120 : 30) + power * 3) * mult;
           }
         }
       }
       s.bullets = s.bullets.filter((b) => b.y > -16);
       const leaked = s.enemies.filter((e) => e.hp > 0 && e.y > H + 30);
       if (leaked.length > 0) {
+        s.combo = 0;
         s.lives -= leaked.length;
         if (s.lives <= 0) { finish(`シューティング ${s.score}点（${s.kills}機撃墜・ライフ切れ）`); return; }
       }
@@ -1145,7 +1148,7 @@ export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
       }
       if (now - lastHud > 200) {
         lastHud = now;
-        setHud({ score: s.score, time: Math.ceil(left), lives: s.lives, kills: s.kills });
+        setHud({ score: s.score, time: Math.ceil(left), lives: s.lives, kills: s.kills, combo: s.combo });
       }
       raf = requestAnimationFrame(step);
     };
@@ -1180,8 +1183,12 @@ export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>得点 {hud.score}</span>
         <span>撃墜 {hud.kills}</span>
         <span>ライフ {hud.lives}</span>
+        <span>{hud.combo >= 8 ? `連続撃墜${hud.combo} 得点×${1 + Math.min(2, Math.floor(hud.combo / 8))}` : `連続撃墜 ${hud.combo}`}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`残り${hud.time}秒`}>
+        <div className="h-full rounded-full bg-sky-400" style={{ width: `${(hud.time / 45) * 100}%` }} />
+      </div>
       <canvas
         ref={canvasRef}
         width={W}
@@ -1202,7 +1209,7 @@ export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
           onPointerUp={() => stateRef.current.keys.delete("right")}
           onPointerLeave={() => stateRef.current.keys.delete("right")}>右 ▶</button>
       </div>
-      <Msg perf={perf}>弾は自動で出る。金の敵120点、大きい敵は5発当てる</Msg>
+      <Msg perf={perf}>弾は自動で出る。金の敵120点、大きい敵は5発。8機連続で得点2倍、16機で3倍。逃がすと連続が切れる</Msg>
     </div>
   );
 }
@@ -1323,6 +1330,9 @@ export function MathGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>残り{Math.ceil(timeLeft)}秒</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`この問題の残り${Math.ceil(timeLeft)}秒`}>
+        <div className={`h-full rounded-full ${timeLeft < 3 ? "bg-red-500" : "bg-emerald-400"}`} style={{ width: `${Math.max(0, (timeLeft / perQ) * 100)}%` }} />
+      </div>
       <div
         className={`mt-3 rounded-2xl p-6 text-center font-black tabular-nums ${
           perf ? "bg-[#eceff1] text-[44px] text-[#102027]" : "bg-white/12 text-[40px] text-white"

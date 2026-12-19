@@ -69,6 +69,9 @@ export const PLAY_PUBLISHED: ReadonlySet<PlayKind> = new Set([
   // already carry combo, particles and CPU reads
   "connect4", "boxing", "ski", "hitblow",
   "sniper", "slash", "highlow",
+  // third wave: oldmaid/shooting/math/tightrope remade
+  // with progress bars, combo and wind reads
+  "oldmaid", "shooting", "math", "tightrope",
 ]);
 
 export const PLAY_CATEGORIES = [

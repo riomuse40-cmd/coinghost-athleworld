@@ -390,8 +390,11 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>捨てたペア {pairs}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`残り手札 あなた${mine.length}枚 CPU${cpu.length}枚`}>
+        <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.max(0, 100 - (mine.length + cpu.length) * 2)}%` }} />
+      </div>
       <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>
-        CPUの手札 {cpu.length}枚（タップして引く）
+        CPUの手札 {cpu.length}枚（タップして引く）{mine.length <= 3 || cpu.length <= 3 ? "・終盤戦！" : ""}
       </p>
       <div className="mt-1 flex flex-wrap gap-1.5">
         {cpu.map((c, i) => (
