@@ -143,6 +143,27 @@ function c4Winner(board: C4Cell[]): C4Cell {
     }
   return 0;
 }
+function c4WinCells(board: C4Cell[]): number[] {
+  const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]] as const;
+  for (let r = 0; r < C4_ROWS; r++)
+    for (let c = 0; c < C4_COLS; c++) {
+      const v = board[r * C4_COLS + c] as C4Cell;
+      if (v === 0) continue;
+      for (const [dc, dr] of dirs) {
+        const cells = [r * C4_COLS + c];
+        let ok = true;
+        for (let k = 1; k < 4; k++) {
+          const cc = c + dc * k;
+          const rr = r + dr * k;
+          if (cc < 0 || cc >= C4_COLS || rr < 0 || rr >= C4_ROWS ||
+            board[rr * C4_COLS + cc] !== v) { ok = false; break; }
+          cells.push(rr * C4_COLS + cc);
+        }
+        if (ok) return cells;
+      }
+    }
+  return [];
+}
 function c4ScoreWindow(win: C4Cell[], me: C4Cell): number {
   const foe: C4Cell = me === 2 ? 1 : 2;
   const mine = win.filter((v) => v === me).length;
@@ -293,6 +314,17 @@ export function Connect4Game({ perf, power, fee, onFinish }: CardGameProps) {
 
   const hintCol = power >= 2 && turn === "me" && !doneRef.current
     ? c4BestCol([...board], true) : -1;
+  const winCells = c4WinCells(board);
+  // threat warning: a column where CPU wins next move
+  const threatCol = turn === "me" && winCells.length === 0
+    ? [0, 1, 2, 3, 4, 5, 6].find((c) => {
+        const r = c4DropRow(board, c);
+        if (r < 0) return false;
+        const b = [...board];
+        b[r * C4_COLS + c] = 2;
+        return c4Winner(b) === 2;
+      }) ?? -1
+    : -1;
 
   return (
     <div className="mt-3 panel-in">
@@ -339,7 +371,7 @@ export function Connect4Game({ perf, power, fee, onFinish }: CardGameProps) {
                         : "bg-[radial-gradient(circle_at_35%_30%,#ffcdd2,#e53935_55%,#8e0000)] text-white shadow-[inset_0_-4px_8px_rgba(0,0,0,0.35)]"
                       : perf ? "bg-white"
                         : "bg-[#0a1f42] shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)]"
-                } ${i === lastIdx && v !== 0 && !perf ? "stone-drop ring-4 ring-white" : ""}`}
+                } ${i === lastIdx && v !== 0 && !perf ? "stone-drop ring-4 ring-white" : ""} ${winCells.includes(i) ? "ring-4 ring-[#ffd54f] scale-110" : ""}`}
               >
                 {v === 0 ? "" : "★"}
               </div>
@@ -347,7 +379,10 @@ export function Connect4Game({ perf, power, fee, onFinish }: CardGameProps) {
           })}
         </div>
       </div>
-      <Msg perf={perf}>{msg}{hintCol >= 0 ? `（緑の▼がおすすめ）` : ""}</Msg>
+      <Msg perf={perf}>{msg}
+        {threatCol >= 0 ? `（警告：${threatCol + 1}列目を止めないとCPUが勝つ）` : ""}
+        {hintCol >= 0 ? `（緑の▼がおすすめ）` : ""}
+      </Msg>
     </div>
   );
 }

@@ -156,13 +156,16 @@ export function GambleHall(props: GambleHallProps) {
   const machines = 1;
   // no floor: every speed level really does spin faster
   // (the old 0.22s floor made Lv12+ a paid no-op)
-  // Auto pacing (user: オートが早すぎてドパが出ない):
-  // the old 0.7s spin + 42ms gap buried the win
-  // count-up under the next spin. One spin now takes
-  // 1.0s and auto waits after the result — longer the
-  // bigger the win — so the number lands before the
-  // next bet leaves.
-  const spinSec = 1.0;
+  // Auto pacing (user, again: オートが早すぎてドパが
+  // 出ない): the main slot is the slow, heavy machine.
+  // One spin takes 1.6s (reach stretches it further)
+  // and auto then sits on the result — 1.2s on a miss,
+  // up to 4s on a huge win — so the count-up, the
+  // fanfare and the purse jump all land before the
+  // next bet leaves. Every other cabinet's auto runs
+  // fast instead (see gamble-ui.tsx); only this one
+  // is deliberately slow.
+  const spinSec = 1.6;
   // the floor first: pick a cabinet, then sit at it
   const [view, setView] = useState<"floor" | "slot" | SideId>("floor");
   const [leaveAsk, setLeaveAsk] = useState(false);
@@ -274,7 +277,11 @@ export function GambleHall(props: GambleHallProps) {
         const stopAt = reach && col === 2 ? 14 : 3 + col * 3;
         return ticks > stopAt ? v : Math.floor(Math.random() * SYMBOLS.length);
       }));
-      if (reach && ticks === 7) setFlash("リーチ！ 7があと1つ…");
+      if (ticks === 4 || ticks === 7 || ticks === 10) beep(660, 0, 0.05);
+      if (reach && ticks === 7) {
+        setFlash("リーチ！ 7があと1つ…");
+        beep(880, 0, 0.12); beep(880, 0.22, 0.12); beep(880, 0.44, 0.12);
+      }
       const doneAt = reach ? 15 : 10;
       if (ticks < doneAt) return;
       window.clearInterval(iv);
@@ -327,7 +334,7 @@ export function GambleHall(props: GambleHallProps) {
         const from = netLog - 1.2;
         const t0 = performance.now();
         const count = () => {
-          const t = Math.min(1, (performance.now() - t0) / (tier >= 2 ? 1100 : 650));
+          const t = Math.min(1, (performance.now() - t0) / (tier >= 3 ? 2200 : tier === 2 ? 1700 : 1100));
           setShownWinLog(from + (netLog - from) * (1 - Math.pow(1 - t, 3)));
           if (t < 1) window.requestAnimationFrame(count);
         };
@@ -386,8 +393,8 @@ export function GambleHall(props: GambleHallProps) {
       s.spinning = false;
       setSpinning(false);
       if (s.auto) {
-        const pause = tier >= 3 ? 2600 : tier === 2 ? 2000
-          : tier === 1 ? 1300 : 700;
+        const pause = tier >= 3 ? 4000 : tier === 2 ? 3200
+          : tier === 1 ? 2100 : 1200;
         window.setTimeout(() => spinRef.current(), pause);
       }
     }, tickMs);
@@ -407,7 +414,7 @@ export function GambleHall(props: GambleHallProps) {
   useEffect(() => () => { stateRef.current.auto = false; }, []);
   useEffect(() => {
     if (!bigWin) return;
-    const t = window.setTimeout(() => setBigWin(null), 2600);
+    const t = window.setTimeout(() => setBigWin(null), 3900);
     return () => window.clearTimeout(t);
   }, [bigWin]);
 
@@ -814,7 +821,7 @@ export function GambleHall(props: GambleHallProps) {
             <div
               className={`mx-auto mt-2 grid max-w-[400px] grid-cols-3 gap-2 rounded-3xl p-3 ${
                 winTier >= 2 ? "bg-[#f9a825]" : perf ? "bg-[#eceff1]" : "bg-black/45"
-              } ${!perf && winTier === 3 ? "dopa-pop" : ""}`}
+              } ${!perf && winTier >= 2 ? "cabinet-shake" : ""}`}
               role="img" aria-label="スロットの絵柄"
             >
               {grid.map((v, i) => {

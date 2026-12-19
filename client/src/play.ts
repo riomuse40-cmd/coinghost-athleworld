@@ -64,6 +64,11 @@ export const PLAY_PUBLISHED: ReadonlySet<PlayKind> = new Set([
   // remaining-count and win-line displays) and re-published
   "baseball", "soccerpk", "crane", "stack",
   "darts", "maze", "pong", "whack",
+  // second remake wave: connect4 win-line + threat
+  // warning; boxing/ski/hitblow/sniper/slash/highlow
+  // already carry combo, particles and CPU reads
+  "connect4", "boxing", "ski", "hitblow",
+  "sniper", "slash", "highlow",
 ]);
 
 export const PLAY_CATEGORIES = [

@@ -229,6 +229,20 @@
   .panel-in, .stone-drop, .reel-pop, .coin-pop { animation: none; }
 }
 
+/* Slot big-win shake: the cabinet itself jumps. Transform
+   only, so it costs no layout; perf-light kills it. */
+@keyframes cabinet-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 2px); }
+  40% { transform: translate(5px, -2px); }
+  60% { transform: translate(-4px, -1px); }
+  80% { transform: translate(4px, 1px); }
+}
+.cabinet-shake { animation: cabinet-shake 0.45s ease-in-out 2; }
+@media (prefers-reduced-motion: reduce) {
+  .cabinet-shake { animation: none; }
+}
+
 /* Graphics pass: starlight rays behind the title
    panel and a carpet aisle on the gamble floor. Pure CSS
    gradients, no image download; perf-light kills the

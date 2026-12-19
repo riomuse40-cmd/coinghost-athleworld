@@ -8541,6 +8541,16 @@ export class Game {
     }
   }
   private matchScoreText(): string {
+    const base = this.matchScoreBase();
+    if (!base) return base;
+    const target = this.matchTarget();
+    // match point callout: someone is one KO from winning
+    const nums = [...base.matchAll(/(\d+)\s*(?:KO|-)/g)].map((m) => Number(m[1]));
+    return nums.some((n) => n === target - 1)
+      ? `${base} ・ マッチポイント！`
+      : base;
+  }
+  private matchScoreBase(): string {
     if (!this.inArena || this.spectating) return "";
     const target = this.matchTarget();
     if (this.cpuMode()) {
@@ -11983,7 +11993,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（厳選29種類・ライバル対戦）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（厳選36種類・ライバル対戦）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -15514,6 +15524,7 @@ export class Game {
     if (!this.perf && !this.light && !this.shed) this.drawAltarDecor(viewW);
     this.drawGhosts();
     this.drawRivalGhost();
+    this.drawOwnBestGhost();
     this.drawOnlinePlayers();
     this.drawBots();
     if (!this.perf && !this.light && this.py + PH < TOP_Y + 320) this.drawNpc();
@@ -17746,6 +17757,55 @@ export class Game {
       `${g.name} ${g.time.toFixed(2)}秒`,
       "#ce93d8",
       "",
+    );
+    ctx.restore();
+  }
+
+  // own-best chase ghost: when no rival ghost is loaded,
+  // your fastest lap runs beside you in gold, so every lap
+  // is a race against yourself and the fast route teaches
+  // itself. Same 0.08s recording the shadow foxes use.
+  private drawOwnBestGhost() {
+    if (this.rivalGhost || !this.activeCourseId) return;
+    const best = this.save.best[String(this.activeCourseId)];
+    if (!best || !best.rec || best.rec.length < 2) return;
+    const ctx = this.ctx;
+    const t = Math.min(this.timer, best.time);
+    const fIdx = t / 0.08;
+    const i0 = Math.min(best.rec.length - 1, Math.floor(fIdx));
+    const i1 = Math.min(best.rec.length - 1, i0 + 1);
+    const frac = Math.min(1, Math.max(0, fIdx - i0));
+    const a = best.rec[i0] as number[];
+    const b = best.rec[i1] as number[];
+    const x = (a[0] ?? 0) + ((b[0] ?? 0) - (a[0] ?? 0)) * frac;
+    const y = (a[1] ?? 0) + ((b[1] ?? 0) - (a[1] ?? 0)) * frac;
+    const facing: 1 | -1 = (b[2] ?? a[2] ?? 1) < 0 ? -1 : 1;
+    if (
+      x < this.camX - 120 || x > this.camX + this.viewW + 120 ||
+      y < this.camY - 150 || y > this.camY + this.viewH + 120
+    ) return;
+    let sprites = this.ghostSprites.get(this.save.skin);
+    if (!sprites) {
+      sprites = makeGhostSprites(skinById(this.save.skin));
+      this.ghostSprites.set(this.save.skin, sprites);
+    }
+    ctx.save();
+    ctx.globalAlpha = this.timer > best.time ? 0.3 : 0.55;
+    if (!this.perf) {
+      ctx.strokeStyle = "rgba(255,213,79,0.95)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x + PW / 2, y + PH + 6, 22, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (this.perf) this.drawPerfActor(x, y, facing, "#ffd54f");
+    else ctx.drawImage(
+      sprites[facing === 1 ? 0 : 1] as HTMLCanvasElement,
+      x + PW / 2 - 36, y + PH / 2 - 42, 72, 80,
+    );
+    this.drawNameplate(
+      x + PW / 2, y - 34,
+      `自己ベスト ${best.time.toFixed(2)}秒`, "#ffd54f", "",
     );
     ctx.restore();
   }
