@@ -1427,6 +1427,18 @@ void main() {
     col += vec3(0.98, 0.80, 0.58) *
       clamp(-n.y, 0.0, 1.0) * 0.10 *
       clamp(1.0 - vEmissive, 0.0, 1.0);
+    // cg-max-contact-0104: MAX-only contact shading and a
+    // brushed-metal highlight. Down-facing and low surfaces
+    // darken slightly where they meet the ground, while a
+    // narrow view-dependent streak gives kart shells a
+    // machined edge. detail<3 never enters uPretty>0.9.
+    float contact = smoothstep(0.25, -0.65, n.y) *
+      clamp(1.0 - vEmissive, 0.0, 1.0);
+    col *= 1.0 - contact * 0.13;
+    float brush = pow(max(dot(n, halfDir2), 0.0), 220.0) *
+      (0.55 + 0.45 * sin(vWorld.x * 18.0 + vWorld.z * 7.0));
+    col += vec3(1.0, 0.94, 0.82) * brush *
+      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.38;
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
     // static per pixel, so it reads as grain, not shimmer

@@ -5746,7 +5746,14 @@ export class Game {
   private ghostSprites = new Map<string, HTMLCanvasElement[]>();
   private glowSprite: HTMLCanvasElement | null = null;
   private decorGrads = new Map<number, CanvasGradient>();
-  private solidGrid = new Map<string, Solid[]>();
+  // numeric cell keys: physics and painting look cells up
+  // every substep/frame, and string keys allocated garbage
+  // on exactly the weak devices that can least afford it.
+  // World cells stay inside gx -16..63, gy -128..127.
+  private solidGrid = new Map<number, Solid[]>();
+  private solidCellKey(gx: number, gy: number): number {
+    return (gx + 16) * 256 + (gy + 128);
+  }
   private candBuf: Solid[] = []; // reused physics candidates (no per-step alloc)
   private visibleBuf: Solid[] = []; // reused visible solids for painting
   private charSprites = new Map<string, HTMLCanvasElement>();
@@ -6102,7 +6109,7 @@ export class Game {
       const y0 = Math.floor(sol.y / cell), y1 = Math.floor((sol.y + sol.h) / cell);
       for (let gx = x0; gx <= x1; gx++)
         for (let gy = y0; gy <= y1; gy++) {
-          const key = `${gx},${gy}`;
+          const key = this.solidCellKey(gx, gy);
           const bucket = this.solidGrid.get(key);
           if (bucket) bucket.push(sol);
           else this.solidGrid.set(key, [sol]);
@@ -6335,7 +6342,7 @@ export class Game {
           // (Intel N100 report: ラグが酷い). Text sprites
           // stay readable at these floors.
           const floor = this.perf ? 0.65 : this.light ? 0.75
-            : this.normal ? 0.85 : 0.75;
+            : this.normal ? 0.78 : 0.75;
           const work = this.drawEma + this.updateEma;
           // a missed 60fps frame is not a reason to blur
           // the game: decoration sheds first (shed/fxLevel
@@ -9997,7 +10004,7 @@ export class Game {
   private pointInSolid(x: number, y: number): boolean {
     const cell = 160;
     const bucket = this.solidGrid.get(
-      `${Math.floor(x / cell)},${Math.floor(y / cell)}`,
+      this.solidCellKey(Math.floor(x / cell), Math.floor(y / cell)),
     );
     if (!bucket) return false;
     for (const s of bucket) {
@@ -14134,7 +14141,7 @@ export class Game {
     out.length = 0;
     for (let gx = x0; gx <= x1; gx++)
       for (let gy = y0; gy <= y1; gy++) {
-        const bucket = this.solidGrid.get(`${gx},${gy}`);
+        const bucket = this.solidGrid.get(this.solidCellKey(gx, gy));
         if (!bucket) continue;
         for (const sol of bucket)
           if (sol.stamp !== stamp) { sol.stamp = stamp; out.push(sol); }
@@ -16842,7 +16849,7 @@ export class Game {
     visible.length = 0;
     for (let gx = Math.floor(left / cell); gx <= Math.floor(right / cell); gx++)
       for (let gy = Math.floor(top / cell); gy <= Math.floor(bottom / cell); gy++) {
-        const bucket = this.solidGrid.get(`${gx},${gy}`);
+        const bucket = this.solidGrid.get(this.solidCellKey(gx, gy));
         if (!bucket) continue;
         for (const sol of bucket)
           if (sol.stamp !== stamp) { sol.stamp = stamp; visible.push(sol); }
@@ -18481,7 +18488,7 @@ export class Game {
     visible.length = 0;
     for (let gx = Math.floor(left / cell); gx <= Math.floor(right / cell); gx++)
       for (let gy = Math.floor(top / cell); gy <= Math.floor(bottom / cell); gy++) {
-        const bucket = this.solidGrid.get(`${gx},${gy}`);
+        const bucket = this.solidGrid.get(this.solidCellKey(gx, gy));
         if (!bucket) continue;
         for (const sol of bucket)
           if (sol.stamp !== stamp) { sol.stamp = stamp; visible.push(sol); }
