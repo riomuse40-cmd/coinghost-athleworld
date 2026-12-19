@@ -5830,7 +5830,7 @@ export class Game {
   private prettyTileHits = 0;
   private prettyTileMisses = 0;
   private prettyPrefetchCd = 0;
-  private adaptWarmup = 45; // cache-painting frames never tune resolution
+  private adaptWarmup = 6; // cg-blitcrop-0736: cache-painting frames never tune resolution, but 45 frames at 7fps was 6s of lag before the governor could act
   // cg-perf-sky-0257 / cg-perf-wash-0257 / cg-perf-minimap-0257:
   // per-frame string keys and scans replaced by field caches
   private skyGradCache: (
@@ -6435,7 +6435,7 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-normal-actor-kart-0618",
+        buildMark: "cg-blitcrop-0736",
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
         inputPct: this.pct(this.inputRaw),
@@ -6756,7 +6756,7 @@ export class Game {
       this.updateEma = 0;
       this.adaptFrames = 0;
       this.adaptCooldown = 0;
-      this.adaptWarmup = 20;
+      this.adaptWarmup = 6;
       // the spawn stands in the workshop, so the nearest
       // block's bubble + bulk panel used to cover the fox
       // the moment the tower opened (worst on a phone).
@@ -13214,7 +13214,10 @@ export class Game {
     const nextLog = this.bulkPriceLogAt(b, start + count);
     return {
       count,
-      total: totalLog < 0 ? 0 : Math.min(COIN_CAP, Math.pow(10, totalLog)),
+      // round float dust (214230.00000000015) so the quote
+      // the panel shows is the exact integer paid
+      total: totalLog < 0 ? 0
+        : Math.min(COIN_CAP, Math.round(Math.pow(10, totalLog))),
       next: Math.min(COIN_CAP, Math.pow(10, nextLog)),
       totalLog,
       nextLog,
@@ -16519,9 +16522,10 @@ export class Game {
     // cg-tile640-0553: while the governor holds internal
     // resolution under 70%, a 640px backdrop tile still
     // covers the device pixels and samples far less
-    const needPx = (this.cssW || 1280) * this.autoScale *
-      Math.max(1, this.lastDpr || 1) * 1.2;
-    const tw2 = needPx <= 640 ? 640 : needPx <= 1024 ? 1024 : 1600;
+    const needPx = (this.cssW || 1280) *
+      Math.max(0.6, this.lastDpr || 1) * 1.15;
+    const tw2 = needPx <= 512 ? 512 : needPx <= 768 ? 768
+      : needPx <= 1024 ? 1024 : 1600;
     const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : "lite"}|${tw2}`;
     let tile = this.backdropTiles.get(key);
     if (tile) return tile;
@@ -16992,6 +16996,38 @@ export class Game {
       ctx.restore();
       ctx.globalAlpha = 1;
     }
+    // cg-blitcrop-0736: きれいMAX only — a shooting star
+    // crosses the upper sky every ~9 seconds, head bright
+    // and tail fading, never dipping into the play field.
+    // Flat modes never enter this pass, so their frame
+    // cost and picture are unchanged.
+    {
+      const cyc = (t % 9) / 9;
+      if (cyc < 0.09) {
+        const u = cyc / 0.09;
+        const sx = cssW * (0.15 + 0.7 * u);
+        const sy = cssH * (0.06 + 0.16 * u);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const tail = 130 * (1 - u * 0.4);
+        const grad = ctx.createLinearGradient(sx, sy, sx - tail, sy - tail * 0.32);
+        grad.addColorStop(0, "rgba(255,248,225,0.95)");
+        grad.addColorStop(0.25, hexA(theme.trim, 0.55));
+        grad.addColorStop(1, "rgba(255,248,225,0)");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.globalAlpha = Math.sin(u * Math.PI);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - tail, sy - tail * 0.32);
+        ctx.stroke();
+        ctx.fillStyle = "#fff8e1";
+        star4(ctx, sx, sy, 7);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+    }
     // cg-max-vignette-0436: a jewel-tinted vignette with a
     // faint inner edge-light, one pre-painted sprite
     // stretched over the frame — the corners deepen and
@@ -17268,9 +17304,13 @@ export class Game {
     // above the flat modes' internal resolution, and all
     // lettering draws live on top, so text stays crisp.
     // きれいMAX keeps 3x untouched.
+    // cg-blitcrop-0736: 普通・軽量 terrain tiles at 1x —
+    // the camera shows them at ~0.7 device px per world px
+    // on a phone, so 1.5x was pure sampling cost on every
+    // blit; lettering still draws live on top. 自動 keeps
+    // 1.25x, きれいMAX keeps 3x untouched.
     return this.save.quality === "pretty" ? 3
-      : this.save.quality === "performance" ? 1
-      : this.save.quality === "light" ? 1.25 : 1.5;
+      : this.save.quality === "auto" ? 1.25 : 1;
   }
   private prettyTileKey(tx: number, ty: number): string {
     // scenery never appears or disappears with the fox's
@@ -17971,10 +18011,16 @@ export class Game {
         let sprite = this.doorSprites.get(key);
         if (!sprite) {
           if (this.doorSprites.size > 40) this.doorSprites.clear();
-          const ss = 2;
-          const [c, g] = makeCanvas(260 * ss, 330 * ss);
+          // cg-blitcrop-0736: tight bounds (widest body is
+          // the gamble facade at ±83, tallest the roof at
+          // -184) and 1.25x sampling — the old 260x330 at
+          // 2x was mostly transparent pixels blended four
+          // times over in the hall, the largest blit area
+          // measured there
+          const ss = this.perf ? 1 : 1.25;
+          const [c, g] = makeCanvas(190 * ss, 225 * ss);
           g.scale(ss, ss);
-          g.translate(130, 320);
+          g.translate(95, 215);
           const realCtx = this.ctx;
           this.ctx = g;
           try { this.drawDoorBody({ ...d, x: 0, y: 0 }, near); }
@@ -17982,7 +18028,7 @@ export class Game {
           sprite = c;
           this.doorSprites.set(key, sprite);
         }
-        ctx.drawImage(sprite, d.x - 130, d.y - 320, 260, 330);
+        ctx.drawImage(sprite, d.x - 95, d.y - 215, 190, 225);
       } else {
         this.drawDoorBody(d, near);
       }
@@ -18051,34 +18097,45 @@ export class Game {
     if (cx + 380 < this.camX || cx - 380 > this.camX + viewW) return;
     if (fy < this.camY - 40 || fy - 300 > this.camY + this.viewH) return;
     if (this.flat) {
-      // banner + pedestal + kart are a static picture with
-      // a waving flag: four pre-painted frames, reused
+      // cg-blitcrop-0736: banner and kart as two tight
+      // sprites — one 680x320 picture was mostly the empty
+      // air between them, blended every frame in the hall.
+      // The banner never moves (one frame); the kart keeps
+      // its four flag-wave frames.
       const bucket = Math.floor(this.time * 6) % 4;
-      let sprite = this.kartSprites.get(bucket);
-      if (!sprite) {
-        const ss = 1.5;
-        const [c, g] = makeCanvas(680 * ss, 320 * ss);
-        g.scale(ss, ss);
-        g.translate(-140, -(fy - 310));
-        const realCtx = this.ctx;
-        const realTime = this.time;
-        this.ctx = g;
-        this.time = bucket / 6;
-        try { this.paintKartDisplay(); }
-        finally { this.ctx = realCtx; this.time = realTime; }
-        sprite = c;
-        this.kartSprites.set(bucket, sprite);
+      const parts: [number, number, number, number, number][] = [
+        // key, x, y, w, h
+        [100, 160, fy - 292, 628, 92],
+        [bucket, cx - 66, fy - 92, 124, 100],
+      ];
+      for (const [key, dx, dy, w, h] of parts) {
+        let sprite = this.kartSprites.get(key);
+        if (!sprite) {
+          const ss = 1.25;
+          const [c, g] = makeCanvas(w * ss, h * ss);
+          g.scale(ss, ss);
+          g.translate(-dx, -dy);
+          const realCtx = this.ctx;
+          const realTime = this.time;
+          this.ctx = g;
+          this.time = bucket / 6;
+          try { this.paintKartDisplay(key === 100 ? "banner" : "kart"); }
+          finally { this.ctx = realCtx; this.time = realTime; }
+          sprite = c;
+          this.kartSprites.set(key, sprite);
+        }
+        this.ctx.drawImage(sprite, dx, dy, w, h);
       }
-      this.ctx.drawImage(sprite, 140, fy - 310, 680, 320);
       return;
     }
     this.paintKartDisplay();
   }
-  private paintKartDisplay() {
+  private paintKartDisplay(part: "banner" | "kart" | "all" = "all") {
     const ctx = this.ctx;
     const cx = 474;
     const fy = HUB_Y;
     ctx.save();
+    if (part !== "kart") {
     // banner strung over the hall, clear of every door plate
     const bx0 = 170, bx1 = 778, by = fy - 258;
     ctx.strokeStyle = "rgba(38,50,56,0.65)";
@@ -18105,6 +18162,8 @@ export class Game {
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#f4ecd8";
     ctx.fillText("星屑カートグランプリ", (bx0 + bx1) / 2, by + 3);
+    }
+    if (part === "banner") { ctx.restore(); return; }
     // pedestal with a checkered front
     ctx.fillStyle = "#37474f";
     roundRect(ctx, cx - 48, fy - 16, 96, 16, 4);
@@ -19663,7 +19722,7 @@ export class Game {
       if (this.tagSprites.size > 90) this.tagSprites.clear();
       // きれいMAX paints its lettering at 4x so tags stay
       // razor sharp under 200% supersampling
-      const s = this.flat ? 2 : 4; // cg-draw-parts-0506: flat tags at 2x
+      const s = this.flat ? 1.5 : 4; // cg-blitcrop-0736: flat tags at 1.5x
       const [c, ctx] = makeCanvas(270 * s, 46 * s);
       ctx.scale(s, s);
       const [w, h] = paint(ctx);
@@ -20038,8 +20097,8 @@ export class Game {
       Math.max(80, nameTag.w + 8, scopeTag.w + 8, (pill?.w ?? 0) + 8),
     );
     const h = 137;
-    const [c, g] = makeCanvas(w * 2, h * 2);
-    g.scale(2, 2);
+    const [c, g] = makeCanvas(w * 1.25, h * 1.25);
+    g.scale(1.25, 1.25);
     const scopeScale = Math.min(1, 112 / scopeTag.w);
     g.drawImage(scopeTag.c, 0, 0, scopeTag.w * scopeTag.s, scopeTag.h * scopeTag.s,
       w / 2 - (scopeTag.w * scopeScale) / 2, 0,
@@ -20306,7 +20365,7 @@ export class Game {
     const afford = info.costLog === null || this.canAffordLog(info.costLog);
     const spriteKey = `${layout.key}|${info.face}|${info.done ? 1 : 0}|${afford ? 1 : 0}`;
     if (!this.bubbleSprite || this.bubbleSprite.key !== spriteKey) {
-      const bs = this.flat ? 2 : 3; // cg-draw-parts-0506
+      const bs = this.flat ? 1.5 : 3; // cg-blitcrop-0736: flat bubble at 1.5x still oversamples the phone DPR
       const [sc, g] = makeCanvas(Math.ceil(bw * bs), Math.ceil(bh * bs));
       g.scale(bs, bs);
       g.fillStyle = "rgba(255,255,255,0.98)";
@@ -21120,10 +21179,10 @@ export class Game {
     const key = `${this.save.quality}:${c.id}:${cleared ? 1 : 0}:${seals}`;
     let sprite = this.gateSprites.get(key);
     if (!sprite) {
-      const gs = this.flat ? 2 : 4;
-      const [sc, g] = makeCanvas(240 * gs, 380 * gs);
+      const gs = this.flat ? 1.25 : 4;
+      const [sc, g] = makeCanvas(190 * gs, 372 * gs);
       g.scale(gs, gs);
-      g.translate(120, 356); // gate origin: (0,0) = (gt.x, gt.y)
+      g.translate(95, 364); // gate origin: (0,0) = (gt.x, gt.y)
       const theme = COURSE_THEMES[c.id] as Theme;
       // pointed-arch portal: two stone piers, a tall arch
       // band in this floor's jewel colour, gold trim, and
@@ -21196,7 +21255,7 @@ export class Game {
       sprite = sc;
       this.gateSprites.set(key, sprite);
     }
-    ctx.drawImage(sprite, gt.x - 120, gt.y - 356, 240, 380);
+    ctx.drawImage(sprite, gt.x - 95, gt.y - 364, 190, 372);
   }
 
   private drawNpc() {
