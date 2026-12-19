@@ -964,9 +964,11 @@ export function createRace(
     kite: opts.kite ?? { lift: 1, speed: 1.04, handling: 1 },
     cam: { x: 0, roll: 0, fov: 1, pitch: 0 },
     phase: "countdown",
-    // a quick 3-2-1 at half a second each: nobody waits
-    // three-plus seconds staring at the grid
-    countT: 2.4,
+    // 3-2-1 at 1.15s each (user: 始まりのカウントも
+    // 早すぎる — the old 0.8s each rushed the start
+    // dash timing): long enough to read each number
+    // and time the rev on "2"
+    countT: 3.45,
     time: 0,
     lap: 1,
     lapStart: 0,
@@ -1147,8 +1149,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     s.countT -= dt;
     // the start dash, the kart-race way: hold trick (↑)
     // or drift to rev on the grid. Start holding as "2"
-    // shows and keep holding to GO for a rocket launch;
-    // start at "3" and the engine floods — a stall.
+    // shows (countT 2.3..1.15) and keep holding to GO
+    // for a rocket launch; start at "3" (countT over
+    // 2.3) and the engine floods — a stall.
     // Letting go resets the rev, so an early hold can
     // still be saved by releasing and re-pressing on 2.
     // No false start and no charge jump: the kart does
@@ -1165,11 +1168,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       s.phase = "racing";
       s.countT = 0;
       p.startDashT = 1.6;
-      if (p.revving && p.revAt > 1.63) {
+      if (p.revving && p.revAt > 2.3) {
         // revved from "3": flooded engine, coughing smoke
         p.startDashTier = -1;
         p.stallT = 0.95;
-      } else if (p.revving && p.revAt > 0.8) {
+      } else if (p.revving && p.revAt > 1.15) {
         // held from "2": the perfect rocket start
         p.startDashTier = 2;
         p.boostTier = 2;
@@ -1433,9 +1436,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       // No bend gating: a straight charges at the same
       // rate as a corner （直ドリ環境, user 2026-12-19).
       const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.9 : 0.55;
+      // charge builds slower (user: ドリフトの貯まるのが
+      // 早すぎる): steering into it, blue at ~0.95s,
+      // orange ~2.2s, purple ~4.0s of held drift — a
+      // tier is a corner committed to, not a tap. The
+      // straight charges at the same rate as a corner
+      // （直ドリ環境, unchanged).
       p.charge = Math.min(
         3,
-        p.charge + dt * (0.62 + Math.abs(curve) * 0.06) *
+        p.charge + dt * (0.37 + Math.abs(curve) * 0.035) *
           withDir * (0.85 + 0.15 * Math.max(grip, 0.9)),
       );
     }
@@ -1458,7 +1467,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.surface = p.gliding || p.airT > 0 || ax <= 1.02 ? 0 : ax <= 1.38 ? 1 : 2;
   p.offroad = p.surface > 0;
   let target = topSpeed;
-  let accel = 1680 * me.accel * s.tire.accel;
+  // inertia (user: 慣性などの概念もつけてリアリティーを
+  // 上げて): mass resists every speed change. A heavy
+  // kart accelerates and brakes slower and carries its
+  // speed through a lift; a light one answers at once
+  // and sheds speed just as fast. Engine force also
+  // fades as speed climbs toward the top, so the last
+  // stretch to top speed takes real time.
+  const mass = Math.max(0.72, Math.min(1.55, me.weight));
+  let accel = 1500 * me.accel * s.tire.accel / Math.sqrt(mass);
   // drifting carries full speed everywhere, straight
   // included （直ドリ環境）
   if (p.gliding) {
@@ -1467,7 +1484,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     // ticks down while the kite carries it
     target = topSpeed * s.kite.speed * me.glide *
       (1 - p.glidePitch * 0.11);
-    accel = 2150 * me.accel;
+    accel = 1900 * me.accel / Math.sqrt(mass);
     if (p.boostT > 0) {
       p.boostT -= dt;
       target *= 1.1;
@@ -1476,12 +1493,12 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   } else if (p.boostT > 0) {
     p.boostT -= dt;
     target = topSpeed * (1.24 + 0.09 * p.boostTier);
-    accel = 3200 * me.accel;
+    accel = 2600 * me.accel / Math.sqrt(mass);
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
     // drifting holds full top speed, straight included
     target = topSpeed;
-    accel = 1900 * me.accel;
+    accel = 1650 * me.accel / Math.sqrt(mass);
   }
   if (p.grand) {
     // the grand cut's deep line is packed hard: while
@@ -1524,8 +1541,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     accel = Math.max(accel, 2400 * me.accel);
   }
   if (input.brake && !p.gliding) {
+    // brakes bite progressively and mass carries the
+    // kart: a full stop from top speed takes about a
+    // second, longer for a heavy kart, never instant
     target = 0;
-    accel = 8000;
+    accel = 4300 / mass;
   }
   if (p.stallT > 0) {
     // flooded engine at the start: the kart coughs and
@@ -1534,7 +1554,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     target = 0;
     accel = 9000;
   }
-  p.speed += clamp(target - p.speed, -accel * dt, accel * dt);
+  // engine fade near the target + drag: approaching
+  // top speed eases in, and overspeed from a boost
+  // bleeds off under air drag instead of snapping back
+  const speedGap = target - p.speed;
+  const effAccel = speedGap > 0
+    ? accel * (0.42 + 0.58 * Math.min(1, speedGap / (MAX_SPEED * 0.55)))
+    : accel * (input.brake || p.stallT > 0 ? 1
+        : 0.55 + 0.45 * Math.min(1, -speedGap / (MAX_SPEED * 0.4)));
+  p.speed += clamp(speedGap, -effAccel * dt, effAccel * dt);
   p.speed = Math.max(0, p.speed);
 
   // ----- lateral movement -----
@@ -1555,17 +1583,22 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       Math.max(0.4, speedPct) * (0.85 + 0.15 * grip)
     : steer * 1.42 * Math.max(0.25, speedPct) * handling *
       (p.airT > 0 ? 0.55 : 1);
-  const latRate = (p.drifting ? 5.2 : 6.5) * grip /
-    Math.sqrt(me.weight) * (p.airT > 0 ? 0.45 : 1);
+  // lateral inertia: the slide builds and bleeds over
+  // ~0.35s instead of answering in a frame or two, and
+  // a heavy kart carries it noticeably longer
+  const latRate = (p.drifting ? 3.4 : 4.3) * grip /
+    Math.sqrt(me.weight) * (p.airT > 0 ? 0.4 : 1);
   p.latVel += (latTarget - p.latVel) *
     (1 - Math.exp(-latRate * dt));
   p.x += p.latVel * dt;
   // the curve throws the kart outward into the same
   // lateral velocity; drifting (or the kite, or sheer
   // weight) is how you answer it
+  // centrifugal throw grows with speed squared and is
+  // answered by grip and drift, not by the stick alone
   p.latVel -= curve * speedPct * speedPct * dt *
-    (p.drifting ? 0.035 : p.gliding ? 0.09 : p.airT > 0 ? 0.04
-      : 0.25 / Math.sqrt(me.weight) / grip) * 3.2;
+    (p.drifting ? 0.045 : p.gliding ? 0.1 : p.airT > 0 ? 0.04
+      : 0.3 / Math.sqrt(me.weight) / grip) * 3.2;
   if (Math.abs(p.x) > 1.5) {
     // the guardrail: a scrape, not a wall
     p.x = Math.sign(p.x) * 1.5;
@@ -1576,7 +1609,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   const angleTarget = p.drifting
     ? p.driftDir * 0.62
     : steer * 0.16 * speedPct;
-  p.angle += (angleTarget - p.angle) * Math.min(1, dt * (p.drifting ? 9 : 7));
+  p.angle += (angleTarget - p.angle) * Math.min(1, dt * (p.drifting ? 6.5 : 5) / Math.sqrt(me.weight));
 
   // on a shortcut the same speed covers more course:
   // the cut is shorter than the road it replaces
@@ -1740,9 +1773,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         c.driftDir = 0;
         c.charge = 0;
       } else {
-        // same charge as the player: no bend gating
+        // same charge as the player: no bend gating,
+        // same slower build (blue ~1s, purple ~4s)
         c.charge = Math.min(3,
-          c.charge + dt * (0.6 + Math.abs(curveNow) * 0.055));
+          c.charge + dt * (0.36 + Math.abs(curveNow) * 0.033));
       }
     }
     if (c.boostT > 0) {
@@ -1782,8 +1816,13 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       c.stallT -= dt;
       cTarget = 0;
     }
-    c.speed += clamp(cTarget - c.speed,
-      -2600 * dt, 1550 * cLook.accel * dt);
+    // CPU mass and engine fade, same physics as the player
+    const cMass = Math.max(0.72, Math.min(1.55, cLook.weight));
+    const cGap = cTarget - c.speed;
+    const cAccel = (cGap > 0 ? 1400 : 2300) * cLook.accel /
+      Math.sqrt(cMass) *
+      (0.42 + 0.58 * Math.min(1, Math.abs(cGap) / (MAX_SPEED * 0.55)));
+    c.speed += clamp(cGap, -cAccel * dt, cAccel * dt);
     c.speed = Math.max(0, c.speed);
     c.dist += c.speed * dt * shortcutRate(cCut);
 
@@ -2871,7 +2910,7 @@ export function drawRace(
   const drawDist = perf ? 55 : light ? 78 : pretty ? 135 : 108;
   const p = s.player;
   const theme = s.track.theme;
-  const t = s.time + (s.phase === "countdown" ? 2.4 - s.countT : 0);
+  const t = s.time + (s.phase === "countdown" ? 3.45 - s.countT : 0);
   // horizon pitches over hills and lifts while gliding
   const horizon = viewH * (0.44 + s.cam.pitch) - p.height * viewH * 0.03;
   // camera roll: the whole scene leans into the curve
@@ -4002,9 +4041,9 @@ export function drawRaceHud(
   // countdown / banners
   ctx.textAlign = "center";
   if (s.phase === "countdown") {
-    // 3, 2, 1 at 0.8s each, then GO the moment
+    // 3, 2, 1 at 1.15s each, then GO the moment
     // the race actually starts
-    const n = Math.max(1, Math.ceil(s.countT / 0.8));
+    const n = Math.max(1, Math.ceil(s.countT / 1.15));
     ctx.font = `900 ${Math.min(120, viewH * 0.2)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
     if (!perf) {
@@ -4025,7 +4064,7 @@ export function drawRaceHud(
     // the start-dash lesson, with live feedback on the
     // rev: green in the zone, red if it started at "3"
     const revState = !p.revving ? null
-      : p.revAt > 1.63 ? "early" : p.revAt > 0.8 ? "perfect" : "late";
+      : p.revAt > 2.3 ? "early" : p.revAt > 1.15 ? "perfect" : "late";
     ctx.font = `900 ${viewW < 560 ? 16 : 19}px ${FONT}`;
     ctx.fillStyle = revState === "early" ? "#ef5350"
       : revState === "perfect" ? "#a5d6a7"

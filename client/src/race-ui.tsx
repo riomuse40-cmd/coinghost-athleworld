@@ -602,11 +602,11 @@ export function RaceScreen(props: {
     const weakCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
     const budgetsFor = (q: QualityMode) => ({
       pixelBudget:
-        q === "performance" ? 700_000
+        q === "performance" ? 560_000
         : q === "light" || q === "auto"
-          ? (weakCpu ? 850_000 : 1_700_000)
+          ? (weakCpu ? 800_000 : 1_700_000)
         : q === "pretty" ? Infinity
-        : 2_800_000,
+        : (weakCpu ? 1_300_000 : 2_800_000),
       prCap:
         q === "performance" ? 1.0
         : q === "light" || q === "auto"
@@ -616,9 +616,9 @@ export function RaceScreen(props: {
         : Math.min(Math.max(dpr, 1) * 1.25, 1.75),
       prFloor:
         q === "pretty" ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-        : q === "performance" ? 0.6
-        : q === "light" || q === "auto" ? (weakCpu ? 0.65 : 0.85)
-        : 0.8,
+        : q === "performance" ? 0.45
+        : q === "light" || q === "auto" ? (weakCpu ? 0.55 : 0.85)
+        : (weakCpu ? 0.65 : 0.8),
     });
     let { pixelBudget, prCap, prFloor } = budgetsFor(effQuality);
     let renderScale = prCap;
@@ -639,8 +639,8 @@ export function RaceScreen(props: {
       // quality mode, however the 3D target adapts
       const hudScale = Math.min(
         Math.max(window.devicePixelRatio || 1, 1.25),
-        effQuality === "performance" ? 1.5
-        : effQuality === "light" ? 1.75 : 2.0);
+        effQuality === "performance" ? 1.15
+        : effQuality === "light" ? 1.35 : 2.0);
       hudCanvas.width = Math.round(w * hudScale);
       hudCanvas.height = Math.round(h * hudScale);
       hudCanvas.style.width = `${w}px`;
@@ -677,13 +677,15 @@ export function RaceScreen(props: {
       if (frameMsEma < 12.5) headroomT += dt;
       else headroomT = 0;
       if (adaptCooldown <= 0 && prFloor < prCap) {
-        if (frameMsEma > 19 && renderScale > prFloor) {
+        const missMs = effQuality === "performance" ||
+          effQuality === "light" ? 17.5 : 19;
+        if (frameMsEma > missMs && renderScale > prFloor) {
           // only a real miss (under ~42fps) shrinks the
           // target, in proportion to the miss; between
           // 42 and 60fps the picture stays sharp and the
           // frame rate is simply what it is
-          const factor = Math.max(0.72,
-            Math.min(0.94, Math.sqrt(22 / frameMsEma)));
+          const factor = Math.max(0.7,
+            Math.min(0.94, Math.sqrt(19 / frameMsEma)));
           renderScale = Math.max(prFloor, renderScale * factor);
           resize();
           adaptCooldown = 0.1;
@@ -1567,7 +1569,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="左へハンドル"
-          className={`${touchBtn} h-[92px] w-[92px] border-white/60 bg-black/45 text-[34px]`}
+          className={`${touchBtn} h-[min(7rem,24vw)] w-[min(7rem,24vw)] border-white/60 bg-black/45 text-[40px]`}
           {...bind("left")}
         >
           ◀
@@ -1575,7 +1577,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="右へハンドル"
-          className={`${touchBtn} h-[92px] w-[92px] border-white/60 bg-black/45 text-[34px]`}
+          className={`${touchBtn} h-[min(7rem,24vw)] w-[min(7rem,24vw)] border-white/60 bg-black/45 text-[40px]`}
           {...bind("right")}
         >
           ▶
@@ -1585,7 +1587,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="ブレーキ"
-          className={`${touchBtn} h-[80px] w-[80px] border-white/60 bg-black/45 text-[16px]`}
+          className={`${touchBtn} h-[min(5.5rem,19vw)] w-[min(5.5rem,19vw)] border-white/60 bg-black/45 text-[17px]`}
           {...bind("brake")}
         >
           ブレーキ
@@ -1593,7 +1595,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="ドリフトとJA（同じボタン。押し続けて溜め、離すとブースト。ジャンプ台を離れる瞬間に押すとJA）"
-          className={`${touchBtn} h-[104px] w-[104px] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[19px]`}
+          className={`${touchBtn} h-[min(8rem,28vw)] w-[min(8rem,28vw)] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[21px]`}
           onPointerDown={(e) => {
             e.preventDefault();
             (e.target as HTMLElement).setPointerCapture?.(e.pointerId);

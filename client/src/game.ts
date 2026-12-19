@@ -3279,6 +3279,11 @@ export interface BulkInfo {
   kind: string;
   ref: string;
   title: string;
+  // Where the purchase works, in words the panel can badge
+  // before any coins move: every floor, or only this one.
+  scope: "all" | "floor";
+  scopeLabel: string;
+  scopeDetail: string;
   current: number; // level, or fox count
   unit: string; // "Lv" or "体"
   purse: number;
@@ -5691,7 +5696,8 @@ export class Game {
   >();
   private bubbleSprite: { key: string; c: HTMLCanvasElement } | null = null;
   private bubbleCache: {
-    key: string; title: string[]; body: string[]; status: string[]; bh: number;
+    key: string; title: string[]; scope: string[];
+    body: string[]; status: string[]; bh: number;
   } | null = null;
   private textWidths = new Map<string, number>();
   private ghostSprites = new Map<string, HTMLCanvasElement[]>();
@@ -5750,6 +5756,17 @@ export class Game {
   private updateEma = 0;
   private adaptFrames = 0;
   private adaptCooldown = 0; // frames to wait before climbing back up
+  // dynamic pixel-budget scale: the static picture is
+  // cached and reused (tiles/signs/doors), so resolution
+  // is the last lever — it only shrinks while frames
+  // still miss ~42fps, and climbs back with headroom.
+  // きれいMAX never touches it.
+  private budgetScale = 1;
+  private budgetCooldown = 0;
+  private weakCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
+  private frameParity = 0;
+  private padSeen = false;
+  private padPollSkip = 0;
   private lastDpr = 1;
   private pausedDrawn = false;
   private slowTick = false; // title screen draws at half rate
@@ -6295,6 +6312,21 @@ export class Game {
           ) {
             this.autoScale = Math.min(1, this.autoScale + 0.03);
           }
+        }
+      }
+      if (this.started && !this.paused && this.adaptWarmup === 0 &&
+          this.save.quality !== "pretty") {
+        if (this.budgetCooldown > 0) this.budgetCooldown -= 1;
+        if (this.frameEma > 0.024 && this.budgetScale > 0.55) {
+          // still missing after every cache: shed pixels
+          // proportionally (fill cost scales with area),
+          // targeting ~55fps, floor 55% of the budget
+          const f = Math.max(0.82, Math.sqrt(0.018 / this.frameEma));
+          this.budgetScale = Math.max(0.55, this.budgetScale * f);
+          this.budgetCooldown = 600;
+        } else if (this.frameEma < 0.0175 &&
+            this.budgetCooldown === 0 && this.budgetScale < 1) {
+          this.budgetScale = Math.min(1, this.budgetScale * 1.03);
         }
       }
       // 自動・普通 on a weak device: drop physics to 60Hz
@@ -11528,8 +11560,11 @@ export class Game {
     // the same definition as buying it in the workshop
     const startCleared = [1, 2, 3, 4, 5]
       .filter((id) => startUpgrades[["double", "triple", "dash", "glide", "wallkick"][id - 1] as string]);
-    const startSeals: Record<string, number> = {};
-    for (const id of startCleared) startSeals[String(id)] = 1;
+    // 印は転生してもキープ: every seal ever earned stays,
+    // merged with the emblem a remembered technique implies
+    const startSeals: Record<string, number> = { ...this.save.seals };
+    for (const id of startCleared)
+      startSeals[String(id)] = (startSeals[String(id)] ?? 0) | 1;
     this.save = {
       ...defaultSave(), ...keep,
       coins: startCoins,
@@ -12323,16 +12358,23 @@ export class Game {
   // RB attack. Polled once per frame; edge presses match
   // the keyboard path exactly.
   private pollPad() {
+    // getGamepads() allocates a fresh array every call;
+    // with no pad ever seen, checking twice a second is
+    // plenty — a connected pad still polls every frame
+    if (!this.padSeen && ++this.padPollSkip < 30) return;
+    this.padPollSkip = 0;
     const pads = navigator.getGamepads?.() ?? [];
     let gp: Gamepad | null = null;
     for (const g of pads) if (g && g.connected) { gp = g; break; }
     if (!gp) {
+      this.padSeen = false;
       if (this.pad.left || this.pad.right || this.pad.jump) {
         this.pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
         this.syncKeys();
       }
       return;
     }
+    this.padSeen = true;
     const ax = gp.axes[0] ?? 0;
     const ay = gp.axes[1] ?? 0;
     const btn = (i: number) => gp.buttons[i]?.pressed ?? false;
@@ -12663,7 +12705,7 @@ export class Game {
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, def.id);
       this.confetti(b.x + BLOCK / 2, b.y, 60);
-      this.toast(`${def.name}を覚えた。この階はクリア扱いで、囲いの屋根の上の進むドアが開いた。地図からいつでも戻れる`);
+      this.toast(`${def.name}を覚えた（全階で使える）。この階はクリア扱いで、囲いの屋根の上の進むドアが開いた。地図からいつでも戻れる`);
       this.sfx("buy");
       this.dirty();
       this.emitHud();
@@ -12679,7 +12721,7 @@ export class Game {
       this.save.perks[def.id] = lv + 1;
       this.buyFx(b, "#95e06c");
       this.itemPop(b, def.id);
-      this.toast(`${def.name} Lv${lv + 1}。${def.desc}`);
+      this.toast(`${def.name} Lv${lv + 1}（全階に効く）。${def.desc}`);
       this.sfx("buy");
       this.dirty();
       this.emitHud();
@@ -12696,7 +12738,7 @@ export class Game {
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, "unit");
       this.toast(
-        `${c.short}の刻印 Lv${this.unitLv(c.id)}。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
+        `${c.short}の刻印 Lv${this.unitLv(c.id)}（この階だけ）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
       );
       this.sfx("buy");
       this.dirty();
@@ -12715,7 +12757,7 @@ export class Game {
       this.itemPop(b, "ghostspeed");
       this.confetti(b.x + BLOCK / 2, b.y, 50);
       this.toast(
-        `${c.short}の影狐が速くなった（速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
+        `${c.short}の影狐が速くなった（この階だけ・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
       );
       this.sfx("ghost");
       this.dirty();
@@ -12736,8 +12778,8 @@ export class Game {
     this.confetti(b.x + BLOCK / 2, b.y, 50);
     this.toast(
       this.save.best[String(c.id)]
-        ? `${c.short}の影狐が増えた。最速${fmtLapSec(this.lapTime(c.id))}秒の走りをなぞり、1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`
-        : `${c.short}の影狐が増えた。目安${c.par}秒の走りで周回し、最速を出すとその走りになる。1周で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
+        ? `${c.short}の影狐が増えた（この階だけ）。最速${fmtLapSec(this.lapTime(c.id))}秒の走りをなぞり、1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`
+        : `${c.short}の影狐が増えた（この階だけ）。目安${c.par}秒の走りで周回し、最速を出すとその走りになる。1周で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
     );
     this.sfx("ghost");
     this.dirty();
@@ -12823,6 +12865,9 @@ export class Game {
       kind: b.kind,
       ref: b.ref,
       title: info.title,
+      scope: info.scope,
+      scopeLabel: info.scopeLabel,
+      scopeDetail: info.scopeDetail,
       current: b.kind === "unit"
         ? this.unitLv(Number(b.ref)) : this.bulkLevel(b),
       unit: b.kind === "ghost" ? "体" : "Lv",
@@ -12856,24 +12901,24 @@ export class Game {
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       this.save.perks[def.id] = after;
-      msg = `${def.name} Lv${fmtNum(start)}→Lv${fmtNum(after)}（合計${fmtLog10(quote.totalLog)}枚）。${perkTotalText(def.id, after)}`;
+      msg = `${def.name} Lv${fmtNum(start)}→Lv${fmtNum(after)}（全階に効く・合計${fmtLog10(quote.totalLog)}枚）。${perkTotalText(def.id, after)}`;
       this.buyFx(b, "#95e06c");
     } else if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
       this.save.unit[String(c.id)] = after;
-      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（合計${fmtLog10(quote.totalLog)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
+      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（この階だけ・合計${fmtLog10(quote.totalLog)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
       this.buyFx(b, "#ffd93b");
     } else if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       this.save.ghostSpeed[String(c.id)] = after;
-      msg = `${c.short}の影狐の速さ Lv${fmtNum(start)}→Lv${fmtNum(after)}（合計${fmtLog10(quote.totalLog)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
+      msg = `${c.short}の影狐の速さ Lv${fmtNum(start)}→Lv${fmtNum(after)}（この階だけ・合計${fmtLog10(quote.totalLog)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
       this.buyFx(b, "#6ee7ff");
     } else {
       const c = courseById(Number(b.ref));
       this.save.ghosts[String(c.id)] = after;
       this.save.stats.summons += count;
       this.rebuildGhosts();
-      msg = `${c.short}の影狐が${fmtNum(count)}体増えて${fmtNum(after)}体（合計${fmtLog10(quote.totalLog)}枚）。` +
+      msg = `${c.short}の影狐が${fmtNum(count)}体増えて${fmtNum(after)}体（この階だけ・合計${fmtLog10(quote.totalLog)}枚）。` +
         (this.save.best[String(c.id)]
           ? `最速${fmtLapSec(this.lapTime(c.id))}秒の走りをなぞり、1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`
           : `目安${c.par}秒の走りで周回し、1周で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`);
@@ -13365,8 +13410,9 @@ export class Game {
     }
     this.updateDuelWait();
     this.updateRecruit();
+    this.frameParity ^= 1;
     const doorNow = this.started && !this.inArena
-      ? this.findNearDoor()
+      ? (this.frameParity ? this.findNearDoor() : this.nearDoor)
       : null;
     if (doorNow !== this.nearDoor) {
       this.nearDoor = doorNow;
@@ -13374,7 +13420,7 @@ export class Game {
     }
     this.updateFx(dt);
     // bubble pop-in animation follows the nearest workshop block
-    const near = this.nearestBlock();
+    const near = this.frameParity ? this.nearestBlock() : this.nearBlock;
     this.nearBlock = near;
     const key = near ? `${near.kind}:${near.ref}:${near.floorY}` : "";
     if (key !== this.bubbleKey) {
@@ -15254,8 +15300,10 @@ export class Game {
       // further if frames actually miss.
       const budget = Math.sqrt(
         (q === "performance" ? 420_000
-          : q === "light" ? 800_000
-          : q === "normal" ? 1_600_000 : 1_900_000) /
+          : q === "light" ? (this.weakCpu ? 650_000 : 800_000)
+          : q === "normal" ? (this.weakCpu ? 1_050_000 : 1_600_000)
+          : (this.weakCpu ? 1_150_000 : 1_900_000)) *
+          this.budgetScale /
           Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
     }
@@ -15557,11 +15605,16 @@ export class Game {
     // (blocks, lifts) paint live over it. パフォーマンス
     // skips the illustrated scenery entirely and paints
     // bare collision shapes instead.
-    if (this.perf || this.light) this.drawPerfSolids(viewW);
-    else this.drawPrettyStatic(viewW, viewH);
+    // every quality reuses pre-painted static tiles now:
+    // パフォーマンス/軽量 bake their flat terrain + 入口
+    // plaque into the same tile cache きれい uses, so a
+    // frame is a handful of blits at any quality and the
+    // picture itself is unchanged
+    this.drawPrettyStatic(viewW, viewH);
+    if (this.perf || this.light) this.drawStarSolids();
     this.drawDynamicSolids(viewW);
     this.drawProps(viewW);
-    this.drawSealHall(viewW);
+    if (!this.perf && !this.light) this.drawSealHall(viewW);
     this.drawDoors(viewW);
     this.drawKartDisplay(viewW);
     if (!this.perf && !this.light && this.camY + viewH > ARENA_Y - FLOOR_H) this.drawArenaDecor(viewW);
@@ -16321,10 +16374,18 @@ export class Game {
     this.camY = ty * T;
     this.viewW = T;
     this.viewH = T;
+    const realArena = this.inArena;
     try {
-      this.drawTowerDecor();
-      this.drawSolids(T, true);
+      if (this.perf || this.light) {
+        this.inArena = false; // 入口 plaque is scenery, always baked
+        this.drawPerfSolids(T, true);
+        this.drawSealHall(T);
+      } else {
+        this.drawTowerDecor();
+        this.drawSolids(T, true);
+      }
     } finally {
+      this.inArena = realArena;
       this.ctx = realCtx;
       this.camX = realCamX;
       this.camY = realCamY;
@@ -16389,7 +16450,7 @@ export class Game {
   // edge, one-way shelves are a single bright bar, star
   // shelves keep their hidden-until-near rule, barriers
   // spell out what opens them. Nothing decorative.
-  private drawPerfSolids(viewW: number) {
+  private drawPerfSolids(viewW: number, staticOnly = false) {
     const ctx = this.ctx;
     const left = this.camX - 80;
     const right = this.camX + viewW + 80;
@@ -16422,6 +16483,7 @@ export class Game {
         continue;
       }
       if (s.star) {
+        if (staticOnly) continue; // proximity glow stays live
         const known = s.starTo !== undefined && this.isDiscovered(s.starTo);
         const dx = Math.max(s.x - (this.px + PW / 2), this.px + PW / 2 - (s.x + s.w), 0);
         const dy = Math.abs(s.y - (this.py + PH / 2));
@@ -16501,6 +16563,30 @@ export class Game {
       this.drawTextSign(
         this.save.crown ? "星冠（頂上クリア済み）" : "星冠に触れると頂上クリア",
         SUMMIT_GOAL_X, TOP_Y - 84);
+    }
+  }
+
+  // star shelves glow by proximity, so they alone paint
+  // live over the cached terrain tiles in 軽量/パフォーマンス
+  private drawStarSolids() {
+    if (!this.starSolidsCache)
+      this.starSolidsCache = this.scene.solids.filter((s) => s.star);
+    const ctx = this.ctx;
+    for (const s of this.starSolidsCache) {
+      if (s.x + s.w < this.camX - 80 || s.x > this.camX + this.viewW + 80 ||
+          s.y > this.camY + this.viewH + 120 || s.y + s.h < this.camY - 120)
+        continue;
+      const known = s.starTo !== undefined && this.isDiscovered(s.starTo);
+      const dx = Math.max(s.x - (this.px + PW / 2),
+        this.px + PW / 2 - (s.x + s.w), 0);
+      const dy = Math.abs(s.y - (this.py + PH / 2));
+      const near = Math.hypot(dx, dy);
+      ctx.save();
+      ctx.globalAlpha = known ? 1
+        : 0.14 + 0.5 * Math.max(0, 1 - near / 420);
+      ctx.fillStyle = this.perf ? "#b8860b" : "#e3c565";
+      ctx.fillRect(s.x, s.y, s.w, 6);
+      ctx.restore();
     }
   }
 
@@ -16702,6 +16788,223 @@ export class Game {
   // duel gate dressed as their own furniture, and a prompt
   // chip over whichever one is in reach. Plain shapes and
   // large labels in パフォーマンス.
+  private doorSprites = new Map<string, HTMLCanvasElement>();
+  private drawDoorBody(d: DoorEnt, near: boolean) {
+    const ctx = this.ctx;
+    ctx.save();
+    if (this.perf) {
+      ctx.fillStyle = near ? "#e3c565" : "#37474f";
+      ctx.fillRect(d.x - 26, d.y - 96, 52, 96);
+      ctx.fillStyle = "#0b0e18";
+      ctx.fillRect(d.x - 18, d.y - 84, 36, 84);
+    } else if (d.kind === "race") {
+      // no door body: the display kart and its banner
+      // (drawKartDisplay) are the gate furniture; only
+      // the name plate and the near frame mark it
+    } else if (d.kind === "shop") {
+      // striped awning stall with a counter
+      ctx.fillStyle = "#5d4037";
+      ctx.fillRect(d.x - 52, d.y - 44, 104, 44);
+      ctx.fillStyle = "#8d6e63";
+      ctx.fillRect(d.x - 58, d.y - 52, 116, 10);
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 ? "#f4ecd8" : "#8e4a7a";
+        ctx.beginPath();
+        ctx.moveTo(d.x - 62 + i * 21, d.y - 92);
+        ctx.lineTo(d.x - 52 + i * 21, d.y - 112);
+        ctx.lineTo(d.x - 31 + i * 21, d.y - 112);
+        ctx.lineTo(d.x - 41 + i * 21, d.y - 92);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = "#4e342e";
+      ctx.fillRect(d.x - 56, d.y - 92, 6, 48);
+      ctx.fillRect(d.x + 50, d.y - 92, 6, 48);
+      drawIcon(ctx, "starbow", d.x - 26, d.y - 70, 34, "#5d4037", "#f57c00");
+      drawIcon(ctx, "bokken", d.x + 24, d.y - 70, 34, "#5d4037", "#f57c00");
+    } else if (d.kind === "play") {
+      // the play corner: a striped tent over a counter
+      // with a rod, a target and a ball on it
+      ctx.fillStyle = "#5d4037";
+      ctx.fillRect(d.x - 52, d.y - 40, 104, 40);
+      ctx.fillStyle = "#8d6e63";
+      ctx.fillRect(d.x - 58, d.y - 48, 116, 10);
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 ? "#f4ecd8" : "#2e7d32";
+        ctx.beginPath();
+        ctx.moveTo(d.x - 62 + i * 21, d.y - 88);
+        ctx.lineTo(d.x - 52 + i * 21, d.y - 108);
+        ctx.lineTo(d.x - 31 + i * 21, d.y - 108);
+        ctx.lineTo(d.x - 41 + i * 21, d.y - 88);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = "#4e342e";
+      ctx.fillRect(d.x - 56, d.y - 88, 6, 44);
+      ctx.fillRect(d.x + 50, d.y - 88, 6, 44);
+      // target rings on the counter
+      for (const [r, col] of [[16, "#e53935"], [11, "#ffffff"], [6, "#e53935"]] as const) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(d.x - 26, d.y - 66, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawIcon(ctx, "coin", d.x + 24, d.y - 66, 32, "#8d5a00", "#ffb300");
+    } else if (d.kind === "gamble") {
+      // the gamble hall building: a dark facade with a
+      // neon marquee, slot-machine windows and a red door.
+      // 150px wide, clear of the plaza tent west of it
+      ctx.fillStyle = "#1a1033";
+      ctx.fillRect(d.x - 75, d.y - 168, 150, 168);
+      ctx.fillStyle = "#120826";
+      ctx.fillRect(d.x - 83, d.y - 184, 166, 18);
+      // marquee lights
+      for (let i = 0; i < 9; i++) {
+        const lit = Math.floor(this.time * 2.4 + i) % 2 === 0;
+        ctx.fillStyle = lit ? "#ffd54f" : "#8d6e00";
+        ctx.beginPath();
+        ctx.arc(d.x - 72 + i * 18, d.y - 175, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // slot windows with symbols
+      const syms = ["7", "★", "◆"];
+      const symCols = ["#e53935", "#f9a825", "#ba68c8"];
+      for (let i = 0; i < 3; i++) {
+        const wx = d.x - 52 + i * 38;
+        ctx.fillStyle = "#fff8e1";
+        roundRect(ctx, wx - 16, d.y - 148, 32, 40, 6);
+        ctx.fill();
+        ctx.fillStyle = symCols[i] as string;
+        ctx.font = "900 27px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const spin = Math.floor(this.time * 3 + i * 2) % 3;
+        ctx.fillText(syms[spin] as string, wx, d.y - 127);
+      }
+      // door with warm light + coin sign
+      const grad = ctx.createLinearGradient(0, d.y - 96, 0, d.y);
+      grad.addColorStop(0, near ? "#ffe082" : "#ffca28");
+      grad.addColorStop(1, "#c62828");
+      ctx.fillStyle = grad;
+      roundRect(ctx, d.x - 30, d.y - 96, 60, 96, 10);
+      ctx.fill();
+      ctx.strokeStyle = "#ffd54f";
+      ctx.lineWidth = 3;
+      roundRect(ctx, d.x - 30, d.y - 96, 60, 96, 10);
+      ctx.stroke();
+      drawIcon(ctx, "coin", d.x, d.y - 58, 34, "#8d5a00", "#ffb300");
+      ctx.fillStyle = "#ffd54f";
+      ctx.font = "900 17px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("777", d.x, d.y - 16);
+    } else if (d.kind === "trade") {
+      // exchange board: pinned notices and a coin scale
+      ctx.fillStyle = "#4e342e";
+      ctx.fillRect(d.x - 6, d.y - 108, 12, 108);
+      ctx.fillStyle = "#6d4c41";
+      roundRect(ctx, d.x - 54, d.y - 150, 108, 76, 8);
+      ctx.fill();
+      ctx.strokeStyle = "#c9a227";
+      ctx.lineWidth = 3;
+      roundRect(ctx, d.x - 54, d.y - 150, 108, 76, 8);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 ? "#fff8e1" : "#ffe0b2";
+        const nx = d.x - 44 + (i % 3) * 32;
+        const ny = d.y - 140 + Math.floor(i / 3) * 34;
+        ctx.fillRect(nx, ny, 24, 28);
+        ctx.fillStyle = "#e53935";
+        ctx.beginPath();
+        ctx.arc(nx + 12, ny + 4, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawIcon(ctx, "coin", d.x, d.y - 58, 30, "#8d5a00", "#ffb300");
+    } else if (d.kind === "wardrobe") {
+      // a tall mirror in a gold frame, hat stand beside it
+      ctx.fillStyle = "#c9a227";
+      roundRect(ctx, d.x - 34, d.y - 142, 68, 142, 30);
+      ctx.fill();
+      const grad = ctx.createLinearGradient(
+        d.x - 26, d.y - 134, d.x + 26, d.y - 10,
+      );
+      grad.addColorStop(0, "#e1f5fe");
+      grad.addColorStop(0.5, "#b3e5fc");
+      grad.addColorStop(1, "#81d4fa");
+      ctx.fillStyle = grad;
+      roundRect(ctx, d.x - 26, d.y - 134, 52, 126, 24);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(d.x - 14, d.y - 118);
+      ctx.lineTo(d.x + 8, d.y - 44);
+      ctx.stroke();
+      drawIcon(ctx, "cap", d.x, d.y - 158, 36, "#5d4037", "#f57c00");
+    } else if (d.kind === "arena") {
+      // the duel gate: twin pillars, crossed swords, banner.
+      // 88px wide in total — the old 128px gate stood on
+      // top of the dash block beside it.
+      const locked = !this.duelUnlocked();
+      ctx.fillStyle = locked ? "#455a64" : "#6a1b9a";
+      ctx.fillRect(d.x - 38, d.y - 150, 14, 150);
+      ctx.fillRect(d.x + 24, d.y - 150, 14, 150);
+      ctx.fillStyle = "#c9a227";
+      ctx.fillRect(d.x - 44, d.y - 162, 88, 14);
+      ctx.fillStyle = locked ? "rgba(20,24,40,0.92)" : "rgba(49,27,77,0.88)";
+      ctx.fillRect(d.x - 24, d.y - 148, 48, 148);
+      ctx.font = `900 26px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(locked ? "🔒" : "⚔", d.x, d.y - 92);
+      if (locked)
+        this.drawTextSign("3階から", d.x, d.y - 52);
+    } else {
+      // an arched doorway, warm light inside; a forward
+      // door still locked by its floor clear is cold grey
+      const lockedFwd = this.doorLocked(d);
+      ctx.fillStyle = "#3e2723";
+      ctx.beginPath();
+      ctx.moveTo(d.x - 34, d.y);
+      ctx.lineTo(d.x - 34, d.y - 84);
+      ctx.quadraticCurveTo(d.x - 34, d.y - 124, d.x, d.y - 132);
+      ctx.quadraticCurveTo(d.x + 34, d.y - 124, d.x + 34, d.y - 84);
+      ctx.lineTo(d.x + 34, d.y);
+      ctx.closePath();
+      ctx.fill();
+      const grad = ctx.createLinearGradient(0, d.y - 132, 0, d.y);
+      grad.addColorStop(0, lockedFwd ? "#78909c" : near ? "#ffe082" : "#ffca28");
+      grad.addColorStop(1, lockedFwd ? "#37474f" : "#ef6c00");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(d.x - 26, d.y);
+      ctx.lineTo(d.x - 26, d.y - 82);
+      ctx.quadraticCurveTo(d.x - 26, d.y - 114, d.x, d.y - 122);
+      ctx.quadraticCurveTo(d.x + 26, d.y - 114, d.x + 26, d.y - 82);
+      ctx.lineTo(d.x + 26, d.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#c9a227";
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(d.x - 34, d.y);
+      ctx.lineTo(d.x - 34, d.y - 84);
+      ctx.quadraticCurveTo(d.x - 34, d.y - 124, d.x, d.y - 132);
+      ctx.quadraticCurveTo(d.x + 34, d.y - 124, d.x + 34, d.y - 84);
+      ctx.lineTo(d.x + 34, d.y);
+      ctx.stroke();
+      if (lockedFwd) {
+        ctx.font = `900 24px ${FONT}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🔒", d.x, d.y - 72);
+      } else {
+        ctx.fillStyle = "#fff8e1";
+        star4(ctx, d.x, d.y - 96, 9);
+      }
+    }
+    ctx.restore();
+  }
+
   private drawDoors(viewW: number) {
     if (this.inArena) return;
     const ctx = this.ctx;
@@ -16713,218 +17016,30 @@ export class Game {
       if (d.x < left || d.x > right || d.y < top || d.y > bottom)
         continue;
       const near = this.nearDoor === d;
-      ctx.save();
-      if (this.perf) {
-        ctx.fillStyle = near ? "#e3c565" : "#37474f";
-        ctx.fillRect(d.x - 26, d.y - 96, 52, 96);
-        ctx.fillStyle = "#0b0e18";
-        ctx.fillRect(d.x - 18, d.y - 84, 36, 84);
-      } else if (d.kind === "race") {
-        // no door body: the display kart and its banner
-        // (drawKartDisplay) are the gate furniture; only
-        // the name plate and the near frame mark it
-      } else if (d.kind === "shop") {
-        // striped awning stall with a counter
-        ctx.fillStyle = "#5d4037";
-        ctx.fillRect(d.x - 52, d.y - 44, 104, 44);
-        ctx.fillStyle = "#8d6e63";
-        ctx.fillRect(d.x - 58, d.y - 52, 116, 10);
-        for (let i = 0; i < 6; i++) {
-          ctx.fillStyle = i % 2 ? "#f4ecd8" : "#8e4a7a";
-          ctx.beginPath();
-          ctx.moveTo(d.x - 62 + i * 21, d.y - 92);
-          ctx.lineTo(d.x - 52 + i * 21, d.y - 112);
-          ctx.lineTo(d.x - 31 + i * 21, d.y - 112);
-          ctx.lineTo(d.x - 41 + i * 21, d.y - 92);
-          ctx.closePath();
-          ctx.fill();
+      if (this.flat && d.kind !== "gamble" && d.kind !== "race") {
+        // door/stall bodies are static pictures: paint each
+        // kind/state once and blit it (the gamble marquee
+        // still animates live, the name plate and near
+        // frame below stay live too)
+        const key = `${this.save.quality}|${d.kind}|${this.doorLocked(d) ? 1 : 0}|${near ? 1 : 0}`;
+        let sprite = this.doorSprites.get(key);
+        if (!sprite) {
+          if (this.doorSprites.size > 40) this.doorSprites.clear();
+          const ss = 2;
+          const [c, g] = makeCanvas(260 * ss, 330 * ss);
+          g.scale(ss, ss);
+          g.translate(130, 320);
+          const realCtx = this.ctx;
+          this.ctx = g;
+          try { this.drawDoorBody({ ...d, x: 0, y: 0 }, near); }
+          finally { this.ctx = realCtx; }
+          sprite = c;
+          this.doorSprites.set(key, sprite);
         }
-        ctx.fillStyle = "#4e342e";
-        ctx.fillRect(d.x - 56, d.y - 92, 6, 48);
-        ctx.fillRect(d.x + 50, d.y - 92, 6, 48);
-        drawIcon(ctx, "starbow", d.x - 26, d.y - 70, 34, "#5d4037", "#f57c00");
-        drawIcon(ctx, "bokken", d.x + 24, d.y - 70, 34, "#5d4037", "#f57c00");
-      } else if (d.kind === "play") {
-        // the play corner: a striped tent over a counter
-        // with a rod, a target and a ball on it
-        ctx.fillStyle = "#5d4037";
-        ctx.fillRect(d.x - 52, d.y - 40, 104, 40);
-        ctx.fillStyle = "#8d6e63";
-        ctx.fillRect(d.x - 58, d.y - 48, 116, 10);
-        for (let i = 0; i < 6; i++) {
-          ctx.fillStyle = i % 2 ? "#f4ecd8" : "#2e7d32";
-          ctx.beginPath();
-          ctx.moveTo(d.x - 62 + i * 21, d.y - 88);
-          ctx.lineTo(d.x - 52 + i * 21, d.y - 108);
-          ctx.lineTo(d.x - 31 + i * 21, d.y - 108);
-          ctx.lineTo(d.x - 41 + i * 21, d.y - 88);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.fillStyle = "#4e342e";
-        ctx.fillRect(d.x - 56, d.y - 88, 6, 44);
-        ctx.fillRect(d.x + 50, d.y - 88, 6, 44);
-        // target rings on the counter
-        for (const [r, col] of [[16, "#e53935"], [11, "#ffffff"], [6, "#e53935"]] as const) {
-          ctx.fillStyle = col;
-          ctx.beginPath();
-          ctx.arc(d.x - 26, d.y - 66, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        drawIcon(ctx, "coin", d.x + 24, d.y - 66, 32, "#8d5a00", "#ffb300");
-      } else if (d.kind === "gamble") {
-        // the gamble hall building: a dark facade with a
-        // neon marquee, slot-machine windows and a red door.
-        // 150px wide, clear of the plaza tent west of it
-        ctx.fillStyle = "#1a1033";
-        ctx.fillRect(d.x - 75, d.y - 168, 150, 168);
-        ctx.fillStyle = "#120826";
-        ctx.fillRect(d.x - 83, d.y - 184, 166, 18);
-        // marquee lights
-        for (let i = 0; i < 9; i++) {
-          const lit = Math.floor(this.time * 2.4 + i) % 2 === 0;
-          ctx.fillStyle = lit ? "#ffd54f" : "#8d6e00";
-          ctx.beginPath();
-          ctx.arc(d.x - 72 + i * 18, d.y - 175, 5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // slot windows with symbols
-        const syms = ["7", "★", "◆"];
-        const symCols = ["#e53935", "#f9a825", "#ba68c8"];
-        for (let i = 0; i < 3; i++) {
-          const wx = d.x - 52 + i * 38;
-          ctx.fillStyle = "#fff8e1";
-          roundRect(ctx, wx - 16, d.y - 148, 32, 40, 6);
-          ctx.fill();
-          ctx.fillStyle = symCols[i] as string;
-          ctx.font = "900 27px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          const spin = Math.floor(this.time * 3 + i * 2) % 3;
-          ctx.fillText(syms[spin] as string, wx, d.y - 127);
-        }
-        // door with warm light + coin sign
-        const grad = ctx.createLinearGradient(0, d.y - 96, 0, d.y);
-        grad.addColorStop(0, near ? "#ffe082" : "#ffca28");
-        grad.addColorStop(1, "#c62828");
-        ctx.fillStyle = grad;
-        roundRect(ctx, d.x - 30, d.y - 96, 60, 96, 10);
-        ctx.fill();
-        ctx.strokeStyle = "#ffd54f";
-        ctx.lineWidth = 3;
-        roundRect(ctx, d.x - 30, d.y - 96, 60, 96, 10);
-        ctx.stroke();
-        drawIcon(ctx, "coin", d.x, d.y - 58, 34, "#8d5a00", "#ffb300");
-        ctx.fillStyle = "#ffd54f";
-        ctx.font = "900 17px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("777", d.x, d.y - 16);
-      } else if (d.kind === "trade") {
-        // exchange board: pinned notices and a coin scale
-        ctx.fillStyle = "#4e342e";
-        ctx.fillRect(d.x - 6, d.y - 108, 12, 108);
-        ctx.fillStyle = "#6d4c41";
-        roundRect(ctx, d.x - 54, d.y - 150, 108, 76, 8);
-        ctx.fill();
-        ctx.strokeStyle = "#c9a227";
-        ctx.lineWidth = 3;
-        roundRect(ctx, d.x - 54, d.y - 150, 108, 76, 8);
-        ctx.stroke();
-        for (let i = 0; i < 6; i++) {
-          ctx.fillStyle = i % 2 ? "#fff8e1" : "#ffe0b2";
-          const nx = d.x - 44 + (i % 3) * 32;
-          const ny = d.y - 140 + Math.floor(i / 3) * 34;
-          ctx.fillRect(nx, ny, 24, 28);
-          ctx.fillStyle = "#e53935";
-          ctx.beginPath();
-          ctx.arc(nx + 12, ny + 4, 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        drawIcon(ctx, "coin", d.x, d.y - 58, 30, "#8d5a00", "#ffb300");
-      } else if (d.kind === "wardrobe") {
-        // a tall mirror in a gold frame, hat stand beside it
-        ctx.fillStyle = "#c9a227";
-        roundRect(ctx, d.x - 34, d.y - 142, 68, 142, 30);
-        ctx.fill();
-        const grad = ctx.createLinearGradient(
-          d.x - 26, d.y - 134, d.x + 26, d.y - 10,
-        );
-        grad.addColorStop(0, "#e1f5fe");
-        grad.addColorStop(0.5, "#b3e5fc");
-        grad.addColorStop(1, "#81d4fa");
-        ctx.fillStyle = grad;
-        roundRect(ctx, d.x - 26, d.y - 134, 52, 126, 24);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,0.8)";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(d.x - 14, d.y - 118);
-        ctx.lineTo(d.x + 8, d.y - 44);
-        ctx.stroke();
-        drawIcon(ctx, "cap", d.x, d.y - 158, 36, "#5d4037", "#f57c00");
-      } else if (d.kind === "arena") {
-        // the duel gate: twin pillars, crossed swords, banner.
-        // 88px wide in total — the old 128px gate stood on
-        // top of the dash block beside it.
-        const locked = !this.duelUnlocked();
-        ctx.fillStyle = locked ? "#455a64" : "#6a1b9a";
-        ctx.fillRect(d.x - 38, d.y - 150, 14, 150);
-        ctx.fillRect(d.x + 24, d.y - 150, 14, 150);
-        ctx.fillStyle = "#c9a227";
-        ctx.fillRect(d.x - 44, d.y - 162, 88, 14);
-        ctx.fillStyle = locked ? "rgba(20,24,40,0.92)" : "rgba(49,27,77,0.88)";
-        ctx.fillRect(d.x - 24, d.y - 148, 48, 148);
-        ctx.font = `900 26px ${FONT}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(locked ? "🔒" : "⚔", d.x, d.y - 92);
-        if (locked)
-          this.drawTextSign("3階から", d.x, d.y - 52);
+        ctx.drawImage(sprite, d.x - 130, d.y - 320, 260, 330);
       } else {
-        // an arched doorway, warm light inside; a forward
-        // door still locked by its floor clear is cold grey
-        const lockedFwd = this.doorLocked(d);
-        ctx.fillStyle = "#3e2723";
-        ctx.beginPath();
-        ctx.moveTo(d.x - 34, d.y);
-        ctx.lineTo(d.x - 34, d.y - 84);
-        ctx.quadraticCurveTo(d.x - 34, d.y - 124, d.x, d.y - 132);
-        ctx.quadraticCurveTo(d.x + 34, d.y - 124, d.x + 34, d.y - 84);
-        ctx.lineTo(d.x + 34, d.y);
-        ctx.closePath();
-        ctx.fill();
-        const grad = ctx.createLinearGradient(0, d.y - 132, 0, d.y);
-        grad.addColorStop(0, lockedFwd ? "#78909c" : near ? "#ffe082" : "#ffca28");
-        grad.addColorStop(1, lockedFwd ? "#37474f" : "#ef6c00");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(d.x - 26, d.y);
-        ctx.lineTo(d.x - 26, d.y - 82);
-        ctx.quadraticCurveTo(d.x - 26, d.y - 114, d.x, d.y - 122);
-        ctx.quadraticCurveTo(d.x + 26, d.y - 114, d.x + 26, d.y - 82);
-        ctx.lineTo(d.x + 26, d.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = "#c9a227";
-        ctx.lineWidth = 3.4;
-        ctx.beginPath();
-        ctx.moveTo(d.x - 34, d.y);
-        ctx.lineTo(d.x - 34, d.y - 84);
-        ctx.quadraticCurveTo(d.x - 34, d.y - 124, d.x, d.y - 132);
-        ctx.quadraticCurveTo(d.x + 34, d.y - 124, d.x + 34, d.y - 84);
-        ctx.lineTo(d.x + 34, d.y);
-        ctx.stroke();
-        if (lockedFwd) {
-          ctx.font = `900 24px ${FONT}`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("🔒", d.x, d.y - 72);
-        } else {
-          ctx.fillStyle = "#fff8e1";
-          star4(ctx, d.x, d.y - 96, 9);
-        }
+        this.drawDoorBody(d, near);
       }
-      ctx.restore();
       // name plate over every door / stall
       // the hall plates are staggered so none overlaps its
       // neighbour: ショップ rides high (its old -152 sat on
@@ -16982,13 +17097,41 @@ export class Game {
   // but the racer skin and mini kart pet in the shop are
   // its souvenirs. Drawn in every quality, flat shapes and
   // big lettering, so it reads even in パフォーマンス.
+  private kartSprites = new Map<number, HTMLCanvasElement>();
   private drawKartDisplay(viewW: number) {
     if (this.inArena) return;
-    const ctx = this.ctx;
     const cx = 474;
     const fy = HUB_Y;
     if (cx + 380 < this.camX || cx - 380 > this.camX + viewW) return;
     if (fy < this.camY - 40 || fy - 300 > this.camY + this.viewH) return;
+    if (this.flat) {
+      // banner + pedestal + kart are a static picture with
+      // a waving flag: four pre-painted frames, reused
+      const bucket = Math.floor(this.time * 6) % 4;
+      let sprite = this.kartSprites.get(bucket);
+      if (!sprite) {
+        const ss = 1.5;
+        const [c, g] = makeCanvas(680 * ss, 320 * ss);
+        g.scale(ss, ss);
+        g.translate(-140, -(fy - 310));
+        const realCtx = this.ctx;
+        const realTime = this.time;
+        this.ctx = g;
+        this.time = bucket / 6;
+        try { this.paintKartDisplay(); }
+        finally { this.ctx = realCtx; this.time = realTime; }
+        sprite = c;
+        this.kartSprites.set(bucket, sprite);
+      }
+      this.ctx.drawImage(sprite, 140, fy - 310, 680, 320);
+      return;
+    }
+    this.paintKartDisplay();
+  }
+  private paintKartDisplay() {
+    const ctx = this.ctx;
+    const cx = 474;
+    const fy = HUB_Y;
     ctx.save();
     // banner strung over the hall, clear of every door plate
     const bx0 = 170, bx1 = 778, by = fy - 258;
@@ -17899,8 +18042,13 @@ export class Game {
       sprites = makeGhostSprites(skinById(this.save.skin));
       this.ghostSprites.set(this.save.skin, sprites);
     }
-    const maxDrawn = this.shed ? 1
-      : this.perf ? 1 : this.light ? 2 : this.flat ? 4 : 22;
+    // 最高画質以外は描写距離の外の影狐を描かない（コインは
+    // そのまま入る。稼ぎの計算は描画と無関係）。距離内でも
+    // 少し減らす: パフォーマンス1・軽量2・普通/自動3。
+    // きれいMAXだけ今まで通り最大22体まで描く。
+    const maxDrawn = this.pretty ? 22
+      : this.shed || this.perf ? 1 : this.light ? 2 : 3;
+    const margin = this.pretty ? 80 : 24;
     let drawn = 0;
     ctx.globalAlpha = 0.55;
     // the silhouettes lap on the same real clock the coins do, so
@@ -17909,13 +18057,21 @@ export class Game {
     for (const gh of this.ghostsRt) {
       if (drawn >= maxDrawn) break;
       const count = this.save.ghosts[String(gh.courseId)] ?? 0;
+      if (!this.pretty && count > 0) {
+        // whole course outside the draw distance: skip the
+        // position math entirely, the coins still arrive
+        const cs = this.courseStart(gh.courseId);
+        if (cs.floorY < this.camY - 160 ||
+            cs.floorY > this.camY + this.viewH + 480)
+          continue;
+      }
       const shown = Math.min(count, 8);
       for (let i = 0; i < shown && drawn < maxDrawn; i++) {
         const phase = (nowS / this.ghostEconFor(gh.courseId).lap + i / shown) % 1;
         const pos = this.ghostPos(gh.courseId, phase);
         if (
-          pos.x < this.camX - 80 || pos.x > this.camX + this.viewW + 80 ||
-          pos.y < this.camY - 80 || pos.y > this.camY + this.viewH + 80
+          pos.x < this.camX - margin || pos.x > this.camX + this.viewW + margin ||
+          pos.y < this.camY - margin || pos.y > this.camY + this.viewH + margin
         ) continue;
         drawn += 1;
         const bob = this.perf ? 0 : Math.sin(nowS * 5 + i * 1.7) * 2;
@@ -18308,6 +18464,7 @@ export class Game {
   // the purse is from affording it.
   private blockInfo(b: BlockEnt): {
     title: string; label: string; lines: string[]; face: string;
+    scope: "all" | "floor"; scopeLabel: string; scopeDetail: string;
     done: boolean; cost: number | null; costLog: number | null;
     status: string;
   } {
@@ -18335,14 +18492,25 @@ export class Game {
 
   private blockInfoFresh(b: BlockEnt): {
     title: string;
-    label: string; // small name tag under the block
+    label: string; // small name tag over the block
     lines: string[];
     face: string;
+    // The first thing a buyer needs to know, before price:
+    // does this work on every floor, or only on this one?
+    // Refinements and techniques are global once bought;
+    // stamps, fox speed and foxes belong to one course.
+    scope: "all" | "floor";
+    scopeLabel: string; // badge over the name tag
+    scopeDetail: string; // the same fact spelled out in the bubble
     done: boolean;
     cost: number | null;
     costLog: number | null;
     status: string;
   } {
+    const floorScope = (c: CourseDef) => ({
+      scope: "floor" as const,
+      scopeLabel: c.id <= 6 ? `${c.id}階だけ` : "秘回廊だけ",
+    });
     const afford = (cost: number, verb: string) =>
       this.purse() >= cost
         ? `${fmtNum(cost)}枚・頭で叩くと${verb}`
@@ -18365,6 +18533,9 @@ export class Game {
         label: def.name,
         lines: [`${def.desc}。${def.how}`],
         face: def.id,
+        scope: "all",
+        scopeLabel: "全階で使える",
+        scopeDetail: "覚えた技は、どの階でも使える",
         done: owned,
         cost,
         costLog: cost === null ? null : Math.log10(cost),
@@ -18387,6 +18558,9 @@ export class Game {
           ...(combined ? [combined] : []),
         ],
         face: def.id,
+        scope: "all",
+        scopeLabel: "全階に効く",
+        scopeDetail: "買った階だけでなく、すべての階に効く",
         done: false,
         cost,
         costLog,
@@ -18411,6 +18585,8 @@ export class Game {
             : []),
         ],
         face: "unit",
+        ...floorScope(c),
+        scopeDetail: `「${c.name}」だけに効く。ほかの階の報酬は増えない`,
         done: false,
         cost,
         costLog,
@@ -18435,6 +18611,8 @@ export class Game {
           `影狐の速さ ${fmtMul(this.ghostMul(c.id))}→Lv${lv + 1}で${fmtMul(ghostSpeedMul(lv + 1))}・Lv${lv + 1}で1体約${perMinText}枚/分`,
         ],
         face: "ghostspeed",
+        ...floorScope(c),
+        scopeDetail: `「${c.name}」の影狐だけ速くなる。ほかの階の影狐は変わらない`,
         done: false,
         cost,
         costLog,
@@ -18450,6 +18628,9 @@ export class Game {
           `人生をリセット。星の欠片1個で全コイン+20%（いま${fmtMul(this.rebirthMul())}）`,
         ],
         face: "rebirth",
+        scope: "all",
+        scopeLabel: "全階に効く",
+        scopeDetail: "星の欠片の加護は、すべての階のコインに効く",
         done: false,
         cost: null,
         costLog: null,
@@ -18480,6 +18661,8 @@ export class Game {
           : `目安${c.par}秒で自動周回・1周${payoutText}枚・1体約${perMinText2}枚/分`,
       ],
       face: "ghost",
+      ...floorScope(c),
+      scopeDetail: `「${c.name}」を周回する影狐。ほかの階では働かない`,
       done: false,
       cost,
       costLog,
@@ -18544,6 +18727,35 @@ export class Game {
     return hit;
   }
 
+  // Scope badge over every workshop block's name tag, painted
+  // once and blitted like the other tags: green 全階… for a
+  // purchase that works everywhere, blue ○階だけ for one tied
+  // to this course. Words, not colour alone — the colour only
+  // makes the two kinds separable at a glance.
+  private scopeTagSprite(info: ReturnType<Game["blockInfoFresh"]>) {
+    return this.tagSprite(
+      `scope:${info.scope}:${info.scopeLabel}`,
+      (c2) => {
+        const font = `900 15px ${FONT}`;
+        c2.font = font;
+        const w = Math.ceil(c2.measureText(info.scopeLabel).width) + 26;
+        c2.fillStyle = info.scope === "all" ? "#1b5e20" : "#01579b";
+        roundRect(c2, 0, 0, w, 25, 12);
+        c2.fill();
+        c2.strokeStyle = "rgba(255,255,255,0.9)";
+        c2.lineWidth = 1.8;
+        roundRect(c2, 0.9, 0.9, w - 1.8, 23.2, 11);
+        c2.stroke();
+        c2.font = font;
+        c2.textAlign = "center";
+        c2.textBaseline = "middle";
+        c2.fillStyle = "#ffffff";
+        c2.fillText(info.scopeLabel, w / 2, 13.5);
+        return [w, 25];
+      },
+    );
+  }
+
   private drawBlock(b: BlockEnt) {
     const ctx = this.ctx;
     const info = this.blockInfo(b);
@@ -18569,12 +18781,12 @@ export class Game {
       ctx.stroke();
       ctx.fillStyle = "#ffd93b";
       const bob = Math.sin(this.time * 6) * 3;
-      // the arrow sits over the name tag (which spans
-      // y-24..y-1 on the card), never underneath it
+      // the arrow sits over the scope badge and name tag
+      // (together spanning about y-62..y-1), never over them
       ctx.beginPath();
-      ctx.moveTo(x + BLOCK / 2 - 10, y - 64 + bob);
-      ctx.lineTo(x + BLOCK / 2 + 10, y - 64 + bob);
-      ctx.lineTo(x + BLOCK / 2, y - 48 + bob);
+      ctx.moveTo(x + BLOCK / 2 - 10, y - 92 + bob);
+      ctx.lineTo(x + BLOCK / 2 + 10, y - 92 + bob);
+      ctx.lineTo(x + BLOCK / 2, y - 76 + bob);
       ctx.closePath();
       ctx.fill();
     }
@@ -18598,7 +18810,7 @@ export class Game {
       const card = this.blockCard(b, info);
       ctx.drawImage(
         card.c,
-        x + BLOCK / 2 - card.w / 2, y - 34, card.w, card.h,
+        x + BLOCK / 2 - card.w / 2, y - 62, card.w, card.h,
       );
       return;
     }
@@ -18648,10 +18860,19 @@ export class Game {
       return [w, 27];
     });
     const nameScale = Math.min(tagScale, 112 / nameTag.w);
+    const nameY = y - 8 - nameTag.h * nameScale;
     ctx.drawImage(nameTag.c, 0, 0, nameTag.w * nameTag.s, nameTag.h * nameTag.s,
       x + BLOCK / 2 - (nameTag.w * nameScale) / 2,
-      y - 8 - nameTag.h * nameScale,
+      nameY,
       nameTag.w * nameScale, nameTag.h * nameScale);
+    // scope badge over the name: 全階… or ○階だけ, readable
+    // before walking up to the block
+    const scopeTag = this.scopeTagSprite(info);
+    const scopeScale = Math.min(tagScale, 112 / scopeTag.w);
+    ctx.drawImage(scopeTag.c, 0, 0, scopeTag.w * scopeTag.s, scopeTag.h * scopeTag.s,
+      x + BLOCK / 2 - (scopeTag.w * scopeScale) / 2,
+      nameY - 3 - scopeTag.h * scopeScale,
+      scopeTag.w * scopeScale, scopeTag.h * scopeScale);
     if (info.cost !== null) {
       const label = info.costLog !== null ? fmtLog10(info.costLog) : fmtShort(info.cost);
       const afford = info.costLog !== null
@@ -18683,8 +18904,9 @@ export class Game {
     }
   }
 
-  // one workshop block as a single cached card (illustrated
-  // face, name tag, price pill) for the きれい fast renderer;
+  // one workshop block as a single cached card (scope badge,
+  // name tag, illustrated face, price pill) for the きれい
+  // fast renderer;
   // keyed by everything written on it, so a price change or a
   // purse crossing the price paints a fresh card exactly once
   private blockCard(
@@ -18694,6 +18916,7 @@ export class Game {
     const afford = info.costLog === null || this.canAffordLog(info.costLog);
     const key =
       `${b.kind}:${info.face}:${info.done ? 1 : 0}:${info.label}:` +
+      `${info.scope}:${info.scopeLabel}:` +
       `${info.costLog ?? "-"}:${afford ? 1 : 0}`;
     let card = this.blockCardSprites.get(key);
     if (card) return card;
@@ -18750,20 +18973,27 @@ export class Game {
     // mode: an uncapped 無量大数 price pill used to stretch
     // past 112px and eat the neighbouring block's card.
     // Long tags scale down to fit instead of reaching.
-    const w = Math.min(112, Math.max(80, nameTag.w + 8, (pill?.w ?? 0) + 8));
-    // name tag tight over the face, price pill hung on the
-    // face's lower edge: the card ends 22px under the block
-    // bottom, clear of the fox standing under the block,
-    // and starts only 26px over it, so the upper row's
-    // tags stay out from under the HUD
-    const h = 114;
+    const scopeTag = this.scopeTagSprite(info);
+    const w = Math.min(
+      112,
+      Math.max(80, nameTag.w + 8, scopeTag.w + 8, (pill?.w ?? 0) + 8),
+    );
+    // scope badge, then name tag tight over the face, price
+    // pill hung on the face's lower edge: the card ends 22px
+    // under the block bottom, clear of the fox standing
+    // under the block
+    const h = 142;
     const [c, g] = makeCanvas(w * 4, h * 4);
     g.scale(4, 4);
+    const scopeScale = Math.min(1, (w - 8) / scopeTag.w);
+    g.drawImage(scopeTag.c, 0, 0, scopeTag.w * scopeTag.s, scopeTag.h * scopeTag.s,
+      w / 2 - (scopeTag.w * scopeScale) / 2, 2,
+      scopeTag.w * scopeScale, scopeTag.h * scopeScale);
     const nameScale = Math.min(1, (w - 8) / nameTag.w);
     g.drawImage(nameTag.c, 0, 0, nameTag.w * nameTag.s, nameTag.h * nameTag.s,
-      w / 2 - (nameTag.w * nameScale) / 2, 2,
+      w / 2 - (nameTag.w * nameScale) / 2, 30,
       nameTag.w * nameScale, nameTag.h * nameScale);
-    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 34, BLOCK + 14, BLOCK + 14);
+    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 62, BLOCK + 14, BLOCK + 14);
     if (pill) {
       const pillScale = Math.min(1, (w - 8) / pill.w);
       const pillH = pill.h * pillScale;
@@ -18813,23 +19043,33 @@ export class Game {
     const lh = this.perf ? 26 : this.flat ? 23 : 24;
     const titleLh = this.perf ? 29 : this.flat ? 26 : 27;
     const statusLh = this.perf ? 27 : this.flat ? 24 : 25;
-    const cacheKey = `${b.kind}:${b.ref}:${bw}:${this.save.quality}|${info.title}|${info.status}|${info.lines.join("~")}`;
+    const cacheKey =
+      `${b.kind}:${b.ref}:${bw}:${this.save.quality}|${info.title}|` +
+      `${info.scope}:${info.scopeLabel}:${info.scopeDetail}|` +
+      `${info.status}|${info.lines.join("~")}`;
     let layout = this.bubbleCache;
     if (!layout || layout.key !== cacheKey) {
       const title = wrap(
         info.title, `900 ${titlePx}px ${FONT}`,
         bw - pad * 2 - (this.perf ? 0 : 46),
       );
+      const scope = wrap(
+        `${info.scopeLabel}：${info.scopeDetail}`,
+        `900 ${bodyPx}px ${FONT}`,
+        bw - pad * 2 - 18,
+      );
       const body = info.lines.flatMap((l) => wrap(l, `700 ${bodyPx}px ${FONT}`));
       const status = wrap(info.status, `900 ${statusPx}px ${FONT}`);
       layout = {
-        key: cacheKey, title, body, status,
-        bh: pad * 2 + title.length * titleLh + 6 + body.length * lh + 8 +
+        key: cacheKey, title, scope, body, status,
+        bh: pad * 2 + title.length * titleLh + 8 +
+          scope.length * lh + 16 + body.length * lh + 8 +
           status.length * statusLh,
       };
       this.bubbleCache = layout;
     }
     const titleLines = layout.title;
+    const scopeLines = layout.scope;
     const bodyLines = layout.body;
     const statusLines = layout.status;
     const bh = layout.bh;
@@ -18878,11 +19118,11 @@ export class Game {
       const cx = (ob.x + BLOCK / 2 - this.camX) * scale;
       const cy = (ob.y - this.camY) * scale;
       if (cx < -90 || cx > cssW + 90 || cy < -110 || cy > cssH + 110) continue;
-      // the card itself: name tag top (y-26) to price
+      // the card itself: scope badge top (y-62) to price
       // pill bottom (y+80), 112px wide
       avoid.push({
-        x: cx - 58 * scale, y: cy - 36 * scale,
-        w: 116 * scale, h: 118 * scale, weight: 20,
+        x: cx - 58 * scale, y: cy - 66 * scale,
+        w: 116 * scale, h: 148 * scale, weight: 20,
       });
     }
     for (const d of this.scene.doors) {
@@ -19029,6 +19269,21 @@ export class Game {
         g.fillText(line, pad + (this.perf ? 0 : 46), ty);
         ty += titleLh;
       }
+      // scope strip directly under the title, before the
+      // effect and price: green 全階… / blue ○階だけ, spelled
+      // out so nobody buys a floor-only stamp expecting it
+      // to raise every floor
+      const scopeTop = ty - titleLh + 12;
+      const scopeH = scopeLines.length * lh + 12;
+      g.fillStyle = info.scope === "all" ? "#1b5e20" : "#01579b";
+      roundRect(g, pad, scopeTop, bw - pad * 2, scopeH, 12);
+      g.fill();
+      g.fillStyle = "#ffffff";
+      g.font = `900 ${bodyPx}px ${FONT}`;
+      scopeLines.forEach((line, i) => {
+        g.fillText(line, pad + 9, scopeTop + lh - 5 + i * lh);
+      });
+      ty = scopeTop + scopeH + lh - 4;
       ty += 4;
       g.fillStyle = "#37474f";
       g.font = `700 ${bodyPx}px ${FONT}`;
@@ -19059,37 +19314,51 @@ export class Game {
       : icon === "double" ? "二段ジャンプ"
       : icon === "dash" ? "ダッシュ"
       : icon === "glide" ? "滑空"
-      : icon === "wall" ? "壁キック"
+      : icon === "wall" || icon === "wallkick" ? "壁キック"
       : icon === "emblem" ? "紋章"
-      : icon;
+      : "技"; // never leak a raw English icon id onto a sign
   }
 
-  // パフォーマンス route sign: words on a plain pill, no icon
+  // route sign: words on a plain pill, painted once per
+  // text/quality and blitted after — fillText + pill paths
+  // for every visible sign, every frame, was a steady tax
+  // on weak CPUs. The picture is identical, just reused.
+  private signSprites = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>();
   private drawTextSign(text: string, cx: number, cy: number) {
-    const ctx = this.ctx;
     const px = this.perf ? 22 : this.flat ? 20 : 22;
     const w = this.textW(text, `900 ${px}px ${FONT}`) + 38;
     const h = this.flat ? 42 : 46;
-    if (!this.flat) {
-      ctx.shadowColor = "rgba(2,119,189,0.45)";
-      ctx.shadowBlur = 10;
+    const key = `${this.save.quality}|${text}`;
+    let hit = this.signSprites.get(key);
+    if (!hit) {
+      if (this.signSprites.size > 120) this.signSprites.clear();
+      const ss = this.flat ? 2 : 3;
+      const [c, g] = makeCanvas(Math.ceil(w * ss), Math.ceil(h * ss));
+      g.scale(ss, ss);
+      g.translate(w / 2, h / 2);
+      if (!this.flat) {
+        g.shadowColor = "rgba(2,119,189,0.45)";
+        g.shadowBlur = 10;
+      }
+      g.fillStyle = "rgba(255,255,255,0.96)";
+      roundRect(g, -w / 2, -h / 2, w, h, h / 2);
+      g.fill();
+      g.shadowBlur = 0;
+      g.strokeStyle = this.perf ? "rgba(20,26,40,0.9)"
+        : this.flat ? "rgba(29,43,69,0.55)" : "rgba(2,119,189,0.75)";
+      g.lineWidth = this.perf ? 3.2 : 2.5;
+      roundRect(g, -w / 2, -h / 2, w, h, h / 2);
+      g.stroke();
+      g.fillStyle = "#1d2b45";
+      g.font = `900 ${px}px ${FONT}`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(text, 0, 1);
+      hit = { c, w, h };
+      this.signSprites.set(key, hit);
     }
-    ctx.fillStyle = "rgba(255,255,255,0.96)";
-    roundRect(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = this.perf ? "rgba(20,26,40,0.9)"
-      : this.flat ? "rgba(29,43,69,0.55)" : "rgba(2,119,189,0.75)";
-    ctx.lineWidth = this.perf ? 3.2 : 2.5;
-    roundRect(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
-    ctx.stroke();
-    ctx.fillStyle = "#1d2b45";
-    ctx.font = `900 ${px}px ${FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, cx, cy + 1);
+    this.ctx.drawImage(hit.c, cx - hit.w / 2, cy - hit.h / 2, hit.w, hit.h);
   }
-
   // One gust, painted once: three streamlines with a
   // spiral curl at the tail, an arrowhead at the nose,
   // and leaves/petals caught in the flow. The old single
@@ -19831,10 +20100,16 @@ export class Game {
       pose === "run" && !skinOverride
         ? Math.floor(this.runPhase / ((Math.PI * 2) / runSteps)) % runSteps
         : 0;
-    const timeBucket = Math.floor(this.time * fps) % (fps * 4);
+    // run already buckets by phase and remote foxes bob by
+    // draw offset: a time bucket there only repainted the
+    // whole character vector 12x a second for nothing
+    const timeBucket = skinOverride || pose === "run"
+      ? 0
+      : Math.floor(this.time * fps) % (fps * 4);
+    const motionFps = this.light ? 12 : 24;
     const motionBucket = skinOverride
       ? 0
-      : Math.min(20, Math.floor(this.motionT * 24));
+      : Math.min(20, Math.floor(this.motionT * motionFps));
     const key =
       `2|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
       `${runBucket}|${timeBucket}|${motionBucket}|${hat}|${outfit}`;
@@ -19850,7 +20125,7 @@ export class Game {
       const realMotionT = this.motionT;
       this.ctx = g;
       this.time = timeBucket / fps;
-      this.motionT = skinOverride ? 0 : motionBucket / 24;
+      this.motionT = skinOverride ? 0 : motionBucket / motionFps;
       this.drawCharacter(
         63, 58, facing,
         runBucket * ((Math.PI * 2) / runSteps),
@@ -19866,7 +20141,7 @@ export class Game {
   }
 
   private petSprite(): HTMLCanvasElement {
-    const fps = 10;
+    const fps = this.light ? 6 : 10;
     const timeBucket = Math.floor(this.time * fps) % (fps * 4);
     const reactBucket = Math.min(20, Math.floor(this.petReactT * 24));
     const key =

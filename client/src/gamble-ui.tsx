@@ -9,6 +9,10 @@
 // the fee side (whole purse) plus 全ベット of chips here.
 // Coin-bought gear raises payouts a little and survives
 // rebirth, like every other plaza game.
+// Auto pacing (user 2026-12-19): every cabinet here runs
+// its auto FAST — short spins, almost no gap between
+// rounds. Only the hall's main slot is slow and heavy,
+// so its wins land; these are the quick machines.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtShort } from "./game";
 import type { CardGameProps } from "./cards-ui";
@@ -196,7 +200,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
       ticks += 1;
       setGrid(final.map((v, i) =>
         ticks > 3 + (i % 3) * 3 ? v : Math.floor(Math.random() * SLOT_SYMBOLS.length)));
-      if (ticks < 12) return;
+      if (ticks < 10) return;
       window.clearInterval(iv);
       setGrid(final);
       let payout = 0;
@@ -236,9 +240,9 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.chips <= 0) {
         window.setTimeout(cashOut, 900);
       } else if (s.auto && !doneRef.current) {
-        window.setTimeout(() => spinRef.current(), 250);
+        window.setTimeout(() => spinRef.current(), 70);
       }
-    }, 55);
+    }, 32);
   };
   const spinRef = useRef(spin);
   spinRef.current = spin;
@@ -310,7 +314,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
           } ${perf ? "text-[22px]" : "text-[20px]"}`}
           onClick={toggleAuto}
         >
-          {auto ? "オート停止" : "オート開始"}
+          {auto ? "オート停止" : "オート開始（速い）"}
         </button>
         <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
       </div>
@@ -365,7 +369,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
       last = now;
       const fever = now < s.feverUntil;
-      if (s.auto && s.balls > 0 && now - lastLaunch > 120) {
+      if (s.auto && s.balls > 0 && now - lastLaunch > 65) {
         lastLaunch = now;
         s.balls -= 1;
         s.launched += 1;
@@ -600,18 +604,22 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
     setBig(false);
     s.chips -= stake;
     setChips(s.chips);
-    const result = 1 + Math.floor(Math.random() * 36); // no zero pocket
+    // 1..36 only — there is NO zero pocket on this wheel
+    // (user report: bet 1-18 and a 0 came up). Every
+    // even-money bet is exactly half the wheel, and the
+    // number picker below is clamped to the same 1..36.
+    const result = 1 + Math.floor(Math.random() * 36);
     let ticks = 0;
     const iv = window.setInterval(() => {
       ticks += 1;
-      setShown(ticks < 16 ? 1 + Math.floor(Math.random() * 36) : result);
-      if (ticks < 16) return;
+      setShown(ticks < 11 ? 1 + Math.floor(Math.random() * 36) : result);
+      if (ticks < 11) return;
       window.clearInterval(iv);
       const def = ROULETTE_BETS.find((b) => b.id === kind) as typeof ROULETTE_BETS[number];
       const won =
         kind === "red" ? RED_NUMBERS.has(result)
-        : kind === "black" ? result !== 0 && !RED_NUMBERS.has(result)
-        : kind === "even" ? result !== 0 && result % 2 === 0
+        : kind === "black" ? !RED_NUMBERS.has(result)
+        : kind === "even" ? result % 2 === 0
         : kind === "odd" ? result % 2 === 1
         : kind === "low" ? result >= 1 && result <= 18
         : kind === "high" ? result >= 19
@@ -632,8 +640,8 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current)
-        window.setTimeout(() => spinRef.current(), 350);
-    }, 70);
+        window.setTimeout(() => spinRef.current(), 80);
+    }, 38);
   };
   const spinRef = useRef(spin);
   spinRef.current = spin;
@@ -644,8 +652,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
     stateRef.current.auto = next;
     if (next) spinRef.current();
   };
-  const shownColor = shown === 0 ? "#2e7d32"
-    : RED_NUMBERS.has(shown) ? "#c62828" : "#263238";
+  const shownColor = RED_NUMBERS.has(shown) ? "#c62828" : "#263238";
   return (
     <div className="mt-3">
       <Hud perf={perf}>
@@ -719,7 +726,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
           } ${perf ? "text-[22px]" : "text-[20px]"}`}
           onClick={toggleAuto}
         >
-          {auto ? "オート停止" : "オート開始"}
+          {auto ? "オート停止" : "オート開始（速い）"}
         </button>
         <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
       </div>
@@ -780,8 +787,8 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (roll <= 0) { winner = i; break; }
     }
     const finishAt = RACERS.map((_, i) =>
-      i === winner ? 5.4 + Math.random() * 0.5
-        : 5.9 + Math.random() * 1.6);
+      i === winner ? 3.1 + Math.random() * 0.35
+        : 3.45 + Math.random() * 1.0);
     const start = performance.now();
     const iv = window.setInterval(() => {
       const t = (performance.now() - start) / 1000;
@@ -811,7 +818,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current)
-        window.setTimeout(() => raceRef.current(), 500);
+        window.setTimeout(() => raceRef.current(), 120);
     }, 60);
   };
   const raceRef = useRef(race);
@@ -889,7 +896,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
           } ${perf ? "text-[22px]" : "text-[20px]"}`}
           onClick={toggleAuto}
         >
-          {auto ? "オート停止" : "オート開始"}
+          {auto ? "オート停止" : "オート開始（速い）"}
         </button>
         <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
       </div>
@@ -964,8 +971,8 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current)
-        window.setTimeout(() => spinRef.current(), 300);
-    }, perf ? 700 : 2400);
+        window.setTimeout(() => spinRef.current(), 80);
+    }, perf ? 450 : 1150);
   };
   const spinRef = useRef(spin);
   spinRef.current = spin;
@@ -997,7 +1004,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
           style={{
             transform: `rotate(${angle}deg)`,
             transition: spinning
-              ? `transform ${perf ? 0.7 : 2.4}s cubic-bezier(0.12, 0.8, 0.08, 1)`
+              ? `transform ${perf ? 0.45 : 1.15}s cubic-bezier(0.12, 0.8, 0.08, 1)`
               : "none",
             background: `conic-gradient(${WHEEL_SEGMENTS.map((_, i) =>
               `${WHEEL_COLORS[i]} ${i * segAngle}deg ${(i + 1) * segAngle}deg`).join(", ")})`,
@@ -1046,7 +1053,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
           } ${perf ? "text-[22px]" : "text-[20px]"}`}
           onClick={toggleAuto}
         >
-          {auto ? "オート停止" : "オート開始"}
+          {auto ? "オート停止" : "オート開始（速い）"}
         </button>
         <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
       </div>
@@ -1103,7 +1110,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
       s.dropX = W / 2 + Math.sin(t * 1.15) * 230;
       const pusherX = 92 + (Math.sin(t * (1.5 + power * 0.05)) * 0.5 + 0.5) *
         (64 + power * 5);
-      if (s.auto && s.coinsLeft > 0 && now - lastDrop > 350) {
+      if (s.auto && s.coinsLeft > 0 && now - lastDrop > 170) {
         lastDrop = now;
         s.coinsLeft -= 1;
         s.pile.push({
@@ -1358,8 +1365,8 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
         }
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
         else if (s.auto && !doneRef.current)
-          window.setTimeout(() => buyRef.current(), 350);
-      }, 130 * (i + 1));
+          window.setTimeout(() => buyRef.current(), 80);
+      }, 55 * (i + 1));
     });
   };
   const buyRef = useRef(buy);
@@ -1428,7 +1435,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
           } ${perf ? "text-[22px]" : "text-[20px]"}`}
           onClick={toggleAuto}
         >
-          {auto ? "オート停止" : "オート開始"}
+          {auto ? "オート停止" : "オート開始（速い）"}
         </button>
         <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
       </div>
@@ -1528,9 +1535,9 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
           setFlash("そろわなかった… 次のカードへ");
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
         else if (s.auto && !doneRef.current)
-          window.setTimeout(() => startRef.current(), 450);
+          window.setTimeout(() => startRef.current(), 100);
       }
-    }, Math.max(90, 300 - power * 18));
+    }, Math.max(45, 130 - power * 10));
   };
   const startRef = useRef(startCard);
   startRef.current = startCard;
@@ -1603,7 +1610,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
           } ${perf ? "text-[22px]" : "text-[20px]"}`}
           onClick={toggleAuto}
         >
-          {auto ? "オート停止" : "オート開始"}
+          {auto ? "オート停止" : "オート開始（速い）"}
         </button>
         <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
       </div>

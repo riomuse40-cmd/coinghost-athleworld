@@ -530,9 +530,9 @@ function GearCard({
 }
 
 const QUALITY_OPTIONS: { id: QualityMode; name: string; desc: string }[] = [
-  { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ白で何も描かず、キャラも地形も単色の図形だけ、粒子もほぼなし。必要な文字は大きくくっきり" },
-  { id: "light", name: "軽量", desc: "見た目を残して軽く。背景とキャラ・ペットは描くが、装飾と粒子は控えめ、描画ピクセル数も絞る（モザイクにはならない）。ラグが気になる端末向け" },
-  { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。背景と装飾があり、粒子は控えめ。重い端末では解像度と装飾を自動で落として30FPSを切らないように守る" },
+  { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ白、キャラも地形も単色の図形だけ。地形・看板・ドアは事前に描いて使い回し、60FPSを狙う。必要な文字は大きくくっきり" },
+  { id: "light", name: "軽量", desc: "見た目を残して軽く。背景・地形・ドア・看板は事前に描いて使い回すので画質はそのまま。装飾と粒子は控えめ。ラグが気になる端末向け" },
+  { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。静止画は使い回しで軽く、重い端末では装飾から順に間引いてなめらかさを守る" },
   { id: "auto", name: "自動", desc: "事前描画の背景と静止画キャッシュで美しく軽く。重いときだけ解像度と物理を落としてなめらかさを守る" },
   { id: "pretty", name: "きれいMAX", desc: "ゲーミングPC向け4K級超高画質。200%超解像・全エフェクト・動く多層背景。画質は一切落とさない" },
 ];
@@ -1935,7 +1935,7 @@ export function App() {
       pingRef.current = pingRef.current
         ? pingRef.current * 0.7 + rtt * 0.3
         : rtt;
-      if (syncStartedAt - pingShownAtRef.current > 500) {
+      if (syncStartedAt - pingShownAtRef.current > 1500) {
         pingShownAtRef.current = syncStartedAt;
         setPingMs(Math.round(pingRef.current));
       }
@@ -1946,9 +1946,14 @@ export function App() {
         chatSinceRef.current = res.chatLatest;
       }
       // chat lines older than 15 minutes vanish from view
-      setChatMessages((prev) =>
-        prev.filter((m) => res.serverNow - m.at < 15 * 60 * 1000),
-      );
+      setChatMessages((prev) => {
+        // same array back when nothing expired: a fresh
+        // array every heartbeat re-rendered the whole
+        // screen (9x/s in the arena) for no change
+        const kept = prev.filter(
+          (m) => res.serverNow - m.at < 15 * 60 * 1000);
+        return kept.length === prev.length ? prev : kept;
+      });
       shotSinceRef.current = res.pvp.shotLatest;
       eventSinceRef.current = res.pvp.eventLatest;
       game.applyPvpState(res.pvp, res.serverNow);
@@ -4115,7 +4120,7 @@ export function App() {
             type="button"
             aria-label={`${hud.interact}（Eキー）`}
             onClick={() => gameRef.current?.interact()}
-            className="absolute bottom-24 right-3 max-w-[62vw] truncate whitespace-nowrap rounded-full bg-[#ffd93b] px-6 py-3.5 text-[17px] font-black text-[#5d4037] shadow-lg ring-2 ring-white/70 active:scale-[0.97]"
+            className={`absolute ${deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-24"} right-3 max-w-[62vw] truncate whitespace-nowrap rounded-full bg-[#ffd93b] px-6 py-3.5 text-[17px] font-black text-[#5d4037] shadow-lg ring-2 ring-white/70 active:scale-[0.97]`}
           >
             {hud.interact}
             <span className="ml-2 rounded-md bg-[#5d4037]/15 px-1.5 py-0.5 text-[13px]">E</span>
@@ -4127,7 +4132,7 @@ export function App() {
             aria-label={`エモート「${hud?.emoteName ?? ""}」（Gキー）`}
             title={hud?.emoteName}
             onClick={() => gameRef.current?.playEmote()}
-            className={`absolute ${bulk ? "bottom-[12.75rem] sm:bottom-24" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
+            className={`absolute ${bulk ? "bottom-[19.5rem] sm:bottom-[19.5rem]" : deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
           >
             <span aria-hidden="true" className="text-lg leading-none text-[#ffd93b]">★</span>
             エモート
@@ -4140,14 +4145,22 @@ export function App() {
             sequential total and the next price, then a
             confirm step before anything is spent */}
         {bulk && (
-          <div className="absolute bottom-[5.9rem] left-1/2 w-[min(94vw,32rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 px-3 py-2 text-white ring-1 ring-[#ffd93b]/60 sm:bottom-[9.5rem]">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="text-[14.5px] font-black text-[#ffe082]">
+          <div className={`absolute ${deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-[5.9rem]"} left-1/2 w-[min(94vw,32rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 px-3 py-2 text-white ring-1 ring-[#ffd93b]/60 sm:bottom-[11.75rem]`}>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span className="flex flex-wrap items-center gap-1.5 text-[14.5px] font-black text-[#ffe082]">
                 まとめ買い ・ {bulk.title}
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[12.5px] font-black text-white ring-1 ring-white/70 ${bulk.scope === "all" ? "bg-[#1b5e20]" : "bg-[#01579b]"}`}
+                >
+                  {bulk.scopeLabel}
+                </span>
               </span>
               <span className="text-[13px] font-bold tabular-nums text-white/70">
                 所持 {fmtLog10(bulk.purseLog)}枚
               </span>
+            </div>
+            <div className="mt-0.5 text-[12.5px] font-bold leading-tight text-white/80">
+              {bulk.scopeDetail}
             </div>
             {bulkSel ? (
               <div className="mt-1.5">
@@ -4168,7 +4181,7 @@ export function App() {
                   </button>
                   <button
                     type="button"
-                    aria-label={`${bulk.title}を${fmtCoins(bulkSel.count)}回ぶん、合計${fmtLog10(bulkSel.totalLog)}枚で買う`}
+                    aria-label={`${bulk.title}（${bulk.scopeLabel}。${bulk.scopeDetail}）を${fmtCoins(bulkSel.count)}回ぶん、合計${fmtLog10(bulkSel.totalLog)}枚で買う`}
                     onClick={() => {
                       gameRef.current?.buyBulk(bulkSel.kind, bulkSel.ref, bulkSel.count);
                       setBulkConfirm(null);
@@ -4191,7 +4204,7 @@ export function App() {
                       key={`${o.count}-${isMax ? "max" : "fixed"}`}
                       type="button"
                       disabled={!o.affordable}
-                      aria-label={`${bulk.title}を${label}、合計${fmtLog10(o.totalLog)}枚で買う。買ったあとの次は${fmtLog10(o.nextLog)}枚`}
+                      aria-label={`${bulk.title}（${bulk.scopeLabel}。${bulk.scopeDetail}）を${label}、合計${fmtLog10(o.totalLog)}枚で買う。買ったあとの次は${fmtLog10(o.nextLog)}枚`}
                       onClick={() =>
                         setBulkConfirm({
                           kind: bulk.kind, ref: bulk.ref,
@@ -4301,79 +4314,67 @@ export function App() {
           </div>
         )}
 
-        {/* touch controls */}
+        {/* touch controls: big keys, sized in vw with a cap
+            so the left/right clusters can never overlap on a
+            narrow phone, and grow on landscape/tablet.
+            上 (jump/glide-rise) sits over ◀▶ on the left and
+            again as the big right key — no missing up key. */}
         {started && hud?.arenaMode !== "spectate" && deviceMode !== "pc" && (
-          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-3 pb-safe">
-            <div className="flex items-end gap-2.5">
-              <button type="button" aria-label="左へ移動（←キー・Aキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-24 w-24 text-4xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("left")}>
-                ◀
-                <span className={`mt-1 font-black tracking-wide opacity-90 ${isMobileKeys ? "text-[15px]" : "text-[12px]"}`}>← / A</span>
+          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 pb-safe">
+            <div className="flex flex-col items-start gap-2">
+              <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.5rem,19vw)] w-[min(11.5rem,42vw)] whitespace-nowrap text-[27px]" : "h-14 w-36 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
+                ↑ 上・跳ぶ
+                <span className={`mt-0.5 font-black opacity-95 ${isMobileKeys ? "text-[15px]" : "text-[11.5px]"}`}>↑ / W</span>
               </button>
-              <div className="flex flex-col gap-2.5">
-                <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-20 w-24 text-3xl" : "h-14 w-16 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
-                  ↑
-                  <span className={`mt-0.5 font-black opacity-95 ${isMobileKeys ? "text-[15px]" : "text-[11.5px]"}`}>上・跳ぶ</span>
+              <div className="flex gap-2">
+                <button type="button" aria-label="左へ移動（←キー・Aキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(7rem,24vw)] w-[min(5.75rem,20vw)] text-5xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("left")}>
+                  ◀
+                  <span className={`mt-1 font-black tracking-wide opacity-90 ${isMobileKeys ? "text-[15px]" : "text-[12px]"}`}>← / A</span>
                 </button>
-                <button type="button" aria-label="右へ移動（→キー・Dキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-24 w-24 text-4xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("right")}>
+                <button type="button" aria-label="右へ移動（→キー・Dキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(7rem,24vw)] w-[min(5.75rem,20vw)] text-5xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("right")}>
                   ▶
                   <span className={`mt-1 font-black tracking-wide opacity-90 ${isMobileKeys ? "text-[15px]" : "text-[12px]"}`}>→ / D</span>
                 </button>
               </div>
             </div>
-            <div className="flex items-end gap-2.5">
-              <button type="button" aria-label="下（↓キー・Sキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-20 w-20 text-3xl" : "h-14 w-14 text-lg"} flex-col items-center justify-center leading-none`} {...bind("down")}>
-                ↓
-                <span className="mt-0.5 text-[11.5px] font-black opacity-90">↓ / S</span>
-              </button>
-              {hud?.inPractice && (
-                <button
-                  type="button"
-                  aria-label="次の武器を試し使いする（]キー）"
-                  className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center bg-[#00838f]/85 text-[13px] font-black leading-none active:bg-[#00838f]`}
-                  onClick={() => gameRef.current?.cycleTrialWeapon(1)}
-                >
-                  武器切替
-                  <span className="mt-1 text-[12px] font-black opacity-90">]キー</span>
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex items-end gap-2">
+                <button type="button" aria-label="下（↓キー・Sキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5rem,17vw)] w-[min(5rem,17vw)] text-4xl" : "h-14 w-14 text-lg"} flex-col items-center justify-center leading-none`} {...bind("down")}>
+                  ↓
+                  <span className="mt-0.5 text-[12px] font-black opacity-90">下 / S</span>
                 </button>
-              )}
-              {(hud?.inArena || hud?.inPractice) && hud.weapon2 && (
-                <button
-                  type="button"
-                  aria-label="武器を持ち替える（Rキー）"
-                  className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center bg-[#6a1b9a]/80 text-[13px] font-black leading-none active:bg-[#6a1b9a]`}
-                  onClick={() => gameRef.current?.switchWeapon()}
-                >
-                  持ち替え
-                  <span className="mt-1 text-[12px] font-black opacity-90">Rキー</span>
+                {hud?.inPractice && (
+                  <button type="button" aria-label="次の武器を試し使いする（]キー）" className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center bg-[#00838f]/85 text-[13px] font-black leading-none active:bg-[#00838f]`} onClick={() => gameRef.current?.cycleTrialWeapon(1)}>
+                    武器切替
+                    <span className="mt-1 text-[12px] font-black opacity-90">]キー</span>
+                  </button>
+                )}
+                {(hud?.inArena || hud?.inPractice) && hud.weapon2 && (
+                  <button type="button" aria-label="武器を持ち替える（Rキー）" className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center bg-[#6a1b9a]/80 text-[13px] font-black leading-none active:bg-[#6a1b9a]`} onClick={() => gameRef.current?.switchWeapon()}>
+                    持ち替え
+                    <span className="mt-1 text-[12px] font-black opacity-90">Rキー</span>
+                  </button>
+                )}
+                {(hud?.inArena || hud?.inPractice) && (
+                  <button type="button" aria-label="攻撃（Fキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.5rem,19vw)] w-[min(5.5rem,19vw)] text-[17px]" : "h-16 w-16 text-[15px]"} flex-col items-center justify-center bg-[#e53935]/80 font-black leading-none active:bg-[#e53935]`} {...bind("attack")}>
+                    攻撃
+                    <span className="mt-1 text-[12px] font-black opacity-90">Fキー</span>
+                  </button>
+                )}
+              </div>
+              <div className="flex items-end gap-2">
+                {(hud?.inArena || hud?.inPractice ||
+                  (hud?.abilities ?? []).some((a) => a.id === "dash" && a.owned)) && (
+                <button type="button" aria-label="ダッシュ（Shiftキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(6rem,21vw)] w-[min(6rem,21vw)] text-[17px]" : "h-14 w-16 text-[12px]"} flex-col items-center justify-center font-black leading-none`} {...bind("dash")}>
+                  <span>ダッシュ</span>
+                  <span className="mt-1 text-[12px] font-black opacity-90">Shift</span>
                 </button>
-              )}
-              {(hud?.inArena || hud?.inPractice) && (
-                <button
-                  type="button"
-                  aria-label="攻撃（Fキー）"
-                  className={`${touchBtn} flex h-16 w-16 flex-col items-center justify-center bg-[#e53935]/80 text-[15px] font-black leading-none active:bg-[#e53935]`}
-                  {...bind("attack")}
-                >
-                  攻撃
-                  <span className="mt-1 text-[12px] font-black opacity-90">Fキー</span>
+                )}
+                <button type="button" aria-label="ジャンプ（↑キー・Wキー・Space）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(7.5rem,26vw)] w-[min(7.5rem,26vw)] whitespace-nowrap text-[23px]" : "h-[4.25rem] w-20 text-base"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
+                  ↑ 跳ぶ
+                  <span className={`mt-1 font-black opacity-90 ${isMobileKeys ? "text-[13px]" : "text-[11.5px]"}`}>上 ↑/W/Space</span>
                 </button>
-              )}
-              {(hud?.inArena || hud?.inPractice ||
-                (hud?.abilities ?? []).some((a) => a.id === "dash" && a.owned)) && (
-              <button type="button" aria-label="ダッシュ（Shiftキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-20 w-24 text-[15px]" : "h-14 w-16 text-[12px]"} flex-col items-center justify-center font-black leading-none`} {...bind("dash")}>
-                <span className="text-[13px]">ダッシュ</span>
-                <span className="mt-1 text-[11.5px] font-black opacity-90">Shift</span>
-              </button>
-              )}
-              <button
-                type="button"
-                aria-label="ジャンプ（↑キー・Wキー・Space）"
-                className={`${touchBtn} flex ${isMobileKeys ? "h-28 w-28 text-2xl" : "h-[4.25rem] w-20 text-base"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`}
-                {...bind("jump")}
-              >
-                ↑ 上・跳ぶ
-                <span className={`mt-1 font-black opacity-90 ${isMobileKeys ? "text-[14px]" : "text-[11.5px]"}`}>↑ / W / Space</span>
-              </button>
+              </div>
             </div>
           </div>
         )}
@@ -4438,6 +4439,22 @@ export function App() {
                   もう一度ログインすると、セーブの続きから遊べる。
                 </p>
               )}
+              <div className="mx-auto mt-3 flex max-w-sm items-center justify-center gap-2" role="radiogroup" aria-label="操作する端末（タイトル）">
+                <span className="text-[14px] font-black text-white/70">操作</span>
+                {([["auto", "自動"], ["mobile", "携帯・大きいキー"], ["pc", "PC・キーボード"]] as const).map(([id, name]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={deviceMode === id}
+                    aria-label={`操作する端末を${name}にする（タイトル）`}
+                    onClick={() => pickDeviceMode(id)}
+                    className={`rounded-full px-3.5 py-2 text-[14.5px] font-black active:scale-[0.97] ${deviceMode === id ? "bg-[#ffd93b] text-[#4e2a00]" : "bg-white/12 text-white/85"}`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
               {slotPicker(true)}
               {transferPanel(true)}
               {googleAuth?.configured && (
@@ -7063,7 +7080,9 @@ export function App() {
                   そこになる。</p>
                 <p><span className="text-[#f57c00]">工房の札</span><br />
                   ブロックに近づくと札が開いて、技の効き目や使い方、値段、あと何枚足りないかが読める。
-                  ブロックの上には名前、下には値段。顔の絵で何の品か分かる。買うときは頭で叩く。
+                  ブロックの上には、効く範囲の札と名前、下には値段。緑の「全階に効く」「全階で使える」は、買った階だけでなくすべての階に効く品と技。
+                  青の「1階だけ」のような札は、その階だけに効く品で、ほかの階は変わらない。報酬の刻印・影狐の速さ・影狐は青い札、小さな強化品と技は緑の札だよ。
+                  顔の絵で何の品か分かる。買うときは頭で叩く。
                   何度も買える品のそばでは、画面の下にまとめ買いの札も開く。×10・×100・買えるだけの合計と、買ったあとの次の値段を見て、確認してから一気に買える。
                   工房は移動ドア、強化ブロック、アスレの順（1階は広間の右）。地面の列には何度も買う品が並ぶ。その階の稼ぎを支える品、影狐の速さ、影狐、報酬の刻印の順で、周回から戻ってすぐ叩ける。技のブロックは金棚の上の列の東端にあり、ほかの小さな品と並ぶ。1階の金棚へは左端の雲の段から登れる。
                   3階の決闘の門は移動ドアの並びにあり、地面の列とは離れているので、どちらもそのまま使える。
@@ -7123,8 +7142,8 @@ export function App() {
                   マイナスにはならない。左上の「周回効率」がいまの目安だ。
                   印は各ステージ3つ（紋章／韋駄天＝表示秒数以内／無傷＝ミスなし）、全部で18。</p>
                 <p><span className="text-[#8e24aa]">転生</span><br />
-                  転生はショップ開放（2階クリア）とは別で、最初からできる。条件は星の欠片が1個以上集まることだけ（紋章1つ、または生涯コイン400万枚で欠片1個）。ポーズ画面、または最初の工房の上の転生ブロックから。スキン・ペット・エフェクト・帽子・服装・武器・決闘場の強化と戦績は転生しても残る。
-                  転生すると、コイン・技・工房の強化・刻印・影狐・紋章・印・星冠・最速記録は
+                  転生はショップ開放（2階クリア）とは別で、最初からできる。条件は星の欠片が1個以上集まることだけ（紋章1つ、または生涯コイン400万枚で欠片1個）。ポーズ画面、または最初の工房の上の転生ブロックから。スキン・ペット・エフェクト・帽子・服装・武器・決闘場の強化と戦績、集めた印は転生しても残る。
+                  転生すると、コイン・技・工房の強化・刻印・影狐・紋章・星冠・最速記録は
                   リセットされて、塔のふもとから新しい人生が始まる。その代わり、今生で稼いだ
                   コイン・紋章・印・星冠・隠し回廊の発見に応じた「星の欠片」がもらえる。
                   欠片は使う・使わないにかかわらず、累計1個につきすべてのコインが永久に+20%。
