@@ -387,11 +387,11 @@ export function PlayScreen(props: PlayScreenProps) {
 
   return (
     <div
-      className={`absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
+      className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
       aria-label="遊び広場（厳選40種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
-      <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
+      <div className="cg-short-inner mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className={`${perf ? "text-[30px]" : "text-[26px]"} font-black leading-tight`}>
             遊び広場

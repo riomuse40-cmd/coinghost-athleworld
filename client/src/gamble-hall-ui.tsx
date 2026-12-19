@@ -713,11 +713,11 @@ export function GambleHall(props: GambleHallProps) {
   );
 
   return (
-    <div className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}>
+    <div className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}>
       {!perf && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_50%_0%,rgba(198,40,40,0.35),transparent_65%)]" />
       )}
-      <div className="relative mx-auto max-w-3xl px-3 pb-4 pt-2 sm:pb-10 sm:pt-3">
+      <div className="cg-short-inner relative mx-auto max-w-3xl px-3 pb-4 pt-2 sm:pb-10 sm:pt-3">
         {/* the header rides the top edge so 店を出る is
             reachable at any scroll depth / screen height */}
         <div className={`sticky top-0 z-20 -mx-3 flex flex-nowrap items-center gap-1.5 px-3 py-1.5 sm:flex-wrap sm:gap-2 sm:py-2 ${perf ? "bg-white" : "bg-[#120826]/94"}`}>

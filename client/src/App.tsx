@@ -3731,7 +3731,7 @@ export function App() {
           className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-1.5 pb-1.5 pt-safe-offset-2"
           style={started ? undefined : { display: "none" }}
         >
-          <div className="flex items-start justify-between gap-2">
+          <div className="cg-hud-top flex items-start justify-between gap-2">
             <div className="flex min-w-0 shrink items-center gap-1.5 rounded-full bg-[#141c3d]/72 py-1.5 pl-2 pr-3.5 text-white ring-1 ring-[#ffd93b]/60">
               {hud?.quality !== "performance" && <ItemIcon id="coin" size={22} />}
               <span
@@ -4151,7 +4151,7 @@ export function App() {
             sequential total and the next price, then a
             confirm step before anything is spent */}
         {bulk && (
-          <div className={`absolute ${isMobileKeys ? "bottom-[11.75rem] px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
+          <div className={`cg-bulk absolute ${isMobileKeys ? "bottom-[11.75rem] px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
             <div className={`flex flex-wrap items-center justify-between gap-x-2 ${isMobileKeys ? "gap-y-0" : "gap-y-1"}`}>
               <span className={`flex flex-wrap items-center gap-1.5 font-black text-[#ffe082] ${isMobileKeys ? "text-[12.5px]" : "text-[14.5px]"}`}>
                 まとめ買い ・ {bulk.title}
@@ -4323,7 +4323,7 @@ export function App() {
             上 (jump/glide-rise) sits over ◀▶ on the left and
             again as the big right key — no missing up key. */}
         {started && hud?.arenaMode !== "spectate" && isMobileKeys && (
-          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 pb-safe">
+          <div className="cg-touch absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 pb-safe">
             <div className="flex flex-col items-start gap-2">
               <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.5rem,19vw)] w-[min(11.5rem,42vw)] whitespace-nowrap text-[27px]" : "h-14 w-36 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
                 ↑ 上・跳ぶ
@@ -4384,14 +4384,14 @@ export function App() {
 
         {/* title / start overlay */}
         {!started && (
-          <div className={`absolute inset-0 flex overflow-y-auto bg-[#070b1e]/55 px-4 pb-safe-offset-4 pt-safe-offset-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
-            <div className="m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-4 text-center text-white shadow-2xl sm:px-7">
+          <div className={`cg-title-wrap absolute inset-0 flex overflow-y-auto bg-[#070b1e]/55 px-4 pb-safe-offset-4 pt-safe-offset-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
+            <div className="cg-title-panel m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-4 text-center text-white shadow-2xl sm:px-7">
               <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
                 <span className="h-px w-12 bg-[#c9a227]/70" />
                 <span className="text-[15px] font-black tracking-[0.35em]">星屑の塔</span>
                 <span className="h-px w-12 bg-[#c9a227]/70" />
               </div>
-              <div className="font-display text-[33px] font-black leading-[1.15] sm:text-[44px]">
+              <div className="cg-title-name font-display text-[33px] font-black leading-[1.15] sm:text-[44px]">
                 <span className="title-ink">コインゴースト</span>
                 <br />
                 <span className="title-ink">アスレワールド</span>
@@ -4407,7 +4407,7 @@ export function App() {
                   最初の1回だけ1分くらい待ってね。
                 </div>
               )}
-              <div className="mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2 text-left" aria-label="遊びの流れ">
+              <div className="cg-title-flow mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2 text-left" aria-label="遊びの流れ">
                 {[
                   ["1", "アスレを1周", "ゴールで\nコイン跳ねる"],
                   ["2", "頭突きで強化", "ブロックを\n叩いて買う"],
@@ -4424,7 +4424,7 @@ export function App() {
                 type="button"
                 disabled={!loaded || googleAuth === null || googleReloginNeeded}
                 onClick={start}
-                className="font-display mt-4 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-3.5 text-[22px] font-black tracking-[0.2em] text-[#fff8e1] shadow-lg transition active:scale-[0.98] disabled:opacity-50"
+                className="cg-title-start font-display mt-4 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-3.5 text-[22px] font-black tracking-[0.2em] text-[#fff8e1] shadow-lg transition active:scale-[0.98] disabled:opacity-50"
               >
                 {!loaded
                   ? "読み込み中…"
@@ -4442,7 +4442,7 @@ export function App() {
                   もう一度ログインすると、セーブの続きから遊べる。
                 </p>
               )}
-              <div className="mx-auto mt-3 grid max-w-sm grid-cols-3 gap-2">
+              <div className="cg-title-entries mx-auto mt-3 grid max-w-sm grid-cols-3 gap-2">
                 <button
                   type="button"
                   aria-label="決闘場を開く（CPU戦・オンライン戦・レート戦・武器40種）"

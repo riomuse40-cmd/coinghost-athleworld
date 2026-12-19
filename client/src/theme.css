@@ -342,4 +342,30 @@
   .cg-hud-eff {
     display: none;
   }
+  /* cg-short-0601: 390x~590 short windows. Title panel
+     compacts so start + equal entrances fit without the
+     flow cards pushing them below the fold; flex m-auto
+     centering is dropped so an overflowing panel can
+     never clip its top edge out of scroll reach. */
+  .cg-title-wrap { align-items: flex-start; }
+  .cg-title-panel { margin-top: 0; margin-bottom: 0; padding-top: 10px; padding-bottom: 10px; }
+  .cg-title-name { font-size: 26px; line-height: 1.12; }
+  .cg-title-flow { margin-top: 8px; }
+  .cg-title-flow > div { padding-top: 4px; padding-bottom: 4px; }
+  .cg-title-start { margin-top: 10px; padding-top: 10px; padding-bottom: 10px; }
+  .cg-title-entries { margin-top: 8px; }
+  .cg-title-entries > button { padding-top: 8px; padding-bottom: 8px; }
+  /* HUD top row: smaller chips so purse + buttons stay
+     one row and never cover the workshop block row */
+  .cg-hud-top button { height: 2rem; }
+  /* gamble hall / play plaza / duel sheets: compress
+     headings and outer padding, keep every control */
+  .cg-short-panel h2 { font-size: 19px; }
+  .cg-short-inner { padding-top: 6px; padding-bottom: 10px; }
+  /* touch keys shrink toward the bottom edge so the
+     workshop rows and the fox stay visible at ~590px;
+     the bulk-buy bar drops with them instead of riding
+     up into the HUD info column */
+  .cg-touch { transform: scale(0.84); transform-origin: bottom center; }
+  .cg-bulk { bottom: 9.75rem; }
 }

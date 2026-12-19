@@ -5763,6 +5763,10 @@ export class Game {
   private prettyTrailAcc = 0;
   private lastHudKey = "";
   private lastHudAt = 0;
+  // cg-hudemit-0601: emit/skip counters so the React
+  // re-render rate is a number, not a guess (perf())
+  private hudEmits = 0;
+  private hudSkips = 0;
   private bubbleT = 0; // bubble pop-in animation 0..1
   private bubblePlace: { key: string; x: number; y: number; at: number } | null = null;
   private bubbleSuppressUntil = 0; // brief quiet after rebirth, for its banner
@@ -6431,11 +6435,13 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-tile640-0553",
+        buildMark: "cg-short-hudemit-0601",
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
         inputPct: this.pct(this.inputRaw),
         hudMs: Math.round(this.hudEma * 10) / 10,
+        hudEmits: this.hudEmits,
+        hudSkips: this.hudSkips,
       }),
     };
   }
@@ -15673,8 +15679,15 @@ export class Game {
       hud.shopUnlocked ? 1 : 0,
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,
-      Math.round(hud.fps / (this.flat ? 10 : 5)),
-      Math.round(hud.inputMs / 10), Math.round(hud.inputMaxMs / 10),
+      // cg-hudemit-0601: flat modes quantize the noisy
+      // telemetry buckets far coarser — fps/input/drawMs
+      // jitter alone used to defeat the dedupe and
+      // re-render the whole HUD sheet several times a
+      // second while nothing the player reads changed.
+      // きれいMAX keeps the fine buckets.
+      Math.round(hud.fps / (this.flat ? 20 : 5)),
+      Math.round(hud.inputMs / (this.flat ? 25 : 10)),
+      Math.round(hud.inputMaxMs / (this.flat ? 25 : 10)),
       hud.weapon, hud.ownedWeapons.join(","),
       Object.entries(hud.weaponLv).map(([k, v]) => `${k}:${v}`).join(","),
       hud.hpLv, hud.inArena ? 1 : 0, hud.duelUnlocked ? 1 : 0, hud.hp, hud.pvpKills, hud.pvpDeaths,
@@ -15685,7 +15698,7 @@ export class Game {
       hud.matchScore, hud.countdown, hud.waitIn, hud.specMode, hud.specTarget,
       hud.specZoom, hud.weapon2, hud.bootsLv, hud.featherLv,
       hud.cpuDifficulty, hud.cpuCount, hud.lapPayout, Math.round(hud.lapPerMin),
-      Math.round(hud.renderScale * 50), Math.round(hud.drawMs / 2), hud.cacheTiles,
+      Math.round(hud.renderScale * (this.flat ? 20 : 50)), Math.round(hud.drawMs / (this.flat ? 8 : 2)), hud.cacheTiles,
       // owned AND on/off: without the on bit, toggling
       // 二段/ダッシュ/etc changed nothing on screen until
       // some unrelated HUD field moved — only 滑空 (via
@@ -15701,8 +15714,9 @@ export class Game {
     ].join("|");
     this.hudEma = this.hudEma * 0.8 +
       Math.min(34, performance.now() - nowHud) * 0.2;
-    if (hudKey === this.lastHudKey) return;
+    if (hudKey === this.lastHudKey) { this.hudSkips += 1; return; }
     this.lastHudKey = hudKey;
+    this.hudEmits += 1;
     this.cb.onHud(hud);
   }
 
@@ -21028,6 +21042,37 @@ export class Game {
       g.fillText(label, 0, -139);
       sprite = c;
       this.goalSprites.set(key, sprite);
+    }
+    if (this.pretty) {
+      // cg-pretty-rays-0601: きれいMAX only — slow light
+      // rays and a breathing halo behind the goal finial,
+      // painted live at supersampled resolution. Flat
+      // modes never enter here, so their frame cost and
+      // picture are unchanged.
+      ctx.save();
+      const cx = gx, cy = gy - 220;
+      const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 92);
+      halo.addColorStop(0, "rgba(255,243,196,0.55)");
+      halo.addColorStop(0.45, "rgba(255,217,59,0.20)");
+      halo.addColorStop(1, "rgba(255,217,59,0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.time * 0.07);
+      ctx.fillStyle = "rgba(255,236,170,0.13)";
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.beginPath();
+        ctx.moveTo(14, -5);
+        ctx.lineTo(88, -13);
+        ctx.lineTo(88, 13);
+        ctx.lineTo(14, 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.drawImage(sprite, gx - 80, gy - 232, 160, 240);
     if (!this.flat) {
