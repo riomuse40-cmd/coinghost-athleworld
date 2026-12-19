@@ -503,8 +503,9 @@ export const raceStatsText = (skin: SkinDef): string => {
   };
   return `最高速 ${stars(st.topSpeed, 0.99, 1.055)} 重さ ${stars(st.weight, 0.68, 2.32)}`;
 };
+const SKINS_BY_ID = new Map(SKINS.map((d) => [d.id, d]));
 export const skinById = (id: string): SkinDef =>
-  SKINS.find((sk) => sk.id === id) ?? (SKINS[0] as SkinDef);
+  SKINS_BY_ID.get(id) ?? (SKINS[0] as SkinDef);
 export const duelStatsText = (sk: SkinDef): string =>
   `決闘 HP+${sk.duel.hp} ・ 攻撃+${sk.duel.atk}% ・ 被ダメ-${sk.duel.def}%`;
 
@@ -562,8 +563,9 @@ export const RACE_TIRES: RaceTireDef[] = [
   { id: "crown", name: "星冠タイヤ", desc: "金ライン。全性能が高い伝説のタイヤ", price: 6000000,
     stripe: "#ffd93b", hub: "#fff3c4", width: 1.12, tread: 3, grip: 1.16, top: 1.035, accel: 1.06, offroad: 1.3 },
 ];
+const RACE_TIRES_BY_ID = new Map(RACE_TIRES.map((d) => [d.id, d]));
 export const raceTireById = (id: string): RaceTireDef =>
-  RACE_TIRES.find((t) => t.id === id) ?? (RACE_TIRES[0] as RaceTireDef);
+  RACE_TIRES_BY_ID.get(id) ?? (RACE_TIRES[0] as RaceTireDef);
 // dirt-shoulder speed as a percentage of top speed,
 // for the garage's ダート速度 column (62% base, the
 // tire's offroad factor on top, capped at 100%)
@@ -594,8 +596,9 @@ export const RACE_KITES: RaceKiteDef[] = [
   { id: "crown", name: "星冠カイト", desc: "白と金の星冠型。全性能が高い", price: 12000000,
     color: "#f5f0dc", color2: "#c9a227", shape: "crown", lift: 1.32, speed: 1.18, handling: 1.32 },
 ];
+const RACE_KITES_BY_ID = new Map(RACE_KITES.map((d) => [d.id, d]));
 export const raceKiteById = (id: string): RaceKiteDef =>
-  RACE_KITES.find((k) => k.id === id) ?? (RACE_KITES[0] as RaceKiteDef);
+  RACE_KITES_BY_ID.get(id) ?? (RACE_KITES[0] as RaceKiteDef);
 
 // weight classes: 軽量 turns and accelerates, 重量 holds
 // speed and shoves rivals aside, 中量 is the middle
@@ -648,10 +651,12 @@ export const RACE_TRACKS: RaceTrackDef[] = [
   { id: "port", name: "夕焼け港町", desc: "建物の間を抜ける港町コース", price: 5000000 },
   { id: "summit", name: "星冠山岳", desc: "高低差と長い滑空の山岳コース", price: 15000000 },
 ];
+const RACE_TRACKS_BY_ID = new Map(RACE_TRACKS.map((d) => [d.id, d]));
 export const raceTrackById = (id: string): RaceTrackDef =>
-  RACE_TRACKS.find((t) => t.id === id) ?? (RACE_TRACKS[0] as RaceTrackDef);
+  RACE_TRACKS_BY_ID.get(id) ?? (RACE_TRACKS[0] as RaceTrackDef);
+const RACE_KARTS_BY_ID = new Map(RACE_KARTS.map((d) => [d.id, d]));
 export const raceKartById = (id: string): RaceKartDef =>
-  RACE_KARTS.find((k) => k.id === id) ?? (RACE_KARTS[0] as RaceKartDef);
+  RACE_KARTS_BY_ID.get(id) ?? (RACE_KARTS[0] as RaceKartDef);
 
 // Every character moves differently, not just in name: a
 // rabbit bounds, a penguin waddles, a panda rolls its
@@ -729,8 +734,9 @@ export const PETS: PetDef[] = [
   { id: "minikart", name: "ミニカート", desc: "星屑グランプリの小さなカート", price: 75000,
     stats: { speed: 7, jump: 1, coin: 3 } },
 ];
+const PETS_BY_ID = new Map(PETS.map((d) => [d.id, d]));
 export const petById = (id: string): PetDef =>
-  PETS.find((p) => p.id === id) ?? (PETS[0] as PetDef);
+  PETS_BY_ID.get(id) ?? (PETS[0] as PetDef);
 
 export interface EffectDef {
   id: string;
@@ -767,8 +773,9 @@ export const EFFECTS: EffectDef[] = [
   { id: "crownlight", name: "星冠の残光", desc: "塔を制した者だけの軌跡",
     price: 777777777, stats: { speed: 6, jump: 6, coin: 25 }, secret: true },
 ];
+const EFFECTS_BY_ID = new Map(EFFECTS.map((d) => [d.id, d]));
 export const effectById = (id: string): EffectDef =>
-  EFFECTS.find((e) => e.id === id) ?? (EFFECTS[0] as EffectDef);
+  EFFECTS_BY_ID.get(id) ?? (EFFECTS[0] as EffectDef);
 
 // ---------- wardrobe: hats & outfits ----------
 // Dressing-up pieces bought with coins (settings, or the
@@ -809,8 +816,9 @@ export const HATS: WardrobeDef[] = [
   { id: "halo", name: "星屑の輪", desc: "頭の上で静かに回る", price: 30000000,
     main: "#fff3c4", accent: "#ce93d8", stats: { speed: 5, jump: 5, coin: 20 } },
 ];
+const HATS_BY_ID = new Map(HATS.map((d) => [d.id, d]));
 export const hatById = (id: string): WardrobeDef =>
-  HATS.find((h) => h.id === id) ?? (HATS[0] as WardrobeDef);
+  HATS_BY_ID.get(id) ?? (HATS[0] as WardrobeDef);
 export const OUTFITS: WardrobeDef[] = [
   { id: "none", name: "なし", desc: "マフラーだけの身軽さ", price: 0,
     main: "#90a4ae", accent: "#eceff1", stats: { speed: 0, jump: 0, coin: 0 } },
@@ -831,8 +839,9 @@ export const OUTFITS: WardrobeDef[] = [
   { id: "royal", name: "星冠の式服", desc: "星冠の正装", price: 12000000,
     main: "#6a1b9a", accent: "#ffd93b", stats: { speed: 4, jump: 4, coin: 18 } },
 ];
+const OUTFITS_BY_ID = new Map(OUTFITS.map((d) => [d.id, d]));
 export const outfitById = (id: string): WardrobeDef =>
-  OUTFITS.find((o) => o.id === id) ?? (OUTFITS[0] as WardrobeDef);
+  OUTFITS_BY_ID.get(id) ?? (OUTFITS[0] as WardrobeDef);
 
 // ---------- エモート (greeting choreography) ----------
 // 15 skins × 11 pets = 165 emotes, and no two of them move
@@ -1726,8 +1735,9 @@ export const WEAPONS: WeaponDef[] = [
     range: 156, splash: 70, knock: 950, slow: 0.5, color: "#ffd54f", glow: "#fff8e1" },
 ];
 WEAPONS.sort((a, b) => a.price - b.price);
+const WEAPONS_BY_ID = new Map(WEAPONS.map((d) => [d.id, d]));
 export const weaponById = (id: string): WeaponDef =>
-  WEAPONS.find((w) => w.id === id) ?? (WEAPONS[0] as WeaponDef);
+  WEAPONS_BY_ID.get(id) ?? (WEAPONS[0] as WeaponDef);
 
 // ---------- motion tiers: 高級なほど、かっこいい ----------
 // Price buys choreography as well as power. Every weapon
@@ -3565,8 +3575,9 @@ export const PERKS: PerkDef[] = [
   { id: "lapbell", name: "周回の鈴", desc: "速さの褒美 +20%", stage: 7, base: 240, growth: 2.25 },
 ];
 
+const PERKS_BY_ID = new Map(PERKS.map((d) => [d.id, d]));
 export const perkById = (id: string): PerkDef =>
-  PERKS.find((p) => p.id === id) ?? (PERKS[0] as PerkDef);
+  PERKS_BY_ID.get(id) ?? (PERKS[0] as PerkDef);
 export const perksForStage = (stage: number): PerkDef[] =>
   PERKS.filter((p) => p.stage === stage);
 
@@ -3999,10 +4010,12 @@ const FLOOR_ARRIVAL: [number, number, string][] = [
 // the swift seal asks for a genuinely fast run, well under par
 export const swiftTime = (c: CourseDef) => Math.round(c.par * 0.78 * 10) / 10;
 
+const COURSES_BY_ID = new Map(ALL_COURSES.map((c) => [c.id, c]));
 export const courseById = (id: number): CourseDef =>
-  ALL_COURSES.find((c) => c.id === id) ?? (COURSES[0] as CourseDef);
+  COURSES_BY_ID.get(id) ?? (COURSES[0] as CourseDef);
+const ABILITIES_BY_ID = new Map(ABILITIES.map((d) => [d.id, d]));
 export const abilityById = (id: string): AbilityDef =>
-  ABILITIES.find((a) => a.id === id) ?? (ABILITIES[0] as AbilityDef);
+  ABILITIES_BY_ID.get(id) ?? (ABILITIES[0] as AbilityDef);
 // the technique this stage's workshop sells (for the next stage)
 export const abilitySoldAt = (stage: number): AbilityDef | null =>
   ABILITIES.find((a) => a.soldAt === stage) ?? null;
@@ -5782,6 +5795,8 @@ export class Game {
   private blueWash = 0; // late-floor blue, eased toward its target
   private blueTarget = 0;
   private blueMinute = -1;
+  private blueCheckAt = 0; // next wall-clock re-read (ms)
+  private blueDistrict = -1;
   // background colour drift + floor crossfade: the theme
   // in force, the one fading out, and how far the fade
   // has run (0..1 over ~4s), so a floor change melts
@@ -6203,6 +6218,12 @@ export class Game {
         x: this.px, y: this.py, vx: this.vx, vy: this.vy,
         grounded: this.grounded,
         timer: this.timer, coins: this.purse(),
+        gliding: this.gliding, airJumps: this.airJumps,
+        airJumpMax: this.airJumpMax, timerHold: this.timerHold,
+        deaths: this.deaths,
+        nearDoor: this.nearDoor?.label ?? "",
+        nearBlock: this.nearBlock
+          ? `${this.nearBlock.kind}:${this.nearBlock.ref}` : "",
         active: this.activeCourseId,
         ghosts: this.ghostsTotal(),
         discovered: [...this.save.discovered],
@@ -6577,12 +6598,18 @@ export class Game {
   // Each carries a physical skill (run speed / jump height / coin
   // bonus); the collection survives rebirth like the look always
   // did, and buying equips the new piece straight away.
-  private gearCache: { key: string; stats: GearStats } | null = null;
+  private gearCache: {
+    skin: string; pet: string; effect: string;
+    hat: string; outfit: string; stats: GearStats;
+  } | null = null;
   gearStats(): GearStats {
-    const key =
-      `${this.save.skin}|${this.save.pet}|${this.save.effect}` +
-      `|${this.save.hat}|${this.save.outfit}`;
-    if (this.gearCache?.key === key) return this.gearCache.stats;
+    // field compare, no key string: speed/jumpVel read this
+    // every physics substep (up to 240x a second)
+    const gc = this.gearCache;
+    if (gc && gc.skin === this.save.skin && gc.pet === this.save.pet &&
+        gc.effect === this.save.effect && gc.hat === this.save.hat &&
+        gc.outfit === this.save.outfit)
+      return gc.stats;
     const a = skinById(this.save.skin).stats;
     const b = petById(this.save.pet).stats;
     const c = effectById(this.save.effect).stats;
@@ -6597,7 +6624,11 @@ export class Game {
       ),
       coin: a.coin + b.coin + c.coin + d.coin + e.coin,
     };
-    this.gearCache = { key, stats };
+    this.gearCache = {
+      skin: this.save.skin, pet: this.save.pet,
+      effect: this.save.effect, hat: this.save.hat,
+      outfit: this.save.outfit, stats,
+    };
     return stats;
   }
   // the character's own duel performance (see SkinDef.duel)
@@ -6632,7 +6663,22 @@ export class Game {
   // is cleared, every purchasable thing is bought, and the
   // major achievements are done. Existing saves count as
   // they stand — nothing needs re-doing.
+  private secretCache: {
+    key: string;
+    rows: { label: string; done: boolean; detail: string }[];
+  } | null = null;
   secretProgress(): { label: string; done: boolean; detail: string }[] {
+    // every input is a count/flag, so the rows only change
+    // when one of those does; emitHud asks ~5x a second
+    const key = [
+      this.save.cleared.length, this.save.crown ? 1 : 0,
+      this.save.ownedSkins.length, this.save.ownedPets.length,
+      this.save.ownedEffects.length, this.save.ownedHats.length,
+      this.save.ownedOutfits.length, this.save.ownedWeapons.length,
+      this.emblems(), this.sealsTotal(),
+      this.save.starShards.length, this.save.rebirths,
+    ].join("|");
+    if (this.secretCache?.key === key) return this.secretCache.rows;
     const stages = [1, 2, 3, 4, 5, 6, 7].filter(
       (id) => this.save.cleared.includes(id)).length;
     const buyable: [string[], { id: string }[]][] = [
@@ -6648,7 +6694,7 @@ export class Game {
       totalCount += all.length;
       ownedCount += all.filter((d) => owned.includes(d.id)).length;
     }
-    return [
+    const rows = [
       { label: "全ステージクリア", done: stages === 7 && this.save.crown,
         detail: `${stages}/7階${this.save.crown ? "・星冠あり" : "・星冠まだ"}` },
       { label: "購入できるものを全部買う", done: ownedCount === totalCount,
@@ -6663,6 +6709,8 @@ export class Game {
       { label: "転生する", done: this.save.rebirths >= 1,
         detail: `${this.save.rebirths}回` },
     ];
+    this.secretCache = { key, rows };
+    return rows;
   }
   secretUnlocked(): boolean {
     return this.secretProgress().every((c) => c.done);
@@ -15644,20 +15692,18 @@ export class Game {
     // wash eases toward it, so climbing into the blue
     // floors — or dusk arriving — never pops
     {
-      const now = new Date();
-      const minute = now.getHours() * 60 + now.getMinutes();
-      if (minute !== this.blueMinute) {
-        this.blueMinute = minute;
-        this.blueTarget = lateFloorBlue(
-          districtAt(this.py + PH).stageId,
-          now.getHours() + now.getMinutes() / 60,
-        );
-      } else {
-        // floor changes answer at once; only the clock waits
+      // the wall clock is re-read at most every 5 seconds
+      // (a fresh Date + district walk every frame was pure
+      // garbage); a floor change still answers at once
+      const stageId = districtAt(this.py + PH).stageId;
+      const nowMs = performance.now();
+      if (stageId !== this.blueDistrict || nowMs >= this.blueCheckAt) {
+        this.blueDistrict = stageId;
+        this.blueCheckAt = nowMs + 5000;
+        const now = new Date();
+        this.blueMinute = now.getHours() * 60 + now.getMinutes();
         const target = lateFloorBlue(
-          districtAt(this.py + PH).stageId,
-          now.getHours() + now.getMinutes() / 60,
-        );
+          stageId, now.getHours() + now.getMinutes() / 60);
         if (Math.abs(target - this.blueTarget) > 0.02)
           this.blueTarget = target;
       }
@@ -22500,13 +22546,61 @@ export class Game {
       }
       ctx.restore();
     }
-    ctx.fillStyle = "rgba(0,0,0,0.2)";
-    if (this.flat) {
+    if (!this.pretty) {
+      // every mode below きれいMAX (自動・普通・軽量・
+      // パフォーマンス) keeps the one flat shadow bar
+      ctx.fillStyle = "rgba(0,0,0,0.2)";
       ctx.fillRect(this.px + PW / 2 - 15, this.py + PH + 2, 30, 5);
     } else {
+      // きれいMAX: the shadow is projected onto the first
+      // solid under the fox, shrinking and fading with
+      // height, so a glide/dive reads its landing point at
+      // a glance; a warm rim glow seats the body in the
+      // light. Grid lookup only — MAX pays, light modes
+      // keep their flat bar above.
+      const cx = this.px + PW / 2;
+      const feet = this.py + PH;
+      let groundY = Infinity;
+      const cell = 160;
+      const gx = Math.floor(cx / cell);
+      for (let gy = Math.floor(feet / cell);
+          gy <= Math.floor((feet + 900) / cell); gy++) {
+        if (gy * cell > groundY) break; // nothing nearer below
+        const bucket = this.solidGrid.get(this.solidCellKey(gx, gy));
+        if (!bucket) continue;
+        for (const sol of bucket) {
+          if (sol.kind === "barrier" || sol.kind === "block") continue;
+          if (cx < sol.x - 4 || cx > sol.x + sol.w + 4) continue;
+          if (sol.y >= feet - 6 && sol.y < groundY) groundY = sol.y;
+        }
+      }
+      if (!Number.isFinite(groundY)) groundY = feet;
+      const height = Math.max(0, groundY - feet);
+      const t = Math.min(1, height / 520);
+      ctx.save();
+      ctx.globalAlpha = 0.34 * (1 - t * 0.72);
+      ctx.fillStyle = "#0a0e22";
       ctx.beginPath();
-      ctx.ellipse(this.px + PW / 2, this.py + PH + 5, 17, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, groundY + 5, 19 * (1 - t * 0.45) + 4,
+        5.5 * (1 - t * 0.4), 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 0.16 * (1 - t);
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY + 5, 30 * (1 - t * 0.4),
+        8 * (1 - t * 0.35), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // rim light: a soft warm halo behind the body, only
+      // while airborne so grounded frames stay crisp
+      if (!this.grounded) {
+        ctx.save();
+        ctx.globalAlpha = 0.13 + Math.min(0.1, Math.abs(this.vy) / 9000);
+        ctx.fillStyle = "#ffe9b8";
+        ctx.beginPath();
+        ctx.ellipse(cx, this.py + PH / 2, 30, 36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
     // my own gold diamond ring in the arena: self is never
     // confused with a blue ally or a red enemy
