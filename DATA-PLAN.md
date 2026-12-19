@@ -2846,3 +2846,9 @@ Gemini総合判定は「単作で売れるゴールには未到達」。未確�
   0.028%。配当は777=600倍・★★★50倍・◆◆◆10倍・他4倍、
   図柄7が4%・他各16%を維持。星屑の祭壇3,000万×7/Lv維持。
 - きれいMAX専用: 流れ星を上空に追加（pretty判定内のみ）。
+- 公開反映: My Dev Tools経由でmainへ3ファイルpush
+  （game.ts 67ad369a5470 / App.tsx 10ad4de60a90 /
+  DATA-PLAN.md c54945964ae9、app.dbとdeploy/.env不含）。
+  配信JSは index-dxv983hr.js → index-rswa0zkx.js へ切替、
+  /healthz 200、マーカー cg-blitcrop-0736 と 777=600倍
+  表示を配信JS実物で確認、旧777倍・星屑の泉は0件。
