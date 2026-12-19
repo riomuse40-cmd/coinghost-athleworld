@@ -47,6 +47,21 @@ export const PLAY_KIND_IDS: PlayKind[] = [
 // Category shelves so fifty-three games stay browsable without
 // a wall of tabs: the plaza filters by these, the hall
 // itself never gets denser.
+// Quality gate (user 2026-12-19: 単作で売れるレベルのもの
+// だけ公開): only these plaza games are published. The
+// rest stay in code, unpublished, until each is remade to
+// standalone standard — a long list of thin games read as
+// クソゲー no matter how many there were.
+export const PLAY_PUBLISHED: ReadonlySet<PlayKind> = new Set([
+  "defense", "boss", "danmaku",
+  "airhockey", "billiards",
+  "fishing", "golf", "bowling", "archery",
+  "speed", "daifugo", "memory",
+  "reversi", "gomoku",
+  "breakout", "snake", "blocks", "match3", "merge", "mines",
+  "rhythm",
+]);
+
 export const PLAY_CATEGORIES = [
   { id: "all", name: "全部" },
   { id: "pve", name: "PVE" },

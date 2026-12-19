@@ -5980,10 +5980,10 @@ export class Game {
     // scale then settles at the sharpest level that still holds
     // the frame rate, instead of plunging and staying there
     this.autoScale =
-      save.quality === "light" ? 0.58
-      : save.quality === "performance" ? 0.52
+      save.quality === "light" ? 0.8
+      : save.quality === "performance" ? 0.7
       : save.quality === "pretty" ? PRETTY_SCALE
-      : save.quality === "auto" || save.quality === "normal" ? 0.85
+      : save.quality === "auto" || save.quality === "normal" ? 1
       : 1;
     this.physics60 =
       save.quality === "light" || save.quality === "performance";
@@ -6224,8 +6224,11 @@ export class Game {
           // パフォーマンス may fall to 40% (its text is drawn
           // big), 軽量 to 52%, 自動 to 55%. きれいMAX never
           // enters this governor at all.
-          const floor = this.perf ? 0.32 : this.light ? 0.42
-            : this.save.quality === "normal" ? 0.38 : 0.38;
+          // readable floors (user: 4K以外字が読めない):
+          // the governor may shed decoration and physics
+          // rate, but never resolution into mush
+          const floor = this.perf ? 0.7 : this.light ? 0.8
+            : 0.9;
           const work = this.drawEma + this.updateEma;
           const missing = this.frameEma > 0.0185;
           // 30fps floor guard: below 30fps is not allowed
@@ -7473,7 +7476,7 @@ export class Game {
   // lighter modes' adaptive scale to their starting point
   resetRenderTuning() {
     this.autoScale = this.save.quality === "pretty" ? PRETTY_SCALE
-      : this.light ? 0.62 : this.perf ? 1 : 1;
+      : this.light ? 0.8 : this.perf ? 0.7 : 1;
     if (this.save.quality === "pretty") this.save.prettyScale = PRETTY_SCALE;
     this.prettyTiles.clear();
     this.frameEma = 1 / 60;
@@ -7545,8 +7548,8 @@ export class Game {
   private particleMul() {
     return this.perf ? 0.02
       : this.light ? 0.14
-      : this.normal ? 0.38
-      : this.save.quality === "pretty" ? 1.7 : 0.85;
+      : this.normal ? 0.26
+      : this.save.quality === "pretty" ? 1.7 : 0.6;
   }
   private particleCap() {
     if (this.perf) return this.shed ? 1 : 3;
@@ -15086,9 +15089,9 @@ export class Game {
       // picture soft, never mosaic; the governor sheds
       // further if frames actually miss.
       const budget = Math.sqrt(
-        (q === "performance" ? 340_000
-          : q === "light" ? 500_000
-          : q === "normal" ? 900_000 : 1_100_000) /
+        (q === "performance" ? 700_000
+          : q === "light" ? 1_000_000
+          : q === "normal" ? 1_800_000 : 2_200_000) /
           Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
     }
@@ -15109,7 +15112,7 @@ export class Game {
     // upscaling is what made 軽量 look like a mosaic, and the
     // bilinear filter costs far less than the pixels it saves
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = q === "pretty" ? "high" : "low";
+    ctx.imageSmoothingQuality = "high";
     // a closer camera than before: the fox is big enough to read on a
     // phone, and the roomy stages scroll past instead of shrinking
     const scale = viewScale(cssW, cssH) *
@@ -16279,7 +16282,7 @@ export class Game {
     if (TOP_Y > top - 300 && TOP_Y < bottom + 300) {
       ctx.fillStyle = this.save.crown ? "#8a6d1c" : "#e3c565";
       ctx.fillRect(SUMMIT_GOAL_X + -40, TOP_Y - 60, 80, 26);
-      this.drawTextSign("ゴール・星冠", SUMMIT_GOAL_X, TOP_Y - 84);
+      this.drawTextSign("星冠", SUMMIT_GOAL_X, TOP_Y - 84);
     }
   }
 
@@ -16377,6 +16380,7 @@ export class Game {
       ];
     }
     for (const f of this.decorFloors) {
+      if (this.perf || this.light) break;
       if (f.y < top || f.y - FLOOR_H > bottom) continue;
       let grad = this.decorGrads.get(f.y);
       if (!grad) {
@@ -16418,10 +16422,10 @@ export class Game {
       ctx.fillRect(SUMMIT_GOAL_X + -40, TOP_Y - 98, 80, 14);
       ctx.fillStyle = "#fff3c4";
       star4(ctx, SUMMIT_GOAL_X, TOP_Y - 116, 11);
-      // the goal flag beside the pedestal, same red as
-      // every course goal so the finish reads at a glance
-      this.drawGoalFlag(SUMMIT_GOAL_X + 92, TOP_Y, "#e53935", "ゴール");
-      if (this.perf) {
+      // no goal flag on the summit: the crown pedestal
+      // itself is the finish, named in every quality
+      {
+
         ctx.font = `900 23px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";

@@ -139,6 +139,7 @@ export interface RaceState {
     speed: number;
     angle: number; // visual slip angle
     steerVis: number;
+    latVel: number; // lateral velocity: steering builds it, grip bleeds it
     drifting: boolean;
     driftDir: number;
     charge: number; // 0..3
@@ -965,7 +966,7 @@ export function createRace(
     phase: "countdown",
     // a quick 3-2-1 at half a second each: nobody waits
     // three-plus seconds staring at the grid
-    countT: 1.5,
+    countT: 2.4,
     time: 0,
     lap: 1,
     lapStart: 0,
@@ -974,7 +975,7 @@ export function createRace(
     lapBannerAt: -99,
     bgOffset: 0,
     player: {
-      dist: 0, x: 0, speed: 0, angle: 0, steerVis: 0,
+      dist: 0, x: 0, speed: 0, angle: 0, steerVis: 0, latVel: 0,
       drifting: false, driftDir: 0, charge: 0,
       boostT: 0, boostTier: 0, offroad: false, surface: 0,
       bumpCd: 0, coins: 0, coinDropCd: 0, offroadT: 0,
@@ -1164,11 +1165,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       s.phase = "racing";
       s.countT = 0;
       p.startDashT = 1.6;
-      if (p.revving && p.revAt > 1.02) {
+      if (p.revving && p.revAt > 1.63) {
         // revved from "3": flooded engine, coughing smoke
         p.startDashTier = -1;
         p.stallT = 0.95;
-      } else if (p.revving && p.revAt > 0.5) {
+      } else if (p.revving && p.revAt > 0.8) {
         // held from "2": the perfect rocket start
         p.startDashTier = 2;
         p.boostTier = 2;
@@ -1434,7 +1435,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.9 : 0.55;
       p.charge = Math.min(
         3,
-        p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
+        p.charge + dt * (0.62 + Math.abs(curve) * 0.06) *
           withDir * (0.85 + 0.15 * Math.max(grip, 0.9)),
       );
     }
@@ -1543,24 +1544,32 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // gentler, so holding a line no longer means fighting
   // to stay on the asphalt at all.
   const handling = me.handling * (p.gliding ? s.kite.handling : grip);
-  const dx = dt * 1.42 * Math.max(0.25, speedPct) * handling *
-    (p.airT > 0 ? 0.55 : 1); // some air control, not full grip
-  if (p.drifting) {
-    // steering in pulls the arc tight toward the
-    // inside; counter-steering lets it run wide
-    p.x += (p.driftDir * 0.5 + steer * 0.32) * dt *
-      Math.max(0.4, speedPct) * (0.85 + 0.15 * grip);
-  } else {
-    p.x += steer * dx;
-  }
-  // the curve throws the kart outward; drifting (or the
-  // kite, or sheer weight) is how you answer it
-  p.x -= curve * speedPct * speedPct * dt *
+  // inertia: lateral velocity is a state, not a direct
+  // function of the stick. Steering accelerates the kart
+  // sideways, grip bleeds the slide off, and a heavier
+  // kart both answers slower and carries its slide
+  // longer — releasing the stick mid-swerve keeps some
+  // sideways motion instead of stopping dead.
+  const latTarget = p.drifting
+    ? (p.driftDir * 0.5 + steer * 0.32) *
+      Math.max(0.4, speedPct) * (0.85 + 0.15 * grip)
+    : steer * 1.42 * Math.max(0.25, speedPct) * handling *
+      (p.airT > 0 ? 0.55 : 1);
+  const latRate = (p.drifting ? 5.2 : 6.5) * grip /
+    Math.sqrt(me.weight) * (p.airT > 0 ? 0.45 : 1);
+  p.latVel += (latTarget - p.latVel) *
+    (1 - Math.exp(-latRate * dt));
+  p.x += p.latVel * dt;
+  // the curve throws the kart outward into the same
+  // lateral velocity; drifting (or the kite, or sheer
+  // weight) is how you answer it
+  p.latVel -= curve * speedPct * speedPct * dt *
     (p.drifting ? 0.035 : p.gliding ? 0.09 : p.airT > 0 ? 0.04
-      : 0.25 / Math.sqrt(me.weight) / grip);
+      : 0.25 / Math.sqrt(me.weight) / grip) * 3.2;
   if (Math.abs(p.x) > 1.5) {
     // the guardrail: a scrape, not a wall
     p.x = Math.sign(p.x) * 1.5;
+    if (Math.sign(p.latVel) === Math.sign(p.x)) p.latVel *= 0.25;
     p.speed *= 1 - 0.5 * dt;
   }
   p.steerVis += (steer - p.steerVis) * Math.min(1, dt * 10);
@@ -1733,7 +1742,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       } else {
         // same charge as the player: no bend gating
         c.charge = Math.min(3,
-          c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09));
+          c.charge + dt * (0.6 + Math.abs(curveNow) * 0.055));
       }
     }
     if (c.boostT > 0) {
@@ -2862,7 +2871,7 @@ export function drawRace(
   const drawDist = perf ? 55 : light ? 78 : pretty ? 135 : 108;
   const p = s.player;
   const theme = s.track.theme;
-  const t = s.time + (s.phase === "countdown" ? 1.5 - s.countT : 0);
+  const t = s.time + (s.phase === "countdown" ? 2.4 - s.countT : 0);
   // horizon pitches over hills and lifts while gliding
   const horizon = viewH * (0.44 + s.cam.pitch) - p.height * viewH * 0.03;
   // camera roll: the whole scene leans into the curve
@@ -3993,9 +4002,9 @@ export function drawRaceHud(
   // countdown / banners
   ctx.textAlign = "center";
   if (s.phase === "countdown") {
-    // 3, 2, 1 at half a second each, then GO the moment
+    // 3, 2, 1 at 0.8s each, then GO the moment
     // the race actually starts
-    const n = Math.max(1, Math.ceil(s.countT / 0.5));
+    const n = Math.max(1, Math.ceil(s.countT / 0.8));
     ctx.font = `900 ${Math.min(120, viewH * 0.2)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
     if (!perf) {
@@ -4016,7 +4025,7 @@ export function drawRaceHud(
     // the start-dash lesson, with live feedback on the
     // rev: green in the zone, red if it started at "3"
     const revState = !p.revving ? null
-      : p.revAt > 1.02 ? "early" : p.revAt > 0.5 ? "perfect" : "late";
+      : p.revAt > 1.63 ? "early" : p.revAt > 0.8 ? "perfect" : "late";
     ctx.font = `900 ${viewW < 560 ? 16 : 19}px ${FONT}`;
     ctx.fillStyle = revState === "early" ? "#ef5350"
       : revState === "perfect" ? "#a5d6a7"

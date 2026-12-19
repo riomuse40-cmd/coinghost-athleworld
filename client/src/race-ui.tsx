@@ -590,21 +590,21 @@ export function RaceScreen(props: {
     // and never drops. Performance stays lean as before.
     const budgetsFor = (q: QualityMode) => ({
       pixelBudget:
-        q === "performance" ? 260_000
-        : q === "light" || q === "auto" ? 560_000
+        q === "performance" ? 600_000
+        : q === "light" || q === "auto" ? 1_100_000
         : q === "pretty" ? Infinity
-        : 1_400_000,
+        : 2_200_000,
       prCap:
-        q === "performance" ? 0.5
-        : q === "light" || q === "auto" ? 0.72
+        q === "performance" ? 0.75
+        : q === "light" || q === "auto" ? 1.0
         : q === "pretty"
           ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
         : Math.min(Math.max(dpr, 1) * 1.15, 1.5),
       prFloor:
         q === "pretty" ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-        : q === "performance" ? 0.28
-        : q === "light" || q === "auto" ? 0.38
-        : 0.42,
+        : q === "performance" ? 0.5
+        : q === "light" || q === "auto" ? 0.65
+        : 0.7,
     });
     let { pixelBudget, prCap, prFloor } = budgetsFor(effQuality);
     let renderScale = prCap;

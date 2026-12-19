@@ -33,7 +33,7 @@ Connect4Game, HitBlowGame, SkiGame, SoccerPkGame,
 import { CrashGame, TightropeGame } from "./new-games-ui";
 import {
 PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
-PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
+PLAY_GEAR, PLAY_KINDS, PLAY_PUBLISHED, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
 PLAY_RIVAL_TARGET, gambleItemBonus, gambleItemValueLog, gearEffectText,
 playCollectionBonus, playRewardMult, playFeaturedKind,
@@ -386,7 +386,7 @@ export function PlayScreen(props: PlayScreenProps) {
     <div
       className={`absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（全53種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（厳選21種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -608,7 +608,8 @@ export function PlayScreen(props: PlayScreenProps) {
             </div>
             <div className="mt-2 grid grid-cols-4 gap-2" role="tablist" aria-label="遊びの種類">
               {PLAY_KINDS.filter(
-                (k) => PLAY_CATEGORY[k.kind] !== "gamble" &&
+                (k) => PLAY_PUBLISHED.has(k.kind) &&
+                  PLAY_CATEGORY[k.kind] !== "gamble" &&
                   (category === "all" || PLAY_CATEGORY[k.kind] === category),
               ).map((k) => (
                 <button
