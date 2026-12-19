@@ -306,3 +306,40 @@
 @media (prefers-reduced-motion: reduce) {
   .reel-drop, .reel-drop-flat, .reel-loop, .reel-settle { animation: none; }
 }
+
+/* cg-max-hall-0257: きれいMAX only (.pretty-type is set
+   solely at quality=pretty) — the gamble hall and play
+   plaza get a richer neon/cabinet glow; 軽量・
+   パフォーマンス・普通 never carry .pretty-type, and
+   .perf-light still kills every animation there. */
+.pretty-type .neon-sign {
+  text-shadow:
+    0 0 10px rgba(255, 248, 225, 0.95),
+    0 0 26px rgba(255, 213, 79, 0.9),
+    0 0 58px rgba(198, 40, 40, 0.8),
+    0 0 110px rgba(106, 27, 154, 0.55);
+}
+.pretty-type .hall-carpet {
+  background:
+    radial-gradient(ellipse at 50% -6%, rgba(255, 213, 79, 0.20), transparent 52%),
+    radial-gradient(ellipse at 50% 0%, rgba(198, 40, 40, 0.34), transparent 62%),
+    repeating-linear-gradient(90deg, rgba(255, 213, 79, 0.07) 0 26px, transparent 26px 52px),
+    linear-gradient(180deg, #1d0d3d 0%, #0a0518 72%);
+}
+.pretty-type .cabinet-hot {
+  filter: saturate(1.18) brightness(1.05);
+}
+
+/* Low-height windows (~590px: half-height browser,
+   landscape phones): the HUD info column narrows and
+   the efficiency line (also in the pause sheet) steps
+   aside, so the top bar + info never reach the centre
+   of the play field. Text size itself is untouched. */
+@media (max-height: 640px) {
+  .cg-hud-info {
+    max-width: min(52vw, 15rem);
+  }
+  .cg-hud-eff {
+    display: none;
+  }
+}

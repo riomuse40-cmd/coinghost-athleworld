@@ -48,23 +48,26 @@ export interface GambleHallProps {
   onClose: () => void;
 }
 
-// Paytable (user's explicit spec, no incremental
-// upgrades): 777 = 777x, ★★★ = 100x and every other
-// triple = 4x. Win frequency is tuned on the weights
-// only: 7 at 3%, ★ at 5%, ◆ at 35%, ●▲■ at 19%
-// each. Per line EV = .03^3*777 + .05^3*100
-//   + (.35^3 + 3*.19^3)*4 = 0.2873, so the five lines
-// return about 143.6% of the bet (about 145.6%
+// Paytable (user's latest explicit spec 2026-12-19
+// night, superseding the flat-4x table; no incremental
+// upgrades): 777 = 600x, ★★★ = 50x, ◆◆◆ = 10x and
+// every other triple (●▲■✦) = 4x — lowest 4, then 10,
+// then 50. Symbols are NOT made rarer for paying more:
+// every mark except 7 appears at the same 16%, and 7
+// itself is 4%. Per line EV = .04^3*600
+//   + .16^3*(50+10+4+4+4+4) = 0.3497, so the five
+// lines return about 174.8% of the bet (about 176.8%
 // counting the 2% jackpot pool) and some line triples
-// on about 27% of spins (400k-spin simulation below
-// in DATA-PLAN: RTP ~144%, any triple ~27%).
+// on about 12% of spins (400k-spin simulation in
+// DATA-PLAN: RTP ~177%, any triple ~11.8%).
 const SYMBOLS = [
-  { mark: "7", color: "#e53935", pay: 777, weight: 3 },
-  { mark: "★", color: "#f9a825", pay: 100, weight: 5 },
-  { mark: "◆", color: "#8e24aa", pay: 4, weight: 35 },
-  { mark: "●", color: "#1e88e5", pay: 4, weight: 19 },
-  { mark: "▲", color: "#43a047", pay: 4, weight: 19 },
-  { mark: "■", color: "#fb8c00", pay: 4, weight: 19 },
+  { mark: "7", color: "#e53935", pay: 600, weight: 4 },
+  { mark: "★", color: "#f9a825", pay: 50, weight: 16 },
+  { mark: "◆", color: "#8e24aa", pay: 10, weight: 16 },
+  { mark: "●", color: "#1e88e5", pay: 4, weight: 16 },
+  { mark: "▲", color: "#43a047", pay: 4, weight: 16 },
+  { mark: "■", color: "#fb8c00", pay: 4, weight: 16 },
+  { mark: "✦", color: "#00897b", pay: 4, weight: 16 },
 ] as const;
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]] as const;
 
@@ -789,7 +792,7 @@ export function GambleHall(props: GambleHallProps) {
               {cabinet(
                 "★メインスロット", "777", "#e53935",
                 "オート回転・配当表どおり（強化なし）",
-                "777で777倍・★★★100倍・その他の3連は全部4倍。3連は約27%で出る",
+                "777で600倍・★★★50倍・◆◆◆10倍・その他の3連は4倍。3連は約12%で出る",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
               )}
@@ -851,7 +854,7 @@ export function GambleHall(props: GambleHallProps) {
                 </span>
               )}
               <span className={`font-black ${perf ? "text-[17px] sm:text-[20px]" : "text-[14.5px] sm:text-[17px]"}`}>
-                777=777倍・★★★100倍・他3連は全部4倍
+                777=600倍・★★★50倍・◆◆◆10倍・他3連は4倍
               </span>
               {streak >= 2 && (
                 <span className="font-black text-[#ff7043]">{streak}連チャン中！</span>
@@ -952,7 +955,7 @@ export function GambleHall(props: GambleHallProps) {
             )}
           </div>
             <p className={`mt-2 text-center font-bold ${perf ? "text-[14px] sm:text-[16px]" : "text-[12.5px] text-white/80 sm:text-[14.5px]"}`}>
-              配当表（そろった1ライン）：777=777倍 ★★★=100倍 その他の3連は全部4倍。5ライン合計で、3連は約27%で出る。777は積立全部ももらえる
+              配当表（そろった1ライン）：777=600倍 ★★★=50倍 ◆◆◆=10倍 その他の3連は4倍。5ライン合計で、3連は約12%で出る。777は積立全部ももらえる
             </p>
           </>
         )}

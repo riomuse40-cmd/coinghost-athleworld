@@ -1449,6 +1449,15 @@ void main() {
       clamp(diff + 0.25, 0.0, 1.0);
     col += vec3(0.02, 0.10, 0.08) * irid * irid *
       clamp(1.0 - vEmissive, 0.0, 1.0);
+    // cg-max-flake-0257: metallic flake in glossy paint —
+    // fine hash cells that flash only at grazing view
+    // angles, so kart shells sparkle as they turn past
+    // the camera. MAX only; emissive excluded.
+    vec2 fcell = floor(vWorld.xz * 22.0 + vWorld.y * 13.0);
+    float flake = step(0.93, hash12(fcell));
+    col += vec3(1.0, 0.97, 0.90) * flake * irid *
+      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.35 *
+      clamp(diff + 0.2, 0.0, 1.0);
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
     // static per pixel, so it reads as grain, not shimmer
@@ -1511,6 +1520,14 @@ void main() {
       pow(max(1.0 - d * 1.15, 0.0), 3.0) * 0.20;
     // early stars in the deep part of the sky
     vec2 cell = floor(vUv * vec2(220.0, 130.0));
+    // cg-max-skyaurora-0257: a faint aurora curtain high
+    // in the MAX sky, slow sine folds, teal over violet
+    float fold = sin(vUv.x * 9.0 + uTime * 0.05 +
+      sin(vUv.x * 23.0 - uTime * 0.03) * 1.4) * 0.5 + 0.5;
+    float curtain = smoothstep(0.78, 0.90, y) *
+      smoothstep(1.0, 0.94, y) * fold;
+    col += mix(vec3(0.10, 0.45, 0.38), vec3(0.30, 0.16, 0.50),
+      smoothstep(0.82, 0.98, y)) * curtain * 0.35;
     float star = step(0.997, hash12(cell)) *
       smoothstep(0.72, 0.95, y);
     col += vec3(star) * (0.5 + 0.5 * sin(uTime * 2.0 +

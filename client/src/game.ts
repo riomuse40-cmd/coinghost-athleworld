@@ -3899,6 +3899,11 @@ export function goalTouched(
 // triangle, self = gold diamond) so it reads at a glance
 // in every quality mode and without relying on colour
 export type Affiliation = "self" | "ally" | "enemy";
+// arena minimap legend rows (constants: no per-frame arrays)
+const LEGEND_TEAM: [Affiliation, string][] =
+  [["ally", "味方"], ["enemy", "敵"], ["self", "自分"]];
+const LEGEND_SOLO: [Affiliation, string][] =
+  [["enemy", "敵"], ["self", "自分"]];
 export const AFFIL_COLOR: Record<Affiliation, string> = {
   self: "#ffd93b", ally: "#42a5f5", enemy: "#ef5350",
 };
@@ -4865,7 +4870,14 @@ export function buildWorld(): Scene {
         x0: 1010, y0: F - 140, dx: 0, dy: -560,
         w: 150, h: 20, cx: 1010, cy: F - 140, px: 1010, py: F - 140, p: 0,
       });
-      plat(900, F - 850, 320, "cloud");
+      // the cloud ends west of the first spike shelf:
+      // at its old 320 width the east end ran under the
+      // shelf slab (bottom F-848) with the fox's head
+      // (F-894) inside it, so the fox was squeezed to a
+      // crawl and could not jump into the corridor at
+      // all (simmed 2026-12-20: vx 340 -> 13 under the
+      // shelf, every entry died on the spikes)
+      plat(880, F - 850, 232, "cloud");
       const c5Ceil: [number, number][] = [
         [1120, -1180], [1280, -1133], [1440, -1086],
       ];
@@ -4873,23 +4885,26 @@ export function buildWorld(): Scene {
         solids.push({ x, y: F + off, w: 160, h: 22, kind: "brick", icon: "glide" });
         spikes.push({ x, y: F + off - 26, w: 160, h: 26 });
       }
-      // shelves sit 30px lower than the first build: the
-      // seal roof (bottom F-1040) caps the corridor, so
-      // the old shelf line left only a ~40px band between
-      // roof and spike tips — a glide entry had to thread
-      // it perfectly. Lowered, the band is ~70px and a
-      // held flare crosses with room, while a wingless
-      // triple jump still falls onto the spikes (simmed
-      // both ways, 2026-12-20).
+      // shelf line: the seal roof (bottom F-1040) caps
+      // the corridor, so the band between roof and the
+      // first spike tips (F-896) is ~144px and the fox's
+      // feet fly it between F-996 and F-896 — room for a
+      // held flare, while a wingless triple-jump arc
+      // still descends onto the spikes. 30px lower (the
+      // 2026-12-20 02:12 line) squeezed the cloud run
+      // under the slab; 30px higher let short-hop triple
+      // jumps clear with no wings. This line simmed both
+      // ways: glide clears 27/27 input variants in ~4.3s,
+      // wingless clears 0/36 (2026-12-20).
       const c5Shelf: [number, number, number][] = [
-        [1120, -900, 160], [1280, -853, 160],
+        [1120, -870, 160], [1280, -823, 160],
         // the last shelf stops 56px short of the seal wall:
         // the slot east of it is where wings sink onto the
         // goal bridge. At the old 160 width the slot was
         // 16px — narrower than the fox — so a corridor glide
         // met the shelf's spike tips against the seal wall
         // and died at the goal's doorstep
-        [1440, -806, 120],
+        [1440, -776, 120],
       ];
       for (const [x, off, w] of c5Shelf) {
         plat(x, F + off, w);
@@ -5799,7 +5814,16 @@ export class Game {
   private prettyTileMisses = 0;
   private prettyPrefetchCd = 0;
   private adaptWarmup = 45; // cache-painting frames never tune resolution
-  private skyGrads = new Map<string, CanvasGradient>();
+  // cg-perf-sky-0257 / cg-perf-wash-0257 / cg-perf-minimap-0257:
+  // per-frame string keys and scans replaced by field caches
+  private skyGradCache: (
+    { theme: Theme; h: number; grad: CanvasGradient } | null
+  )[] = [null, null];
+  private washKey = -1;
+  private washBase = "";
+  private washFill = "";
+  private arenaMapSolids: Scene["solids"] | null = null;
+  private legendWidths = new Map<string, number>();
   private blueWash = 0; // late-floor blue, eased toward its target
   private blueTarget = 0;
   private blueMinute = -1;
@@ -5812,7 +5836,8 @@ export class Game {
   private bgTheme: Theme | null = null;
   private bgPrevTheme: Theme | null = null;
   private bgFade = 1;
-  private vignetteGrad: { key: string; grad: CanvasGradient } | null = null;
+  private vignetteGrad:
+    { w: number; h: number; grad: CanvasGradient } | null = null;
   private blockCardSprites = new Map<
     string, { c: HTMLCanvasElement; w: number; h: number }
   >();
@@ -6166,6 +6191,7 @@ export class Game {
         this.goalSprites.clear();
         this.gateSprites.clear();
         this.textWidths.clear();
+        this.legendWidths.clear();
         this.bubbleSprite = null;
         this.bubbleCache = null;
         this.prettyTiles.clear();
@@ -14012,7 +14038,12 @@ export class Game {
       const laps = (count * effective) / econ.lap;
       gh.credit += laps;
       gh.bank += laps * econ.payout;
-      const pay = Math.floor(gh.bank);
+      // epsilon: summing per-frame fractions lands a hair
+      // under the whole coin at exactly 60s (119 paid
+      // against the written 120枚/分 at 20/60fps in sim);
+      // the bank is mathematically whole there, so the
+      // written rate pays in full at the minute mark
+      const pay = Math.floor(gh.bank + 1e-9);
       if (pay > 0) {
         gh.bank -= pay;
         gh.popupAcc += pay;
@@ -15779,31 +15810,35 @@ export class Game {
       // a real sky gradient (cached per theme and height): the
       // two flat bands it replaced left a hard seam across the
       // middle of the screen, which read as broken quality
-      const skyGradOf = (t: Theme) => {
-        const key = `${t.skyTop}|${t.far}|${t.skyBot}|${Math.round(cssH)}`;
-        let grad = this.skyGrads.get(key);
-        if (!grad) {
-          if (this.skyGrads.size > 8) this.skyGrads.clear();
-          grad = ctx.createLinearGradient(0, 0, 0, cssH);
-          grad.addColorStop(0, t.skyTop);
-          grad.addColorStop(0.52, t.far);
-          grad.addColorStop(1, t.skyBot);
-          this.skyGrads.set(key, grad);
+      // cg-perf-sky-0257: field-compare cache instead of
+      // a closure + template-string key built every frame;
+      // themes are a fixed table, so identity + height is
+      // the whole key. The crossfade pair keeps two slots.
+      const skyGradOf = (t: Theme, current: boolean) => {
+        const h = Math.round(cssH);
+        for (let slot = 0; slot < 2; slot++) {
+          const c = this.skyGradCache[slot];
+          if (c && c.theme === t && c.h === h) return c.grad;
         }
+        const grad = ctx.createLinearGradient(0, 0, 0, cssH);
+        grad.addColorStop(0, t.skyTop);
+        grad.addColorStop(0.52, t.far);
+        grad.addColorStop(1, t.skyBot);
+        this.skyGradCache[current ? 0 : 1] = { theme: t, h, grad };
         return grad;
       };
       if (this.bgPrevTheme && this.bgFade < 1) {
         // floor change: old sky under, new sky fading in
         // over the same ~4 seconds as the backdrop tile
-        ctx.fillStyle = skyGradOf(this.bgPrevTheme);
+        ctx.fillStyle = skyGradOf(this.bgPrevTheme, false);
         ctx.fillRect(0, 0, cssW, cssH);
         ctx.save();
         ctx.globalAlpha = this.bgFade;
-        ctx.fillStyle = skyGradOf(theme);
+        ctx.fillStyle = skyGradOf(theme, true);
         ctx.fillRect(0, 0, cssW, cssH);
         ctx.restore();
       } else {
-        ctx.fillStyle = skyGradOf(theme);
+        ctx.fillStyle = skyGradOf(theme, true);
         ctx.fillRect(0, 0, cssW, cssH);
       }
     }
@@ -15827,8 +15862,20 @@ export class Game {
         : 0;
       const alpha = blueA + driftA - blueA * driftA;
       if (alpha > 0.004) {
+        // cg-perf-wash-0257: blendHex/hexA built three
+        // strings a frame for a wash that drifts over
+        // ~90s; quantize to 1/64 steps and reuse the
+        // cached fillStyle until a step actually changes
         const mixT = alpha > 0 ? (driftA * (1 - blueA)) / alpha : 0;
-        ctx.fillStyle = hexA(blendHex("#1c4ebe", wash, mixT), alpha);
+        const qKey = (Math.round(alpha * 64) << 14) |
+          (Math.round(mixT * 64) << 7) |
+          Math.round(drift * 64);
+        if (qKey !== this.washKey || wash !== this.washBase) {
+          this.washKey = qKey;
+          this.washBase = wash;
+          this.washFill = hexA(blendHex("#1c4ebe", wash, mixT), alpha);
+        }
+        ctx.fillStyle = this.washFill;
         ctx.fillRect(0, 0, cssW, cssH);
       }
     }
@@ -15937,15 +15984,16 @@ export class Game {
 
     if (!this.flat) {
       // a soft vignette and warm grade: the last coat of paint
-      const vKey = `${Math.round(cssW)}x${Math.round(cssH)}`;
-      if (!this.vignetteGrad || this.vignetteGrad.key !== vKey) {
+      const vW = Math.round(cssW), vH = Math.round(cssH);
+      if (!this.vignetteGrad || this.vignetteGrad.w !== vW ||
+          this.vignetteGrad.h !== vH) {
         const g = ctx.createRadialGradient(
           cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.42,
           cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.78,
         );
         g.addColorStop(0, "rgba(20,16,48,0)");
         g.addColorStop(1, "rgba(20,16,48,0.30)");
-        this.vignetteGrad = { key: vKey, grad: g };
+        this.vignetteGrad = { w: vW, h: vH, grad: g };
       }
       ctx.fillStyle = this.vignetteGrad.grad;
       ctx.fillRect(0, 0, cssW, cssH);
@@ -16005,9 +16053,16 @@ export class Game {
         ctx.fillStyle = "#e3c565";
         ctx.fillText(`決闘場マップ ${this.matchScoreText()}`, mx, my - 11);
         ctx.fillStyle = "rgba(232,221,196,0.55)";
-        for (const sol of this.scene.solids) {
-          if (sol.y < topY || sol.y > ARENA_Y + 40) continue;
-          if (sol.kind === "block" || sol.kind === "barrier") continue;
+        // cg-perf-minimap-0257: the arena solids are static;
+        // filtering all 253 scene solids every frame of a
+        // duel was pure scan garbage. Cache the short list
+        // once (scene never changes after build).
+        if (!this.arenaMapSolids) {
+          this.arenaMapSolids = this.scene.solids.filter(
+            (sol) => sol.y >= topY && sol.y <= ARENA_Y + 40 &&
+              sol.kind !== "block" && sol.kind !== "barrier");
+        }
+        for (const sol of this.arenaMapSolids) {
           ctx.fillRect(
             mx + sol.x * sx, my + (sol.y - topY) * sy,
             Math.max(1.5, sol.w * sx), Math.max(1.5, Math.min(sol.h, 60) * sy),
@@ -16037,16 +16092,23 @@ export class Game {
         // legend under the map, in the same shapes
         ctx.font = `900 13px ${FONT}`;
         ctx.textAlign = "left";
-        const legend: [Affiliation, string][] =
-          this.arenaMode === "team" || this.arenaMode === "teamCpu"
-            ? [["ally", "味方"], ["enemy", "敵"], ["self", "自分"]]
-            : [["enemy", "敵"], ["self", "自分"]];
+        // legend rows are constants, and their text widths
+        // are measured once per label (cg-perf-minimap-0257:
+        // no array literal + measureText per duel frame)
+        const legend = this.arenaMode === "team" ||
+            this.arenaMode === "teamCpu"
+          ? LEGEND_TEAM : LEGEND_SOLO;
         let lx = mx;
         for (const [affil, label] of legend) {
           this.drawAffilShape(lx + 6, my + mh + 10, 5.2, affil);
           ctx.fillStyle = "#f4ecd8";
           ctx.fillText(label, lx + 15, my + mh + 10.5);
-          lx += 15 + ctx.measureText(label).width + 14;
+          let w = this.legendWidths.get(label);
+          if (w === undefined) {
+            w = ctx.measureText(label).width;
+            this.legendWidths.set(label, w);
+          }
+          lx += 15 + w + 14;
         }
         ctx.restore();
       }
@@ -16144,7 +16206,16 @@ export class Game {
         ctx.fillText(this.modeLabel(), cssW / 2, cssH / 2 + 24);
         ctx.restore();
       }
-      this.koFeed = this.koFeed.filter((f) => this.time < f.until);
+      // in-place expiry: filter() allocated a fresh array
+      // every arena frame even with an empty feed
+      if (this.koFeed.length > 0) {
+        let w = 0;
+        for (let r = 0; r < this.koFeed.length; r++) {
+          const f = this.koFeed[r] as (typeof this.koFeed)[number];
+          if (this.time < f.until) this.koFeed[w++] = f;
+        }
+        this.koFeed.length = w;
+      }
       ctx.save();
       ctx.font = `800 15.5px ${FONT}`;
       ctx.textAlign = "right";
@@ -16654,6 +16725,32 @@ export class Game {
     ctx.drawImage(crystal, -26, cssH - 196 - bob, 180, 240);
     ctx.restore();
     ctx.globalAlpha = 1;
+    // cg-max-arena-0257: in the duel pit, slow embers rise
+    // along both edges — the arena reads hotter than the
+    // tower floors without anything crossing the fight in
+    // the centre. きれいMAX only (this whole pass is).
+    if (this.inArena) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 22; i++) {
+        const side = i % 2 === 0 ? 0 : 1;
+        const ex = side === 0
+          ? 14 + rand(i * 41) * cssW * 0.16
+          : cssW - 14 - rand(i * 41) * cssW * 0.16;
+        const ey = cssH - mod(
+          rand(i * 67) * cssH + t * (26 + (i % 5) * 9), cssH + 40);
+        const flicker = 0.35 + 0.65 *
+          Math.abs(Math.sin(t * (2.1 + (i % 4) * 0.7) + i * 1.9));
+        ctx.globalAlpha = 0.5 * flicker;
+        ctx.fillStyle = i % 3 === 0 ? "#ffd54f" : "#ff8a50";
+        ctx.beginPath();
+        ctx.arc(ex + Math.sin(t * 1.7 + i * 2.3) * 7, ey,
+          1.6 + (i % 3) * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
   }
 
   private drawBackdropCrossfade(cssW: number, cssH: number, theme: Theme) {

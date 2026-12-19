@@ -3891,14 +3891,14 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・777は777倍）へ行く"
+                aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・777は600倍）へ行く"
                 className="h-9 min-h-0 whitespace-nowrap rounded-full bg-[#6a1b9a]/90 px-2.5 text-[13.5px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
                 onClick={openGamble}
               >
                 賭け場
               </button>
           </div>
-          <div className={`max-w-[min(62vw,17rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`cg-hud-info max-w-[min(62vw,17rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}
@@ -3930,7 +3930,7 @@ export function App() {
                 <div className="h-full rounded-full bg-[#ffd93b]" style={{ width: `${pct}%` }} />
               </div>) : null; })()}
             {hud && !hud.inArena && hud.lapPerMin > 0 && (
-              <div className={`mt-0.5 font-bold tabular-nums ${hud.quality === "performance" ? "text-[14.5px] text-[#ffe082]" : "text-[12.5px] text-[#ffe082]/85"}`}>
+              <div className={`cg-hud-eff mt-0.5 font-bold tabular-nums ${hud.quality === "performance" ? "text-[14.5px] text-[#ffe082]" : "text-[12.5px] text-[#ffe082]/85"}`}>
                 周回効率 目安 約{fmtRate(hud.lapPerMin)}枚/分 ・ 1周 +{fmtPurse(hud.lapPayout)}枚
                 {hud.ghostsTotal > 0 ? ` ・ 影狐 約${hud.ghostRateText}枚/分` : ""}
               </div>
@@ -4458,13 +4458,13 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="ギャンブルホール（独立した賭け場・777は777倍・パチンコ）へ行く"
+                  aria-label="ギャンブルホール（独立した賭け場・777は600倍・パチンコ）へ行く"
                   onClick={openGamble}
                   className="border border-[#ffd54f]/80 bg-[#6a1b9a]/90 px-1 py-3 text-[16px] font-black text-white active:scale-[0.97] sm:text-[17px]"
                 >
                   <span className="whitespace-nowrap">ギャンブル</span>
                   <span className="block text-[11.5px] font-bold leading-snug text-white/85 sm:text-[12.5px]">
-                    ホール・777は777倍
+                    ホール・777は600倍
                   </span>
                 </button>
                 <button
@@ -7197,7 +7197,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選40種類。CPUと直接対決する対戦アリーナ（エアホッケー・ビリヤード・バッティング・PK対決・卓球）、武器で戦うPVE（防衛戦・ボス討伐・弾幕）、星屑釣り、星的当て、星屑パット（全18コース）、ボウリング、スピード・神経衰弱・大富豪・リバーシ・五目並べ・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・クレーン・つみあげ・ダーツ・迷路・星たたきなど、単作で出せる水準のものだけを公開している。毎回ライバルと対戦して、勝てば報酬は最大で参加費の9倍とレート上昇。参加費と報酬は巨大な所持金でもそのままの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がそのままコインで跳ね返り、メインスロットは強化なしで777が777倍・★★★100倍・その他の3連は全部4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選40種類。CPUと直接対決する対戦アリーナ（エアホッケー・ビリヤード・バッティング・PK対決・卓球）、武器で戦うPVE（防衛戦・ボス討伐・弾幕）、星屑釣り、星的当て、星屑パット（全18コース）、ボウリング、スピード・神経衰弱・大富豪・リバーシ・五目並べ・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・クレーン・つみあげ・ダーツ・迷路・星たたきなど、単作で出せる水準のものだけを公開している。毎回ライバルと対戦して、勝てば報酬は最大で参加費の9倍とレート上昇。参加費と報酬は巨大な所持金でもそのままの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がそのままコインで跳ね返り、メインスロットは強化なしで777が600倍・★★★50倍・◆◆◆10倍・その他の3連は4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
