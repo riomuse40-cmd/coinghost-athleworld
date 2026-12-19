@@ -3289,6 +3289,9 @@ export interface HudState {
   drawMs: number;
   updateMs: number;
   cacheTiles: number;
+  // cg-draw-parts-0506: per-section draw cost (ms EMA) so a
+  // lag report names the expensive layer, not just "draw"
+  drawParts: string;
   rebirthPerks: {
     id: string;
     name: string;
@@ -5868,6 +5871,11 @@ export class Game {
   private frameEma = 1 / 60;
   private drawEma = 0;
   private updateEma = 0;
+  // cg-draw-parts-0506: section EMAs inside draw()
+  // [backdrop+wash, static tiles, props/doors/blocks,
+  //  actors/fx, bubble/overlay] plus emitHud build cost
+  private drawPartEma = [0, 0, 0, 0, 0];
+  private hudEma = 0;
   // input latency, measured not guessed: stamped when a
   // key / touch press lands, settled at the end of the
   // first frame that draws its effect. perf() reports
@@ -6404,6 +6412,8 @@ export class Game {
         candidates: this.lastCandidates,
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
+        drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
+        hudMs: Math.round(this.hudEma * 10) / 10,
       }),
     };
   }
@@ -15574,6 +15584,8 @@ export class Game {
       drawMs: Math.round(this.drawEma * 10000) / 10,
       updateMs: Math.round(this.updateEma * 10000) / 10,
       cacheTiles: this.prettyTiles.size,
+      drawParts: this.drawPartEma.map((v) => v.toFixed(1)).join("/") +
+        `・画面${this.hudEma.toFixed(1)}`,
       bulk: this.bulkInfo(),
       bubble: !!this.nearBlock && this.started &&
         !this.activeCourseId && this.grounded,
@@ -15641,7 +15653,7 @@ export class Game {
       hud.matchScore, hud.countdown, hud.waitIn, hud.specMode, hud.specTarget,
       hud.specZoom, hud.weapon2, hud.bootsLv, hud.featherLv,
       hud.cpuDifficulty, hud.cpuCount, hud.lapPayout, Math.round(hud.lapPerMin),
-      Math.round(hud.renderScale * 50), Math.round(hud.drawMs), hud.cacheTiles,
+      Math.round(hud.renderScale * 50), Math.round(hud.drawMs / 2), hud.cacheTiles,
       // owned AND on/off: without the on bit, toggling
       // 二段/ダッシュ/etc changed nothing on screen until
       // some unrelated HUD field moved — only 滑空 (via
@@ -15655,6 +15667,8 @@ export class Game {
       hud.inCourse ? Math.floor(hud.timer * 10) : 0,
       hud.inCourse ? Math.round(hud.progress * 50) : 0,
     ].join("|");
+    this.hudEma = this.hudEma * 0.8 +
+      Math.min(34, performance.now() - nowHud) * 0.2;
     if (hudKey === this.lastHudKey) return;
     this.lastHudKey = hudKey;
     this.cb.onHud(hud);
@@ -15662,6 +15676,7 @@ export class Game {
 
   // ----- rendering -----
   private draw() {
+    const profT = [performance.now(), 0, 0, 0, 0, 0];
     const cssW = this.cssW || window.innerWidth;
     const cssH = this.cssH || window.innerHeight;
     // Resolution follows the quality setting. きれいMAX is
@@ -16000,7 +16015,11 @@ export class Game {
       // translucent fill (~1/5 of all paint area measured
       // at 1F); flat modes only pay it while holding
       // ~57fps+, never on the way down to 30
-      const driftOn = !this.flat || this.frameEma <= 0.0175;
+      // cg-draw-parts-0506: the drift wash is a full-screen
+      // translucent fill; flat modes only pay it with real
+      // headroom (~70fps), never on the way down to 30.
+      // The blue floor-identity wash always stays.
+      const driftOn = !this.flat || this.frameEma <= 0.0145;
       const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
       const wash = blendHex(theme.accent, theme.skyBot, drift);
       const driftA = driftOn
@@ -16026,6 +16045,7 @@ export class Game {
       }
     }
 
+    profT[1] = performance.now();
     ctx.save();
     ctx.scale(scale, scale);
     if (!this.flat) this.drawBackdrop(viewW, viewH);
@@ -16044,6 +16064,7 @@ export class Game {
     // picture itself is unchanged
     this.drawPrettyStatic(viewW, viewH);
     if (this.perf || this.light) this.drawStarSolids();
+    profT[2] = performance.now();
     this.drawDynamicSolids(viewW);
     this.drawProps(viewW);
     if (!this.perf && !this.light) this.drawSealHall(viewW);
@@ -16051,6 +16072,7 @@ export class Game {
     this.drawKartDisplay(viewW);
     if (!this.perf && !this.light && this.camY + viewH > ARENA_Y - FLOOR_H) this.drawArenaDecor(viewW);
     if (!this.perf && !this.light && !this.shed) this.drawAltarDecor(viewW);
+    profT[3] = performance.now();
     this.drawGhosts();
     this.drawRivalGhost();
     this.drawOwnBestGhost();
@@ -16127,6 +16149,7 @@ export class Game {
     }
     this.drawFx();
     ctx.restore();
+    profT[4] = performance.now();
 
     if (!this.flat) {
       // a soft vignette and warm grade: the last coat of paint
@@ -16417,6 +16440,24 @@ export class Game {
       ctx.fillText(this.banner, 40, bannerY + (this.flat ? 30 : 34));
       ctx.restore();
     }
+    profT[5] = performance.now();
+    if (this.started && !this.paused) {
+      // Normalise the sections to the measured total:
+      // coarse clocks (some embedded browsers quantise
+      // performance.now to a frame) otherwise make each
+      // section round up on its own and the parts sum to
+      // far more than the whole draw they describe.
+      const total = Math.min(34, (profT[5] as number) - (profT[0] as number));
+      let rawSum = 0;
+      for (let i = 0; i < 5; i++)
+        rawSum += Math.max(0, (profT[i + 1] as number) - (profT[i] as number));
+      const scaleParts = rawSum > 0 ? total / rawSum : 0;
+      for (let i = 0; i < 5; i++) {
+        const ms = Math.max(0,
+          (profT[i + 1] as number) - (profT[i] as number)) * scaleParts;
+        this.drawPartEma[i] = (this.drawPartEma[i] as number) * 0.88 + ms * 0.12;
+      }
+    }
   }
 
   // Pre-painted backdrop tiles for the light modes: sky,
@@ -16426,10 +16467,13 @@ export class Game {
   // one or two blits and gets a real sky for it.
   private backdropTiles = new Map<string, HTMLCanvasElement>();
   private backdropTile(theme: Theme): HTMLCanvasElement {
-    const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : "lite"}`;
+    // cg-draw-parts-0506: a phone-width screen sampled a
+    // 1600px backdrop every frame; 1024px covers it at
+    // flat internal resolution with room to spare
+    const tw2 = this.perf || (this.cssW || 9999) <= 760 ? 1024 : 1600;
+    const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : "lite"}|${tw2}`;
     let tile = this.backdropTiles.get(key);
     if (tile) return tile;
-    const tw2 = this.perf ? 1024 : 1600;
     const [c, g] = makeCanvas(tw2, tw2 / 2);
     g.scale(tw2 / 1024, tw2 / 1024);
     // 星屑の塔の空: no walls — each floor is an open terrace
@@ -17167,9 +17211,15 @@ export class Game {
     // the all-over blur outside きれいMAX. Paint at or
     // above display resolution in every mode; the tile
     // cache makes it a one-time cost per area.
+    // cg-draw-parts-0506: flat tiles painted at 2x were the
+    // largest blit sources on screen (1024px tiles sampled
+    // down every frame); 1.5x/1.25x/1x still sits at or
+    // above the flat modes' internal resolution, and all
+    // lettering draws live on top, so text stays crisp.
+    // きれいMAX keeps 3x untouched.
     return this.save.quality === "pretty" ? 3
-      : this.save.quality === "performance" ? 1.25
-      : this.save.quality === "light" ? 1.5 : 2;
+      : this.save.quality === "performance" ? 1
+      : this.save.quality === "light" ? 1.25 : 1.5;
   }
   private prettyTileKey(tx: number, ty: number): string {
     // scenery never appears or disappears with the fox's
@@ -17227,7 +17277,8 @@ export class Game {
       this.viewH = realViewH;
     }
     this.prettyTiles.set(key, c);
-    const cap = this.flat ? 22 : 36;
+    const cap = this.perf || this.light ? 30
+      : this.flat ? 24 : 36; // cg-draw-parts-0506
     while (this.prettyTiles.size > cap) {
       const oldest = this.prettyTiles.keys().next().value as string;
       this.prettyTiles.delete(oldest);
@@ -17452,7 +17503,11 @@ export class Game {
     // modes only prefetch when the measured work leaves room,
     // so prefetching itself never causes the hitch it prevents.
     if (this.prettyPrefetchCd > 0) this.prettyPrefetchCd -= 1;
-    else if (!this.flat || this.drawEma + this.updateEma < 0.008) {
+    else if (!this.flat || this.frameEma < 0.021) {
+      // cg-draw-parts-0506: prefetch gated on measured
+      // frame interval, not draw+update EMA (which the
+      // tile paint itself poisons, so it never prefetched
+      // on exactly the devices that hitch on a miss)
       this.prettyPrefetchCd = this.flat ? 8 : 5;
       const dirX = this.vx > 40 ? 1 : this.vx < -40 ? -1 : 0;
       const dirY = this.vy > 120 ? 1 : this.vy < -120 ? -1 : 0;
@@ -17850,12 +17905,18 @@ export class Game {
       if (d.x < left || d.x > right || d.y < top || d.y > bottom)
         continue;
       const near = this.nearDoor === d;
-      if (this.flat && d.kind !== "gamble" && d.kind !== "race") {
+      if (this.flat && d.kind !== "race") {
         // door/stall bodies are static pictures: paint each
-        // kind/state once and blit it (the gamble marquee
-        // still animates live, the name plate and near
-        // frame below stay live too)
-        const key = `${this.save.quality}|${d.kind}|${this.doorLocked(d) ? 1 : 0}|${near ? 1 : 0}`;
+        // kind/state once and blit it. The gamble hall used
+        // to repaint live every frame (gradient, icons,
+        // lettering) for its marquee; the marquee lights
+        // and slot symbols depend only on two clock
+        // parities, so six painted frames cover the whole
+        // animation exactly (cg-draw-parts-0506).
+        const anim = d.kind === "gamble"
+          ? `|${Math.floor(this.time * 2.4) % 2}|${Math.floor(this.time * 3) % 3}`
+          : "";
+        const key = `${this.save.quality}|${d.kind}|${this.doorLocked(d) ? 1 : 0}|${near ? 1 : 0}${anim}`;
         let sprite = this.doorSprites.get(key);
         if (!sprite) {
           if (this.doorSprites.size > 40) this.doorSprites.clear();
@@ -19551,7 +19612,7 @@ export class Game {
       if (this.tagSprites.size > 90) this.tagSprites.clear();
       // きれいMAX paints its lettering at 4x so tags stay
       // razor sharp under 200% supersampling
-      const s = this.flat ? 3 : 4;
+      const s = this.flat ? 2 : 4; // cg-draw-parts-0506: flat tags at 2x
       const [c, ctx] = makeCanvas(270 * s, 46 * s);
       ctx.scale(s, s);
       const [w, h] = paint(ctx);
@@ -19645,6 +19706,30 @@ export class Game {
       ctx.drawImage(
         card.c,
         x + BLOCK / 2 - card.w / 2, y - 62, card.w, card.h,
+      );
+      return;
+    }
+    if (!this.perf) {
+      // cg-draw-parts-0506: 普通・軽量・自動 also blit one
+      // cached card (scope + name + face + price) instead
+      // of four alpha images per block per frame; far
+      // blocks keep the face only, exactly as before.
+      // パフォーマンス keeps its plain box + oversized
+      // tags below.
+      if (!near && Math.abs(b.x - this.px) > 560) {
+        const spriteKey = `${b.kind}:${info.face}:${info.done ? 1 : 0}`;
+        let sprite = this.blockSprites.get(spriteKey);
+        if (!sprite) {
+          sprite = makeBlockSprite(b.kind, info.face, info.done);
+          this.blockSprites.set(spriteKey, sprite);
+        }
+        ctx.drawImage(sprite, x - 7, y - 9, BLOCK + 14, BLOCK + 14);
+        return;
+      }
+      const card = this.blockCardFlat(b, info);
+      ctx.drawImage(
+        card.c,
+        x + BLOCK / 2 - card.w / 2, y - 63, card.w, card.h,
       );
       return;
     }
@@ -19834,6 +19919,90 @@ export class Game {
       g.drawImage(pill.c, 0, 0, pill.w * pill.s, pill.h * pill.s,
         w / 2 - (pill.w * pillScale) / 2, h - pillH,
         pill.w * pillScale, pillH);
+    }
+    card = { c, w, h };
+    this.blockCardSprites.set(key, card);
+    return card;
+  }
+
+  // Flat-mode block card: same layout the four separate
+  // blits had (scope top at y-63, name under it, face at
+  // y-9, price pill hung at y+BLOCK-8), painted once per
+  // label/price/afford state at 2x and blitted once.
+  private blockCardFlat(
+    b: BlockEnt,
+    info: ReturnType<Game["blockInfoFresh"]>,
+  ): { c: HTMLCanvasElement; w: number; h: number } {
+    const afford = info.cost === null || (info.costLog !== null
+      ? this.canAffordLog(info.costLog) : this.purse() >= info.cost);
+    const key =
+      `flat|${this.save.quality}|${b.kind}:${info.face}:` +
+      `${info.done ? 1 : 0}:${info.label}:${info.scope}:` +
+      `${info.scopeLabel}:${info.costLog ?? "-"}:${afford ? 1 : 0}`;
+    let card = this.blockCardSprites.get(key);
+    if (card) return card;
+    if (this.blockCardSprites.size > 160) this.blockCardSprites.clear();
+    const nameTag = this.tagSprite(`name:${info.label}`, (c2) => {
+      const font = `800 17px ${FONT}`;
+      c2.font = font;
+      const w = Math.ceil(c2.measureText(info.label).width) + 20;
+      c2.fillStyle = "rgba(13,18,36,0.92)";
+      roundRect(c2, 0, 0, w, 27, 13);
+      c2.fill();
+      c2.font = font;
+      c2.textAlign = "center";
+      c2.textBaseline = "middle";
+      c2.fillStyle = "#f0e6cf";
+      c2.fillText(info.label, w / 2, 14.5);
+      return [w, 27];
+    });
+    const scopeTag = this.scopeTagSprite(info);
+    let pill: { c: HTMLCanvasElement; w: number; h: number; s: number } | null = null;
+    if (info.cost !== null) {
+      const label = info.costLog !== null ? fmtLog10(info.costLog) : fmtShort(info.cost);
+      pill = this.tagSprite(`price:${label}:${afford ? 1 : 0}:0`, (c2) => {
+        const font = `800 19px ${FONT}`;
+        c2.font = font;
+        const w = Math.ceil(c2.measureText(label).width) + 40;
+        c2.fillStyle = afford ? "rgba(240,230,207,0.96)" : "rgba(246,220,220,0.96)";
+        roundRect(c2, 0, 0, w, 30, 15);
+        c2.fill();
+        drawIcon(c2, "coin", 15, 15, 18, "#8d5a00", "#ffb300");
+        c2.font = font;
+        c2.textAlign = "center";
+        c2.textBaseline = "middle";
+        c2.fillStyle = afford ? "#5d4037" : "#c62828";
+        c2.fillText(label, w / 2 + 8, 16);
+        return [w, 30];
+      });
+    }
+    const spriteKey = `${b.kind}:${info.face}:${info.done ? 1 : 0}`;
+    let face = this.blockSprites.get(spriteKey);
+    if (!face) {
+      face = makeBlockSprite(b.kind, info.face, info.done);
+      this.blockSprites.set(spriteKey, face);
+    }
+    const w = Math.min(
+      112,
+      Math.max(80, nameTag.w + 8, scopeTag.w + 8, (pill?.w ?? 0) + 8),
+    );
+    const h = 137;
+    const [c, g] = makeCanvas(w * 2, h * 2);
+    g.scale(2, 2);
+    const scopeScale = Math.min(1, 112 / scopeTag.w);
+    g.drawImage(scopeTag.c, 0, 0, scopeTag.w * scopeTag.s, scopeTag.h * scopeTag.s,
+      w / 2 - (scopeTag.w * scopeScale) / 2, 0,
+      scopeTag.w * scopeScale, scopeTag.h * scopeScale);
+    const nameScale = Math.min(1, 112 / nameTag.w);
+    g.drawImage(nameTag.c, 0, 0, nameTag.w * nameTag.s, nameTag.h * nameTag.s,
+      w / 2 - (nameTag.w * nameScale) / 2, 28,
+      nameTag.w * nameScale, nameTag.h * nameScale);
+    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 54, BLOCK + 14, BLOCK + 14);
+    if (pill) {
+      const pillScale = Math.min(1, 112 / pill.w);
+      g.drawImage(pill.c, 0, 0, pill.w * pill.s, pill.h * pill.s,
+        w / 2 - (pill.w * pillScale) / 2, 107,
+        pill.w * pillScale, pill.h * pillScale);
     }
     card = { c, w, h };
     this.blockCardSprites.set(key, card);
@@ -20086,7 +20255,7 @@ export class Game {
     const afford = info.costLog === null || this.canAffordLog(info.costLog);
     const spriteKey = `${layout.key}|${info.face}|${info.done ? 1 : 0}|${afford ? 1 : 0}`;
     if (!this.bubbleSprite || this.bubbleSprite.key !== spriteKey) {
-      const bs = this.flat ? 3 : 3;
+      const bs = this.flat ? 2 : 3; // cg-draw-parts-0506
       const [sc, g] = makeCanvas(Math.ceil(bw * bs), Math.ceil(bh * bs));
       g.scale(bs, bs);
       g.fillStyle = "rgba(255,255,255,0.98)";
@@ -20225,19 +20394,22 @@ export class Game {
   // and leaves/petals caught in the flow. The old single
   // arrow read as a UI glyph, not weather — the wind
   // around a glide zone should look like moving air.
+  private altarFloors: { y: number; off: number }[] | null = null;
   private drawAltarDecor(viewW: number) {
     const lv = this.save.altarLv;
     if (lv <= 0 || this.perf) return;
     const ctx = this.ctx;
     const t = this.time;
-    const floors = [
-      ...ALL_COURSES.map((c) => ({
-        y: c.floorY,
-        off: floorOff(c.id) + (c.id === 1 ? HALL_W : 0),
-      })),
-      { y: TOP_Y, off: floorOff(8) },
-    ];
-    const lanternColors = ["#ff8a65", "#ffd93b", "#81d4fa", "#f48fb1", "#a5d6a7"];
+    if (!this.altarFloors)
+      this.altarFloors = [
+        ...ALL_COURSES.map((c) => ({
+          y: c.floorY,
+          off: floorOff(c.id) + (c.id === 1 ? HALL_W : 0),
+        })),
+        { y: TOP_Y, off: floorOff(8) },
+      ];
+    const floors = this.altarFloors;
+    const lanternColors = LANTERN_COLORS;
     for (const fl of floors) {
       const F = fl.y;
       if (F < this.camY - 420 || F > this.camY + this.viewH + 420) continue;
@@ -20332,6 +20504,7 @@ export class Game {
   }
 
   private starSolidsCache: Solid[] | null = null;
+  private exploreFloors: number[] | null = null;
   // the exploration layer: wing scenery, fake walls, hidden
   // caches and shards, riddle signposts, and the proximity
   // sparkle that betrays a hidden star shelf up close. All of
@@ -20350,9 +20523,11 @@ export class Game {
     // along the east ground (not in the gathering hall,
     // where the stalls stand), deterministic per floor
     if (!this.perf) {
-      const floors = [
-        ...ALL_COURSES.slice(1).map((c) => c.floorY), TOP_Y,
-      ];
+      if (!this.exploreFloors)
+        this.exploreFloors = [
+          ...ALL_COURSES.slice(1).map((c) => c.floorY), TOP_Y,
+        ];
+      const floors = this.exploreFloors;
       for (const F of floors) {
         if (F < top - 40 || F > bottom + 240) continue;
         const theme = themeAt(F - 10);
@@ -20818,6 +20993,21 @@ export class Game {
       this.goalSprites.set(key, sprite);
     }
     ctx.drawImage(sprite, gx - 80, gy - 232, 160, 240);
+    if (!this.flat) {
+      // きれいMAX only (cg-draw-parts-0506): gold dust
+      // spirals up the goal pole and bursts softly at the
+      // finial — flat modes never pay for it
+      ctx.save();
+      for (let i = 0; i < 9; i++) {
+        const k = (this.time * 0.22 + i / 9) % 1;
+        const a = k * Math.PI * 5 + i;
+        ctx.globalAlpha = 0.75 * (1 - k);
+        ctx.fillStyle = i % 3 === 0 ? "#fff3c4" : "#ffd93b";
+        star4(ctx, gx + Math.cos(a) * (16 - k * 8),
+          gy - 8 - k * 204, 2.2 + (1 - k) * 2.6);
+      }
+      ctx.restore();
+    }
   }
 
   private gateSprites = new Map<string, HTMLCanvasElement>();
@@ -25154,9 +25344,8 @@ export class Game {
     // パフォーマンス draws almost no particles; the gold
     // sparkles that mark emote/bonding stages and the text
     // popups below are the payoff and always stay.
-    for (const p of this.perf
-      ? this.particles.filter((q) => q.shape === "sparkle")
-      : this.particles) {
+    for (const p of this.particles) {
+      if (this.perf && p.shape !== "sparkle") continue;
       ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.6));
       if (p.shape === "sparkle") {
         ctx.fillStyle = p.color;
@@ -25254,6 +25443,7 @@ export class Game {
 // system round-gothic fallbacks, so text is never blank
 // while the web font is on its way.
 const FONT = '"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif';
+const LANTERN_COLORS = ["#ff8a65", "#ffd93b", "#81d4fa", "#f48fb1", "#a5d6a7"];
 const FONT_DISPLAY = '"Zen Old Mincho","Shippori Mincho B1","Hiragino Mincho ProN",serif';
 
 function roundRect(

@@ -5232,7 +5232,7 @@ export function App() {
               <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
                 {hud && hud.fps > 0 ? `いま約${hud.fps}fps。` : ""}
                 {hud
-                  ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ms・更新${hud.updateMs.toFixed(1)}ms・静止画キャッシュ${hud.cacheTiles}枚。`
+                  ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ms（背景/地形/小物/狐/吹き出し ${hud.drawParts}ms）・更新${hud.updateMs.toFixed(1)}ms・静止画キャッシュ${hud.cacheTiles}枚。`
                   : ""}
                 {hud && hud.inputSamples > 0
                   ? `入力遅延 平均${hud.inputMs}ms（最大${hud.inputMaxMs}ms・${hud.inputSamples}回）＝キュー${hud.inputQueueMs}＋フレーム待ち${hud.inputWaitMs}＋更新${hud.inputUpdateMs}＋描画${hud.inputDrawMs}ms。`
