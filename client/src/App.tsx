@@ -5168,14 +5168,14 @@ export function App() {
               </div>
               )}
               <div className="mt-5 text-[17px] font-black text-[#37474f]">
-                星屑の泉（余ったコインの使い道）
+                星屑の祭壇（余ったコインの使い道）
               </div>
               <div className="mt-2 rounded-2xl bg-[#ede7f6] p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-[16.5px] font-black text-[#4527a0]">
                     <ItemIcon id="hoshi" size={20} />
                     {(hud?.altarLv ?? 0) > 0
-                      ? `泉 Lv${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 5}%`
+                      ? `祭壇 Lv${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
                       : "まだ注いでいない"}
                   </span>
                   {(hud?.altarDonated ?? 0) > 0 && (
@@ -5186,12 +5186,12 @@ export function App() {
                 </div>
                 <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#5e35b1]">
                   余ったコインを注ぐと、塔に灯火・旗・花火・金色のきらめきが増えて、
-                  すべてのコインが永久に+5%ずつ増える。値段は1段ごとに4.5倍で天井なし。
-                  転生しても泉と装飾は残る。
+                  すべてのコインが永久に+2%ずつ増える。値段は1段ごとに7倍で天井なし。
+                  転生しても祭壇と装飾は残る。
                 </p>
                 <button
                   type="button"
-                  aria-label={`星屑の泉にコイン${fmtLog10(hud?.altarCostLog ?? 6)}枚を注ぐ`}
+                  aria-label={`星屑の祭壇にコイン${fmtLog10(hud?.altarCostLog ?? 6)}枚を注ぐ`}
                   disabled={(hud?.purseLog ?? -1) < (hud?.altarCostLog ?? 6)}
                   onClick={() => gameRef.current?.donateAltar()}
                   className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
@@ -5346,7 +5346,7 @@ export function App() {
                         { label: "HP強化+10・ブーツ/羽根最大", kind: "hp" },
                         { label: "全ての技を習得", kind: "abilities" },
                         { label: "全ステージ解放・クリア済み", kind: "unlock" },
-                        { label: "星の欠片+100・泉Lv+1", kind: "shards" },
+                        { label: "星の欠片+100・祭壇Lv+1", kind: "shards" },
                         { label: "印を全部ゲット・報酬刻印Lv+10", kind: "seals" },
                       ] as const).map((c) => (
                         <button
@@ -6204,7 +6204,7 @@ export function App() {
                               </span>
                               <span className="block truncate text-[13px] font-bold text-[#607d8b]">
                                 紋章{e.emblems}/6 ・ 印{e.seals} ・ 転生{e.rebirths}回
-                                {e.altarLv > 0 ? ` ・ 泉Lv${e.altarLv}` : ""}
+                                {e.altarLv > 0 ? ` ・ 祭壇Lv${e.altarLv}` : ""}
                               </span>
                               <span className="block truncate text-[13px] font-bold tabular-nums text-[#7e57c2]">
                                 PVP {e.pvpWins}勝{e.pvpLosses}敗
@@ -6236,7 +6236,7 @@ export function App() {
                             {rankings.myOverallRank > 0
                               ? ` ・ 自分は${rankings.myOverallRank}位`
                               : ""}
-                            。紋章・印・星冠・転生・泉で決まる総合順位。
+                            。紋章・印・星冠・転生・祭壇で決まる総合順位。
                           </p>
                         )}
                       </div>
@@ -7180,18 +7180,18 @@ export function App() {
                   ジャンプ・二段・三段・ダッシュ・滑空・壁キックにはそれぞれ専用の
                   モーションがあって、ペットも種類ごとに違う動きでついてくる。
                   いまのフレームレートは画面左上の場所名の横に出ている。工房の強化には、自分のクリア報酬を1段ごとに×1.35ずつ増やす「まるもうけ袋」もあって、自分で周回する稼ぎが影狐任せよりずっと実る。</p>
-                <p><span className="text-[#7b1fa2]">星屑の泉（余ったコインの使い道）</span><br />
-                  設定画面の「星屑の泉」に余ったコインを注げる。1段目は3,000万枚で、
-                  値段は1段ごとに4.5倍、天井なし。注ぐたび塔に灯籠・旗・花火・
-                  金色のきらめきが増え、すべてのコインが永久に+5%ずつ増える。
-                  転生しても泉と装飾は残るから、稼ぎ切ったあとの目標になる。</p>
+                <p><span className="text-[#7b1fa2]">星屑の祭壇（余ったコインの使い道）</span><br />
+                  設定画面の「星屑の祭壇」に余ったコインを注げる。1段目は3,000万枚で、
+                  値段は1段ごとに7倍、天井なし。注ぐたび塔に灯籠・旗・花火・
+                  金色のきらめきが増え、すべてのコインが永久に+2%ずつ増える。
+                  転生しても祭壇と装飾は残るから、稼ぎ切ったあとの目標になる。</p>
                 <p><span className="text-[#2e7d32]">オンライン</span><br />
                   画面右上の「オンライン」から、同じ塔にいるみんなの狐が見える。
                   名前と緑の輪が目印で、スタンプを押すと頭の上に吹き出しが出る。
                   チャットは塔にいる全員に届き、未読は赤いバッジで分かる。
                   スタンプは決闘のあいさつ用も増えた。ステージをクリアするとタイムと
                   走りのゴーストが自動でランキングに登録されて、総合順位は
-                  紋章・印・星冠・転生・泉で決まる。ランキングの「競争」を押すと
+                  紋章・印・星冠・転生・祭壇で決まる。ランキングの「競争」を押すと
                   その人の走りが紫のライバルゴーストとしてコースに現れ、同時に
                   スタートして競える。相手がオフラインでもゴーストとは競争できる。
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる

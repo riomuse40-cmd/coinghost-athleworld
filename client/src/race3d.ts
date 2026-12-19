@@ -1515,6 +1515,18 @@ void main() {
       smoothstep(0.72, 0.95, y);
     col += vec3(star) * (0.5 + 0.5 * sin(uTime * 2.0 +
       hash12(cell + 7.0) * 40.0)) * 0.7;
+    // cg-max-horizon-0240: a thin warm rim hugging the
+    // horizon plus a faint counter-glow opposite the sun,
+    // so the sky has depth at both edges. MAX sky only
+    // (inside uPretty > 0.9); light modes never compile
+    // a different path, they just skip the branch.
+    float rim = smoothstep(0.40, 0.52, y) *
+      smoothstep(0.64, 0.52, y);
+    col += vec3(1.0, 0.72, 0.42) * rim * 0.16;
+    float anti = distance(vUv * vec2(1.6, 1.0),
+      vec2(0.30, 0.58) * vec2(1.6, 1.0));
+    col += mix(uC1, vec3(0.75, 0.85, 1.0), 0.6) *
+      pow(max(1.0 - anti, 0.0), 4.0) * 0.14;
   }
   gl_FragColor = vec4(col, 1.0);
 }`;

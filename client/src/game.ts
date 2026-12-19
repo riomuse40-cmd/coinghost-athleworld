@@ -1916,7 +1916,7 @@ export interface SaveData {
   ownedHats: string[];
   outfit: string; // equipped outfit id, or "none"
   ownedOutfits: string[];
-  // 星屑の泉: the endgame coin sink. Leftover coins are
+  // 星屑の祭壇: the endgame coin sink. Leftover coins are
   // offered up level by level (price ×7 each time, no
   // ceiling); every level decorates the tower further and
   // adds +2% to all coin income. Survives rebirth, like gear.
@@ -3208,7 +3208,7 @@ export interface HudState {
   gearSpeed: number;
   gearJump: number;
   gearCoin: number;
-  // 星屑の泉 (endgame coin sink): level, total offered,
+  // 星屑の祭壇 (endgame coin sink): level, total offered,
   // and the price of the next offering
   altarLv: number;
   altarDonated: number;
@@ -4047,21 +4047,21 @@ const growPriceLog = (base: number, rate: number, lv: number): number => {
   return rawLog < 300 ? Math.log10(growPrice(base, rate, lv)) : rawLog;
 };
 
-// 星屑の泉: the endgame coin sink. The first offering is
-// thirty million coins and every level costs 4.5 times the
+// 星屑の祭壇: the endgame coin sink. The first offering is
+// thirty million coins and every level costs 7 times the
 // last, forever — leftover wealth always has somewhere
 // grand to go. Each level decorates the tower (lanterns,
-// banners, fireworks, a crown of light) and adds +5% to
+// banners, fireworks, a crown of light) and adds +2% to
 // all coin income; it never touches speed or jump, so no
 // technique gate is ever bought past.
 export const altarCost = (lv: number) => {
-  const raw = 30_000_000 * Math.pow(4.5, lv);
+  const raw = 30_000_000 * Math.pow(7, lv);
   return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
 export const altarCostLog = (lv: number): number =>
-  Math.log10(30_000_000) + lv * Math.log10(4.5);
+  Math.log10(30_000_000) + lv * Math.log10(7);
 export const ALTAR_TITLES = [
-  "星屑の泉", "灯火の塔", "旗はためく塔", "花火の塔",
+  "星屑の祭壇", "灯火の塔", "旗はためく塔", "花火の塔",
   "星冠の塔", "極光の塔", "伝説の塔",
 ];
 export const altarTitle = (lv: number) =>
@@ -5820,6 +5820,11 @@ export class Game {
   private physics60 = false; // adaptive 60Hz physics under load
   private cssW = 0; // canvas CSS size, kept by ResizeObserver so the
   private cssH = 0; // frame loop never forces a layout read
+  // cg-input-rect-0240: canvas origin cached with the size,
+  // so pointermove aiming never calls getBoundingClientRect
+  // (a forced layout read on the hottest input path).
+  private rectLeft = 0;
+  private rectTop = 0;
   private resizeObs: ResizeObserver | null = null;
   private lastCandidates = 0;
   // adaptive render scale: on automatic quality the resolution
@@ -6113,10 +6118,16 @@ export class Game {
     const parent = canvas.parentElement;
     this.cssW = parent?.clientWidth ?? window.innerWidth;
     this.cssH = parent?.clientHeight ?? window.innerHeight;
+    const r0 = canvas.getBoundingClientRect();
+    this.rectLeft = r0.left;
+    this.rectTop = r0.top;
     if (parent && typeof ResizeObserver !== "undefined") {
       this.resizeObs = new ResizeObserver(() => {
         this.cssW = parent.clientWidth;
         this.cssH = parent.clientHeight;
+        const r = canvas.getBoundingClientRect();
+        this.rectLeft = r.left;
+        this.rectTop = r.top;
       });
       this.resizeObs.observe(parent);
     }
@@ -6503,13 +6514,12 @@ export class Game {
   }
 
   private pointerWorld(e: PointerEvent): { x: number; y: number } {
-    const rect = this.canvas.getBoundingClientRect();
-    const cssW = this.cssW || rect.width;
-    const cssH = this.cssH || rect.height;
-    const scale = viewScale(cssW, cssH);
+    const scale = viewScale(
+      this.cssW || window.innerWidth,
+      this.cssH || window.innerHeight);
     return {
-      x: this.camX + (e.clientX - rect.left) / scale,
-      y: this.camY + (e.clientY - rect.top) / scale,
+      x: this.camX + (e.clientX - this.rectLeft) / scale,
+      y: this.camY + (e.clientY - this.rectTop) / scale,
     };
   }
   private aimAtPointer(e: PointerEvent) {
@@ -6527,9 +6537,8 @@ export class Game {
   private onPointerMove = (e: PointerEvent) => {
     if (this.spectating && this.specDrag &&
         this.specDrag.id === e.pointerId) {
-      const rect = this.canvas.getBoundingClientRect();
-      const scale = viewScale(this.cssW || rect.width,
-        this.cssH || rect.height) * this.specZoom;
+      const scale = viewScale(this.cssW || window.innerWidth,
+        this.cssH || window.innerHeight) * this.specZoom;
       this.specX = Math.max(0, Math.min(FLOOR_W,
         this.specX - (e.clientX - this.specDrag.x) / scale));
       this.specY = Math.max(ARENA_Y - FLOOR_H, Math.min(ARENA_Y,
@@ -6547,6 +6556,9 @@ export class Game {
     this.aimAtPointer(e);
   };
   private onPointerDown = (e: PointerEvent) => {
+    const r = this.canvas.getBoundingClientRect();
+    this.rectLeft = r.left;
+    this.rectTop = r.top;
     if (this.spectating && !this.paused) {
       // drag pans the free camera; it never fires or aims
       if (this.specMode !== "free") this.spectateSetMode("free");
@@ -7557,8 +7569,8 @@ export class Game {
     this.emitHud();
     return true;
   }
-  // 星屑の泉: offer leftover coins, level the tower's
-  // decoration and the permanent +5%/Lv coin blessing.
+  // 星屑の祭壇: offer leftover coins, level the tower's
+  // decoration and the permanent +2%/Lv coin blessing.
   // No ceiling — the price simply keeps multiplying.
   donateAltar(): boolean {
     if (this.shopLocked()) return false;
@@ -7569,7 +7581,7 @@ export class Game {
     this.save.altarDonated = clampCoin(
       this.save.altarDonated + Math.min(COIN_CAP, Math.pow(10, costLog)));
     this.toast(
-      `星屑の泉に${fmtLog10(costLog)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 5}%）`,
+      `星屑の祭壇に${fmtLog10(costLog)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 2}%）`,
     );
     this.sfx("buy");
     this.confetti(this.px + PW / 2, this.py, 90);
@@ -7642,7 +7654,7 @@ export class Game {
     this.save.shards += 100;
     this.save.totalShards += 100;
     this.save.altarLv += 1;
-    this.toast("[開発] 星の欠片+100・星屑の泉Lv+1");
+    this.toast("[開発] 星の欠片+100・星屑の祭壇Lv+1");
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -12018,8 +12030,8 @@ export class Game {
       this.rebirthMul() *
       // skin / pet / effect coin skill
       (1 + this.gearStats().coin / 100) *
-      // 星屑の泉 offerings: +5% a level, forever
-      (1 + 0.05 * this.save.altarLv) *
+      // 星屑の祭壇 offerings: +2% a level, forever
+      (1 + 0.02 * this.save.altarLv) *
       // 星のかけら found exploring: +1% each, this life
       (1 + 0.01 * this.save.starShards.length)
     );
@@ -12043,7 +12055,7 @@ export class Game {
       log(1 + 0.15 * this.rebirthPerkLv("hoshi")) +
       log(1 + 0.2 * this.save.totalShards) +
       log(1 + this.gearStats().coin / 100) +
-      log(1 + 0.05 * this.save.altarLv) +
+      log(1 + 0.02 * this.save.altarLv) +
       log(1 + 0.01 * this.save.starShards.length)
     );
   }
@@ -12206,7 +12218,7 @@ export class Game {
     if (this.save.crown && this.emblems() === 6) {
       if (this.sealsTotal() < 18)
         return `星冠を手に入れた ・ 印 ${this.sealsTotal()}/18 を集める`;
-      return `星冠と18の印、すべて集めた ・ 余ったコインは設定の星屑の泉へ（Lv${this.save.altarLv}）／転生で星の欠片+${fmtNum(this.rebirthGain())}個`;
+      return `星冠と18の印、すべて集めた ・ 余ったコインは設定の星屑の祭壇へ（Lv${this.save.altarLv}）／転生で星の欠片+${fmtNum(this.rebirthGain())}個`;
     }
     if (!this.save.cleared.includes(c.id)) {
       // not cleared yet: floors 1-5 clear by taking the
@@ -16602,6 +16614,44 @@ export class Game {
     const ax = -mod(this.camX * 0.18 + t * 6, 512);
     for (let x = ax - 512; x < cssW; x += 512)
       ctx.drawImage(aurora, x, -34 + swayY, 512, 160);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    // cg-max-crystal-0240: faceted crystal shards rising
+    // from the bottom corners, jewel-tinted, one sprite
+    // blitted twice (mirrored). きれいMAX only — this pass
+    // is gated on !flat; edges only, centre stays clear.
+    const crystal = this.fxSprite(`fg-crystal:${theme.accent}`, (g) => {
+      const shards: [number, number, number][] = [
+        [18, 150, 26], [52, 210, 34], [96, 128, 22], [132, 176, 28],
+      ];
+      for (const [x, h, w] of shards) {
+        const grad = g.createLinearGradient(x, 240, x + w, 240 - h);
+        grad.addColorStop(0, hexA(theme.accent, 0.05));
+        grad.addColorStop(0.6, hexA(theme.accent, 0.38));
+        grad.addColorStop(1, "rgba(255,248,225,0.75)");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.moveTo(x, 240);
+        g.lineTo(x + w * 0.5, 240 - h);
+        g.lineTo(x + w, 240);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = "rgba(255,255,255,0.5)";
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.moveTo(x + w * 0.5, 240 - h);
+        g.lineTo(x + w * 0.5, 240);
+        g.stroke();
+      }
+    }, 180, 240);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.42 + 0.10 * Math.sin(t * 0.4);
+    const bob = Math.sin(t * 0.55) * 4;
+    ctx.drawImage(crystal, -26, cssH - 196 + bob, 180, 240);
+    ctx.translate(cssW, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(crystal, -26, cssH - 196 - bob, 180, 240);
     ctx.restore();
     ctx.globalAlpha = 1;
   }
