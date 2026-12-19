@@ -21,6 +21,7 @@ import {
 import { BlackjackGame } from "./cards-ui";
 import { HighLowGame, PokerGame, SlotGame } from "./more-games-ui";
 import { DiceGame } from "./extra-games-ui";
+import { CrashGame } from "./new-games-ui";
 import {
   BingoGame, HorseRaceGame, PachinkoGame, PusherGame,
   RouletteGame, ScratchGame, WheelGame,
@@ -126,6 +127,8 @@ const SIDE_GAMES = [
     desc: "サイコロで役を作る", pay: "同じ目ほど強い" },
   { id: "minislot", name: "ミニスロット", symbol: "★", color: "#fdd835",
     desc: "リールを止める腕試し", pay: "星がそろえば大当たり" },
+  { id: "crash", name: "星屑クラッシュ", symbol: "墜", color: "#26c6da",
+    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約97%" },
 ] as const;
 type SideId = (typeof SIDE_GAMES)[number]["id"];
 
@@ -481,6 +484,7 @@ export function GambleHall(props: GambleHallProps) {
     : view === "highlow" ? <HighLowGame key={sideKey} {...sideProps} />
     : view === "dice" ? <DiceGame key={sideKey} {...sideProps} />
     : view === "minislot" ? <SlotGame key={sideKey} {...sideProps} />
+    : view === "crash" ? <CrashGame key={sideKey} {...sideProps} />
     : null;
   const seatedGame = SIDE_GAMES.find((g) => g.id === view);
 

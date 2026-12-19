@@ -127,6 +127,27 @@
       "when": 1797421031500,
       "tag": "0018_wallet_huge_coins_real",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797520334371,
+      "tag": "0019_race_ta_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797602119037,
+      "tag": "0020_play_records_ranking",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797610520972,
+      "tag": "0021_ghost_accrual_bank_log",
+      "breakpoints": true
     }
   ]
 }

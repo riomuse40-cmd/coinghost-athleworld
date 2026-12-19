@@ -604,7 +604,7 @@ export interface RaceTrackDef {
   id: string; name: string; desc: string; price: number;
 }
 export const RACE_TRACKS: RaceTrackDef[] = [
-  { id: "stardust", name: "星屑サーキット", desc: "夕暮れの大聖堂を回る基本コース", price: 0 },
+  { id: "stardust", name: "星屑サーキット", desc: "夕暮れの星屑の塔を回る基本コース", price: 0 },
   { id: "emerald", name: "翡翠渓谷", desc: "川の上をカイトで渡る緑の渓谷", price: 500000 },
   { id: "ice", name: "蒼氷峠", desc: "滑りやすい氷の峠。グリップが大事", price: 2000000 },
   { id: "port", name: "夕焼け港町", desc: "建物の間を抜ける港町コース", price: 5000000 },
@@ -726,7 +726,7 @@ export const EFFECTS: EffectDef[] = [
   // the secret item: only appears in the shop once every
   // stage is cleared, everything else is bought, and the
   // major achievements are done (see secretProgress)
-  { id: "crownlight", name: "星冠の残光", desc: "大聖堂を制した者だけの軌跡",
+  { id: "crownlight", name: "星冠の残光", desc: "塔を制した者だけの軌跡",
     price: 777777777, stats: { speed: 6, jump: 6, coin: 25 }, secret: true },
 ];
 export const effectById = (id: string): EffectDef =>
@@ -790,7 +790,7 @@ export const OUTFITS: WardrobeDef[] = [
     main: "#263238", accent: "#e53935", stats: { speed: 7, jump: 2, coin: 0 } },
   { id: "suit", name: "商人の燕尾服", desc: "取引所の顔役", price: 2000000,
     main: "#1d2b45", accent: "#ffd93b", stats: { speed: 0, jump: 0, coin: 16 } },
-  { id: "royal", name: "星冠の式服", desc: "大聖堂の正装", price: 12000000,
+  { id: "royal", name: "星冠の式服", desc: "星冠の正装", price: 12000000,
     main: "#6a1b9a", accent: "#ffd93b", stats: { speed: 4, jump: 4, coin: 18 } },
 ];
 export const outfitById = (id: string): WardrobeDef =>
@@ -1849,7 +1849,7 @@ export interface SaveData {
   ownedHats: string[];
   outfit: string; // equipped outfit id, or "none"
   ownedOutfits: string[];
-  // 星屑の祭壇: the endgame coin sink. Leftover coins are
+  // 星屑の泉: the endgame coin sink. Leftover coins are
   // offered up level by level (price ×7 each time, no
   // ceiling); every level decorates the tower further and
   // adds +2% to all coin income. Survives rebirth, like gear.
@@ -3141,7 +3141,7 @@ export interface HudState {
   gearSpeed: number;
   gearJump: number;
   gearCoin: number;
-  // 星屑の祭壇 (endgame coin sink): level, total offered,
+  // 星屑の泉 (endgame coin sink): level, total offered,
   // and the price of the next offering
   altarLv: number;
   altarDonated: number;
@@ -3903,7 +3903,7 @@ export const COURSES: CourseDef[] = [
   { id: 1, name: "翡翠の回廊", short: "翡翠", par: 8, base: 18, color: "#2e7d6b", desc: "翡翠の紋章", floorY: STAGE_Y[1] as number },
   { id: 2, name: "黄昏の礼拝堂", short: "黄昏", par: 8.5, base: 270, color: "#b45a2d", desc: "黄昏の紋章", floorY: STAGE_Y[2] as number },
   { id: 3, name: "蒼氷の聖堂", short: "蒼氷", par: 9, base: 1200, color: "#2d6fa3", desc: "蒼氷の紋章", floorY: STAGE_Y[3] as number },
-  { id: 4, name: "深淵の祭壇", short: "深淵", par: 8.5, base: 4000, color: "#274b8f", desc: "深淵の紋章", floorY: STAGE_Y[4] as number },
+  { id: 4, name: "深淵の泉", short: "深淵", par: 8.5, base: 4000, color: "#274b8f", desc: "深淵の紋章", floorY: STAGE_Y[4] as number },
   { id: 5, name: "紫苑の回廊", short: "紫苑", par: 8.5, base: 11000, color: "#6a4a9e", desc: "紫苑の紋章", floorY: STAGE_Y[5] as number },
   { id: 6, name: "星冠への階段", short: "星冠階段", par: 8, base: 27000, color: "#8a6d1f", desc: "星冠階段の紋章", floorY: STAGE_Y[6] as number },
 ];
@@ -3950,7 +3950,7 @@ const growPrice = (base: number, rate: number, lv: number) => {
   return Math.round(raw / 100) * 100;
 };
 
-// 星屑の祭壇: the endgame coin sink. The first offering is
+// 星屑の泉: the endgame coin sink. The first offering is
 // thirty million coins and every level costs seven times the
 // last, forever — leftover wealth always has somewhere
 // grand to go. Each level decorates the tower (lanterns,
@@ -3962,8 +3962,8 @@ export const altarCost = (lv: number) => {
   return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
 export const ALTAR_TITLES = [
-  "星屑の祭壇", "灯火の大聖堂", "旗はためく大聖堂", "花火の大聖堂",
-  "星冠の大聖堂", "極光の大聖堂", "伝説の大聖堂",
+  "星屑の泉", "灯火の塔", "旗はためく塔", "花火の塔",
+  "星冠の塔", "極光の塔", "伝説の塔",
 ];
 export const altarTitle = (lv: number) =>
   ALTAR_TITLES[Math.min(lv, ALTAR_TITLES.length - 1)] as string;
@@ -4201,51 +4201,51 @@ const blk = (
 // summit, a magenta hidden corridor, and a crimson-and-gold
 // colosseum under the tower. All of it is baked into the
 // static scenery tiles, so the frame cost never changes.
-// 星屑大聖堂: every floor is the same grand nave — deep ink
-// stone, ivory marble, antique gold — lit through stained
-// glass of a different jewel colour. No sky, no hills, no
-// clouds: the architecture is the landscape.
+// 星屑の塔: every floor is an open terrace of one great
+// tower — ivory marble and antique gold under a jewel-
+// coloured sky, floating islands and a sea of clouds
+// below. The sky is the landscape.
 const HUB_THEME: Theme = {
-  skyTop: "#0a1f22", skyBot: "#1d4a42", flat: "#12332f", far: "#17453d",
+  skyTop: "#0d3b4c", skyBot: "#2e7d6b", flat: "#12332f", far: "#17453d",
   ground: "#232a33", groundTop: "#e8ddc4", plat: "#2c3644", platTop: "#f0e6cf",
   accent: "#3fae8a", deep: "#10161d", trim: "#c9a227", motif: "meadow",
 };
 const COURSE_THEMES: Record<number, Theme> = {
   1: HUB_THEME,
   2: {
-    skyTop: "#2a1408", skyBot: "#6e3418", flat: "#3d2010", far: "#542a14",
+    skyTop: "#3d1c0a", skyBot: "#a85a24", flat: "#3d2010", far: "#542a14",
     ground: "#2e2118", groundTop: "#ecd9b8", plat: "#3d2c1e", platTop: "#f2e2c2",
     accent: "#e08a3c", deep: "#1a120a", trim: "#d4af37", motif: "canyon",
   },
   3: {
-    skyTop: "#06182a", skyBot: "#17456e", flat: "#0d2c47", far: "#123a5c",
+    skyTop: "#0a2c4e", skyBot: "#2a6ea8", flat: "#0d2c47", far: "#123a5c",
     ground: "#1c2a38", groundTop: "#e6eef2", plat: "#27394c", platTop: "#eef4f8",
     accent: "#5fb4dd", deep: "#0c1620", trim: "#c9a227", motif: "ice", cave: true,
   },
   4: {
-    skyTop: "#070d2e", skyBot: "#1e3468", flat: "#101c42", far: "#16264e",
+    skyTop: "#101a4a", skyBot: "#33549e", flat: "#101c42", far: "#16264e",
     ground: "#1d2742", groundTop: "#dfe4f2", plat: "#2a3658", platTop: "#e8ecf8",
     accent: "#5fd6a8", deep: "#0b1124", trim: "#c9a227", motif: "deepice", cave: true, night: true,
   },
   5: {
-    skyTop: "#1a0b33", skyBot: "#47216e", flat: "#2a1547", far: "#381c5c",
+    skyTop: "#2a1250", skyBot: "#6a3a9e", flat: "#2a1547", far: "#381c5c",
     ground: "#2a2138", groundTop: "#ece2f2", plat: "#3a2d4e", platTop: "#f2eaf8",
     accent: "#b18ae0", deep: "#150e20", trim: "#d4af37", motif: "stars", night: true,
   },
   6: {
-    skyTop: "#0b0e24", skyBot: "#2c3468", flat: "#161c3d", far: "#1e2650",
+    skyTop: "#161c44", skyBot: "#46539e", flat: "#161c3d", far: "#1e2650",
     ground: "#262c42", groundTop: "#f0e6c8", plat: "#343c5c", platTop: "#f6eed2",
     accent: "#e3c565", deep: "#11152a", trim: "#e3c565", motif: "summit", night: true,
   },
   7: {
-    skyTop: "#24082e", skyBot: "#5e1a54", flat: "#381040", far: "#4a1650",
+    skyTop: "#3a0f44", skyBot: "#8e2a7e", flat: "#381040", far: "#4a1650",
     ground: "#33203c", groundTop: "#f2e2ee", plat: "#452c52", platTop: "#f8ecf4",
     accent: "#e58ab8", deep: "#1c0f24", trim: "#d4af37", motif: "hidden", night: true,
   },
 };
 
 const ARENA_THEME: Theme = {
-  skyTop: "#160a18", skyBot: "#57182c", flat: "#2e1020", far: "#421426",
+  skyTop: "#2a1028", skyBot: "#7e2440", flat: "#2e1020", far: "#421426",
   ground: "#2c2226", groundTop: "#ecd9b8", plat: "#3d2c30", platTop: "#f2e2c2",
   accent: "#d4af37", deep: "#180e12", trim: "#d4af37", motif: "arena", night: true,
 };
@@ -4699,7 +4699,7 @@ export function buildWorld(): Scene {
       signs.push({ x: 1240, y: F - 90, icon: "triple" });
       checkpoints.push({ courseId: 3, x: 1470, y: F - 450, rx: 1470, ry: F - 450 });
     } else if (c.id === 4) {
-      // 深淵の祭壇: ダッシュ mandatory — a 250px spike bed
+      // 深淵の泉: ダッシュ mandatory — a 250px spike bed
       // under a 190px ceiling. A hop plus air-dash crosses
       // with room; triple jumps bonk the ceiling and lose
       // their speed, so no jump chain threads it. Flat
@@ -7239,7 +7239,7 @@ export class Game {
     this.emitHud();
     return true;
   }
-  // 星屑の祭壇: offer leftover coins, level the tower's
+  // 星屑の泉: offer leftover coins, level the tower's
   // decoration and the permanent +2%/Lv coin blessing.
   // No ceiling — the price simply keeps multiplying.
   donateAltar(): boolean {
@@ -7250,7 +7250,7 @@ export class Game {
     this.save.altarLv += 1;
     this.save.altarDonated += cost;
     this.toast(
-      `星屑の祭壇に${fmtNum(cost)}枚を奉納した。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 2}%）`,
+      `星屑の泉に${fmtNum(cost)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 2}%）`,
     );
     this.sfx("buy");
     this.confetti(this.px + PW / 2, this.py, 90);
@@ -7323,7 +7323,7 @@ export class Game {
     this.save.shards += 100;
     this.save.totalShards += 100;
     this.save.altarLv += 1;
-    this.toast("[開発] 星の欠片+100・星屑の祭壇Lv+1");
+    this.toast("[開発] 星の欠片+100・星屑の泉Lv+1");
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -11291,7 +11291,7 @@ export class Game {
     };
     this.resetRuntimeForFreshLife();
     this.bubbleSuppressUntil = this.time + 3;
-    this.banner = `転生！ ${keep.rebirths + 1}周目の大聖堂へ`;
+    this.banner = `転生！ ${keep.rebirths + 1}周目の塔へ`;
     this.bannerUntil = this.time + 2.8;
     this.confetti(this.px + PW / 2, this.py, 140);
     this.popup(this.px, this.py - 80, `星の欠片 +${fmtNum(gain)}個`, "#ce93d8", 32);
@@ -11539,7 +11539,7 @@ export class Game {
       this.rebirthMul() *
       // skin / pet / effect coin skill
       (1 + this.gearStats().coin / 100) *
-      // 星屑の祭壇 offerings: +2% a level, forever
+      // 星屑の泉 offerings: +2% a level, forever
       (1 + 0.02 * this.save.altarLv) *
       // 星のかけら found exploring: +1% each, this life
       (1 + 0.01 * this.save.starShards.length)
@@ -11705,7 +11705,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全38種類の対戦・課金ショップ）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全53種類の対戦・課金ショップ）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -11718,7 +11718,7 @@ export class Game {
     if (this.save.crown && this.emblems() === 6) {
       if (this.sealsTotal() < 18)
         return `星冠を手に入れた ・ 印 ${this.sealsTotal()}/18 を集める`;
-      return `星冠と18の印、すべて集めた ・ 余ったコインは設定の星屑の祭壇へ（Lv${this.save.altarLv}）／転生で星の欠片+${fmtNum(this.rebirthGain())}個`;
+      return `星冠と18の印、すべて集めた ・ 余ったコインは設定の星屑の泉へ（Lv${this.save.altarLv}）／転生で星の欠片+${fmtNum(this.rebirthGain())}個`;
     }
     if (!this.save.cleared.includes(c.id)) {
       // not cleared yet: floors 1-5 clear by taking the
@@ -14412,7 +14412,7 @@ export class Game {
       }
     } else if (!this.inArena && !this.inPractice && this.py > HUB_Y + 520) {
       this.moveTo(spawnXFor(1), HUB_Y);
-      this.toast("大聖堂の入口に戻った");
+      this.toast("塔の入口に戻った");
       return;
     } else if (this.inPractice && this.py > PRAC_Y + 520) {
       this.resetPractice();
@@ -15545,165 +15545,152 @@ export class Game {
     const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : "lite"}`;
     let tile = this.backdropTiles.get(key);
     if (tile) return tile;
-    const [c, g] = makeCanvas(640, 320);
-    g.scale(640 / 1024, 320 / 512);
-    // 星屑大聖堂の身廊: ink stone walls, three pointed-arch
-    // stained-glass windows in this floor's jewel colour, a
-    // rose window, columns with gold capitals, and a marble
-    // floor sheen at the foot. Painted once per theme; a
+    const tw2 = this.perf ? 640 : 1024;
+    const [c, g] = makeCanvas(tw2, tw2 / 2);
+    g.scale(tw2 / 1024, tw2 / 1024);
+    // 星屑の塔の空: no walls — each floor is an open terrace
+    // of the tower, looking out over a sea of clouds, drifting
+    // floating islands and far mountain silhouettes, lit by
+    // this floor's jewel colour. Painted once per theme; a
     // frame pays one blit.
-    const wall = g.createLinearGradient(0, 0, 0, 512);
-    wall.addColorStop(0, theme.skyTop);
-    wall.addColorStop(0.62, theme.flat);
-    wall.addColorStop(1, theme.deep);
-    g.fillStyle = wall;
+    const sky = g.createLinearGradient(0, 0, 0, 512);
+    sky.addColorStop(0, theme.skyTop);
+    sky.addColorStop(0.55, theme.skyBot);
+    sky.addColorStop(1, theme.flat);
+    g.fillStyle = sky;
     g.fillRect(0, 0, 1024, 512);
-    // ashlar stone courses, faint
-    g.fillStyle = "rgba(255,255,255,0.045)";
-    for (let y = 36; y < 512; y += 44) g.fillRect(0, y, 1024, 2);
-    for (let x = 0; x < 1024; x += 128) g.fillRect(x, 0, 2, 512);
-    const archWindow = (cx: number, top: number, w: number, h: number) => {
-      const x0 = cx - w / 2, x1 = cx + w / 2, y1 = top + h;
-      const path = () => {
+    // celestial glow: a low sun / moon in the floor's colour
+    const glowX = 512, glowY = theme.night ? 118 : 150;
+    const halo = g.createRadialGradient(glowX, glowY, 8, glowX, glowY, 340);
+    halo.addColorStop(0, hexA(theme.trim, 0.55));
+    halo.addColorStop(0.35, hexA(theme.accent, 0.28));
+    halo.addColorStop(1, hexA(theme.accent, 0));
+    g.fillStyle = halo;
+    g.fillRect(0, 0, 1024, 512);
+    g.fillStyle = theme.night ? "#f4ecd8" : "#fff3c4";
+    g.beginPath(); g.arc(glowX, glowY, theme.night ? 34 : 44, 0, Math.PI * 2); g.fill();
+    if (theme.night) {
+      g.fillStyle = theme.skyTop;
+      g.beginPath(); g.arc(glowX + 16, glowY - 8, 30, 0, Math.PI * 2); g.fill();
+    }
+    // stars / drifting motes in the upper sky
+    for (let i = 0; i < 130; i++) {
+      const sx = rand(i * 17 + 3) * 1024;
+      const sy = rand(i * 29 + 7) * 330;
+      const a = (theme.night ? 0.95 : 0.4) * (1 - sy / 380);
+      g.fillStyle = i % 5 === 0
+        ? `rgba(255,236,170,${a})` : `rgba(255,255,255,${a})`;
+      if (i % 11 === 0) star4(g, sx, sy, 4.5);
+      else { g.beginPath(); g.arc(sx, sy, 1.4 + rand(i) * 1.4, 0, Math.PI * 2); g.fill(); }
+    }
+    // aurora ribbons on the night floors
+    if (theme.night) {
+      for (let band = 0; band < 3; band++) {
+        g.fillStyle = hexA(theme.accent, 0.13 - band * 0.035);
         g.beginPath();
-        g.moveTo(x0, y1);
-        g.lineTo(x0, top + w * 0.72);
-        g.quadraticCurveTo(x0, top + w * 0.16, cx, top);
-        g.quadraticCurveTo(x1, top + w * 0.16, x1, top + w * 0.72);
-        g.lineTo(x1, y1);
-        g.closePath();
-      };
-      // halo of coloured light spilling from the glass
-      const halo = g.createRadialGradient(cx, top + h * 0.45, 10, cx, top + h * 0.45, w * 1.5);
-      halo.addColorStop(0, hexA(theme.accent, 0.34));
-      halo.addColorStop(1, hexA(theme.accent, 0));
-      g.fillStyle = halo;
-      g.fillRect(cx - w * 1.5, top - 40, w * 3, h + 120);
-      // glass: jewel gradient with diamond lattice panes
-      path();
-      const glass = g.createLinearGradient(0, top, 0, y1);
-      glass.addColorStop(0, hexA(theme.accent, 0.95));
-      glass.addColorStop(0.55, hexA(theme.skyBot, 0.92));
-      glass.addColorStop(1, hexA(theme.far, 0.95));
-      g.fillStyle = glass;
-      g.fill();
-      g.save();
-      path();
-      g.clip();
-      g.strokeStyle = "rgba(10,12,24,0.55)";
-      g.lineWidth = 3;
-      for (let d = -h; d < w + h; d += 34) {
-        g.beginPath();
-        g.moveTo(x0 + d, y1);
-        g.lineTo(x0 + d + h * 0.5, top);
-        g.stroke();
-        g.beginPath();
-        g.moveTo(x0 + d, top);
-        g.lineTo(x0 + d + h * 0.5, y1);
-        g.stroke();
+        g.moveTo(0, 70 + band * 34);
+        for (let x = 0; x <= 1024; x += 64)
+          g.lineTo(x, 70 + band * 34 + Math.sin(x * 0.006 + band * 1.9) * 30);
+        for (let x = 1024; x >= 0; x -= 64)
+          g.lineTo(x, 128 + band * 34 + Math.sin(x * 0.006 + band * 1.9) * 30);
+        g.closePath(); g.fill();
       }
-      // bright panes scattered in the lattice
-      for (let i = 0; i < 26; i++) {
-        const px = x0 + rand(cx + i * 13) * w;
-        const py = top + rand(cx * 2 + i * 7) * h;
-        g.fillStyle = i % 4 === 0
-          ? "rgba(255,236,170,0.75)" : "rgba(255,255,255,0.4)";
-        g.beginPath();
-        g.moveTo(px, py - 11);
-        g.lineTo(px + 8, py);
-        g.lineTo(px, py + 11);
-        g.lineTo(px - 8, py);
-        g.closePath();
-        g.fill();
+    }
+    // far mountain ring, two silhouette layers with rim light
+    const ridge = (base: number, amp: number, col: string, seed: number, rim: string) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(0, 512);
+      const pts: [number, number][] = [];
+      for (let x = 0; x <= 1024; x += 64) {
+        const y = base - amp * (0.35 + 0.65 * Math.abs(
+          Math.sin(x * 0.004 + seed) * Math.cos(x * 0.0017 + seed * 2)));
+        pts.push([x, y]);
+        g.lineTo(x, y);
       }
-      // central mullion and transom
-      g.fillStyle = "rgba(10,12,24,0.8)";
-      g.fillRect(cx - 3, top + 8, 6, h - 8);
-      g.fillRect(x0, top + h * 0.52, w, 5);
-      g.restore();
-      // stone frame with a gold inner line
-      path();
-      g.strokeStyle = "rgba(232,221,196,0.85)";
-      g.lineWidth = 7;
-      g.stroke();
-      path();
-      g.strokeStyle = hexA(theme.trim, 0.9);
+      g.lineTo(1024, 512);
+      g.closePath(); g.fill();
+      g.strokeStyle = rim;
       g.lineWidth = 2.4;
+      g.beginPath();
+      pts.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
       g.stroke();
     };
-    archWindow(170, 58, 168, 392);
-    archWindow(512, 30, 196, 430);
-    archWindow(854, 58, 168, 392);
-    // rose window high between the arches
-    for (const cx of [341, 683]) {
-      const cy = 96, r = 44;
-      const halo = g.createRadialGradient(cx, cy, 4, cx, cy, r * 2.1);
-      halo.addColorStop(0, hexA(theme.trim, 0.4));
-      halo.addColorStop(1, hexA(theme.trim, 0));
-      g.fillStyle = halo;
-      g.fillRect(cx - r * 2.1, cy - r * 2.1, r * 4.2, r * 4.2);
+    ridge(430, 190, hexA(theme.far, 0.75), 1.7, hexA(theme.accent, 0.35));
+    ridge(478, 130, hexA(theme.deep, 0.85), 4.2, hexA(theme.trim, 0.3));
+    // floating islands with trees and waterfalls
+    const island = (cx: number, cy: number, w: number, seed: number) => {
+      const h = w * 0.42;
+      // rock underside, shaded facets
+      g.fillStyle = hexA(theme.deep, 0.92);
+      g.beginPath();
+      g.moveTo(cx - w / 2, cy);
+      g.lineTo(cx - w * 0.18, cy + h);
+      g.lineTo(cx + w * 0.06, cy + h * 0.72);
+      g.lineTo(cx + w * 0.3, cy + h * 0.9);
+      g.lineTo(cx + w / 2, cy);
+      g.closePath(); g.fill();
+      g.fillStyle = "rgba(255,255,255,0.1)";
+      g.beginPath();
+      g.moveTo(cx - w / 2, cy);
+      g.lineTo(cx - w * 0.18, cy + h);
+      g.lineTo(cx - w * 0.02, cy);
+      g.closePath(); g.fill();
+      // grassy cap in the floor's accent
       g.fillStyle = hexA(theme.accent, 0.9);
-      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "rgba(10,12,24,0.75)";
-      g.lineWidth = 3.4;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-        g.stroke();
-        g.fillStyle = i % 2 ? "rgba(255,236,170,0.85)" : "rgba(255,255,255,0.55)";
-        g.beginPath();
-        g.arc(cx + Math.cos(a + 0.39) * r * 0.62, cy + Math.sin(a + 0.39) * r * 0.62, 8.5, 0, Math.PI * 2);
-        g.fill();
+      g.beginPath();
+      g.ellipse(cx, cy, w / 2, w * 0.11, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "rgba(255,255,255,0.35)";
+      g.beginPath();
+      g.ellipse(cx - w * 0.12, cy - w * 0.03, w * 0.3, w * 0.05, 0, 0, Math.PI * 2);
+      g.fill();
+      // trees: round canopies on thin trunks
+      const trees = 2 + Math.floor(rand(seed) * 3);
+      for (let i = 0; i < trees; i++) {
+        const tx = cx - w * 0.32 + rand(seed + i * 7) * w * 0.64;
+        const th = 16 + rand(seed + i * 13) * 22;
+        g.strokeStyle = hexA(theme.deep, 0.95);
+        g.lineWidth = 3;
+        g.beginPath(); g.moveTo(tx, cy - 2); g.lineTo(tx, cy - th); g.stroke();
+        g.fillStyle = hexA(theme.accent, 0.95);
+        g.beginPath(); g.arc(tx, cy - th - 8, 10 + rand(seed + i) * 8, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "rgba(255,255,255,0.3)";
+        g.beginPath(); g.arc(tx - 4, cy - th - 13, 5, 0, Math.PI * 2); g.fill();
       }
-      g.fillStyle = "#fff3c4";
-      star4(g, cx, cy, 13);
-      g.strokeStyle = "rgba(232,221,196,0.9)";
-      g.lineWidth = 6;
-      g.beginPath(); g.arc(cx, cy, r + 3, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = hexA(theme.trim, 0.95);
-      g.lineWidth = 2.2;
-      g.beginPath(); g.arc(cx, cy, r + 8, 0, Math.PI * 2); g.stroke();
+      // waterfall spilling off one edge
+      const wx = cx + w * 0.34;
+      const fall = g.createLinearGradient(0, cy, 0, cy + h * 1.7);
+      fall.addColorStop(0, "rgba(200,235,255,0.75)");
+      fall.addColorStop(1, "rgba(200,235,255,0)");
+      g.fillStyle = fall;
+      g.fillRect(wx, cy, 7, h * 1.7);
+      g.fillRect(wx + 10, cy + 4, 3.4, h * 1.35);
+    };
+    island(150, 300, 190, 11);
+    island(512, 248, 130, 23);
+    island(868, 312, 210, 37);
+    island(330, 392, 110, 41);
+    island(700, 404, 96, 53);
+    // cloud sea along the foot, layered puffs with lit tops
+    for (let layer = 0; layer < 3; layer++) {
+      const cy = 452 + layer * 26;
+      for (let i = 0; i < 14; i++) {
+        const cx = (i / 13) * 1024 + (rand(i * 7 + layer * 31) - 0.5) * 70;
+        const r = 46 + rand(i * 13 + layer) * 54 - layer * 6;
+        g.fillStyle = layer === 2
+          ? hexA(theme.flat, 0.96) : `rgba(255,255,255,${0.16 + layer * 0.1})`;
+        g.beginPath();
+        g.ellipse(cx, cy, r * 1.5, r * 0.42, 0, 0, Math.PI * 2);
+        g.fill();
+        if (layer < 2) {
+          g.fillStyle = hexA(theme.trim, 0.18);
+          g.beginPath();
+          g.ellipse(cx - r * 0.3, cy - r * 0.22, r * 0.8, r * 0.16, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
     }
-    // columns between the windows, gold capitals
-    for (const cx of [0, 341, 683, 1024]) {
-      const grad = g.createLinearGradient(cx - 26, 0, cx + 26, 0);
-      grad.addColorStop(0, "rgba(0,0,0,0.5)");
-      grad.addColorStop(0.42, "rgba(232,221,196,0.28)");
-      grad.addColorStop(0.58, "rgba(232,221,196,0.12)");
-      grad.addColorStop(1, "rgba(0,0,0,0.55)");
-      g.fillStyle = grad;
-      g.fillRect(cx - 24, 150, 48, 362);
-      g.fillStyle = hexA(theme.trim, 0.85);
-      g.fillRect(cx - 30, 138, 60, 10);
-      g.fillRect(cx - 30, 486, 60, 9);
-      g.fillStyle = "rgba(232,221,196,0.5)";
-      g.fillRect(cx - 30, 128, 60, 8);
-    }
-    // vault ribs sweeping over the top
-    g.strokeStyle = "rgba(232,221,196,0.34)";
-    g.lineWidth = 9;
-    for (const cx of [170, 512, 854]) {
-      g.beginPath();
-      g.moveTo(cx - 190, 128);
-      g.quadraticCurveTo(cx, -66, cx + 190, 128);
-      g.stroke();
-    }
-    g.strokeStyle = hexA(theme.trim, 0.5);
-    g.lineWidth = 2.4;
-    for (const cx of [170, 512, 854]) {
-      g.beginPath();
-      g.moveTo(cx - 190, 136);
-      g.quadraticCurveTo(cx, -58, cx + 190, 136);
-      g.stroke();
-    }
-    // marble floor sheen along the foot
-    const sheen = g.createLinearGradient(0, 452, 0, 512);
-    sheen.addColorStop(0, "rgba(232,221,196,0)");
-    sheen.addColorStop(1, "rgba(232,221,196,0.2)");
-    g.fillStyle = sheen;
-    g.fillRect(0, 452, 1024, 60);
     if (this.perf) {
       g.fillStyle = "rgba(6,8,20,0.2)";
       g.fillRect(0, 0, 1024, 512);
@@ -15730,7 +15717,7 @@ export class Game {
     const ctx = this.ctx;
     const tile = this.backdropTile(theme);
     // one cropped blit covering exactly the screen: the
-    // nave drifts at a tenth of camera speed behind the
+    // sky drifts at a tenth of camera speed behind the
     // action, and no pixel outside the screen is painted
     const th = cssH + 48;
     const tw = th * 2;
@@ -15749,7 +15736,7 @@ export class Game {
     }
   }
   private drawBackdrop(viewW: number, viewH: number) {
-    // きれいMAX paints the same nave as the light modes,
+    // きれいMAX paints the same sky as the light modes,
     // then the living layer breathes over it
     const theme = themeAt(this.py + PH);
     this.drawBackdropCrossfade(viewW, viewH, theme);
@@ -15787,9 +15774,9 @@ export class Game {
   private drawLivingBackdrop(viewW: number, viewH: number, theme: Theme) {
     const ctx = this.ctx;
     const t = this.time;
-    // shafts of stained light slanting from the windows,
+    // shafts of sunlight slanting through the open sky,
     // slowly breathing — one painted wedge, blitted
-    const wedge = this.fxSprite("cathedral-shaft", (g) => {
+    const wedge = this.fxSprite("sun-shaft", (g) => {
       const grad = g.createLinearGradient(0, 0, 0, 512);
       grad.addColorStop(0, "rgba(255,240,200,0.16)");
       grad.addColorStop(1, "rgba(255,240,200,0)");
@@ -15826,7 +15813,80 @@ export class Game {
       }
     }
     ctx.globalAlpha = 1;
-    void theme;
+    // drifting floating islands in mid-parallax, bobbing
+    // on their own clock, tinted by the floor's jewel colour
+    for (let i = 0; i < 5; i++) {
+      const w = 90 + rand(i * 19) * 130;
+      const ix = mod(i * 397 - this.camX * 0.22 - t * (4 + i * 1.6), viewW + 420) - 210;
+      const iy = viewH * (0.34 + rand(i * 23) * 0.3) + Math.sin(t * 0.5 + i * 2.1) * 9;
+      ctx.fillStyle = hexA(theme.deep, 0.55);
+      ctx.beginPath();
+      ctx.moveTo(ix - w / 2, iy);
+      ctx.lineTo(ix - w * 0.16, iy + w * 0.4);
+      ctx.lineTo(ix + w * 0.08, iy + w * 0.28);
+      ctx.lineTo(ix + w * 0.32, iy + w * 0.36);
+      ctx.lineTo(ix + w / 2, iy);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = hexA(theme.accent, 0.65);
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, w / 2, w * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // a tree or two on top
+      for (let j = 0; j < 2; j++) {
+        const tx = ix - w * 0.22 + j * w * 0.34 + rand(i * 7 + j) * 14;
+        ctx.strokeStyle = hexA(theme.deep, 0.8);
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(tx, iy - 2); ctx.lineTo(tx, iy - 20); ctx.stroke();
+        ctx.fillStyle = hexA(theme.accent, 0.8);
+        ctx.beginPath(); ctx.arc(tx, iy - 28, 11, 0, Math.PI * 2); ctx.fill();
+      }
+      // waterfall thread
+      const fall = ctx.createLinearGradient(0, iy, 0, iy + w * 0.85);
+      fall.addColorStop(0, "rgba(200,235,255,0.5)");
+      fall.addColorStop(1, "rgba(200,235,255,0)");
+      ctx.fillStyle = fall;
+      ctx.fillRect(ix + w * 0.3, iy, 4.5, w * 0.85);
+    }
+    // slow cloud bands crossing the view
+    for (let i = 0; i < 6; i++) {
+      const cx = mod(i * 317 - this.camX * 0.3 - t * (7 + i * 2.4), viewW + 460) - 230;
+      const cy = viewH * (0.16 + rand(i * 29) * 0.55);
+      const r = 52 + rand(i * 31) * 66;
+      ctx.fillStyle = "rgba(255,255,255,0.13)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r * 1.7, r * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hexA(theme.trim, 0.1);
+      ctx.beginPath();
+      ctx.ellipse(cx - r * 0.4, cy - r * 0.16, r * 0.9, r * 0.15, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // distant birds on day floors, fireflies on night floors
+    if (!theme.night) {
+      ctx.strokeStyle = "rgba(20,26,48,0.55)";
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 5; i++) {
+        const bx = mod(i * 263 - this.camX * 0.16 - t * 26, viewW + 160) - 80;
+        const by = viewH * 0.18 + rand(i * 37) * viewH * 0.2 + Math.sin(t * 1.7 + i * 2.4) * 7;
+        const flap = Math.sin(t * 7 + i * 1.9) * 5;
+        ctx.beginPath();
+        ctx.moveTo(bx - 11, by - flap);
+        ctx.quadraticCurveTo(bx - 4, by + 3, bx, by);
+        ctx.quadraticCurveTo(bx + 4, by + 3, bx + 11, by - flap);
+        ctx.stroke();
+      }
+    } else {
+      for (let i = 0; i < 22; i++) {
+        const fx = mod(rand(i * 43) * (viewW + 60) - this.camX * 0.2 +
+          Math.sin(t * (0.6 + rand(i * 3)) + i * 2.7) * 26, viewW + 60) - 30;
+        const fy = viewH * 0.3 + rand(i * 47) * viewH * 0.55 +
+          Math.cos(t * (0.8 + rand(i * 5)) + i * 1.9) * 14;
+        ctx.globalAlpha = 0.3 + 0.7 * Math.abs(Math.sin(t * 1.6 + i * 2.3));
+        ctx.fillStyle = "#ffe9a8";
+        ctx.beginPath(); ctx.arc(fx, fy, 2.1, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ----- きれい static scenery tile cache -----
@@ -16145,7 +16205,7 @@ export class Game {
     const ctx = this.ctx;
     const top = this.camY - 100;
     const bottom = this.camY + this.viewH + 100;
-    // a soft jewel wash per floor over the nave backdrop
+    // a soft jewel wash per floor over the sky backdrop
     if (!this.decorFloors) {
       this.decorFloors = [
         ...ALL_COURSES.map((c) => ({
@@ -16169,7 +16229,7 @@ export class Game {
       ctx.fillStyle = grad;
       ctx.fillRect(vx0, f.y - FLOOR_H, vx1 - vx0, FLOOR_H);
     }
-    // crypt stone between the entrance floor and the arena roof
+    // dark rock between the entrance floor and the arena roof
     if (bottom > HUB_Y + 148 && top < ARENA_Y - FLOOR_H + 60) {
       ctx.fillStyle = "#141a24";
       const cryptBottom = Math.min(bottom, ARENA_Y - FLOOR_H + 60);
@@ -16252,7 +16312,7 @@ export class Game {
     ctx.restore();
   }
 
-  // Doors and stalls: an arched doorway with its name over
+  // Doors and stalls: a round-topped doorway with its name over
   // it, the gathering hall's shop / exchange / mirror /
   // duel gate dressed as their own furniture, and a prompt
   // chip over whichever one is in reach. Plain shapes and
@@ -17514,47 +17574,87 @@ export class Game {
         continue;
       }
       if (s.kind === "ground") {
-        // marble terrace: ivory checker inlay on the walking
-        // surface, dark stone plinth with arch niches below,
-        // a gold string course between them
+        // floating-island terrace: a grassy stone top over
+        // layered rock strata, with roots, glowing crystals
+        // and vines hanging into the sky below
         const gx0 = staticOnly ? s.x : Math.max(s.x, left);
         const gx1 = staticOnly ? s.x + s.w : Math.min(s.x + s.w, right);
-        ctx.fillStyle = theme.ground;
+        const rock = ctx.createLinearGradient(0, s.y, 0, s.y + s.h);
+        rock.addColorStop(0, theme.ground);
+        rock.addColorStop(1, theme.deep);
+        ctx.fillStyle = rock;
         ctx.fillRect(gx0, s.y, gx1 - gx0, s.h);
-        // arch niches in the plinth
-        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        // rock strata, wavy bands with a lit upper edge
+        for (let band = 0; band < 5; band++) {
+          const by = s.y + 44 + band * ((s.h - 60) / 5);
+          if (by > s.y + s.h - 16) break;
+          ctx.fillStyle = band % 2 ? "rgba(0,0,0,0.22)" : "rgba(255,255,255,0.05)";
+          ctx.beginPath();
+          ctx.moveTo(gx0, by);
+          for (let x = gx0; x <= gx1; x += 56)
+            ctx.lineTo(x, by + Math.sin(x * 0.02 + band * 1.7) * 5);
+          ctx.lineTo(gx1, by + 16);
+          ctx.lineTo(gx0, by + 16);
+          ctx.closePath(); ctx.fill();
+        }
+        // faceted rock shards
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
         ctx.beginPath();
-        for (let ax = Math.floor(gx0 / 110) * 110 + 18; ax < gx1 - 40; ax += 110) {
-          ctx.moveTo(ax, s.y + s.h - 12);
-          ctx.lineTo(ax, s.y + 74);
-          ctx.quadraticCurveTo(ax + 34, s.y + 34, ax + 68, s.y + 74);
-          ctx.lineTo(ax + 68, s.y + s.h - 12);
+        for (let ax = Math.floor(gx0 / 110) * 110 + 14; ax < gx1 - 30; ax += 110) {
+          const seed = Math.abs(Math.sin(ax * 12.9898)) * 40;
+          ctx.moveTo(ax, s.y + 60 + seed);
+          ctx.lineTo(ax + 30, s.y + 96 + seed);
+          ctx.lineTo(ax + 58, s.y + 58 + seed);
+          ctx.lineTo(ax + 44, s.y + 130 + seed);
+          ctx.lineTo(ax + 16, s.y + 128 + seed);
           ctx.closePath();
         }
         ctx.fill();
-        ctx.strokeStyle = hexA(theme.trim, 0.4);
-        ctx.lineWidth = 2;
+        // glowing crystals embedded in the rock
+        for (let ax = Math.floor(gx0 / 170) * 170 + 60; ax < gx1 - 20; ax += 170) {
+          const seed = Math.abs(Math.sin(ax * 78.233)) * 90;
+          const cy2 = s.y + 84 + seed;
+          if (cy2 > s.y + s.h - 30) continue;
+          ctx.fillStyle = hexA(theme.accent, 0.9);
+          ctx.beginPath();
+          ctx.moveTo(ax, cy2 - 17);
+          ctx.lineTo(ax + 8, cy2);
+          ctx.lineTo(ax, cy2 + 17);
+          ctx.lineTo(ax - 8, cy2);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.75)";
+          ctx.beginPath();
+          ctx.moveTo(ax, cy2 - 17);
+          ctx.lineTo(ax + 4, cy2 - 2);
+          ctx.lineTo(ax, cy2 + 4);
+          ctx.lineTo(ax - 4, cy2 - 2);
+          ctx.closePath(); ctx.fill();
+        }
+        // hanging roots and vines from the top edge
+        ctx.strokeStyle = hexA(theme.accent, 0.55);
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        for (let ax = Math.floor(gx0 / 110) * 110 + 18; ax < gx1 - 40; ax += 110) {
-          ctx.moveTo(ax, s.y + s.h - 12);
-          ctx.lineTo(ax, s.y + 74);
-          ctx.quadraticCurveTo(ax + 34, s.y + 34, ax + 68, s.y + 74);
-          ctx.lineTo(ax + 68, s.y + s.h - 12);
+        for (let ax = Math.floor(gx0 / 86) * 86 + 30; ax < gx1 - 10; ax += 86) {
+          const len = 34 + Math.abs(Math.sin(ax * 3.7)) * 52;
+          ctx.moveTo(ax, s.y + 20);
+          ctx.quadraticCurveTo(ax + 7, s.y + 20 + len * 0.6, ax - 3, s.y + 20 + len);
         }
         ctx.stroke();
-        // checker inlay band
-        const cellW = 46;
-        for (let cx2 = Math.floor(gx0 / cellW) * cellW; cx2 < gx1; cx2 += cellW) {
-          const dark = Math.round(cx2 / cellW) % 2 === 0;
-          ctx.fillStyle = dark ? theme.plat : theme.groundTop;
-          ctx.fillRect(Math.max(cx2, gx0), s.y - 8, Math.min(cellW, gx1 - cx2), 20);
-        }
-        ctx.fillStyle = "rgba(255,255,255,0.5)";
-        ctx.fillRect(gx0, s.y - 8, gx1 - gx0, 3);
+        // walking surface: pale stone with a grassy accent lip
+        ctx.fillStyle = theme.groundTop;
+        ctx.fillRect(gx0, s.y - 8, gx1 - gx0, 20);
+        ctx.fillStyle = hexA(theme.accent, 0.85);
+        ctx.fillRect(gx0, s.y - 8, gx1 - gx0, 6);
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        ctx.fillRect(gx0, s.y - 8, gx1 - gx0, 2.4);
+        // stone speckle on the surface band
+        ctx.fillStyle = "rgba(0,0,0,0.16)";
+        ctx.beginPath();
+        for (let cx2 = Math.floor(gx0 / 46) * 46 + 12; cx2 < gx1; cx2 += 46)
+          ctx.ellipse(cx2, s.y + 5, 6, 2.6, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = theme.trim;
         ctx.fillRect(gx0, s.y + 12, gx1 - gx0, 3.4);
-        ctx.fillStyle = hexA(theme.accent, 0.55);
-        ctx.fillRect(gx0, s.y + 19, gx1 - gx0, 2);
         ctx.fillStyle = "rgba(0,0,0,0.35)";
         ctx.fillRect(gx0, s.y + s.h - 12, gx1 - gx0, 12);
       } else if (s.star) {
@@ -17650,7 +17750,7 @@ export class Game {
           ctx.fill();
         }
         if (s.w <= 20 && s.h > 400) {
-          // the atelier screen: stained-glass diamonds
+          // the atelier screen: crystal diamonds
           for (let gy = s.y + 60; gy < s.y + s.h - 40; gy += 92) {
             ctx.fillStyle = hexA(theme.accent, 0.85);
             ctx.beginPath();
@@ -17895,7 +17995,7 @@ export class Game {
     if (b.kind === "rebirth") {
       const gain = this.rebirthGain();
       return {
-        title: this.save.rebirths > 0 ? `転生の祭壇（転生${this.save.rebirths}回）` : "転生の祭壇",
+        title: this.save.rebirths > 0 ? `転生の泉（転生${this.save.rebirths}回）` : "転生の泉",
         label: "転生",
         lines: [
           `人生をリセット。星の欠片1個で全コイン+20%（いま${fmtMul(this.rebirthMul())}）`,

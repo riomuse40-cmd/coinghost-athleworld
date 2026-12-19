@@ -30,6 +30,7 @@ import {
 AirHockeyGame, BaseballGame, BilliardsGame, BoxingGame,
 Connect4Game, HitBlowGame, SkiGame, SoccerPkGame,
 } from "./versus-games-ui";
+import { CrashGame, TightropeGame } from "./new-games-ui";
 import {
 PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
@@ -113,6 +114,7 @@ const KIND_SYMBOL: Record<string, string> = {
   defense: "盾", boss: "鬼", danmaku: "弾", sniper: "的", slash: "剣",
   connect4: "●", airhockey: "◎", baseball: "球", soccerpk: "蹴",
   boxing: "拳", billiards: "玉", ski: "旗", hitblow: "数",
+  crash: "墜", tightrope: "綱",
   fishing: "釣", archery: "弓", golf: "穴", bowling: "瓶", crane: "掴",
   stack: "積", speed: "札", memory: "憶", daifugo: "富", blackjack: "21",
   reversi: "白", maze: "迷", poker: "♠", oldmaid: "婆", highlow: "⇅",
@@ -378,7 +380,7 @@ export function PlayScreen(props: PlayScreenProps) {
     <div
       className={`absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（全38種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（全53種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -557,7 +559,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 課金ショップ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  コインで買える道具 全38種×12段階
+                  コインで買える道具 全53種×12段階
                 </span>
               </button>
               <button
@@ -1308,6 +1310,18 @@ export function PlayScreen(props: PlayScreenProps) {
           <HitBlowGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             onFinish={(score, ratio, note) => finish("hitblow", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "crash" && (
+          <CrashGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("crash", session.feeLog, score, ratio, note)}
+          />
+        )}
+        {session?.kind === "tightrope" && (
+          <TightropeGame
+            light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            onFinish={(score, ratio, note) => finish("tightrope", session.feeLog, score, ratio, note)}
           />
         )}
       </div>

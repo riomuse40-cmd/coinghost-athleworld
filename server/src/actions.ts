@@ -3773,7 +3773,7 @@ export const Actions = {
         "wheel", "pusher", "scratch", "bingo",
         "defense", "boss", "danmaku", "sniper", "slash",
         "connect4", "airhockey", "baseball", "soccerpk",
-        "boxing", "billiards", "ski", "hitblow",
+        "boxing", "billiards", "ski", "hitblow", "crash", "tightrope",
       ]),
       score: z.number().int().min(0).max(100000),
     }),
@@ -3807,7 +3807,7 @@ export const Actions = {
         boss: 6000, danmaku: 6000, sniper: 5000, slash: 6000,
         connect4: 2600, airhockey: 2600, baseball: 3200,
         soccerpk: 3000, boxing: 3000, billiards: 3200,
-        ski: 3200, hitblow: 2000,
+        ski: 3200, hitblow: 2000, crash: 90000, tightrope: 6000,
       };
       if (args.score > (caps[args.kind] ?? 0))
         return refuse("ありえない得点は登録できない");
@@ -3896,7 +3896,7 @@ export const Actions = {
         "wheel", "pusher", "scratch", "bingo",
         "defense", "boss", "danmaku", "sniper", "slash",
         "connect4", "airhockey", "baseball", "soccerpk",
-        "boxing", "billiards", "ski", "hitblow",
+        "boxing", "billiards", "ski", "hitblow", "crash", "tightrope",
       ]),
     }),
     response: z.object({

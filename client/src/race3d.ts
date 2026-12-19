@@ -465,7 +465,7 @@ function buildScenery(g: Geo, kind: string, seed: number,
 
 // ---------- static world ----------
 // The circuit is built in segment-range chunks plus one
-// "far" buffer (ground plane, mountain ring, cathedral).
+// "far" buffer (ground plane, mountain ring, star tower).
 // The renderer draws only chunks whose bounding sphere
 // is within view distance and not behind the camera, so
 // the far side of the course — most of the scenery —
@@ -896,7 +896,7 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
   const span = Math.max(maxX - minX, maxZ - minZ);
 
-  // far buffer: ground plane, mountain ring, cathedral —
+  // far buffer: ground plane, mountain ring, star tower —
   // always drawn, a few thousand triangles at most
   const far = new Geo();
   const gs = span * 1.9 + 700;
@@ -925,24 +925,27 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
         far.cone(0, h * 0.86, 0, h * 0.2, h * 0.3, "#eceff1", 9);
     }
     if (detail >= 2) {
-      // cathedral silhouette with glowing stained glass
+      // star tower silhouette: round observatory tower
+      // with a dome, side turrets and lit round windows
       far.xf = {
         ox: cx - span * 0.52, oy: minY + 6, oz: cz - span * 0.4,
         rx: 0.8, rz: 0.6, tx: -0.6, tz: 0.8,
       };
       const dark = "#141c33";
-      far.box(0, 13, 0, 44, 26, 30, dark);
-      far.prism(0, 26, 0, 48, 16, 34, dark);
-      for (const tx of [-30, 30]) {
-        far.box(tx, 22, 0, 11, 44, 11, dark);
-        far.cone(tx, 52, 0, 8.5, 18, dark, 4);
-        far.sphere(tx, 62, 0, 1.6, 1.6, 1.6, "#ffd54f", 7, 5, 0.7);
+      far.cylinder(0, 26, 0, 13, 52, dark, 14, "y");
+      far.sphere(0, 52, 0, 14.5, 10, 14.5, dark, 14, 7);
+      far.cone(0, 66, 0, 2.2, 10, dark, 6);
+      far.sphere(0, 73, 0, 2, 2, 2, "#ffd54f", 7, 5, 0.7);
+      for (const tx of [-24, 24]) {
+        far.cylinder(tx, 18, 0, 6.5, 36, dark, 10, "y");
+        far.cone(tx, 43, 0, 8.5, 15, dark, 10);
+        far.sphere(tx, 52, 0, 1.6, 1.6, 1.6, "#ffd54f", 7, 5, 0.7);
       }
       const glass = ["#4fc3f7", "#ba68c8", "#ffd54f", "#81c784", "#f48fb1"];
       glass.forEach((col, i) => {
-        far.box((i - 2) * 8, 11, 15.2, 4.4, 15, 0.4, col, 0, 0.8);
+        far.cylinder(Math.sin(i * 1.4) * 6, 12 + i * 8, 12.6, 2.2, 0.5, col, 10, "z", 0.8);
       });
-      far.cylinder(0, 31, 15.2, 5, 0.5, "#ffd54f", 12, "z", 0.7);
+      far.cylinder(0, 55, 13.8, 3.4, 0.5, "#fff3c4", 12, "z", 0.7);
     }
   }
   far.xf = null;

@@ -19,6 +19,17 @@
    these lines its CSS loses nearly every utility. The Muse
    build scans the same files either way. */
 @source "./App.tsx";
+@source "./game.ts";
+@source "./race-ui.tsx";
+@source "./play-ui.tsx";
+@source "./cards-ui.tsx";
+@source "./more-games-ui.tsx";
+@source "./extra-games-ui.tsx";
+@source "./gamble-ui.tsx";
+@source "./gamble-hall-ui.tsx";
+@source "./pve-ui.tsx";
+@source "./versus-games-ui.tsx";
+@source "./new-games-ui.tsx";
 @source "./main.tsx";
 
 @theme {
@@ -218,7 +229,7 @@
   .panel-in, .stone-drop, .reel-pop, .coin-pop { animation: none; }
 }
 
-/* Graphics pass: cathedral light rays behind the title
+/* Graphics pass: starlight rays behind the title
    panel and a carpet aisle on the gamble floor. Pure CSS
    gradients, no image download; perf-light kills the
    animation and the perf renderers never add these. */

@@ -2781,7 +2781,7 @@ function drawSprite(
         ellipse(ctx, w * 0.12, -w * 0.72, w * 0.05, w * 0.09, "rgba(255,255,255,0.9)");
     }
   } else {
-    // cathedral pillar with a gold capital
+    // stone pillar with a gold capital and a star lamp
     const ph = w * 1.7;
     ctx.fillStyle = flat ? "#78909c" : "#455a64";
     ctx.fillRect(-w * 0.16, -ph, w * 0.32, ph);
@@ -2885,33 +2885,41 @@ export function drawRace(
     };
     ridge(viewH * 0.2, theme.mountainFar, s.bgOffset * 0.55, 1.7);
     ridge(viewH * 0.13, theme.mountainNear, s.bgOffset * 1.1, 4.2);
-    // the cathedral silhouette on its hill
+    // the star tower silhouette on its hill: a round
+    // observatory tower with a dome and lit round windows
     const catX = viewW * (0.2 - ((s.bgOffset * 0.8) % 0.9));
     const catY = horizon + 2;
     const cs = viewH * 0.00115;
     ctx.fillStyle = "#141c33";
-    ctx.fillRect(catX - 60 * cs, catY - 90 * cs, 120 * cs, 90 * cs);
-    poly(ctx, [[catX - 66 * cs, catY - 90 * cs], [catX, catY - 150 * cs], [catX + 66 * cs, catY - 90 * cs]], "#141c33");
-    for (const tx of [-88, 88]) {
-      ctx.fillRect(catX + tx * cs - 13 * cs, catY - 150 * cs, 26 * cs, 150 * cs);
-      poly(ctx, [[catX + tx * cs - 17 * cs, catY - 150 * cs], [catX + tx * cs, catY - 205 * cs], [catX + tx * cs + 17 * cs, catY - 150 * cs]], "#141c33");
-      ellipse(ctx, catX + tx * cs, catY - 212 * cs, 4 * cs, 4 * cs, "#ffd54f");
+    // tapered round tower
+    poly(ctx, [
+      [catX - 34 * cs, catY], [catX - 24 * cs, catY - 168 * cs],
+      [catX + 24 * cs, catY - 168 * cs], [catX + 34 * cs, catY],
+    ], "#141c33");
+    // side turrets with cone roofs
+    for (const tx of [-62, 62]) {
+      ctx.fillRect(catX + tx * cs - 13 * cs, catY - 118 * cs, 26 * cs, 118 * cs);
+      poly(ctx, [[catX + tx * cs - 18 * cs, catY - 118 * cs], [catX + tx * cs, catY - 168 * cs], [catX + tx * cs + 18 * cs, catY - 118 * cs]], "#141c33");
+      ellipse(ctx, catX + tx * cs, catY - 174 * cs, 4 * cs, 4 * cs, "#ffd54f");
     }
-    // stained glass glowing against the dusk
+    // observatory dome + star finial
+    ctx.beginPath();
+    ctx.arc(catX, catY - 168 * cs, 30 * cs, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(catX - 2 * cs, catY - 216 * cs, 4 * cs, 20 * cs);
+    ellipse(ctx, catX, catY - 222 * cs, 6 * cs, 6 * cs, "#ffd54f");
+    // lit round windows spiralling up the tower
     const glassCols = ["#4fc3f7", "#ba68c8", "#ffd54f", "#81c784", "#f48fb1"];
-    for (let i = 0; i < 5; i++) {
-      ctx.fillStyle = glassCols[i] as string;
-      const gx = catX + (i - 2) * 24 * cs;
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = glassCols[i % glassCols.length] as string;
+      const wy = catY - (26 + i * 20) * cs;
+      const wx = catX + Math.sin(i * 1.4) * 13 * cs;
       ctx.beginPath();
-      ctx.moveTo(gx - 7 * cs, catY - 18 * cs);
-      ctx.lineTo(gx - 7 * cs, catY - 58 * cs);
-      ctx.quadraticCurveTo(gx, catY - 76 * cs, gx + 7 * cs, catY - 58 * cs);
-      ctx.lineTo(gx + 7 * cs, catY - 18 * cs);
-      ctx.closePath();
+      ctx.arc(wx, wy, 5.5 * cs, 0, Math.PI * 2);
       ctx.fill();
     }
-    ellipse(ctx, catX, catY - 108 * cs, 13 * cs, 13 * cs, "#ffd54f");
-    ellipse(ctx, catX, catY - 108 * cs, 9 * cs, 9 * cs, "#ba68c8");
+    ellipse(ctx, catX, catY - 182 * cs, 8 * cs, 8 * cs, "#fff3c4");
   }
 
   // ----- road -----

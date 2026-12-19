@@ -1,5 +1,5 @@
 // 遊び広場: the coin-play corner of the gathering hall —
-// fifty-one coin games beside the kart race, all inside the
+// fifty-three coin games beside the kart race, all inside the
 // one stall so the hall itself never gets denser. Every
 // one is played with the hands, never by tapping alone:
 // fishing is timing the strike and working the reel,
@@ -26,7 +26,8 @@ export type PlayKind =
   | "wheel" | "pusher" | "scratch" | "bingo"
   | "defense" | "boss" | "danmaku" | "sniper" | "slash"
   | "connect4" | "airhockey" | "baseball" | "soccerpk"
-  | "boxing" | "billiards" | "ski" | "hitblow";
+  | "boxing" | "billiards" | "ski" | "hitblow"
+  | "crash" | "tightrope";
 
 export const PLAY_KIND_IDS: PlayKind[] = [
   "fishing", "archery", "golf", "bowling", "crane", "stack", "maze",
@@ -40,9 +41,10 @@ export const PLAY_KIND_IDS: PlayKind[] = [
   "defense", "boss", "danmaku", "sniper", "slash",
   "connect4", "airhockey", "baseball", "soccerpk",
   "boxing", "billiards", "ski", "hitblow",
+  "crash", "tightrope",
 ];
 
-// Category shelves so fifty-one games stay browsable without
+// Category shelves so fifty-three games stay browsable without
 // a wall of tabs: the plaza filters by these, the hall
 // itself never gets denser.
 export const PLAY_CATEGORIES = [
@@ -76,6 +78,7 @@ export const PLAY_CATEGORY: Record<PlayKind, Exclude<PlayCategoryId, "all"> | "g
   baseball: "versus", soccerpk: "versus",
   boxing: "versus", billiards: "versus",
   ski: "versus", hitblow: "versus",
+  crash: "gamble", tightrope: "skill",
 };
 
 export interface PlayGearDef {
@@ -394,6 +397,18 @@ export const PLAY_KINDS: {
     how: "計算問題の答えを4択から選ぶ。速く正解するほど高得点、連続正解でボーナス。だんだん難しくなる",
   },
   {
+    kind: "crash",
+    name: "星屑クラッシュ",
+    tagline: "墜落前に降りろ",
+    how: "参加費が持ち点1000点になる。賭け点を決めて星のロケットを打ち上げると倍率が跳ね上がる。墜落する前に降りれば倍率ぶん増え、墜落すれば賭け点は消える。自動で降りる倍率も決められる。還元率は約97%。精算したときの持ち点が得点",
+  },
+  {
+    kind: "tightrope",
+    name: "狐の綱渡り",
+    tagline: "風に耐えて遠くへ",
+    how: "塔と塔のあいだの綱を渡る。←→（または左右ボタン長押し）で体の傾きを押し戻し、突風に耐えながら星を集める。1mで10点、星1個で100点。傾きすぎると落ちて終わり",
+  },
+  {
     kind: "dice",
     name: "星屑ダイスポーカー",
     tagline: "5回戦・役を作れ",
@@ -536,6 +551,8 @@ const NEW_GEAR_BASE: { kind: PlayKind; item: string; loaner: string; helps: stri
   { kind: "billiards", item: "キュー", loaner: "広間のキュー", helps: "狙いの線が長くなり、ポケットも広くなる" },
   { kind: "ski", item: "スキー板", loaner: "広間の板", helps: "曲がりやすくなり、門も少し広くなる" },
   { kind: "hitblow", item: "推理ノート", loaner: "広間のノート", helps: "CPUが迷いやすくなり、ヒントも出る" },
+  { kind: "crash", item: "星ロケット", loaner: "広間のロケット", helps: "墜落点が少し先へずれる" },
+  { kind: "tightrope", item: "バランス棒", loaner: "広間の棒", helps: "体の揺れが少し収まりやすくなる" },
 ];
 for (const base of NEW_GEAR_BASE) {
   GEAR_TIERS.forEach((tier, power) => {
@@ -597,6 +614,7 @@ export const PLAY_RIVAL_TARGET: Record<PlayKind, number> = {
   defense: 900, boss: 900, danmaku: 900, sniper: 800, slash: 900,
   connect4: 850, airhockey: 850, baseball: 800, soccerpk: 850,
   boxing: 850, billiards: 800, ski: 900, hitblow: 700,
+  crash: 1000, tightrope: 900,
 };
 
 // Rival strength the fox chooses before the round: a
@@ -628,7 +646,7 @@ export const PLAY_COLLECTION: PlayCollectionDef[] = [
   { id: "col-muryo", name: "無量大数の星杯", desc: "広場の報酬 +3%（ずっと）", price: 1e68 },
   { id: "col-muryo2", name: "無量大数^2の星冠", desc: "広場の報酬 +3%（ずっと）", price: 1e136 },
   { id: "col-muryo3", name: "無量大数^3の星玉座", desc: "広場の報酬 +3%（ずっと）", price: 1e204 },
-  { id: "col-muryo4", name: "無量大数^4の星大聖堂", desc: "広場の報酬 +3%（ずっと）", price: 1e272 },
+  { id: "col-muryo4", name: "無量大数^4の星の塔", desc: "広場の報酬 +3%（ずっと）", price: 1e272 },
   { id: "col-muryo4x8", name: "星屑宇宙そのもの", desc: "広場の報酬 +3%（ずっと）", price: 8e272 },
 ];
 export const playCollectionBonus = (ownedCount: number): number =>
@@ -802,6 +820,10 @@ export function gearEffectText(kind: PlayKind, power: number): string {
       return `曲がる速さ+${p * 4}%・門の半分の幅+${Math.min(44, p * 4)}px`;
     case "hitblow":
       return `CPUが迷う確率+${Math.min(42, p * 6)}%${p >= 3 ? "・3回目でヒント" : ""}`;
+    case "crash":
+      return `墜落点+${(Math.min(10, p) * 0.8).toFixed(1)}%（還元率が少し上がる）`;
+    case "tightrope":
+      return `揺れの増え方-${Math.min(4, p) * 6}%・星の得点はそのまま`;
   }
 }
 
@@ -844,5 +866,5 @@ export const gambleItemBonus = (distinctOwned: number): number =>
 export const PLAY_GAMBLE_KINDS: PlayKind[] = [
   "autoslot", "pachinko", "roulette", "horserace", "wheel",
   "pusher", "scratch", "bingo", "slot", "blackjack",
-  "poker", "highlow", "dice",
+  "poker", "highlow", "dice", "crash",
 ];
