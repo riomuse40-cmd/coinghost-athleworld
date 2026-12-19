@@ -12,7 +12,7 @@
 //     the shim, whose actionFields() returns the same limits)
 import tailwindPlugin from "bun-plugin-tailwind";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const rootDir = resolve(import.meta.dir, "..");
 // Tailwind's automatic content detection keys off the working
@@ -35,6 +35,11 @@ const aliasPlugin = {
     }));
     // Painted backgrounds ship to GitHub as .jpg.b64 text (the
     // snapshot push is UTF-8 only); inline them as data URIs.
+    // Resolve must succeed even though the .jpg itself is absent
+    // from the repository, or the build fails before onLoad.
+    build.onResolve({ filter: /\.jpg$/ }, (args) => ({
+      path: resolve(dirname(args.importer), args.path),
+    }));
     build.onLoad({ filter: /\.jpg$/ }, async (args) => {
       const { existsSync } = await import("node:fs");
       const b64 = existsSync(args.path)
