@@ -15,6 +15,7 @@
 // so its wins land; these are the quick machines.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtShort } from "./game";
+import { ReelColumn } from "./reel";
 import type { CardGameProps } from "./cards-ui";
 
 function Hud(props: { perf: boolean; children: ReactNode }) {
@@ -139,13 +140,13 @@ export function BigWin(props: { perf: boolean; text: string }) {
 // ---------- オートスロット ----------
 
 const SLOT_SYMBOLS = [
-  { mark: "7", color: "#e53935", weight: 2, pay: 50 },
-  { mark: "★", color: "#f9a825", weight: 3, pay: 25 },
-  { mark: "◆", color: "#8e24aa", weight: 3, pay: 12 },
-  { mark: "♥", color: "#ec407a", weight: 4, pay: 6 },
-  { mark: "●", color: "#1e88e5", weight: 5, pay: 4 },
-  { mark: "▲", color: "#43a047", weight: 6, pay: 3 },
-  { mark: "■", color: "#fb8c00", weight: 7, pay: 2 },
+  { mark: "7", color: "#e53935", pay: 50 },
+  { mark: "★", color: "#f9a825", pay: 25 },
+  { mark: "◆", color: "#8e24aa", pay: 12 },
+  { mark: "♥", color: "#ec407a", pay: 6 },
+  { mark: "●", color: "#1e88e5", pay: 4 },
+  { mark: "▲", color: "#43a047", pay: 3 },
+  { mark: "■", color: "#fb8c00", pay: 2 },
 ] as const;
 const SLOT_LINES = [
   [0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2],
@@ -155,6 +156,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [chips, setChips] = useState(1000);
   const [bet, setBet] = useState<number | "all">(50);
   const [grid, setGrid] = useState<number[]>([0, 1, 2, 3, 4, 5, 6, 0, 1]);
+  const [spinKey, setSpinKey] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [auto, setAuto] = useState(false);
   const [flash, setFlash] = useState("");
@@ -183,24 +185,24 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
     s.chips -= stake;
     setChips(s.chips);
     setSpins((n) => n + 1);
+    // symbols equally likely whatever they pay, except
+    // 7 slightly rarer (weight 8 against 10)
     const pick = () => {
-      const total = SLOT_SYMBOLS.reduce(
-        (a, sym, i) => a + sym.weight + (i === 0 ? power * 0.35 : 0), 0);
-      let roll = Math.random() * total;
+      let roll = Math.random() * (8 + 10 * (SLOT_SYMBOLS.length - 1));
       for (let i = 0; i < SLOT_SYMBOLS.length; i++) {
-        roll -= (SLOT_SYMBOLS[i] as typeof SLOT_SYMBOLS[number]).weight +
-          (i === 0 ? power * 0.35 : 0);
+        roll -= i === 0 ? 8 : 10;
         if (roll <= 0) return i;
       }
       return SLOT_SYMBOLS.length - 1;
     };
     const final = Array.from({ length: 9 }, pick);
+    // reels travel downward and settle left to right
+    setGrid(final);
+    setSpinKey((k) => k + 1);
     let ticks = 0;
     const iv = window.setInterval(() => {
       ticks += 1;
-      setGrid(final.map((v, i) =>
-        ticks > 3 + (i % 3) * 3 ? v : Math.floor(Math.random() * SLOT_SYMBOLS.length)));
-      if (ticks < 10) return;
+      if (ticks < 14) return;
       window.clearInterval(iv);
       setGrid(final);
       let payout = 0;
@@ -269,26 +271,23 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
         role="img"
         aria-label="スロットの絵柄"
       >
-        {grid.map((v, i) => {
-          const sym = SLOT_SYMBOLS[v] as typeof SLOT_SYMBOLS[number];
-          return (
-            <div
-              key={i}
-              className={`flex aspect-square items-center justify-center rounded-2xl font-black ${
-                perf ? "bg-white text-[52px]" : "bg-white text-[48px]"
-              }`}
-              style={{ color: sym.color }}
-            >
-              {sym.mark}
-            </div>
-          );
-        })}
+        {[0, 1, 2].map((col) => (
+          <ReelColumn
+            key={col}
+            symbols={SLOT_SYMBOLS}
+            final={[grid[col] as number, grid[col + 3] as number, grid[col + 6] as number]}
+            spinKey={spinKey}
+            durationMs={280 + col * 80}
+            perf={perf}
+            textClass={perf ? "text-[52px]" : "text-[48px]"}
+          />
+        ))}
       </div>
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
         <Msg perf={perf}>
-          {flash || "5ラインでそろうと配当。777は50倍、★は25倍"}
+          {flash || "5ラインでそろうと配当。777は50倍、★は25倍。絵柄はほぼ同じ確率（7だけ少し出にくい）"}
           {streak >= 2 ? `（${streak}連チャン中！）` : ""}
         </Msg>
       )}

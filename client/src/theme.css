@@ -30,6 +30,7 @@
 @source "./pve-ui.tsx";
 @source "./versus-games-ui.tsx";
 @source "./new-games-ui.tsx";
+@source "./reel.tsx";
 @source "./main.tsx";
 
 @theme {
@@ -258,4 +259,50 @@
     radial-gradient(ellipse at 50% 0%, rgba(198,40,40,0.30), transparent 60%),
     repeating-linear-gradient(90deg, rgba(255,213,79,0.05) 0 26px, transparent 26px 52px),
     linear-gradient(180deg, #160a2e 0%, #0a0518 70%);
+}
+
+/* Slot reels travel downward like a physical machine:
+   symbols enter from the top, blur while fast, decelerate
+   and settle with a small bounce. Transform/filter only.
+   perf-light disables animations wholesale, leaving the
+   strip resting on its final symbols. */
+@keyframes reel-drop {
+  0% { transform: translateY(var(--reel-from)); filter: blur(3px); }
+  65% { filter: blur(1.5px); }
+  88% { transform: translateY(6px); filter: blur(0); }
+  94% { transform: translateY(-3px); }
+  100% { transform: translateY(0); filter: blur(0); }
+}
+@keyframes reel-drop-flat {
+  0% { transform: translateY(var(--reel-from)); }
+  88% { transform: translateY(5px); }
+  94% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+.reel-drop {
+  animation: reel-drop var(--reel-ms) cubic-bezier(0.12, 0.82, 0.22, 1) both;
+  will-change: transform;
+}
+.reel-drop-flat {
+  animation: reel-drop-flat var(--reel-ms) cubic-bezier(0.12, 0.82, 0.22, 1) both;
+  will-change: transform;
+}
+/* Manual-stop reel: continuous downward loop. */
+@keyframes reel-loop {
+  from { transform: translateY(-50%); }
+  to { transform: translateY(0); }
+}
+.reel-loop {
+  animation: reel-loop var(--reel-ms) linear infinite;
+  will-change: transform;
+}
+@keyframes reel-settle {
+  0% { transform: translateY(-14px); }
+  55% { transform: translateY(5px); }
+  80% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+.reel-settle { animation: reel-settle 0.28s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .reel-drop, .reel-drop-flat, .reel-loop, .reel-settle { animation: none; }
 }

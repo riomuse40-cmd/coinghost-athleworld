@@ -4998,6 +4998,38 @@ export function App() {
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
               <div className="font-display text-[24px] font-black text-[#1d2b45]">設定</div>
+              <div className="mt-3 text-[17px] font-black text-[#37474f]">
+                携帯モード／PCモード
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="操作する端末">
+                {([
+                  ["auto", "自動", "端末に合わせる"],
+                  ["mobile", "携帯", "操作キーを大きく"],
+                  ["pc", "PC", "キーボードで操作"],
+                ] as const).map(([id, name, desc]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={deviceMode === id}
+                    aria-label={`操作する端末を${name}にする`}
+                    onClick={() => pickDeviceMode(id)}
+                    className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
+                      deviceMode === id
+                        ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                        : "bg-[#eceff1] text-[#37474f]"
+                    }`}
+                  >
+                    <span className="block text-[17px] font-black">{name}</span>
+                    <span className={`mt-0.5 block text-[12.5px] font-bold leading-snug ${deviceMode === id ? "text-white/75" : "text-[#78909c]"}`}>
+                      {desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
+                携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。PCでは画面のキーを消してキーボード操作に集中できる。
+              </p>
               {slotPicker(false)}
               {transferPanel(false)}
               <div className="mt-4 rounded-2xl bg-[#f4ecd8] px-3.5 py-3 ring-1 ring-[#c9a227]/60">
@@ -5166,38 +5198,6 @@ export function App() {
                     : `注ぐには${fmtLog10(hud?.altarCostLog ?? 6)}枚必要`}
                 </button>
               </div>
-              <div className="mt-5 text-[17px] font-black text-[#37474f]">
-                操作する端末
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="操作する端末">
-                {([
-                  ["auto", "自動", "端末に合わせる"],
-                  ["mobile", "携帯", "操作キーを大きく"],
-                  ["pc", "PC", "キーボードで操作"],
-                ] as const).map(([id, name, desc]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={deviceMode === id}
-                    aria-label={`操作する端末を${name}にする`}
-                    onClick={() => pickDeviceMode(id)}
-                    className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
-                      deviceMode === id
-                        ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
-                        : "bg-[#eceff1] text-[#37474f]"
-                    }`}
-                  >
-                    <span className="block text-[17px] font-black">{name}</span>
-                    <span className={`mt-0.5 block text-[12.5px] font-bold leading-snug ${deviceMode === id ? "text-white/75" : "text-[#78909c]"}`}>
-                      {desc}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
-                携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。PCでは画面のキーを消してキーボード操作に集中できる。
-              </p>
               <div className="mt-5 text-[17px] font-black text-[#37474f]">
                 画質とラグ
               </div>

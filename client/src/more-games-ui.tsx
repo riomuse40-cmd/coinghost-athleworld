@@ -4,7 +4,7 @@
 // in, prize by score out, coin-bought gear helps a
 // little and survives rebirth). All inside the one stall,
 // so the hall itself never gets denser.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { fmtShort } from "./game";
 import type { CardGameProps } from "./cards-ui";
 
@@ -776,14 +776,32 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
             type="button"
             aria-label={spinning[i] ? `${i + 1}番目のリールを止める` : `${i + 1}番目のリール（${SLOT_SYMBOLS[r]}）`}
             disabled={!spinning[i]}
-            className={`flex h-28 w-24 items-center justify-center rounded-2xl text-[54px] font-black ${
+            className={`relative h-28 w-24 overflow-hidden rounded-2xl text-[54px] font-black ${
               spinning[i]
                 ? "bg-[#fff8e1] text-[#e65100] ring-4 ring-[#f9a825] active:scale-95"
                 : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white text-[#263238]"
             }`}
             onClick={() => stopReel(i)}
           >
-            {SLOT_SYMBOLS[r]}
+            {spinning[i] ? (
+              // symbols stream in from the top and out the
+              // bottom, one step per symbol change
+              <span
+                aria-hidden
+                className="reel-loop absolute inset-x-0 top-0 flex flex-col"
+                style={{ "--reel-ms": `${(110 + power * 34) * SLOT_SYMBOLS.length * 2}ms` } as CSSProperties}
+              >
+                {Array.from({ length: SLOT_SYMBOLS.length * 2 }, (_, k) => (
+                  <span key={k} className="flex h-28 shrink-0 items-center justify-center">
+                    {SLOT_SYMBOLS[(SLOT_SYMBOLS.length - 1 - (k % SLOT_SYMBOLS.length))]}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span key={r} className="reel-settle flex h-28 items-center justify-center">
+                {SLOT_SYMBOLS[r]}
+              </span>
+            )}
           </button>
         ))}
       </div>

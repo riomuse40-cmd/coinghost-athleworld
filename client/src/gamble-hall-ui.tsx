@@ -13,6 +13,7 @@
 // settled the same way: fee in, chips out as coins.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtLog10 } from "./game";
+import { ReelColumn } from "./reel";
 import { BlackjackGame } from "./cards-ui";
 import { HighLowGame, PokerGame, SlotGame } from "./more-games-ui";
 import { DiceGame } from "./extra-games-ui";
@@ -42,21 +43,17 @@ export interface GambleHallProps {
 // Paytable (user spec, no incremental upgrades):
 // 777 = 777x, ★★★ = 100x, ◆◆◆ = 50x, ♥♥♥ = 10x,
 // every other triple = 4x (lowest 4, then 10, then 50).
-// Odds raised again 2026-12-19 (user: 絶対勝てない、
-// 当たる確率を上げて、他のギャンブルも): a triple
-// lands on ~27% of spins, 777 on some line is ~1/4,400
-// and ★★★ ~1/820, and any 777 line also takes the
-// jackpot pool. Exact return ~164% — deliberately
-// player-favourable, since a sub-100% machine with a
-// 4x minimum payout meant most spins lost the whole bet.
+// Symbols are equally likely whatever they pay, except
+// 7 which is slightly rarer by the user's leave, so 777
+// lands on some line about once per 123 spins.
 const SYMBOLS = [
-  { mark: "7", color: "#e53935", weight: 4, pay: 777 },
-  { mark: "★", color: "#f9a825", weight: 7, pay: 100 },
-  { mark: "◆", color: "#8e24aa", weight: 8, pay: 50 },
-  { mark: "♥", color: "#ec407a", weight: 11, pay: 10 },
-  { mark: "●", color: "#1e88e5", weight: 17, pay: 4 },
-  { mark: "▲", color: "#43a047", weight: 25, pay: 4 },
-  { mark: "■", color: "#fb8c00", weight: 40, pay: 4 },
+  { mark: "7", color: "#e53935", pay: 777 },
+  { mark: "★", color: "#f9a825", pay: 100 },
+  { mark: "◆", color: "#8e24aa", pay: 50 },
+  { mark: "♥", color: "#ec407a", pay: 10 },
+  { mark: "●", color: "#1e88e5", pay: 4 },
+  { mark: "▲", color: "#43a047", pay: 4 },
+  { mark: "■", color: "#fb8c00", pay: 4 },
 ] as const;
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]] as const;
 
@@ -172,6 +169,8 @@ export function GambleHall(props: GambleHallProps) {
   const [betIdx, setBetIdx] = useState(4);
   const [confirmAll, setConfirmAll] = useState(false);
   const [grid, setGrid] = useState<number[]>([0, 1, 2, 3, 4, 5, 6, 0, 1]);
+  const [spinKey, setSpinKey] = useState(0);
+  const [reachSpin, setReachSpin] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [auto, setAuto] = useState(false);
   const [streak, setStreak] = useState(0);
@@ -223,15 +222,17 @@ export function GambleHall(props: GambleHallProps) {
     notes.forEach((n, i) => beep(n, i * 0.09, 0.16));
   };
 
+  // symbols are equally likely whatever they pay (user:
+  // 倍率によって出にくいとかやめて), with one exception
+  // the user allowed: 7 is slightly rarer (777は少し
+  // 下げてもいい) — weight 8 against 10 for the rest
   const pickSymbol = (): number => {
-    const weights = SYMBOLS.map((s) => s.weight);
-    const total = weights.reduce((a, w) => a + w, 0);
-    let roll = Math.random() * total;
-    for (let i = 0; i < weights.length; i++) {
-      roll -= weights[i] as number;
+    let roll = Math.random() * (8 + 10 * (SYMBOLS.length - 1));
+    for (let i = 0; i < SYMBOLS.length; i++) {
+      roll -= i === 0 ? 8 : 10;
       if (roll <= 0) return i;
     }
-    return weights.length - 1;
+    return SYMBOLS.length - 1;
   };
 
   const spin = () => {
@@ -268,15 +269,17 @@ export function GambleHall(props: GambleHallProps) {
       Array.from({ length: 9 }, pickSymbol));
     const main = grids[0] as number[];
     const reach = main[3] === 0 && main[4] === 0;
+    // the reels themselves carry the result: each column
+    // strip travels downward and settles on its final
+    // three symbols (left 0.64s, middle 1.12s, right 1.6s,
+    // reach stretches the right column to 2.4s)
+    setGrid(main);
+    setReachSpin(reach);
+    setSpinKey((k) => k + 1);
     let ticks = 0;
     const tickMs = (spinSec * 1000) / 10;
     const iv = window.setInterval(() => {
       ticks += 1;
-      setGrid(main.map((v, i) => {
-        const col = i % 3;
-        const stopAt = reach && col === 2 ? 14 : 3 + col * 3;
-        return ticks > stopAt ? v : Math.floor(Math.random() * SYMBOLS.length);
-      }));
       if (ticks === 4 || ticks === 7 || ticks === 10) beep(660, 0, 0.05);
       if (reach && ticks === 7) {
         setFlash("リーチ！ 7があと1つ…");
@@ -750,7 +753,7 @@ export function GambleHall(props: GambleHallProps) {
               {cabinet(
                 "★メインスロット", "777", "#e53935",
                 "オート回転・配当表そのまま（強化なし）",
-                "777で777倍・星3連100倍・◆3連50倍・♥3連10倍・他3連4倍（3連 約27%）",
+                "777で777倍・星3連100倍・◆3連50倍・♥3連10倍・他3連4倍・絵柄はほぼ同じ確率（7だけ少し出にくい）",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
               )}
@@ -812,7 +815,7 @@ export function GambleHall(props: GambleHallProps) {
                 </span>
               )}
               <span className={`font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                777=777倍・★★★=100倍・◆◆◆=50倍・♥♥♥=10倍・他3連=4倍
+                777=777倍・★★★=100倍・◆◆◆=50倍・♥♥♥=10倍・他3連=4倍・絵柄はほぼ同じ確率（7だけ少し出にくい）
               </span>
               {streak >= 2 && (
                 <span className="font-black text-[#ff7043]">{streak}連チャン中！</span>
@@ -824,21 +827,18 @@ export function GambleHall(props: GambleHallProps) {
               } ${!perf && winTier >= 2 ? "cabinet-shake" : ""}`}
               role="img" aria-label="スロットの絵柄"
             >
-              {grid.map((v, i) => {
-                const sym = SYMBOLS[v] as typeof SYMBOLS[number];
-                return (
-                  <div key={`${i}-${v}-${spinning ? "s" : "d"}`}
-                    className={`flex aspect-square items-center justify-center rounded-2xl bg-white font-black ${perf ? "text-[56px]" : "reel-pop text-[52px] shadow-[inset_0_-6px_12px_rgba(0,0,0,0.18)]"}`}
-                    style={{
-                      color: sym.color,
-                      ...(winCells.includes(i)
-                        ? { background: "#fff8e1", boxShadow: "0 0 0 4px #f9a825, 0 0 22px rgba(249,168,37,0.9)", transform: "scale(1.07)" }
-                        : {}),
-                    }}>
-                    {sym.mark}
-                  </div>
-                );
-              })}
+              {[0, 1, 2].map((col) => (
+                <ReelColumn
+                  key={col}
+                  symbols={SYMBOLS}
+                  final={[grid[col] as number, grid[col + 3] as number, grid[col + 6] as number]}
+                  spinKey={spinKey}
+                  durationMs={col === 0 ? 640 : col === 1 ? 1120 : reachSpin ? 2400 : 1600}
+                  perf={perf}
+                  winRows={winCells.filter((i) => i % 3 === col).map((i) => Math.floor(i / 3))}
+                  textClass={perf ? "text-[56px]" : "text-[52px]"}
+                />
+              ))}
             </div>
             <div className="mt-2 min-h-[64px] text-center" role="status">
               {shownWinLog > 0 && shownNetSign > 0 ? (
@@ -909,7 +909,7 @@ export function GambleHall(props: GambleHallProps) {
               </div>
             )}
             <p className={`mt-2 text-center font-bold ${perf ? "text-[16px]" : "text-[14.5px] opacity-80"}`}>
-              配当表（そろった1ライン）：777=777倍 ★★★=100倍 ◆◆◆=50倍 ♥♥♥=10倍 その他の3連は4倍。3連は約27%で出る
+              配当表（そろった1ライン）：777=777倍 ★★★=100倍 ◆◆◆=50倍 ♥♥♥=10倍 その他の3連は4倍。絵柄はほぼ同じ確率で、7だけ少し出にくい。3連は約10%で出る
             </p>
           </div>
           </>
