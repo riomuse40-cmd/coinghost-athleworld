@@ -3292,6 +3292,7 @@ export interface HudState {
   // cg-draw-parts-0506: per-section draw cost (ms EMA) so a
   // lag report names the expensive layer, not just "draw"
   drawParts: string;
+  rawPct: string;
   rebirthPerks: {
     id: string;
     name: string;
@@ -5876,6 +5877,23 @@ export class Game {
   //  actors/fx, bubble/overlay] plus emitHud build cost
   private drawPartEma = [0, 0, 0, 0, 0];
   private hudEma = 0;
+  // raw sample rings (uncapped performance.now spans) so
+  // percentiles survive coarse/quantised clocks that make
+  // the capped EMAs above unreadable on weak devices
+  private drawRaw: number[] = [];
+  private updateRaw: number[] = [];
+  private inputRaw: number[] = [];
+  private pushRaw(ring: number[], v: number) {
+    ring.push(v);
+    if (ring.length > 240) ring.shift();
+  }
+  private pct(ring: number[]) {
+    if (!ring.length) return { n: 0, p50: 0, p95: 0, max: 0 };
+    const a = [...ring].sort((x, y) => x - y);
+    const at = (q: number) =>
+      Math.round((a[Math.min(a.length - 1, Math.floor(q * a.length))] as number) * 10) / 10;
+    return { n: a.length, p50: at(0.5), p95: at(0.95), max: at(1) };
+  }
   // input latency, measured not guessed: stamped when a
   // key / touch press lands, settled at the end of the
   // first frame that draws its effect. perf() reports
@@ -6413,7 +6431,10 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-draw-parts-0536",
+        buildMark: "cg-raw-pct-0546",
+        drawPct: this.pct(this.drawRaw),
+        updatePct: this.pct(this.updateRaw),
+        inputPct: this.pct(this.inputRaw),
         hudMs: Math.round(this.hudEma * 10) / 10,
       }),
     };
@@ -6593,6 +6614,10 @@ export class Game {
           this.updateEma * 0.88 + Math.min(0.034, (t1 - t0) / 1000) * 0.12;
         this.drawEma =
           this.drawEma * 0.88 + Math.min(0.034, (t2 - t1) / 1000) * 0.12;
+        if (this.started && !this.paused) {
+          this.pushRaw(this.drawRaw, t2 - t1);
+          this.pushRaw(this.updateRaw, t1 - t0);
+        }
       }
       if (this.paused) this.pausedDrawn = true;
       // settle the input-latency sample: this frame is the
@@ -6618,6 +6643,7 @@ export class Game {
           this.inputLatencyMax = Math.max(
             ms, this.inputLatencyMax * 0.92);
           this.inputSamples += 1;
+          this.pushRaw(this.inputRaw, ms);
         }
       }
       this.raf = requestAnimationFrame(loop);
@@ -15587,6 +15613,11 @@ export class Game {
       cacheTiles: this.prettyTiles.size,
       drawParts: this.drawPartEma.map((v) => v.toFixed(1)).join("/") +
         `・画面${this.hudEma.toFixed(1)}`,
+      rawPct: (() => {
+        const d = this.pct(this.drawRaw), u = this.pct(this.updateRaw),
+          i = this.pct(this.inputRaw);
+        return `生値 描画 中央${d.p50}/95%${d.p95}/最大${d.max}ms（${d.n}）・更新 中央${u.p50}/95%${u.p95}ms・入力 中央${i.p50}/95%${i.p95}/最大${i.max}ms（${i.n}）`;
+      })(),
       bulk: this.bulkInfo(),
       bubble: !!this.nearBlock && this.started &&
         !this.activeCourseId && this.grounded,
