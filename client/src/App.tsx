@@ -3835,7 +3835,7 @@ export function App() {
               <button
                 type="button"
                 aria-label={muted ? "音を出す" : "音を消す"}
-                className="hidden h-9 w-9 items-center justify-center rounded-full bg-[#141c3d]/72 text-base text-white ring-1 ring-white/35 active:bg-[#141c3d] sm:flex"
+                className="hidden h-8 min-h-0 w-8 items-center justify-center rounded-full bg-[#141c3d]/72 text-base text-white ring-1 ring-white/35 active:bg-[#141c3d] sm:flex"
                 onClick={toggleMute}
               >
                 {muted ? "🔇" : "🔊"}
@@ -3855,7 +3855,7 @@ export function App() {
               <button
                 type="button"
                 aria-label={`決闘場を開く（CPU戦・オンライン戦・レート戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
-                className="relative h-9 flex-1 whitespace-nowrap rounded-full bg-[#283593]/92 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
+                className="relative h-8 min-h-0 flex-1 whitespace-nowrap rounded-full bg-[#283593]/92 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
                 onClick={() => openOnline("arena")}
               >
                 ⚔ 決闘
@@ -3898,7 +3898,7 @@ export function App() {
                 賭け場
               </button>
           </div>
-          <div className={`max-w-[min(74vw,20rem)] rounded-lg px-2.5 py-1 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`max-w-[min(74vw,20rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}
