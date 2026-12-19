@@ -5741,7 +5741,7 @@ export function App() {
                                 onClick={() => startCpuBattle(cpuDifficulty, "cpu")}
                                 className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
                                 CPU 1対1
-                                <span className="block text-[12px] font-bold opacity-80">先に3KO・報酬あり</span>
+                                <span className="block text-[12px] font-bold opacity-80">先に3KO・レートは動かない</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked || !onlineEnabled}
                                 aria-label="フリーフォーオール（CPUなし）を始める"

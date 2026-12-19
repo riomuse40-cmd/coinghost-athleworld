@@ -203,14 +203,15 @@ export const SEG_LEN = 200;
 export const MAX_SPEED = 3050;
 const ROAD_WIDTH = 6800; // wide road (2D fallback scale)
 // held coins raise top speed a little each, capped:
-// 10 coins = +6%, enough to matter on a straight,
+// 10 coins = +5%, enough to matter on a straight,
 // never enough to decide the race by itself
 export const COIN_MAX = 10;
 export const COIN_RESPAWN = 10;
-// each held coin is worth +0.7% top speed, so a full
-// purse of ten is a felt +7% on a straight — worth
-// detouring for, worth defending in a bump
-export const COIN_SPEED_PCT = 0.7;
+// each held coin is worth +0.5% top speed, so a full
+// purse of ten is a felt +5% on a straight — worth
+// detouring for, worth defending in a bump, and the
+// HUD percentage is the real applied rate
+export const COIN_SPEED_PCT = 0.5;
 export const coinBoost = (coins: number) =>
   1 + (COIN_SPEED_PCT / 100) * clamp(coins, 0, COIN_MAX);
 const CAMERA_HEIGHT = 1100;
@@ -1002,7 +1003,7 @@ export const chargeTier = (charge: number) =>
 // earns ~0.02 charge a second and scrubs speed, while
 // a hard bend still charges blue in well under a second.
 export const driftBendAlign = (curve: number, driftDir: number) =>
-  clamp((curve * driftDir - 0.9) / 2.1, 0, 1);
+  clamp((curve * driftDir - 0.4) / 1.8, 0, 1);
 
 // where the ghost kart is at race time t (interpolated
 // between its 0.1s samples; null before GO / no ghost)
@@ -1385,9 +1386,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       const bendAlign = driftBendAlign(curve, p.driftDir);
       p.charge = Math.min(
         3,
+        // smooth charge curve: the old squared response
+        // felt dead in a normal corner, then suddenly
+        // full in a hard one (MTのたまり方が気持ち悪い).
+        // Straight-line drift still crawls (~0.04/s, blue
+        // in ~11s), a normal corner charges blue in
+        // about a second, a hard bend a little faster.
         p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
           withDir * (0.85 + 0.15 * Math.max(grip, 0.9)) *
-          (0.015 + 0.985 * bendAlign * bendAlign),
+          (0.03 + 0.97 * Math.pow(bendAlign, 1.3)),
       );
     }
   }
@@ -1678,7 +1685,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         const bendAlign = driftBendAlign(curveNow, c.driftDir);
         c.charge = Math.min(3,
           c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09) *
-            (0.015 + 0.985 * bendAlign * bendAlign));
+            (0.03 + 0.97 * Math.pow(bendAlign, 1.3)));
       }
     }
     if (c.boostT > 0) {
@@ -3667,7 +3674,7 @@ export function drawRaceHud(
     ctx.fillText(
       p.coins > 0
         ? `最高速 +${(p.coins * COIN_SPEED_PCT).toFixed(1)}%`
-        : "コインで最高速UP",
+        : "最高速UP",
       118, coinY + 27,
     );
     if (pop) {
@@ -3882,7 +3889,7 @@ export function drawRaceHud(
           : tier === 2 ? "橙！もっと溜めるか離すか"
           : tier === 1 ? "青！離せばブースト"
           : "ドリフト中…溜めてる")
-        : "カーブでドリフト（Shift／ボタン）→ 離してブースト"),
+        : "カーブでドリフト→離してブースト"),
       viewW / 2, by - 13,
     );
     ctx.fillStyle = perf ? "#cfd8dc" : "rgba(255,255,255,0.25)";

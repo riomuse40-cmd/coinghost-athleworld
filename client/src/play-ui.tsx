@@ -174,6 +174,11 @@ export function PlayScreen(props: PlayScreenProps) {
   const [session, setSession] = useState<
     { kind: PlayKind; feeLog: number; rival: Rival } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  // net coins won/lost since this plaza visit opened,
+  // shown next to the purse so the session is always
+  // readable at a glance (sign + log10 magnitude)
+  const [sessionNet, setSessionNet] = useState<
+    { sign: number; log: number } | null>(null);
   const [quitAsk, setQuitAsk] = useState(false);
   const [ranking, setRanking] = useState<{
     kind: PlayKind;
@@ -318,6 +323,26 @@ export function PlayScreen(props: PlayScreenProps) {
       if (!propsRef.current.quality || propsRef.current.quality !== "performance")
         playFanfare(rewardLog >= sessionFeeLog);
       setSession(null);
+      setSessionNet((prev) => {
+        const dSign = rewardLog > sessionFeeLog ? 1
+          : rewardLog < sessionFeeLog ? -1 : 0;
+        if (dSign === 0) return prev;
+        const dLog = dSign > 0
+          ? rewardLog + Math.log10(1 - Math.pow(10, sessionFeeLog - rewardLog))
+          : rewardLog < 0 ? sessionFeeLog
+          : sessionFeeLog + Math.log10(1 - Math.pow(10, rewardLog - sessionFeeLog));
+        if (!prev || prev.sign === 0) return { sign: dSign, log: dLog };
+        if (prev.sign === dSign)
+          return { sign: dSign, log: Math.max(prev.log, dLog) +
+            Math.log10(1 + Math.pow(10, -Math.abs(prev.log - dLog))) };
+        if (dLog > prev.log)
+          return { sign: dSign, log: dLog +
+            Math.log10(1 - Math.pow(10, prev.log - dLog)) };
+        if (dLog < prev.log)
+          return { sign: prev.sign, log: prev.log +
+            Math.log10(1 - Math.pow(10, dLog - prev.log)) };
+        return null;
+      });
       setResult({ kind, feeLog: sessionFeeLog, score, rewardLog, note, best, rankText: "", matchText });
       setRankOpen(true);
       if (propsRef.current.onlineEnabled) {
@@ -363,6 +388,14 @@ export function PlayScreen(props: PlayScreenProps) {
           <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#102027] text-[20px] text-white" : "bg-white/15 text-[18px]"}`}>
             コイン {props.purseText}枚
           </span>
+          {sessionNet && (
+            <span className={`rounded-full px-3 py-1 font-black tabular-nums ${
+              sessionNet.sign > 0
+                ? "bg-[#2e7d32] text-white" : "bg-[#c62828] text-white"
+            } ${perf ? "text-[18px]" : "text-[16px]"}`}>
+              今回 {sessionNet.sign > 0 ? "+" : "-"}{fmtLog10(sessionNet.log)}枚
+            </span>
+          )}
           <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#f9a825] text-[18px] text-[#263238]" : "bg-[#f9a825] text-[16px] text-[#263238]"}`}>
             レート {props.playRating}（{playLeague(props.playRating)}）
             ・{props.playWins}勝{props.playLosses}敗{props.playDraws}分
@@ -414,6 +447,65 @@ export function PlayScreen(props: PlayScreenProps) {
 
         {!session && (
           <>
+            {result && result.kind === tab && (
+              <div
+                className={`mt-3 rounded-2xl p-4 text-center ${perf ? "bg-[#fff8e1] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#fff8e1] text-[#263238]"}`}
+                role="status"
+              >
+                <div className="text-[20px] font-black">
+                  {result.note}{result.best ? " ベスト更新！" : ""}
+                </div>
+                <div className="mt-1 text-[18px] font-bold tabular-nums">
+                  得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtLog10(result.feeLog)}枚
+                </div>
+                <div className={`relative text-[42px] font-black tabular-nums leading-tight ${
+                  result.rewardLog > result.feeLog
+                    ? "dopa-pop text-[#e65100]" : "text-[#607d8b]"
+                }`}>
+                  {!perf && result.rewardLog > result.feeLog &&
+                    Array.from({ length: 14 }, (_, i) => (
+                      <span key={i} aria-hidden className="dopa-star"
+                        style={{
+                          left: `${(i * 61) % 100}%`,
+                          animationDelay: `${(i % 5) * 0.13}s`,
+                          fontSize: 15 + (i % 3) * 7,
+                          color: "#f9a825",
+                        }}>★</span>
+                    ))}
+                  {result.rewardLog > result.feeLog
+                    ? <>差し引き +<CountUpCoins valueLog={result.rewardLog + Math.log10(1 - Math.pow(10, result.feeLog - result.rewardLog))} perf={perf} />枚</>
+                    : result.rewardLog === result.feeLog
+                      ? "差し引き ±0枚"
+                      : `差し引き -${result.rewardLog < 0 ? fmtLog10(result.feeLog) : fmtLog10(result.feeLog + Math.log10(1 - Math.pow(10, result.rewardLog - result.feeLog)))}枚`}
+                </div>
+                <div className="text-[16px] font-bold tabular-nums opacity-75">
+                  報酬 {result.rewardLog < 0 ? "0" : fmtLog10(result.rewardLog)}枚
+                  ・参加費 {fmtLog10(result.feeLog)}枚
+                  ・いま {props.purseText}枚
+                </div>
+                {result.matchText && (
+                  <div className="text-[19px] font-black text-[#2e7d32]">{result.matchText}</div>
+                )}
+                {result.rankText && (
+                  <div className="text-[17px] font-black">{result.rankText}</div>
+                )}
+                <button
+                  type="button"
+                  aria-label={`同じ参加費${fmtLog10(result.feeLog)}枚でもう1回${def.name}を始める`}
+                  disabled={props.purseLog < result.feeLog}
+                  className={`mt-2 rounded-2xl bg-[#f57c00] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[23px]" : "text-[21px]"}`}
+                  onClick={() => {
+                    if ((PLAY_FEES_LOG as number[]).includes(result.feeLog))
+                      setFee(result.feeLog);
+                    setResult(null);
+                    window.setTimeout(() => startRef.current(), 30);
+                  }}
+                >
+                  もう1回！（{fmtLog10(result.feeLog)}枚）
+                </button>
+              </div>
+            )}
+
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -517,7 +609,12 @@ export function PlayScreen(props: PlayScreenProps) {
                       ? "bg-[#f9a825] text-[#263238]"
                       : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
                   } ${perf ? "text-[19px]" : "text-[15.5px] sm:text-[17px]"}`}
-                  onClick={() => { setTab(k.kind); setResult(null); }}
+                  onClick={() => {
+                  setTab(k.kind); setResult(null);
+                  window.setTimeout(() => document
+                    .getElementById("play-detail")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+                }}
                 >
                   <span aria-hidden className={`block ${perf ? "text-[22px]" : "text-[20px] leading-none"}`}>
                     {KIND_SYMBOL[k.kind] ?? "★"}
@@ -535,59 +632,7 @@ export function PlayScreen(props: PlayScreenProps) {
               ))}
             </div>
 
-            {result && result.kind === tab && (
-              <div
-                className={`mt-3 rounded-2xl p-4 text-center ${perf ? "bg-[#fff8e1] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#fff8e1] text-[#263238]"}`}
-                role="status"
-              >
-                <div className="text-[20px] font-black">
-                  {result.note}{result.best ? " ベスト更新！" : ""}
-                </div>
-                <div className="mt-1 text-[18px] font-bold tabular-nums">
-                  得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtLog10(result.feeLog)}枚
-                </div>
-                <div className="dopa-pop relative text-[42px] font-black tabular-nums leading-tight text-[#e65100]">
-                  {!perf && result.rewardLog > result.feeLog &&
-                    Array.from({ length: 14 }, (_, i) => (
-                      <span key={i} aria-hidden className="dopa-star"
-                        style={{
-                          left: `${(i * 61) % 100}%`,
-                          animationDelay: `${(i % 5) * 0.13}s`,
-                          fontSize: 15 + (i % 3) * 7,
-                          color: "#f9a825",
-                        }}>★</span>
-                    ))}
-                  報酬 +<CountUpCoins valueLog={result.rewardLog} perf={perf} />枚
-                </div>
-                {result.matchText && (
-                  <div className="text-[19px] font-black text-[#2e7d32]">{result.matchText}</div>
-                )}
-                {result.rankText && (
-                  <div className="text-[17px] font-black">{result.rankText}</div>
-                )}
-                <div className={`text-[22px] font-black tabular-nums ${result.rewardLog >= result.feeLog ? "text-[#2e7d32]" : "text-[#c62828]"}`}>
-                  {result.rewardLog >= result.feeLog
-                    ? `差し引き +${result.rewardLog === result.feeLog ? "0" : fmtLog10(result.rewardLog + Math.log10(1 - Math.pow(10, result.feeLog - result.rewardLog)))}枚`
-                    : `差し引き -${result.rewardLog < 0 ? fmtLog10(result.feeLog) : fmtLog10(result.feeLog + Math.log10(1 - Math.pow(10, result.rewardLog - result.feeLog)))}枚`}
-                </div>
-                <button
-                  type="button"
-                  aria-label={`同じ参加費${fmtLog10(result.feeLog)}枚でもう1回${def.name}を始める`}
-                  disabled={props.purseLog < result.feeLog}
-                  className={`mt-2 rounded-2xl bg-[#f57c00] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[23px]" : "text-[21px]"}`}
-                  onClick={() => {
-                    if ((PLAY_FEES_LOG as number[]).includes(result.feeLog))
-                      setFee(result.feeLog);
-                    setResult(null);
-                    window.setTimeout(() => startRef.current(), 30);
-                  }}
-                >
-                  もう1回！（{fmtLog10(result.feeLog)}枚）
-                </button>
-              </div>
-            )}
-
-            <p className={`mt-3 font-bold leading-snug ${perf ? "text-[19px]" : "text-[17px]"}`}>
+            <p id="play-detail" className={`mt-3 scroll-mt-3 font-bold leading-snug ${perf ? "text-[19px]" : "text-[17px]"}`}>
               {def.how}
             </p>
             <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>
@@ -632,7 +677,10 @@ export function PlayScreen(props: PlayScreenProps) {
             <div className="mt-3">
               <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>参加費</div>
               <div className="mt-1 flex flex-wrap gap-2">
-                {PLAY_FEES_LOG.map((f) => (
+                {PLAY_FEES_LOG.filter((f, i) =>
+                  f <= props.purseLog || fee === f ||
+                  i === PLAY_FEES_LOG.findIndex((x) => x > props.purseLog),
+                ).map((f) => (
                   <button
                     key={f}
                     type="button"
@@ -714,7 +762,7 @@ export function PlayScreen(props: PlayScreenProps) {
                       ? "コインが0枚では全ベットできない"
                       : `全ベット ${props.purseText}枚で${def.name}（確認へ）`
                     : props.purseLog < fee
-                      ? `コインが足りない（参加費 ${fmtLog10(fee)}枚）`
+                      ? `コインが足りない（参加費 ${fmtLog10(fee)}枚）・まずアスレを周回して貯めよう`
                       : `参加費 ${fmtLog10(fee)}枚で${def.name}を始める`}
                 </button>
               )}

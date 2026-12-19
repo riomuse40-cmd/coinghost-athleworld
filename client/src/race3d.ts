@@ -498,14 +498,17 @@ function buildWorldRange(
   const perf = detail === 0;
   const inGlide = (i: number) => i >= track.glideFrom && i < track.glideTo;
   const alt = (i: number) => Math.floor(i / 3) % 2 === 0;
-  // in performance the verge is the ground plane's own
-  // colour: drawing it is pure overdraw, so it is skipped
-  if (!perf)
-    g.ribbon(track, -ROAD_HALF * 1.95, ROAD_HALF * 1.95, -0.14, (i) =>
-      inGlide(i) ? null
-      : (detail === 3 ? Math.floor(i / 2) % 2 === 0 : alt(i))
-        ? theme.ground[0] : theme.ground[1],
-      0, detail === 3 ? 1 : 2, from, to);
+  // the verge follows the track's own height in every
+  // quality. Performance used to skip it and rely on the
+  // flat far ground plane, so elevated sections floated
+  // over a white void (カートの背景がバグる). Perf keeps
+  // one flat theme colour at half stride — still cheap.
+  g.ribbon(track, -ROAD_HALF * 1.95, ROAD_HALF * 1.95, -0.14, (i) =>
+    inGlide(i) ? null
+    : perf ? theme.ground[1]
+    : (detail === 3 ? Math.floor(i / 2) % 2 === 0 : alt(i))
+      ? theme.ground[0] : theme.ground[1],
+    0, detail === 3 ? 1 : 2, from, to);
   if (!perf)
     g.ribbon(track, -ROAD_HALF * 2.7, ROAD_HALF * 2.7, -7.5, (i) =>
       inGlide(i) ? theme.water : null,
@@ -903,7 +906,7 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
     [cx - gs / 2, minY - 2.2, cz + gs / 2],
     [cx + gs / 2, minY - 2.2, cz + gs / 2],
     [cx + gs / 2, minY - 2.2, cz - gs / 2],
-    perf ? "#e8f5e9" : shadeHex(theme.ground[1], -0.16),
+    shadeHex(theme.ground[1], perf ? -0.05 : -0.16),
   );
   if (!perf) {
     const count = detail === 1 ? 22 : detail === 3 ? 52 : 38;
@@ -1792,7 +1795,7 @@ export class Race3D {
     // performance skips the sky pass (flat clear); light
     // and up get the gradient — one triangle is cheap —
     // and the top mode adds sun, clouds and stars
-    const clearCol = perf ? rgb("#e8f5e9")
+    const clearCol = perf ? rgb("#cfe8f5")
       : light ? rgb(theme.fog)
       : rgb(theme.sky[1] as string);
     gl.clearColor(clearCol[0], clearCol[1], clearCol[2], 1);
@@ -1821,7 +1824,7 @@ export class Race3D {
     const fogRange: [number, number] = perf ? [130, 460]
       : light ? [200, 820]
       : this.detail === 3 ? [430, 2150] : [340, 1440];
-    gl.uniform3fv(loc.uFogColor, rgb(perf ? "#e8f5e9" : theme.fog));
+    gl.uniform3fv(loc.uFogColor, rgb(perf ? "#cfe8f5" : theme.fog));
     gl.uniform2f(loc.uFogRange, fogRange[0], fogRange[1]);
     gl.uniform1f(loc.uAlpha, 1);
     gl.uniform3f(loc.uCamPos, camPos[0], camPos[1], camPos[2]);

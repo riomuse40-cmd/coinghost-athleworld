@@ -1155,6 +1155,11 @@ export function RaceScreen(props: {
                   ))}
                 </ol>
               )}
+              <p className="mt-3 text-center text-[15px] font-black tabular-nums text-[#ffe082]">
+                参加費なし ・ 報酬 1位{fmtShort(raceReward(1, props.clearedCount))}枚
+                〜8位{fmtShort(raceReward(8, props.clearedCount))}枚
+                {mode === "ta" ? "（TAはベスト更新で3位ぶん）" : ""}
+              </p>
               <button
                 type="button"
                 aria-label={mode === "ta" ? "タイムアタックスタート" : "グランプリスタート"}

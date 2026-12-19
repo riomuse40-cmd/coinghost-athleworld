@@ -1931,17 +1931,26 @@ export interface GambleUpgradeDef {
   base: number; growth: number;
   effect: (lv: number) => string;
 }
+// jackpot pool rate: starts at 2% and approaches — but
+// never reaches — 100%. The old linear 2 + 1.5%/Lv passed
+// 100% at Lv66, so the pool grew by more than the bet
+// itself and losing became impossible (user report).
+// This curve keeps every level a real increase with no
+// purchase cap, while the pool can never return more
+// than was wagered into it.
+export const gambleJackpotRate = (lv: number): number =>
+  Math.min(0.999999, 1 - 0.98 * Math.pow(0.985, Math.max(0, lv)));
 export const GAMBLE_UPGRADES: GambleUpgradeDef[] = [
   { id: "payout", name: "配当アップ", base: 800, growth: 2.6,
     desc: "すべての配当が増える",
-    effect: (lv) => `配当 ×${(1.25 * Math.pow(1.18, lv)).toFixed(2)}` },
+    effect: (lv) => `配当 ×${(1.25 * Math.pow(1.10, lv)).toFixed(2)}` },
   { id: "luck", name: "大当たり率アップ", base: 1500, growth: 2.9,
     desc: "7と★が出やすくなる",
     effect: (lv) => `7の重み +${(lv * 18).toFixed(0)}%` },
   { id: "speed", name: "オート速度アップ", base: 600, growth: 2.2,
     desc: "オート回転が速くなる",
     effect: (lv) => {
-      const sec = 0.95 * Math.pow(0.88, lv);
+      const sec = 0.7 * Math.pow(0.88, lv);
       return sec >= 0.1 ? `1回転 ${sec.toFixed(2)}秒`
         : sec >= 0.01 ? `1回転 ${sec.toFixed(3)}秒`
         : `1回転 ${(sec * 1000).toFixed(1)}ms`;
@@ -1954,7 +1963,10 @@ export const GAMBLE_UPGRADES: GambleUpgradeDef[] = [
     effect: (lv) => `連チャン1回ごとに +${8 + lv * 4}%` },
   { id: "jackpot", name: "ジャックポット積立", base: 5000, growth: 3.1,
     desc: "賭け金の一部が積立に回り、777で全部もらえる",
-    effect: (lv) => `積立率 ${(2 + lv * 1.5).toFixed(1)}%` },
+    effect: (lv) => {
+      const pct = gambleJackpotRate(lv) * 100;
+      return `積立率 ${pct.toFixed(pct >= 99 ? 4 : pct >= 50 ? 2 : 1)}%`;
+    } },
   { id: "fever", name: "フィーバー延長", base: 12000, growth: 3.4,
     desc: "大当たり後のフィーバーが長く、配当が跳ねる",
     effect: (lv) => `フィーバー ${5 + lv * 2}回転・配当×${(2 + lv * 0.25).toFixed(2)}` },
@@ -2003,7 +2015,7 @@ export function gambleUpgradeMaxAffordable(
   return gambleUpgradeBulk(def, lv, lo);
 }
 export const gamblePayoutMul = (lv: Record<string, number>): number =>
-  1.25 * Math.pow(1.18, lv["payout"] ?? 0);
+  1.25 * Math.pow(1.10, lv["payout"] ?? 0);
 
 // The coin economy has no purchase ceiling, so compounding
 // multipliers (stamps x1.5, まるもうけ袋 x1.35, rebirth
@@ -11715,8 +11727,14 @@ export class Game {
       if (missing) {
         const cost = this.price(missing.cost);
         const shopNote = c.id === 2 ? "。ショップも開放される" : "";
-        if (this.purse() < cost)
-          return `${head} ・ アスレを周回してコインを貯め、金棚の上の${missing.name}（${fmtNum(cost)}枚）を覚えよう。囲いの屋根の上の進むドアが開く${shopNote}`;
+        if (this.purse() < cost) {
+          const pct = Math.min(99, Math.floor((this.purse() / cost) * 100));
+          const stamp = this.unitPrice(c.id, this.unitOwned(c.id));
+          const near = this.purse() < stamp
+            ? `まずは報酬の刻印（${fmtNum(stamp)}枚）を頭突きで買おう。`
+            : "";
+          return `${head} ・ アスレを周回してコインを貯めよう。${near}金棚の上の${missing.name}まであと${fmtNum(cost - this.purse())}枚（${pct}%）。覚えると囲いの屋根の上の進むドアが開く${shopNote}`;
+        }
         return `${head} ・ 工房の金棚へ上がって${missing.name}（${fmtNum(cost)}枚）を覚えよう。囲いの屋根の上の進むドアが開く${shopNote}`;
       }
       return `${head} ・ アスレを一周クリアしよう。囲いの屋根の上の頂へのドアが開く`;
@@ -12462,7 +12480,16 @@ export class Game {
       return { ...this.bulkCache.info, purse: this.purse() };
     const info = this.blockInfo(b);
     const max = this.bulkQuote(b, null);
-    const options = [this.bulkQuote(b, 10), this.bulkQuote(b, 100)];
+    // nothing affordable: no panel at all. A first-time
+    // player standing at the workshop with 0 coins used
+    // to get a dead panel quoting x100 totals in 載 —
+    // pure despair, zero information (other-AI audit).
+    if (max.count < 1) return null;
+    // only quote batches the purse can actually cover,
+    // so the panel never shows absurd unaffordable sums
+    const options = [10, 100]
+      .filter((n) => n <= max.count)
+      .map((n) => this.bulkQuote(b, n));
     if (max.count !== 10 && max.count !== 100) options.push(max);
     const out: BulkInfo = {
       kind: b.kind,
