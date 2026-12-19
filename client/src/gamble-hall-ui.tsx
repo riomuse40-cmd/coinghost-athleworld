@@ -149,7 +149,7 @@ const SIDE_DIVISORS: Record<string, number> = {
 
 export function GambleHall(props: GambleHallProps) {
   const { perf } = props;
-  const payoutMul = 1; // 強化なし: 配当表そのまま
+  const payoutMul = 1; // 強化なし: 配当表どおり
   const machines = 1;
   // no floor: every speed level really does spin faster
   // (the old 0.22s floor made Lv12+ a paid no-op)
@@ -303,7 +303,7 @@ export function GambleHall(props: GambleHallProps) {
       const bestLabel = mainResult.label ||
         (totalMul > 0 && machines > 1 ? `他の台で当たり（${machines}台ぶん平均）` : "");
       const inFever = false;
-      const effMul = totalMul; // 配当表そのまま、強化・フィーバー倍率なし
+      const effMul = totalMul; // 配当表どおり、強化・フィーバー倍率なし
       let winLog = effMul > 0 ? curBetLog + Math.log10(effMul) : -1;
       if (jackpotHit && poolLog > 0) {
         winLog = logAdd(winLog, poolLog);
@@ -337,7 +337,7 @@ export function GambleHall(props: GambleHallProps) {
         const from = netLog - 1.2;
         const t0 = performance.now();
         const count = () => {
-          const t = Math.min(1, (performance.now() - t0) / (tier >= 3 ? 2200 : tier === 2 ? 1700 : 1100));
+          const t = Math.min(1, (performance.now() - t0) / (tier >= 3 ? 1300 : tier === 2 ? 900 : 600));
           setShownWinLog(from + (netLog - from) * (1 - Math.pow(1 - t, 3)));
           if (t < 1) window.requestAnimationFrame(count);
         };
@@ -396,8 +396,11 @@ export function GambleHall(props: GambleHallProps) {
       s.spinning = false;
       setSpinning(false);
       if (s.auto) {
+        // auto is faster between spins, but the win
+        //演出 itself is never cut: big/huge pauses stay
+        // full length so count-up and fanfare land
         const pause = tier >= 3 ? 4000 : tier === 2 ? 3200
-          : tier === 1 ? 2100 : 1200;
+          : tier === 1 ? 1700 : 750;
         window.setTimeout(() => spinRef.current(), pause);
       }
     }, tickMs);
@@ -752,7 +755,7 @@ export function GambleHall(props: GambleHallProps) {
             <div className="mt-2">
               {cabinet(
                 "★メインスロット", "777", "#e53935",
-                "オート回転・配当表そのまま（強化なし）",
+                "オート回転・配当表どおり（強化なし）",
                 "777で777倍・星3連100倍・◆3連50倍・♥3連10倍・他3連4倍・絵柄はほぼ同じ確率（7だけ少し出にくい）",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
@@ -904,7 +907,7 @@ export function GambleHall(props: GambleHallProps) {
                     setConfirmAll(false);
                     toggleAuto();
                   }}>
-                  {auto ? "オート停止" : "オート開始（ゆっくり）"}
+                  {auto ? "オート停止" : "オート開始（速い・演出あり）"}
                 </button>
               </div>
             )}

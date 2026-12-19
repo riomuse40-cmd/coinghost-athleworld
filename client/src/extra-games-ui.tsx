@@ -1470,7 +1470,7 @@ export function DiceGame({ perf, power, fee, onFinish }: CardGameProps) {
         </button>
         <button
           type="button"
-          aria-label="この役で確定する"
+          aria-label="選んだ役で確定する"
           disabled={!rolled}
           className={`rounded-2xl bg-[#f57c00] px-6 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
             perf ? "text-[22px]" : "text-[20px]"

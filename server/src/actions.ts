@@ -425,6 +425,12 @@ const PVP_WEAPONS: Record<
   sousei: { dmg: 54, cd: 0.32, pellets: 1, speed: 900, range: 114, melee: true },
   oougama: { dmg: 90, cd: 0.85, pellets: 1, speed: 900, range: 148, melee: true },
   shuuenken: { dmg: 135, cd: 1.1, pellets: 1, speed: 900, range: 140, melee: true },
+  kyokkou: { dmg: 36, cd: 0.92, pellets: 3, speed: 1180, range: 720 },
+  suisei: { dmg: 120, cd: 1.6, pellets: 1, speed: 2400, range: 1300 },
+  amanogawa: { dmg: 30, cd: 1.05, pellets: 6, speed: 1120, range: 760 },
+  suiseikama: { dmg: 110, cd: 0.5, pellets: 1, speed: 900, range: 132, melee: true },
+  gingatachi: { dmg: 180, cd: 0.95, pellets: 1, speed: 900, range: 150, melee: true },
+  hajimari: { dmg: 260, cd: 1.2, pellets: 1, speed: 900, range: 156, melee: true },
 };
 const pvpWeapon = (id: string) =>
   PVP_WEAPONS[id] ?? (PVP_WEAPONS.pachinko as (typeof PVP_WEAPONS)["pachinko"]);

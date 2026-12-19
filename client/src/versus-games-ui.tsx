@@ -282,7 +282,7 @@ export function Connect4Game({ perf, power, fee, onFinish }: CardGameProps) {
   const drop = (col: number) => {
     if (turn !== "me" || doneRef.current) return;
     const row = c4DropRow(board, col);
-    if (row < 0) { setMsg("その列はもういっぱい"); return; }
+    if (row < 0) { setMsg("選んだ列はもういっぱい"); return; }
     const b = [...board];
     b[row * C4_COLS + col] = 1;
     movesRef.current += 1;
@@ -2537,7 +2537,7 @@ export function HitBlowGame({ perf, power, fee, onFinish }: CardGameProps) {
           </button>
           <button
             type="button"
-            aria-label="この4桁で当てる"
+            aria-label="入力した4桁で当てる"
             disabled={guess.length !== 4}
             className={`rounded-2xl bg-[#2e7d32] px-8 py-3 font-black text-white active:scale-[0.97] disabled:opacity-40 ${perf ? "text-[24px]" : "text-[22px]"}`}
             onClick={submit}
@@ -2546,7 +2546,7 @@ export function HitBlowGame({ perf, power, fee, onFinish }: CardGameProps) {
           </button>
         </div>
         {history.length > 0 && (
-          <ol className="mt-3 grid gap-1.5" aria-label="これまでの予想">
+          <ol className="mt-3 grid gap-1.5" aria-label="入力済みの予想">
             {history.map((h, i) => (
               <li
                 key={i}

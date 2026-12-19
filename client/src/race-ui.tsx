@@ -790,7 +790,7 @@ export function RaceScreen(props: {
               ghostName, ghostTime,
               onlineText: pr.onlineEnabled
                 ? "オンラインに登録中…"
-                : "オフライン（この端末にベストとゴーストを保存した）",
+                : "オフライン（今の端末にベストとゴーストを保存した）",
             });
           }, 1200);
           if (pr.onlineEnabled) {
@@ -814,7 +814,7 @@ export function RaceScreen(props: {
                     : `オンラインの自己ベストは ${fmtTime(res.bestTime)}（${res.rank}位／${res.total}人）`
                   : `オンライン登録できなかった: ${res.reason}`;
               } catch {
-                text = "オンライン登録に失敗した（ベストとゴーストはこの端末に保存済み）";
+                text = "オンライン登録に失敗した（ベストとゴーストは今の端末に保存済み）";
               }
               setResult((r) => (r && r.mode === "ta" && r.time === finishTime
                 ? { ...r, onlineText: text } : r));

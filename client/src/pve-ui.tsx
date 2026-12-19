@@ -1036,7 +1036,7 @@ export function SlashGame(props: PveGameProps) {
         </button>
       </div>
       <WeaponPicker perf={perf} picks={picks} current={weaponIdx} onPick={setWeaponIdx} />
-      <Msg perf={perf}>{flash || "敵が黄色い範囲に入ったら、その方向を斬ろう"}</Msg>
+      <Msg perf={perf}>{flash || "敵が黄色い範囲に入ったら、黄色い範囲の方向を斬ろう"}</Msg>
     </div>
   );
 }

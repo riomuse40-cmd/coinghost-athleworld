@@ -1705,6 +1705,25 @@ export const WEAPONS: WeaponDef[] = [
   { id: "shuuenken", name: "終焉の大剣", desc: "星の終わりを斬る大剣。一振りが重い",
     kind: "melee", price: 60000000, dmg: 135, cd: 1.1, pellets: 1, spread: 0, speed: 900,
     range: 140, splash: 60, knock: 720, slow: 0, color: "#311b4d", glow: "#d1c4e9" },
+  // ----- 新武器 (2026-12-19): コインの使い道を増やす高額帯 -----
+  { id: "kyokkou", name: "極光の連星砲", desc: "極光色の3連星弾。鈍らせる光",
+    price: 250000000, dmg: 36, cd: 0.92, pellets: 3, spread: 0.052, speed: 1180,
+    range: 720, splash: 62, knock: 300, slow: 0.9, color: "#69f0ae", glow: "#e0f2f1" },
+  { id: "suisei", name: "彗星の狙撃銃", desc: "彗星の尾を引く超長射程の一撃",
+    price: 600000000, dmg: 120, cd: 1.6, pellets: 1, spread: 0, speed: 2400,
+    range: 1300, splash: 0, knock: 420, slow: 0, color: "#80d8ff", glow: "#e1f5fe" },
+  { id: "amanogawa", name: "天の川ミサイル", desc: "天の川の星々が6発降り注ぐ",
+    price: 1500000000, dmg: 30, cd: 1.05, pellets: 6, spread: 0.075, speed: 1120,
+    range: 760, splash: 72, knock: 340, slow: 0, color: "#b388ff", glow: "#ede7f6" },
+  { id: "suiseikama", name: "彗星の双鎌", desc: "双鎌の連撃。速く、広く刈る",
+    kind: "melee", price: 300000000, dmg: 110, cd: 0.5, pellets: 1, spread: 0, speed: 900,
+    range: 132, splash: 50, knock: 420, slow: 0.3, color: "#80d8ff", glow: "#e1f5fe" },
+  { id: "gingatachi", name: "銀河の大太刀", desc: "銀河を断つ大太刀。一振りが重い",
+    kind: "melee", price: 900000000, dmg: 180, cd: 0.95, pellets: 1, spread: 0, speed: 900,
+    range: 150, splash: 80, knock: 800, slow: 0, color: "#ea80fc", glow: "#f3e5f5" },
+  { id: "hajimari", name: "始まりの星剣", desc: "終焉の先、始まりを斬る星の剣",
+    kind: "melee", price: 3000000000, dmg: 260, cd: 1.2, pellets: 1, spread: 0, speed: 900,
+    range: 156, splash: 70, knock: 950, slow: 0.5, color: "#ffd54f", glow: "#fff8e1" },
 ];
 WEAPONS.sort((a, b) => a.price - b.price);
 export const weaponById = (id: string): WeaponDef =>
@@ -6248,7 +6267,7 @@ export class Game {
       ) {
         this.adaptFrames += 1;
         if (this.adaptCooldown > 0) this.adaptCooldown -= 1;
-        if (this.adaptFrames >= 2) {
+        if (this.adaptFrames >= 15) {
           this.adaptFrames = 0;
           // Governor v2, driven by measured work (draw+update
           // ms inside the frame) rather than frame interval:
@@ -6280,7 +6299,7 @@ export class Game {
           // ~42fps) — a sharp, stable 30-45fps over a
           // blurry, oscillating 50 (user: 中途半端にFPSも
           // でない・ぼやけている)
-          const missing = this.frameEma > 0.024;
+          const missing = this.frameEma > 0.026;
           // 30fps floor guard: below 30fps is not allowed
           // in any mode except きれいMAX. Shed pixels
           // proportionally in one step (fill cost scales
@@ -6305,19 +6324,20 @@ export class Game {
             this.adaptCooldown = 360; // climb back slowly: no oscillation
           } else if (
             !missing &&
-            this.frameEma < 0.0172 &&
-            work < 0.0075 &&
+            this.frameEma < 0.0165 &&
+            work < 0.006 &&
             this.adaptCooldown === 0 &&
             this.autoScale < 1
           ) {
-            this.autoScale = Math.min(1, this.autoScale + 0.03);
+            this.autoScale = Math.min(1, this.autoScale + 0.02);
+            this.adaptCooldown = 600;
           }
         }
       }
       if (this.started && !this.paused && this.adaptWarmup === 0 &&
           this.save.quality !== "pretty") {
         if (this.budgetCooldown > 0) this.budgetCooldown -= 1;
-        if (this.frameEma > 0.024 && this.budgetScale > 0.55) {
+        if (this.frameEma > 0.026 && this.budgetScale > 0.55) {
           // still missing after every cache: shed pixels
           // proportionally (fill cost scales with area),
           // targeting ~55fps, floor 55% of the budget
@@ -15287,7 +15307,7 @@ export class Game {
     const rawDpr = q === "pretty"
       ? Math.min(dprCap, (window.devicePixelRatio || 1) * PRETTY_SCALE)
       : Math.min(dprCap, window.devicePixelRatio || 1) * this.autoScale;
-    let dpr = Math.max(0.3, Math.round(rawDpr * 100) / 100);
+    let dpr = Math.max(0.3, Math.round(rawDpr * 20) / 20);
     if (q !== "pretty") {
       // hard pixel budgets per mode: パフォーマンス
       // ~0.4MP (flat shapes, big text), 軽量 ~0.6MP with
@@ -15305,7 +15325,7 @@ export class Game {
           : (this.weakCpu ? 1_150_000 : 1_900_000)) *
           this.budgetScale /
           Math.max(1, cssW * cssH));
-      dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
+      dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 20) / 20));
     }
     if (q === "pretty") {
       const budget = Math.sqrt(18_000_000 / Math.max(1, cssW * cssH));
@@ -15521,10 +15541,6 @@ export class Game {
       // a little sparkle. The late-floor blue washes over
       // it like the other illustrated modes.
       this.drawBackdropCrossfade(cssW, cssH, theme);
-      if (this.blueWash > 0.004) {
-        ctx.fillStyle = `rgba(28,78,190,${this.blueWash.toFixed(3)})`;
-        ctx.fillRect(0, 0, cssW, cssH);
-      }
     } else if (this.perf) {
       // パフォーマンス: no background whatsoever — one flat
       // white fill, so the dark platforms, characters-as-
@@ -15578,20 +15594,27 @@ export class Game {
         ctx.fillRect(0, 0, cssW, cssH);
       }
     }
-    if (!this.light && !this.perf && this.blueWash > 0.004) {
-      ctx.fillStyle = `rgba(28,78,190,${this.blueWash.toFixed(3)})`;
-      ctx.fillRect(0, 0, cssW, cssH);
-    }
-    if (!this.perf && !(this.shed && (this.light || this.normal))) {
-      // slow colour drift within the floor's own palette:
-      // a translucent wash breathing between the theme's
-      // accent and sky over ~90 seconds, so the background
-      // is never quite the same colour twice. One fill.
+    if (!this.perf) {
+      // ONE full-screen wash combining the late-floor blue
+      // and the slow colour drift within the floor's own
+      // palette (breathing over ~90 seconds). These used
+      // to be two separate translucent full-screen fills
+      // every frame — pure fill cost on a weak GPU for an
+      // identical picture. Shed modes keep the blue (it
+      // carries floor identity) and drop only the drift.
+      const blueA = this.blueWash > 0.004 ? this.blueWash : 0;
+      const driftOn = !(this.shed && (this.light || this.normal));
       const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
       const wash = blendHex(theme.accent, theme.skyBot, drift);
-      const alpha = 0.05 + 0.035 * Math.sin(this.time * 0.045 + 1.3);
-      ctx.fillStyle = hexA(wash, Math.max(0.015, alpha));
-      ctx.fillRect(0, 0, cssW, cssH);
+      const driftA = driftOn
+        ? Math.max(0.015, 0.05 + 0.035 * Math.sin(this.time * 0.045 + 1.3))
+        : 0;
+      const alpha = blueA + driftA - blueA * driftA;
+      if (alpha > 0.004) {
+        const mixT = alpha > 0 ? (driftA * (1 - blueA)) / alpha : 0;
+        ctx.fillStyle = hexA(blendHex("#1c4ebe", wash, mixT), alpha);
+        ctx.fillRect(0, 0, cssW, cssH);
+      }
     }
 
     ctx.save();
@@ -19016,7 +19039,7 @@ export class Game {
     if (!b || !this.started || this.activeCourseId || !this.grounded) return;
     const ctx = this.ctx;
     const info = this.blockInfo(b);
-    const bw = cssW < 560 ? cssW - 24 : 384;
+    const bw = cssW < 560 ? Math.min(cssW - 24, 332) : 384;
     const pad = 13;
     const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
       ctx.font = font;
@@ -19037,12 +19060,13 @@ export class Game {
     // price / width, not sixty times a second
     // きれいMAX: larger type in a wider bubble, painted
     // at 3x below; パフォーマンス keeps its own big type
-    const titlePx = this.perf ? 23 : this.flat ? 20 : 22;
-    const bodyPx = this.perf ? 19 : this.flat ? 17 : 18;
-    const statusPx = this.perf ? 20.5 : this.flat ? 18 : 19.5;
-    const lh = this.perf ? 26 : this.flat ? 23 : 24;
-    const titleLh = this.perf ? 29 : this.flat ? 26 : 27;
-    const statusLh = this.perf ? 27 : this.flat ? 24 : 25;
+    const phoneBubble = cssW < 560 && !this.perf;
+    const titlePx = this.perf ? 23 : phoneBubble ? 19 : this.flat ? 20 : 22;
+    const bodyPx = this.perf ? 19 : phoneBubble ? 15.5 : this.flat ? 17 : 18;
+    const statusPx = this.perf ? 20.5 : phoneBubble ? 17 : this.flat ? 18 : 19.5;
+    const lh = this.perf ? 26 : phoneBubble ? 20 : this.flat ? 23 : 24;
+    const titleLh = this.perf ? 29 : phoneBubble ? 23 : this.flat ? 26 : 27;
+    const statusLh = this.perf ? 27 : phoneBubble ? 21 : this.flat ? 24 : 25;
     const cacheKey =
       `${b.kind}:${b.ref}:${bw}:${this.save.quality}|${info.title}|` +
       `${info.scope}:${info.scopeLabel}:${info.scopeDetail}|` +
@@ -21219,6 +21243,19 @@ export class Game {
         sparkles(def.range * 0.74, -6, 24, "#f3e5f5");
         break;
       }
+      case "suiseikama":
+      case "gingatachi":
+      case "hajimari": {
+        aura(def.range * 0.62, 0, 44, def.glow);
+        grip(1, 0, 16);
+        guard(grad(-8, 8, [[0, def.glow], [1, def.color]]));
+        blade(def.range - 23, 11,
+          grad(-7, 7, [[0, def.glow], [0.42, def.color], [1, def.glow]]),
+          def.glow);
+        gem(36, 0, 5.4, def.glow);
+        sparkles(def.range * 0.72, 0, 30, def.glow);
+        break;
+      }
       case "shuuenken": {
         aura(def.range * 0.62, 0, 44, "rgba(94,53,177,1)");
         grip(1, 0, 16);
@@ -21452,11 +21489,14 @@ export class Game {
       case "tantou":
       case "tsukikage":
       case "sousei":
+      case "suiseikama":
+      case "gingatachi":
+      case "hajimari":
       case "shuuenken": {
         // blades from the body: grip, guard, then the edge
         // out to the exact reach — length and heft tell
         // the weapon apart at a glance
-        const big = def.id === "shuuenken";
+        const big = def.id === "shuuenken" || def.id === "hajimari" || def.id === "gingatachi";
         const len = def.range - 23;
         const wid = big ? 8 : def.id === "bokken" ? 6 : 4.4;
         ctx.strokeStyle = "#37474f";
@@ -21555,6 +21595,28 @@ export class Game {
         ctx.quadraticCurveTo(def.range - 18, -6, def.range - 34, -6);
         ctx.closePath();
         ctx.fill();
+        break;
+      }
+      case "kyokkou":
+      case "suisei":
+      case "amanogawa": {
+        // star cannon: long barrel, glowing core, muzzle star
+        ctx.fillStyle = wood;
+        roundRect(ctx, -16, 2, 16, 8, 3);
+        ctx.fill();
+        ctx.fillStyle = "#263238";
+        roundRect(ctx, -14, -6, 20, 13, 5);
+        ctx.fill();
+        ctx.fillStyle = def.color;
+        roundRect(ctx, 2, -5, 34, 10, 5);
+        ctx.fill();
+        ctx.fillStyle = "#141c3d";
+        ctx.beginPath();
+        ctx.arc(36, 0, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = def.glow;
+        star4(ctx, 12, 0, 7);
+        star4(ctx, 26, -8, 4);
         break;
       }
       default: {
