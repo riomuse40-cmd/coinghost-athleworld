@@ -168,7 +168,7 @@ function playFanfare(win: boolean) {
 
 export function PlayScreen(props: PlayScreenProps) {
   const [tab, setTab] = useState<PlayKind>(
-    props.initialVersus ? "connect4" : "fishing",
+    props.initialVersus ? "airhockey" : "fishing",
   );
   const [category, setCategory] = useState<PlayCategoryId>(
     props.initialVersus ? "versus" : "all",
@@ -225,6 +225,9 @@ export function PlayScreen(props: PlayScreenProps) {
   const gear = playGearById(gearId);
 
   const start = () => {
+    // quality gate: unpublished games cannot start, even
+    // if some stale tab state points at one
+    if (!PLAY_PUBLISHED.has(tab)) return;
     if (fee === "all" && !allInAsk) {
       setAllInAsk(true);
       return;
@@ -386,7 +389,7 @@ export function PlayScreen(props: PlayScreenProps) {
     <div
       className={`absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（厳選21種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（厳選29種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -535,7 +538,7 @@ export function PlayScreen(props: PlayScreenProps) {
               </button>
               <button
                 type="button"
-                aria-label="PVE（武器で戦う防衛戦・ボス討伐・弾幕・狙撃・剣戟）を見る"
+                aria-label="PVE（武器で戦う防衛戦・ボス討伐・弾幕）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#4a148c] text-[21px] text-white" : "bg-[#6a1b9a] text-[19px] text-white"
                 }`}
@@ -543,20 +546,20 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 PVE（武器で戦う）
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  防衛戦・ボス討伐・弾幕サバイバル・狙撃・剣戟（持っている武器が使える）
+                  防衛戦・ボス討伐・弾幕サバイバル（持っている武器が使える）
                 </span>
               </button>
               <button
                 type="button"
-                aria-label="対戦アリーナ（CPUと直接対決する新競技8種）を見る"
+                aria-label="対戦アリーナ（CPUと直接対決するエアホッケー・ビリヤード・バッティング・PK・卓球）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white shadow-[0_10px_28px_rgba(173,20,87,0.45)]"
                 }`}
-                onClick={() => { setCategory("versus"); setTab("connect4"); setResult(null); }}
+                onClick={() => { setCategory("versus"); setTab("airhockey"); setResult(null); }}
               >
-                対戦アリーナ（新競技8種）
+                対戦アリーナ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  四目並べ・エアホッケー・バッティング・PK・ボクシング・ビリヤード・スラローム・数当て（CPUが本気で相手）
+                  エアホッケー・ビリヤード・バッティング・PK・卓球（CPUが本気で相手）
                 </span>
               </button>
               <button
@@ -570,7 +573,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 課金ショップ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  コインで買える道具 全53種×12段階
+                  コインで買える道具 公開中{PLAY_PUBLISHED.size}種×12段階
                 </span>
               </button>
               <button
@@ -2947,6 +2950,45 @@ function drawCrane(
     ctx.font = "900 15px sans-serif";
     ctx.fillText(`${kind.pts}`, p.x, p.y + kind.r + 17);
   }
+  // aim guide: where the claw will land, and which prize
+  // it would grab — judging the drop is the game, so the
+  // judgement must be visible before committing
+  if (s.phase === "move") {
+    ctx.strokeStyle = light ? "rgba(0,105,92,0.55)" : "rgba(128,222,234,0.65)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 8]);
+    ctx.beginPath();
+    ctx.moveTo(s.clawX, s.clawY + 46);
+    ctx.lineTo(s.clawX, 386);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = light ? "rgba(0,105,92,0.25)" : "rgba(128,222,234,0.3)";
+    ctx.beginPath();
+    ctx.ellipse(s.clawX, 388, 30, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    let best = -1;
+    let bestD = 1e9;
+    s.prizes.forEach((pr, i) => {
+      if (pr.taken) return;
+      const d = Math.abs(pr.x - s.clawX);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    if (best >= 0) {
+      const pr = s.prizes[best] as Prize;
+      const kind = PRIZE_KINDS[pr.kind] ?? PRIZE_KINDS[0];
+      ctx.strokeStyle = bestD <= 14 ? "#ffd54f" : "rgba(255,255,255,0.55)";
+      ctx.lineWidth = bestD <= 14 ? 5 : 3;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, kind.r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      if (bestD <= 14) {
+        ctx.fillStyle = "#ffd54f";
+        ctx.font = "900 19px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("真上！", pr.x, pr.y - kind.r - 16);
+      }
+    }
+  }
   // rail + claw
   ctx.strokeStyle = light ? "#546e7a" : "#90a4ae";
   ctx.lineWidth = 5;
@@ -2976,6 +3018,7 @@ function StackGame({ light, perf, power, fee, onFinish }: GameProps) {
     level: 0,
     score: 0,
     perfects: 0,
+    combo: 0,
     topX: 360 - startW / 2,
     topW: startW,
     baseX: 360 - startW / 2,
@@ -3009,12 +3052,14 @@ function StackGame({ light, perf, power, fee, onFinish }: GameProps) {
     const offset = Math.abs(s.moveX - s.topX);
     const perfect = offset <= 9 + power * 5;
     s.level += 1;
-    s.score += 100 + (perfect ? 50 : 0);
+    s.combo = perfect ? s.combo + 1 : 0;
+    const comboBonus = perfect && s.combo >= 2 ? (s.combo - 1) * 30 : 0;
+    s.score += 100 + (perfect ? 50 : 0) + comboBonus;
     if (perfect) {
       s.perfects += 1;
       s.topW = Math.min(startW, s.topW + 14);
       s.topX = Math.max(30, Math.min(W - 30 - s.topW, s.topX - 7));
-      s.msg = `ぴったり！ +150点（${s.level}段目）`;
+      s.msg = `ぴったり！ +${150 + comboBonus}点${s.combo >= 2 ? ` ${s.combo}連続` : ""}（${s.level}段目）`;
     } else {
       s.topX = overlapL;
       s.topW = overlap;
@@ -3075,6 +3120,7 @@ function StackGame({ light, perf, power, fee, onFinish }: GameProps) {
       <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
         <span>星屑つみあげ {s.level}段 / 10段</span>
         <span>得点 {s.score}</span>
+        {s.combo >= 2 && <span>{s.combo}連続ぴったり</span>}
         <span>参加費 {fmtShort(fee)}枚</span>
       </div>
       <canvas
@@ -3162,17 +3208,35 @@ const MAZE_WALLS: [number, number, number, number][] = [
 const MAZE_STARS: [number, number][] = [
   [620, 352], [92, 256], [620, 164], [92, 66], [360, 256],
 ];
+// three solvable layouts so the maze is not memorised in
+// one run: the base zigzag and its two mirrors. Start,
+// goal and stars mirror with the walls.
+const MAZE_LAYOUTS = [0, 1, 2] as const;
+function mazeLayout(id: number) {
+  const mx = (x: number, w: number) => (id === 1 ? W - x - w : x);
+  const my = (y: number, h: number) => (id === 2 ? H - y - h : y);
+  return {
+    walls: MAZE_WALLS.map(([x, y, w, h]) =>
+      [mx(x, w), my(y, h), w, h] as [number, number, number, number]),
+    stars: MAZE_STARS.map(([x, y]) =>
+      [mx(x, 0), my(y, 0)] as [number, number]),
+    start: [mx(55, 0), my(362, 0)] as [number, number],
+    goal: [mx(662, 0), my(58, 0)] as [number, number],
+  };
+}
 
 function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
   const timeLimit = 40 + power * 6;
+  const layoutRef = useRef(
+    mazeLayout(MAZE_LAYOUTS[Math.floor(Math.random() * 3)] as number));
   const st = useRef({
-    x: 55, y: 362, vx: 0, vy: 0,
+    x: layoutRef.current.start[0], y: layoutRef.current.start[1], vx: 0, vy: 0,
     stars: MAZE_STARS.map(() => false),
     starCount: 0,
     time: 0,
     done: false,
     drag: null as { x: number; y: number } | null,
-    msg: "星を集めながら右上のゴールへ",
+    msg: "星を集めながらゴールの輪へ。配置は毎回変わる",
   });
   const [, setTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -3218,7 +3282,7 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
         const R = 13;
         s.x = Math.max(R, Math.min(W - R, s.x));
         s.y = Math.max(R, Math.min(H - R, s.y));
-        for (const [wx, wy, ww, wh] of MAZE_WALLS) {
+        for (const [wx, wy, ww, wh] of layoutRef.current.walls) {
           const cx = Math.max(wx, Math.min(wx + ww, s.x));
           const cy = Math.max(wy, Math.min(wy + wh, s.y));
           const d = Math.hypot(s.x - cx, s.y - cy);
@@ -3234,14 +3298,14 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
             s.vy = Math.min(s.vy, 0);
           }
         }
-        MAZE_STARS.forEach(([sx, sy], i) => {
+        layoutRef.current.stars.forEach(([sx, sy], i) => {
           if (!s.stars[i] && Math.hypot(s.x - sx, s.y - sy) < 30 + power * 6) {
             s.stars[i] = true;
             s.starCount += 1;
             s.msg = `星を取った！ ${s.starCount} / 5`;
           }
         });
-        if (Math.hypot(s.x - 662, s.y - 58) < 34) {
+        if (Math.hypot(s.x - layoutRef.current.goal[0], s.y - layoutRef.current.goal[1]) < 34) {
           s.done = true;
           const left = Math.max(0, timeLimit - s.time);
           const score = Math.round(300 + s.starCount * 100 + left * 12);
@@ -3254,7 +3318,7 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
             `時間切れ…星${s.starCount}個ぶんの得点`);
         }
       }
-      drawMaze(canvasRef.current, s, light);
+      drawMaze(canvasRef.current, s, light, layoutRef.current);
       const key = `${s.starCount}|${Math.ceil(timeLimit - s.time)}|${s.msg}`;
       if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
     };
@@ -3318,6 +3382,10 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
         <span>残り {left}秒</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </div>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+        <div className={`h-full rounded-full ${left <= 8 ? "bg-[#ef5350]" : "bg-[#ffd54f]"}`}
+          style={{ width: `${Math.max(0, Math.min(100, ((timeLimit - s.time) / timeLimit) * 100))}%` }} />
+      </div>
       <canvas
         ref={canvasRef} width={W} height={H}
         className="mt-2 w-full touch-none rounded-2xl"
@@ -3350,22 +3418,23 @@ function drawMaze(
   cv: HTMLCanvasElement | null,
   s: { x: number; y: number; stars: boolean[] },
   light: boolean,
+  layout: ReturnType<typeof mazeLayout>,
 ) {
   const ctx = cv?.getContext("2d");
   if (!ctx) return;
   ctx.fillStyle = light ? "#e8eaf6" : "#141b33";
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = light ? "#5c6bc0" : "#3949ab";
-  for (const [x, y, w, h] of MAZE_WALLS) ctx.fillRect(x, y, w, h);
+  for (const [x, y, w, h] of layout.walls) ctx.fillRect(x, y, w, h);
   // goal gate
   ctx.fillStyle = "#ffd54f";
-  ctx.beginPath(); ctx.arc(662, 58, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(layout.goal[0], layout.goal[1], 30, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#5d4037";
   ctx.font = "900 20px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("ゴール", 662, 65);
+  ctx.fillText("ゴール", layout.goal[0], layout.goal[1] + 7);
   // stars
-  MAZE_STARS.forEach(([sx, sy], i) => {
+  layout.stars.forEach(([sx, sy], i) => {
     if (s.stars[i]) return;
     ctx.fillStyle = "#ffb300";
     ctx.font = "900 40px sans-serif";

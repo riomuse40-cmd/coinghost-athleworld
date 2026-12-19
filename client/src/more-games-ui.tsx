@@ -807,10 +807,13 @@ export function WhackGame({ perf, power, fee, onFinish }: CardGameProps) {
   const duration = 25 + power * 4;
   const [timeLeft, setTimeLeft] = useState(duration);
   const [score, setScore] = useState(0);
-  const [hits, setHits] = useState(0);
-  const [target, setTarget] = useState<WhackTarget | null>(null);
+  const [combo, setCombo] = useState(0);
+  const [targets, setTargets] = useState<WhackTarget[]>([]);
   const [flash, setFlash] = useState("");
-  const stateRef = useRef({ score: 0, hits: 0, target: null as WhackTarget | null, end: 0 });
+  const stateRef = useRef({
+    score: 0, hits: 0, combo: 0, bestCombo: 0,
+    targets: [] as WhackTarget[], end: 0,
+  });
   const doneRef = useRef(false);
 
   useEffect(() => {
@@ -825,49 +828,68 @@ export function WhackGame({ perf, power, fee, onFinish }: CardGameProps) {
         window.clearInterval(iv);
         if (!doneRef.current) {
           doneRef.current = true;
-          onFinish(s.score, Math.min(1, s.score / 1400),
-            `星たたき ${s.hits}回たたいて${s.score}点`);
+          onFinish(s.score, Math.min(1, s.score / 1600),
+            `星たたき ${s.hits}回・最大${s.bestCombo}コンボで${s.score}点`);
         }
         return;
       }
-      if (s.target && now > s.target.until) {
-        s.target = null;
-        setTarget(null);
+      const before = s.targets.length;
+      s.targets = s.targets.filter((t) => now <= t.until);
+      if (s.targets.length < before && s.combo > 0) {
+        // a star escaped: combo breaks, so chasing every
+        // star matters more than waiting for gold
+        s.combo = 0;
+        setCombo(0);
+        setFlash("逃げられた！コンボ終了");
       }
-      if (!s.target && now >= nextSpawn) {
-        const roll = Math.random();
-        const kind: WhackKind =
-          roll < 0.14 + power * 0.03 ? "gold"
-          : roll < 0.30 ? "bomb"
-          : "star";
-        const elapsed = duration - left;
-        const life = Math.max(520, 950 - elapsed * 14);
-        s.target = {
-          idx: Math.floor(Math.random() * 9),
-          kind,
-          until: now + life,
-        };
-        setTarget(s.target);
-        nextSpawn = now + life + 120;
+      // up to three at once, faster as time runs down
+      const elapsed = duration - left;
+      const maxAlive = elapsed < 6 ? 2 : 3;
+      if (s.targets.length < maxAlive && now >= nextSpawn) {
+        const used = new Set(s.targets.map((t) => t.idx));
+        const free = [0,1,2,3,4,5,6,7,8].filter((i) => !used.has(i));
+        if (free.length) {
+          const roll = Math.random();
+          const kind: WhackKind =
+            roll < 0.14 + power * 0.03 ? "gold"
+            : roll < 0.30 ? "bomb"
+            : "star";
+          const life = Math.max(560, 1050 - elapsed * 18);
+          s.targets.push({
+            idx: free[Math.floor(Math.random() * free.length)] as number,
+            kind,
+            until: now + life,
+          });
+        }
+        nextSpawn = now + Math.max(240, 520 - elapsed * 10);
       }
-    }, 60);
+      setTargets([...s.targets]);
+    }, 50);
     return () => window.clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const whack = (idx: number) => {
     const s = stateRef.current;
-    if (!s.target || s.target.idx !== idx) return;
-    const gained = s.target.kind === "gold" ? 120
-      : s.target.kind === "bomb" ? -80
-      : 40;
-    s.score = Math.max(0, s.score + gained);
-    if (gained > 0) s.hits += 1;
+    const t = s.targets.find((x) => x.idx === idx);
+    if (!t) return;
+    s.targets = s.targets.filter((x) => x !== t);
+    setTargets([...s.targets]);
+    if (t.kind === "bomb") {
+      s.score = Math.max(0, s.score - 80);
+      s.combo = 0;
+      setFlash("-80 爆弾！コンボ終了");
+    } else {
+      s.combo += 1;
+      s.bestCombo = Math.max(s.bestCombo, s.combo);
+      const base = t.kind === "gold" ? 120 : 40;
+      const gained = base + Math.min(60, s.combo * 5);
+      s.score += gained;
+      s.hits += 1;
+      setFlash(`+${gained}${s.combo >= 5 ? ` ${s.combo}コンボ！` : ""}`);
+    }
     setScore(s.score);
-    setHits(s.hits);
-    setFlash(gained > 0 ? `+${gained}` : `${gained} 爆弾！`);
-    s.target = null;
-    setTarget(null);
+    setCombo(s.combo);
   };
 
   return (
@@ -875,35 +897,38 @@ export function WhackGame({ perf, power, fee, onFinish }: CardGameProps) {
       <Hud perf={perf}>
         <span>星たたき 残り{Math.ceil(timeLeft)}秒</span>
         <span>得点 {score}</span>
-        <span>たたいた {hits}回</span>
+        <span>{combo >= 2 ? `${combo}コンボ` : "コンボを繋げよう"}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
+      <div className="mx-auto mt-2 h-2.5 max-w-[420px] overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+        <div className="h-full rounded-full bg-[#ffd54f]" style={{ width: `${Math.max(0, Math.min(100, (timeLeft / duration) * 100))}%` }} />
+      </div>
       <div className="mx-auto mt-3 grid max-w-[420px] grid-cols-3 gap-2">
         {Array.from({ length: 9 }, (_, i) => {
-          const active = target?.idx === i;
-          const kind = active ? target.kind : null;
+          const t = targets.find((x) => x.idx === i);
+          const kind = t?.kind ?? null;
           return (
             <button
               key={i}
               type="button"
-              aria-label={active
+              aria-label={t
                 ? kind === "bomb" ? "爆弾（たたくと減点）"
                   : kind === "gold" ? "金の星をたたく" : "星をたたく"
                 : `穴${i + 1}`}
-              className={`flex aspect-square items-center justify-center rounded-2xl text-[52px] font-black ${
+              className={`flex aspect-square items-center justify-center rounded-2xl text-[52px] font-black active:scale-95 ${
                 kind === "gold" ? "bg-[#ffd54f] text-[#e65100] ring-4 ring-[#f9a825]"
                 : kind === "bomb" ? "bg-[#263238] text-white"
                 : kind === "star" ? "bg-[#fff8e1] text-[#f9a825]"
                 : perf ? "bg-[#eceff1] text-[#b0bec5]" : "bg-white/10 text-white/25"
               }`}
-              onClick={() => whack(i)}
+              onPointerDown={() => whack(i)}
             >
               {kind === "bomb" ? "●" : kind ? "★" : "○"}
             </button>
           );
         })}
       </div>
-      <Msg perf={perf}>{flash || "星が出たら素早くたたこう。黒い爆弾は減点"}</Msg>
+      <Msg perf={perf}>{flash || "星を逃がすとコンボ終了。黒い爆弾は減点"}</Msg>
     </div>
   );
 }

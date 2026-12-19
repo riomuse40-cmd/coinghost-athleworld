@@ -3850,7 +3850,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="遊び広場（厳選21種類・ライバル対戦とレート・課金ショップ）へ行く"
+                aria-label="遊び広場（厳選29種類・ライバル対戦とレート・課金ショップ）へ行く"
                 className="h-10 rounded-full bg-[#2e7d32]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={() => openPlay()}
               >
@@ -3858,7 +3858,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決する8種）へ直接行く"
+                aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決するエアホッケー・ビリヤード・バッティング・PK・卓球）へ直接行く"
                 className="h-10 rounded-full bg-[#ad1457]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#f8bbd0]/70 active:bg-[#880e4f]"
                 onClick={() => openPlay(true)}
               >
@@ -3951,8 +3951,16 @@ export function App() {
                       : hud.arenaMode === "cpu" || hud.arenaMode === "ffaCpu" || hud.arenaMode === "teamCpu"
                         ? ` ・ CPU${hud.cpuCount}体（${["弱い", "ふつう", "強い", "鬼"][hud.cpuDifficulty] ?? ""}）`
                         : hud.arenaMode === "ffa"
-                          ? ` ・ 参加者募集中 ${Math.max(1, hud.arenaCount)}/8人`
-                          : ` ・ ${Math.max(1, hud.arenaCount)}人`}
+                          ? hud.waitIn > 0
+                            ? ` ・ 参加者募集中 ${Math.max(1, hud.arenaCount)}/8人、あと${hud.waitIn}秒で開始`
+                            : ` ・ 参加者募集中 ${Math.max(1, hud.arenaCount)}/8人（2人そろったら20秒募集）`
+                          : hud.arenaMode === "team"
+                            ? hud.waitIn > 0
+                              ? ` ・ 参加者募集中 ${Math.max(1, hud.arenaCount)}人、あと${hud.waitIn}秒で開始`
+                              : ` ・ 参加者募集中 ${Math.max(1, hud.arenaCount)}人（両チームそろったら20秒募集）`
+                            : hud.arenaMode === "online"
+                              ? ` ・ 相手を募集中 ${Math.max(1, hud.arenaCount)}人（来たら3・2・1で開始）`
+                              : ` ・ ${Math.max(1, hud.arenaCount)}人`}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5">
@@ -4373,6 +4381,19 @@ export function App() {
                   最初の1回だけ1分くらい待ってね。
                 </div>
               )}
+              <div className="mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2 text-left" aria-label="遊びの流れ">
+                {[
+                  ["1", "アスレを1周", "ゴールでコインがまとめて跳ねる"],
+                  ["2", "頭突きで強化", "工房のブロックを下から叩いて買う"],
+                  ["3", "影狐と技", "影狐が最速で稼ぐ。技を覚えて登る"],
+                ].map(([n, t, d]) => (
+                  <div key={n} className="border border-[#c9a227]/50 bg-white/5 px-2.5 py-2">
+                    <div className="text-[13px] font-black text-[#e3c565]">{n}</div>
+                    <div className="text-[15px] font-black leading-tight text-white">{t}</div>
+                    <div className="mt-0.5 text-[12.5px] font-bold leading-snug text-white/70">{d}</div>
+                  </div>
+                ))}
+              </div>
               <button
                 type="button"
                 disabled={!loaded || googleAuth === null || googleReloginNeeded}
@@ -4547,7 +4568,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="遊び広場（厳選21種類・対戦レート・課金ショップ）へ行く"
+                  aria-label="遊び広場（厳選29種類・対戦レート・課金ショップ）へ行く"
                   onClick={() => openPlay()}
                   className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
@@ -4555,7 +4576,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決する8種）へ直接行く"
+                  aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決するエアホッケー・ビリヤード・バッティング・PK・卓球）へ直接行く"
                   onClick={() => openPlay(true)}
                   className="shrink-0 border border-[#f8bbd0]/80 bg-[#ad1457]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
@@ -5647,7 +5668,7 @@ export function App() {
                       </div>
                       <p className="mt-1 text-[14.5px] font-bold leading-relaxed text-white/85">
                         武器はショップで買えて2つまで持てる（Rキーで持ち替え）。キャラの決闘性能も効く。
-                        試合は3・2・1のカウントダウンで始まり、右上のマップで全員の位置が見える。
+                        オンライン1対1は相手が来てから、フリーフォーオールとチーム戦は人を20秒募集してから、3・2・1のカウントダウンで始まる（募集のあいだは撃てないし当たらないし、自由に出られる）。右上のマップで全員の位置が見える。
                         1対1は先に3KO、フリーフォーオールとチーム戦は先に5KOで決着し、勝者が表示されてから集いの広間へ戻る。
                         {!hud?.duelUnlocked && "決闘は3ステージに着いてから解放される。まずは登って周回を速くしよう。"}
                       </p>
@@ -5755,7 +5776,7 @@ export function App() {
                                 onClick={() => startOnlineBattle("online")}
                                 className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
                                 オンライン 1対1
-                                <span className="block text-[12px] font-bold opacity-80">先に3KO</span>
+                                <span className="block text-[12px] font-bold opacity-80">相手を募集・来たら開始・先に3KO</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label="CPU1対1を始める"
@@ -5769,7 +5790,7 @@ export function App() {
                                 onClick={() => startOnlineBattle("ffa")}
                                 className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
                                 オンライン フリーフォーオール
-                                <span className="block text-[12px] font-bold opacity-80">人を募集して最大8人・先に5KO</span>
+                                <span className="block text-[12px] font-bold opacity-80">20秒募集して最大8人・先に5KO</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label="CPU フリーフォーオール（8人乱戦）を始める"
@@ -7100,7 +7121,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選21種類。CPUと直接対決する対戦アリーナ（四目並べ・エアホッケー・バッティング・PK対決・ボクシング・ビリヤード・スラローム・数当て対決）、武器で戦うPVE（防衛戦・ボス討伐・弾幕・狙撃・剣戟）、星屑釣り、星的当て、星屑パット（全18コース）、ボウリング、クレーン、つみあげ、迷路、スピード・神経衰弱・大富豪・リバーシ・ババ抜き・五目並べ・星たたき・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・ダーツ・卓球・シューティング・計算バトルなど。毎回ライバルと対戦して、勝てば報酬は最大で参加費の6倍超えとレート上昇。参加費と報酬は巨大な所持金でもそのままの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がそのままコインで跳ね返り、配当・大当たり率・オート速度・同時台数などを上限なしに強化できる。ギャンブルでしか落ちない限定アイテムも48種ある。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選29種類。CPUと直接対決する対戦アリーナ（エアホッケー・ビリヤード・バッティング・PK対決・卓球）、武器で戦うPVE（防衛戦・ボス討伐・弾幕）、星屑釣り、星的当て、星屑パット（全18コース）、ボウリング、スピード・神経衰弱・大富豪・リバーシ・五目並べ・リズム・合体・マインスイーパー・ブロック崩し・スネーク・ブロック落とし・宝石そろえ・クレーン・つみあげ・ダーツ・迷路・星たたきなど、単作で出せる水準のものだけを公開している。毎回ライバルと対戦して、勝てば報酬は最大で参加費の9倍とレート上昇。参加費と報酬は巨大な所持金でもそのままの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がそのままコインで跳ね返り、メインスロットは強化なしで777が777倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。

@@ -753,7 +753,11 @@ export function BaseballGame({ light, perf, power, fee, onFinish }: CardGameProp
         color: pts >= 220 ? "#ffd54f" : pts > 0 ? "#69f0ae" : "#ef9a9a",
         life: 0,
       });
-      setMsg(`${s.pitchNo + 1}球目 ${info.name}：${s.resultText}`);
+      const timing = !swung ? ""
+        : Math.abs(now - ideal) < 25 ? "・タイミングぴったり"
+        : now < ideal ? `・${Math.round(ideal - now)}ms早い`
+        : `・${Math.round(now - ideal)}ms遅い`;
+      setMsg(`${s.pitchNo + 1}球目 ${info.name}：${s.resultText}${timing}`);
       s.phase = "result";
       s.phaseAt = now;
       s.ballFly = pts >= 100 ? 1 : 0;
@@ -1129,7 +1133,12 @@ export function SoccerPkGame({ light, perf, power, fee, onFinish }: CardGameProp
           s.keeperX = W / 2;
           s.keeperY = 210;
           setHud({ kick: s.kickNo + 1, goals: s.goals, score: s.score });
-          setMsg("次のキック。キーパーは癖を覚えているよ");
+          const counts = [-1, 0, 1].map(
+            (v) => s.history.filter((h) => h === v).length);
+          const fav = [-1, 0, 1][counts.indexOf(Math.max(...counts))] as number;
+          setMsg(s.history.length >= 2
+            ? `次のキック。キーパーは${fav < 0 ? "左" : fav > 0 ? "右" : "真ん中"}を警戒している`
+            : "次のキック。キーパーは癖を覚えていくよ");
         }
       }
       const ctx = canvasRef.current?.getContext("2d");

@@ -738,19 +738,22 @@ export function Match3Game({ perf, power, fee, onFinish }: CardGameProps) {
 
 export function DartsGame({ perf, power, fee, onFinish }: CardGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [hud, setHud] = useState({ score: 0, left: 10, last: -1 });
+  const [hud, setHud] = useState({ score: 0, left: 10, last: -1, streak: 0 });
   const doneRef = useRef(false);
   const stateRef = useRef({
-    marks: [] as { x: number; y: number }[], score: 0, start: performance.now(),
+    marks: [] as { x: number; y: number; at: number }[],
+    score: 0, start: performance.now(), streak: 0,
   });
   const CX = W / 2;
   const CY = H / 2;
 
   useEffect(() => {
     const s = stateRef.current;
-    const speed = Math.max(0.3, 1 - power * 0.07);
+    const baseSpeed = Math.max(0.3, 1 - power * 0.07);
     let raf = 0;
     const draw = () => { const now = performance.now();
+      // each dart thrown makes the aim wander faster
+      const speed = baseSpeed * (1 + s.marks.length * 0.09);
       const t = ((now - s.start) / 1000) * speed;
       const aimX = CX + Math.cos(t * 1.9) * 150 * Math.cos(t * 0.53);
       const aimY = CY + Math.sin(t * 2.6) * 128 * Math.sin(t * 0.71 + 1);
@@ -777,6 +780,14 @@ export function DartsGame({ perf, power, fee, onFinish }: CardGameProps) {
         ctx.fillText("70", CX, CY - 58);
         ctx.fillText("100", CX, CY - 26);
         for (const m of s.marks) {
+          const age = (now - m.at) / 1000;
+          if (age < 0.45) {
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, 10 + age * 46, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(253,216,53,${1 - age / 0.45})`;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          }
           ctx.beginPath();
           ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
           ctx.fillStyle = "#fdd835";
@@ -807,12 +818,14 @@ export function DartsGame({ perf, power, fee, onFinish }: CardGameProps) {
     const s = stateRef.current;
     if (doneRef.current || s.marks.length >= 10) return;
     const { x, y } = aimRef.current;
-    s.marks.push({ x, y });
+    s.marks.push({ x, y, at: performance.now() });
     const dist = Math.hypot(x - CX, y - CY);
     const pts = dist <= 20 ? 150 : dist <= 50 ? 100 : dist <= 88 ? 70
       : dist <= 128 ? 40 : dist <= 168 ? 20 : 0;
-    s.score += pts + (pts >= 100 ? power * 8 : 0);
-    setHud({ score: s.score, left: 10 - s.marks.length, last: pts });
+    s.streak = pts >= 100 ? s.streak + 1 : 0;
+    const streakBonus = s.streak >= 2 ? (s.streak - 1) * 30 : 0;
+    s.score += pts + (pts >= 100 ? power * 8 : 0) + streakBonus;
+    setHud({ score: s.score, left: 10 - s.marks.length, last: pts + streakBonus, streak: s.streak });
     if (s.marks.length >= 10) {
       doneRef.current = true;
       window.setTimeout(() => {
@@ -827,6 +840,7 @@ export function DartsGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>ダーツ 残り{hud.left}本</span>
         <span>得点 {hud.score}</span>
         {hud.last >= 0 && <span>前回 +{hud.last}点</span>}
+        {hud.streak >= 2 && <span>{hud.streak}連続100点以上！</span>}
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <canvas
@@ -843,7 +857,7 @@ export function DartsGame({ perf, power, fee, onFinish }: CardGameProps) {
           投げる！
         </button>
       </div>
-      <Msg perf={perf}>照準が真ん中（赤）に重なった瞬間に投げよう。真ん中は150点</Msg>
+      <Msg perf={perf}>照準が真ん中（赤）に重なった瞬間に投げよう。真ん中150点・投げるほど照準が速くなる・100点以上を続けるとボーナス</Msg>
     </div>
   );
 }
@@ -990,7 +1004,7 @@ export function PongGame({ perf, power, fee, onFinish }: CardGameProps) {
       <Hud perf={perf}>
         <span>卓球 あなた {hud.me} - {hud.cpu} CPU</span>
         <span>ラリー {hud.rally}</span>
-        <span>先に7点</span>
+        <span>{hud.me === 6 || hud.cpu === 6 ? "マッチポイント！" : "先に7点"}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <canvas
@@ -1013,7 +1027,7 @@ export function PongGame({ perf, power, fee, onFinish }: CardGameProps) {
           onPointerUp={() => stateRef.current.keys.delete("down")}
           onPointerLeave={() => stateRef.current.keys.delete("down")}>▼ 下</button>
       </div>
-      <Msg perf={perf}>ラケットの端で返すと鋭く曲がってCPUの裏をかける</Msg>
+      <Msg perf={perf}>ラケットの端で返すと鋭く曲がる。ラリーが続くほど球が速くなる</Msg>
     </div>
   );
 }

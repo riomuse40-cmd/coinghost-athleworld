@@ -3961,6 +3961,13 @@ export const HIDDEN_COURSE: CourseDef = {
   color: "#ab47bc", desc: "星屑の印", floorY: HIDDEN_Y,
 };
 export const ALL_COURSES: CourseDef[] = [...COURSES, HIDDEN_COURSE];
+// floor arrival table, built once: the grounded check ran
+// COURSES.map + a fresh tuple array every frame
+const FLOOR_ARRIVAL: [number, number, string][] = [
+  ...COURSES.map((c): [number, number, string] => [c.id, c.floorY, c.name]),
+  [8, TOP_Y, "頂上"],
+  [7, HIDDEN_Y, HIDDEN_COURSE.name],
+];
 
 // the swift seal asks for a genuinely fast run, well under par
 export const swiftTime = (c: CourseDef) => Math.round(c.par * 0.78 * 10) / 10;
@@ -5888,6 +5895,16 @@ export class Game {
   private cpuKillerIdx = -1;
   private cpuRespawnPair = 0;
   private countdownUntil = 0; // 3,2,1 before a duel starts
+  // online recruitment (user: オンライン決闘は人を募集
+  // する時間をかけて): casual 1v1 / FFA / team first
+  // gather players — nobody can fire or be hit, leaving
+  // is free — and only then count 3,2,1 together.
+  // FFA/team recruit for 20s once a match can start
+  // (a new arrival extends it a little, a full room
+  // starts at once); 1v1 starts when the opponent lands.
+  private matchStarted = false;
+  private recruitUntil = 0; // game time recruitment ends, 0 = not yet
+  private recruitCount = 0; // participants last seen recruiting
   // opponent search: entering an online/rated duel starts a
   // wait clock. The fox moves freely while waiting (only
   // attacking is held in rated, where no opponent exists
@@ -5979,11 +5996,14 @@ export class Game {
     // 軽量 starts a little below native resolution; the adaptive
     // scale then settles at the sharpest level that still holds
     // the frame rate, instead of plunging and staying there
+    // every mode starts at (near) native resolution:
+    // starting 軽量 at 0.8 and パフォーマンス at 0.7
+    // made the whole game soft before the governor had
+    // measured anything (user: 4K以外字が読めない)
     this.autoScale =
-      save.quality === "light" ? 0.8
-      : save.quality === "performance" ? 0.7
+      save.quality === "light" ? 1
+      : save.quality === "performance" ? 0.92
       : save.quality === "pretty" ? PRETTY_SCALE
-      : save.quality === "auto" || save.quality === "normal" ? 1
       : 1;
     this.physics60 =
       save.quality === "light" || save.quality === "performance";
@@ -6227,10 +6247,17 @@ export class Game {
           // readable floors (user: 4K以外字が読めない):
           // the governor may shed decoration and physics
           // rate, but never resolution into mush
-          const floor = this.perf ? 0.7 : this.light ? 0.8
-            : 0.9;
+          const floor = this.perf ? 0.85 : this.light ? 0.95
+            : 1;
           const work = this.drawEma + this.updateEma;
-          const missing = this.frameEma > 0.0185;
+          // a missed 60fps frame is not a reason to blur
+          // the game: decoration sheds first (shed/fxLevel
+          // below), physics drops to 60Hz, and resolution
+          // only moves when frames pass ~24ms (under
+          // ~42fps) — a sharp, stable 30-45fps over a
+          // blurry, oscillating 50 (user: 中途半端にFPSも
+          // でない・ぼやけている)
+          const missing = this.frameEma > 0.024;
           // 30fps floor guard: below 30fps is not allowed
           // in any mode except きれいMAX. Shed pixels
           // proportionally in one step (fill cost scales
@@ -6249,8 +6276,8 @@ export class Game {
           // device at 30fps used to keep full resolution
           // forever because its JS work looked light
           if (missing && this.autoScale > floor) {
-            const over = Math.min(2.4, this.frameEma / 0.0167);
-            const step = 0.09 + 0.16 * (over - 1);
+            const over = Math.min(2.4, this.frameEma / 0.022);
+            const step = 0.05 + 0.1 * (over - 1);
             this.autoScale = Math.max(floor, this.autoScale - step);
             this.adaptCooldown = 360; // climb back slowly: no oscillation
           } else if (
@@ -7441,11 +7468,14 @@ export class Game {
   setQuality(q: QualityMode) {
     if (this.save.quality === q) return;
     this.save.quality = q;
+    // switching quality must not drop the picture to
+    // 0.62x and leave it there (the old light start):
+    // every mode starts sharp, the governor trims only
+    // on a real frame miss
     this.autoScale =
-      q === "light" ? 0.62
-      : q === "performance" ? 0.7
+      q === "performance" ? 0.92
       : q === "pretty" ? PRETTY_SCALE
-      : 0.85;
+      : 1;
     this.physics60 = q === "light" || q === "performance";
     // text sprites are painted per quality (きれいMAX gets
     // larger type at 4x), so a switch repaints them all
@@ -7476,7 +7506,7 @@ export class Game {
   // lighter modes' adaptive scale to their starting point
   resetRenderTuning() {
     this.autoScale = this.save.quality === "pretty" ? PRETTY_SCALE
-      : this.light ? 0.8 : this.perf ? 0.7 : 1;
+      : this.perf ? 0.92 : 1;
     if (this.save.quality === "pretty") this.save.prettyScale = PRETTY_SCALE;
     this.prettyTiles.clear();
     this.frameEma = 1 / 60;
@@ -8002,7 +8032,11 @@ export class Game {
     this.toast(
       mode === "rated"
         ? "レートの近い相手を探し中。待っている間も動けるよ。60秒募集して見つからなければレート相当のCPU戦になって、その勝敗でもレートが動く"
-        : "マウスで狙って左クリック、Fキーか攻撃ボタンでも撃てる。Rキーで武器を持ち替え",
+        : mode === "ffa"
+          ? "フリーフォーオール参加者募集中。2人そろったら20秒募集してから開始（8人で即開始）。募集のあいだは撃てないし当たらない"
+          : mode === "team"
+            ? "チーム戦参加者募集中。両チームそろったら20秒募集してから開始。募集のあいだは撃てないし当たらない"
+            : "オンライン1対1、相手を募集中。相手が来たら向かい合って3・2・1で開始。募集のあいだは撃てないし当たらない",
     );
     this.sfx("start");
     this.emitHud();
@@ -8038,6 +8072,9 @@ export class Game {
     this.relocateAt = 0;
     this.lastKoTargetId = "";
     this.cpuKillerIdx = -1;
+    this.matchStarted = this.cpuMode();
+    this.recruitUntil = 0;
+    this.recruitCount = 0;
     if (this.arenaMode === "rated") {
       // Waiting for a pairing is not a countdown: the fox
       // moves, jumps, dashes and crouches freely in the
@@ -8051,12 +8088,16 @@ export class Game {
       this.opponentRating = 0;
       this.countdownUntil = 0;
       this.waitSince = this.time;
-    } else {
+    } else if (this.cpuMode()) {
       this.matchState = "";
       // 3, 2, 1 — nobody moves or fires until the count ends
       this.countdownUntil = this.time + 3;
-      // casual online keeps its old search/exit rules: no
-      // CPU fallback clock outside rated matches
+      this.waitSince = -1;
+    } else {
+      // casual online: recruit first, count later (see
+      // updateRecruit). No CPU fallback clock here.
+      this.matchState = "";
+      this.countdownUntil = 0;
       this.waitSince = -1;
     }
     this.cpuInvulnUntil = this.time + 3.8;
@@ -8294,7 +8335,76 @@ export class Game {
     if (!this.inArena || !this.onlineMode() || this.matchOver) return false;
     if (this.arenaMode === "rated")
       return this.matchState === "matched";
-    return this.enemySeenThisMatch && this.enemyPresent();
+    // recruiting is not a match yet: leaving is free
+    return this.matchStarted && this.enemySeenThisMatch &&
+      this.enemyPresent();
+  }
+  private recruiting(): boolean {
+    return this.inArena && !this.spectating && !this.matchOver &&
+      this.onlineMode() && this.arenaMode !== "rated" &&
+      !this.matchStarted;
+  }
+  private recruitParticipants(): { total: number; mine: number; theirs: number } {
+    let total = 1, mine = 1, theirs = 0;
+    for (const f of this.pvpFighters.values()) {
+      if (f.mode && f.mode !== this.serverArenaMode()) continue;
+      if ((f.ageMs ?? 0) > 6000) continue;
+      total += 1;
+      if (this.arenaMode === "team" && f.team === this.myTeam) mine += 1;
+      else theirs += 1;
+    }
+    return { total, mine, theirs };
+  }
+  private startRecruitedMatch(note: string) {
+    this.matchStarted = true;
+    this.recruitUntil = 0;
+    this.projectiles = [];
+    this.swings = [];
+    this.matchKills.clear();
+    this.placeAtMyStart();
+    this.countdownUntil = this.time + 3;
+    this.cpuInvulnUntil = this.countdownUntil + 0.8;
+    this.banner = note;
+    this.bannerUntil = this.time + 2.2;
+    this.sfx("start");
+    this.emitHud();
+  }
+  private updateRecruit() {
+    if (!this.recruiting()) return;
+    const { total, mine, theirs } = this.recruitParticipants();
+    if (this.arenaMode === "online") {
+      if (this.enemyPresent())
+        this.startRecruitedMatch("対戦相手が来た。向かい合って開始！");
+      return;
+    }
+    const capacity = this.arenaMode === "ffa" ? 8 : this.teamSize * 2;
+    const canStart = this.arenaMode === "ffa"
+      ? total >= 2 : mine >= 1 && theirs >= 1;
+    if (total >= capacity) {
+      this.startRecruitedMatch("全員そろった。開始！");
+      return;
+    }
+    if (!canStart) {
+      this.recruitUntil = 0;
+      this.recruitCount = total;
+      return;
+    }
+    if (this.recruitUntil === 0) {
+      this.recruitUntil = this.time + 20;
+      this.toast(
+        `${this.arenaMode === "ffa" ? "フリーフォーオール" : "チーム戦"}はあと20秒募集してから開始するよ（いま${total}/${capacity}人）`);
+      this.emitHud();
+    } else if (total > this.recruitCount) {
+      // a new arrival gets a moment to settle, but the
+      // wait never stretches past 20s from now
+      this.recruitUntil = Math.max(this.recruitUntil,
+        Math.min(this.time + 20, this.time + 8));
+      this.emitHud();
+    }
+    this.recruitCount = total;
+    if (this.time >= this.recruitUntil)
+      this.startRecruitedMatch(
+        `${total}人で開始！`);
   }
   inMatch(): boolean {
     return this.inArena && !this.spectating;
@@ -8321,6 +8431,8 @@ export class Game {
       this.matchState === "waiting";
   }
   private waitRemaining(): number {
+    if (this.recruiting() && this.recruitUntil > 0)
+      return Math.max(0, Math.ceil(this.recruitUntil - this.time));
     if (!this.waitingForOpponent()) return 0;
     return Math.max(0,
       Math.ceil(this.duelWaitLimit() - (this.time - this.waitSince)));
@@ -8351,6 +8463,7 @@ export class Game {
   private startCpuFallback() {
     // rated matches only (casual online never falls back)
     this.arenaMode = "cpu";
+    this.matchStarted = true;
     this.cpuRatingEq = this.rating;
     this.cpuSkill = this.cpuSkillForRating(this.rating);
     this.cpuDifficulty = Math.max(0, Math.min(3,
@@ -8846,6 +8959,7 @@ export class Game {
       }
       if (state.matchState === "matched" && this.matchState !== "matched") {
         this.matchState = "matched";
+        this.matchStarted = true;
         this.ratedCancelPending = false;
         this.waitSince = -1;
         this.opponentName = state.opponentName ?? "";
@@ -8916,12 +9030,10 @@ export class Game {
       const enemyHere = this.enemyPresent();
       if (key !== this.spawnPlacedFor &&
           (this.arenaMode !== "online" || enemyHere)) {
+        // take the formation foothold; the recruitment
+        // clock (updateRecruit) owns the countdown, so
+        // nobody starts firing the frame they arrive
         this.placeAtMyStart();
-        if (this.arenaMode === "online" && enemyHere) {
-          this.countdownUntil = this.time + 3;
-          this.banner = "対戦相手が来た。向かい合って開始！";
-          this.bannerUntil = this.time + 2;
-        }
       }
     }
     // my victim is waiting to respawn: schedule my own
@@ -9059,6 +9171,7 @@ export class Game {
         this.enemySeenThisMatch = true;
         this.lastEnemySeenAt = this.time;
       } else if (
+        this.matchStarted &&
         this.enemySeenThisMatch && this.arenaMode !== "rated" &&
         this.time > this.countdownUntil &&
         this.lastEnemySeenAt > 0 && this.time - this.lastEnemySeenAt > 2
@@ -9625,6 +9738,7 @@ export class Game {
       return;
     if (this.inArena && this.countingDown()) return; // 3, 2, 1 first
     if (this.inArena && this.waitingForOpponent()) return; // rated search
+    if (this.recruiting()) return; // still gathering players
     if (this.fireCd > 0) return;
     // attacking ends spawn protection at once: the shield
     // is for getting clear, not for shooting from inside it
@@ -9766,7 +9880,8 @@ export class Game {
     for (const t of this.practiceTargets)
       t.flash = Math.max(0, t.flash - dt);
     const invuln =
-      Date.now() < this.pvpInvulnUntil || this.pvpDead() || this.spectating;
+      Date.now() < this.pvpInvulnUntil || this.pvpDead() ||
+      this.spectating || this.recruiting();
     // melee swing arcs age out, centred on the swinger's
     // body the whole time: the blade emanates from the
     // body, so the sector and its hit test move with it
@@ -11868,7 +11983,7 @@ export class Game {
     const district = { name: this.district, stageId: this.districtId };
     const head = `紋章 ${this.emblems()}/6`;
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（全53種類の対戦・課金ショップ）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
+      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（厳選29種類・ライバル対戦）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
     if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
       return `${head} ・ 東の間。ポーズから工房へ戻れる`;
     if (district.stageId === 7)
@@ -11896,9 +12011,9 @@ export class Game {
           const near = this.purse() < stamp
             ? `まずは報酬の刻印（${fmtNum(stamp)}枚）を頭突きで買おう。`
             : "";
-          return `${head} ・ アスレを周回してコインを貯めよう。${near}金棚の上の${missing.name}まであと${fmtNum(cost - this.purse())}枚（${pct}%）。覚えると囲いの屋根の上の進むドアが開く${shopNote}`;
+          return `${head} ・ 右のアスレを1周するとコインが跳ねる。${near}${missing.name}まであと${fmtNum(cost - this.purse())}枚（${pct}%）${shopNote}`;
         }
-        return `${head} ・ 工房の金棚へ上がって${missing.name}（${fmtNum(cost)}枚）を覚えよう。囲いの屋根の上の進むドアが開く${shopNote}`;
+        return `${head} ・ 工房の金棚で${missing.name}（${fmtNum(cost)}枚）を覚えよう。進むドアが開く${shopNote}`;
       }
       return `${head} ・ アスレを一周クリアしよう。囲いの屋根の上の頂へのドアが開く`;
     }
@@ -13197,6 +13312,7 @@ export class Game {
       if (rot !== 0) this.aimAngle += rot * 2.7 * dt;
     }
     this.updateDuelWait();
+    this.updateRecruit();
     const doorNow = this.started && !this.inArena
       ? this.findNearDoor()
       : null;
@@ -13255,12 +13371,7 @@ export class Game {
       // stands somewhere new.
       if (this.grounded && !this.inArena) {
         const feet = this.py + PH;
-        const floors: [number, number, string][] = [
-          ...COURSES.map((c): [number, number, string] => [c.id, c.floorY, c.name]),
-          [8, TOP_Y, "頂上"],
-          [7, HIDDEN_Y, HIDDEN_COURSE.name],
-        ];
-        for (const [id, floorY, name] of floors) {
+        for (const [id, floorY, name] of FLOOR_ARRIVAL) {
           if (Math.abs(feet - floorY) > 70) continue;
           if (id !== this.districtId) {
             this.district = name;
@@ -15072,8 +15183,8 @@ export class Game {
     // the device cannot hold it. 軽量/パフォーマンス stay
     // at or below native: their promise is frame rate.
     const dprCap =
-      q === "light" ? 1 : q === "performance" ? 1
-      : q === "normal" ? 1.25 : q === "pretty" ? 4 : 1.5;
+      q === "light" ? 1.25 : q === "performance" ? 1.1
+      : q === "normal" ? 1.5 : q === "pretty" ? 4 : 1.75;
     const rawDpr = q === "pretty"
       ? Math.min(dprCap, (window.devicePixelRatio || 1) * PRETTY_SCALE)
       : Math.min(dprCap, window.devicePixelRatio || 1) * this.autoScale;
@@ -15089,9 +15200,9 @@ export class Game {
       // picture soft, never mosaic; the governor sheds
       // further if frames actually miss.
       const budget = Math.sqrt(
-        (q === "performance" ? 700_000
-          : q === "light" ? 1_000_000
-          : q === "normal" ? 1_800_000 : 2_200_000) /
+        (q === "performance" ? 1_100_000
+          : q === "light" ? 1_700_000
+          : q === "normal" ? 2_600_000 : 3_000_000) /
           Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
     }
@@ -15593,10 +15704,19 @@ export class Game {
       }
       // rated search: a quiet pill under the HUD, never a
       // giant number — the fox is free to move meanwhile
-      if (this.waitingForOpponent()) {
+      if (this.waitingForOpponent() || this.recruiting()) {
+        const rp = this.recruitParticipants();
         const text = this.ratedCancelPending
           ? "相手が見つからないのでCPU戦に切り替え中…"
-          : `レートマッチ相手を募集中… あと${this.waitRemaining()}秒でCPU戦（動けるよ）`;
+          : this.recruiting()
+            ? this.recruitUntil > 0
+              ? `参加者募集中 ${rp.total}人… あと${this.waitRemaining()}秒で開始（募集のあいだは当たらない）`
+              : this.arenaMode === "ffa"
+                ? `フリーフォーオール参加者募集中 ${rp.total}/8人（2人そろったら20秒募集）`
+                : this.arenaMode === "team"
+                  ? `チーム戦参加者募集中 ${rp.total}/${this.teamSize * 2}人（両チームそろったら20秒募集）`
+                  : "オンライン1対1、相手を募集中…（来たら3・2・1で開始）"
+            : `レートマッチ相手を募集中… あと${this.waitRemaining()}秒でCPU戦（動けるよ）`;
         ctx.save();
         // below the DOM top bar (two rows on phones) and
         // never wider than the screen
@@ -15709,7 +15829,7 @@ export class Game {
     const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : "lite"}`;
     let tile = this.backdropTiles.get(key);
     if (tile) return tile;
-    const tw2 = this.perf ? 640 : 1024;
+    const tw2 = this.perf ? 1024 : 1600;
     const [c, g] = makeCanvas(tw2, tw2 / 2);
     g.scale(tw2 / 1024, tw2 / 1024);
     // 星屑の塔の空: no walls — each floor is an open terrace
@@ -16072,8 +16192,14 @@ export class Game {
     return this.flat ? 512 : 320;
   }
   private tileSS(): number {
+    // scenery tiles were painted at 0.75x in 軽量/普通/
+    // パフォーマンス and upscaled — the main source of
+    // the all-over blur outside きれいMAX. Paint at or
+    // above display resolution in every mode; the tile
+    // cache makes it a one-time cost per area.
     return this.save.quality === "pretty" ? 3
-      : this.save.quality === "auto" ? 1.5 : 0.75;
+      : this.save.quality === "performance" ? 1.25
+      : this.save.quality === "light" ? 1.5 : 2;
   }
   private prettyTileKey(tx: number, ty: number): string {
     // scenery never appears or disappears with the fox's
@@ -16282,7 +16408,9 @@ export class Game {
     if (TOP_Y > top - 300 && TOP_Y < bottom + 300) {
       ctx.fillStyle = this.save.crown ? "#8a6d1c" : "#e3c565";
       ctx.fillRect(SUMMIT_GOAL_X + -40, TOP_Y - 60, 80, 26);
-      this.drawTextSign("星冠", SUMMIT_GOAL_X, TOP_Y - 84);
+      this.drawTextSign(
+        this.save.crown ? "星冠（頂上クリア済み）" : "星冠に触れると頂上クリア",
+        SUMMIT_GOAL_X, TOP_Y - 84);
     }
   }
 
@@ -16430,7 +16558,9 @@ export class Game {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#ffffff";
-        ctx.fillText("星冠", SUMMIT_GOAL_X, TOP_Y - 168);
+        ctx.fillText(
+          this.save.crown ? "星冠（頂上クリア済み）" : "星冠に触れると頂上クリア",
+          SUMMIT_GOAL_X, TOP_Y - 168);
       }
     }
   }
@@ -19254,6 +19384,12 @@ export class Game {
       }
     }
     for (const cs of this.scene.courseStarts) {
+      // only this floor's goal flag: another floor's flag
+      // seen through a slab / from the enclosure roof
+      // read as a mysterious goal floating on the roof
+      // (user: 屋上に謎のゴールがある)
+      if (cs.courseId !== this.districtId &&
+          cs.courseId !== this.activeCourseId) continue;
       if (visible(cs.goalX, cs.goalY))
         this.drawGoalFlag(cs.goalX, cs.goalY, "#e53935", "ゴール");
     }

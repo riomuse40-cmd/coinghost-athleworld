@@ -60,6 +60,10 @@ export const PLAY_PUBLISHED: ReadonlySet<PlayKind> = new Set([
   "reversi", "gomoku",
   "breakout", "snake", "blocks", "match3", "merge", "mines",
   "rhythm",
+  // remade 2026-12-19 (guide lines, combo/ramp feedback,
+  // remaining-count and win-line displays) and re-published
+  "baseball", "soccerpk", "crane", "stack",
+  "darts", "maze", "pong", "whack",
 ]);
 
 export const PLAY_CATEGORIES = [
@@ -121,13 +125,13 @@ export const PLAY_KINDS: {
     kind: "pachinko",
     name: "星屑パチンコ",
     tagline: "オート発射・大当たり",
-    how: "持ち玉を自動で発射して釘の間を落とす。入賞口で得点（真ん中30点・横10点）、真ん中に入ると大当たり抽選で大当たり中は得点が跳ねる。玉は入賞しても戻らないから、持ち玉がなくなるか精算で終了。精算は得点÷1750倍",
+    how: "持ち玉を自動で発射して釘の間を落とす。入賞口で得点（真ん中30点・横10点）、真ん中に入ると大当たり抽選で大当たり中は得点が跳ねる。玉は入賞しても戻らないから、持ち玉がなくなるか精算で終了。精算目安は得点÷1400倍",
   },
   {
     kind: "roulette",
     name: "星屑ルーレット",
     tagline: "赤黒・数字に賭ける",
-    how: "持ち点1000点で、赤/黒・偶数/奇数・数字に賭けて回す。オートで繰り返しもできる。数字が当たれば36倍。精算時の持ち点が得点",
+    how: "持ち点1000点で、赤/黒・偶数/奇数・1〜18/19〜36・数字に賭けて回す。数字は1〜36だけで0はない。オートで繰り返しもできる。赤黒などは2.3倍、数字が当たれば42倍。精算時の持ち点が得点",
   },
   {
     kind: "horserace",
@@ -138,8 +142,8 @@ export const PLAY_KINDS: {
   {
     kind: "wheel",
     name: "星屑ラッキーホイール",
-    tagline: "回して50倍を狙え",
-    how: "持ち点1000点で賭けて大きな円盤を回す。オートで繰り返しもできる。50倍マスに止まれば大当たり。精算時の持ち点が得点",
+    tagline: "回して12倍を狙え",
+    how: "持ち点1000点で賭けて大きな円盤を回す。オートで繰り返しもできる。最大12倍マスに止まれば大当たり。精算時の持ち点が得点",
   },
   {
     kind: "pusher",
@@ -151,7 +155,7 @@ export const PLAY_KINDS: {
     kind: "scratch",
     name: "星屑スクラッチ",
     tagline: "削ってそろえて大当たり",
-    how: "持ち点でくじを買って9マスを削る。同じ絵柄が3つそろうと配当、7がそろうと50倍。オートで買い続けもできる",
+    how: "持ち点でくじを買って9マスを削る。同じ絵柄が3つそろうと配当、7がそろうと15倍。オートで買い続けもできる",
   },
   {
     kind: "bingo",
@@ -205,13 +209,13 @@ export const PLAY_KINDS: {
     kind: "baseball",
     name: "星屑バッティング",
     tagline: "10球・投手と読み合い",
-    how: "投手は直球・変化球・緩い球を投げ分ける。左・中・右の狙いを決めて、ボールが手元に来た瞬間にスイング。芯を食えばホームラン",
+    how: "投手は直球・変化球・緩い球を投げ分ける。左・中・右の狙いを決めてスイング。何ms早い・遅いか教えてくれる。芯を食えばホームラン",
   },
   {
     kind: "soccerpk",
     name: "星屑PK対決",
     tagline: "8本・キーパーは学習する",
-    how: "ゴールの狙う場所をタップして、パワーメーターを止めて蹴る。隅ほど高得点だが外しやすい。キーパーはあなたの蹴る方向の癖を覚えて飛ぶ",
+    how: "ゴールの狙う場所をタップして、パワーメーターを止めて蹴る。隅ほど高得点だが外しやすい。キーパーが警戒している方向も表示される",
   },
   {
     kind: "boxing",
@@ -265,13 +269,13 @@ export const PLAY_KINDS: {
     kind: "crane",
     name: "星屑クレーン",
     tagline: "3回つかんで景品を取る",
-    how: "アームを左右に動かして、景品の真上で落とす。中心を掴むほど落としにくく、重い景品ほど高得点",
+    how: "アームを左右に動かして、景品の真上で落とす。落下ガイドと真上の印が出る。中心を掴むほど落としにくく、重い景品ほど高得点",
   },
   {
     kind: "stack",
     name: "星屑つみあげ",
     tagline: "10段つみあげる",
-    how: "左右に動くブロックをタイミングよく落とす。はみ出した分は崩れて細くなる。ぴったり重なるとボーナス",
+    how: "左右に動くブロックをタイミングよく落とす。はみ出した分は崩れて細くなる。ぴったりを続けるとコンボボーナスで幅も戻る",
   },
   {
     kind: "speed",
@@ -307,7 +311,7 @@ export const PLAY_KINDS: {
     kind: "maze",
     name: "星屑迷路",
     tagline: "制限時間にゴールへ",
-    how: "ボールを転がして星を集めながらゴールへ。矢印キー・画面のボタン・ドラッグで動かせる。速いほど高得点",
+    how: "ボールを転がして星を集めながらゴールへ。配置は毎回変わる。矢印キー・画面のボタン・ドラッグで動かせる。速いほど高得点",
   },
   {
     kind: "poker",
@@ -343,7 +347,7 @@ export const PLAY_KINDS: {
     kind: "whack",
     name: "星たたき",
     tagline: "出てきた星をたたく",
-    how: "穴から出てくる星を素早くたたく。金の星は高得点、黒い爆弾をたたくと減点",
+    how: "穴から出てくる星を素早くたたく。最大3つ同時に出て、逃がすとコンボ終了。金の星は高得点、黒い爆弾は減点",
   },
   {
     kind: "rhythm",
@@ -391,7 +395,7 @@ export const PLAY_KINDS: {
     kind: "darts",
     name: "星屑ダーツ",
     tagline: "ダーツ10本・真ん中狙い",
-    how: "照準がぐるぐる動く。真ん中に重なった瞬間にタップして投げる。真ん中ほど高得点",
+    how: "照準がぐるぐる動く。真ん中に重なった瞬間にタップして投げる。投げるほど照準が速くなり、100点以上を続けるとボーナス",
   },
   {
     kind: "pong",
@@ -733,7 +737,7 @@ export function playFeaturedKind(now = new Date()): PlayKind {
   const day = Math.floor(Date.UTC(
     jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate()) / 86400_000);
   const kinds = PLAY_KIND_IDS.filter(
-    (k) => PLAY_CATEGORY[k] !== "gamble");
+    (k) => PLAY_PUBLISHED.has(k) && PLAY_CATEGORY[k] !== "gamble");
   return kinds[((day % kinds.length) + kinds.length) % kinds.length] as PlayKind;
 }
 
