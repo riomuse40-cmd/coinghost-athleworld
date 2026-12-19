@@ -5690,6 +5690,7 @@ export class Game {
   private petEmoteScale = { sx: 1, sy: 1 };
   private prettyTrailAcc = 0;
   private lastHudKey = "";
+  private lastHudAt = 0;
   private bubbleT = 0; // bubble pop-in animation 0..1
   private bubblePlace: { key: string; x: number; y: number; at: number } | null = null;
   private bubbleSuppressUntil = 0; // brief quiet after rebirth, for its banner
@@ -15041,6 +15042,9 @@ export class Game {
   }
 
   private emitHud() {
+    const nowHud = performance.now();
+    if (this.started && nowHud - this.lastHudAt < 50) return;
+    this.lastHudAt = nowHud;
     const c = this.activeCourseId ? courseById(this.activeCourseId) : null;
     const hud: HudState = {
       coins: this.purse(),
