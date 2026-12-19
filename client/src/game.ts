@@ -3260,6 +3260,7 @@ export interface HudState {
   arenaCount: number; // fighters in the arena right now
   quality: QualityMode;
   fps: number; // measured frame rate while playing (0 before start)
+  inputMs: number; // press->pixels latency EMA, 0 before first press
   // fast-renderer diagnostics for the settings screen: the
   // internal resolution it settled on, measured draw/update
   // cost, and how many static scenery tiles are cached
@@ -4194,6 +4195,7 @@ interface SpringPad {
   x: number; // centre
   y: number; // feet level it sits on
   power: number; // launch velocity
+  vx?: number; // sideways launch (rescue spring throws back to the steps)
   squash: number; // animation timer after a bounce
 }
 
@@ -4421,8 +4423,8 @@ export function buildWorld(): Scene {
   const fakeWalls: Scene["fakeWalls"] = [];
   const springs: SpringPad[] = [];
   const doors: DoorEnt[] = [];
-  const spring = (x: number, y: number, power = 1420) =>
-    springs.push({ x, y, power, squash: 0 });
+  const spring = (x: number, y: number, power = 1420, vx = 0) =>
+    springs.push({ x, y, power, vx, squash: 0 });
   const patrol = (
     x: number, y: number, dx: number, dy: number, w: number,
     period = 3.6, phase = 0,
@@ -4766,14 +4768,14 @@ export function buildWorld(): Scene {
       // under the steps — a newcomer's first lap read as
       // progression-blocked). Each rise is 130 against a
       // 187 plain jump, each shelf one-way.
-      step(1020, 230, 450);
+      step(1020, 230, 590);
       step(760, 360, 450);
       step(1000, 490, 450);
       step(1100, 620, 450);
       // rescue spring at the east ground: overshooting
       // every shelf still bounces back up to the steps
       // instead of ending at a bare wall
-      spring(1500, F, 1500);
+      spring(1500, F, 1500, -300);
       checkpoints.push({ courseId: 1, x: 1180, y: F - 490, rx: 1180, ry: F - 490 });
     } else if (c.id === 2) {
       // 黄昏の礼拝堂: 二段ジャンプ mandatory — a 300px wall
@@ -5655,6 +5657,8 @@ export class Game {
   private progressMax = 0;
   private respawn = { x: spawnXFor(1), y: HUB_Y - PH };
   private checkpointHit = false; // mid-course respawn already claimed this lap
+  private timerHold = false; // after a fall/spike respawn the lap clock waits for the first step
+  private timerHoldReady = false; // respawn landing seen; next movement releases
   private recording: number[][] = [];
   private recAcc = 0;
 
@@ -5754,6 +5758,8 @@ export class Game {
   // fills. Dynamic things (blocks, lifts, wind, foxes) still
   // draw live on top, so nothing about the picture is dropped.
   private prettyTiles = new Map<string, HTMLCanvasElement>();
+  private tileKeyPrefix = "";
+  private tileKeyStamp = "";
   private prettyTileHits = 0;
   private prettyTileMisses = 0;
   private prettyPrefetchCd = 0;
@@ -12578,6 +12584,8 @@ export class Game {
     this.progressMax = 0;
     this.respawn = { x: cs.runX - PW / 2, y: cs.floorY - PH };
     this.checkpointHit = false;
+    this.timerHold = false;
+    this.timerHoldReady = false;
     this.recording = [];
     this.recAcc = 0;
     if (!quiet) {
@@ -12743,6 +12751,8 @@ export class Game {
       this.burst(this.px + PW / 2, this.py + PH / 2, "#ffffff", 10, 220);
     }
     this.sfx("die");
+    this.timerHold = true;
+    this.timerHoldReady = false;
     this.px = this.respawn.x;
     this.py = this.respawn.y;
     this.snapPet();
@@ -13538,8 +13548,18 @@ export class Game {
         // standing at the gate reading the sign must not
         // eat the speed bonus (falling back to the start
         // keeps the clock running, as a lap in progress)
-        if (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded)
-          this.timer += dt;
+        if (this.timerHold && !this.timerHoldReady) {
+          // still falling to the respawn foothold: clock held
+          if (this.grounded && Math.abs(this.vx) <= 5)
+            this.timerHoldReady = true;
+        } else if (this.timerHold && this.grounded && Math.abs(this.vx) <= 5) {
+          // standing at the respawn after a fall: clock held
+        } else {
+          this.timerHold = false;
+          this.timerHoldReady = false;
+          if (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded)
+            this.timer += dt;
+        }
         this.recAcc += dt;
         if (this.recAcc >= 0.08) {
           this.recAcc = 0;
@@ -14786,6 +14806,7 @@ export class Game {
       ) {
         this.py = sp.y - PH;
         this.vy = -sp.power;
+        if (sp.vx) this.vx = sp.vx;
         this.grounded = false;
         this.coyote = 0; // a held/fresh jump must not overwrite the launch
         this.airJumps = 0;
@@ -15267,6 +15288,7 @@ export class Game {
           : this.pvpFighters.size + 1,
       quality: this.save.quality,
       fps: this.started ? Math.round(1 / Math.max(0.001, this.frameEma)) : 0,
+      inputMs: this.inputSamples ? Math.round(this.inputLatencyEma) : 0,
       renderScale: Math.round(this.autoScale * 100) / 100,
       drawMs: Math.round(this.drawEma * 10000) / 10,
       updateMs: Math.round(this.updateEma * 10000) / 10,
@@ -16621,8 +16643,15 @@ export class Game {
   private prettyTileKey(tx: number, ty: number): string {
     // scenery never appears or disappears with the fox's
     // position, so a tile depends only on the quality, what has
-    // been discovered (star routes glow once found) and the crown
-    return `${this.save.quality}|${tx},${ty}|${this.save.discovered.join(",")}|${this.save.crown ? 1 : 0}`;
+    // been discovered (star routes glow once found) and the crown.
+    // The prefix is cached: joining discovered for every tile on
+    // every frame was steady string garbage on weak CPUs.
+    const stamp = `${this.save.quality}|${this.save.discovered.length}|${this.save.discovered[this.save.discovered.length-1] ?? 0}|${this.save.crown ? 1 : 0}`;
+    if (stamp !== this.tileKeyStamp) {
+      this.tileKeyStamp = stamp;
+      this.tileKeyPrefix = `${this.save.quality}|${this.save.discovered.join(",")}|${this.save.crown ? 1 : 0}|`;
+    }
+    return `${this.tileKeyPrefix}${tx},${ty}`;
   }
   private prettyTile(tx: number, ty: number): HTMLCanvasElement {
     const key = this.prettyTileKey(tx, ty);

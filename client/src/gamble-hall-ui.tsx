@@ -25,6 +25,7 @@ RouletteGame, ScratchGame, WheelGame,
 
 export interface GambleHallProps {
   perf: boolean;
+  pretty?: boolean;
   purseText: string;
   purseLog: number;
   gambleLv: Record<string, number>;
@@ -150,6 +151,7 @@ const SIDE_DIVISORS: Record<string, number> = {
 
 export function GambleHall(props: GambleHallProps) {
   const { perf } = props;
+  const pretty = !!props.pretty && !perf;
   const payoutMul = 1; // 強化なし: 配当表どおり
   const machines = 1;
   // no floor: every speed level really does spin faster
@@ -569,7 +571,7 @@ export function GambleHall(props: GambleHallProps) {
       className={`group relative overflow-hidden rounded-t-[2rem] rounded-b-2xl text-left active:scale-[0.985] ${
         perf
           ? "border-4 border-[#102027] bg-white text-[#102027]"
-          : `bg-gradient-to-b from-[#2a1650] via-[#1a1033] to-[#0d0620] text-white ring-2 ring-white/15 ${hot ? "cabinet-hot" : ""}`
+          : `text-white ring-2 ${pretty ? "bg-[linear-gradient(165deg,#4a2a7a_0%,#2a1650_38%,#150a2e_72%,#0d0620_100%)] ring-[#ffd54f]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-18px_28px_rgba(0,0,0,0.55),0_18px_36px_rgba(0,0,0,0.5)]" : "bg-gradient-to-b from-[#2a1650] via-[#1a1033] to-[#0d0620] ring-white/15"} ${hot && pretty ? "cabinet-hot" : ""}`
       }`}
       onClick={onClick}
     >
@@ -579,7 +581,7 @@ export function GambleHall(props: GambleHallProps) {
           <span
             key={i}
             aria-hidden
-            className={`inline-block h-2.5 w-2.5 rounded-full ${perf ? "" : "cabinet-light"}`}
+            className={`inline-block h-2.5 w-2.5 rounded-full ${pretty ? "cabinet-light" : ""}`}
             style={{
               background: perf ? "#102027" : i % 2 ? "#ffd54f" : color,
               animationDelay: `${i * 0.13}s`,
@@ -592,13 +594,14 @@ export function GambleHall(props: GambleHallProps) {
         {name}
       </span>
       {/* screen */}
-      <span className={`mx-3 mt-2 flex h-24 items-center justify-center rounded-2xl ${
+      <span className={`relative mx-3 mt-2 flex h-24 items-center justify-center overflow-hidden rounded-2xl ${
         perf ? "border-[3px] border-[#102027] bg-[#eceff1]"
           : "bg-[radial-gradient(circle_at_50%_35%,#263238,#050a14_75%)] ring-2 ring-black/60"
       }`}>
+        {pretty && <span aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0.06)_32%,transparent_55%),radial-gradient(circle_at_50%_110%,rgba(255,213,79,0.35),transparent_60%)]" />}
         <span
           aria-hidden
-          className={`font-black ${perf ? "text-[54px]" : "text-[58px]"}`}
+          className={`relative font-black ${perf ? "text-[54px]" : "text-[58px]"}`}
           style={perf ? { color: "#102027" } : { color, textShadow: `0 0 22px ${color}` }}
         >
           {symbol}
@@ -617,6 +620,7 @@ export function GambleHall(props: GambleHallProps) {
           style={perf ? undefined : { background: color, boxShadow: `0 0 10px ${color}` }} />
         <span className={`inline-block h-2 w-16 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
       </span>
+      {pretty && <span aria-hidden className="block h-3 bg-[linear-gradient(180deg,rgba(255,213,79,0.35),transparent)]" style={{ boxShadow: `0 -6px 18px ${color}55` }} />}
     </button>
   );
 
@@ -646,7 +650,7 @@ export function GambleHall(props: GambleHallProps) {
       <div className="flex items-center justify-between" aria-hidden>
         {Array.from({ length: 11 }, (_, i) => (
           <span key={i}
-            className={`inline-block h-2.5 w-2.5 rounded-full ${perf ? "" : "cabinet-light"}`}
+            className={`inline-block h-2.5 w-2.5 rounded-full ${pretty ? "cabinet-light" : ""}`}
             style={{
               background: perf ? "#102027" : i % 2 ? "#ffd54f" : color,
               animationDelay: `${i * 0.11}s`,
@@ -693,8 +697,8 @@ export function GambleHall(props: GambleHallProps) {
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_50%_0%,rgba(198,40,40,0.35),transparent_65%)]" />
       )}
       <div className="relative mx-auto max-w-3xl px-3 pb-10 pt-3">
-        <div className="flex items-center gap-2">
-          <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[26px] text-[#102027]" : "neon-sign text-[26px] text-[#ffd54f]"}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[24px] text-[#102027]" : "neon-sign text-[24px] text-[#ffd54f]"} sm:text-[26px]`}>
             ギャンブルホール
           </h2>
           <span className={`hidden font-bold sm:block ${perf ? "text-[16px]" : "text-[14px] text-white/70"}`}>

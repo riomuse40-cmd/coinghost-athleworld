@@ -3855,12 +3855,12 @@ export function App() {
               <button
                 type="button"
                 aria-label={`決闘場を開く（CPU戦・オンライン戦・レート戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
-                className="relative h-8 min-h-0 whitespace-nowrap rounded-full bg-[#283593]/88 pl-3.5 pr-5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
+                className="relative h-8 min-h-0 whitespace-nowrap rounded-full bg-[#283593]/88 pl-3 pr-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
                 onClick={() => openOnline("arena")}
               >
                 ⚔ 決闘
                 {onlineEnabled && onlineCount > 0 && (
-                  <span className="absolute -right-1 -top-2 rounded-full bg-[#c62828] px-1.5 py-px text-[11px] font-black text-white ring-1 ring-white/70">
+                  <span className="ml-1 rounded-full bg-[#c62828] px-1.5 py-px text-[11px] font-black text-white ring-1 ring-white/70">
                     {onlineCount}人
                   </span>
                 )}
@@ -3908,7 +3908,7 @@ export function App() {
                   className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px] text-white/75" : "text-[11px] text-white/45"}`}
                   aria-label={`フレームレート ${hud.fps} FPS`}
                 >
-                  {hud.fps} FPS
+                  {hud.fps} FPS{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ms` : ""}
                 </span>
               )}
               {onlineEnabled && pingMs > 0 && (
@@ -7368,6 +7368,7 @@ export function App() {
         {gambleOpen && (
           <GambleHall
             perf={hud?.quality === "performance"}
+            pretty={hud?.quality === "pretty"}
             purseText={hud?.purseText ?? fmtCoinsExp(hud?.coins ?? 0, hud?.coinExp ?? 0)}
             purseLog={hud?.purseLog ?? -Infinity}
             gambleLv={hud?.gambleLv ?? {}}
