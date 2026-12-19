@@ -6413,6 +6413,7 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
+        buildMark: "cg-draw-parts-0536",
         hudMs: Math.round(this.hudEma * 10) / 10,
       }),
     };
