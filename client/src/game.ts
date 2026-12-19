@@ -5841,6 +5841,31 @@ export class Game {
   // fills. Dynamic things (blocks, lifts, wind, foxes) still
   // draw live on top, so nothing about the picture is dropped.
   private prettyTiles = new Map<string, HTMLCanvasElement>();
+  // cg-layercache-0836: flat modes keep two composited
+  // cache layers under the dynamic canvas — the backdrop
+  // (parallax) and the static terrain — each painted with
+  // a margin around the screen and moved by CSS transform
+  // until the camera crosses the margin, so a frame no
+  // longer re-blits the full-screen backdrop plus every
+  // terrain cell. The browser compositor blends the
+  // layers; the main thread only paints moving things.
+  // きれいMAX never uses the layers (living backdrop,
+  // foreground, full resolution untouched), and a missing
+  // layer (no parent / stub) falls back to painting
+  // everything on the main canvas exactly as before.
+  private bgLayer: HTMLCanvasElement | null = null;
+  private terrainLayer: HTMLCanvasElement | null = null;
+  private layerBgKey = "";
+  private layerTerrainKey = "";
+  private layerBgCamX = 0;
+  private layerBgCamY = 0;
+  private layerTerrainCamX = 0;
+  private layerTerrainCamY = 0;
+  private layerBgTx = "";
+  private layerTerrainTx = "";
+  private layerVisible = false;
+  private layerRepaints = 0;
+  private fontEpoch = 0;
   private tileKeyPrefix = "";
   private tileKeyStamp = "";
   private prettyTileHits = 0;
@@ -6217,7 +6242,10 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, save: SaveData, cb: Callbacks) {
     this.canvas = canvas;
     const ctx = canvas.getContext("2d", {
-      alpha: false,
+      // alpha so the flat-mode cache layers beneath show
+      // through where nothing dynamic is painted; every
+      // non-layered path still paints an opaque backdrop
+      alpha: true,
       desynchronized: true,
       willReadFrequently: false,
     });
@@ -6256,6 +6284,33 @@ export class Game {
         this.rectTop = r.top;
       });
       this.resizeObs.observe(parent);
+    }
+    // cg-layercache-0836: the two static cache layers sit
+    // directly under the dynamic canvas in the same
+    // positioned parent; they never take input
+    if (parent && typeof document !== "undefined") {
+      try {
+        const mkLayer = () => {
+          const c = document.createElement("canvas");
+          c.style.position = "absolute";
+          // Tailwind preflight caps canvas at max-width:
+          // 100%, which would clamp the margin area and
+          // leave a bare strip at the screen edge
+          c.style.maxWidth = "none";
+          c.style.maxHeight = "none";
+          c.style.pointerEvents = "none";
+          c.style.willChange = "transform";
+          c.style.display = "none";
+          c.setAttribute("aria-hidden", "true");
+          parent.insertBefore(c, canvas);
+          return c;
+        };
+        this.bgLayer = mkLayer();
+        this.terrainLayer = mkLayer();
+      } catch {
+        this.bgLayer = null;
+        this.terrainLayer = null;
+      }
     }
     this.camY = HUB_Y - 560;
     // resolve each solid's colours once, and index every solid into
@@ -6296,6 +6351,7 @@ export class Game {
         this.bubbleSprite = null;
         this.bubbleCache = null;
         this.prettyTiles.clear();
+        this.fontEpoch += 1; // layer lettering repaints too
       }).catch(() => { /* fallback lettering stays readable */ });
     }
     window.addEventListener("keydown", this.onKeyDown, { passive: false });
@@ -6451,7 +6507,8 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-cellskip-0812",
+        buildMark: "cg-layercache-0836",
+        layerRepaints: this.layerRepaints,
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
         inputPct: this.pct(this.inputRaw),
@@ -6676,6 +6733,10 @@ export class Game {
 
   destroy() {
     this.destroyed = true;
+    this.bgLayer?.remove();
+    this.terrainLayer?.remove();
+    this.bgLayer = null;
+    this.terrainLayer = null;
     cancelAnimationFrame(this.raf);
     this.resizeObs?.disconnect();
     window.removeEventListener("keydown", this.onKeyDown);
@@ -15739,6 +15800,177 @@ export class Game {
     this.cb.onHud(hud);
   }
 
+  // cg-layercache-0836: paint/refresh the two static
+  // cache layers and move them by transform. Returns
+  // false when layers are unavailable or the quality is
+  // きれいMAX, and the caller paints everything directly.
+  // Margins are CSS px around the screen; a layer repaints
+  // only when its key changes (quality, size, resolution,
+  // theme/wash step, discovered/crown) or the camera has
+  // crossed the margin. Transforms snap to the device
+  // pixel grid so baked lettering stays crisp.
+  private updateLayers(
+    cssW: number, cssH: number, dpr: number, scale: number,
+    theme: Theme, shX: number, shY: number,
+  ): boolean {
+    const bg = this.bgLayer, terr = this.terrainLayer;
+    if (!this.flat || !bg || !terr) {
+      if (this.layerVisible) {
+        this.layerVisible = false;
+        if (bg) bg.style.display = "none";
+        if (terr) terr.style.display = "none";
+      }
+      return false;
+    }
+    const BG_MX = 96, BG_MY = 40, T_MX = 160, T_MY = 112;
+    const sizeLayer = (
+      c: HTMLCanvasElement, mx: number, my: number,
+    ): boolean => {
+      const w = Math.round(cssW + mx * 2), h = Math.round(cssH + my * 2);
+      const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+      if (c.width !== pw || c.height !== ph) {
+        c.width = pw;
+        c.height = ph;
+        c.style.width = `${w}px`;
+        c.style.height = `${h}px`;
+        c.style.left = `${-mx}px`;
+        c.style.top = `${-my}px`;
+        return true;
+      }
+      return false;
+    };
+    if (sizeLayer(bg, BG_MX, BG_MY)) this.layerBgKey = "";
+    if (sizeLayer(terr, T_MX, T_MY)) this.layerTerrainKey = "";
+    if (!this.layerVisible) {
+      this.layerVisible = true;
+      bg.style.display = "";
+      terr.style.display = "";
+      this.layerBgKey = "";
+      this.layerTerrainKey = "";
+    }
+    const snap = (v: number) => Math.round(v * dpr) / dpr;
+    // --- backdrop layer (parallax 0.1 / 0.04) ---
+    const blueA = this.blueWash > 0.004 ? this.blueWash : 0;
+    const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
+    const driftA = Math.max(0.015,
+      0.05 + 0.035 * Math.sin(this.time * 0.045 + 1.3));
+    const washAlpha = blueA + driftA - blueA * driftA;
+    const fadeQ = this.bgPrevTheme && this.bgFade < 1
+      ? Math.round(this.bgFade * 16) : -1;
+    const bgKey = [
+      this.save.quality, Math.round(cssW), Math.round(cssH),
+      Math.round(dpr * 100), theme.motif, theme.skyTop,
+      this.bgPrevTheme?.motif ?? "", fadeQ,
+      Math.round(blueA * 24), Math.round(drift * 16),
+      Math.round(washAlpha * 32),
+    ].join("|");
+    let bgDx = -(this.camX - this.layerBgCamX) * 0.1;
+    let bgDy = -(this.camY - this.layerBgCamY) * 0.04;
+    if (bgKey !== this.layerBgKey ||
+        Math.abs(bgDx) > BG_MX - 16 || Math.abs(bgDy) > BG_MY - 16) {
+      const g = bg.getContext("2d");
+      if (!g) return false;
+      const realCtx = this.ctx;
+      this.ctx = g;
+      try {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.imageSmoothingEnabled = true;
+        g.imageSmoothingQuality = "low";
+        g.translate(BG_MX, BG_MY);
+        if (this.perf) {
+          g.fillStyle = this.blueWash > 0.004
+            ? blendHex("#ffffff", "#d7e6ff",
+              Math.min(0.6, this.blueWash * 2.4))
+            : "#ffffff";
+          g.fillRect(-BG_MX, -BG_MY,
+            cssW + BG_MX * 2, cssH + BG_MY * 2);
+        } else {
+          this.drawBackdropAreaCrossfade(
+            -BG_MX, -BG_MY, cssW + BG_MX * 2, cssH + BG_MY * 2,
+            cssH, theme);
+          // the slow colour drift + late-floor blue wash
+          // is baked in; its steps are in bgKey, so the
+          // breathing survives without a per-frame fill
+          const mixT = washAlpha > 0
+            ? (driftA * (1 - blueA)) / washAlpha : 0;
+          const wash = blendHex(theme.accent, theme.skyBot, drift);
+          g.fillStyle = hexA(
+            blendHex("#1c4ebe", wash, mixT), washAlpha);
+          g.fillRect(-BG_MX, -BG_MY,
+            cssW + BG_MX * 2, cssH + BG_MY * 2);
+        }
+      } finally {
+        this.ctx = realCtx;
+      }
+      this.layerBgKey = bgKey;
+      this.layerBgCamX = this.camX;
+      this.layerBgCamY = this.camY;
+      this.layerRepaints += 1;
+      bgDx = 0;
+      bgDy = 0;
+    }
+    const bgTx = `translate3d(${snap(bgDx)}px,${snap(bgDy)}px,0)`;
+    if (bgTx !== this.layerBgTx) {
+      this.layerBgTx = bgTx;
+      bg.style.transform = bgTx;
+    }
+    // --- terrain layer (world-locked) ---
+    const terrainKey = [
+      this.save.quality, Math.round(cssW), Math.round(cssH),
+      Math.round(dpr * 100), Math.round(scale * 1000),
+      this.save.discovered.join(","), this.save.crown ? 1 : 0,
+      this.inArena ? 1 : 0, this.fontEpoch,
+    ].join("|");
+    let tDx = -(this.camX - this.layerTerrainCamX) * scale;
+    let tDy = -(this.camY - this.layerTerrainCamY) * scale;
+    if (terrainKey !== this.layerTerrainKey ||
+        Math.abs(tDx) > T_MX - 24 || Math.abs(tDy) > T_MY - 24) {
+      const g = terr.getContext("2d");
+      if (!g) return false;
+      const realCtx = this.ctx;
+      const realCamX = this.camX, realCamY = this.camY;
+      const realViewW = this.viewW, realViewH = this.viewH;
+      const expW = realViewW + (T_MX * 2) / scale;
+      const expH = realViewH + (T_MY * 2) / scale;
+      this.ctx = g;
+      try {
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, terr.width, terr.height);
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.imageSmoothingEnabled = true;
+        g.imageSmoothingQuality = "low";
+        g.translate(T_MX, T_MY);
+        g.scale(scale, scale);
+        g.translate(-realCamX, -realCamY);
+        this.camX = realCamX - T_MX / scale;
+        this.camY = realCamY - T_MY / scale;
+        this.viewW = expW;
+        this.viewH = expH;
+        this.drawPrettyStatic(expW, expH);
+        if (!this.perf && !this.light) this.drawSealHall(expW);
+      } finally {
+        this.ctx = realCtx;
+        this.camX = realCamX;
+        this.camY = realCamY;
+        this.viewW = realViewW;
+        this.viewH = realViewH;
+      }
+      this.layerTerrainKey = terrainKey;
+      this.layerTerrainCamX = realCamX;
+      this.layerTerrainCamY = realCamY;
+      this.layerRepaints += 1;
+      tDx = 0;
+      tDy = 0;
+    }
+    const tTx = `translate3d(${snap(tDx + shX * scale)}px,` +
+      `${snap(tDy + shY * scale)}px,0)`;
+    if (tTx !== this.layerTerrainTx) {
+      this.layerTerrainTx = tTx;
+      terr.style.transform = tTx;
+    }
+    return true;
+  }
+
   // ----- rendering -----
   private draw() {
     const profT = [performance.now(), 0, 0, 0, 0, 0];
@@ -16000,7 +16232,17 @@ export class Game {
       if (Math.abs(this.blueTarget - this.blueWash) < 0.002)
         this.blueWash = this.blueTarget;
     }
-    if (this.light) {
+    const shX = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 2 : 0;
+    const shY = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 2 : 0;
+    // cg-layercache-0836: flat modes composite the static
+    // backdrop + terrain from cache layers; the dynamic
+    // canvas starts transparent and only moving things
+    // paint on it
+    const layered = this.updateLayers(
+      cssW, cssH, dpr, scale, theme, shX, shY);
+    if (layered) {
+      ctx.clearRect(0, 0, cssW, cssH);
+    } else if (this.light) {
       // 軽量 keeps each stage looking like itself: the
       // pre-painted backdrop tile (one blit), themed
       // terrain shapes, cached sprites for fox and pet,
@@ -16064,7 +16306,7 @@ export class Game {
         ctx.fillRect(0, 0, cssW, cssH);
       }
     }
-    if (!this.perf) {
+    if (!layered && !this.perf) {
       // ONE full-screen wash combining the late-floor blue
       // and the slow colour drift within the floor's own
       // palette (breathing over ~90 seconds). These used
@@ -16114,8 +16356,6 @@ export class Game {
     ctx.save();
     ctx.scale(scale, scale);
     if (!this.flat) this.drawBackdrop(viewW, viewH);
-    const shX = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 2 : 0;
-    const shY = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 2 : 0;
     ctx.translate(-this.camX + shX, -this.camY + shY);
 
     // still scenery from the tile cache; only moving things
@@ -16127,12 +16367,12 @@ export class Game {
     // plaque into the same tile cache きれい uses, so a
     // frame is a handful of blits at any quality and the
     // picture itself is unchanged
-    this.drawPrettyStatic(viewW, viewH);
+    if (!layered) this.drawPrettyStatic(viewW, viewH);
     if (this.perf || this.light) this.drawStarSolids();
     profT[2] = performance.now();
     this.drawDynamicSolids(viewW);
     this.drawProps(viewW);
-    if (!this.perf && !this.light) this.drawSealHall(viewW);
+    if (!layered && !this.perf && !this.light) this.drawSealHall(viewW);
     this.drawDoors(viewW);
     this.drawKartDisplay(viewW);
     if (!this.perf && !this.light && this.camY + viewH > ARENA_Y - FLOOR_H) this.drawArenaDecor(viewW);
@@ -17113,36 +17353,69 @@ export class Game {
   }
 
   private drawBackdropCrossfade(cssW: number, cssH: number, theme: Theme) {
+    this.drawBackdropAreaCrossfade(0, 0, cssW, cssH, cssH, theme);
+  }
+  // cg-layercache-0836: the backdrop tile painted over an
+  // arbitrary screen-space rectangle (the cache layer's
+  // margin area), with the tile's size and parallax still
+  // derived from the real screen height so the picture is
+  // identical to the direct draw. Rows past the tile's
+  // top/bottom edge stretch the edge row — sky colour at
+  // the top, cloud-sea colour at the foot.
+  private drawBackdropAreaCrossfade(
+    x: number, y: number, w: number, h: number,
+    cssH: number, theme: Theme,
+  ) {
     if (this.bgPrevTheme && this.bgFade < 1) {
-      this.drawBackdropTile(cssW, cssH, this.bgPrevTheme);
+      this.drawBackdropArea(x, y, w, h, cssH, this.bgPrevTheme);
       this.ctx.save();
       this.ctx.globalAlpha = this.bgFade;
-      this.drawBackdropTile(cssW, cssH, theme);
+      this.drawBackdropArea(x, y, w, h, cssH, theme);
       this.ctx.restore();
     } else {
-      this.drawBackdropTile(cssW, cssH, theme);
+      this.drawBackdropArea(x, y, w, h, cssH, theme);
     }
   }
-  private drawBackdropTile(cssW: number, cssH: number, theme: Theme) {
+  private drawBackdropArea(
+    x: number, y: number, w: number, h: number,
+    cssH: number, theme: Theme,
+  ) {
     const ctx = this.ctx;
     const tile = this.backdropTile(theme);
-    // one cropped blit covering exactly the screen: the
-    // sky drifts at a tenth of camera speed behind the
-    // action, and no pixel outside the screen is painted
     const th = cssH + 48;
     const tw = th * 2;
     const ox = -mod(this.camX * 0.1, tw);
     const oy = -24 - mod(this.camY * 0.04, 24);
-    for (let x = ox; x < cssW; x += tw) {
-      const dx = Math.max(0, x);
-      const dw = Math.min(cssW, x + tw) - dx;
+    const x1 = x + w, y1 = y + h;
+    const startX = ox + Math.floor((x - ox) / tw) * tw;
+    for (let tx = startX; tx < x1; tx += tw) {
+      const dx = Math.max(x, tx);
+      const dw = Math.min(x1, tx + tw) - dx;
       if (dw <= 0) continue;
-      ctx.drawImage(
-        tile,
-        ((dx - x) / tw) * tile.width, ((-oy) / th) * tile.height,
-        (dw / tw) * tile.width, (cssH / th) * tile.height,
-        dx, 0, dw, cssH,
-      );
+      const sx = ((dx - tx) / tw) * tile.width;
+      const sw = (dw / tw) * tile.width;
+      // top edge stretch, main band, bottom edge stretch
+      if (y < oy) {
+        const eh = Math.min(y1, oy) - y;
+        if (eh > 0)
+          ctx.drawImage(tile, sx, 0, sw, 2, dx, y, dw, eh);
+      }
+      const my = Math.max(y, oy);
+      const mh = Math.min(y1, oy + th) - my;
+      if (mh > 0)
+        ctx.drawImage(
+          tile,
+          sx, ((my - oy) / th) * tile.height,
+          sw, (mh / th) * tile.height,
+          dx, my, dw, mh,
+        );
+      if (y1 > oy + th) {
+        const by = Math.max(y, oy + th);
+        const bh = y1 - by;
+        if (bh > 0)
+          ctx.drawImage(
+            tile, sx, tile.height - 2, sw, 2, dx, by, dw, bh);
+      }
     }
   }
   private drawBackdrop(viewW: number, viewH: number) {
