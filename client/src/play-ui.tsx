@@ -533,7 +533,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 ギャンブルホールへ
                 <span className={`block font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
-                  遊び広場とは別に独立。メインスロットは777で777倍・★★★100倍・その他の3連は4倍（3連は約20%）。他の台も連勝ボーナスで跳ねる
+                  遊び広場とは別に独立。メインスロットは777で600倍・★★★50倍・◆◆◆10倍・その他の3連は4倍（3連は約12%）。他の台も連勝ボーナスで跳ねる
                 </span>
               </button>
               <button

@@ -7495,7 +7495,7 @@ export class Game {
     return true;
   }
   // 星屑の泉: offer leftover coins, level the tower's
-  // decoration and the permanent +2%/Lv coin blessing.
+  // decoration and the permanent +5%/Lv coin blessing.
   // No ceiling — the price simply keeps multiplying.
   donateAltar(): boolean {
     if (this.shopLocked()) return false;
@@ -7506,7 +7506,7 @@ export class Game {
     this.save.altarDonated = clampCoin(
       this.save.altarDonated + Math.min(COIN_CAP, Math.pow(10, costLog)));
     this.toast(
-      `星屑の泉に${fmtLog10(costLog)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 2}%）`,
+      `星屑の泉に${fmtLog10(costLog)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 5}%）`,
     );
     this.sfx("buy");
     this.confetti(this.px + PW / 2, this.py, 90);
@@ -19360,8 +19360,16 @@ export class Game {
     if (!b || !this.started || this.activeCourseId || !this.grounded) return;
     const ctx = this.ctx;
     const info = this.blockInfo(b);
-    const bw = cssW < 560 ? Math.min(cssW - 88, 272) : 384;
-    const pad = 13;
+    const phoneBubble = cssW < 560 && !this.perf;
+    // phone: wider and shorter. By a repeatable block the
+    // bulk-buy panel already carries the title and scope
+    // label, so the bubble keeps only the effect lines and
+    // the price status — at full height it covered the
+    // whole lower block row on a 390px phone (the band
+    // between the two rows is only ~90px tall there).
+    const compact = phoneBubble && b.kind !== "upgrade" && b.kind !== "rebirth";
+    const bw = cssW < 560 ? Math.min(cssW - 24, 340) : 384;
+    const pad = phoneBubble ? 10 : 13;
     const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
       ctx.font = font;
       const out: string[] = [];
@@ -19381,25 +19389,26 @@ export class Game {
     // price / width, not sixty times a second
     // きれいMAX: larger type in a wider bubble, painted
     // at 3x below; パフォーマンス keeps its own big type
-    const phoneBubble = cssW < 560 && !this.perf;
-    const titlePx = this.perf ? 23 : phoneBubble ? 17 : this.flat ? 20 : 22;
-    const bodyPx = this.perf ? 19 : phoneBubble ? 14 : this.flat ? 17 : 18;
-    const statusPx = this.perf ? 20.5 : phoneBubble ? 15.5 : this.flat ? 18 : 19.5;
-    const lh = this.perf ? 26 : phoneBubble ? 18 : this.flat ? 23 : 24;
-    const titleLh = this.perf ? 29 : phoneBubble ? 23 : this.flat ? 26 : 27;
-    const statusLh = this.perf ? 27 : phoneBubble ? 21 : this.flat ? 24 : 25;
+    const titlePx = this.perf ? 23 : phoneBubble ? 16 : this.flat ? 20 : 22;
+    const bodyPx = this.perf ? 19 : phoneBubble ? 13.5 : this.flat ? 17 : 18;
+    const statusPx = this.perf ? 20.5 : phoneBubble ? 15 : this.flat ? 18 : 19.5;
+    const lh = this.perf ? 26 : phoneBubble ? 17 : this.flat ? 23 : 24;
+    const titleLh = this.perf ? 29 : phoneBubble ? 21 : this.flat ? 26 : 27;
+    const statusLh = this.perf ? 27 : phoneBubble ? 19 : this.flat ? 24 : 25;
     const cacheKey =
       `${b.kind}:${b.ref}:${bw}:${this.save.quality}|${info.title}|` +
       `${info.scope}:${info.scopeLabel}:${info.scopeDetail}|` +
       `${info.status}|${info.lines.join("~")}`;
     let layout = this.bubbleCache;
     if (!layout || layout.key !== cacheKey) {
-      const title = wrap(
+      const title = compact ? [] : wrap(
         info.title, `900 ${titlePx}px ${FONT}`,
         bw - pad * 2 - (this.perf ? 0 : 46),
       );
-      const scope = wrap(
-        `${info.scopeLabel}：${info.scopeDetail}`,
+      const scope = compact ? [] : wrap(
+        phoneBubble
+          ? info.scopeLabel
+          : `${info.scopeLabel}：${info.scopeDetail}`,
         `900 ${bodyPx}px ${FONT}`,
         bw - pad * 2 - 18,
       );
@@ -19407,8 +19416,10 @@ export class Game {
       const status = wrap(info.status, `900 ${statusPx}px ${FONT}`);
       layout = {
         key: cacheKey, title, scope, body, status,
-        bh: pad * 2 + title.length * titleLh + 8 +
-          scope.length * lh + 16 + body.length * lh + 8 +
+        bh: pad * 2 +
+          (title.length ? title.length * titleLh + 8 : 0) +
+          (scope.length ? scope.length * lh + 16 : 0) +
+          body.length * lh + 8 +
           status.length * statusLh,
       };
       this.bubbleCache = layout;
@@ -19455,16 +19466,33 @@ export class Game {
       bx = this.bubblePlace.x;
       by = this.bubblePlace.y;
     } else {
-      const avoid: Rect[] = [
+      // rects match the DOM as laid out: on a phone the
+      // facility row + objective panel take the top ~190px,
+      // the bulk-buy panel sits just above the touch pads
+      // (its bottom edge is 11.75rem up, ~64px tall) and
+      // the touch clusters fill the bottom ~230px at both
+      // sides. The old rects guessed at all three, so the
+      // search happily parked the bubble over the blocks.
+      const avoid: Rect[] = phone ? [
         { ...fox, weight: 40 },
-        { x: 0, y: 0, w: cssW, h: phone ? 96 : 52, weight: 40 },
-        { x: 0, y: 0, w: 356, h: phone ? 236 : 164, weight: 40 },
+        { x: 0, y: 0, w: cssW, h: 132, weight: 40 },
+        { x: 0, y: 132, w: 252, h: 58, weight: 40 },
+        { x: 0, y: cssH - 230, w: 196, h: 230, weight: 40 },
+        { x: cssW - 196, y: cssH - 230, w: 196, h: 230, weight: 40 },
+        ...(b.kind !== "upgrade" && b.kind !== "rebirth"
+          ? [{ x: 8, y: cssH - 292, w: cssW - 16, h: 72, weight: 40 }]
+          : [{ x: 8, y: cssH - 252, w: 148, h: 56, weight: 40 },
+             { x: cssW - 230, y: cssH - 252, w: 222, h: 56, weight: 40 }]),
+      ] : [
+        { ...fox, weight: 40 },
+        { x: 0, y: 0, w: cssW, h: 52, weight: 40 },
+        { x: 0, y: 0, w: 356, h: 164, weight: 40 },
         { x: 0, y: cssH - 96, w: 164, h: 96, weight: 40 },
         { x: cssW - 238, y: cssH - 96, w: 238, h: 96, weight: 40 },
         { x: 8, y: cssH - 156, w: 148, h: 56, weight: 40 },
         { x: cssW - 230, y: cssH - 156, w: 222, h: 56, weight: 40 },
         ...(b.kind !== "upgrade" && b.kind !== "rebirth"
-          ? [{ x: cssW / 2 - 224, y: cssH - 190, w: 448, h: 120, weight: 40 }]
+          ? [{ x: cssW / 2 - 224, y: cssH - 104, w: 448, h: 96, weight: 40 }]
           : []),
       ];
       for (const ob of this.scene.blocks) {
@@ -19473,7 +19501,9 @@ export class Game {
         if (cx < -90 || cx > cssW + 90 || cy < -110 || cy > cssH + 110) continue;
         avoid.push({
           x: cx - 58 * scale, y: cy - 66 * scale,
-          w: 116 * scale, h: 148 * scale, weight: 20,
+          w: 116 * scale, h: 148 * scale,
+          // the block being explained most of all
+          weight: ob === b ? 60 : phone ? 30 : 20,
         });
       }
       for (const d of this.scene.doors) {
@@ -19577,7 +19607,7 @@ export class Game {
       g.lineWidth = b.kind === "upgrade" && !info.done ? 3 : 2;
       roundRect(g, 1, 1, bw - 2, bh - 2, 17);
       g.stroke();
-      if (!this.perf) {
+      if (!this.perf && titleLines.length) {
         g.fillStyle = "#fff8e1";
         g.beginPath();
         g.arc(pad + 17, pad + 15, 18, 0, Math.PI * 2);
@@ -19607,22 +19637,25 @@ export class Game {
         g.fillText(line, pad + (this.perf ? 0 : 46), ty);
         ty += titleLh;
       }
-      // scope strip directly under the title, before the
-      // effect and price: green 全階… / blue ○階だけ, spelled
-      // out so nobody buys a floor-only stamp expecting it
-      // to raise every floor
-      const scopeTop = ty - titleLh + 12;
-      const scopeH = scopeLines.length * lh + 12;
-      g.fillStyle = info.scope === "all" ? "#1b5e20" : "#01579b";
-      roundRect(g, pad, scopeTop, bw - pad * 2, scopeH, 12);
-      g.fill();
-      g.fillStyle = "#ffffff";
-      g.font = `900 ${bodyPx}px ${FONT}`;
-      scopeLines.forEach((line, i) => {
-        g.fillText(line, pad + 9, scopeTop + lh - 5 + i * lh);
-      });
-      ty = scopeTop + scopeH + lh - 4;
-      ty += 4;
+      if (scopeLines.length) {
+        // scope strip directly under the title, before the
+        // effect and price: green 全階… / blue ○階だけ, spelled
+        // out so nobody buys a floor-only stamp expecting it
+        // to raise every floor
+        const scopeTop = ty - titleLh + 12;
+        const scopeH = scopeLines.length * lh + 12;
+        g.fillStyle = info.scope === "all" ? "#1b5e20" : "#01579b";
+        roundRect(g, pad, scopeTop, bw - pad * 2, scopeH, 12);
+        g.fill();
+        g.fillStyle = "#ffffff";
+        g.font = `900 ${bodyPx}px ${FONT}`;
+        scopeLines.forEach((line, i) => {
+          g.fillText(line, pad + 9, scopeTop + lh - 5 + i * lh);
+        });
+        ty = scopeTop + scopeH + lh;
+      } else if (!titleLines.length) {
+        ty = pad + lh - 3;
+      }
       g.fillStyle = "#37474f";
       g.font = `700 ${bodyPx}px ${FONT}`;
       for (const line of bodyLines) {
@@ -24718,7 +24751,13 @@ export const fmtShort = (n: number): string => {
   if (!Number.isFinite(n)) return fmtShort(n > 0 ? COIN_CAP : -COIN_CAP);
   const sign = n < 0 ? "-" : "";
   const a = Math.abs(n);
-  if (a < 10000) return sign + fmtExact(a);
+  // fractional coins (a 1%-of-purse bet on 150 coins is
+  // 1.5) keep one decimal instead of rounding to 2, so
+  // the bet, the net and the purse all tell the same story
+  if (a < 10000)
+    return sign + (Number.isInteger(a)
+      ? fmtExact(a)
+      : a.toFixed(1).replace(/\.0$/, ""));
   const trim = (v: number, digits: number) =>
     v.toFixed(digits).replace(/\.?0+$/, "");
   // 万億兆京垓… all the way up: late-game purses pass 兆
