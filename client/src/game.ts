@@ -3504,6 +3504,14 @@ export interface AbilityDef {
 // (the wider the effect, the steeper), never cap, and never
 // rise because income grew: a tag climbs only with its own
 // levels and the discovered stage's price level.
+// NOTE for patrols reading raw numbers: `cost` below is
+// written at price level 1. The tag a player actually pays
+// is cost x PRICE_LEVELS[discovered stage] (see price()),
+// so the five tags are 二段 90万 (90万x1), 三段 2,200万
+// (110万x20), ダッシュ 1億400万 (130万x80), 滑空 3億6,000万
+// (300万x120), 壁キック 11億500万 (425万x260) — the settled
+// hesitation-grade series. Raising the raw costs to those
+// tag values would multiply them by the price level again.
 export const ABILITIES: AbilityDef[] = [
   {
     id: "double", name: "二段ジャンプ", short: "二段",
@@ -3997,6 +4005,14 @@ const EAST_X = SEAL_X1 + SEAL_W; // 1638: stair shaft / gathering hall
 // stage found above the last pays far better per second than the
 // one below it, so discovering the next hidden area is always the
 // most efficient move in the tower.
+// NOTE for patrols reading raw numbers: `base` here is the
+// stamp base. The lap's base payout (clearBase, the number
+// the HUD and stamp bubble print) is base x1.5, so floor 1
+// starts at 27 coins a lap (18 x1.5) and the series runs
+// 27 / 405 / 1,800 / 10,500 / 33,000 / 90,000. Shadow foxes
+// bring home 55% of the stamp base a lap. Do not "fix"
+// base 18 to 27 — that would pay 41 a lap and break the
+// settled 27-coin start.
 export const COURSES: CourseDef[] = [
   { id: 1, name: "翡翠の回廊", short: "翡翠", par: 8, base: 18, color: "#2e7d6b", desc: "翡翠の紋章", floorY: STAGE_Y[1] as number },
   { id: 2, name: "黄昏の礼拝堂", short: "黄昏", par: 8.5, base: 270, color: "#b45a2d", desc: "黄昏の紋章", floorY: STAGE_Y[2] as number },
@@ -6435,7 +6451,7 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-blitcrop-0736",
+        buildMark: "cg-cellskip-0812",
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
         inputPct: this.pct(this.inputRaw),
@@ -16526,7 +16542,7 @@ export class Game {
       Math.max(0.6, this.lastDpr || 1) * 1.15;
     const tw2 = needPx <= 512 ? 512 : needPx <= 768 ? 768
       : needPx <= 1024 ? 1024 : 1600;
-    const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : "lite"}|${tw2}`;
+    const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : this.light ? "lite" : "wash"}|${tw2}`;
     let tile = this.backdropTiles.get(key);
     if (tile) return tile;
     const [c, g] = makeCanvas(tw2, tw2 / 2);
@@ -16676,6 +16692,20 @@ export class Game {
     }
     if (this.perf) {
       g.fillStyle = "rgba(6,8,20,0.2)";
+      g.fillRect(0, 0, 1024, 512);
+    }
+    if (!this.perf && !this.light && this.flat) {
+      // cg-cellskip-0812: the floor's jewel wash lives in
+      // the backdrop tile for 普通・自動 instead of being
+      // baked translucent over every scenery tile — that
+      // wash made every tile cell "painted", so the whole
+      // screen of terrain blended every frame. Same
+      // gradient, same colours; the backdrop's slow
+      // parallax moves it a few px at most.
+      const wash = g.createLinearGradient(0, 0, 0, 512);
+      wash.addColorStop(0, hexA(theme.accent, 0.05));
+      wash.addColorStop(1, hexA(theme.accent, 0.16));
+      g.fillStyle = wash;
       g.fillRect(0, 0, 1024, 512);
     }
     tile = c;
@@ -17027,6 +17057,36 @@ export class Game {
         ctx.restore();
         ctx.globalAlpha = 1;
       }
+    }
+    // cg-cellskip-0812: きれいMAX only — fireflies drift
+    // in the lower third on slow sine paths, each with a
+    // soft halo, tinted by the floor's trim colour. This
+    // whole foreground pass is gated on !flat, so light
+    // modes pay nothing and their picture is unchanged;
+    // MAX resolution is untouched.
+    {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 26; i++) {
+        const fx = mod(rand(i * 53 + 7) * (cssW + 120) +
+          t * (6 + (i % 4) * 2.5), cssW + 120) - 60;
+        const fy = cssH * (0.62 + rand(i * 71 + 3) * 0.34) +
+          Math.sin(t * (0.7 + (i % 5) * 0.16) + i * 2.7) * 16;
+        const glow = 0.25 + 0.75 * Math.pow(
+          0.5 + 0.5 * Math.sin(t * (1.3 + (i % 3) * 0.5) + i * 4.1), 2);
+        ctx.globalAlpha = 0.16 * glow;
+        ctx.fillStyle = theme.trim;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 7 + (i % 3) * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.85 * glow;
+        ctx.fillStyle = "#fff8e1";
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.7 + (i % 3) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
     }
     // cg-max-vignette-0436: a jewel-tinted vignette with a
     // faint inner edge-light, one pre-painted sprite
@@ -17566,6 +17626,91 @@ export class Game {
     }
   }
 
+  // cg-cellskip-0812: flat modes only. The scenery tile and
+  // the big static sprites (doors, gate, kart banner) are
+  // mostly transparent air over the backdrop, yet a plain
+  // blit blends every pixel of the rectangle. Each sprite's
+  // painted cells (128 world px for tiles, 64 for sprites)
+  // are scanned once from its alpha and cached in a
+  // WeakMap; a frame then blits only the non-empty cells,
+  // merging horizontal runs. The picture is identical —
+  // skipped cells contain no painted pixel (alpha sampled
+  // every 2 source px, then dilated one cell down so a
+  // thin line under a solid can never be clipped) — and
+  // きれいMAX never enters here, so its resolution and
+  // picture are untouched.
+  private spriteCells = new WeakMap<HTMLCanvasElement,
+    { cols: number; rows: number; cell: number; on: Uint8Array }>();
+  private cellsOf(sprite: HTMLCanvasElement, cellSrc: number) {
+    let hit = this.spriteCells.get(sprite);
+    if (hit) return hit;
+    const cols = Math.max(1, Math.ceil(sprite.width / cellSrc));
+    const rows = Math.max(1, Math.ceil(sprite.height / cellSrc));
+    const on = new Uint8Array(cols * rows);
+    try {
+      const g = sprite.getContext("2d");
+      if (g) {
+        const img = g.getImageData(0, 0, sprite.width, sprite.height);
+        const d = img.data;
+        for (let y = 0; y < sprite.height; y += 2) {
+          const row = Math.min(rows - 1, Math.floor(y / cellSrc));
+          const base = y * sprite.width * 4 + 3;
+          for (let x = 0; x < sprite.width; x += 2) {
+            if ((d[base + x * 4] as number) > 8)
+              on[row * cols + Math.min(cols - 1,
+                Math.floor(x / cellSrc))] = 1;
+          }
+        }
+        // dilate one cell down: shadows and thin lines sit
+        // under solids and must survive the skip
+        for (let r = rows - 2; r >= 0; r--)
+          for (let c = 0; c < cols; c++)
+            if (on[r * cols + c]) on[(r + 1) * cols + c] = 1;
+      } else on.fill(1);
+    } catch { on.fill(1); }
+    hit = { cols, rows, cell: cellSrc, on };
+    this.spriteCells.set(sprite, hit);
+    return hit;
+  }
+  // Blit sprite sub-rect (sx,sy,sw,sh)->(dx,dy,dw,dh),
+  // skipping empty cells. Cell size is in dest units.
+  private blitCells(sprite: HTMLCanvasElement,
+    sx: number, sy: number, sw: number, sh: number,
+    dx: number, dy: number, dw: number, dh: number,
+    cellDest: number) {
+    const ctx = this.ctx;
+    if (!this.flat) { // きれいMAX always paints the full sprite
+      ctx.drawImage(sprite, sx, sy, sw, sh, dx, dy, dw, dh);
+      return;
+    }
+    const kx = sw / dw, ky = sh / dh;
+    const info = this.cellsOf(sprite, Math.max(8, cellDest * kx));
+    const c0 = Math.max(0, Math.floor(sx / info.cell));
+    const c1 = Math.min(info.cols - 1,
+      Math.floor((sx + sw - 1) / info.cell));
+    const r0 = Math.max(0, Math.floor(sy / info.cell));
+    const r1 = Math.min(info.rows - 1,
+      Math.floor((sy + sh - 1) / info.cell));
+    for (let r = r0; r <= r1; r++) {
+      let runStart = -1;
+      for (let c = c0; c <= c1 + 1; c++) {
+        const on = c <= c1 && info.on[r * info.cols + c] === 1;
+        if (on && runStart < 0) runStart = c;
+        if (!on && runStart >= 0) {
+          const rx0 = Math.max(sx, runStart * info.cell);
+          const rx1 = Math.min(sx + sw, c * info.cell);
+          const ry0 = Math.max(sy, r * info.cell);
+          const ry1 = Math.min(sy + sh, (r + 1) * info.cell);
+          if (rx1 > rx0 && ry1 > ry0)
+            ctx.drawImage(sprite, rx0, ry0, rx1 - rx0, ry1 - ry0,
+              dx + (rx0 - sx) / kx, dy + (ry0 - sy) / ky,
+              (rx1 - rx0) / kx, (ry1 - ry0) / ky);
+          runStart = -1;
+        }
+      }
+    }
+  }
+
   private drawPrettyStatic(viewW: number, viewH: number) {
     const ctx = this.ctx;
     const T = this.tileSize();
@@ -17582,11 +17727,16 @@ export class Game {
         const dw = Math.min(x1, tx * T + T) - dx;
         const dh = Math.min(y1, ty * T + T) - dy;
         if (dw <= 0 || dh <= 0) continue;
-        ctx.drawImage(
-          tile,
-          (dx - tx * T) * ss, (dy - ty * T) * ss, dw * ss, dh * ss,
-          dx, dy, dw, dh,
-        );
+        if (this.flat)
+          this.blitCells(tile,
+            (dx - tx * T) * ss, (dy - ty * T) * ss, dw * ss, dh * ss,
+            dx, dy, dw, dh, 32);
+        else
+          ctx.drawImage(
+            tile,
+            (dx - tx * T) * ss, (dy - ty * T) * ss, dw * ss, dh * ss,
+            dx, dy, dw, dh,
+          );
       }
     // prefetch neighbouring tiles ahead of the camera, so
     // crossing a tile boundary never paints on the frame that
@@ -17664,7 +17814,10 @@ export class Game {
       ];
     }
     for (const f of this.decorFloors) {
-      if (this.perf || this.light) break;
+      // cg-cellskip-0812: flat modes carry the jewel wash
+      // in the backdrop tile (see backdropTile); only
+      // きれいMAX bakes it into the scenery tile
+      if (this.flat) break;
       if (f.y < top || f.y - FLOOR_H > bottom) continue;
       let grad = this.decorGrads.get(f.y);
       if (!grad) {
@@ -18028,7 +18181,8 @@ export class Game {
           sprite = c;
           this.doorSprites.set(key, sprite);
         }
-        ctx.drawImage(sprite, d.x - 95, d.y - 215, 190, 225);
+        this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+          d.x - 95, d.y - 215, 190, 225, 32);
       } else {
         this.drawDoorBody(d, near);
       }
@@ -18124,7 +18278,8 @@ export class Game {
           sprite = c;
           this.kartSprites.set(key, sprite);
         }
-        this.ctx.drawImage(sprite, dx, dy, w, h);
+        this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+          dx, dy, w, h, 32);
       }
       return;
     }
@@ -21133,7 +21288,10 @@ export class Game {
       }
       ctx.restore();
     }
-    ctx.drawImage(sprite, gx - 80, gy - 232, 160, 240);
+    if (this.flat)
+      this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+        gx - 80, gy - 232, 160, 240, 32);
+    else ctx.drawImage(sprite, gx - 80, gy - 232, 160, 240);
     if (!this.flat) {
       // きれいMAX only (cg-draw-parts-0506): gold dust
       // spirals up the goal pole and bursts softly at the
@@ -21255,7 +21413,10 @@ export class Game {
       sprite = sc;
       this.gateSprites.set(key, sprite);
     }
-    ctx.drawImage(sprite, gt.x - 95, gt.y - 364, 190, 372);
+    if (this.flat)
+      this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+        gt.x - 95, gt.y - 364, 190, 372, 32);
+    else ctx.drawImage(sprite, gt.x - 95, gt.y - 364, 190, 372);
   }
 
   private drawNpc() {
