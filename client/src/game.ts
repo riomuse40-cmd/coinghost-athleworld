@@ -6431,7 +6431,7 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-raw-pct-0546",
+        buildMark: "cg-tile640-0553",
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
         inputPct: this.pct(this.inputRaw),
@@ -16502,7 +16502,12 @@ export class Game {
     // cg-draw-parts-0506: a phone-width screen sampled a
     // 1600px backdrop every frame; 1024px covers it at
     // flat internal resolution with room to spare
-    const tw2 = this.perf || (this.cssW || 9999) <= 760 ? 1024 : 1600;
+    // cg-tile640-0553: while the governor holds internal
+    // resolution under 70%, a 640px backdrop tile still
+    // covers the device pixels and samples far less
+    const needPx = (this.cssW || 1280) * this.autoScale *
+      Math.max(1, this.lastDpr || 1) * 1.2;
+    const tw2 = needPx <= 640 ? 640 : needPx <= 1024 ? 1024 : 1600;
     const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : "lite"}|${tw2}`;
     let tile = this.backdropTiles.get(key);
     if (tile) return tile;
