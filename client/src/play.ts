@@ -106,7 +106,7 @@ export const PLAY_KINDS: {
     kind: "pachinko",
     name: "星屑パチンコ",
     tagline: "オート発射・大当たり",
-    how: "玉を自動で発射して釘の間を落とす。入賞口に入ると玉と得点が増え、真ん中に入ると大当たり抽選。玉がなくなるか精算で終了",
+    how: "持ち玉を自動で発射して釘の間を落とす。入賞口で得点（真ん中30点・横10点）、真ん中に入ると大当たり抽選で大当たり中は得点が跳ねる。玉は入賞しても戻らないから、持ち玉がなくなるか精算で終了。精算は得点÷1750倍",
   },
   {
     kind: "roulette",
@@ -609,7 +609,7 @@ export const PLAY_RIVAL_TARGET: Record<PlayKind, number> = {
   slot: 800, whack: 800, rhythm: 1200, merge: 1000, mines: 800,
   breakout: 900, snake: 700, blocks: 800, match3: 900,
   darts: 700, pong: 800, shooting: 900, math: 800, dice: 700,
-  autoslot: 1000, pachinko: 1000, roulette: 1000, horserace: 1000,
+  autoslot: 1000, pachinko: 1700, roulette: 1000, horserace: 1000,
   wheel: 1000, pusher: 900, scratch: 1000, bingo: 1000,
   defense: 900, boss: 900, danmaku: 900, sniper: 800, slash: 900,
   connect4: 850, airhockey: 850, baseball: 800, soccerpk: 850,
@@ -624,10 +624,10 @@ export const PLAY_RIVAL_TARGET: Record<PlayKind, number> = {
 // (An online rival, when one exists, keeps its own record
 // and the 普通 multiplier.)
 export const PLAY_RIVAL_LEVELS = [
-  { id: "easy", name: "弱い", targetMul: 0.6, rating: 1300, winMul: 1.1 },
-  { id: "normal", name: "普通", targetMul: 1, rating: 1500, winMul: 1.2 },
-  { id: "hard", name: "強い", targetMul: 1.35, rating: 1750, winMul: 1.45 },
-  { id: "master", name: "最強", targetMul: 1.7, rating: 2050, winMul: 1.8 },
+  { id: "easy", name: "弱い", targetMul: 0.6, rating: 1300, winMul: 1.2 },
+  { id: "normal", name: "普通", targetMul: 1, rating: 1500, winMul: 1.35 },
+  { id: "hard", name: "強い", targetMul: 1.35, rating: 1750, winMul: 1.7 },
+  { id: "master", name: "最強", targetMul: 1.7, rating: 2050, winMul: 2.2 },
 ] as const;
 export type PlayRivalLevelId = (typeof PLAY_RIVAL_LEVELS)[number]["id"];
 
@@ -693,14 +693,33 @@ export const PLAY_FEES_LOG = [
 ];
 
 // Prize money: scoreRatio 0..1 (how well the round went)
-// maps to 0..6x the fee on a front-loaded curve, so even
-// a middling round pays visibly more than the fee and a
-// good round makes the number jump. Flat 2.5x linear felt
-// like nothing happened — the prize is the payoff moment.
-export const PLAY_MAX_MULT = 6;
-export function playReward(fee: number, scoreRatio: number): number {
+// maps to 0..6.5x the fee on a skill curve. The old
+// front-loaded curve (6 * r^0.65) paid 1.34x at r=0.1 and
+// 2.83x for losing at connect-four, so idling and losing
+// printed coins and every other game felt worthless next
+// to the slot. Now break-even sits near r=0.35: a poor or
+// idle round returns less than the fee, a good round
+// (r=0.75) pays 5.36x and a great one 9x — the number
+// jumps because the play was good, not by default.
+export const PLAY_MAX_MULT = 9;
+export function playRewardMult(scoreRatio: number): number {
   const r = Math.max(0, Math.min(1, scoreRatio));
-  return Math.round(fee * PLAY_MAX_MULT * Math.pow(r, 0.65));
+  return PLAY_MAX_MULT * Math.pow(r, 1.8);
+}
+export function playReward(fee: number, scoreRatio: number): number {
+  return Math.round(fee * playRewardMult(scoreRatio));
+}
+// 今日のおすすめ: one plaza game a day (JST date) pays
+// 1.5x rewards, rotating through every kind so the whole
+// plaza gets played, not just the same favourite.
+export const PLAY_FEATURED_BONUS = 1.5;
+export function playFeaturedKind(now = new Date()): PlayKind {
+  const jst = new Date(now.getTime() + 9 * 3600_000);
+  const day = Math.floor(Date.UTC(
+    jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate()) / 86400_000);
+  const kinds = PLAY_KIND_IDS.filter(
+    (k) => PLAY_CATEGORY[k] !== "gamble");
+  return kinds[((day % kinds.length) + kinds.length) % kinds.length] as PlayKind;
 }
 
 // What a piece of gear actually does, in numbers, so the
@@ -781,7 +800,7 @@ export function gearEffectText(kind: PlayKind, power: number): string {
     case "autoslot":
       return `配当+${p * 9}%・7の出やすさアップ`;
     case "pachinko":
-      return `持ち玉${150 + p * 14}発・大当たり確率${Math.round(14 + p * 2)}%`;
+      return `持ち玉${150 + p * 14}発・大当たり確率${Math.round(10 + p * 1.5)}%・精算は得点÷1750倍`;
     case "roulette":
       return `配当+${p * 7}%`;
     case "horserace":

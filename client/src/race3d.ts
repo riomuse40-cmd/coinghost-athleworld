@@ -521,7 +521,7 @@ function buildWorldRange(
   // dashes.
   const bandStep = perf ? 2 : 1;
   const rumble = (i: number) =>
-    perf ? "#b0bec5"
+    perf ? "#d84315"
     : inGlide(i) ? "#42a5f5"
     : alt(i) ? "#e53935" : "#f5f5f5";
   g.ribbon(track, -ROAD_HALF * 1.06, -ROAD_HALF, 0.01, rumble, 0, bandStep, from, to);
@@ -533,7 +533,7 @@ function buildWorldRange(
   // bridge — there the edge is the drop.
   const dirt = (i: number) =>
     inGlide(i) ? null
-    : perf ? "#c9b096"
+    : perf ? "#8d6e63"
     : alt(i) ? "#8d6e63" : "#7a5c4d";
   g.ribbon(track, -ROAD_HALF * 1.38, -ROAD_HALF * 1.06, 0.005, dirt, 0, bandStep, from, to);
   g.ribbon(track, ROAD_HALF * 1.06, ROAD_HALF * 1.38, 0.005, dirt, 0, bandStep, from, to);
@@ -543,7 +543,7 @@ function buildWorldRange(
     g.ribbon(track, ROAD_HALF - 0.55, ROAD_HALF, 0.03, edge, 0, 1, from, to);
   }
   g.ribbon(track, -ROAD_HALF, ROAD_HALF, 0.02, (i) =>
-    perf ? "#8496a5"
+    perf ? theme.road[0]
     : inGlide(i) ? (alt(i) ? "#7a5c42" : "#6d5138")
     : alt(i) ? theme.road[0] : theme.road[1], 0, bandStep, from, to);
   const dash = (i: number) =>
@@ -583,7 +583,7 @@ function buildWorldRange(
     const latIn = sc.side * ROAD_HALF * 0.96;
     const latOut = sc.side * ROAD_HALF * (sc.kind === "grand" ? 1.44 : 1.38);
     g.ribbon(track, Math.min(latIn, latOut), Math.max(latIn, latOut),
-      0.045, (i) => perf ? "#c9b096"
+      0.045, (i) => perf ? "#8d6e63"
         : alt(i) ? "#8d6e63" : "#7a5c4d",
       0, bandStep, sFrom, sTo);
   }
@@ -906,21 +906,26 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
     [cx - gs / 2, minY - 2.2, cz + gs / 2],
     [cx + gs / 2, minY - 2.2, cz + gs / 2],
     [cx + gs / 2, minY - 2.2, cz - gs / 2],
-    shadeHex(theme.ground[1], perf ? -0.05 : -0.16),
+    shadeHex(theme.ground[1], perf ? -0.14 : -0.16),
   );
-  if (!perf) {
-    const count = detail === 1 ? 22 : detail === 3 ? 52 : 38;
+  {
+    // mountains in every quality: a ring of low cones is
+    // a few hundred triangles, and without it the lowest
+    // setting was a flat sky over a fog wall (背景が
+    // バグる). The ring sits inside the fog's far edge
+    // so the silhouettes actually show.
+    const count = perf ? 18 : detail === 1 ? 24 : detail === 3 ? 52 : 38;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + hash(i * 7) * 0.12;
-      const rad = span * (0.62 + hash(i * 13) * 0.26) + 210;
-      const h = 80 + hash(i * 17) * 130;
+      const rad = span * (0.54 + hash(i * 13) * 0.2) + 170;
+      const h = 95 + hash(i * 17) * 145;
       far.xf = {
         ox: cx + Math.cos(a) * rad, oy: minY - 3, oz: cz + Math.sin(a) * rad,
         rx: 1, rz: 0, tx: 0, tz: 1,
       };
       const farMtn = i % 2 === 0;
       far.cone(0, h / 2, 0, h * (0.85 + hash(i * 19) * 0.5), h,
-        farMtn ? theme.mountainFar : theme.mountainNear, 7);
+        farMtn ? theme.mountainFar : theme.mountainNear, perf ? 5 : 7);
       if (detail >= 2 && (detail === 3 || hash(i * 23) > 0.55))
         far.cone(0, h * 0.86, 0, h * 0.2, h * 0.3, "#eceff1", 9);
     }
@@ -1660,16 +1665,20 @@ export class Race3D {
     this.worldTrack = track;
     this.worldDetail = this.detail;
     // clouds: flattened ellipsoids drifting over the
-    // course (normal quality and up only)
+    // course. Every quality gets some (few and coarse
+    // on the low settings) — an empty sky was half of
+    // "the background is bugged" on weak devices.
     this.free(this.cloudBuf);
     this.cloudBuf = null;
-    if (this.detail >= 2) {
+    {
+      const cloudCount = this.detail === 3 ? 30
+        : this.detail === 2 ? 16 : this.detail === 1 ? 10 : 7;
       const g = new Geo();
       const xs = track.path.map((p) => p.x), zs = track.path.map((p) => p.z);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
       const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
       const topY = Math.max(...track.path.map((p) => p.y));
-      for (let i = 0; i < (this.detail === 3 ? 30 : 16); i++) {
+      for (let i = 0; i < cloudCount; i++) {
         const a = hash(i * 31) * Math.PI * 2;
         const rad = 260 + hash(i * 37) * 520;
         g.xf = {
@@ -1677,9 +1686,10 @@ export class Race3D {
           oz: cz + Math.sin(a) * rad, rx: 1, rz: 0, tx: 0, tz: 1,
         };
         const w = 42 + hash(i * 43) * 55;
-        g.sphere(0, 0, 0, w, w * 0.11, w * 0.42, "#ffffff", 8, 5, 0.32);
+        const cSeg = this.detail >= 2 ? 8 : 6;
+        g.sphere(0, 0, 0, w, w * 0.11, w * 0.42, "#ffffff", cSeg, 4, 0.32);
         g.sphere(w * 0.4, w * 0.04, 0, w * 0.6, w * 0.09, w * 0.34,
-          "#ffffff", 8, 5, 0.32);
+          "#ffffff", cSeg, 4, 0.32);
       }
       this.cloudBuf = this.upload(g);
     }
@@ -1706,7 +1716,7 @@ export class Race3D {
 
   private particleCap(): number {
     return this.detail === 0 ? 0
-      : this.detail === 1 ? 170
+      : this.detail === 1 ? 120
       : this.detail === 3 ? Race3D.MAXP : 360;
   }
 
@@ -1781,10 +1791,10 @@ export class Race3D {
     const fov = 64 + (aspect < 1 ? (1 - aspect) * 18 : 0);
     // view distance follows the fog: geometry past the
     // fog's far edge is invisible, so it is not drawn
-    const viewDist = perf ? 520 : light ? 900
+    const viewDist = perf ? 720 : light ? 1150
       : this.detail === 3 ? 100000 : 1300;
     mat4PerspectiveInto(this.mProj, clamp(fov, 62, 78), aspect, 0.5,
-      perf ? 680 : light ? 1080 : this.detail === 3 ? 3400 : 2200);
+      perf ? 1100 : light ? 1650 : this.detail === 3 ? 3400 : 2200);
     mat4LookAtInto(this.mView, camPos, lookPos, up);
     mat4MulInto(this.mVp, this.mProj, this.mView);
     // camera forward, for chunk/kart culling
@@ -1795,16 +1805,15 @@ export class Race3D {
     fwdX /= fwdL; fwdY /= fwdL; fwdZ /= fwdL;
 
     gl.viewport(0, 0, canvas.width, canvas.height);
-    // performance skips the sky pass (flat clear); light
-    // and up get the gradient — one triangle is cheap —
-    // and the top mode adds sun, clouds and stars
-    const clearCol = perf ? rgb("#cfe8f5")
-      : light ? rgb(theme.fog)
-      : rgb(theme.sky[1] as string);
+    // every quality gets the sky gradient — one triangle
+    // is cheap, and the flat pale clear on performance
+    // was the "bugged background". The top mode adds
+    // sun, cloud bands and stars in the same pass.
+    const clearCol = rgb(theme.sky[3] as string);
     gl.clearColor(clearCol[0], clearCol[1], clearCol[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    if (!perf) {
+    {
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(this.skyProg);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuf);
@@ -1824,10 +1833,10 @@ export class Race3D {
     gl.useProgram(this.prog);
     gl.uniformMatrix4fv(loc.uProj, false, this.mProj);
     gl.uniformMatrix4fv(loc.uView, false, this.mView);
-    const fogRange: [number, number] = perf ? [130, 460]
-      : light ? [200, 820]
+    const fogRange: [number, number] = perf ? [190, 780]
+      : light ? [260, 1280]
       : this.detail === 3 ? [430, 2150] : [340, 1440];
-    gl.uniform3fv(loc.uFogColor, rgb(perf ? "#cfe8f5" : theme.fog));
+    gl.uniform3fv(loc.uFogColor, rgb(theme.fog));
     gl.uniform2f(loc.uFogRange, fogRange[0], fogRange[1]);
     gl.uniform1f(loc.uAlpha, 1);
     gl.uniform3f(loc.uCamPos, camPos[0], camPos[1], camPos[2]);
@@ -1852,7 +1861,7 @@ export class Race3D {
     };
 
     // sun disc far away in a fixed direction
-    if (this.detail >= 2) {
+    if (this.detail >= 1) {
       const sunDir: V3 = vNorm([-0.55, 0.34, -0.75]);
       const sunPos: V3 = [
         camPos[0] + sunDir[0] * 900,
@@ -2120,7 +2129,7 @@ export class Race3D {
     // ----- particles -----
     const cap = this.particleCap();
     if (cap > 0 && dt > 0) {
-      const spawnScale = light ? 0.35 : this.detail === 3 ? 1 : 0.8;
+      const spawnScale = light ? 0.25 : this.detail === 3 ? 1 : 0.8;
       const rear = (r: RacerDraw, side: number): V3 => {
         const f = r.frame;
         const lat = r.lateral * ROAD_HALF + side * 1.7;

@@ -597,6 +597,44 @@ export const RACE_KITES: RaceKiteDef[] = [
 export const raceKiteById = (id: string): RaceKiteDef =>
   RACE_KITES.find((k) => k.id === id) ?? (RACE_KITES[0] as RaceKiteDef);
 
+// weight classes: 軽量 turns and accelerates, 重量 holds
+// speed and shoves rivals aside, 中量 is the middle
+export type RaceWeightClass = "軽量" | "中量" | "重量";
+export const raceWeightClass = (skin: SkinDef): RaceWeightClass => {
+  const w = raceStatsOf(skin).weight;
+  return w < 1.0 ? "軽量" : w <= 1.35 ? "中量" : "重量";
+};
+
+// total performance of the chosen combination, exactly
+// as stepRace multiplies it: character x tire x kite
+// (the kart body is paint and shape only). Shown beside
+// the 3D model so swapping any part moves the bars.
+export interface RaceTotalParam {
+  label: string; text: string; v: number; // bar fill 0..1
+}
+export function raceTotalParams(
+  skin: SkinDef, tire: RaceTireDef, kite: RaceKiteDef,
+): RaceTotalParam[] {
+  const st = raceStatsOf(skin);
+  const norm = (v: number, lo: number, hi: number) =>
+    Math.max(0.05, Math.min(1, (v - lo) / (hi - lo)));
+  const top = st.topSpeed * tire.top;
+  const accel = st.accel * tire.accel;
+  const handling = st.handling * tire.grip;
+  const dirtPct = Math.min(100, Math.round(62 * st.dirt * tire.offroad));
+  const glide = st.glide * kite.speed;
+  const airHandling = st.handling * kite.handling;
+  return [
+    { label: "最高速", text: `${Math.round(top * 100)}km/h`, v: norm(top, 0.98, 1.1) },
+    { label: "加速", text: accel.toFixed(2), v: norm(accel, 0.82, 1.24) },
+    { label: "曲がり", text: handling.toFixed(2), v: norm(handling, 0.85, 1.55) },
+    { label: "重さ", text: `${st.weight.toFixed(2)}（${raceWeightClass(skin)}）`, v: norm(st.weight, 0.68, 2.32) },
+    { label: "ダート速度", text: `${dirtPct}%`, v: norm(dirtPct, 45, 100) },
+    { label: "滑空速度", text: glide.toFixed(2), v: norm(glide, 0.9, 1.4) },
+    { label: "空中曲がり", text: airHandling.toFixed(2), v: norm(airHandling, 0.85, 1.55) },
+  ];
+}
+
 // ステージ: each course is its own layout, scenery and
 // glide zone. Bought once with coins, kept through
 // rebirth, chosen in the garage.
@@ -3146,6 +3184,7 @@ export interface HudState {
   altarLv: number;
   altarDonated: number;
   altarCost: number;
+  altarCostLog: number;
   // PvP arena: equipped weapon, arsenal, strengthening and
   // 体力強化 levels, and the live fight state (hp is the
   // server's word; respawnIn counts down while knocked out)
@@ -3230,8 +3269,10 @@ export interface HudState {
 
 export interface BulkOption {
   count: number;
-  total: number; // exact sum of the sequential prices
-  next: number; // price of the one after the batch
+  total: number; // exact sum of the sequential prices (capped view)
+  next: number; // price of the one after the batch (capped view)
+  totalLog: number; // the same, log10, no ceiling
+  nextLog: number;
   affordable: boolean;
 }
 export interface BulkInfo {
@@ -3241,6 +3282,7 @@ export interface BulkInfo {
   current: number; // level, or fox count
   unit: string; // "Lv" or "体"
   purse: number;
+  purseLog: number;
   options: BulkOption[];
 }
 
@@ -3949,6 +3991,14 @@ const growPrice = (base: number, rate: number, lv: number) => {
   if (raw < 1000) return Math.round(raw / 10) * 10;
   return Math.round(raw / 100) * 100;
 };
+// log10 of the same price, with NO ceiling: past 1e308 the
+// tag keeps rising geometrically (値段のカンストなし), it
+// just stops fitting in a double. Below the ceiling this
+// is exactly log10(growPrice(...)) so tags never change.
+const growPriceLog = (base: number, rate: number, lv: number): number => {
+  const rawLog = Math.log10(base) + lv * Math.log10(rate);
+  return rawLog < 300 ? Math.log10(growPrice(base, rate, lv)) : rawLog;
+};
 
 // 星屑の泉: the endgame coin sink. The first offering is
 // thirty million coins and every level costs seven times the
@@ -3961,6 +4011,8 @@ export const altarCost = (lv: number) => {
   const raw = 30_000_000 * Math.pow(7, lv);
   return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
+export const altarCostLog = (lv: number): number =>
+  Math.log10(30_000_000) + lv * Math.log10(7);
 export const ALTAR_TITLES = [
   "星屑の泉", "灯火の塔", "旗はためく塔", "花火の塔",
   "星冠の塔", "極光の塔", "伝説の塔",
@@ -3978,18 +4030,24 @@ export const altarTitle = (lv: number) =>
 export const unitMul = (lv: number) => clampMul(Math.pow(1.5, lv));
 export const unitCost = (courseId: number, lv: number) =>
   growPrice(120 * Math.pow(2.2, courseId - 1), 3.05 + 0.03 * courseId, lv);
+export const unitCostLog = (courseId: number, lv: number) =>
+  growPriceLog(120 * Math.pow(2.2, courseId - 1), 3.05 + 0.03 * courseId, lv);
 
 // shadow-fox speed: +20% replay speed per level, forever — a
 // wide enhancement, priced to inflate accordingly.
 export const ghostSpeedMul = (lv: number) => clampMul(1 + 0.2 * lv);
 export const ghostSpeedCost = (courseId: number, lv: number) =>
   growPrice(1000 * Math.pow(2.2, courseId - 1), 2.7 + 0.04 * courseId, lv);
+export const ghostSpeedCostLog = (courseId: number, lv: number) =>
+  growPriceLog(1000 * Math.pow(2.2, courseId - 1), 2.7 + 0.04 * courseId, lv);
 
 // a refinement's price: its base, inflated by its own growth
 // rate (set by the width of its effect) plus a stage premium,
 // level after level without end
 export const perkCost = (def: PerkDef, lv: number) =>
   growPrice(def.base, def.growth + 0.03 * def.stage, lv);
+export const perkCostLog = (def: PerkDef, lv: number) =>
+  growPriceLog(def.base, def.growth + 0.03 * def.stage, lv);
 
 // discount factor for a refinement level: 1 at Lv0, shrinking
 // toward 0 as levels pile up, never reaching it
@@ -5621,7 +5679,8 @@ export class Game {
   private saveEpoch = 0;
   private infoCache = new Map<
     string,
-    { info: ReturnType<Game["blockInfoFresh"]>; coins: number; at: number }
+    { info: ReturnType<Game["blockInfoFresh"]>; coins: number;
+      coinsLog: number; at: number }
   >();
   private bubbleSprite: { key: string; c: HTMLCanvasElement } | null = null;
   private bubbleCache: {
@@ -5924,7 +5983,7 @@ export class Game {
       save.quality === "light" ? 0.58
       : save.quality === "performance" ? 0.52
       : save.quality === "pretty" ? PRETTY_SCALE
-      : save.quality === "auto" || save.quality === "normal" ? 0.92
+      : save.quality === "auto" || save.quality === "normal" ? 0.85
       : 1;
     this.physics60 =
       save.quality === "light" || save.quality === "performance";
@@ -6137,8 +6196,11 @@ export class Game {
       // frame-time average drives the adaptive render scale; it is
       // only sampled while actually playing, so the title screen's
       // half rate and the frozen pause sheet never skew it
-      if (this.started && !this.paused && rawDt > 0 && rawDt < 0.25)
-        this.frameEma = this.frameEma * 0.95 + rawDt * 0.05;
+      if (this.started && !this.paused && rawDt > 0 && rawDt < 0.25) {
+        // react fast to a drop below 30fps, ease back slowly
+        const k = rawDt > 0.033 ? 0.22 : 0.05;
+        this.frameEma = this.frameEma * (1 - k) + rawDt * k;
+      }
       if (this.started && !this.paused && this.adaptWarmup > 0)
         this.adaptWarmup -= 1;
       if (
@@ -6147,7 +6209,7 @@ export class Game {
       ) {
         this.adaptFrames += 1;
         if (this.adaptCooldown > 0) this.adaptCooldown -= 1;
-        if (this.adaptFrames >= 4) {
+        if (this.adaptFrames >= 2) {
           this.adaptFrames = 0;
           // Governor v2, driven by measured work (draw+update
           // ms inside the frame) rather than frame interval:
@@ -6162,10 +6224,23 @@ export class Game {
           // パフォーマンス may fall to 40% (its text is drawn
           // big), 軽量 to 52%, 自動 to 55%. きれいMAX never
           // enters this governor at all.
-          const floor = this.perf ? 0.4 : this.light ? 0.52
-            : this.save.quality === "normal" ? 0.6 : 0.55;
+          const floor = this.perf ? 0.32 : this.light ? 0.42
+            : this.save.quality === "normal" ? 0.38 : 0.38;
           const work = this.drawEma + this.updateEma;
           const missing = this.frameEma > 0.0185;
+          // 30fps floor guard: below 30fps is not allowed
+          // in any mode except きれいMAX. Shed pixels
+          // proportionally in one step (fill cost scales
+          // with scale^2), drop physics to 60Hz, and hold
+          // the climb-back for a long while so it cannot
+          // oscillate back under 30.
+          if (this.frameEma > 0.031 && this.autoScale > floor) {
+            const factor = Math.max(0.55,
+              Math.sqrt(0.027 / this.frameEma));
+            this.autoScale = Math.max(floor, this.autoScale * factor);
+            this.physics60 = true;
+            this.adaptCooldown = 900;
+          } else
           // frame interval is the truth: GPU compositing time
           // never shows in draw/update ms, so a GPU-bound
           // device at 30fps used to keep full resolution
@@ -6327,7 +6402,7 @@ export class Game {
       this.updateEma = 0;
       this.adaptFrames = 0;
       this.adaptCooldown = 0;
-      this.adaptWarmup = 45;
+      this.adaptWarmup = 20;
     }
   }
 
@@ -7244,13 +7319,14 @@ export class Game {
   // No ceiling — the price simply keeps multiplying.
   donateAltar(): boolean {
     if (this.shopLocked()) return false;
-    const cost = altarCost(this.save.altarLv);
-    if (this.purse() < cost) return false;
-    this.spend(cost);
+    const costLog = altarCostLog(this.save.altarLv);
+    if (!this.canAffordLog(costLog)) return false;
+    this.spendLog(costLog);
     this.save.altarLv += 1;
-    this.save.altarDonated += cost;
+    this.save.altarDonated = clampCoin(
+      this.save.altarDonated + Math.min(COIN_CAP, Math.pow(10, costLog)));
     this.toast(
-      `星屑の泉に${fmtNum(cost)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 2}%）`,
+      `星屑の泉に${fmtLog10(costLog)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 2}%）`,
     );
     this.sfx("buy");
     this.confetti(this.px + PW / 2, this.py, 90);
@@ -7338,9 +7414,9 @@ export class Game {
     this.save.quality = q;
     this.autoScale =
       q === "light" ? 0.62
-      : q === "performance" ? 1
+      : q === "performance" ? 0.7
       : q === "pretty" ? PRETTY_SCALE
-      : 1;
+      : 0.85;
     this.physics60 = q === "light" || q === "performance";
     // text sprites are painted per quality (きれいMAX gets
     // larger type at 4x), so a switch repaints them all
@@ -7358,7 +7434,7 @@ export class Game {
     this.bubbleCache = null;
     this.adaptFrames = 0;
     this.adaptCooldown = 0;
-    this.adaptWarmup = 35;
+    this.adaptWarmup = 20;
     this.frameEma = 1 / 60;
     this.drawEma = 0;
     this.updateEma = 0;
@@ -7379,7 +7455,7 @@ export class Game {
     this.updateEma = 0;
     this.adaptFrames = 0;
     this.adaptCooldown = 0;
-    this.adaptWarmup = 35;
+    this.adaptWarmup = 20;
     this.pausedDrawn = false;
     this.toast("超高画質で描き直している");
     this.dirty();
@@ -7418,7 +7494,10 @@ export class Game {
   // particle cap — before the frame rate gives up. Gameplay,
   // text and income are never shed.
   private get shed(): boolean {
-    return this.flat && this.frameEma > 0.02;
+    // 普通・自動 shed decoration too once frames pass
+    // ~24ms: holding 30fps on any device outranks decor
+    return this.save.quality !== "pretty" &&
+      this.frameEma > (this.flat ? 0.02 : 0.024);
   }
   // 軽量 keeps the look — backdrop tile, themed terrain,
   // sprites, a little sparkle — at a small pixel budget.
@@ -8399,6 +8478,17 @@ export class Game {
       const delta = this.queueRatedCpuResult(won);
       detail = `${detail}（レート ${this.ratedCpuPredicted}` +
         `（${delta >= 0 ? "+" : ""}${delta}））`;
+    }
+    // winning pays coins too (duels used to earn nothing,
+    // so only the slot ever fed the purse): scaled by
+    // floors cleared, doubled in rated matches
+    if (won) {
+      const cleared = this.save.cleared.length;
+      const reward = Math.round(4000 *
+        Math.pow(2, Math.min(5, cleared)) *
+        (this.arenaMode === "rated" ? 2 : 1));
+      this.earnCoins(reward);
+      detail = `${detail} 勝利報酬 +${reward.toLocaleString("ja-JP")}枚`;
     }
     // who won, written out, held on screen a few seconds —
     // then the fox flies to the gathering hall (the lobby)
@@ -11458,6 +11548,33 @@ export class Game {
       ? Math.min(COIN_CAP, Math.max(1, Math.round(raw)))
       : COIN_CAP;
   }
+  // log10 of price(): the tag with no ceiling. Repeatable
+  // upgrades are priced, checked and paid in log space, so
+  // the price keeps rising forever past 1e308 instead of
+  // pinning at the cap while the purse grows beyond it.
+  private priceLog(baseLog: number, merchantLv = this.perk("merchant")) {
+    return baseLog + Math.log10(this.priceLevel()) +
+      Math.log10(this.priceDiscountMul(merchantLv));
+  }
+  private canAffordLog(costLog: number) {
+    return this.purseLog10() >= costLog - 1e-9;
+  }
+  private spendLog(costLog: number) {
+    if (costLog < 290) { this.spend(Math.round(Math.pow(10, costLog))); return; }
+    this.settlePendingLog();
+    if (this.ghostPending > 0) {
+      this.earnCoins(Math.floor(this.ghostPending), false);
+      this.ghostPending = 0;
+    }
+    const next = spendCoinsLog10From(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, costLog);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
+  }
+  private shortfallText(costLog: number) {
+    const short = logSubAmount(costLog, this.purseLog10());
+    return fmtLog10(short < 0 ? costLog : short);
+  }
   // techniques add new moves at a fixed strength; the body itself
   // is bent only by the equipped skin / pet / effect skills, and
   // the jump bonus is capped so gear never leaps a technique gate
@@ -11523,6 +11640,11 @@ export class Game {
     return Number.isFinite(raw)
       ? Math.min(COIN_CAP, Math.max(1, Math.round(raw)))
       : COIN_CAP;
+  }
+  private unitPriceLog(courseId: number, lv: number, craftLv = this.perk("unitcraft")) {
+    return unitCostLog(courseId, lv) +
+      Math.log10(discountFactor(0.08, craftLv)) +
+      Math.log10(this.priceDiscountMul());
   }
   private stampBase(courseId: number) {
     // the hidden course pays more for every emblem won, so its lap
@@ -11672,6 +11794,15 @@ export class Game {
     const call = discountFactor(0.08, callLv);
     const raw = growPrice(1500 * Math.pow(2.2, courseId - 1), 2.45 + 0.03 * courseId, owned);
     return this.price(raw * call);
+  }
+  private ghostCostLog(
+    courseId: number,
+    owned = this.save.ghosts[String(courseId)] ?? 0,
+    callLv = this.perk("ghostcall"),
+  ) {
+    return this.priceLog(
+      growPriceLog(1500 * Math.pow(2.2, courseId - 1), 2.45 + 0.03 * courseId, owned) +
+      Math.log10(discountFactor(0.08, callLv)));
   }
   private emblems() {
     return COURSES.filter((c) => this.save.cleared.includes(c.id)).length;
@@ -12343,10 +12474,10 @@ export class Game {
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       const lv = this.perk(def.id);
-      const cost = this.price(perkCost(def, lv));
-      if (this.purse() < cost)
-        return this.dull(b, `コインがあと${fmtNum(cost - this.purse())}枚足りない（${def.name}）`);
-      this.spend(cost);
+      const costLog = this.priceLog(perkCostLog(def, lv));
+      if (!this.canAffordLog(costLog))
+        return this.dull(b, `コインがあと${this.shortfallText(costLog)}枚足りない（${def.name}）`);
+      this.spendLog(costLog);
       this.save.perks[def.id] = lv + 1;
       this.buyFx(b, "#95e06c");
       this.itemPop(b, def.id);
@@ -12359,10 +12490,10 @@ export class Game {
     if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
       const lv = this.unitOwned(c.id);
-      const cost = this.unitPrice(c.id, lv);
-      if (this.purse() < cost)
-        return this.dull(b, `コインがあと${fmtNum(cost - this.purse())}枚足りない（報酬の刻印）`);
-      this.spend(cost);
+      const costLog = this.unitPriceLog(c.id, lv);
+      if (!this.canAffordLog(costLog))
+        return this.dull(b, `コインがあと${this.shortfallText(costLog)}枚足りない（報酬の刻印）`);
+      this.spendLog(costLog);
       this.save.unit[String(c.id)] = lv + 1;
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, "unit");
@@ -12377,10 +12508,10 @@ export class Game {
     if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       const lv = this.ghostSpeedOwned(c.id);
-      const cost = this.price(ghostSpeedCost(c.id, lv));
-      if (this.purse() < cost)
-        return this.dull(b, `コインがあと${fmtNum(cost - this.purse())}枚足りない（影狐の速さ）`);
-      this.spend(cost);
+      const costLog = this.priceLog(ghostSpeedCostLog(c.id, lv));
+      if (!this.canAffordLog(costLog))
+        return this.dull(b, `コインがあと${this.shortfallText(costLog)}枚足りない（影狐の速さ）`);
+      this.spendLog(costLog);
       this.save.ghostSpeed[String(c.id)] = lv + 1;
       this.buyFx(b, "#6ee7ff");
       this.itemPop(b, "ghostspeed");
@@ -12396,10 +12527,10 @@ export class Game {
     // shadow fox: called one at a time, always for coins
     const c = courseById(Number(b.ref));
     const owned = this.save.ghosts[String(c.id)] ?? 0;
-    const cost = this.ghostCost(c.id);
-    if (this.purse() < cost)
-      return this.dull(b, `コインがあと${fmtNum(cost - this.purse())}枚足りない（影狐）`);
-    this.spend(cost);
+    const costLog = this.ghostCostLog(c.id);
+    if (!this.canAffordLog(costLog))
+      return this.dull(b, `コインがあと${this.shortfallText(costLog)}枚足りない（影狐）`);
+    this.spendLog(costLog);
     this.save.ghosts[String(c.id)] = owned + 1;
     this.save.stats.summons += 1;
     this.rebuildGhosts();
@@ -12431,41 +12562,44 @@ export class Game {
     if (b.kind === "ghostspeed") return this.ghostSpeedOwned(Number(b.ref));
     return this.save.ghosts[b.ref] ?? 0;
   }
-  private bulkPriceAt(b: BlockEnt, level: number): number {
-    // the price of the purchase that takes `level` to
-    // level+1, with discount refinements simulated at the
-    // level they will have reached inside the batch
+  private bulkPriceLogAt(b: BlockEnt, level: number): number {
+    // log10 price of the purchase that takes `level` to
+    // level+1, discount refinements simulated at the level
+    // they will have reached inside the batch. No ceiling.
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       const merchantLv = def.id === "merchant" ? level : this.perk("merchant");
-      return this.price(perkCost(def, level), merchantLv);
+      return this.priceLog(perkCostLog(def, level), merchantLv);
     }
-    if (b.kind === "unit") return this.unitPrice(Number(b.ref), level);
+    if (b.kind === "unit") return this.unitPriceLog(Number(b.ref), level);
     if (b.kind === "ghostspeed")
-      return this.price(ghostSpeedCost(Number(b.ref), level));
-    return this.ghostCost(Number(b.ref), level);
+      return this.priceLog(ghostSpeedCostLog(Number(b.ref), level));
+    return this.ghostCostLog(Number(b.ref), level);
   }
   private bulkQuote(
     b: BlockEnt,
     want: number | null, // null = as many as affordable
   ): BulkOption {
     const start = this.bulkLevel(b);
-    const purse = this.purse();
+    const purseLog = this.purseLog10();
     let count = 0;
-    let total = 0;
+    let totalLog = -1;
     const cap = want ?? 1_000_000;
     while (count < cap) {
-      const cost = this.bulkPriceAt(b, start + count);
-      if (want === null && total + cost > purse) break;
-      total = clampCoin(total + cost);
+      const costLog = this.bulkPriceLogAt(b, start + count);
+      const nextTotal = logAddAmount(totalLog, costLog);
+      if (want === null && nextTotal > purseLog + 1e-9) break;
+      totalLog = nextTotal;
       count += 1;
-      if (total >= COIN_CAP && want === null) break;
     }
+    const nextLog = this.bulkPriceLogAt(b, start + count);
     return {
       count,
-      total,
-      next: this.bulkPriceAt(b, start + count),
-      affordable: count > 0 && total <= purse,
+      total: totalLog < 0 ? 0 : Math.min(COIN_CAP, Math.pow(10, totalLog)),
+      next: Math.min(COIN_CAP, Math.pow(10, nextLog)),
+      totalLog,
+      nextLog,
+      affordable: count > 0 && totalLog <= purseLog + 1e-9,
     };
   }
   private bulkInfo(): BulkInfo | null {
@@ -12477,20 +12611,16 @@ export class Game {
     const now = performance.now();
     if (this.bulkCache && this.bulkCache.key === key &&
         now - this.bulkCache.at < 300)
-      return { ...this.bulkCache.info, purse: this.purse() };
+      return { ...this.bulkCache.info, purse: this.purse(),
+        purseLog: this.purseLog10() };
     const info = this.blockInfo(b);
     const max = this.bulkQuote(b, null);
-    // nothing affordable: no panel at all. A first-time
-    // player standing at the workshop with 0 coins used
-    // to get a dead panel quoting x100 totals in 載 —
-    // pure despair, zero information (other-AI audit).
-    if (max.count < 1) return null;
-    // only quote batches the purse can actually cover,
-    // so the panel never shows absurd unaffordable sums
-    const options = [10, 100]
-      .filter((n) => n <= max.count)
-      .map((n) => this.bulkQuote(b, n));
-    if (max.count !== 10 && max.count !== 100) options.push(max);
+    // The panel ALWAYS shows by a repeatable block, even
+    // when nothing is affordable yet — hiding it made
+    // players report まとめ買いがなくなってる. Unaffordable
+    // batches stay visible, disabled, with the shortfall.
+    const options = [10, 100].map((n) => this.bulkQuote(b, n));
+    options.push(max);
     const out: BulkInfo = {
       kind: b.kind,
       ref: b.ref,
@@ -12499,6 +12629,7 @@ export class Game {
         ? this.unitLv(Number(b.ref)) : this.bulkLevel(b),
       unit: b.kind === "ghost" ? "体" : "Lv",
       purse: this.purse(),
+      purseLog: this.purseLog10(),
       options,
     };
     this.bulkCache = { key, at: now, info: out };
@@ -12514,37 +12645,37 @@ export class Game {
     const quote = this.bulkQuote(b, count);
     if (!quote.affordable) {
       this.toast(
-        `コインがあと${fmtNum(quote.total - this.purse())}枚足りない（${this.blockInfo(b).label}×${fmtNum(count)}）`,
+        `コインがあと${this.shortfallText(quote.totalLog)}枚足りない（${this.blockInfo(b).label}×${fmtNum(count)}）`,
       );
       this.sfx("error");
       this.emitHud();
       return false;
     }
-    this.spend(quote.total);
+    this.spendLog(quote.totalLog);
     const start = this.bulkLevel(b);
     const after = start + count;
     let msg: string;
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       this.save.perks[def.id] = after;
-      msg = `${def.name} Lv${fmtNum(start)}→Lv${fmtNum(after)}（合計${fmtNum(quote.total)}枚）。${perkTotalText(def.id, after)}`;
+      msg = `${def.name} Lv${fmtNum(start)}→Lv${fmtNum(after)}（合計${fmtLog10(quote.totalLog)}枚）。${perkTotalText(def.id, after)}`;
       this.buyFx(b, "#95e06c");
     } else if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
       this.save.unit[String(c.id)] = after;
-      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（合計${fmtNum(quote.total)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
+      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（合計${fmtLog10(quote.totalLog)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
       this.buyFx(b, "#ffd93b");
     } else if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       this.save.ghostSpeed[String(c.id)] = after;
-      msg = `${c.short}の影狐の速さ Lv${fmtNum(start)}→Lv${fmtNum(after)}（合計${fmtNum(quote.total)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
+      msg = `${c.short}の影狐の速さ Lv${fmtNum(start)}→Lv${fmtNum(after)}（合計${fmtLog10(quote.totalLog)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
       this.buyFx(b, "#6ee7ff");
     } else {
       const c = courseById(Number(b.ref));
       this.save.ghosts[String(c.id)] = after;
       this.save.stats.summons += count;
       this.rebuildGhosts();
-      msg = `${c.short}の影狐が${fmtNum(count)}体増えて${fmtNum(after)}体（合計${fmtNum(quote.total)}枚）。` +
+      msg = `${c.short}の影狐が${fmtNum(count)}体増えて${fmtNum(after)}体（合計${fmtLog10(quote.totalLog)}枚）。` +
         (this.save.best[String(c.id)]
           ? `最速${fmtLapSec(this.lapTime(c.id))}秒の走りをなぞり、1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`
           : `目安${c.par}秒の走りで周回し、1周で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`);
@@ -14720,7 +14851,6 @@ export class Game {
       gambleJackpotLog: this.save.gambleJackpotLog,
       gambleSpins: this.save.gambleSpins,
       gambleWonLog: this.save.gambleWonLog,
-      purseLog: this.purseLog10(),
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -14737,6 +14867,8 @@ export class Game {
       altarLv: this.save.altarLv,
       altarDonated: this.save.altarDonated,
       altarCost: altarCost(this.save.altarLv),
+      altarCostLog: altarCostLog(this.save.altarLv),
+      purseLog: this.purseLog10(),
       weapon: this.heldWeaponId(),
       weapon2: this.heldWeapon2Id(),
       ownedWeapons: [...this.save.ownedWeapons],
@@ -14925,9 +15057,9 @@ export class Game {
       // picture soft, never mosaic; the governor sheds
       // further if frames actually miss.
       const budget = Math.sqrt(
-        (q === "performance" ? 400_000
-          : q === "light" ? 600_000
-          : q === "normal" ? 1_300_000 : 1_600_000) /
+        (q === "performance" ? 340_000
+          : q === "light" ? 500_000
+          : q === "normal" ? 900_000 : 1_100_000) /
           Math.max(1, cssW * cssH));
       dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 100) / 100));
     }
@@ -17874,15 +18006,17 @@ export class Game {
   // the purse is from affording it.
   private blockInfo(b: BlockEnt): {
     title: string; label: string; lines: string[]; face: string;
-    done: boolean; cost: number | null; status: string;
+    done: boolean; cost: number | null; costLog: number | null;
+    status: string;
   } {
     const key = `${this.saveEpoch}:${b.kind}:${b.ref}:${b.floorY}`;
     const hit = this.infoCache.get(key);
     if (hit) {
       const coins = this.purse();
       const affordSame =
-        hit.info.cost === null ||
-        coins >= hit.info.cost === hit.coins >= hit.info.cost;
+        hit.info.costLog === null ||
+        this.canAffordLog(hit.info.costLog) ===
+          (hit.coinsLog >= hit.info.costLog);
       // the shortfall line may lag ghost income briefly (repainting
       // the bubble for every drip was a hitch), but crossing the
       // price itself always shows at once
@@ -17892,7 +18026,8 @@ export class Game {
       if (affordSame && freshEnough) return hit.info;
     }
     const info = this.blockInfoFresh(b);
-    this.infoCache.set(key, { info, coins: this.purse(), at: performance.now() });
+    this.infoCache.set(key, { info, coins: this.purse(),
+      coinsLog: this.purseLog10(), at: performance.now() });
     return info;
   }
 
@@ -17903,12 +18038,17 @@ export class Game {
     face: string;
     done: boolean;
     cost: number | null;
+    costLog: number | null;
     status: string;
   } {
     const afford = (cost: number, verb: string) =>
       this.purse() >= cost
         ? `${fmtNum(cost)}枚・頭で叩くと${verb}`
         : `${fmtNum(cost)}枚・あと${fmtNum(cost - this.purse())}枚足りない`;
+    const affordLog = (costLog: number, verb: string) =>
+      this.canAffordLog(costLog)
+        ? `${fmtLog10(costLog)}枚・頭で叩くと${verb}`
+        : `${fmtLog10(costLog)}枚・あと${this.shortfallText(costLog)}枚足りない`;
     if (b.kind === "upgrade") {
       const def = abilityById(b.ref);
       const owned = this.ownedTech(def.id);
@@ -17925,6 +18065,7 @@ export class Game {
         face: def.id,
         done: owned,
         cost,
+        costLog: cost === null ? null : Math.log10(cost),
         status: owned
           ? "覚えている"
           : `${afford(cost as number, "覚える")}${runs}`,
@@ -17934,6 +18075,7 @@ export class Game {
       const def = perkById(b.ref);
       const lv = this.perk(def.id);
       const cost = this.price(perkCost(def, lv));
+      const costLog = this.priceLog(perkCostLog(def, lv));
       const combined = this.combinedPerkNote(def.id);
       return {
         title: `${def.name} Lv${lv}`,
@@ -17945,13 +18087,15 @@ export class Game {
         face: def.id,
         done: false,
         cost,
-        status: afford(cost, `Lv${lv + 1}になる`),
+        costLog,
+        status: affordLog(costLog, `Lv${lv + 1}になる`),
       };
     }
     if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
       const lv = this.unitLv(c.id);
       const cost = this.unitPrice(c.id, this.unitOwned(c.id));
+      const costLog = this.unitPriceLog(c.id, this.unitOwned(c.id));
       const nextBase = Math.round(
         (this.clearBase(c.id) * unitMul(lv + 1)) / unitMul(lv),
       );
@@ -17967,13 +18111,15 @@ export class Game {
         face: "unit",
         done: false,
         cost,
-        status: afford(cost, `Lv${lv + 1}になる`),
+        costLog,
+        status: affordLog(costLog, `Lv${lv + 1}になる`),
       };
     }
     if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       const lv = this.ghostSpeedOwned(c.id);
       const cost = this.price(ghostSpeedCost(c.id, lv));
+      const costLog = this.priceLog(ghostSpeedCostLog(c.id, lv));
       const perMin = (mul: number) =>
         (this.ghostPayout(c.id) * 60) / (this.lapTime(c.id) / mul);
       const perMinText = this.ghostPayoutLog10(c.id) > 290
@@ -17989,7 +18135,8 @@ export class Game {
         face: "ghostspeed",
         done: false,
         cost,
-        status: afford(cost, `Lv${lv + 1}になる`),
+        costLog,
+        status: affordLog(costLog, `Lv${lv + 1}になる`),
       };
     }
     if (b.kind === "rebirth") {
@@ -18003,6 +18150,7 @@ export class Game {
         face: "rebirth",
         done: false,
         cost: null,
+        costLog: null,
         status:
           gain > 0
             ? `いま転生できる（星の欠片+${fmtNum(gain)}個）・頭で叩くと転生画面へ`
@@ -18013,6 +18161,7 @@ export class Game {
     const hasBest = !!this.save.best[String(c.id)];
     const owned = this.save.ghosts[String(c.id)] ?? 0;
     const cost = this.ghostCost(c.id);
+    const costLog = this.ghostCostLog(c.id);
     const perMin = (this.ghostPayout(c.id) * 60) / this.ghostLap(c.id);
     const payoutText = this.ghostPayoutLog10(c.id) > 290
       ? fmtLog10(this.ghostPayoutLog10(c.id)) : fmtNum(this.ghostPayout(c.id));
@@ -18031,7 +18180,8 @@ export class Game {
       face: "ghost",
       done: false,
       cost,
-      status: afford(cost, "1体呼ぶ"),
+      costLog,
+      status: affordLog(costLog, "1体呼ぶ"),
     };
   }
 
@@ -18201,8 +18351,9 @@ export class Game {
       y - 8 - nameTag.h * nameScale,
       nameTag.w * nameScale, nameTag.h * nameScale);
     if (info.cost !== null) {
-      const label = fmtShort(info.cost);
-      const afford = this.purse() >= info.cost;
+      const label = info.costLog !== null ? fmtLog10(info.costLog) : fmtShort(info.cost);
+      const afford = info.costLog !== null
+        ? this.canAffordLog(info.costLog) : this.purse() >= info.cost;
       const pill = this.tagSprite(`price:${label}:${afford ? 1 : 0}:${this.perf ? 1 : 0}`, (c2) => {
         const font = `800 19px ${FONT}`;
         c2.font = font;
@@ -18238,10 +18389,10 @@ export class Game {
     b: BlockEnt,
     info: ReturnType<Game["blockInfoFresh"]>,
   ): { c: HTMLCanvasElement; w: number; h: number } {
-    const afford = info.cost === null || this.purse() >= info.cost;
+    const afford = info.costLog === null || this.canAffordLog(info.costLog);
     const key =
       `${b.kind}:${info.face}:${info.done ? 1 : 0}:${info.label}:` +
-      `${info.cost ?? "-"}:${afford ? 1 : 0}`;
+      `${info.costLog ?? "-"}:${afford ? 1 : 0}`;
     let card = this.blockCardSprites.get(key);
     if (card) return card;
     if (this.blockCardSprites.size > 128) this.blockCardSprites.clear();
@@ -18266,7 +18417,7 @@ export class Game {
     });
     let pill: { c: HTMLCanvasElement; w: number; h: number; s: number } | null = null;
     if (info.cost !== null) {
-      const label = fmtShort(info.cost);
+      const label = info.costLog !== null ? fmtLog10(info.costLog) : fmtShort(info.cost);
       pill = this.tagSprite(`price:${label}:${afford ? 1 : 0}:0`, (c2) => {
         const font = `900 21px ${FONT}`;
         c2.font = font;
@@ -18532,7 +18683,7 @@ export class Game {
         : b.kind === "perk"
           ? "#388e3c"
           : "#f57c00";
-    const afford = info.cost === null || this.purse() >= info.cost;
+    const afford = info.costLog === null || this.canAffordLog(info.costLog);
     const spriteKey = `${layout.key}|${info.face}|${info.done ? 1 : 0}|${afford ? 1 : 0}`;
     if (!this.bubbleSprite || this.bubbleSprite.key !== spriteKey) {
       const bs = this.flat ? 3 : 3;

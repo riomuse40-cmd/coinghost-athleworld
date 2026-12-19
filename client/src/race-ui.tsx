@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
 RACE_KARTS, RACE_KITES, RACE_TIRES, RACE_TRACKS, SKINS, fmtShort,
 raceKartById, raceKiteById, raceStatsOf, raceTireById,
-raceStatBars, raceTireDirtPct, raceTrackById, skinById,
+raceStatBars, raceTireDirtPct, raceTotalParams, raceTrackById,
+raceWeightClass, skinById, type RaceWeightClass,
 type QualityMode, type SkinDef,
 } from "./game";
 import {
@@ -364,6 +365,8 @@ export function RaceScreen(props: {
     onlineText: string;
   } | null>(null);
   const [mode, setMode] = useState<"gp" | "ta">("gp");
+  const [weightFilter, setWeightFilter] =
+    useState<"全部" | RaceWeightClass>("全部");
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const [ghostChoice, setGhostChoice] =
@@ -587,21 +590,21 @@ export function RaceScreen(props: {
     // and never drops. Performance stays lean as before.
     const budgetsFor = (q: QualityMode) => ({
       pixelBudget:
-        q === "performance" ? 320_000
-        : q === "light" || q === "auto" ? 650_000
+        q === "performance" ? 260_000
+        : q === "light" || q === "auto" ? 560_000
         : q === "pretty" ? Infinity
-        : 2_600_000,
+        : 1_400_000,
       prCap:
-        q === "performance" ? 0.55
-        : q === "light" || q === "auto" ? 0.75
+        q === "performance" ? 0.5
+        : q === "light" || q === "auto" ? 0.72
         : q === "pretty"
           ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
         : Math.min(Math.max(dpr, 1) * 1.15, 1.5),
       prFloor:
         q === "pretty" ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-        : q === "performance" ? 0.34
-        : q === "light" || q === "auto" ? 0.45
-        : 0.8,
+        : q === "performance" ? 0.28
+        : q === "light" || q === "auto" ? 0.38
+        : 0.42,
     });
     let { pixelBudget, prCap, prFloor } = budgetsFor(effQuality);
     let renderScale = prCap;
@@ -659,7 +662,7 @@ export function RaceScreen(props: {
       if (frameMsEma < 12.5) headroomT += dt;
       else headroomT = 0;
       if (adaptCooldown <= 0 && prFloor < prCap) {
-        if (frameMsEma > 17.2 && renderScale > prFloor) {
+        if (frameMsEma > 16.9 && renderScale > prFloor) {
           // shrink in proportion to the miss: a frame
           // taking 4x too long halves the target at once
           // instead of creeping down over seconds of lag
@@ -667,7 +670,7 @@ export function RaceScreen(props: {
             Math.min(0.92, Math.sqrt(16.7 / frameMsEma)));
           renderScale = Math.max(prFloor, renderScale * factor);
           resize();
-          adaptCooldown = 0.15;
+          adaptCooldown = 0.1;
           headroomT = 0;
         } else if (headroomT > 2.5 && renderScale < prCap) {
           renderScale = Math.min(prCap, renderScale * 1.08);
@@ -681,8 +684,12 @@ export function RaceScreen(props: {
       // missed frames also drop the detail level for the
       // rest of this race — normal -> light -> performance
       if (effQuality !== "pretty" && effQuality !== "performance") {
-        if (frameMsEma > 21) slowT += dt; else slowT = 0;
-        if (slowT > 1.2) {
+        // 30fps floor: sustained frames past ~26ms drop
+        // a geometry level quickly, never sit under 30
+        if (frameMsEma > 26) slowT += dt * 3;
+        else if (frameMsEma > 19.5) slowT += dt;
+        else slowT = 0;
+        if (slowT > 0.8) {
           slowT = 0;
           effQuality = effQuality === "normal" ? "light" : "performance";
           ({ pixelBudget, prCap, prFloor } = budgetsFor(effQuality));
@@ -975,11 +982,9 @@ export function RaceScreen(props: {
           TAリスタート
         </button>
       )}
-      {best && !result && mode === "gp" && (
-        <div className="absolute right-3 top-[300px] z-10 hidden rounded-xl bg-black/45 px-3 py-1.5 text-[14px] font-bold text-white/85 sm:block">
-          ベスト {fmtTime(best.time)} ・ 優勝{best.wins}回／{best.races}戦
-        </div>
-      )}
+      {/* the best/wins pill used to float here and cover
+          the standings list mid-race; it lives in the
+          garage text now */}
 
       {inGarage && (
         <div className="absolute inset-0 z-20 overflow-y-auto bg-[#141b3d]/97 p-4 pb-safe pt-safe">
@@ -1004,13 +1009,13 @@ export function RaceScreen(props: {
               8人対戦・3周。アイテムなし、勝負はドリフトとカイト滑空だけ。
               スタートは「2」が出たらドリフト（Shift／↑でも可）を押しっぱなしでスタートダッシュ。
               「3」から押すとエンストするから注意。
-              カーブでドリフトを溜めて（青→橙→紫）離すとブースト。曲がっている場所ほど速く溜まって、直線ドリフトではほとんど溜まらない。
+              ドリフトを溜めて（青→橙→紫）離すとブースト。直線でも少しずつ溜まって、カーブほど速く溜まる。
               道の外の茶色いダートでは減速する（ブースト中は緩い）。
               青いグライダー台を駆け上がるとカイトが開いて滑空する。↓で急降下して加速、↑で上昇。
               道のコインを取ると最高速が少し上がる（最大10枚）。
               ぶつかったり草地に出たりするとコインを落とす。
-              オレンジのジャンプ台で飛んだら、空中でトリック（↑キー／トリックボタン）。
-              タイミングがいいほど着地ブーストが強い。
+              オレンジのジャンプ台は、離れる瞬間にトリック（↑キー／トリックボタン）でJA（ジャンプアクション）。離れる瞬間が一番強く、遅れるほど弱くなる。
+              ドリフトしたまま飛んで、着地もドリフトを押し続けるとSJ（スライドジャンプ）でチャージを持ち越せる。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
               TA（タイムアタック）はひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
             </p>
@@ -1178,8 +1183,9 @@ export function RaceScreen(props: {
             </div>
 
             <div className="mt-4 overflow-hidden rounded-3xl border-2 border-[#c9a227]/70 bg-[#141b3d]">
+              <div className="flex items-stretch">
               <div
-                className="relative touch-none select-none"
+                className="relative min-w-0 flex-1 touch-none select-none"
                 role="img"
                 aria-label={`選択中の組み合わせの3Dモデル: ${skinById(props.playerSkin).name}、${raceKartById(props.raceKart).name}、${raceTireById(props.raceTire).name}、${raceKiteById(props.raceKite).name}。ドラッグで回せる`}
                 onPointerDown={(e) => {
@@ -1212,6 +1218,44 @@ export function RaceScreen(props: {
                 <div className="pointer-events-none absolute bottom-2 left-3 rounded-full bg-black/55 px-3 py-1 text-[13px] font-black text-white/90">
                   ドラッグで回せる
                 </div>
+              </div>
+              {/* total performance beside the 3D model:
+                  character x tire x kite, as raced */}
+              <div
+                className="w-[168px] shrink-0 border-l border-white/15 px-3 py-2.5 sm:w-[232px]"
+                role="group"
+                aria-label={`合計性能: ${raceTotalParams(skinById(props.playerSkin), raceTireById(props.raceTire), raceKiteById(props.raceKite)).map((p) => `${p.label} ${p.text}`).join("、")}`}
+              >
+                <div className="text-[14px] font-black text-[#ffd54f]">
+                  合計性能
+                  <span className="ml-1.5 rounded-full bg-[#ffd54f] px-2 py-0.5 text-[12px] font-black text-[#263238]">
+                    {raceWeightClass(skinById(props.playerSkin))}級
+                  </span>
+                </div>
+                <div className="mt-1.5 space-y-1.5">
+                  {raceTotalParams(
+                    skinById(props.playerSkin),
+                    raceTireById(props.raceTire),
+                    raceKiteById(props.raceKite),
+                  ).map((p) => (
+                    <div key={p.label}>
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span className="text-[12.5px] font-black text-white/80">{p.label}</span>
+                        <span className="text-[13px] font-black tabular-nums text-white">{p.text}</span>
+                      </div>
+                      <div className="h-[7px] overflow-hidden rounded-full bg-white/15">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#42a5f5] to-[#ffd54f]"
+                          style={{ width: `${Math.round(p.v * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11.5px] font-bold leading-snug text-white/60">
+                  キャラ×タイヤ×カイトの合計。カートは見た目だけ
+                </p>
+              </div>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[15px] font-black text-[#f4ecd8]">
                 <span>{skinById(props.playerSkin).name}</span>
@@ -1267,8 +1311,35 @@ export function RaceScreen(props: {
               買えるキャラは少し強いくらい。無料のあかぎつねは弱点なしの万能型で十分勝てる。
               買ったキャラは塔でも使えて、転生しても消えない。選ぶと上の3Dモデルに反映される。
             </p>
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="重量クラスで絞り込む">
+              {(["全部", "軽量", "中量", "重量"] as const).map((wc) => (
+                <button
+                  key={wc}
+                  type="button"
+                  aria-label={`重量クラス ${wc}${wc === "全部" ? "" : "級"}のキャラクターを見る`}
+                  aria-pressed={weightFilter === wc}
+                  onClick={() => setWeightFilter(wc)}
+                  className={`rounded-full border-2 px-4 py-1.5 text-[15px] font-black active:scale-95 ${
+                    weightFilter === wc
+                      ? "border-[#ffd54f] bg-[#ffd54f] text-[#263238]"
+                      : "border-white/30 bg-white/5 text-white"
+                  }`}
+                >
+                  {wc}{wc === "全部" ? "" : "級"}
+                  <span className="ml-1 text-[12.5px] opacity-75">
+                    {wc === "全部" ? SKINS.length
+                      : SKINS.filter((sk) => raceWeightClass(sk) === wc).length}人
+                  </span>
+                </button>
+              ))}
+              <span className="self-center text-[13px] font-bold text-white/65">
+                軽量は曲がりと加速、重量は最高速とぶつかり合い、中量はバランス
+              </span>
+            </div>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {SKINS.map((sk) => {
+              {SKINS.filter((sk) =>
+                weightFilter === "全部" || raceWeightClass(sk) === weightFilter,
+              ).map((sk) => {
                 const owned = props.ownedSkins.includes(sk.id);
                 const selected = props.playerSkin === sk.id;
                 const afford = props.coins >= sk.price;
@@ -1286,6 +1357,15 @@ export function RaceScreen(props: {
                   >
                     <SkinHead skin={sk} />
                     <span className="mt-0.5 text-[15px] font-black leading-tight">{sk.name}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-black ${
+                      raceWeightClass(sk) === "重量"
+                        ? "bg-[#c62828] text-white"
+                        : raceWeightClass(sk) === "軽量"
+                          ? "bg-[#42a5f5] text-white"
+                          : "bg-[#66bb6a] text-[#102027]"
+                    }`}>
+                      {raceWeightClass(sk)}級
+                    </span>
                     <span className="mt-1.5 grid w-full grid-cols-2 gap-x-2 gap-y-1">
                       {raceStatBars(sk).map((bar) => (
                         <span key={bar.label} className="flex items-center gap-1">

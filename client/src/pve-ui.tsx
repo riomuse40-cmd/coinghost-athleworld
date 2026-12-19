@@ -136,7 +136,7 @@ export function DefenseGame(props: PveGameProps) {
     const finish = (note: string) => {
       if (doneRef.current) return;
       doneRef.current = true;
-      onFinish(s.score, Math.min(1, s.score / 1500), note);
+      onFinish(s.score, Math.min(1, s.score / 1800), note);
     };
     let raf = 0;
     let last = performance.now();
@@ -148,7 +148,7 @@ export function DefenseGame(props: PveGameProps) {
       last = now;
       s.elapsed += dt; const elapsed = s.elapsed;
       if (elapsed >= 60) {
-        s.score += Math.round(s.castle * 2);
+        s.score += Math.round(Math.max(0, s.castle));
         finish(`防衛戦 60秒守り切った！ ${s.score}点（${s.kills}体撃破）`);
         return;
       }
@@ -177,7 +177,10 @@ export function DefenseGame(props: PveGameProps) {
             x: 92, y: H / 2,
             vx: (dx / len) * sp * Math.cos(spread) - (dy / len) * sp * Math.sin(spread),
             vy: (dy / len) * sp * Math.cos(spread) + (dx / len) * sp * Math.sin(spread),
-            dmg: weapon.dmg * (1 + power * 0.12),
+            // auto-fire is support only (45%): full-power
+            // auto-aim farmed ~550 points idle. The tap
+            // shot below is the real weapon.
+            dmg: weapon.dmg * (1 + power * 0.12) * 0.45,
           });
         }
       }
@@ -280,7 +283,7 @@ export function DefenseGame(props: PveGameProps) {
     const len = Math.hypot(dx, dy) || 1;
     s.shots.push({
       x: 92, y: H / 2, vx: (dx / len) * 820, vy: (dy / len) * 820,
-      dmg: weapon.dmg * (1 + power * 0.12) * 1.6,
+      dmg: weapon.dmg * (1 + power * 0.12) * 2.4,
     });
   };
   return (
@@ -302,7 +305,7 @@ export function DefenseGame(props: PveGameProps) {
         onPointerDown={(e) => tapShoot(e.clientX, e.clientY)}
       />
       <WeaponPicker perf={perf} picks={picks} current={weaponIdx} onPick={setWeaponIdx} />
-      <Msg perf={perf}>武器は自動で一番近い敵を撃つ。タップで狙い撃ちもできる</Msg>
+      <Msg perf={perf}>自動射撃は援護だけ（威力45%）。タップの狙い撃ちが本命（威力2.4倍）——手を動かすほど守れる</Msg>
     </div>
   );
 }

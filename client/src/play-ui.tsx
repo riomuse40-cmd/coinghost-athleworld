@@ -36,7 +36,8 @@ PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
 PLAY_RIVAL_TARGET, gambleItemBonus, gearEffectText,
-playCollectionBonus,
+playCollectionBonus, playRewardMult, playFeaturedKind,
+  PLAY_FEATURED_BONUS,
 playGearById, playGearRewardBonus,
 playLeague, type PlayCategoryId, type PlayKind,
 type PlayRivalLevelId,
@@ -285,22 +286,24 @@ export function PlayScreen(props: PlayScreenProps) {
         : score < rival.score ? "lose" : "draw";
       const gearPower = playGearById(
         propsRef.current.playGear[kind] ?? "").power;
-      const baseMult = PLAY_MAX_MULT * Math.pow(
-        Math.min(1, ratio * playGearRewardBonus(gearPower)), 0.65);
+      const baseMult = playRewardMult(
+        Math.min(1, ratio * playGearRewardBonus(gearPower)));
       const streakAfter = outcome === "win"
         ? propsRef.current.playStreak + 1 : 0;
       const streakBonus = outcome === "win"
-        ? Math.min(0.25, Math.max(0, streakAfter - 1) * 0.05) : 0;
+        ? Math.min(0.4, Math.max(0, streakAfter - 1) * 0.08) : 0;
       const collectionBonus = playCollectionBonus(
         propsRef.current.ownedPlayCollection.length) *
         gambleItemBonus(
           Object.keys(propsRef.current.gambleItems).length);
       const drops = PLAY_GAMBLE_KINDS.includes(kind)
         ? propsRef.current.onGambleDrop(outcome, ratio) : [];
+      const featured = kind === playFeaturedKind();
       const rewardMult = baseMult *
         (outcome === "win" ? (rival?.winMul ?? 1.2)
           : outcome === "draw" ? 1.05 : 1) *
-        (1 + streakBonus) * collectionBonus;
+        (1 + streakBonus) * collectionBonus *
+        (featured ? PLAY_FEATURED_BONUS : 1);
       const rewardLog = rewardMult > 0
         ? sessionFeeLog + Math.log10(rewardMult) : -1;
       const best = score > (propsRef.current.playBest[kind] ?? 0) && score > 0;
@@ -312,6 +315,7 @@ export function PlayScreen(props: PlayScreenProps) {
         streakBonus > 0 ? `連勝ボーナス+${Math.round(streakBonus * 100)}%` : "",
         collectionBonus > 1
           ? `コレクション+${Math.round((collectionBonus - 1) * 100)}%` : "",
+        featured ? "今日のおすすめ報酬1.5倍" : "",
       ].filter(Boolean).join("・");
       const dropText = drops.length > 0
         ? ` ギャンブル限定アイテム入手：${drops.join("・")}` : "";
@@ -482,6 +486,11 @@ export function PlayScreen(props: PlayScreenProps) {
                 </div>
                 <div className="text-[16px] font-bold tabular-nums opacity-75">
                   報酬 {result.rewardLog < 0 ? "0" : fmtLog10(result.rewardLog)}枚
+                  {result.rewardLog > result.feeLog && (
+                    <span className={`ml-2 inline-block rounded-full bg-[#c62828] px-3 py-0.5 font-black text-white ${perf ? "text-[20px]" : "dopa-pop text-[19px]"}`}>
+                      参加費の{Math.pow(10, result.rewardLog - result.feeLog).toFixed(1)}倍！
+                    </span>
+                  )}
                   ・参加費 {fmtLog10(result.feeLog)}枚
                   ・いま {props.purseText}枚
                 </div>
@@ -519,7 +528,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 ギャンブルホールへ
                 <span className={`block font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
-                  遊び広場とは別に独立。メインスロットは所持金を賭けて配当がコインで跳ね返り、強化でどんどん強くなる
+                  遊び広場とは別に独立。メインスロットは777で777倍・星3連100倍・その他3連は全部4倍。他の台も連勝ボーナスで跳ねる
                 </span>
               </button>
               <button
@@ -605,7 +614,7 @@ export function PlayScreen(props: PlayScreenProps) {
                   type="button"
                   role="tab"
                   aria-selected={tab === k.kind}
-                  aria-label={`${k.name}（${k.tagline}）`}
+                  aria-label={`${k.name}（${k.tagline}${k.kind === playFeaturedKind() ? "・今日のおすすめ報酬1.5倍" : ""}）`}
                   className={`rounded-2xl px-2 py-3 text-center font-black leading-tight ${
                     tab === k.kind
                       ? "bg-[#f9a825] text-[#263238]"
@@ -630,6 +639,11 @@ export function PlayScreen(props: PlayScreenProps) {
                   <span className={`hidden font-bold sm:block ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
                     {k.tagline}
                   </span>
+                  {k.kind === playFeaturedKind() && (
+                    <span className="mt-0.5 block rounded-full bg-[#c62828] px-1 py-px text-[12px] font-black text-white">
+                      今日のおすすめ 報酬1.5倍
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -648,7 +662,7 @@ export function PlayScreen(props: PlayScreenProps) {
             </p>
             <div className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}>
               対戦：ライバルより高得点で勝ち。勝てば報酬アップ＆レート上昇、
-              連勝でさらにボーナス（最大+25%）、負ければレート下降。
+              連勝でさらにボーナス（最大+40%）、負ければレート下降。
               いまのレート {props.playRating}（{playLeague(props.playRating)}）
               {props.playStreak >= 1 ? `・${props.playStreak}連勝中` : ""}
               {props.playBestStreak >= 2 ? `（最高${props.playBestStreak}連勝）` : ""}
@@ -673,7 +687,7 @@ export function PlayScreen(props: PlayScreenProps) {
               </div>
               <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
                 普通はオンラインの狐のベスト記録が相手（いなければCPU普通）。
-                強い・最強のCPUに勝つと報酬1.45倍・1.8倍とレートも大きく上がる
+                強い・最強のCPUに勝つと報酬1.7倍・2.2倍とレートも大きく上がる
               </p>
             </div>
             <div className="mt-3">

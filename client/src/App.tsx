@@ -532,7 +532,7 @@ function GearCard({
 const QUALITY_OPTIONS: { id: QualityMode; name: string; desc: string }[] = [
   { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ白で何も描かず、キャラも地形も単色の図形だけ、粒子もほぼなし。必要な文字は大きくくっきり" },
   { id: "light", name: "軽量", desc: "見た目を残して軽く。背景とキャラ・ペットは描くが、装飾と粒子は控えめ、描画ピクセル数も絞る（モザイクにはならない）。ラグが気になる端末向け" },
-  { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。背景と装飾があり、粒子は控えめ。大きな画面でも描画ピクセル数を絞ってなめらか" },
+  { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。背景と装飾があり、粒子は控えめ。重い端末では解像度と装飾を自動で落として30FPSを切らないように守る" },
   { id: "auto", name: "自動", desc: "事前描画の背景と静止画キャッシュで美しく軽く。重いときだけ解像度と物理を落としてなめらかさを守る" },
   { id: "pretty", name: "きれいMAX", desc: "ゲーミングPC向け4K級超高画質。200%超解像・全エフェクト・動く多層背景。画質は一切落とさない" },
 ];
@@ -846,7 +846,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
                 <rect x="312" y={base - 30} width="16" height="30" fill="#e8ddc4" />
                 <rect x="282" y={base - 38} width="76" height="7" rx="3" fill="#e3c565" />
                 <text x="492" y={y + 22} textAnchor="middle" fontSize="16.5"
-                  fontWeight="700" fill="rgba(232,221,196,0.55)">{hud?.duelUnlocked ? "⚔ CPU戦・オンライン戦（地下の寄り道）" : "🔒 決闘は3ステージに着いてから"}</text>
+                  fontWeight="700" fill="rgba(232,221,196,0.55)">{hud?.duelUnlocked ? "⚔ 決闘場：CPU戦・オンライン戦・レート戦" : "🔒 決闘は3ステージに着いてから"}</text>
               </g>
             )}
             <rect x={row.id === 1 ? 424 : row.kind === "course" ? 222 : 72} y={y + 4} width={row.id === 1 ? 190 : 224} height="56" rx="8"
@@ -915,7 +915,8 @@ export function App() {
   // bulk-buy selection awaiting its confirm step, so a
   // stray tap never spends the whole purse at once
   const [bulkConfirm, setBulkConfirm] = useState<
-    { kind: string; ref: string; count: number; total: number; next: number } | null
+    { kind: string; ref: string; count: number; total: number; next: number;
+      totalLog: number; nextLog: number } | null
   >(null);
   const [rebirthFocus, setRebirthFocus] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -3828,11 +3829,16 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label={`決闘場を開く（CPU戦・オンライン戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
-                className="h-10 rounded-full bg-[#141c3d]/72 px-3.5 text-[13px] font-bold text-white/70 ring-1 ring-white/25 active:bg-[#141c3d]"
+                aria-label={`決闘場を開く（CPU戦・オンライン戦・レート戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
+                className="relative h-10 rounded-full bg-[#283593]/92 px-3.5 text-[13px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
                 onClick={() => openOnline("arena")}
               >
-                決闘
+                ⚔ 決闘場
+                {onlineEnabled && onlineCount > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 rounded-full bg-[#c62828] px-1.5 py-px text-[11px] font-black text-white">
+                    {onlineCount}人
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -4114,15 +4120,15 @@ export function App() {
                 まとめ買い ・ {bulk.title}
               </span>
               <span className="text-[13px] font-bold tabular-nums text-white/70">
-                所持 {fmtCoins(bulk.purse)}枚
+                所持 {fmtLog10(bulk.purseLog)}枚
               </span>
             </div>
             {bulkSel ? (
               <div className="mt-1.5">
                 <div className="text-[14.5px] font-black leading-tight">
-                  ×{fmtCoins(bulkSel.count)} 合計{fmtCoins(bulkSel.total)}枚で買う？
+                  ×{fmtCoins(bulkSel.count)} 合計{fmtLog10(bulkSel.totalLog)}枚で買う？
                   <span className="ml-1.5 text-[13px] font-bold tabular-nums text-white/70">
-                    残り{fmtCoins(Math.max(0, bulk.purse - bulkSel.total))}枚・次は{fmtCoins(bulkSel.next)}枚
+                    次は{fmtLog10(bulkSel.nextLog)}枚
                   </span>
                 </div>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -4136,7 +4142,7 @@ export function App() {
                   </button>
                   <button
                     type="button"
-                    aria-label={`${bulk.title}を${fmtCoins(bulkSel.count)}回ぶん、合計${fmtCoins(bulkSel.total)}枚で買う`}
+                    aria-label={`${bulk.title}を${fmtCoins(bulkSel.count)}回ぶん、合計${fmtLog10(bulkSel.totalLog)}枚で買う`}
                     onClick={() => {
                       gameRef.current?.buyBulk(bulkSel.kind, bulkSel.ref, bulkSel.count);
                       setBulkConfirm(null);
@@ -4149,8 +4155,8 @@ export function App() {
               </div>
             ) : (
               <div className="mt-1.5 grid grid-cols-3 gap-2">
-                {bulk.options.map((o) => {
-                  const isMax = o.count !== 10 && o.count !== 100;
+                {bulk.options.map((o, oi) => {
+                  const isMax = oi === bulk.options.length - 1;
                   const label = isMax
                     ? `買えるだけ ×${fmtCoins(o.count)}`
                     : `×${o.count}`;
@@ -4159,25 +4165,26 @@ export function App() {
                       key={`${o.count}-${isMax ? "max" : "fixed"}`}
                       type="button"
                       disabled={!o.affordable}
-                      aria-label={`${bulk.title}を${label}、合計${fmtCoins(o.total)}枚で買う。買ったあとの次は${fmtCoins(o.next)}枚`}
+                      aria-label={`${bulk.title}を${label}、合計${fmtLog10(o.totalLog)}枚で買う。買ったあとの次は${fmtLog10(o.nextLog)}枚`}
                       onClick={() =>
                         setBulkConfirm({
                           kind: bulk.kind, ref: bulk.ref,
                           count: o.count, total: o.total, next: o.next,
+                          totalLog: o.totalLog, nextLog: o.nextLog,
                         })
                       }
                       className="rounded-xl bg-[#f57c00]/90 px-2 py-2.5 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45"
                     >
                       <span className="block text-[15px] font-black">{label}</span>
                       <span className="block text-[12.5px] font-bold tabular-nums opacity-90">
-                        合計{fmtCoins(o.total)}枚
+                        合計{fmtLog10(o.totalLog)}枚
                       </span>
                       <span className="block text-[12px] font-bold tabular-nums opacity-75">
                         {o.affordable
-                          ? `次は${fmtCoins(o.next)}枚`
+                          ? `次は${fmtLog10(o.nextLog)}枚`
                           : o.count === 0
                             ? "1回も買えない"
-                            : `あと${fmtCoins(o.total - bulk.purse)}枚不足`}
+                            : "コイン不足"}
                       </span>
                     </button>
                   );
@@ -4487,12 +4494,16 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="決闘場を開く（CPU戦・オンライン戦）"
+                  aria-label="決闘場を開く（CPU戦・オンライン戦・レート戦・武器34種）"
                   onClick={() => openOnline("arena")}
-                  className="border border-white/25 bg-white/5 py-3 text-[15px] font-bold text-white/70 active:scale-[0.97]"
+                  className="border border-[#ffd54f]/80 bg-[#283593]/92 py-3 text-[17px] font-black text-white active:scale-[0.97]"
                 >
-                  決闘場
-                  <span className="block text-[12.5px] font-bold text-white/50">地下の寄り道</span>
+                  ⚔ 決闘場
+                  <span className="block text-[12.5px] font-bold text-white/85">
+                    {onlineEnabled && onlineCount > 0
+                      ? `いま${onlineCount}人オンライン・レート戦`
+                      : "CPU戦・オンライン・レート戦"}
+                  </span>
                 </button>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -4550,11 +4561,19 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="ギャンブルホール（独立した賭け場・オートスロット・パチンコ・強化）へ行く"
+                  aria-label="ギャンブルホール（独立した賭け場・777は777倍・パチンコ）へ行く"
                   onClick={openGamble}
                   className="shrink-0 border border-[#ffd54f]/80 bg-[#6a1b9a]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
                   ギャンブルホール
+                </button>
+                <button
+                  type="button"
+                  aria-label="決闘場（武器34種・CPU戦・オンライン戦・レート戦・観戦）へ行く"
+                  onClick={() => openOnline("arena")}
+                  className="shrink-0 border border-[#ffd54f]/80 bg-[#283593]/92 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
+                >
+                  ⚔ 決闘場
                 </button>
                 <button
                   type="button"
@@ -5075,14 +5094,14 @@ export function App() {
                 </p>
                 <button
                   type="button"
-                  aria-label={`星屑の泉にコイン${fmtCoins(hud?.altarCost ?? 1000000)}枚を注ぐ`}
-                  disabled={(hud?.coins ?? 0) < (hud?.altarCost ?? 1000000)}
+                  aria-label={`星屑の泉にコイン${fmtLog10(hud?.altarCostLog ?? 6)}枚を注ぐ`}
+                  disabled={(hud?.purseLog ?? -1) < (hud?.altarCostLog ?? 6)}
                   onClick={() => gameRef.current?.donateAltar()}
                   className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
                 >
-                  {(hud?.coins ?? 0) >= (hud?.altarCost ?? 1000000)
-                    ? `注ぐ（${fmtPurse(hud?.altarCost ?? 1000000)}枚 → Lv${(hud?.altarLv ?? 0) + 1}）`
-                    : `あと${fmtPurse((hud?.altarCost ?? 1000000) - (hud?.coins ?? 0))}枚で注げる`}
+                  {(hud?.purseLog ?? -1) >= (hud?.altarCostLog ?? 6)
+                    ? `注ぐ（${fmtLog10(hud?.altarCostLog ?? 6)}枚 → Lv${(hud?.altarLv ?? 0) + 1}）`
+                    : `注ぐには${fmtLog10(hud?.altarCostLog ?? 6)}枚必要`}
                 </button>
               </div>
               <div className="mt-5 text-[17px] font-black text-[#37474f]">
@@ -5615,7 +5634,7 @@ export function App() {
                   <div className="space-y-3">
                     <div className="rounded-2xl bg-gradient-to-b from-[#6e1430] to-[#311b4d] p-3.5 text-white ring-2 ring-[#ffd93b]/60">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-[19px] font-black text-[#ffd93b]">決闘ロビー（塔の地下）</div>
+                        <div className="text-[19px] font-black text-[#ffd93b]">⚔ 決闘ロビー</div>
                         <div className="shrink-0 text-[14px] font-bold text-white/75">
                           {hud?.inArena
                             ? hud.arenaMode === "cpu"

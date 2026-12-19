@@ -342,7 +342,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
     if (doneRef.current) return;
     doneRef.current = true;
     const s = stateRef.current;
-    onFinish(s.score, Math.min(1, s.score / 1800),
+    onFinish(s.score, Math.min(1, s.score / 4800),
       `パチンコ ${s.score.toLocaleString("ja-JP")}点（大当たり${s.jackpots}回）`);
   };
   const cashOutRef = useRef(cashOut);
@@ -365,7 +365,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
       last = now;
       const fever = now < s.feverUntil;
-      if (s.auto && s.balls > 0 && now - lastLaunch > 260) {
+      if (s.auto && s.balls > 0 && now - lastLaunch > 175) {
         lastLaunch = now;
         s.balls -= 1;
         s.launched += 1;
@@ -402,24 +402,29 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
       for (const b of s.inFlight) {
         if (b.y < H - 26) { survivors.push(b); continue; }
         // pockets along the bottom: center is the 入賞口
+        // Balls never come back (except one per center
+        // pocket during fever): the old +5/+3 return made
+        // the tray grow forever, so an idle auto-launch
+        // never ended and scored 100k+ (114x in the hall).
+        // A session is the tray you brought: ~45 seconds,
+        // average score ~1700, fever is where it jumps.
         const centerHalf = fever ? 74 : 46;
         if (Math.abs(b.x - W / 2) < centerHalf) {
-          const gain = fever ? 300 : 80;
+          const gain = fever ? 80 : 30;
           s.score += gain;
-          s.balls += fever ? 12 : 5;
+          if (fever) s.balls += 1;
           s.pops.push({ x: b.x, y: H - 70, text: `+${gain}`, until: now + 900 });
-          if (!fever && Math.random() < 0.14 + power * 0.02) {
+          if (!fever && Math.random() < 0.10 + power * 0.015) {
             s.feverUntil = now + 15000;
             s.jackpots += 1;
-            s.score += 500;
-            s.pops.push({ x: W / 2, y: 150, text: "大当たり！ +500", until: now + 1600 });
+            s.score += 150;
+            s.pops.push({ x: W / 2, y: 150, text: "大当たり！ +150", until: now + 1600 });
           }
         } else if (
           Math.abs(b.x - 130) < 42 || Math.abs(b.x - (W - 130)) < 42
         ) {
-          const gain = fever ? 150 : 30;
+          const gain = fever ? 40 : 10;
           s.score += gain;
-          s.balls += fever ? 10 : 3;
           s.pops.push({ x: b.x, y: H - 70, text: `+${gain}`, until: now + 900 });
         }
       }
@@ -497,6 +502,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>パチンコ{hud.fever ? " 大当たり中！" : ""}</span>
         <span>持ち玉 {hud.balls}発</span>
         <span>得点 {hud.score.toLocaleString("ja-JP")}</span>
+        <span>精算目安 ×{(hud.score / 1750).toFixed(2)}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <canvas

@@ -162,6 +162,8 @@ export interface RaceState {
     trickQuality: number; // 0..1 timing of the trick press
     trickSpinT: number; // flip animation timer
     trickBufferT: number; // trick pressed just before a ramp
+    slideJump: boolean; // left the ramp mid-drift (SJ)
+    slideJumpT: number; // SJ landing callout timer
     landT: number; // landing dust / HUD pop timer
     prevTrick: boolean;
     prevDrift: boolean;
@@ -976,7 +978,7 @@ export function createRace(
       shortcut: false, grand: false,
       coinFlashT: 0, coinDelta: 0, coinDeltaAt: -99,
       airT: 0, airDur: 0, airH: 0, trickDone: false, trickQuality: 0,
-      trickSpinT: 0, trickBufferT: 0, landT: 0,
+      trickSpinT: 0, trickBufferT: 0, slideJump: false, slideJumpT: 0, landT: 0,
       prevTrick: false, prevDrift: false,
       hopT: 0, revving: false, revAt: -1,
       startDashTier: 0, startDashT: 0, stallT: 0,
@@ -1003,7 +1005,7 @@ export const chargeTier = (charge: number) =>
 // earns ~0.02 charge a second and scrubs speed, while
 // a hard bend still charges blue in well under a second.
 export const driftBendAlign = (curve: number, driftDir: number) =>
-  clamp((curve * driftDir - 0.4) / 1.8, 0, 1);
+  clamp((curve * driftDir - 0.15) / 1.55, 0, 1);
 
 // where the ghost kart is at race time t (interpolated
 // between its 0.1s samples; null before GO / no ghost)
@@ -1071,7 +1073,7 @@ export const playerPlace = (s: RaceState) => {
 // the tower the player has cleared so it stays a pleasant
 // side income and never rivals the athletic loop
 export function raceReward(place: number, clearedCount: number): number {
-  const base = [3000, 2000, 1400, 1000, 700, 500, 350, 250][place - 1] ?? 250;
+  const base = [12000, 8000, 5600, 4000, 2800, 2000, 1400, 1000][place - 1] ?? 1000;
   return Math.round(base * Math.pow(2, clamp(clearedCount, 0, 5)));
 }
 
@@ -1245,14 +1247,20 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   }
   if (p.gliding) p.airT = 0; // the kite takes over from a jump
 
-  // ----- jump ramps + trick -----
+  // ----- jump ramps + JA (jump action) -----
   // Hit a ramp at speed and the kart flies for about a
-  // second. Press trick (↑ / トリック button, or a fresh
-  // drift press) in the air: the closer to the middle
-  // of the flight, the stronger the landing boost.
-  // Land without a trick and the landing scrubs a
-  // little speed instead.
+  // second. JA timing is the moment of leaving the
+  // ramp lip: press trick (↑ / トリック button, or a
+  // fresh drift press) right as the kart leaves — or a
+  // breath before the lip — for the strongest landing
+  // boost; the later in the flight, the weaker it gets.
+  // Land without a JA and the landing scrubs a little
+  // speed instead. SJ (slide jump): leave the ramp
+  // while drifting, or hold drift+steer through the
+  // landing, and the drift (and its charge) carries
+  // straight through the jump with a small charge bonus.
   p.trickSpinT = Math.max(0, p.trickSpinT - dt);
+  p.slideJumpT = Math.max(0, p.slideJumpT - dt);
   p.landT = Math.max(0, p.landT - dt);
   if (p.airT <= 0 && !p.gliding && p.speed > MAX_SPEED * 0.45) {
     const travel = p.speed * dt;
@@ -1267,15 +1275,17 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.airT = p.airDur;
         p.trickDone = false;
         p.trickQuality = 0;
-        // a trick pressed a breath before the ramp lip
-        // still counts, and counts well: that is exactly
-        // when a racer's thumb hits it
+        // JA pressed a breath before the lip is the
+        // perfect timing: full quality
         if (p.trickBufferT > 0) {
           p.trickDone = true;
-          p.trickQuality = 0.85;
+          p.trickQuality = 1;
           p.trickSpinT = 0.5;
           p.trickBufferT = 0;
         }
+        // SJ: leaving the ramp mid-drift keeps the drift
+        // alive through the air (charge included)
+        p.slideJump = p.drifting;
         if (p.drifting) {
           p.drifting = false;
           p.driftDir = 0;
@@ -1293,11 +1303,12 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     p.trickBufferT = 0.2;
   if (p.airT > 0) {
     const phase = 1 - p.airT / Math.max(0.01, p.airDur);
-    if (trickPressed && !p.trickDone && phase > 0.02 && phase < 0.98) {
+    if (trickPressed && !p.trickDone && phase < 0.98) {
       p.trickDone = true;
-      // sweet spot is the middle of the flight; any
-      // honest press still earns a real landing boost
-      p.trickQuality = clamp(1 - Math.abs(phase - 0.52) * 1.7, 0.3, 1);
+      // JA quality is highest at the lip (phase 0) and
+      // fades through the flight; a late press still
+      // earns a small landing boost
+      p.trickQuality = clamp(1 - phase * 1.35, 0.25, 1);
       p.trickSpinT = 0.5;
     }
     p.airT -= dt;
@@ -1316,6 +1327,19 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       } else {
         p.speed *= 0.975;
       }
+      // SJ landing: drift+steer held through touchdown
+      // drops straight back into the drift, charge kept
+      // (plus a small bonus when the jump itself was an
+      // SJ). No re-press, no dead moment on landing.
+      if (input.drift && steer !== 0 && p.speed > MAX_SPEED * 0.3) {
+        p.drifting = true;
+        p.driftDir = steer;
+        p.charge = Math.min(3, Math.max(p.charge, 0.1) +
+          (p.slideJump ? 0.12 : 0));
+        p.hopT = 0.22;
+        p.slideJumpT = 0.9;
+      }
+      p.slideJump = false;
       p.trickDone = false;
     }
   } else {
@@ -1382,19 +1406,20 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       // earns ~0.02/s — blue would take twenty seconds
       // sideways, so it never pays. Full rate needs
       // curve >= 3.0 into the drift (see driftBendAlign).
-      const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.85 : 0.4;
+      const withDir = steer === p.driftDir ? 1.3 : steer === 0 ? 0.9 : 0.55;
       const bendAlign = driftBendAlign(curve, p.driftDir);
       p.charge = Math.min(
         3,
-        // smooth charge curve: the old squared response
-        // felt dead in a normal corner, then suddenly
-        // full in a hard one (MTのたまり方が気持ち悪い).
-        // Straight-line drift still crawls (~0.04/s, blue
-        // in ~11s), a normal corner charges blue in
-        // about a second, a hard bend a little faster.
+        // The gauge always visibly moves while drifting:
+        // a straight now charges ~0.16/s (blue in ~2.8s,
+        // still slow enough that snaking loses to just
+        // driving, and straight drift scrubs to 92%), a
+        // normal corner charges blue in about a second,
+        // a hard bend faster. "Only corners charge at
+        // all" felt broken, so the floor is real.
         p.charge + dt * (1.02 + Math.abs(curve) * 0.1) *
           withDir * (0.85 + 0.15 * Math.max(grip, 0.9)) *
-          (0.03 + 0.97 * Math.pow(bendAlign, 1.3)),
+          (0.12 + 0.88 * Math.pow(bendAlign, 1.25)),
       );
     }
   }
@@ -1442,8 +1467,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     if (p.boostT <= 0) p.boostTier = 0;
   } else if (p.drifting) {
     // drifting holds speed through a real curve; on a
-    // straight it scrubs to 88% — sideways is slow there
-    target = topSpeed * (0.88 + 0.12 * driftAlign);
+    // straight it scrubs to 92% — sideways is slower
+    // there, but no longer feels like hitting a wall
+    target = topSpeed * (0.92 + 0.08 * driftAlign);
     accel = 1900 * me.accel;
   }
   if (p.grand) {
@@ -1603,9 +1629,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
           c.trickDone = false;
           c.trickQuality = 0;
           if (c.drifting) {
+            // SJ for CPUs too: charge carries through
             c.drifting = false;
             c.driftDir = 0;
-            c.charge = 0;
           }
           break;
         }
@@ -1613,7 +1639,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     }
     if (c.airT > 0) {
       const phase = 1 - c.airT / Math.max(0.01, c.airDur);
-      if (!c.trickDone && phase > 0.34 &&
+      if (!c.trickDone && phase > 0.05 &&
           hash(c.phase * 57 + Math.floor(c.dist / 9000)) <
             0.35 + (c.skill - 0.99) * 9) {
         c.trickDone = true;
@@ -1685,7 +1711,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         const bendAlign = driftBendAlign(curveNow, c.driftDir);
         c.charge = Math.min(3,
           c.charge + dt * (0.98 + Math.abs(curveNow) * 0.09) *
-            (0.03 + 0.97 * Math.pow(bendAlign, 1.3)));
+            (0.12 + 0.88 * Math.pow(bendAlign, 1.25)));
       }
     }
     if (c.boostT > 0) {
@@ -3676,14 +3702,14 @@ export function drawRaceHud(
     ctx.fillText(`${p.coins}`, 66, coinY + 27);
     ctx.font = `900 16px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
-    ctx.fillText(`/ ${COIN_MAX}`, 66 + (p.coins >= 10 ? 36 : 20), coinY + 31);
-    ctx.font = `800 15px ${FONT}`;
+    ctx.fillText(`/ ${COIN_MAX}`, 66 + (p.coins >= 10 ? 34 : 19), coinY + 31);
+    ctx.font = `800 14px ${FONT}`;
     ctx.fillStyle = perf ? "#37474f" : "rgba(255,224,130,0.95)";
     ctx.fillText(
       p.coins > 0
         ? `最高速 +${(p.coins * COIN_SPEED_PCT).toFixed(1)}%`
         : "最高速UP",
-      118, coinY + 27,
+      128, coinY + 27,
     );
     if (pop) {
       ctx.font = `900 24px ${FONT}`;
@@ -3759,17 +3785,36 @@ export function drawRaceHud(
         y: my + pad + 12 + (a.y + (b.y - a.y) * u) * ih,
       };
     };
-    // CPU dots in their kart colours
+    // character icons on the minimap: ears and face in
+    // each racer's own colours, so who is where reads
+    // at a glance instead of anonymous dots
+    const headIcon = (
+      x: number, y: number, look: RacerLook, r: number, ring: string,
+    ) => {
+      // ears
+      poly(ctx, [
+        [x - r * 0.85, y - r * 0.35], [x - r * 0.95, y - r * 1.25],
+        [x - r * 0.2, y - r * 0.8],
+      ], look.ear);
+      poly(ctx, [
+        [x + r * 0.85, y - r * 0.35], [x + r * 0.95, y - r * 1.25],
+        [x + r * 0.2, y - r * 0.8],
+      ], look.ear);
+      ellipse(ctx, x, y, r, r * 0.92, look.body);
+      ellipse(ctx, x, y + r * 0.32, r * 0.58, r * 0.42, look.cream);
+      ellipse(ctx, x - r * 0.34, y - r * 0.08, r * 0.13, r * 0.17, "#263238");
+      ellipse(ctx, x + r * 0.34, y - r * 0.08, r * 0.13, r * 0.17, "#263238");
+      ctx.strokeStyle = ring;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+    };
     for (const c of s.cpus) {
       const cp = pt(c.dist);
       const look = s.looks[c.look] as RacerLook;
-      const r = look.size > 1.15 ? 5.5 : 4.2;
-      ellipse(ctx, cp.x, cp.y, r, r, look.kart);
-      ctx.strokeStyle = "rgba(255,255,255,0.9)";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
-      ctx.stroke();
+      const r = (look.size > 1.15 ? 7.5 : 6.2) * (viewW > 640 ? 1 : 0.85);
+      headIcon(cp.x, cp.y, look, r, "rgba(255,255,255,0.95)");
     }
     const gpMap = s.mode === "ta" ? ghostAt(s) : null;
     if (gpMap) {
@@ -3781,44 +3826,44 @@ export function drawRaceHud(
       ctx.arc(gp.x, gp.y, 5.5, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // you: a pulsing gold diamond that cannot be missed
+    // you: your own character icon, bigger, gold ring
+    // and a soft pulse so it cannot be missed
     const me = pt(p.dist);
-    const pulse = 1 + Math.sin(t * 6) * 0.16;
-    const dr = (viewW > 640 ? 8.5 : 7.5) * pulse;
+    const pulse = 1 + Math.sin(t * 6) * 0.1;
+    const dr = (viewW > 640 ? 9.5 : 8.5) * pulse;
     ctx.fillStyle = "rgba(255,213,79,0.35)";
     ctx.beginPath();
     ctx.arc(me.x, me.y, dr * 1.7, 0, Math.PI * 2);
     ctx.fill();
-    poly(ctx, [
-      [me.x, me.y - dr], [me.x + dr * 0.78, me.y],
-      [me.x, me.y + dr], [me.x - dr * 0.78, me.y],
-    ], "#ffd54f");
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(me.x, me.y - dr);
-    ctx.lineTo(me.x + dr * 0.78, me.y);
-    ctx.lineTo(me.x, me.y + dr);
-    ctx.lineTo(me.x - dr * 0.78, me.y);
-    ctx.closePath();
-    ctx.stroke();
+    headIcon(me.x, me.y, s.looks[0] as RacerLook, dr, "#ffd54f");
     ctx.textAlign = "left";
   }
 
-  // standings list at the right (roomy screens only)
+  // standings list at the right (roomy screens only).
+  // Row height shrinks to fit between the minimap and
+  // the speed panel, so the two never overlap on short
+  // screens (they used to collide over 7th/8th place).
   if (viewW > 640) {
     const rows = standings(s);
+    const top = 188;
+    const speedTop = viewH - 206;
+    const rowH = Math.max(19, Math.min(27,
+      (speedTop - 10 - top - 34) / Math.max(1, rows.length)));
     ctx.fillStyle = panel;
-    rr(ctx, viewW - 224, 192, 210, 30 + rows.length * 27, 12);
+    rr(ctx, viewW - 224, top, 210, 34 + rows.length * rowH, 12);
     ctx.fill();
     ctx.font = `900 16px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.7)";
-    ctx.fillText(s.mode === "ta" ? "TA・ゴースト" : "順位", viewW - 210, 210);
+    ctx.fillText(s.mode === "ta" ? "TA・ゴースト" : "順位", viewW - 210, top + 17);
     rows.forEach((r, i) => {
       const look = s.looks[r.look] as RacerLook;
-      const y = 236 + i * 27;
-      ellipse(ctx, viewW - 200, y, 7, 7, look.kart);
-      ctx.font = `${r.isPlayer ? "900" : "800"} 18px ${FONT}`;
+      const y = top + 34 + rowH * (i + 0.5);
+      ellipse(ctx, viewW - 200, y - 6, 3.4, 4.6, look.ear);
+      ellipse(ctx, viewW - 200, y, 7.5, 7, look.body);
+      ellipse(ctx, viewW - 200, y + 2.4, 4.2, 3, look.cream);
+      ellipse(ctx, viewW - 202.6, y - 0.6, 1, 1.3, "#263238");
+      ellipse(ctx, viewW - 197.4, y - 0.6, 1, 1.3, "#263238");
+      ctx.font = `${r.isPlayer ? "900" : "800"} ${rowH < 24 ? 16 : 18}px ${FONT}`;
       ctx.fillStyle = r.isPlayer ? "#ffd54f" : ink;
       ctx.fillText(`${i + 1}. ${look.name.slice(0, 8)}${r.isPlayer ? "（あなた）" : ""}`, viewW - 186, y);
     });
@@ -3854,9 +3899,10 @@ export function drawRaceHud(
     const airHint = p.airT > 0
       ? (p.trickDone
         ? (p.trickQuality >= 0.72
-          ? "トリック大成功！着地で大ブースト"
-          : "トリック成功！着地でブースト")
-        : "空中！今だ、トリック（↑キー／トリックボタン）")
+          ? "JA大成功！着地で大ブースト"
+          : "JA成功！着地でブースト")
+        : "JAは離れる瞬間！今すぐトリック（↑）")
+      : p.slideJumpT > 0 ? "SJ！着地ドリフト継続・チャージ保持"
       : p.landT > 0.25 && p.boostT > 0 ? "着地ブースト！"
       : null;
     // no advance hint for shortcuts — they are hidden.
@@ -3876,7 +3922,7 @@ export function drawRaceHud(
         let ahead = ramp.seg * SEG_LEN - lapDist;
         if (ahead < -len / 2) ahead += len;
         if (ahead > 0 && ahead < 7500) {
-          rampHint = "ジャンプ台！乗って飛んだら空中でトリック（↑）";
+          rampHint = "ジャンプ台！離れる瞬間にトリック（↑）でJA・ドリフトのまま飛べばSJ";
           break;
         }
       }
@@ -3897,17 +3943,18 @@ export function drawRaceHud(
           : tier === 2 ? "橙！もっと溜めるか離すか"
           : tier === 1 ? "青！離せばブースト"
           : "ドリフト中…溜めてる")
-        : "カーブでドリフト→離してブースト"),
+        : "ドリフトで溜めて離してブースト（カーブほど速く溜まる）"),
       viewW / 2, by - 13,
     );
     ctx.fillStyle = perf ? "#cfd8dc" : "rgba(255,255,255,0.25)";
     rr(ctx, bx, by + 2, bw, 14, 7);
     ctx.fill();
     if (p.airT > 0) {
-      // trick timing gauge: gold zone is the sweet spot
+      // JA timing gauge: the gold zone is the lip itself
+      // (the left edge) — quality fades to the right
       const phase = clamp(1 - p.airT / Math.max(0.01, p.airDur), 0, 1);
       ctx.fillStyle = "rgba(255,213,79,0.55)";
-      rr(ctx, bx + bw * 0.3, by + 2, bw * 0.44, 14, 7);
+      rr(ctx, bx, by + 2, bw * 0.22, 14, 7);
       ctx.fill();
       ctx.fillStyle = p.trickDone ? "#a5d6a7" : "#ffffff";
       ctx.fillRect(bx + bw * phase - 2, by - 1, 4, 20);

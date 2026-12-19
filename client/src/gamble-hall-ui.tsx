@@ -12,12 +12,7 @@
 // without a cap. The other gambling games live here too,
 // settled the same way: fee in, chips out as coins.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  GAMBLE_UPGRADES, fmtLog10, fmtShort, gambleJackpotRate, gamblePayoutMul,
-  gambleUpgradeCost,
-  gambleUpgradeBulk,
-  gambleUpgradeMaxAffordable,
-} from "./game";
+import { fmtLog10, fmtShort } from "./game";
 import { BlackjackGame } from "./cards-ui";
 import { HighLowGame, PokerGame, SlotGame } from "./more-games-ui";
 import { DiceGame } from "./extra-games-ui";
@@ -44,14 +39,18 @@ export interface GambleHallProps {
   onClose: () => void;
 }
 
+// Paytable (user spec, no incremental upgrades):
+// 777 = 777x, ★★★ = 100x, every other triple = 4x.
+// Weights retuned so the whole machine returns ~92%
+// (simulated: EV 0.920, any win 17.5% of spins).
 const SYMBOLS = [
-  { mark: "7", color: "#e53935", weight: 1, pay: 50 },
-  { mark: "★", color: "#f9a825", weight: 2, pay: 25 },
-  { mark: "◆", color: "#8e24aa", weight: 3, pay: 12 },
-  { mark: "♥", color: "#ec407a", weight: 4, pay: 6 },
-  { mark: "●", color: "#1e88e5", weight: 5, pay: 4 },
-  { mark: "▲", color: "#43a047", weight: 6, pay: 3 },
-  { mark: "■", color: "#fb8c00", weight: 7, pay: 2 },
+  { mark: "7", color: "#e53935", weight: 1, pay: 777 },
+  { mark: "★", color: "#f9a825", weight: 2, pay: 100 },
+  { mark: "◆", color: "#8e24aa", weight: 4, pay: 4 },
+  { mark: "♥", color: "#ec407a", weight: 5, pay: 4 },
+  { mark: "●", color: "#1e88e5", weight: 7, pay: 4 },
+  { mark: "▲", color: "#43a047", weight: 8, pay: 4 },
+  { mark: "■", color: "#fb8c00", weight: 9, pay: 4 },
 ] as const;
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]] as const;
 
@@ -73,7 +72,7 @@ function gridMultiplier(grid: number[]): { mul: number; label: string; jackpot: 
       const sym = SYMBOLS[a] as typeof SYMBOLS[number];
       mul += sym.pay;
       cells.push(...line);
-      if (!label || sym.pay >= 12) label = `${sym.mark}${sym.mark}${sym.mark} ${sym.pay}倍`;
+      if (!label || sym.pay >= 100) label = `${sym.mark}${sym.mark}${sym.mark} ${sym.pay}倍`;
     }
   }
   const mid = [grid[3], grid[4], grid[5]] as number[];
@@ -135,13 +134,13 @@ type SideId = (typeof SIDE_GAMES)[number]["id"];
 export function GambleHall(props: GambleHallProps) {
   const { perf } = props;
   const lv = props.gambleLv;
-  const payoutMul = gamblePayoutMul(lv);
-  const machines = 1 + (lv["machines"] ?? 0);
+  const payoutMul = 1; // 強化なし: 配当表そのまま
+  const machines = 1;
   // no floor: every speed level really does spin faster
   // (the old 0.22s floor made Lv12+ a paid no-op)
-  const spinSec = 0.7 * Math.pow(0.88, lv["speed"] ?? 0);
+  const spinSec = 0.7;
   // the floor first: pick a cabinet, then sit at it
-  const [view, setView] = useState<"floor" | "slot" | "counter" | SideId>("floor");
+  const [view, setView] = useState<"floor" | "slot" | SideId>("floor");
   const [leaveAsk, setLeaveAsk] = useState(false);
   const [betIdx, setBetIdx] = useState(4);
   const [confirmAll, setConfirmAll] = useState(false);
@@ -149,7 +148,6 @@ export function GambleHall(props: GambleHallProps) {
   const [spinning, setSpinning] = useState(false);
   const [auto, setAuto] = useState(false);
   const [streak, setStreak] = useState(0);
-  const [feverLeft, setFeverLeft] = useState(0);
   const [flash, setFlash] = useState("");
   const [winTier, setWinTier] = useState(0); // 0 none 1 small 2 big 3 huge
   const [shownWinLog, setShownWinLog] = useState(-1);
@@ -159,6 +157,8 @@ export function GambleHall(props: GambleHallProps) {
   const [sessionSign, setSessionSign] = useState(0);
   const [drops, setDrops] = useState<string[]>([]);
   const [sideFeeLog, setSideFeeLog] = useState(-1);
+  const [sideStreak, setSideStreak] = useState(0);
+  const [bigWin, setBigWin] = useState<{ mul: number; key: number } | null>(null);
   const [sideKey, setSideKey] = useState(0);
   const [muted, setMuted] = useState(false);
   const stateRef = useRef({ spinning: false, auto: false, streak: 0, fever: 0 });
@@ -197,9 +197,7 @@ export function GambleHall(props: GambleHallProps) {
   };
 
   const pickSymbol = (): number => {
-    const luck = lv["luck"] ?? 0;
-    const weights = SYMBOLS.map((s, i) =>
-      s.weight * (i === 0 ? 1 + luck * 0.18 : i === 1 ? 1 + luck * 0.09 : 1));
+    const weights = SYMBOLS.map((s) => s.weight);
     const total = weights.reduce((a, w) => a + w, 0);
     let roll = Math.random() * total;
     for (let i = 0; i < weights.length; i++) {
@@ -235,7 +233,7 @@ export function GambleHall(props: GambleHallProps) {
     setDrops([]);
     beep(440, 0, 0.05);
     // jackpot pool grows from every bet
-    const poolRate = gambleJackpotRate(lv["jackpot"] ?? 0);
+    const poolRate = 0.02; // ジャックポット積立は固定率（強化なし）
     let poolLog = logAdd(p.jackpotLog, curBetLog + Math.log10(poolRate));
     p.onJackpot(poolLog);
 
@@ -270,23 +268,13 @@ export function GambleHall(props: GambleHallProps) {
       const mainResult = gridMultiplier(main);
       const bestLabel = mainResult.label ||
         (totalMul > 0 && machines > 1 ? `他の台で当たり（${machines}台ぶん平均）` : "");
-      const inFever = s.fever > 0;
-      const feverMul = inFever ? 2 + (lv["fever"] ?? 0) * 0.25 : 1;
-      // uncapped, as the counter promises (+8% a streak):
-      // the old min(streak, 20) silently stopped paying
-      const comboMul = totalMul > 0
-        ? 1 + s.streak * (0.08 + (lv["combo"] ?? 0) * 0.04)
-        : 1;
-      const effMul = totalMul * payoutMul * feverMul * comboMul;
+      const inFever = false;
+      const effMul = totalMul; // 配当表そのまま、強化・フィーバー倍率なし
       let winLog = effMul > 0 ? curBetLog + Math.log10(effMul) : -1;
       if (jackpotHit && poolLog > 0) {
         winLog = logAdd(winLog, poolLog);
         poolLog = curBetLog; // reseed
         p.onJackpot(poolLog);
-      }
-      if (inFever) {
-        s.fever -= 1;
-        setFeverLeft(s.fever);
       }
       // honest tiers: a payout at or below the bet is not a
       // win, however big the gross number looks (the other-AI
@@ -294,10 +282,7 @@ export function GambleHall(props: GambleHallProps) {
       const profit = winLog > curBetLog;
       const tier = effMul >= 50 || jackpotHit ? 3
         : effMul >= 8 ? 2 : profit ? 1 : 0;
-      if (effMul >= 8 && !inFever) {
-        s.fever = 5 + (lv["fever"] ?? 0) * 2;
-        setFeverLeft(s.fever);
-      }
+      void inFever;
       setWinCells(gridMultiplier(main).cells);
       if (effMul > 0) p.onWin(winLog);
       // 連チャン counts profitable spins only; a below-bet
@@ -337,10 +322,11 @@ export function GambleHall(props: GambleHallProps) {
         beep(196, 0, 0.14);
       }
       setWinTier(tier);
+      if (tier >= 2) setBigWin({ mul: effMul, key: Date.now() });
       setFlash(
         jackpotHit ? "ジャックポット！！ 積立を全部もらった！"
         : tier === 3 ? `超大当たり！ ${bestLabel}`
-        : tier === 2 ? `大当たり！ ${bestLabel}${s.fever > 0 ? " フィーバー突入！" : ""}`
+        : tier === 2 ? `大当たり！ ${bestLabel}`
         : tier === 1 ? `${bestLabel || "配当"} ${effMul.toFixed(2)}倍`
         : effMul > 0 ? `${bestLabel || "配当"} ${effMul.toFixed(2)}倍`
         : "はずれ… 次こそ！");
@@ -366,7 +352,7 @@ export function GambleHall(props: GambleHallProps) {
         return prev + Math.log10(1 - Math.pow(10, deltaLog - prev));
       });
       // limited-item drops, boosted by the drop upgrade
-      const dropRolls = 1 + (lv["drop"] ?? 0);
+      const dropRolls = 1;
       if (tier >= 1 && Math.random() < 0.5) {
         const names: string[] = [];
         for (let i = 0; i < dropRolls; i++)
@@ -393,6 +379,11 @@ export function GambleHall(props: GambleHallProps) {
     if (next) spinRef.current();
   };
   useEffect(() => () => { stateRef.current.auto = false; }, []);
+  useEffect(() => {
+    if (!bigWin) return;
+    const t = window.setTimeout(() => setBigWin(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [bigWin]);
 
   // sitting at a cabinet is free; coins go in here
   const startSide = () => {
@@ -415,8 +406,16 @@ export function GambleHall(props: GambleHallProps) {
     setFlash("");
   };
   const finishSide = (score: number, ratio: number, note: string) => {
-    const chipsMul = Math.max(0, score) / 1000;
-    const effMul = chipsMul * payoutMul;
+    // chip games settle score/1000 (1000 chips = the bet);
+    // pachinko scores points, not chips: its average
+    // session is ~1700 points, so /2000 settles near
+    // 0.85x before the payout upgrade lifts it past 1x
+    const chipsMul = Math.max(0, score) / (view === "pachinko" ? 1500 : 760);
+    // 連勝ボーナス: consecutive profitable finishes at the
+    // side cabinets pay +10% each, up to +50% — the other
+    // machines get a hot streak like the main slot's 連チャン
+    const streakBonus = 1 + Math.min(0.8, sideStreak * 0.1);
+    const effMul = chipsMul * payoutMul * streakBonus;
     if (effMul > 0 && sideFeeLog > 0) {
       const winLog = sideFeeLog + Math.log10(effMul);
       props.onWin(winLog);
@@ -427,10 +426,13 @@ export function GambleHall(props: GambleHallProps) {
         : effMul < 1
           ? sideFeeLog + Math.log10(1 - Math.pow(10, winLog - sideFeeLog))
           : -1);
-      setWinTier(effMul >= 8 ? 2 : profit ? 1 : 0);
-      if (profit) fanfare(effMul >= 8 ? 2 : 1);
-      setFlash(`${note} ${effMul.toFixed(2)}倍`);
+      setWinTier(effMul >= 30 ? 3 : effMul >= 8 ? 2 : profit ? 1 : 0);
+      if (profit) fanfare(effMul >= 30 ? 3 : effMul >= 8 ? 2 : 1);
+      if (effMul >= 8) setBigWin({ mul: effMul, key: Date.now() });
+      setSideStreak(profit ? sideStreak + 1 : 0);
+      setFlash(`${effMul >= 30 ? "超大当たり！" : effMul >= 8 ? "大当たり！" : ""}${note} ${effMul.toFixed(2)}倍${sideStreak >= 1 && profit ? `・${sideStreak + 1}連勝ボーナス+${Math.min(80, sideStreak * 10)}%` : ""}`);
     } else {
+      setSideStreak(0);
       setFlash(`${note} 配当なし…`);
       setWinTier(0);
       setShownNetSign(sideFeeLog > 0 ? -1 : 0);
@@ -469,7 +471,7 @@ export function GambleHall(props: GambleHallProps) {
   const sideFee = sideFeeLog > 0
     ? Math.min(1e308, Math.pow(10, Math.min(308, sideFeeLog))) : 0;
   const sideProps = {
-    light: perf, perf, power: Math.min(10, lv["payout"] ?? 0),
+    light: perf, perf, power: 0,
     fee: sideFee, onFinish: finishSide,
   };
   const sideGame: ReactNode = view === "pachinko" ? <PachinkoGame key={sideKey} {...sideProps} />
@@ -693,8 +695,8 @@ export function GambleHall(props: GambleHallProps) {
             <div className="mt-2">
               {cabinet(
                 "★メインスロット", "777", "#e53935",
-                `オート回転・${machines}台同時・配当×${payoutMul.toFixed(2)}${feverLeft > 0 ? `・フィーバー残り${feverLeft}回転` : ""}`,
-                "777で50倍＋ジャックポット積立全部",
+                "オート回転・配当表そのまま（強化なし）",
+                "777で777倍・星3連100倍・その他3連は全部4倍",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
               )}
@@ -705,26 +707,33 @@ export function GambleHall(props: GambleHallProps) {
                 () => { setView(g.id); setFlash(""); setLeaveAsk(false); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
               ))}
             </div>
-            <button
-              type="button"
-              aria-label="強化カウンターへ行く（ホール強化を買う）"
-              className={`mt-3 w-full rounded-3xl px-4 py-4 text-left font-black leading-tight active:scale-[0.99] ${
-                perf ? "border-4 border-[#102027] bg-[#f9a825] text-[22px] text-[#102027]"
-                  : "bg-gradient-to-r from-[#6a1b9a] to-[#ad1457] text-[20px] text-white ring-2 ring-[#ffd54f]/50"
-              }`}
-              onClick={() => setView("counter")}
-            >
-              強化カウンター
-              <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px] text-white/90"}`}>
-                配当・大当たり率・オート速度・同時台数などを上限なしに強化（転生しても残る）
-              </span>
-            </button>
             {!perf && (
               <div aria-hidden className="mt-4 h-10 rounded-[50%] bg-[radial-gradient(ellipse_at_50%_50%,rgba(255,213,79,0.22),transparent_70%)]" />
             )}
           </>
         )}
 
+        {bigWin && !perf && (
+          <div key={bigWin.key} aria-hidden
+            className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+            {Array.from({ length: bigWin.mul >= 30 ? 44 : 28 }, (_, i) => (
+              <span key={i} className="dopa-star"
+                style={{
+                  left: `${(i * 37) % 100}%`,
+                  animationDelay: `${(i % 7) * 0.11}s`,
+                  fontSize: 18 + (i % 4) * 10,
+                  color: i % 3 ? "#ffd54f" : "#ff7043",
+                }}>★</span>
+            ))}
+            <div className="dopa-pop absolute inset-x-0 top-[18%] text-center font-black text-[#ffd54f]"
+              style={{ fontSize: 54, textShadow: "0 4px 0 #b71c1c, 0 0 34px rgba(255,213,79,0.9)" }}>
+              {bigWin.mul >= 30 ? "超大当たり！" : "大当たり！"}
+              <span className="block text-[34px] text-white">
+                {bigWin.mul.toFixed(1)}倍
+              </span>
+            </div>
+          </div>
+        )}
         {view === "slot" && (
           <>
             {seatHeader("メインスロット", "777", "#e53935")}
@@ -749,15 +758,10 @@ export function GambleHall(props: GambleHallProps) {
                 </span>
               )}
               <span className={`font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                {machines}台同時・配当×{payoutMul.toFixed(2)}
+                777=777倍・★★★=100倍・他3連=4倍
               </span>
               {streak >= 2 && (
                 <span className="font-black text-[#ff7043]">{streak}連チャン中！</span>
-              )}
-              {feverLeft > 0 && (
-                <span className="font-black text-[#e53935]">
-                  フィーバー残り{feverLeft}回転・配当×{(2 + (lv["fever"] ?? 0) * 0.25).toFixed(2)}
-                </span>
               )}
             </div>
             <div
@@ -915,83 +919,7 @@ export function GambleHall(props: GambleHallProps) {
           </>
         )}
 
-        {view === "counter" && (
-          <>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <h3 className={`font-black ${perf ? "text-[24px] text-[#102027]" : "text-[22px] text-[#ffd54f]"}`}>
-                強化カウンター
-              </h3>
-              <span className={`font-bold ${perf ? "text-[16px]" : "text-[14.5px] text-white/80"}`}>
-                転生しても残る・上限なし
-              </span>
-              <span className="flex-1" />
-              <button type="button" aria-label="フロアへ戻る"
-                className={chip(false)} onClick={() => setView("floor")}>
-                フロアへ戻る
-              </button>
-            </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {GAMBLE_UPGRADES.map((def) => {
-                const cur = lv[def.id] ?? 0;
-                const cost = gambleUpgradeCost(def, cur);
-                const afford = props.purseLog >= Math.log10(cost);
-                return (
-                  <div key={def.id} className={`rounded-3xl px-4 py-3 ${panel}`}>
-                    <div className="flex items-baseline gap-2">
-                      <span className={`font-black ${perf ? "text-[21px]" : "text-[19px]"}`}>{def.name}</span>
-                      <span className="font-black tabular-nums text-[#f9a825]">Lv{cur}</span>
-                    </div>
-                    <p className={`font-bold ${perf ? "text-[16px]" : "text-[14.5px] opacity-85"}`}>{def.desc}</p>
-                    <p className={`font-black tabular-nums ${perf ? "text-[18px]" : "text-[16.5px]"}`}>
-                      {def.effect(cur)} → <span className="text-[#66bb6a]">{def.effect(cur + 1)}</span>
-                    </p>
-                    {(() => {
-                      const maxBuy = gambleUpgradeMaxAffordable(
-                        def, cur, props.purseLog);
-                      const bulkBtn = `rounded-2xl px-3.5 py-2.5 font-black tabular-nums active:scale-[0.98] disabled:opacity-40 ${
-                        perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/15 text-white"}`;
-                      return (
-                    <div className="mt-1.5 flex flex-wrap gap-2">
-                      <button type="button"
-                        aria-label={`${def.name}を1レベル買う（${fmtShort(cost)}枚）`}
-                        disabled={!afford}
-                        className="rounded-2xl bg-[#6a1b9a] px-4 py-2.5 font-black tabular-nums text-white active:scale-[0.98] disabled:opacity-40"
-                        onClick={() => props.onBuyUpgrade(def.id, 1)}>
-                        買う {fmtShort(cost)}枚
-                      </button>
-                      {[10, 100].filter((n) => n <= maxBuy.count).map((n) => {
-                        const bulk = gambleUpgradeBulk(def, cur, n);
-                        const can = props.purseLog >= bulk.totalLog;
-                        return (
-                          <button key={n} type="button"
-                            aria-label={`${def.name}を${n}レベルまとめて買う（合計${fmtLog10(bulk.totalLog)}枚）`}
-                            disabled={!can}
-                            className={bulkBtn}
-                            onClick={() => props.onBuyUpgrade(def.id, n)}>
-                            ×{n}
-                          </button>
-                        );
-                      })}
-                      <button type="button"
-                        aria-label={maxBuy.count > 0
-                          ? `${def.name}を買えるだけ一気に買う（+${maxBuy.count}レベル・合計${fmtLog10(maxBuy.totalLog)}枚）`
-                          : `${def.name}はまだ買えない`}
-                        disabled={maxBuy.count <= 0}
-                        className="rounded-2xl bg-[#f9a825] px-4 py-2.5 font-black tabular-nums text-[#263238] active:scale-[0.98] disabled:opacity-40"
-                        onClick={() => props.onBuyUpgrade(def.id, -1)}>
-                        買えるだけ{maxBuy.count > 0
-                          ? ` +${maxBuy.count}Lv（${fmtLog10(maxBuy.totalLog)}枚）`
-                          : ""}
-                      </button>
-                    </div>
-                      );
-                    })()}
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
+
       </div>
     </div>
   );

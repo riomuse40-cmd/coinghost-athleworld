@@ -243,10 +243,13 @@ export function Connect4Game({ perf, power, fee, onFinish }: CardGameProps) {
     doneRef.current = true;
     setTurn("done");
     const stones = b.filter((v) => v === 1).length;
+    // losing used to score ~440, which the old reward
+    // curve turned into 2.83x the fee. A loss now scores
+    // ~220 (well under break-even); winning still jumps.
     const score = result === "win"
       ? 900 + Math.max(0, 21 - movesRef.current) * 18 + power * 30
-      : result === "draw" ? 650
-      : 220 + stones * 22;
+      : result === "draw" ? 500
+      : 120 + stones * 10;
     setMsg(result === "win" ? "4つ並んだ！勝ち！"
       : result === "draw" ? "引き分け！" : "CPUが4つ並べた…");
     window.setTimeout(() => {
