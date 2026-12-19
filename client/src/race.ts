@@ -183,6 +183,7 @@ export interface RaceState {
     glidePitch: number; // -1 dive .. 1 climb, smoothed
     height: number;
     gliding: boolean;
+    prevGliding: boolean; // glide-exit edge (hidden sequence arm)
     finishedAt: number;
   };
   cpus: CpuRacer[];
@@ -986,7 +987,7 @@ export function createRace(
       hopT: 0, revving: false, revAt: -1,
       startDashTier: 0, startDashT: 0, stallT: 0,
       glidePitch: 0,
-      height: 0, gliding: false, finishedAt: 0,
+      height: 0, gliding: false, prevGliding: false, finishedAt: 0,
     },
     cpus,
     coinTakenAt: track.coins.map(() => -999),
@@ -1173,12 +1174,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.boostTier = 2;
         p.boostT = 1.15;
         p.speed = MAX_SPEED * 0.5;
+        p.sjArmT = p.boostT + 0.3; // launch boost -> drift window
       } else if (p.revving) {
         // grabbed it late, on "1": a smaller launch
         p.startDashTier = 1;
         p.boostTier = 1;
         p.boostT = 0.8;
         p.speed = MAX_SPEED * 0.38;
+        p.sjArmT = p.boostT + 0.3; // launch boost -> drift window
       }
       // the CPUs play the same game: most launch with a
       // small dash, a few nail it, one in eight stalls
@@ -1242,6 +1245,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // no charge jump — just the wing and the wind.
   const zone = inGlideZone(s.track, p.dist + PLAYER_Z);
   p.gliding = zone && p.speed > MAX_SPEED * 0.4;
+  // leaving the kite zone at speed is an acceleration
+  // like any other: it opens the same hidden window
+  if (p.prevGliding && !p.gliding && p.speed > MAX_SPEED * 0.55)
+    p.sjArmT = Math.max(p.sjArmT, 1.1);
+  p.prevGliding = p.gliding;
   if (p.gliding && p.drifting) {
     p.drifting = false;
     p.driftDir = 0;
@@ -1330,6 +1338,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.sjArmT = 1.1; // boost -> drift window opens
       } else {
         p.speed *= 0.975;
+        // the ramp itself is the acceleration: landing
+        // and drifting straight away still counts, trick
+        // or not — no charge needed on that drift
+        p.sjArmT = 1.1;
       }
       // drift+steer held through touchdown drops
       // straight back into the drift, charge kept. That

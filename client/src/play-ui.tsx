@@ -37,7 +37,7 @@ PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
 PLAY_RIVAL_TARGET, gambleItemBonus, gambleItemValueLog, gearEffectText,
 playCollectionBonus, playRewardMult, playFeaturedKind,
-  PLAY_FEATURED_BONUS,
+PLAY_FEATURED_BONUS,
 playGearById, playGearRewardBonus,
 playLeague, type PlayCategoryId, type PlayKind,
 type PlayRivalLevelId,
@@ -530,7 +530,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 ギャンブルホールへ
                 <span className={`block font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
-                  遊び広場とは別に独立。メインスロットは777で777倍・星3連100倍・その他3連は全部4倍。他の台も連勝ボーナスで跳ねる
+                  遊び広場とは別に独立。メインスロットは777で777倍・星3連100倍・◆3連50倍・♥3連10倍・他3連4倍。他の台も連勝ボーナスで跳ねる
                 </span>
               </button>
               <button

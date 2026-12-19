@@ -7998,7 +7998,7 @@ export class Game {
     this.bannerUntil = this.time + 2;
     this.toast(
       mode === "rated"
-        ? "レートの近い相手を探し中。待っている間も動けるよ。20秒見つからなければレート相当のCPU戦になって、その勝敗でもレートが動く"
+        ? "レートの近い相手を探し中。待っている間も動けるよ。60秒募集して見つからなければレート相当のCPU戦になって、その勝敗でもレートが動く"
         : "マウスで狙って左クリック、Fキーか攻撃ボタンでも撃てる。Rキーで武器を持ち替え",
     );
     this.sfx("start");
@@ -8305,7 +8305,10 @@ export class Game {
   }
   // seconds of opponent search before the CPU takes over
   private duelWaitLimit() {
-    return 20;
+    // a full minute of recruiting before the CPU takes
+    // over (user: 人を募集する時間をかけて) — the fox
+    // moves freely the whole time
+    return 60;
   }
   private waitingForOpponent(): boolean {
     // rated only: casual online searches and exits exactly
@@ -15590,7 +15593,7 @@ export class Game {
       if (this.waitingForOpponent()) {
         const text = this.ratedCancelPending
           ? "相手が見つからないのでCPU戦に切り替え中…"
-          : `レートマッチ相手を探し中… あと${this.waitRemaining()}秒でCPU戦（動けるよ）`;
+          : `レートマッチ相手を募集中… あと${this.waitRemaining()}秒でCPU戦（動けるよ）`;
         ctx.save();
         // below the DOM top bar (two rows on phones) and
         // never wider than the screen

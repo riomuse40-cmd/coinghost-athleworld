@@ -236,7 +236,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.chips <= 0) {
         window.setTimeout(cashOut, 900);
       } else if (s.auto && !doneRef.current) {
-        window.setTimeout(() => spinRef.current(), 420);
+        window.setTimeout(() => spinRef.current(), 250);
       }
     }, 55);
   };
@@ -365,7 +365,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
       last = now;
       const fever = now < s.feverUntil;
-      if (s.auto && s.balls > 0 && now - lastLaunch > 175) {
+      if (s.auto && s.balls > 0 && now - lastLaunch > 120) {
         lastLaunch = now;
         s.balls -= 1;
         s.launched += 1;
@@ -414,7 +414,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
           s.score += gain;
           if (fever) s.balls += 1;
           s.pops.push({ x: b.x, y: H - 70, text: `+${gain}`, until: now + 900 });
-          if (!fever && Math.random() < 0.16 + power * 0.015) {
+          if (!fever && Math.random() < 0.20 + power * 0.015) {
             s.feverUntil = now + 15000;
             s.jackpots += 1;
             s.score += 250;
@@ -502,7 +502,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>パチンコ{hud.fever ? " 大当たり中！" : ""}</span>
         <span>持ち玉 {hud.balls}発</span>
         <span>得点 {hud.score.toLocaleString("ja-JP")}</span>
-        <span>精算目安 ×{(hud.score / 1750).toFixed(2)}</span>
+        <span>精算目安 ×{(hud.score / 1400).toFixed(2)}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <canvas
@@ -560,13 +560,13 @@ const RED_NUMBERS = new Set([
 ]);
 type RouletteBet = "red" | "black" | "even" | "odd" | "low" | "high" | "number";
 const ROULETTE_BETS: { id: RouletteBet; name: string; pay: number }[] = [
-  { id: "red", name: "赤", pay: 2.2 },
-  { id: "black", name: "黒", pay: 2.2 },
-  { id: "even", name: "偶数", pay: 2.2 },
-  { id: "odd", name: "奇数", pay: 2.2 },
-  { id: "low", name: "1〜18", pay: 2.2 },
-  { id: "high", name: "19〜36", pay: 2.2 },
-  { id: "number", name: "数字指定", pay: 40 },
+  { id: "red", name: "赤", pay: 2.3 },
+  { id: "black", name: "黒", pay: 2.3 },
+  { id: "even", name: "偶数", pay: 2.3 },
+  { id: "odd", name: "奇数", pay: 2.3 },
+  { id: "low", name: "1〜18", pay: 2.3 },
+  { id: "high", name: "19〜36", pay: 2.3 },
+  { id: "number", name: "数字指定", pay: 42 },
 ];
 
 export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
@@ -600,11 +600,11 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
     setBig(false);
     s.chips -= stake;
     setChips(s.chips);
-    const result = Math.floor(Math.random() * 37);
+    const result = 1 + Math.floor(Math.random() * 36); // no zero pocket
     let ticks = 0;
     const iv = window.setInterval(() => {
       ticks += 1;
-      setShown(ticks < 16 ? Math.floor(Math.random() * 37) : result);
+      setShown(ticks < 16 ? 1 + Math.floor(Math.random() * 36) : result);
       if (ticks < 16) return;
       window.clearInterval(iv);
       const def = ROULETTE_BETS.find((b) => b.id === kind) as typeof ROULETTE_BETS[number];
@@ -632,7 +632,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current)
-        window.setTimeout(() => spinRef.current(), 600);
+        window.setTimeout(() => spinRef.current(), 350);
     }, 70);
   };
   const spinRef = useRef(spin);
@@ -670,7 +670,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "賭け方を選んで回そう。数字指定は40倍、赤黒は2.2倍"}</Msg>
+        <Msg perf={perf}>{flash || "賭け方を選んで回そう。数字指定は42倍、赤黒は2.3倍"}</Msg>
       )}
       <div className="mt-2 flex flex-wrap justify-center gap-2" role="group" aria-label="賭け方">
         {ROULETTE_BETS.map((b) => (
@@ -689,12 +689,12 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
       {kind === "number" && (
         <div className="mt-2 flex items-center justify-center gap-3">
           <button type="button" aria-label="数字を1減らす" className={btnCls(perf)}
-            onClick={() => setNumber((n) => (n + 36) % 37)}>−</button>
+            onClick={() => setNumber((n) => ((n + 34) % 36) + 1)}>−</button>
           <span className={`font-black tabular-nums ${perf ? "text-[34px]" : "text-[30px]"}`}>
             {number}番
           </span>
           <button type="button" aria-label="数字を1増やす" className={btnCls(perf)}
-            onClick={() => setNumber((n) => (n + 1) % 37)}>＋</button>
+            onClick={() => setNumber((n) => (n % 36) + 1)}>＋</button>
         </div>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
@@ -723,7 +723,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
         </button>
         <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
       </div>
-      <Msg perf={perf}>0は緑で、赤黒・偶数奇数のどちらも外れ</Msg>
+      <Msg perf={perf}>数字は1〜36だけ。0はないから、赤黒・大小・偶数奇数は全部ちょうど半分</Msg>
     </div>
   );
 }
@@ -740,7 +740,7 @@ const RACERS = [
 ] as const;
 const RACE_TOTAL = RACERS.reduce((a, r) => a + r.weight, 0);
 const raceOdds = (i: number) =>
-  Math.round((1.02 / ((RACERS[i] as typeof RACERS[number]).weight / RACE_TOTAL)) * 10) / 10;
+  Math.round((1.12 / ((RACERS[i] as typeof RACERS[number]).weight / RACE_TOTAL)) * 10) / 10;
 
 export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [chips, setChips] = useState(1000);
@@ -811,7 +811,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current)
-        window.setTimeout(() => raceRef.current(), 900);
+        window.setTimeout(() => raceRef.current(), 500);
     }, 60);
   };
   const raceRef = useRef(race);
@@ -899,7 +899,9 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
 
 // ---------- 星屑ラッキーホイール ----------
 
-const WHEEL_SEGMENTS = [0, 1, 2, 0, 3, 1, 5, 0, 2, 10, 1, 50] as const;
+// EV ~2.4x (was 6.25x with a 50x segment at 1/12 odds,
+// which dwarfed every other cabinet; other-AI audit)
+const WHEEL_SEGMENTS = [0, 1, 2, 0, 2, 1, 3, 0, 2, 5, 1, 12] as const;
 const WHEEL_COLORS = [
   "#37474f", "#43a047", "#1e88e5", "#37474f", "#8e24aa", "#43a047",
   "#fb8c00", "#37474f", "#1e88e5", "#e53935", "#43a047", "#f9a825",
@@ -962,7 +964,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current)
-        window.setTimeout(() => spinRef.current(), 500);
+        window.setTimeout(() => spinRef.current(), 300);
     }, perf ? 700 : 2400);
   };
   const spinRef = useRef(spin);
@@ -1020,7 +1022,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "上の▼に止まったマスが配当。50倍を狙え"}</Msg>
+        <Msg perf={perf}>{flash || "上の▼に止まったマスが配当。12倍を狙え"}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -1101,7 +1103,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
       s.dropX = W / 2 + Math.sin(t * 1.15) * 230;
       const pusherX = 92 + (Math.sin(t * (1.5 + power * 0.05)) * 0.5 + 0.5) *
         (64 + power * 5);
-      if (s.auto && s.coinsLeft > 0 && now - lastDrop > 620) {
+      if (s.auto && s.coinsLeft > 0 && now - lastDrop > 350) {
         lastDrop = now;
         s.coinsLeft -= 1;
         s.pile.push({
@@ -1268,13 +1270,20 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
 
 // ---------- 星屑スクラッチ ----------
 
+// Rebalanced 2026-12-19 (other-AI audit): the old table
+// summed every symbol's payout at pay*(count-2), which
+// simulated at 8.1x expected return — one cabinet made
+// every other way to earn pointless. Now only the best
+// symbol pays, extra copies add half each, and the
+// table simulates at ~2.0x with a profit on ~84% of
+// cards: still generous, in line with the other seats.
 const SCRATCH_SYMBOLS = [
-  { mark: "7", color: "#e53935", pay: 50, weight: 1 },
-  { mark: "★", color: "#f9a825", pay: 20, weight: 2 },
-  { mark: "◆", color: "#8e24aa", pay: 10, weight: 3 },
-  { mark: "♥", color: "#ec407a", pay: 5, weight: 4 },
-  { mark: "●", color: "#1e88e5", pay: 3, weight: 5 },
-  { mark: "■", color: "#fb8c00", pay: 2, weight: 6 },
+  { mark: "7", color: "#e53935", pay: 15, weight: 1 },
+  { mark: "★", color: "#f9a825", pay: 6, weight: 2 },
+  { mark: "◆", color: "#8e24aa", pay: 3, weight: 3 },
+  { mark: "♥", color: "#ec407a", pay: 1.8, weight: 4 },
+  { mark: "●", color: "#1e88e5", pay: 1.2, weight: 5 },
+  { mark: "■", color: "#fb8c00", pay: 0.8, weight: 6 },
 ] as const;
 
 export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
@@ -1331,8 +1340,8 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
         for (const [symIdx, count] of counts) {
           if (count >= 3) {
             const sym = SCRATCH_SYMBOLS[symIdx] as typeof SCRATCH_SYMBOLS[number];
-            payout += stake * sym.pay * (count - 2);
-            bestMark = sym.mark;
+            const gain = stake * sym.pay * (1 + 0.5 * (count - 3));
+            if (gain > payout) { payout = gain; bestMark = sym.mark; }
           }
         }
         payout = Math.round(payout * (1 + power * 0.07));
@@ -1349,7 +1358,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
         }
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
         else if (s.auto && !doneRef.current)
-          window.setTimeout(() => buyRef.current(), 650);
+          window.setTimeout(() => buyRef.current(), 350);
       }, 130 * (i + 1));
     });
   };
@@ -1395,7 +1404,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "同じ絵柄3つで配当。7は50倍"}</Msg>
+        <Msg perf={perf}>{flash || "同じ絵柄3つで配当（いちばん高い絵柄だけ）。7は15倍、4つ以上で上乗せ"}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -1496,7 +1505,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
         if (s.linesPaid.has(key)) return;
         if (line.every((i) => s.drawn.has(s.card[i] as number))) {
           s.linesPaid.add(key);
-          payout += s.stake * 2;
+          payout += s.stake * 2.2;
         }
       });
       const allMarked = s.card.every((n) => s.drawn.has(n));
@@ -1512,14 +1521,14 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
           setFlash(`ビンゴ！ +${payout.toLocaleString("ja-JP")}点`);
         }
       }
-      if (allMarked || ballIdx >= 45) {
+      if (allMarked || ballIdx >= 40) {
         window.clearInterval(iv);
         s.playing = false;
         if (!allMarked && s.linesPaid.size === 0)
           setFlash("そろわなかった… 次のカードへ");
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
         else if (s.auto && !doneRef.current)
-          window.setTimeout(() => startRef.current(), 800);
+          window.setTimeout(() => startRef.current(), 450);
       }
     }, Math.max(90, 300 - power * 18));
   };

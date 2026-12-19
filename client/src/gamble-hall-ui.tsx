@@ -40,22 +40,23 @@ export interface GambleHallProps {
 }
 
 // Paytable (user spec, no incremental upgrades):
-// 777 = 777x, ★★★ = 100x, every other triple = 4x.
-// Odds raised 2026-12-19 (user: 絶対勝てない): common
-// symbols are much heavier so a triple lands on ~27% of
-// spins (was ~17.5%), and 7 / ★ are heavier too, so
-// 777 is ~1/7,900 and ★★★ ~1/980 (both better than
-// before). Simulated return ~144% — deliberately
-// player-favourable, since the old ~93% machine with a
+// 777 = 777x, ★★★ = 100x, ◆◆◆ = 50x, ♥♥♥ = 10x,
+// every other triple = 4x (lowest 4, then 10, then 50).
+// Odds raised again 2026-12-19 (user: 絶対勝てない、
+// 当たる確率を上げて、他のギャンブルも): a triple
+// lands on ~27% of spins, 777 on some line is ~1/4,400
+// and ★★★ ~1/820, and any 777 line also takes the
+// jackpot pool. Exact return ~164% — deliberately
+// player-favourable, since a sub-100% machine with a
 // 4x minimum payout meant most spins lost the whole bet.
 const SYMBOLS = [
-  { mark: "7", color: "#e53935", weight: 3, pay: 777 },
-  { mark: "★", color: "#f9a825", weight: 6, pay: 100 },
-  { mark: "◆", color: "#8e24aa", weight: 7, pay: 4 },
-  { mark: "♥", color: "#ec407a", weight: 10, pay: 4 },
-  { mark: "●", color: "#1e88e5", weight: 16, pay: 4 },
-  { mark: "▲", color: "#43a047", weight: 24, pay: 4 },
-  { mark: "■", color: "#fb8c00", weight: 36, pay: 4 },
+  { mark: "7", color: "#e53935", weight: 4, pay: 777 },
+  { mark: "★", color: "#f9a825", weight: 7, pay: 100 },
+  { mark: "◆", color: "#8e24aa", weight: 8, pay: 50 },
+  { mark: "♥", color: "#ec407a", weight: 11, pay: 10 },
+  { mark: "●", color: "#1e88e5", weight: 17, pay: 4 },
+  { mark: "▲", color: "#43a047", weight: 25, pay: 4 },
+  { mark: "■", color: "#fb8c00", weight: 40, pay: 4 },
 ] as const;
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]] as const;
 
@@ -80,8 +81,11 @@ function gridMultiplier(grid: number[]): { mul: number; label: string; jackpot: 
       if (!label || sym.pay >= 100) label = `${sym.mark}${sym.mark}${sym.mark} ${sym.pay}倍`;
     }
   }
-  const mid = [grid[3], grid[4], grid[5]] as number[];
-  const jackpot = mid.every((v) => v === 0);
+  // any 777 line takes the jackpot pool too — the seat
+  // text promises it for 777, and the old middle-line-only
+  // rule made four of the five 777s quietly skip the pool
+  const jackpot = LINES.some((line) =>
+    line.every((i) => grid[i] === 0));
   // ONLY a real three-in-a-line pays. The old pair/scatter
   // consolation paid on grids where nothing was aligned,
   // so wins appeared from nowhere (user report:
@@ -110,15 +114,15 @@ const SIDE_GAMES = [
   { id: "pachinko", name: "パチンコ", symbol: "●", color: "#42a5f5",
     desc: "オート発射で大当たり抽選", pay: "大当たりで跳ねる" },
   { id: "roulette", name: "ルーレット", symbol: "◎", color: "#e53935",
-    desc: "赤黒・数字に賭ける", pay: "数字的中40倍・赤黒2.2倍" },
+    desc: "赤黒・数字に賭ける", pay: "数字的中42倍・赤黒2.3倍" },
   { id: "horserace", name: "競馬", symbol: "馬", color: "#66bb6a",
     desc: "6頭の狐レースに賭ける", pay: "人気薄ほど高配当" },
   { id: "wheel", name: "ホイール", symbol: "✿", color: "#ab47bc",
-    desc: "大きな円盤を回す", pay: "50倍マスあり" },
+    desc: "大きな円盤を回す", pay: "12倍マスあり・当たり半分" },
   { id: "pusher", name: "コイン落とし", symbol: "◉", color: "#ffb300",
-    desc: "山を押して落とす", pay: "金のコイン150点" },
+    desc: "山を押して落とす", pay: "金のコイン220点" },
   { id: "scratch", name: "スクラッチ", symbol: "？", color: "#ec407a",
-    desc: "9マス削ってそろえる", pay: "7がそろえば50倍" },
+    desc: "9マス削ってそろえる", pay: "7がそろえば15倍・当たり約8割" },
   { id: "bingo", name: "ビンゴ", symbol: "▦", color: "#26a69a",
     desc: "数字をそろえて配当", pay: "全部そろえば大当たり" },
   { id: "blackjack", name: "ブラックジャック", symbol: "21", color: "#5c6bc0",
@@ -132,7 +136,7 @@ const SIDE_GAMES = [
   { id: "minislot", name: "ミニスロット", symbol: "★", color: "#fdd835",
     desc: "リールを止める腕試し", pay: "星がそろえば大当たり" },
   { id: "crash", name: "星屑クラッシュ", symbol: "墜", color: "#26c6da",
-    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約108%" },
+    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約112%" },
 ] as const;
 type SideId = (typeof SIDE_GAMES)[number]["id"];
 
@@ -143,7 +147,7 @@ const SIDE_DIVISORS: Record<string, number> = {
   pachinko: 1400, roulette: 900, horserace: 900,
   wheel: 900, pusher: 700, scratch: 900, bingo: 900,
   blackjack: 900, poker: 700, highlow: 900,
-  dice: 1300, minislot: 400, crash: 900,
+  dice: 950, minislot: 400, crash: 900,
 };
 
 export function GambleHall(props: GambleHallProps) {
@@ -152,7 +156,13 @@ export function GambleHall(props: GambleHallProps) {
   const machines = 1;
   // no floor: every speed level really does spin faster
   // (the old 0.22s floor made Lv12+ a paid no-op)
-  const spinSec = 0.7;
+  // Auto pacing (user: オートが早すぎてドパが出ない):
+  // the old 0.7s spin + 42ms gap buried the win
+  // count-up under the next spin. One spin now takes
+  // 1.0s and auto waits after the result — longer the
+  // bigger the win — so the number lands before the
+  // next bet leaves.
+  const spinSec = 1.0;
   // the floor first: pick a cabinet, then sit at it
   const [view, setView] = useState<"floor" | "slot" | SideId>("floor");
   const [leaveAsk, setLeaveAsk] = useState(false);
@@ -376,7 +386,9 @@ export function GambleHall(props: GambleHallProps) {
       s.spinning = false;
       setSpinning(false);
       if (s.auto) {
-        window.setTimeout(() => spinRef.current(), spinSec * 60);
+        const pause = tier >= 3 ? 2600 : tier === 2 ? 2000
+          : tier === 1 ? 1300 : 700;
+        window.setTimeout(() => spinRef.current(), pause);
       }
     }, tickMs);
   };
@@ -731,7 +743,7 @@ export function GambleHall(props: GambleHallProps) {
               {cabinet(
                 "★メインスロット", "777", "#e53935",
                 "オート回転・配当表そのまま（強化なし）",
-                "777で777倍・星3連100倍・その他3連4倍（3連 約27%）",
+                "777で777倍・星3連100倍・◆3連50倍・♥3連10倍・他3連4倍（3連 約27%）",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
               )}
@@ -793,7 +805,7 @@ export function GambleHall(props: GambleHallProps) {
                 </span>
               )}
               <span className={`font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                777=777倍・★★★=100倍・他3連=4倍
+                777=777倍・★★★=100倍・◆◆◆=50倍・♥♥♥=10倍・他3連=4倍
               </span>
               {streak >= 2 && (
                 <span className="font-black text-[#ff7043]">{streak}連チャン中！</span>
@@ -885,12 +897,12 @@ export function GambleHall(props: GambleHallProps) {
                     setConfirmAll(false);
                     toggleAuto();
                   }}>
-                  {auto ? "オート停止" : `オート開始（${spinSec.toFixed(2)}秒/回）`}
+                  {auto ? "オート停止" : "オート開始（ゆっくり）"}
                 </button>
               </div>
             )}
             <p className={`mt-2 text-center font-bold ${perf ? "text-[16px]" : "text-[14.5px] opacity-80"}`}>
-              配当表（そろった1ライン）：777=777倍 ★★★=100倍 その他の3連は全部4倍。3連は約27%で出る
+              配当表（そろった1ライン）：777=777倍 ★★★=100倍 ◆◆◆=50倍 ♥♥♥=10倍 その他の3連は4倍。3連は約27%で出る
             </p>
           </div>
           </>

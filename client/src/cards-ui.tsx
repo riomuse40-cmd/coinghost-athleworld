@@ -788,13 +788,13 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
     if (mine > 21) {
       note = `バースト！${mine}で負け`;
     } else if (dealer > 21) {
-      gain = Math.round(s.bet * 2.2 * bonus);
+      gain = Math.round(s.bet * 2.3 * bonus);
       note = `ディーラーがバースト（${dealer}）！勝ち`;
     } else if (mine === 21 && s.mine.length === 2 && dealer !== 21) {
-      gain = Math.round(s.bet * 3 * bonus);
+      gain = Math.round(s.bet * 3.2 * bonus);
       note = "ブラックジャックで勝ち！";
     } else if (mine > dealer) {
-      gain = Math.round(s.bet * 2.2 * bonus);
+      gain = Math.round(s.bet * 2.3 * bonus);
       note = `${mine}対${dealer}で勝ち！`;
     } else if (mine === dealer) {
       gain = s.bet;

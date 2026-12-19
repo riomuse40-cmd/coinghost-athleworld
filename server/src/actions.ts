@@ -591,7 +591,7 @@ async function settleRatedCpu(
   if (!fighter) return false;
   const pending = fighter.matchState === "cancelled" ||
     (fighter.matchState === "waiting" && fighter.queueAt > 0 &&
-      now - fighter.queueAt >= 18000);
+      now - fighter.queueAt >= 58000);
   if (!pending) return false;
   // the CPU was tuned to this rating, so the expectation is
   // even; written as the same Elo the human resolution uses

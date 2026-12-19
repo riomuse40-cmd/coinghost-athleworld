@@ -191,9 +191,9 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
     const cmp = pokerCompare(myNew, cpuNew);
     const myCat = pokerEval(myNew).cat;
     const gained =
-      cmp > 0 ? 380 + myCat * 110 + power * 35
-      : cmp === 0 ? 260
-      : 140 + myCat * 40;
+      cmp > 0 ? 430 + myCat * 120 + power * 35
+      : cmp === 0 ? 300
+      : 160 + myCat * 45;
     setHand(myNew);
     setCpu(cpuNew);
     setDeck(rest);
@@ -439,7 +439,7 @@ export function HighLowGame({ perf, power, fee, onFinish }: CardGameProps) {
     const nextCard = deck[pos + 1] as Card;
     const diff = val(nextCard.rank) - val(current.rank);
     const correct = diff === 0 || (higher ? diff > 0 : diff < 0);
-    const gained = correct ? 90 + streak * 30 + power * 18 : 0;
+    const gained = correct ? 105 + streak * 35 + power * 18 : 0;
     const newScore = score + gained;
     setRevealed(nextCard);
     setScore(newScore);
@@ -741,10 +741,10 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
       gained = SLOT_TRIPLE[syms[0] as string] ?? 400;
       note = `${syms[0]}が3つそろった！ +${gained}点`;
     } else if (syms[0] === syms[1] || syms[1] === syms[2] || syms[0] === syms[2]) {
-      gained = 160;
+      gained = 200;
       note = `2つそろった +${gained}点`;
     } else if (syms.includes("★")) {
-      gained = 60;
+      gained = 90;
       note = `星が1つ +${gained}点`;
     }
     const total = score + gained;
@@ -792,7 +792,7 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
         onClick={startSpin}
       />
       <p className={`mt-2 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
-        3つそろうと ★1000点・7は900点・◆600点・♥520点・●460点・♣400点。2つで160点、星1つで60点
+        3つそろうと ★1000点・7は900点・◆600点・♥520点・●460点・♣400点。2つで200点、星1つで90点
       </p>
     </div>
   );

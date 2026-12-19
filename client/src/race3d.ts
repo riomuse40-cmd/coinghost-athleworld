@@ -568,6 +568,15 @@ function buildWorldRange(
       sheen, 0, 1, from, to);
     g.ribbon(track, ROAD_HALF * 0.16, ROAD_HALF * 0.52, 0.035,
       sheen, 0, 1, from, to);
+    // glowing gold edge lines just inside the rumble
+    // strips: the road outline reads from far away and
+    // streams past like a light trail at speed
+    const glow = (i: number) => inGlide(i) ? "#4fc3f7" : "#ffd54f";
+    const glowE = detail === 3 ? 0.75 : 0.45;
+    g.ribbon(track, -ROAD_HALF + 0.55, -ROAD_HALF + 1.05, 0.045,
+      glow, glowE, 1, from, to);
+    g.ribbon(track, ROAD_HALF - 1.05, ROAD_HALF - 0.55, 0.045,
+      glow, glowE, 1, from, to);
   }
 
   // ----- shortcuts (hidden) -----
@@ -826,14 +835,17 @@ function buildWorldRange(
     }
   }
 
-  // top-quality dressing: festival banner poles along
-  // the straights and glowing reflectors on the rails,
-  // so the road edge sparkles as it streams past
-  if (detail === 3) {
+  // festival banner poles along the straights and
+  // glowing reflectors on the rails, so the road edge
+  // sparkles as it streams past — dense at top quality,
+  // sparser (but present) in normal mode; light and
+  // performance skip them entirely to hold frame rate
+  if (detail >= 2) {
     const bannerCols = ["#ef5350", "#42a5f5", "#ffee58", "#ab47bc", "#66bb6a"];
-    for (let i = from; i < to; i += 16) {
+    const bannerStep = detail === 3 ? 16 : 24;
+    for (let i = from; i < to; i += bannerStep) {
       if (inGlide(i)) continue;
-      const side = Math.floor(i / 16) % 2 === 0 ? -1 : 1;
+      const side = Math.floor(i / bannerStep) % 2 === 0 ? -1 : 1;
       const f = frameAt(track, i * SEG_LEN);
       g.xf = xfAt(f, side * ROAD_HALF * 1.62);
       g.cylinder(0, 4.6, 0, 0.14, 9.2, "#263238", 6);
@@ -846,7 +858,7 @@ function buildWorldRange(
           bannerCols.length] as string, 0, 0.18);
     }
     for (const side of [-1, 1])
-      for (let i = from; i < to; i += 6) {
+      for (let i = from; i < to; i += detail === 3 ? 6 : 9) {
         const f = frameAt(track, i * SEG_LEN);
         g.xf = xfAt(f, side * ROAD_HALF * 1.46);
         g.box(0, 1.32, 0, 0.34, 0.34, 0.34,
@@ -2155,7 +2167,8 @@ export class Race3D {
             this.spawn(rear(player, side),
               [(Math.random() - 0.5) * 7 - pf.tx * 7, 2 + Math.random() * 4,
                (Math.random() - 0.5) * 7 - pf.tz * 7],
-              tierCols[tier] as string, 0.55, 0.36, 0.4, 0.95);
+              tierCols[tier] as string,
+              0.45 + tier * 0.22, 0.38, 0.4, 0.95);
         }
       }
       if (p.boostT > 0) {
@@ -2165,13 +2178,40 @@ export class Race3D {
             this.spawn(rear(player, side * 0.55),
               [-pf.tx * (16 + Math.random() * 8), 0.4,
                -pf.tz * (16 + Math.random() * 8)],
-              cols[p.boostTier] || "#ffa726", 1.35, 0.32, -1.6, 0.95);
+              cols[p.boostTier] || "#ffa726",
+              1.05 + p.boostTier * 0.45, 0.34, -1.6, 0.95);
           if (Math.random() < 0.7 * spawnScale)
             this.spawn(rear(player, side * 0.55),
               [-pf.tx * (11 + Math.random() * 5), 0.3,
                -pf.tz * (11 + Math.random() * 5)],
               "#fff8e1", 0.7, 0.2, -1.2, 0.9);
         }
+      }
+      // hidden surge: white-gold wind streaks streaming
+      // past the kart so the extra acceleration is felt
+      // in the picture, never named on screen. Top modes
+      // also get faint speed streaks at full pace.
+      if (p.sjSurgeT > 0 && this.detail >= 1) {
+        for (const side of [-1, 1])
+          if (Math.random() < 0.95 * spawnScale)
+            this.spawn(
+              [kartPos[0] + pf.rx * side * (2.6 + Math.random() * 2.2),
+               kartPos[1] + 0.8 + Math.random() * 1.8,
+               kartPos[2] + pf.rz * side * (2.6 + Math.random() * 2.2)],
+              [-pf.tx * (26 + Math.random() * 12), 0.2,
+               -pf.tz * (26 + Math.random() * 12)],
+              Math.random() < 0.5 ? "#ffffff" : "#ffe082",
+              0.5, 0.3, -0.4, 0.85);
+      } else if (this.detail >= 2 && speedPct > 1.08 &&
+          s.phase === "racing" && Math.random() < 0.55) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this.spawn(
+          [kartPos[0] + pf.rx * side * (4.5 + Math.random() * 4),
+           kartPos[1] + 1 + Math.random() * 3,
+           kartPos[2] + pf.rz * side * (4.5 + Math.random() * 4)],
+          [-pf.tx * (30 + Math.random() * 14), 0,
+           -pf.tz * (30 + Math.random() * 14)],
+          "#e3f2fd", 0.42, 0.26, -0.3, 0.5);
       }
       // revving on the grid: exhaust flame whose colour
       // is the verdict — red too early, green in the

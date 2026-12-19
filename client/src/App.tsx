@@ -3936,7 +3936,7 @@ export function App() {
                       : ""}
                     {hud.arenaMode === "rated"
                       ? hud.matchState === "waiting"
-                        ? ` ・ レート${hud.rating} 相手を探し中… あと${hud.waitIn}秒でCPU戦`
+                        ? ` ・ レート${hud.rating} 相手を募集中… あと${hud.waitIn}秒でCPU戦`
                         : hud.opponentName
                           ? ` ・ vs ${hud.opponentName}（レート${hud.opponentRating}）`
                           : ""
@@ -3950,7 +3950,9 @@ export function App() {
                       ? " ・ 👀観戦中"
                       : hud.arenaMode === "cpu" || hud.arenaMode === "ffaCpu" || hud.arenaMode === "teamCpu"
                         ? ` ・ CPU${hud.cpuCount}体（${["弱い", "ふつう", "強い", "鬼"][hud.cpuDifficulty] ?? ""}）`
-                        : ` ・ ${Math.max(1, hud.arenaCount)}人`}
+                        : hud.arenaMode === "ffa"
+                          ? ` ・ 参加者募集中 ${Math.max(1, hud.arenaCount)}/8人`
+                          : ` ・ ${Math.max(1, hud.arenaCount)}人`}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5">
@@ -5717,7 +5719,7 @@ export function App() {
                                 </div>
                               </div>
                               <p className="mt-1 text-[14px] font-bold leading-relaxed text-white/80">
-                                レートの近い相手と1対1、先に3KOで決着。勝つとレートが上がり、負けると下がる（格上を倒すほど大きく動く）。相手を探しているあいだも自由に動けて、20秒見つからなければレートに合った強さのCPU戦になり、その勝敗でもレートが動く（通常のCPU戦では動かない）。相手が切断したら勝ちになる。試合中は退出もショップもできない。武器ルールは上の選択が効く。
+                                レートの近い相手と1対1、先に3KOで決着。勝つとレートが上がり、負けると下がる（格上を倒すほど大きく動く）。相手を探しているあいだも自由に動けて、60秒募集して見つからなければレートに合った強さのCPU戦になり、その勝敗でもレートが動く（通常のCPU戦では動かない）。相手が切断したら勝ちになる。試合中は退出もショップもできない。武器ルールは上の選択が効く。
                               </p>
                               <button type="button"
                                 disabled={!hud?.duelUnlocked || !onlineEnabled}
@@ -5763,18 +5765,18 @@ export function App() {
                                 <span className="block text-[12px] font-bold opacity-80">先に3KO・レートは動かない</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked || !onlineEnabled}
-                                aria-label="フリーフォーオール（CPUなし）を始める"
+                                aria-label="オンライン フリーフォーオール（最大8人・参加者募集中）を始める"
                                 onClick={() => startOnlineBattle("ffa")}
                                 className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
-                                フリーフォーオール
-                                <span className="block text-[12px] font-bold opacity-80">CPUなし・最大8人・先に5KO</span>
+                                オンライン フリーフォーオール
+                                <span className="block text-[12px] font-bold opacity-80">人を募集して最大8人・先に5KO</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
-                                aria-label="フリーフォーオール（CPUあり）を始める"
+                                aria-label="CPU フリーフォーオール（8人乱戦）を始める"
                                 onClick={() => startCpuBattle(cpuDifficulty, "ffaCpu")}
                                 className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
-                                フリーフォーオール
-                                <span className="block text-[12px] font-bold opacity-80">CPUあり・8人乱戦・先に5KO</span>
+                                CPU フリーフォーオール
+                                <span className="block text-[12px] font-bold opacity-80">CPU8人乱戦・先に5KO</span>
                               </button>
                             </div>
                             <div className="mt-3 text-[15px] font-black">チーム戦の人数</div>
@@ -7121,7 +7123,7 @@ export function App() {
                   当たる範囲で、弧を描いて振り、踏み込みながら当てるぶん
                   威力と吹き飛ばしが大きい。振る・撃つときは体も腕も
                   一緒に動き、銃は反動で跳ねて銃口が光る。
-                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒見つからなければレートに合った強さのCPU戦に切り替わり、その勝敗でもレートが増減して保存される（通常のCPU戦・カジュアル・FFA・チーム戦ではレートは動かない）。途中で抜けると負けになる。CPUの強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
+                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、60秒募集して見つからなければレートに合った強さのCPU戦に切り替わり、その勝敗でもレートが増減して保存される（通常のCPU戦・カジュアル・FFA・チーム戦ではレートは動かない）。途中で抜けると負けになる。CPUの強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
                   バネで高所へ、巡回フェリーも乗りこなそう。
                   倒すとコインとスコア（連勝・高難易度で増える）、倒されても2.2秒で復活する。</p>
                 <p><span className="text-[#0277bd]">共有版とサーバー版</span><br />
