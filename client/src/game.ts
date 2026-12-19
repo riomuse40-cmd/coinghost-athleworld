@@ -5865,6 +5865,18 @@ export class Game {
   // the average and the worst recent sample in ms, so a
   // regression past one frame is a number, not a feeling.
   private inputStampAt = 0;
+  // event.timeStamp is normally on performance.now()'s
+  // clock, but some synthetic/embedded dispatchers stamp
+  // epoch ms instead — normalize, or every sample would
+  // be discarded as out of range and the HUD would show
+  // no latency at all on exactly the laggy setups that
+  // need measuring
+  private stampOf(t: number): number {
+    const now = performance.now();
+    if (!t || t < 0) return now;
+    const rel = t > now + 5000 ? t - performance.timeOrigin : t;
+    return rel >= 0 && rel <= now + 100 ? rel : now;
+  }
   private inputLatencyEma = 0;
   private inputLatencyMax = 0;
   private inputSamples = 0;
@@ -6407,8 +6419,8 @@ export class Game {
           // meant the governor could never help a weak CPU
           // (Intel N100 report: ラグが酷い). Text sprites
           // stay readable at these floors.
-          const floor = this.perf ? 0.65 : this.light ? 0.75
-            : this.normal ? 0.78 : 0.75;
+          const floor = this.perf ? 0.6 : this.light ? 0.7
+            : this.normal ? 0.68 : 0.66;
           const work = this.drawEma + this.updateEma;
           // a missed 60fps frame is not a reason to blur
           // the game: decoration sheds first (shed/fxLevel
@@ -6455,12 +6467,16 @@ export class Game {
       if (this.started && !this.paused && this.adaptWarmup === 0 &&
           this.save.quality !== "pretty") {
         if (this.budgetCooldown > 0) this.budgetCooldown -= 1;
-        if (this.frameEma > 0.026 && this.budgetScale > 0.55) {
+        if (this.frameEma > 0.026 && this.budgetScale > 0.45) {
           // still missing after every cache: shed pixels
           // proportionally (fill cost scales with area),
-          // targeting ~55fps, floor 55% of the budget
+          // targeting ~55fps, floor 45% of the budget — the
+          // old 55% floor left weak devices stuck at
+          // 26-28fps with nothing left to shed; holding
+          // 30fps outranks the last pixels, and the
+          // climb-back below restores them with headroom
           const f = Math.max(0.82, Math.sqrt(0.018 / this.frameEma));
-          this.budgetScale = Math.max(0.55, this.budgetScale * f);
+          this.budgetScale = Math.max(0.45, this.budgetScale * f);
           this.budgetCooldown = 600;
         } else if (this.frameEma < 0.0175 &&
             this.budgetCooldown === 0 && this.budgetScale < 1) {
@@ -7885,10 +7901,10 @@ export class Game {
     this.emitHud();
   }
 
-  touch(name: "left" | "right" | "down" | "jump" | "dash" | "attack", down: boolean) {
+  touch(name: "left" | "right" | "down" | "jump" | "dash" | "attack", down: boolean, stamp = 0) {
     this.unlockAudio();
     if (down && this.started && !this.paused && this.inputStampAt === 0)
-      this.inputStampAt = performance.now();
+      this.inputStampAt = this.stampOf(stamp);
     if (name === "attack") {
       this.input.attack = down;
       if (down) this.tryFire(); // no frame of input lag
@@ -12612,7 +12628,11 @@ export class Game {
     this.unlockAudio();
     if (e.repeat) return;
     if (this.started && !this.paused && this.inputStampAt === 0)
-      this.inputStampAt = performance.now();
+      // stamp the press itself (event creation), not when
+      // this handler got the main thread: on a laggy frame
+      // the queue wait IS part of the felt delay, and the
+      // HUD average/max must not hide it
+      this.inputStampAt = this.stampOf(e.timeStamp);
     const wasJump = this.input.jump;
     const wasDash = this.input.dash;
     const wasDown = this.input.down;
