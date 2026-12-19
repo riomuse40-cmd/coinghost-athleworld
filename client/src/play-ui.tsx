@@ -35,7 +35,7 @@ import {
 PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
-PLAY_RIVAL_TARGET, gambleItemBonus, gearEffectText,
+PLAY_RIVAL_TARGET, gambleItemBonus, gambleItemValueLog, gearEffectText,
 playCollectionBonus, playRewardMult, playFeaturedKind,
   PLAY_FEATURED_BONUS,
 playGearById, playGearRewardBonus,
@@ -76,6 +76,8 @@ export interface PlayScreenProps {
     outcome: "win" | "lose" | "draw", ratio: number,
   ) => string[];
   onBuyCollection: (id: string) => boolean;
+  onExchangeGambleItems: (onlyId?: string) => number;
+  clearedCount: number;
   onSelectGear: (id: string) => void;
   // fees and prizes move as log10 end to end, so a purse
   // past the double ceiling stakes and wins at full size
@@ -981,8 +983,17 @@ export function PlayScreen(props: PlayScreenProps) {
               </summary>
               <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
                 ギャンブルで勝ったり高得点を出すと落ちる。売っていない。
-                1種ごとに広場の報酬+0.3%、転生しても残る
+                1種ごとに広場の報酬+0.3%、転生しても残る。
+                余った分（2個目から）はコインに交換できる。各1個は残るのでボーナスは減らない
               </p>
+              <button
+                type="button"
+                aria-label="限定アイテムの余りを全部コインに交換する"
+                className={`mt-2 rounded-full px-4 py-2 font-black ${perf ? "bg-[#f9a825] text-[18px] text-[#263238]" : "bg-[#f9a825] text-[16.5px] text-[#263238]"}`}
+                onClick={() => props.onExchangeGambleItems()}
+              >
+                余りを全部コインに交換
+              </button>
               <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                 {GAMBLE_ITEMS.map((item) => {
                   const count = props.gambleItems[item.id] ?? 0;
@@ -999,6 +1010,16 @@ export function PlayScreen(props: PlayScreenProps) {
                         [{GAMBLE_RARITIES[item.rarity]}]
                       </span>{" "}
                       {count > 0 ? `${item.name} ×${count}` : "？？？"}
+                      {count > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`${item.name}の余り${count - 1}個をコインに交換する`}
+                          className="ml-2 rounded-full bg-[#2e7d32] px-3 py-1 text-[13.5px] font-black text-white"
+                          onClick={() => props.onExchangeGambleItems(item.id)}
+                        >
+                          余り{count - 1}個を{fmtLog10(gambleItemValueLog(item.rarity, props.clearedCount) + Math.log10(count - 1))}枚に交換
+                        </button>
+                      )}
                     </div>
                   );
                 })}

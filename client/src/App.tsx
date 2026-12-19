@@ -7251,6 +7251,9 @@ export function App() {
             onBuyGear={(id) => gameRef.current?.buyPlayGear(id) ?? false}
             onBuyGearAll={(kind) => gameRef.current?.buyPlayGearAll(kind) ?? 0}
             onBuyCollection={(id) => gameRef.current?.buyPlayCollection(id) ?? false}
+            onExchangeGambleItems={(onlyId) =>
+              gameRef.current?.exchangeGambleDuplicates(onlyId) ?? -1}
+            clearedCount={hud?.cleared.length ?? 0}
             onSelectGear={(id) => gameRef.current?.setPlayGear(id)}
             onPayFee={(kind, feeLog, allIn) => gameRef.current?.payPlayFeeLog10(kind, feeLog, allIn) ?? -1}
             onReward={(kind, score, rewardLog, match) => {

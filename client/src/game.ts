@@ -111,7 +111,7 @@
 // outfit ever leaps a gate that needs a technique.
 
 import {
-GAMBLE_ITEMS, PLAY_COLLECTION, PLAY_FEES_LOG, PLAY_GEAR, PLAY_KIND_IDS,
+GAMBLE_ITEMS, gambleItemValueLog, PLAY_COLLECTION, PLAY_FEES_LOG, PLAY_GEAR, PLAY_KIND_IDS,
 defaultPlayGear, gearEffectText, playGearById, playRatingDelta,
 type PlayKind,
 } from "./play";
@@ -6964,6 +6964,32 @@ export class Game {
       this.emitHud();
     }
     return names;
+  }
+  // 限定アイテム交換: trade duplicate limited items for
+  // coins (one of each kind always stays, so the plaza
+  // reward bonus never drops). Returns coins log10 paid.
+  exchangeGambleDuplicates(onlyId?: string): number {
+    let totalLog = -1;
+    let traded = 0;
+    for (const item of GAMBLE_ITEMS) {
+      if (onlyId && item.id !== onlyId) continue;
+      const count = this.save.gambleItems[item.id] ?? 0;
+      const extra = count - 1;
+      if (extra <= 0) continue;
+      this.save.gambleItems[item.id] = 1;
+      traded += extra;
+      const valueLog = gambleItemValueLog(
+        item.rarity, this.save.cleared.length) + Math.log10(extra);
+      totalLog = logAddAmount(totalLog, valueLog);
+    }
+    if (traded === 0 || totalLog < 0) return -1;
+    this.earnCoinsLog10(totalLog);
+    this.toast(
+      `限定アイテムの余り${traded}個をコイン${fmtLog10(totalLog)}枚に交換した（各1個は残して報酬ボーナス維持）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return totalLog;
   }
   // the entry fee: only the listed stakes — or the whole
   // purse on an all-in bet, after the plaza's own confirm

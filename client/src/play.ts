@@ -881,6 +881,13 @@ export const GAMBLE_ITEMS: GambleItemDef[] = GAMBLE_ITEM_NAMES.flatMap(
 );
 export const gambleItemBonus = (distinctOwned: number): number =>
   1 + Math.min(GAMBLE_ITEMS.length, Math.max(0, distinctOwned)) * 0.003;
+// 限定アイテムの使い道: duplicates exchange for coins.
+// One of each kind stays for the plaza reward bonus;
+// every extra copy is worth 500 x 8^rarity coins, scaled
+// by cleared stages like other side income.
+export const gambleItemValueLog = (rarity: number, cleared: number): number =>
+  Math.log10(500) + rarity * Math.log10(8) +
+  Math.min(5, Math.max(0, cleared)) * Math.log10(2);
 // kinds whose rounds can drop the limited items
 export const PLAY_GAMBLE_KINDS: PlayKind[] = [
   "autoslot", "pachinko", "roulette", "horserace", "wheel",
