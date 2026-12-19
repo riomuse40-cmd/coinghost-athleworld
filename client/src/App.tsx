@@ -2164,7 +2164,7 @@ export function App() {
       // reading rankings or typing chat must not cost a lap:
       // freeze the fox while the sheet is up (presence keeps
       // beating, so everyone still sees you standing there)
-      if (startedRef.current && gameRef.current) {
+      if (gameRef.current) {
         gameRef.current.setPaused(true);
         onlinePausedGameRef.current = true;
       }
@@ -2189,7 +2189,7 @@ export function App() {
   const mapPausedGameRef = useRef(false);
   const openMap = useCallback(() => {
     setMapPanel(true);
-    if (startedRef.current && gameRef.current) {
+    if (gameRef.current) {
       gameRef.current.setPaused(true);
       mapPausedGameRef.current = true;
     }
@@ -3460,7 +3460,7 @@ export function App() {
     }
     setRaceOpen(true);
     raceOpenRef.current = true;
-    if (startedRef.current && gameRef.current) {
+    if (gameRef.current) {
       gameRef.current.setPaused(true);
       racePausedRef.current = true;
     }
@@ -3480,7 +3480,7 @@ export function App() {
     }
     setPlayVersusFirst(versusFirst);
     setPlayOpen(true);
-    if (startedRef.current && gameRef.current) {
+    if (gameRef.current) {
       gameRef.current.setPaused(true);
       playPausedRef.current = true;
     }
@@ -3498,7 +3498,7 @@ export function App() {
       return;
     }
     setGambleOpen(true);
-    if (startedRef.current && gameRef.current) {
+    if (gameRef.current) {
       gameRef.current.setPaused(true);
       gamblePausedRef.current = true;
     }
@@ -3685,11 +3685,16 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop]);
 
+  // cg-blitcrop-0736: while any sheet is up, the title,
+  // HUD, minimap and touch pads behind it are not painted
+  // at all — they used to peek around the sheet edges
+  // (the title's 操作端末 row sat right where the duel
+  // lobby's mode buttons land) and cost a full DOM layer
+  // over the canvas on weak devices
+  const panelOpen = paused || settings || help || onlinePanel ||
+    mapPanel || !!lobbyPanel || raceOpen || playOpen || gambleOpen;
   const bulk =
-    started && !paused && !settings && !help && !onlinePanel &&
-    !mapPanel && !lobbyPanel
-      ? hud?.bulk ?? null
-      : null;
+    started && !panelOpen ? hud?.bulk ?? null : null;
   const bulkSel =
     bulkConfirm && bulk &&
     bulkConfirm.kind === bulk.kind && bulkConfirm.ref === bulk.ref
@@ -3729,7 +3734,7 @@ export function App() {
             until the fox actually enters */}
         <div
           className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-1.5 pb-1.5 pt-safe-offset-2"
-          style={started ? undefined : { display: "none" }}
+          style={started && !panelOpen ? undefined : { display: "none" }}
         >
           <div className="cg-hud-top flex items-start justify-between gap-2">
             <div className="flex min-w-0 shrink items-center gap-1.5 rounded-full bg-[#141c3d]/72 py-1.5 pl-2 pr-3.5 text-white ring-1 ring-[#ffd93b]/60">
@@ -4056,7 +4061,7 @@ export function App() {
           type="button"
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
-          style={started ? undefined : { display: "none" }}
+          style={started && !panelOpen ? undefined : { display: "none" }}
           className={`absolute right-2.5 top-[17rem] h-56 w-14 border border-[#c9a227]/70 bg-[#0d1230]/70 active:bg-[#0d1230]/90 [@media(max-height:720px)]:top-[10.5rem] [@media(max-height:720px)]:h-36 [@media(max-height:480px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
         >
           <span className="absolute inset-x-0 top-1 text-center text-[13px] font-black text-[#e3c565]">地図</span>
@@ -4121,7 +4126,7 @@ export function App() {
         )}
 
         {/* 扉・店のそばで出るボタンと、エモート */}
-        {started && hud?.interact && (
+        {started && !panelOpen && hud?.interact && (
           <button
             type="button"
             aria-label={`${hud.interact}（Eキー）`}
@@ -4132,7 +4137,7 @@ export function App() {
             <span className="ml-2 rounded-md bg-[#5d4037]/15 px-1.5 py-0.5 text-[13px]">E</span>
           </button>
         )}
-        {started && (
+        {started && !panelOpen && (
           <button
             type="button"
             aria-label={`エモート「${hud?.emoteName ?? ""}」（Gキー）`}
@@ -4322,7 +4327,7 @@ export function App() {
             narrow phone, and grow on landscape/tablet.
             上 (jump/glide-rise) sits over ◀▶ on the left and
             again as the big right key — no missing up key. */}
-        {started && hud?.arenaMode !== "spectate" && isMobileKeys && (
+        {started && !panelOpen && hud?.arenaMode !== "spectate" && isMobileKeys && (
           <div className="cg-touch absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 pb-safe">
             <div className="flex flex-col items-start gap-2">
               <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.5rem,19vw)] w-[min(11.5rem,42vw)] whitespace-nowrap text-[27px]" : "h-14 w-36 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
@@ -4383,7 +4388,7 @@ export function App() {
         )}
 
         {/* title / start overlay */}
-        {!started && (
+        {!started && !panelOpen && (
           <div className={`cg-title-wrap absolute inset-0 flex overflow-y-auto bg-[#070b1e]/55 px-4 pb-safe-offset-4 pt-safe-offset-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
             <div className="cg-title-panel m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-4 text-center text-white shadow-2xl sm:px-7">
               <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
