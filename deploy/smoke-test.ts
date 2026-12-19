@@ -303,7 +303,7 @@ check("abandoning rated CPU match is a loss",
 // unlocks, a wrong code is refused, and a grant lands
 // in the stored save
 const cheat = await action("devCheat", {
-  code: "1021021", kind: "check", slot: 1, ownerSecret: A.secret,
+  code: process.env.CG_CHEAT_CODE ?? "", kind: "check", slot: 1, ownerSecret: A.secret,
 });
 check("dev cheat unlocks in public", cheat.ok === true);
 const cheatWrong = await action("devCheat", {
@@ -314,10 +314,10 @@ const beforeCheat = JSON.parse(
   (await action("loadSave", { slot: 1, ownerSecret: A.secret })).data,
 );
 const grant = await action("devCheat", {
-  code: "1021021", kind: "coins1m", slot: 1, ownerSecret: A.secret,
+  code: process.env.CG_CHEAT_CODE ?? "", kind: "coins1m", slot: 1, ownerSecret: A.secret,
 });
 const sealsGrant = await action("devCheat", {
-  code: "1021021", kind: "seals", slot: 1, ownerSecret: A.secret,
+  code: process.env.CG_CHEAT_CODE ?? "", kind: "seals", slot: 1, ownerSecret: A.secret,
 });
 const afterCheat = JSON.parse(
   (await action("loadSave", { slot: 1, ownerSecret: A.secret })).data,

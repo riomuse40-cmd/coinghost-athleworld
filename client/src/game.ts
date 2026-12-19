@@ -2199,10 +2199,10 @@ export function defaultSave(): SaveData {
   return {
     v: 31,
     playerName: "",
-    // no starting purse: the first lap pays about a dozen coins,
-    // and the first technique costs thousands of those laps until
-    // stamps and foxes have grown the payout
-    coins: 0,
+    // starting purse: enough for the first stamp (120) right
+    // away, so a new player can head-butt an upgrade before
+    // the first lap instead of staring at 0 coins
+    coins: 150,
     coinExp: 0,
     upgrades: {},
     perks: {},
@@ -13474,7 +13474,12 @@ export class Game {
         this.downPressed = false;
       }
       if (this.activeCourseId) {
-        this.timer += dt;
+        // the clock starts on the first step, not on entry:
+        // standing at the gate reading the sign must not
+        // eat the speed bonus (falling back to the start
+        // keeps the clock running, as a lap in progress)
+        if (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded)
+          this.timer += dt;
         this.recAcc += dt;
         if (this.recAcc >= 0.08) {
           this.recAcc = 0;
@@ -15043,7 +15048,7 @@ export class Game {
 
   private emitHud() {
     const nowHud = performance.now();
-    if (this.started && nowHud - this.lastHudAt < 50) return;
+    if (this.started && nowHud - this.lastHudAt < 160) return;
     this.lastHudAt = nowHud;
     const c = this.activeCourseId ? courseById(this.activeCourseId) : null;
     const hud: HudState = {
@@ -19043,7 +19048,7 @@ export class Game {
     if (!b || !this.started || this.activeCourseId || !this.grounded) return;
     const ctx = this.ctx;
     const info = this.blockInfo(b);
-    const bw = cssW < 560 ? Math.min(cssW - 24, 332) : 384;
+    const bw = cssW < 560 ? Math.min(cssW - 88, 272) : 384;
     const pad = 13;
     const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
       ctx.font = font;
@@ -19065,10 +19070,10 @@ export class Game {
     // きれいMAX: larger type in a wider bubble, painted
     // at 3x below; パフォーマンス keeps its own big type
     const phoneBubble = cssW < 560 && !this.perf;
-    const titlePx = this.perf ? 23 : phoneBubble ? 19 : this.flat ? 20 : 22;
-    const bodyPx = this.perf ? 19 : phoneBubble ? 15.5 : this.flat ? 17 : 18;
-    const statusPx = this.perf ? 20.5 : phoneBubble ? 17 : this.flat ? 18 : 19.5;
-    const lh = this.perf ? 26 : phoneBubble ? 20 : this.flat ? 23 : 24;
+    const titlePx = this.perf ? 23 : phoneBubble ? 17 : this.flat ? 20 : 22;
+    const bodyPx = this.perf ? 19 : phoneBubble ? 14 : this.flat ? 17 : 18;
+    const statusPx = this.perf ? 20.5 : phoneBubble ? 15.5 : this.flat ? 18 : 19.5;
+    const lh = this.perf ? 26 : phoneBubble ? 18 : this.flat ? 23 : 24;
     const titleLh = this.perf ? 29 : phoneBubble ? 23 : this.flat ? 26 : 27;
     const statusLh = this.perf ? 27 : phoneBubble ? 21 : this.flat ? 24 : 25;
     const cacheKey =

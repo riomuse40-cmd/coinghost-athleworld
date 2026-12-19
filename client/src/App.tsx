@@ -3898,7 +3898,7 @@ export function App() {
                 賭け場
               </button>
           </div>
-          <div className={`max-w-[min(74vw,20rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`max-w-[min(62vw,17rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}
@@ -4138,7 +4138,7 @@ export function App() {
             aria-label={`エモート「${hud?.emoteName ?? ""}」（Gキー）`}
             title={hud?.emoteName}
             onClick={() => gameRef.current?.playEmote()}
-            className={`absolute ${bulk ? "bottom-[19.5rem] sm:bottom-[19.5rem]" : deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
+            className={`absolute ${bulk ? "hidden" : deviceMode !== "pc" ? "bottom-[11.75rem]" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
           >
             <span aria-hidden="true" className="text-lg leading-none text-[#ffd93b]">★</span>
             エモート
@@ -4215,7 +4215,7 @@ export function App() {
                           totalLog: o.totalLog, nextLog: o.nextLog,
                         })
                       }
-                      className="rounded-xl bg-[#f57c00]/90 px-2 py-2.5 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45"
+                      className="rounded-xl bg-[#f57c00]/90 px-2 py-1.5 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45"
                     >
                       <span className="block text-[15px] font-black">{label}</span>
                       <span className="block text-[12.5px] font-bold tabular-nums opacity-90">
@@ -4385,13 +4385,13 @@ export function App() {
         {/* title / start overlay */}
         {!started && (
           <div className={`absolute inset-0 flex overflow-y-auto bg-[#070b1e]/55 px-4 pb-safe-offset-4 pt-safe-offset-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
-            <div className="m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-5 text-center text-white shadow-2xl sm:px-7">
+            <div className="m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-4 text-center text-white shadow-2xl sm:px-7">
               <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
                 <span className="h-px w-12 bg-[#c9a227]/70" />
                 <span className="text-[15px] font-black tracking-[0.35em]">星屑の塔</span>
                 <span className="h-px w-12 bg-[#c9a227]/70" />
               </div>
-              <div className="font-display text-[36px] font-black leading-[1.2] sm:text-[44px]">
+              <div className="font-display text-[33px] font-black leading-[1.15] sm:text-[44px]">
                 <span className="title-ink">コインゴースト</span>
                 <br />
                 <span className="title-ink">アスレワールド</span>
@@ -4409,14 +4409,14 @@ export function App() {
               )}
               <div className="mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2 text-left" aria-label="遊びの流れ">
                 {[
-                  ["1", "アスレを1周", "ゴールでコインがまとめて跳ねる"],
-                  ["2", "頭突きで強化", "工房のブロックを下から叩いて買う"],
-                  ["3", "影狐と技", "影狐が最速で稼ぐ。技を覚えて登る"],
+                  ["1", "アスレを1周", "ゴールで\nコイン跳ねる"],
+                  ["2", "頭突きで強化", "ブロックを\n叩いて買う"],
+                  ["3", "影狐と技", "影狐が稼ぐ\n技で登る"],
                 ].map(([n, t, d]) => (
-                  <div key={n} className="border border-[#c9a227]/50 bg-white/5 px-2.5 py-2">
+                  <div key={n} className="border border-[#c9a227]/50 bg-white/5 px-2 py-2">
                     <div className="text-[13px] font-black text-[#e3c565]">{n}</div>
-                    <div className="text-[15px] font-black leading-tight text-white">{t}</div>
-                    <div className="mt-0.5 text-[12.5px] font-bold leading-snug text-white/70">{d}</div>
+                    <div className="whitespace-nowrap text-[13.5px] font-black leading-tight text-white sm:text-[15px]">{t}</div>
+                    <div className="mt-0.5 whitespace-pre-line text-[11.5px] font-bold leading-snug text-white/70 sm:text-[12.5px]">{d}</div>
                   </div>
                 ))}
               </div>
@@ -4442,8 +4442,45 @@ export function App() {
                   もう一度ログインすると、セーブの続きから遊べる。
                 </p>
               )}
-              <div className="mx-auto mt-3 flex max-w-sm items-center justify-center gap-2" role="radiogroup" aria-label="操作する端末（タイトル）">
-                <span className="text-[14px] font-black text-white/70">操作</span>
+              <div className="mx-auto mt-3 grid max-w-sm grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  aria-label="決闘場を開く（CPU戦・オンライン戦・レート戦・武器40種）"
+                  onClick={() => openOnline("arena")}
+                  className="border border-[#ffd54f]/80 bg-[#283593]/92 px-1 py-3 text-[16px] font-black text-white active:scale-[0.97] sm:text-[17px]"
+                >
+                  <span className="whitespace-nowrap">⚔ 決闘場</span>
+                  <span className="block text-[11.5px] font-bold leading-snug text-white/85 sm:text-[12.5px]">
+                    {onlineEnabled && onlineCount > 0
+                      ? `いま${onlineCount}人オンライン`
+                      : "CPU・オンライン・レート"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="ギャンブルホール（独立した賭け場・777は777倍・パチンコ）へ行く"
+                  onClick={openGamble}
+                  className="border border-[#ffd54f]/80 bg-[#6a1b9a]/90 px-1 py-3 text-[16px] font-black text-white active:scale-[0.97] sm:text-[17px]"
+                >
+                  <span className="whitespace-nowrap">ギャンブル</span>
+                  <span className="block text-[11.5px] font-bold leading-snug text-white/85 sm:text-[12.5px]">
+                    ホール・777は777倍
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="遊び広場（厳選40種類・対戦レート・課金ショップ）へ行く"
+                  onClick={() => openPlay()}
+                  className="border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-1 py-3 text-[16px] font-black text-white active:scale-[0.97] sm:text-[17px]"
+                >
+                  <span className="whitespace-nowrap">遊び広場</span>
+                  <span className="block text-[11.5px] font-bold leading-snug text-white/85 sm:text-[12.5px]">
+                    厳選40種類・対戦レート
+                  </span>
+                </button>
+              </div>
+              <div className="mx-auto mt-3 flex max-w-sm flex-wrap items-center justify-center gap-1.5 sm:gap-2" role="radiogroup" aria-label="操作する端末（タイトル）">
+                <span className="shrink-0 whitespace-nowrap text-[14px] font-black text-white/70">操作</span>
                 {([["auto", "自動"], ["mobile", "携帯・大きいキー"], ["pc", "PC・キーボード"]] as const).map(([id, name]) => (
                   <button
                     key={id}
@@ -4452,14 +4489,14 @@ export function App() {
                     aria-checked={deviceMode === id}
                     aria-label={`操作する端末を${name}にする（タイトル）`}
                     onClick={() => pickDeviceMode(id)}
-                    className={`rounded-full px-3.5 py-2 text-[14.5px] font-black active:scale-[0.97] ${deviceMode === id ? "bg-[#ffd93b] text-[#4e2a00]" : "bg-white/12 text-white/85"}`}
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-2 text-[13.5px] font-black active:scale-[0.97] sm:px-3.5 sm:text-[14.5px] ${deviceMode === id ? "bg-[#ffd93b] text-[#4e2a00]" : "bg-white/12 text-white/85"}`}
                   >
                     {name}
                   </button>
                 ))}
               </div>
-              {slotPicker(true)}
               {transferPanel(true)}
+              {slotPicker(true)}
               {googleAuth?.configured && (
                 googleAuth.loggedIn ? (
                   <p className="mt-2 text-center text-[14px] font-bold text-[#a5d6a7]">
@@ -4531,7 +4568,7 @@ export function App() {
                     : `転生できる：星の欠片+${fmtCoins(hud.rebirthGain)}個（ポーズ画面か工房の転生ブロックから）`}
                 </p>
               )}
-              <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   aria-label="タイトルからマップを開く"
@@ -4556,19 +4593,6 @@ export function App() {
                       {chatUnread}
                     </span>
                   )}
-                </button>
-                <button
-                  type="button"
-                  aria-label="決闘場を開く（CPU戦・オンライン戦・レート戦・武器40種）"
-                  onClick={() => openOnline("arena")}
-                  className="border border-[#ffd54f]/80 bg-[#283593]/92 py-3 text-[17px] font-black text-white active:scale-[0.97]"
-                >
-                  ⚔ 決闘場
-                  <span className="block text-[12.5px] font-bold text-white/85">
-                    {onlineEnabled && onlineCount > 0
-                      ? `いま${onlineCount}人オンライン・レート戦`
-                      : "CPU戦・オンライン・レート戦"}
-                  </span>
                 </button>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -4610,35 +4634,11 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="遊び広場（厳選40種類・対戦レート・課金ショップ）へ行く"
-                  onClick={() => openPlay()}
-                  className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
-                >
-                  遊び広場
-                </button>
-                <button
-                  type="button"
                   aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決するエアホッケー・ビリヤード・バッティング・PK・卓球）へ直接行く"
                   onClick={() => openPlay(true)}
                   className="shrink-0 border border-[#f8bbd0]/80 bg-[#ad1457]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
                   対戦アリーナ
-                </button>
-                <button
-                  type="button"
-                  aria-label="ギャンブルホール（独立した賭け場・777は777倍・パチンコ）へ行く"
-                  onClick={openGamble}
-                  className="shrink-0 border border-[#ffd54f]/80 bg-[#6a1b9a]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
-                >
-                  ギャンブルホール
-                </button>
-                <button
-                  type="button"
-                  aria-label="決闘場（武器40種・CPU戦・オンライン戦・レート戦・観戦）へ行く"
-                  onClick={() => openOnline("arena")}
-                  className="shrink-0 border border-[#ffd54f]/80 bg-[#283593]/92 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
-                >
-                  ⚔ 決闘場
                 </button>
                 <button
                   type="button"
