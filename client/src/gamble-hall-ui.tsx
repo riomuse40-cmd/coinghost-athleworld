@@ -6,11 +6,11 @@
 // The slot is the main machine and
 // it pays in real coins — the bet is a share of the purse
 // (or a fixed tier, or everything), the payout lands in
-// the purse as a number that visibly jumps, and eight
-// incremental upgrades (payout, luck, auto speed, machine
-// count, combo, jackpot pool, fever, drop luck) stack
-// without a cap. The other gambling games live here too,
-// settled the same way: fee in, chips out as coins.
+// the purse as a number that visibly jumps. The main slot
+// has no upgrades: 777 pays 777x, ★★★ 100x, every other
+// triple 4x, exactly as the paytable at the seat says.
+// The other gambling games live here too, settled the
+// same way: fee in, chips out as coins.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtLog10 } from "./game";
 import { ReelColumn } from "./reel";
@@ -26,6 +26,12 @@ RouletteGame, ScratchGame, WheelGame,
 export interface GambleHallProps {
   perf: boolean;
   pretty?: boolean;
+  // measured frame rate / press latency, shown small in
+  // the hall header: the tower HUD is behind this panel,
+  // so without it the hall's own cost is invisible
+  fps?: number;
+  inputMs?: number;
+  inputMaxMs?: number;
   purseText: string;
   purseLog: number;
   gambleLv: Record<string, number>;
@@ -553,7 +559,12 @@ export function GambleHall(props: GambleHallProps) {
 
   const panel = perf
     ? "bg-white text-[#102027]"
-    : "bg-[#1a1033]/92 text-white ring-1 ring-[#ffd54f]/40";
+    : pretty
+      // cg-max-hall-2355: lacquered cabinet panels at
+      // きれいMAX only — deep gradient, gold edge light,
+      // inner top sheen; other qualities keep the flat panel
+      ? "bg-[linear-gradient(168deg,#2c1a56_0%,#1a1033_46%,#0d0620_100%)] text-white ring-1 ring-[#ffd54f]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-22px_34px_rgba(0,0,0,0.55),0_16px_38px_rgba(0,0,0,0.5)]"
+      : "bg-[#1a1033]/92 text-white ring-1 ring-[#ffd54f]/40";
   const chip = (active: boolean) =>
     `shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 font-black tabular-nums active:scale-[0.97] ${
       active ? "bg-[#c62828] text-white"
@@ -626,7 +637,7 @@ export function GambleHall(props: GambleHallProps) {
   );
 
   const betPanel = (
-    <div className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-3xl px-3 py-2.5 ${panel}`}
+    <div className={`mt-2 flex flex-wrap items-center gap-1 rounded-3xl px-3 py-2 ${panel}`}
       role="group" aria-label="ベット額（コイン投入額）">
       <span className={`font-black ${perf ? "text-[19px]" : "text-[16.5px]"}`}>コイン投入</span>
       {BETS.map((b, i) => (
@@ -647,7 +658,7 @@ export function GambleHall(props: GambleHallProps) {
   );
 
   const seatHeader = (name: string, symbol: string, color: string) => (
-    <div className={`mt-3 overflow-hidden rounded-t-[2rem] rounded-b-3xl px-4 pb-3 pt-2.5 ${panel}`}>
+    <div className={`mt-2 overflow-hidden rounded-t-[2rem] rounded-b-3xl px-4 pb-2 pt-2 ${panel}`}>
       <div className="flex items-center justify-between" aria-hidden>
         {Array.from({ length: 11 }, (_, i) => (
           <span key={i}
@@ -658,12 +669,12 @@ export function GambleHall(props: GambleHallProps) {
             }} />
         ))}
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-3">
-        <span aria-hidden className={`font-black ${perf ? "text-[40px]" : "text-[44px]"}`}
+      <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
+        <span aria-hidden className={`font-black leading-none ${perf ? "text-[34px]" : "text-[36px]"}`}
           style={perf ? { color: "#102027" } : { color, textShadow: `0 0 18px ${color}` }}>
           {symbol}
         </span>
-        <span className={`font-black ${perf ? "text-[26px]" : "text-[24px] text-[#ffd54f]"}`}>
+        <span className={`font-black ${perf ? "text-[24px]" : "text-[22px] text-[#ffd54f]"}`}>
           {name}の台
         </span>
         <span className="flex-1" />
@@ -698,13 +709,23 @@ export function GambleHall(props: GambleHallProps) {
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_50%_0%,rgba(198,40,40,0.35),transparent_65%)]" />
       )}
       <div className="relative mx-auto max-w-3xl px-3 pb-10 pt-3">
-        <div className="flex flex-wrap items-center gap-2">
+        {/* the header rides the top edge so 店を出る is
+            reachable at any scroll depth / screen height */}
+        <div className={`sticky top-0 z-20 -mx-3 flex flex-wrap items-center gap-2 px-3 py-2 ${perf ? "bg-white" : "bg-[#120826]/94"}`}>
           <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[24px] text-[#102027]" : "neon-sign text-[24px] text-[#ffd54f]"} sm:text-[26px]`}>
             ギャンブルホール
           </h2>
           <span className={`hidden font-bold sm:block ${perf ? "text-[16px]" : "text-[14px] text-white/70"}`}>
             台を選んで座って遊ぶ、賭け専用の館
           </span>
+          {(props.fps ?? 0) > 0 && (
+            <span
+              className={`whitespace-nowrap font-bold tabular-nums ${perf ? "text-[14px]" : "text-[11px] text-white/45"}`}
+              aria-label={`フレームレート ${props.fps} FPS、入力遅延 平均${props.inputMs ?? 0}ミリ秒 最大${props.inputMaxMs ?? 0}ミリ秒`}
+            >
+              {props.fps} FPS{(props.inputMs ?? 0) > 0 ? ` ・ 入力${props.inputMs}ms（最大${props.inputMaxMs ?? 0}）` : ""}
+            </span>
+          )}
           <span className="flex-1" />
           <button
             type="button"
@@ -725,6 +746,10 @@ export function GambleHall(props: GambleHallProps) {
           </button>
         </div>
 
+        {/* at the main slot the seat panel repeats the purse,
+            so this summary folds away and the reels + lever
+            fit one phone screen without scrolling */}
+        {view !== "slot" && (
         <div className={`mt-2 rounded-3xl px-4 py-3 ${panel}`} role="status">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums">
             <span className={`font-black ${perf ? "text-[24px]" : "text-[22px]"}`}>
@@ -745,6 +770,7 @@ export function GambleHall(props: GambleHallProps) {
             )}
           </div>
         </div>
+        )}
 
         {view === "floor" && (
           <>
@@ -821,15 +847,36 @@ export function GambleHall(props: GambleHallProps) {
                   今回 {sessionSign > 0 ? "+" : "-"}{fmtLog10(sessionNetLog)}枚
                 </span>
               )}
-              <span className={`font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                777=777倍・★★★=100倍・その他の3連は4倍。3連は約20%で出る
+              <span className={`font-black ${perf ? "text-[20px]" : "text-[17px]"}`}>
+                777=777倍・★★★100倍・他3連4倍
               </span>
               {streak >= 2 && (
                 <span className="font-black text-[#ff7043]">{streak}連チャン中！</span>
               )}
             </div>
+            <div className="mt-1 min-h-[30px] text-center" role="status">
+              {shownWinLog > 0 && shownNetSign > 0 ? (
+                <div className={`dopa-pop font-black tabular-nums leading-tight ${
+                  winTier >= 2 ? "text-[#f9a825]" : "text-[#66bb6a]"
+                } ${perf ? "text-[40px]" : winTier >= 2 ? "text-[44px]" : "text-[36px]"}`}>
+                  +{fmtLog10(shownWinLog)}枚
+                </div>
+              ) : shownWinLog > 0 && shownNetSign < 0 ? (
+                <div className={`font-black tabular-nums leading-tight text-[#90a4ae] ${perf ? "text-[22px]" : "text-[20px]"}`}>
+                  -{fmtLog10(shownWinLog)}枚
+                </div>
+              ) : null}
+              <p className={`font-black tabular-nums ${perf ? "text-[19px]" : "text-[16.5px]"}`}>
+                {flash || "そろった列だけ配当・777は積立全部も"}
+              </p>
+              {drops.length > 0 && (
+                <p className={`font-black text-[#ba68c8] ${perf ? "text-[18px]" : "text-[16px]"}`}>
+                  限定アイテム入手：{drops.join("、")}
+                </p>
+              )}
+            </div>
             <div
-              className={`mx-auto mt-2 grid max-w-[400px] grid-cols-3 gap-2 rounded-3xl p-3 ${
+              className={`mx-auto mt-2 grid max-w-[302px] grid-cols-3 gap-2 rounded-3xl p-2.5 ${
                 winTier >= 2 ? "bg-[#f9a825]" : perf ? "bg-[#eceff1]" : "bg-black/45"
               } ${!perf && winTier >= 2 ? "cabinet-shake" : ""}`}
               role="img" aria-label="スロットの絵柄"
@@ -843,31 +890,16 @@ export function GambleHall(props: GambleHallProps) {
                   durationMs={col === 0 ? 640 : col === 1 ? 1120 : reachSpin ? 2400 : 1600}
                   perf={perf}
                   winRows={winCells.filter((i) => i % 3 === col).map((i) => Math.floor(i / 3))}
-                  textClass={perf ? "text-[56px]" : "text-[52px]"}
+                  textClass={perf ? "text-[48px]" : "text-[44px]"}
                 />
               ))}
             </div>
-            <div className="mt-2 min-h-[64px] text-center" role="status">
-              {shownWinLog > 0 && shownNetSign > 0 ? (
-                <div className={`dopa-pop font-black tabular-nums leading-tight ${
-                  winTier >= 2 ? "text-[#f9a825]" : "text-[#66bb6a]"
-                } ${perf ? "text-[40px]" : winTier >= 2 ? "text-[44px]" : "text-[36px]"}`}>
-                  +{fmtLog10(shownWinLog)}枚
-                </div>
-              ) : shownWinLog > 0 && shownNetSign < 0 ? (
-                <div className={`font-black tabular-nums leading-tight text-[#90a4ae] ${perf ? "text-[22px]" : "text-[20px]"}`}>
-                  -{fmtLog10(shownWinLog)}枚
-                </div>
-              ) : null}
-              <p className={`font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
-                {flash || "3つそろった列だけ配当。777は777倍＋ジャックポット積立全部"}
-              </p>
-              {drops.length > 0 && (
-                <p className={`font-black text-[#ba68c8] ${perf ? "text-[18px]" : "text-[16px]"}`}>
-                  限定アイテム入手：{drops.join("、")}
-                </p>
-              )}
-            </div>
+          </div>
+          {/* spin controls ride the bottom edge: at phone
+              height the seat header + bet panel + reels push
+              回す！ below the fold, and a slot whose lever
+              needs a scroll first has no pull to it */}
+          <div className={`sticky bottom-2 z-10 mt-2 rounded-3xl px-3 py-2 ${panel}`}>
             {confirmAll && isAll ? (
               <div className="flex flex-wrap justify-center gap-2">
                 <button type="button"
@@ -884,11 +916,11 @@ export function GambleHall(props: GambleHallProps) {
                 </button>
               </div>
             ) : (
-              <div className="flex flex-wrap justify-center gap-2">
+              <div className="flex flex-nowrap items-stretch justify-center gap-2">
                 <button type="button"
                   aria-label="スロットを回す"
                   disabled={spinning || auto || !canBet}
-                  className={`rounded-2xl bg-[#c62828] px-8 py-3.5 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[26px]" : "text-[24px]"}`}
+                  className={`shrink-0 rounded-2xl bg-[#c62828] px-7 py-2.5 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[26px]" : "text-[24px]"}`}
                   onClick={() => {
                     if (isAll) { setConfirmAll(true); return; }
                     spinRef.current();
@@ -899,10 +931,10 @@ export function GambleHall(props: GambleHallProps) {
                   aria-label={auto ? "オート回転を止める" : "オートで自動回転を始める"}
                   aria-pressed={auto}
                   disabled={!canBet && !auto}
-                  className={`rounded-2xl px-6 py-3.5 font-black active:scale-[0.98] disabled:opacity-40 ${
+                  className={`min-w-0 flex-1 rounded-2xl px-4 py-2.5 font-black active:scale-[0.98] disabled:opacity-40 ${
                     auto ? "bg-[#f9a825] text-[#263238]"
                     : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-                  } ${perf ? "text-[22px]" : "text-[20px]"}`}
+                  } ${perf ? "text-[21px]" : "text-[18px]"}`}
                   onClick={() => {
                     if (!auto && isAll && !confirmAll) {
                       setConfirmAll(true);
@@ -911,14 +943,14 @@ export function GambleHall(props: GambleHallProps) {
                     setConfirmAll(false);
                     toggleAuto();
                   }}>
-                  {auto ? "オート停止" : "オート開始（速い・演出あり）"}
+                  {auto ? "オート停止" : "オート開始"}
                 </button>
               </div>
             )}
-            <p className={`mt-2 text-center font-bold ${perf ? "text-[16px]" : "text-[14.5px] opacity-80"}`}>
+          </div>
+            <p className={`mt-2 text-center font-bold ${perf ? "text-[16px]" : "text-[14.5px] text-white/80"}`}>
               配当表（そろった1ライン）：777=777倍 ★★★=100倍 その他の3連は4倍。5ライン合計で、3連は約20%で出る。777は積立全部ももらえる
             </p>
-          </div>
           </>
         )}
 

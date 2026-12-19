@@ -3261,6 +3261,8 @@ export interface HudState {
   quality: QualityMode;
   fps: number; // measured frame rate while playing (0 before start)
   inputMs: number; // press->pixels latency EMA, 0 before first press
+  inputMaxMs: number; // worst recent press->pixels sample (decaying)
+  inputSamples: number; // presses measured so far this session
   // fast-renderer diagnostics for the settings screen: the
   // internal resolution it settled on, measured draw/update
   // cost, and how many static scenery tiles are cached
@@ -15300,6 +15302,11 @@ export class Game {
       quality: this.save.quality,
       fps: this.started ? Math.round(1 / Math.max(0.001, this.frameEma)) : 0,
       inputMs: this.inputSamples ? Math.round(this.inputLatencyEma) : 0,
+      // cg-input-max-2355: average alone hides the spikes a
+      // player actually feels, so the HUD also carries the
+      // worst recent sample and how many presses back it
+      inputMaxMs: this.inputSamples ? Math.round(this.inputLatencyMax) : 0,
+      inputSamples: this.inputSamples,
       renderScale: Math.round(this.autoScale * 100) / 100,
       drawMs: Math.round(this.drawEma * 10000) / 10,
       updateMs: Math.round(this.updateEma * 10000) / 10,
@@ -15360,6 +15367,7 @@ export class Game {
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
       hud.altarLv, hud.quality,
       Math.round(hud.fps / (this.flat ? 10 : 5)),
+      Math.round(hud.inputMs / 10), Math.round(hud.inputMaxMs / 10),
       hud.weapon, hud.ownedWeapons.join(","),
       Object.entries(hud.weaponLv).map(([k, v]) => `${k}:${v}`).join(","),
       hud.hpLv, hud.inArena ? 1 : 0, hud.duelUnlocked ? 1 : 0, hud.hp, hud.pvpKills, hud.pvpDeaths,
@@ -16399,6 +16407,28 @@ export class Game {
       g.fillRect(0, 0, 512, 240);
     }, 512, 240);
     ctx.drawImage(glow, cssW / 2 - cssW * 0.42, -30, cssW * 0.84, cssH * 0.34);
+    // cg-max-fg-2355: ground mist pooling along the bottom
+    // corners, drifting against the run — the nearest depth
+    // plane, edges only so the fox's ground stays readable.
+    // きれいMAX only (this whole pass is); the sprite is
+    // painted once and blitted, no per-frame gradient.
+    const mist = this.fxSprite("fg-mist", (g) => {
+      for (let i = 0; i < 7; i++) {
+        const mx = 40 + i * 62;
+        const grad = g.createRadialGradient(mx, 86, 4, mx, 86, 78);
+        grad.addColorStop(0, "rgba(232,242,255,0.34)");
+        grad.addColorStop(1, "rgba(232,242,255,0)");
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 512, 128);
+      }
+    }, 512, 128);
+    const mistDrift = mod(this.camX * 0.34 + t * 9, 512);
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    for (let x = -mistDrift - 512; x < cssW; x += 512)
+      ctx.drawImage(mist, x, cssH - 92, 512, 128);
+    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   private drawBackdropCrossfade(cssW: number, cssH: number, theme: Theme) {

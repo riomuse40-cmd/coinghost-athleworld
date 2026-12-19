@@ -1416,6 +1416,17 @@ void main() {
     col += vec3(0.55, 0.68, 0.90) *
       clamp(n.y, 0.0, 1.0) * coat *
       clamp(1.0 - vEmissive, 0.0, 1.0) * 0.10;
+    // cg-max-bloom-2355: emissive surfaces (signs, lamps,
+    // boost pads) bleed a soft halo into their own colour
+    // at grazing angles, and down-facing paint picks up a
+    // warm ground bounce — the two cues that separate a
+    // lit 3D scene from flat-shaded polygons at 4K
+    float glow = clamp(vEmissive, 0.0, 1.0);
+    col += vColor * glow * glow *
+      (0.35 + 0.65 * coat) * 0.55;
+    col += vec3(0.98, 0.80, 0.58) *
+      clamp(-n.y, 0.0, 1.0) * 0.10 *
+      clamp(1.0 - vEmissive, 0.0, 1.0);
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
     // static per pixel, so it reads as grain, not shimmer
@@ -1468,6 +1479,14 @@ void main() {
     col = mix(col, mix(uC2, vec3(1.0), 0.55),
       smoothstep(0.7, 0.98, cl2) *
       smoothstep(0.42, 0.62, y) * smoothstep(0.86, 0.66, y) * 0.16);
+    // cg-max-skyrays-2355: crepuscular rays fanning from
+    // the sun, breathing slowly — MAX sky only
+    vec2 sp = (vUv - sunUv) * vec2(1.6, 1.0);
+    float ang = atan(sp.y, sp.x);
+    float rays = pow(0.5 + 0.5 * sin(ang * 9.0 +
+      sin(uTime * 0.05) * 0.6), 6.0);
+    col += vec3(1.0, 0.86, 0.60) * rays *
+      pow(max(1.0 - d * 1.15, 0.0), 3.0) * 0.20;
     // early stars in the deep part of the sky
     vec2 cell = floor(vUv * vec2(220.0, 130.0));
     float star = step(0.997, hash12(cell)) *
@@ -2438,6 +2457,7 @@ export class KartPreview {
   private ground: GlBuffer | null = null;
   private wheelPos: [number, number, number][] = [];
   private lookKey = "";
+  private detail = 2; // quality detail of the current look
   private mProj = new Float32Array(16);
   private mView = new Float32Array(16);
   private mModel = new Float32Array(16);
@@ -2503,6 +2523,7 @@ export class KartPreview {
 
   setLook(look: RacerLook, quality: RaceQuality) {
     const detail = detailFor(quality);
+    this.detail = detail;
     const key = [look.id, look.kart, look.kartStyle, look.tireStripe,
       look.tireHub, look.tireWidth, look.tireTread, look.kiteColor,
       look.kiteColor2, detail].join("|");
@@ -2539,7 +2560,12 @@ export class KartPreview {
     gl.uniform2f(loc.uFogRange, 60, 90); // effectively no fog
     gl.uniform1f(loc.uAlpha, 1);
     gl.uniform3f(loc.uCamPos, eye[0], eye[1], eye[2]);
-    gl.uniform1f(loc.uPretty, 1); // the showroom always shines
+    // the showroom follows the same quality ladder as the
+    // race: the MAX grade (uPretty 1) never leaks into the
+    // light modes, even on this small canvas
+    gl.uniform1f(loc.uPretty,
+      this.detail === 3 ? 1 : this.detail === 2 ? 0.72
+      : this.detail === 1 ? 0.45 : 0);
     gl.uniform1f(loc.uTime, performance.now() / 1000);
     const draw = (b: GlBuffer | null, model: Mat4) => {
       if (!b) return;

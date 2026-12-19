@@ -3906,9 +3906,9 @@ export function App() {
               {hud && hud.fps > 0 && (
                 <span
                   className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px] text-white/75" : "text-[11px] text-white/45"}`}
-                  aria-label={`フレームレート ${hud.fps} FPS`}
+                  aria-label={`フレームレート ${hud.fps} FPS、入力遅延 平均${hud.inputMs}ミリ秒 最大${hud.inputMaxMs}ミリ秒（${hud.inputSamples}回計測）`}
                 >
-                  {hud.fps} FPS{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ms` : ""}
+                  {hud.fps} FPS{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ms（最大${hud.inputMaxMs}）` : ""}
                 </span>
               )}
               {onlineEnabled && pingMs > 0 && (
@@ -7369,6 +7369,9 @@ export function App() {
           <GambleHall
             perf={hud?.quality === "performance"}
             pretty={hud?.quality === "pretty"}
+            fps={hud?.fps ?? 0}
+            inputMs={hud?.inputMs ?? 0}
+            inputMaxMs={hud?.inputMaxMs ?? 0}
             purseText={hud?.purseText ?? fmtCoinsExp(hud?.coins ?? 0, hud?.coinExp ?? 0)}
             purseLog={hud?.purseLog ?? -Infinity}
             gambleLv={hud?.gambleLv ?? {}}
