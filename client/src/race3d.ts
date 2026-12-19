@@ -1458,6 +1458,20 @@ void main() {
     col += vec3(1.0, 0.97, 0.90) * flake * irid *
       clamp(1.0 - vEmissive, 0.0, 1.0) * 0.35 *
       clamp(diff + 0.2, 0.0, 1.0);
+    // cg-max-sunhalo-0436: a warm sun halo on up-facing
+    // surfaces toward the sun azimuth plus a cool sky
+    // sheen at grazing angles — the course reads lit by
+    // one sun instead of uniformly shaded. MAX only
+    // (uPretty>0.9); light details never enter here and
+    // the render resolution is unchanged.
+    vec3 flatView = normalize(vec3(viewDir2.x, 0.0, viewDir2.z));
+    vec3 flatSun = normalize(vec3(sunDir.x, 0.0, sunDir.z));
+    float towardSun = clamp(dot(flatView, flatSun) * 0.5 + 0.5,
+      0.0, 1.0);
+    col += vec3(1.0, 0.84, 0.55) * towardSun * towardSun *
+      clamp(n.y, 0.0, 1.0) * clamp(diff, 0.0, 1.0) * 0.10;
+    col += vec3(0.45, 0.62, 0.92) * irid *
+      clamp(n.y * 0.5 + 0.5, 0.0, 1.0) * 0.08;
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
     // static per pixel, so it reads as grain, not shimmer

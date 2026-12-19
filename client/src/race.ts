@@ -1442,9 +1442,12 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       // tier is a corner committed to, not a tap. The
       // straight charges at the same rate as a corner
       // （直ドリ環境, unchanged).
+      // cg-latency-0436: charge rate has no curve term at
+      // all — a straight charges at exactly the corner
+      // rate （直線ドリフト同充電； anti-直ドリ stays abolished)
       p.charge = Math.min(
         3,
-        p.charge + dt * (0.37 + Math.abs(curve) * 0.035) *
+        p.charge + dt * 0.37 *
           withDir * (0.85 + 0.15 * Math.max(grip, 0.9)),
       );
     }

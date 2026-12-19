@@ -3906,7 +3906,7 @@ export function App() {
               {hud && hud.fps > 0 && (
                 <span
                   className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px] text-white/75" : "text-[11px] text-white/45"}`}
-                  aria-label={`フレームレート ${hud.fps} FPS、入力遅延 平均${hud.inputMs}ミリ秒 最大${hud.inputMaxMs}ミリ秒（${hud.inputSamples}回計測）`}
+                  aria-label={`フレームレート ${hud.fps} FPS、入力遅延 平均${hud.inputMs}ミリ秒 最大${hud.inputMaxMs}ミリ秒（${hud.inputSamples}回計測、内訳 キュー${hud.inputQueueMs}・フレーム待ち${hud.inputWaitMs}・更新${hud.inputUpdateMs}・描画${hud.inputDrawMs}ミリ秒）`}
                 >
                   {hud.fps} FPS{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ms（最大${hud.inputMaxMs}）` : ""}
                 </span>
@@ -5233,6 +5233,9 @@ export function App() {
                 {hud && hud.fps > 0 ? `いま約${hud.fps}fps。` : ""}
                 {hud
                   ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ms・更新${hud.updateMs.toFixed(1)}ms・静止画キャッシュ${hud.cacheTiles}枚。`
+                  : ""}
+                {hud && hud.inputSamples > 0
+                  ? `入力遅延 平均${hud.inputMs}ms（最大${hud.inputMaxMs}ms・${hud.inputSamples}回）＝キュー${hud.inputQueueMs}＋フレーム待ち${hud.inputWaitMs}＋更新${hud.inputUpdateMs}＋描画${hud.inputDrawMs}ms。`
                   : ""}
                 影狐の稼ぎと留守中の持ち帰りはサーバーで計算して保存するので、端末は描画と操作に集中できる。
                 低性能な端末では「軽量」か「パフォーマンス」がおすすめ。静止画はキャッシュ描画で、

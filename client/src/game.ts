@@ -3273,6 +3273,15 @@ export interface HudState {
   inputMs: number; // press->pixels latency EMA, 0 before first press
   inputMaxMs: number; // worst recent press->pixels sample (decaying)
   inputSamples: number; // presses measured so far this session
+  // cg-latency-0436: where the press->pixels time actually
+  // goes, each an EMA in ms — event queue (stamp->handler),
+  // frame wait (handler->update start), update, draw. The
+  // four sum to inputMs, so a lag report names its cause
+  // instead of one opaque number.
+  inputQueueMs: number;
+  inputWaitMs: number;
+  inputUpdateMs: number;
+  inputDrawMs: number;
   // fast-renderer diagnostics for the settings screen: the
   // internal resolution it settled on, measured draw/update
   // cost, and how many static scenery tiles are cached
@@ -5865,17 +5874,51 @@ export class Game {
   // the average and the worst recent sample in ms, so a
   // regression past one frame is a number, not a feeling.
   private inputStampAt = 0;
+  // cg-latency-0436 breakdown of the pending sample: when
+  // the handler actually ran (queue = handler - stamp) and
+  // when the settling frame started its update (wait =
+  // updateStart - handler). Update/draw come from that
+  // frame's own measured spans.
+  private inputHandlerAt = 0;
+  private inputQueueEma = 0;
+  private inputWaitEma = 0;
+  private inputUpdateEma = 0;
+  private inputDrawEma = 0;
+  // physics time already spent by an immediate press-step
+  // (see pressStepNow): the next frame's dt is reduced by
+  // exactly this much, so mashing can never buy game time
+  private pressStepDebt = 0;
   // event.timeStamp is normally on performance.now()'s
-  // clock, but some synthetic/embedded dispatchers stamp
-  // epoch ms instead — normalize, or every sample would
-  // be discarded as out of range and the HUD would show
-  // no latency at all on exactly the laggy setups that
-  // need measuring
+  // clock, but synthetic/embedded dispatchers stamp epoch
+  // ms, epoch seconds, or seconds-since-origin instead —
+  // try every reading and keep the one that lands in the
+  // last second, or samples are silently discarded as out
+  // of range and the HUD shows no latency at all on
+  // exactly the laggy setups that need measuring
   private stampOf(t: number): number {
     const now = performance.now();
-    if (!t || t < 0) return now;
-    const rel = t > now + 5000 ? t - performance.timeOrigin : t;
-    return rel >= 0 && rel <= now + 100 ? rel : now;
+    if (!t || t < 0 || !Number.isFinite(t)) return now;
+    const candidates = [
+      t,
+      t - performance.timeOrigin,
+      t * 1000,
+      t * 1000 - performance.timeOrigin,
+    ];
+    let best = now;
+    let bestAge = Infinity;
+    for (const c of candidates) {
+      const age = now - c;
+      if (age >= -100 && age <= 1000 && Math.abs(age) < bestAge) {
+        best = Math.min(c, now);
+        bestAge = Math.abs(age);
+      }
+    }
+    return best;
+  }
+  private stampInput(t: number) {
+    if (!this.started || this.paused || this.inputStampAt !== 0) return;
+    this.inputStampAt = this.stampOf(t);
+    this.inputHandlerAt = performance.now();
   }
   private inputLatencyEma = 0;
   private inputLatencyMax = 0;
@@ -6353,6 +6396,11 @@ export class Game {
         inputLatencyMs: Math.round(this.inputLatencyEma * 10) / 10,
         inputLatencyMaxMs: Math.round(this.inputLatencyMax * 10) / 10,
         inputSamples: this.inputSamples,
+        inputQueueMs: Math.round(this.inputQueueEma * 10) / 10,
+        inputWaitMs: Math.round(this.inputWaitEma * 10) / 10,
+        inputUpdateMs: Math.round(this.inputUpdateEma * 10) / 10,
+        inputDrawMs: Math.round(this.inputDrawEma * 10) / 10,
+        budgetScale: Math.round(this.budgetScale * 100) / 100,
         candidates: this.lastCandidates,
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
@@ -6378,9 +6426,14 @@ export class Game {
       // (dt/steps stays <=1/60 or 1/120), so gates and jump
       // heights are unchanged — the world simply keeps up
       // with real time down to 20fps instead of slowing.
-      const dt = Math.min(0.05, rawDt);
+      // cg-latency-0436: a press already spent one physics
+      // substep immediately (pressStepNow); repay it here
+      // so total physics time is unchanged
+      const debt = Math.min(this.pressStepDebt, Math.min(0.05, rawDt));
+      this.pressStepDebt -= debt;
+      const dt = Math.min(0.05, rawDt) - debt;
       this.last = now;
-      this.frameDt = dt;
+      this.frameDt = Math.min(0.05, rawDt);
       // frame-time average drives the adaptive render scale; it is
       // only sampled while actually playing, so the title screen's
       // half rate and the frozen pause sheet never skew it
@@ -6397,7 +6450,11 @@ export class Game {
       ) {
         this.adaptFrames += 1;
         if (this.adaptCooldown > 0) this.adaptCooldown -= 1;
-        if (this.adaptFrames >= 15) {
+        // cg-latency-0436: check twice as often; at 30fps
+        // the old 15-frame cadence took half a second per
+        // shed step, so a weak device sat under 30fps for
+        // seconds before the governor finished reacting
+        if (this.adaptFrames >= 8) {
           this.adaptFrames = 0;
           // Governor v2, driven by measured work (draw+update
           // ms inside the frame) rather than frame interval:
@@ -6419,8 +6476,13 @@ export class Game {
           // meant the governor could never help a weak CPU
           // (Intel N100 report: ラグが酷い). Text sprites
           // stay readable at these floors.
-          const floor = this.perf ? 0.6 : this.light ? 0.7
-            : this.normal ? 0.68 : 0.66;
+          // cg-latency-0436: floors lowered (brief: cut the
+          // resolution floor in 普通/軽量/パフォーマンス).
+          // DOM HUD text never scales with the canvas, and
+          // the climb-back restores sharpness with headroom;
+          // holding 30fps outranks the last pixels.
+          const floor = this.perf ? 0.5 : this.light ? 0.58
+            : this.normal ? 0.55 : 0.55;
           const work = this.drawEma + this.updateEma;
           // a missed 60fps frame is not a reason to blur
           // the game: decoration sheds first (shed/fxLevel
@@ -6467,16 +6529,17 @@ export class Game {
       if (this.started && !this.paused && this.adaptWarmup === 0 &&
           this.save.quality !== "pretty") {
         if (this.budgetCooldown > 0) this.budgetCooldown -= 1;
-        if (this.frameEma > 0.026 && this.budgetScale > 0.45) {
+        if (this.frameEma > 0.026 && this.budgetScale > 0.32) {
           // still missing after every cache: shed pixels
           // proportionally (fill cost scales with area),
-          // targeting ~55fps, floor 45% of the budget — the
-          // old 55% floor left weak devices stuck at
-          // 26-28fps with nothing left to shed; holding
-          // 30fps outranks the last pixels, and the
-          // climb-back below restores them with headroom
+          // targeting ~55fps, floor 32% of the budget
+          // (cg-latency-0436, was 45%): devices that pinned
+          // at the old floor around 29-30fps still had
+          // nothing left to shed; holding 30fps outranks
+          // the last pixels, and the climb-back below
+          // restores them with headroom
           const f = Math.max(0.82, Math.sqrt(0.018 / this.frameEma));
-          this.budgetScale = Math.max(0.45, this.budgetScale * f);
+          this.budgetScale = Math.max(0.32, this.budgetScale * f);
           this.budgetCooldown = 600;
         } else if (this.frameEma < 0.0175 &&
             this.budgetCooldown === 0 && this.budgetScale < 1) {
@@ -6523,14 +6586,24 @@ export class Game {
       if (this.paused) this.pausedDrawn = true;
       // settle the input-latency sample: this frame is the
       // first one drawn after the press, so press->pixels
-      // is exactly the delay the player can feel
-      if (this.inputStampAt > 0 && this.started && !this.paused) {
-        const ms = performance.now() - this.inputStampAt;
+      // is exactly the delay the player can feel. A press
+      // that landed during this frame's update/draw is NOT
+      // in these pixels yet — it settles next frame, or
+      // the average would flatter exactly the laggy frames.
+      if (this.inputStampAt > 0 && this.started && !this.paused &&
+          this.inputHandlerAt <= t0) {
+        const ms = t2 - this.inputStampAt;
+        const queue = Math.max(0, this.inputHandlerAt - this.inputStampAt);
+        const wait = Math.max(0, t0 - this.inputHandlerAt);
         this.inputStampAt = 0;
+        this.inputHandlerAt = 0;
         if (ms >= 0 && ms < 1000) {
-          this.inputLatencyEma = this.inputSamples === 0
-            ? ms
-            : this.inputLatencyEma * 0.8 + ms * 0.2;
+          const k = this.inputSamples === 0 ? 1 : 0.2;
+          this.inputLatencyEma += (ms - this.inputLatencyEma) * k;
+          this.inputQueueEma += (queue - this.inputQueueEma) * k;
+          this.inputWaitEma += (wait - this.inputWaitEma) * k;
+          this.inputUpdateEma += ((t1 - t0) - this.inputUpdateEma) * k;
+          this.inputDrawEma += ((t2 - t1) - this.inputDrawEma) * k;
           this.inputLatencyMax = Math.max(
             ms, this.inputLatencyMax * 0.92);
           this.inputSamples += 1;
@@ -7901,22 +7974,51 @@ export class Game {
     this.emitHud();
   }
 
+  // cg-latency-0436: a fresh jump/dash/down press runs one
+  // physics substep right in the event handler, the same
+  // way attack already fires on the press itself. At
+  // 30fps the old path waited up to a whole frame (33ms)
+  // before the fox even started the move; now the impulse
+  // is in the state the very next drawn frame shows, and
+  // the trajectory is one substep ahead all the way. The
+  // spent substep is repaid from the next frame's dt
+  // (pressStepDebt), so total physics time, lap timers
+  // and jump heights are unchanged and mashing buys no
+  // speed. Guards mirror update()'s step condition.
+  private pressStepNow() {
+    if (!this.started || this.paused || this.state !== "play" ||
+        this.spectating || this.pvpDead()) return;
+    const sub = this.light || this.perf || this.physics60
+      ? 1 / 60 : 1 / 120;
+    this.physDt = sub;
+    this.step(sub);
+    this.jumpPressed = false;
+    this.dashPressed = false;
+    this.downPressed = false;
+    this.pressStepDebt = Math.min(0.05, this.pressStepDebt + sub);
+  }
+
   touch(name: "left" | "right" | "down" | "jump" | "dash" | "attack", down: boolean, stamp = 0) {
     this.unlockAudio();
-    if (down && this.started && !this.paused && this.inputStampAt === 0)
-      this.inputStampAt = this.stampOf(stamp);
+    if (down) this.stampInput(stamp);
     if (name === "attack") {
       this.input.attack = down;
       if (down) this.tryFire(); // no frame of input lag
     } else if (name === "jump") {
-      if (down && !this.input.jump) this.jumpPressed = true;
+      const fresh = down && !this.input.jump;
+      if (fresh) this.jumpPressed = true;
       this.input.jump = down;
+      if (fresh) this.pressStepNow();
     } else if (name === "dash") {
-      if (down && !this.input.dash) this.dashPressed = true;
+      const fresh = down && !this.input.dash;
+      if (fresh) this.dashPressed = true;
       this.input.dash = down;
+      if (fresh) this.pressStepNow();
     } else if (name === "down") {
-      if (down && !this.input.down) this.downPressed = true;
+      const fresh = down && !this.input.down;
+      if (fresh) this.downPressed = true;
       this.input.down = down;
+      if (fresh) this.pressStepNow();
     } else {
       this.input[name] = down;
     }
@@ -12627,12 +12729,11 @@ export class Game {
       e.preventDefault();
     this.unlockAudio();
     if (e.repeat) return;
-    if (this.started && !this.paused && this.inputStampAt === 0)
-      // stamp the press itself (event creation), not when
-      // this handler got the main thread: on a laggy frame
-      // the queue wait IS part of the felt delay, and the
-      // HUD average/max must not hide it
-      this.inputStampAt = this.stampOf(e.timeStamp);
+    // stamp the press itself (event creation), not when
+    // this handler got the main thread: on a laggy frame
+    // the queue wait IS part of the felt delay, and the
+    // HUD average/max must not hide it
+    this.stampInput(e.timeStamp);
     const wasJump = this.input.jump;
     const wasDash = this.input.dash;
     const wasDown = this.input.down;
@@ -12645,6 +12746,12 @@ export class Game {
     if (this.input.attack && !wasAttack) this.tryFire();
     if (this.input.dash && !wasDash) this.dashPressed = true;
     if (this.input.down && !wasDown) this.downPressed = true;
+    // cg-latency-0436: jump/dash/down answer on the press
+    // itself (one repaid substep), not next frame
+    if ((this.input.jump && !wasJump) ||
+        (this.input.dash && !wasDash) ||
+        (this.input.down && !wasDown))
+      this.pressStepNow();
     if (this.spectating && this.started && !this.paused) {
       // camera keys only — no weapon swap, no emote conflict
       if (k === "tab" || k === "r") {
@@ -15459,6 +15566,10 @@ export class Game {
       // worst recent sample and how many presses back it
       inputMaxMs: this.inputSamples ? Math.round(this.inputLatencyMax) : 0,
       inputSamples: this.inputSamples,
+      inputQueueMs: Math.round(this.inputQueueEma * 10) / 10,
+      inputWaitMs: Math.round(this.inputWaitEma * 10) / 10,
+      inputUpdateMs: Math.round(this.inputUpdateEma * 10) / 10,
+      inputDrawMs: Math.round(this.inputDrawEma * 10) / 10,
       renderScale: Math.round(this.autoScale * 100) / 100,
       drawMs: Math.round(this.drawEma * 10000) / 10,
       updateMs: Math.round(this.updateEma * 10000) / 10,
@@ -15885,7 +15996,11 @@ export class Game {
       // a struggling flat mode drops the drift wash (and
       // with it one translucent full-screen fill a frame);
       // the blue floor-identity wash always stays
-      const driftOn = !this.flat || this.frameEma <= 0.02;
+      // cg-latency-0436: the drift wash is a full-screen
+      // translucent fill (~1/5 of all paint area measured
+      // at 1F); flat modes only pay it while holding
+      // ~57fps+, never on the way down to 30
+      const driftOn = !this.flat || this.frameEma <= 0.0175;
       const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
       const wash = blendHex(theme.accent, theme.skyBot, drift);
       const driftA = driftOn
@@ -16782,6 +16897,28 @@ export class Game {
       ctx.restore();
       ctx.globalAlpha = 1;
     }
+    // cg-max-vignette-0436: a jewel-tinted vignette with a
+    // faint inner edge-light, one pre-painted sprite
+    // stretched over the frame — the corners deepen and
+    // the centre (where the fox plays) stays untouched,
+    // so the 4K picture gains depth without losing
+    // readability. きれいMAX only (this whole pass is
+    // gated on !flat); resolution is unchanged.
+    const vignette = this.fxSprite(`fg-vignette:${theme.accent}`, (g) => {
+      const grad = g.createRadialGradient(256, 256, 150, 256, 256, 360);
+      grad.addColorStop(0, "rgba(6,8,24,0)");
+      grad.addColorStop(0.72, "rgba(6,8,24,0.05)");
+      grad.addColorStop(1, "rgba(6,8,24,0.34)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 512, 512);
+      const edge = g.createRadialGradient(256, 256, 330, 256, 256, 362);
+      edge.addColorStop(0, hexA(theme.accent, 0));
+      edge.addColorStop(0.85, hexA(theme.accent, 0.16));
+      edge.addColorStop(1, hexA(theme.accent, 0));
+      g.fillStyle = edge;
+      g.fillRect(0, 0, 512, 512);
+    }, 512, 512);
+    ctx.drawImage(vignette, 0, 0, cssW, cssH);
   }
 
   private drawBackdropCrossfade(cssW: number, cssH: number, theme: Theme) {
