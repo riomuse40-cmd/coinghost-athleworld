@@ -1369,6 +1369,9 @@ export function App() {
   const raceOpenRef = useRef(false);
   // 遊び広場: seven coin-play games beside the race
   const [playOpen, setPlayOpen] = useState(false);
+  // true when entered from the HUD/title 対戦アリーナ button:
+  // the plaza opens straight on the versus shelf
+  const [playVersusFirst, setPlayVersusFirst] = useState(false);
   const [gambleOpen, setGambleOpen] = useState(false);
   const playPausedRef = useRef(false);
   const gamblePausedRef = useRef(false);
@@ -3448,11 +3451,12 @@ export function App() {
       gameRef.current?.setPaused(false);
     }
   }, []);
-  const openPlay = useCallback(() => {
+  const openPlay = useCallback((versusFirst = false) => {
     if (gameRef.current?.inMatch()) {
       showToast("決闘の試合中は遊び広場に行けない。決着がついてからね");
       return;
     }
+    setPlayVersusFirst(versusFirst);
     setPlayOpen(true);
     if (startedRef.current && gameRef.current) {
       gameRef.current.setPaused(true);
@@ -3702,7 +3706,7 @@ export function App() {
             clipped at the top edge, so it stays hidden
             until the fox actually enters */}
         <div
-          className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 p-1.5 pt-safe"
+          className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-1.5 pb-1.5 pt-safe-offset-2"
           style={started ? undefined : { display: "none" }}
         >
           <div className="flex items-start justify-between gap-2">
@@ -3842,9 +3846,17 @@ export function App() {
                 type="button"
                 aria-label="遊び広場（全38種類・ライバル対戦とレート・課金ショップ）へ行く"
                 className="h-10 rounded-full bg-[#2e7d32]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
-                onClick={openPlay}
+                onClick={() => openPlay()}
               >
                 遊び広場
+              </button>
+              <button
+                type="button"
+                aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決する8種）へ直接行く"
+                className="h-10 rounded-full bg-[#ad1457]/90 px-3.5 text-[13px] font-black text-white ring-1 ring-[#f8bbd0]/70 active:bg-[#880e4f]"
+                onClick={() => openPlay(true)}
+              >
+                対戦アリーナ
               </button>
               <button
                 type="button"
@@ -4329,8 +4341,8 @@ export function App() {
 
         {/* title / start overlay */}
         {!started && (
-          <div className={`absolute inset-0 flex items-center justify-center bg-[#070b1e]/55 p-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
-            <div className="max-h-full w-full max-w-md overflow-y-auto border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-5 text-center text-white shadow-2xl sm:px-7">
+          <div className={`absolute inset-0 flex overflow-y-auto bg-[#070b1e]/55 px-4 pb-safe-offset-4 pt-safe-offset-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
+            <div className="m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-5 text-center text-white shadow-2xl sm:px-7">
               <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
                 <span className="h-px w-12 bg-[#c9a227]/70" />
                 <span className="text-[15px] font-black tracking-[0.35em]">星屑大聖堂</span>
@@ -4523,10 +4535,18 @@ export function App() {
                 <button
                   type="button"
                   aria-label="遊び広場（全38種類・対戦レート・課金ショップ）へ行く"
-                  onClick={openPlay}
+                  onClick={() => openPlay()}
                   className="shrink-0 border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
                   遊び広場
+                </button>
+                <button
+                  type="button"
+                  aria-label="対戦アリーナ（遊び広場の中・CPUと直接対決する8種）へ直接行く"
+                  onClick={() => openPlay(true)}
+                  className="shrink-0 border border-[#f8bbd0]/80 bg-[#ad1457]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
+                >
+                  対戦アリーナ
                 </button>
                 <button
                   type="button"
@@ -7182,6 +7202,7 @@ export function App() {
         )}
         {playOpen && (
           <PlayScreen
+            initialVersus={playVersusFirst}
             coins={hud?.coins ?? 0}
             purseLog={hud?.purseLog ?? -Infinity}
             purseText={hud?.purseText ?? "0"}

@@ -42,6 +42,8 @@ type PlayRivalLevelId,
 } from "./play";
 
 export interface PlayScreenProps {
+  // open straight on the 対戦アリーナ shelf (HUD/title button)
+  initialVersus?: boolean;
   coins: number;
   purseLog: number; // log10 of the whole purse, past any cap
   purseText: string;
@@ -160,8 +162,12 @@ function playFanfare(win: boolean) {
 }
 
 export function PlayScreen(props: PlayScreenProps) {
-  const [tab, setTab] = useState<PlayKind>("fishing");
-  const [category, setCategory] = useState<PlayCategoryId>("all");
+  const [tab, setTab] = useState<PlayKind>(
+    props.initialVersus ? "connect4" : "fishing",
+  );
+  const [category, setCategory] = useState<PlayCategoryId>(
+    props.initialVersus ? "versus" : "all",
+  );
   const [rivalLevel, setRivalLevel] = useState<PlayRivalLevelId>("normal");
   const [fee, setFee] = useState<number | "all">(PLAY_FEES_LOG[0] as number); // log10 stake
   const [allInAsk, setAllInAsk] = useState(false);
@@ -345,7 +351,7 @@ export function PlayScreen(props: PlayScreenProps) {
 
   return (
     <div
-      className={`absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
+      className={`absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
       role="dialog"
       aria-label="遊び広場（全38種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
