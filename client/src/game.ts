@@ -13071,9 +13071,20 @@ export class Game {
       affordable: count > 0 && totalLog <= purseLog + 1e-9,
     };
   }
+  // the bulk panel belongs by the block, always: after a
+  // lap the run re-arms at once, and walking back to the
+  // workshop's gate-side blocks (the stamp block sits
+  // within the run-cancel distance) used to hide the
+  // panel until the player wandered further left —
+  // reported as まとめ買いがなくなってる. A block left
+  // of the gate is workshop, run or no run.
+  private bulkCourseBlocked(b: BlockEnt): boolean {
+    if (!this.activeCourseId) return false;
+    return b.x >= this.courseStart(this.activeCourseId).gateX;
+  }
   private bulkInfo(): BulkInfo | null {
     const b = this.nearBlock;
-    if (!b || !this.started || this.activeCourseId || this.inArena ||
+    if (!b || !this.started || this.bulkCourseBlocked(b) || this.inArena ||
         this.inPractice || b.kind === "upgrade" || b.kind === "rebirth")
       return null;
     const key = `${b.kind}:${b.ref}:${this.bulkLevel(b)}`;
@@ -13111,7 +13122,7 @@ export class Game {
     const b = this.nearBlock;
     if (!b || b.kind !== kind || b.ref !== ref ||
         !Number.isInteger(count) || count < 1 || count > 1_000_000 ||
-        this.activeCourseId || this.inArena || this.inPractice)
+        this.bulkCourseBlocked(b) || this.inArena || this.inPractice)
       return false;
     if (b.kind === "upgrade" || b.kind === "rebirth") return false;
     const quote = this.bulkQuote(b, count);
