@@ -33,6 +33,18 @@ const aliasPlugin = {
     build.onResolve({ filter: /^@hatch\/space-sdk\/client$/ }, () => ({
       path: join(deployDir, "sdk-client-shim.tsx"),
     }));
+    // Painted backgrounds ship to GitHub as .jpg.b64 text (the
+    // snapshot push is UTF-8 only); inline them as data URIs.
+    build.onLoad({ filter: /\.jpg$/ }, async (args) => {
+      const { existsSync } = await import("node:fs");
+      const b64 = existsSync(args.path)
+        ? Buffer.from(await readFile(args.path)).toString("base64")
+        : (await readFile(`${args.path}.b64`, "utf8")).replace(/\s/g, "");
+      return {
+        contents: `export default "data:image/jpeg;base64,${b64}";`,
+        loader: "js",
+      };
+    });
     build.onLoad({ filter: /client\/src\/App\.tsx$/ }, async (args) => {
       const source = await readFile(args.path, "utf8");
       const rewritten = source.replace(

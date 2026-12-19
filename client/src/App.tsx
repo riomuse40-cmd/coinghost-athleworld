@@ -9,6 +9,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import bgDayUrl from "./assets/bg-day.jpg";
+import bgNightUrl from "./assets/bg-night.jpg";
+import keyartUrl from "./assets/keyart.jpg";
+// AI-painted backgrounds (2026-12-19 graphics pass). Only the
+// pretty/auto quality draws them; light keeps the gradient and
+// perf keeps white, so weak devices never pay for the art.
+const bgImages: Record<string, HTMLImageElement> = {};
+function bgImage(url: string): HTMLImageElement {
+  let img = bgImages[url];
+  if (!img) { img = new Image(); img.src = url; bgImages[url] = img; }
+  return img;
+}
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 const FIELDS = actionFields<typeof Actions>();
@@ -725,6 +737,19 @@ export function App() {
       ctx.fillStyle = dark;
       ctx.beginPath(); ctx.arc(19, -35, 2.6, 0, Math.PI * 2); ctx.fill(); // nose
       ctx.beginPath(); ctx.arc(9, -40, 2.4, 0, Math.PI * 2); ctx.fill(); // eye
+      if (!ghost) {
+        ctx.fillStyle = "rgba(244,143,177,0.75)";
+        ctx.beginPath(); ctx.ellipse(3, -33, 4.4, 3, 0, 0, Math.PI * 2); ctx.fill(); // cheek
+        // blue scarf, streaming behind
+        ctx.fillStyle = "#1e88e5";
+        const fl = Math.sin(run * 1.4) * 3;
+        ctx.beginPath();
+        ctx.moveTo(-2, -30);
+        ctx.quadraticCurveTo(-20, -34 + fl, -34, -24 + fl * 1.6);
+        ctx.quadraticCurveTo(-18, -20, -2, -22);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(2, -27, 9, 5.4, 0.25, 0, Math.PI * 2); ctx.fill();
+      }
       if (gliding) { // scarf wing
         ctx.fillStyle = ghost ? "#b39ddb" : "#29b6f6";
         ctx.beginPath();
@@ -754,6 +779,24 @@ export function App() {
         grad.addColorStop(1, `hsl(${(hue + 40) % 360} 80% 84%)`);
         ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
         if (pretty) {
+          const img = bgImage(s.floor >= 5 ? bgNightUrl : bgDayUrl);
+          if (img.complete && img.naturalWidth > 0) {
+            const iw = Math.max(W, H * 16 / 9) * 1.25;
+            const ih = iw * 9 / 16;
+            const ox = -((g.camX * 0.12) % iw);
+            const oy = (H - ih) / 2 - g.camY * 0.3;
+            ctx.drawImage(img, ox, oy, iw, ih);
+            ctx.drawImage(img, ox + iw, oy, iw, ih);
+            // per-floor tint + veil so platforms and text stay readable
+            ctx.fillStyle = `hsla(${hue} 70% 60% / 0.16)`;
+            ctx.fillRect(0, 0, W, H);
+            const veil = ctx.createLinearGradient(0, H * 0.45, 0, H);
+            veil.addColorStop(0, "rgba(255,255,255,0)");
+            veil.addColorStop(1, "rgba(255,255,255,0.34)");
+            ctx.fillStyle = veil; ctx.fillRect(0, 0, W, H);
+          }
+        }
+        if (pretty) {
           ctx.fillStyle = "rgba(255,255,255,0.85)";
           for (let i = 0; i < 40; i++) {
             const sx = ((i * 173.3 - g.camX * 0.15) % (W + 40) + W + 40) % (W + 40) - 20;
@@ -778,12 +821,17 @@ export function App() {
       const plats = course(s.floor);
       // workshop backdrop sign
       if (!perf) {
-        ctx.fillStyle = "rgba(38,50,56,0.55)";
         ctx.font = "900 30px 'M PLUS Rounded 1c', sans-serif";
         ctx.textAlign = "left";
+        ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 6;
+        ctx.strokeText(`${s.floor}F ${FLOOR_NAMES[s.floor - 1]}`, 40, GY - 300);
+        ctx.fillStyle = "rgba(38,50,56,0.88)";
         ctx.fillText(`${s.floor}F ${FLOOR_NAMES[s.floor - 1]}`, 40, GY - 300);
         ctx.font = "700 17px 'M PLUS Rounded 1c', sans-serif";
+        ctx.lineWidth = 4;
+        ctx.strokeText("工房（頭突きで強化）", 40, GY - 268);
         ctx.fillText("工房（頭突きで強化）", 40, GY - 268);
+        ctx.strokeText("アスレ →", 830, GY - 268);
         ctx.fillText("アスレ →", 830, GY - 268);
       }
       // platforms
@@ -806,6 +854,26 @@ export function App() {
         ctx.beginPath(); ctx.roundRect(px, py, p.w, Math.max(p.h, 60), 8); ctx.fill();
         ctx.fillStyle = perf ? "#444" : `hsl(${hue} 70% 62%)`;
         ctx.beginPath(); ctx.roundRect(px, py, p.w, 12, 6); ctx.fill();
+        if (pretty && p.kind !== "wall") {
+          // grass blades, tiny flowers, stone speckle (deterministic per platform)
+          const seed = Math.floor(px * 7 + py * 13);
+          ctx.strokeStyle = `hsl(${hue} 65% 42%)`; ctx.lineWidth = 2;
+          for (let i = 0; i < p.w / 26; i++) {
+            const gx = px + 8 + i * 26 + ((seed >> (i % 12)) % 9);
+            const sway = Math.sin(tNow * 2 + gx * 0.05) * 2;
+            ctx.beginPath(); ctx.moveTo(gx, py + 2);
+            ctx.quadraticCurveTo(gx + sway, py - 7, gx + sway * 1.6, py - 11); ctx.stroke();
+            if ((seed + i * 31) % 5 === 0) {
+              ctx.fillStyle = ["#f8bbd0", "#fff9c4", "#ffffff"][(seed + i) % 3]!;
+              ctx.beginPath(); ctx.arc(gx + 5, py - 5, 3, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          ctx.fillStyle = "rgba(0,0,0,0.14)";
+          for (let i = 0; i < p.w / 44; i++) {
+            const sx2 = px + 14 + i * 44 + ((seed >> (i % 10)) % 17);
+            ctx.beginPath(); ctx.ellipse(sx2, py + 30 + (i % 3) * 9, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
+          }
+        }
       }
       // start gate + goal arch
       const arch = (x: number, label: string, color: string) => {
@@ -899,6 +967,12 @@ export function App() {
       }
       ctx.globalAlpha = 1;
       ctx.restore();
+      if (pretty) {
+        const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
+        vg.addColorStop(0, "rgba(10,10,40,0)");
+        vg.addColorStop(1, "rgba(10,10,40,0.22)");
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      }
     };
 
     const frame = (now: number) => {
@@ -970,8 +1044,9 @@ export function App() {
 
   if (screen === "title") {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-gradient-to-b from-[#1a237e] via-[#283593] to-[#6a1b9a] px-4 py-8 text-white">
-        <div className="text-center">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center gap-5 px-4 py-8 text-white"
+        style={{ backgroundImage: `linear-gradient(rgba(13,18,54,0.34), rgba(13,18,54,0.55)), url(${keyartUrl})`, backgroundSize: "cover", backgroundPosition: "center" }}>
+        <div className="text-center" style={{ textShadow: "0 2px 14px rgba(10,16,60,0.75), 0 1px 3px rgba(10,16,60,0.9)" }}>
           <div className="font-display text-5xl font-black leading-tight title-ink">コインゴースト</div>
           <div className="font-display text-2xl font-bold tracking-[0.3em] text-amber-200">アスレワールド</div>
           <p className="mt-3 text-base text-indigo-100">
