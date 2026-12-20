@@ -5865,6 +5865,11 @@ export class Game {
   private layerTerrainTx = "";
   private layerVisible = false;
   private layerRepaints = 0;
+  // cg-staticfurniture-0909: true while the cache layers
+  // are carrying the static picture this frame, so the
+  // dynamic canvas skips doors/plates/signs/banner that
+  // the terrain layer already holds
+  private layeredNow = false;
   private fontEpoch = 0;
   private tileKeyPrefix = "";
   private tileKeyStamp = "";
@@ -6507,7 +6512,7 @@ export class Game {
         solids: this.scene.solids.length,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-layercache-0836",
+        buildMark: "cg-staticfurniture-0909",
         layerRepaints: this.layerRepaints,
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
@@ -15822,7 +15827,12 @@ export class Game {
       }
       return false;
     }
-    const BG_MX = 96, BG_MY = 40, T_MX = 160, T_MY = 112;
+    // cg-staticfurniture-0909: wider margins halve how
+    // often a run crosses them and forces a full layer
+    // repaint (the spike frame); the layers are composited
+    // textures, so the extra margin costs memory, not
+    // per-frame main-thread paint
+    const BG_MX = 160, BG_MY = 64, T_MX = 320, T_MY = 192;
     const sizeLayer = (
       c: HTMLCanvasElement, mx: number, my: number,
     ): boolean => {
@@ -15861,8 +15871,8 @@ export class Game {
       this.save.quality, Math.round(cssW), Math.round(cssH),
       Math.round(dpr * 100), theme.motif, theme.skyTop,
       this.bgPrevTheme?.motif ?? "", fadeQ,
-      Math.round(blueA * 24), Math.round(drift * 16),
-      Math.round(washAlpha * 32),
+      Math.round(blueA * 12), Math.round(drift * 8),
+      Math.round(washAlpha * 16),
     ].join("|");
     let bgDx = -(this.camX - this.layerBgCamX) * 0.1;
     let bgDy = -(this.camY - this.layerBgCamY) * 0.04;
@@ -15918,7 +15928,9 @@ export class Game {
     const terrainKey = [
       this.save.quality, Math.round(cssW), Math.round(cssH),
       Math.round(dpr * 100), Math.round(scale * 1000),
-      this.save.discovered.join(","), this.save.crown ? 1 : 0,
+      this.save.discovered.join(","), this.save.cleared.join(","),
+      this.duelUnlocked() ? 1 : 0, this.save.crown ? 1 : 0,
+      JSON.stringify(this.save.seals),
       this.inArena ? 1 : 0, this.fontEpoch,
     ].join("|");
     let tDx = -(this.camX - this.layerTerrainCamX) * scale;
@@ -15948,6 +15960,16 @@ export class Game {
         this.viewH = expH;
         this.drawPrettyStatic(expW, expH);
         if (!this.perf && !this.light) this.drawSealHall(expW);
+        // cg-staticfurniture-0909: door bodies, name plates,
+        // route signs and the kart banner are still pictures;
+        // baking them here removes their blits from every
+        // dynamic frame in the hall and workshop. Animated
+        // pieces (gamble marquee, kart flag, near frame) stay
+        // on the dynamic canvas.
+        this.drawDoors(expW, true);
+        this.drawKartDisplay(expW, true);
+        this.drawSigns(expW);
+        this.drawGates(expW);
       } finally {
         this.ctx = realCtx;
         this.camX = realCamX;
@@ -16240,6 +16262,7 @@ export class Game {
     // paint on it
     const layered = this.updateLayers(
       cssW, cssH, dpr, scale, theme, shX, shY);
+    this.layeredNow = layered;
     if (layered) {
       ctx.clearRect(0, 0, cssW, cssH);
     } else if (this.light) {
@@ -18411,7 +18434,11 @@ export class Game {
     ctx.restore();
   }
 
-  private drawDoors(viewW: number) {
+  // layerStatic: painting into the terrain cache layer
+  // (bodies + plates, near=false); dynamic call while
+  // layeredNow draws only the animated gamble body, the
+  // near-door body highlight and the near frame
+  private drawDoors(viewW: number, layerStatic = false) {
     if (this.inArena) return;
     const ctx = this.ctx;
     const left = this.camX - 140;
@@ -18421,8 +18448,10 @@ export class Game {
     for (const d of this.scene.doors) {
       if (d.x < left || d.x > right || d.y < top || d.y > bottom)
         continue;
-      const near = this.nearDoor === d;
-      if (this.flat && d.kind !== "race") {
+      const near = !layerStatic && this.nearDoor === d;
+      const inLayer = this.layeredNow && !layerStatic &&
+        d.kind !== "gamble" && !near;
+      if (!inLayer && this.flat && d.kind !== "race") {
         // door/stall bodies are static pictures: paint each
         // kind/state once and blit it. The gamble hall used
         // to repaint live every frame (gradient, icons,
@@ -18456,7 +18485,7 @@ export class Game {
         }
         this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
           d.x - 95, d.y - 215, 190, 225, 32);
-      } else {
+      } else if (!inLayer) {
         this.drawDoorBody(d, near);
       }
       // name plate over every door / stall
@@ -18476,7 +18505,7 @@ export class Game {
       // the duel gate already wears its lock on the gate
       // itself; a 🔒 in its plate widened it into the dash
       // block's card beside it
-      this.drawTextSign(
+      if (!this.layeredNow || layerStatic) this.drawTextSign(
         this.doorLocked(d) && d.kind !== "arena"
           ? `🔒 ${d.label}` : d.label, d.x, plateY);
       if (near) {
@@ -18517,7 +18546,7 @@ export class Game {
   // its souvenirs. Drawn in every quality, flat shapes and
   // big lettering, so it reads even in パフォーマンス.
   private kartSprites = new Map<number, HTMLCanvasElement>();
-  private drawKartDisplay(viewW: number) {
+  private drawKartDisplay(viewW: number, layerStatic = false) {
     if (this.inArena) return;
     const cx = 474;
     const fy = HUB_Y;
@@ -18530,11 +18559,17 @@ export class Game {
       // The banner never moves (one frame); the kart keeps
       // its four flag-wave frames.
       const bucket = Math.floor(this.time * 6) % 4;
-      const parts: [number, number, number, number, number][] = [
-        // key, x, y, w, h
-        [100, 160, fy - 292, 628, 92],
-        [bucket, cx - 66, fy - 92, 124, 100],
-      ];
+      // banner is baked into the terrain layer when layered;
+      // the flag-waving kart stays dynamic
+      const parts: [number, number, number, number, number][] =
+        layerStatic
+          ? [[100, 160, fy - 292, 628, 92]]
+          : this.layeredNow
+            ? [[bucket, cx - 66, fy - 92, 124, 100]]
+            : [
+                [100, 160, fy - 292, 628, 92],
+                [bucket, cx - 66, fy - 92, 124, 100],
+              ];
       for (const [key, dx, dy, w, h] of parts) {
         let sprite = this.kartSprites.get(key);
         if (!sprite) {
@@ -20233,7 +20268,8 @@ export class Game {
         sprite = makeBlockSprite(b.kind, info.face, info.done);
         this.blockSprites.set(spriteKey, sprite);
       }
-      ctx.drawImage(sprite, x - 7, y - 9, BLOCK + 14, BLOCK + 14);
+      this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+          x - 7, y - 9, BLOCK + 14, BLOCK + 14, 16);
       return;
     }
     if (!this.flat) {
@@ -20261,14 +20297,14 @@ export class Game {
           sprite = makeBlockSprite(b.kind, info.face, info.done);
           this.blockSprites.set(spriteKey, sprite);
         }
-        ctx.drawImage(sprite, x - 7, y - 9, BLOCK + 14, BLOCK + 14);
+        this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+          x - 7, y - 9, BLOCK + 14, BLOCK + 14, 16);
         return;
       }
       const card = this.blockCardFlat(b, info);
-      ctx.drawImage(
-        card.c,
-        x + BLOCK / 2 - card.w / 2, y - 63, card.w, card.h,
-      );
+      // cell-skip: the card's corners/gaps are transparent
+      this.blitCells(card.c, 0, 0, card.c.width, card.c.height,
+        x + BLOCK / 2 - card.w / 2, y - 63, card.w, card.h, 16);
       return;
     }
     if (this.perf) {
@@ -20289,7 +20325,8 @@ export class Game {
         sprite = makeBlockSprite(b.kind, info.face, info.done);
         this.blockSprites.set(spriteKey, sprite);
       }
-      ctx.drawImage(sprite, x - 7, y - 9, BLOCK + 14, BLOCK + 14);
+      this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+          x - 7, y - 9, BLOCK + 14, BLOCK + 14, 16);
     }
     // on 軽量/自動 the name/price tags are painted only around the
     // fox: a workshop full of small blits is a real cost on a weak
@@ -20873,7 +20910,9 @@ export class Game {
       roundRect(ctx, bx + 3, by + 5, bw, bh, 18);
       ctx.fill();
     }
-    ctx.drawImage(this.bubbleSprite.c, bx, by, bw, bh);
+    this.blitCells(this.bubbleSprite.c, 0, 0,
+      this.bubbleSprite.c.width, this.bubbleSprite.c.height,
+      bx, by, bw, bh, 24);
     ctx.restore();
   }
 
@@ -21234,6 +21273,31 @@ export class Game {
     }
   }
 
+  // route signs are still pictures (icon + name plate):
+  // baked into the terrain layer in flat modes, drawn
+  // live only in きれいMAX / unlayered fallback
+  private drawSigns(viewW: number) {
+    const ctx = this.ctx;
+    const left = this.camX - 140;
+    const right = this.camX + viewW + 140;
+    const top = this.camY - 160;
+    const bottom = this.camY + this.viewH + 160;
+    for (const sign of this.scene.signs) {
+      if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
+      if (!(sign.x > left && sign.x < right &&
+            sign.y > top && sign.y < bottom)) continue;
+      if (this.perf) {
+        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y);
+      } else if (!this.flat) {
+        ctx.drawImage(this.iconSprite(sign.icon), sign.x - 27, sign.y - 27, 54, 54);
+        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 48);
+      } else {
+        ctx.drawImage(this.iconSprite(sign.icon), sign.x - 24, sign.y - 24, 48, 48);
+        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 50);
+      }
+    }
+  }
+
   private drawProps(viewW: number) {
     const ctx = this.ctx;
     const left = this.camX - 140;
@@ -21336,25 +21400,8 @@ export class Game {
       star4(ctx, sp.x, sp.y - hgt - 5, 6);
       ctx.restore();
     }
-    for (const sign of this.scene.signs) {
-      // climb-route signs are part of the secret: they only
-      // appear once the area they lead to has been found
-      if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
-      if (!visible(sign.x, sign.y)) continue;
-      if (this.perf) {
-        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y);
-      } else if (!this.flat) {
-        ctx.drawImage(this.iconSprite(sign.icon), sign.x - 27, sign.y - 27, 54, 54);
-        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 48);
-      } else {
-        ctx.drawImage(this.iconSprite(sign.icon), sign.x - 24, sign.y - 24, 48, 48);
-        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 50);
-      }
-    }
-    for (const gt of this.scene.gates) {
-      if (!visible(gt.x, gt.y)) continue;
-      this.drawGate(gt);
-    }
+    if (!this.layeredNow) this.drawSigns(viewW);
+    if (!this.layeredNow) this.drawGates(viewW);
     // checkpoint flags: pale until claimed this lap, then
     // gold with a wave — the respawn point, readable at a
     // glance from across the course
@@ -21583,6 +21630,18 @@ export class Game {
   }
 
   private gateSprites = new Map<string, HTMLCanvasElement>();
+  private drawGates(viewW: number) {
+    const left = this.camX - 140;
+    const right = this.camX + viewW + 140;
+    const top = this.camY - 160;
+    const bottom = this.camY + this.viewH + 160;
+    for (const gt of this.scene.gates) {
+      if (!(gt.x > left && gt.x < right &&
+            gt.y > top && gt.y < bottom)) continue;
+      this.drawGate(gt);
+    }
+  }
+
   private drawGate(gt: Gate) {
     const ctx = this.ctx;
     const c = courseById(gt.courseId);
