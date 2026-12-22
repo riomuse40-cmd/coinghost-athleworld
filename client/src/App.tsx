@@ -51,6 +51,7 @@ type WeaponDef,
 type WeaponRule,
 WEAPON_RULE_LABEL,
 ARENA_MAPS,
+PVP_SEND_MS,
 } from "./game";
 import { RaceScreen } from "./race-ui";
 import { PlayScreen } from "./play-ui";
@@ -2179,7 +2180,7 @@ export function App() {
         rosterKeyRef.current = rosterKey;
         setOnlinePlayers(res.players);
       }
-      game.setOnlinePlayers(res.players);
+      game.setOnlinePlayers(res.players, res.serverNow);
       // arrivals get a quiet hello; the first sync just learns
       // who is already here
       const ids = new Set(res.players.map((p) => p.id));
@@ -2240,8 +2241,9 @@ export function App() {
     setOnlineStatus("connecting");
     void syncOnline();
     // in the arena the heartbeat is the enemy's position
-    // feed: 90ms keeps the drawn (extrapolated) fox close
-    // to the real one; shots/hits flush instantly on top.
+    // feed: PVP_SEND_MS (60ms, was 90ms) feeds the
+    // timestamped interpolation buffer that draws the
+    // opponent; shots/hits flush instantly on top.
     // Beats never overlap (syncInFlight + one pending), so
     // on a slow link the effective rate is the round trip
     // itself, never a queue of stale positions.
@@ -2249,7 +2251,7 @@ export function App() {
     const t = window.setInterval(() => {
       if (raceOpenRef.current && ++raceBeatSkip % 8 !== 0) return;
       void syncOnline();
-    }, hud?.inArena ? 90 : 1000);
+    }, hud?.inArena ? PVP_SEND_MS : 1000);
     const onVis = () => {
       if (document.visibilityState === "hidden") {
         // mid-match, a brief hide (notification shade, app
@@ -4290,7 +4292,7 @@ export function App() {
                 配達便
               </button>
           </div>
-          <div className={`cg-hud-info max-w-[min(62vw,17rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`cg-hud-info max-w-[min(54vw,14.5rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}
@@ -4449,7 +4451,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className={`cg-minimap absolute right-2.5 top-[15.5rem] h-36 w-28 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:top-[10.5rem] [@media(max-height:720px)]:h-28 [@media(max-height:480px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
+          className={`cg-minimap absolute right-2.5 top-[15.5rem] h-32 w-24 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:top-[10.5rem] [@media(max-height:720px)]:h-28 [@media(max-height:480px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -4679,16 +4681,16 @@ export function App() {
         {started && !panelOpen && hud?.arenaMode !== "spectate" && isMobileKeys && (
           <div className="cg-touch absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 pb-safe">
             <div className="flex flex-col items-start gap-2">
-              <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.5rem,19vw)] w-[min(11.5rem,42vw)] whitespace-nowrap text-[27px]" : "h-14 w-36 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
+              <button type="button" aria-label="上（↑キー・Wキー・跳ぶ・滑空で上昇）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(4.25rem,15vw)] w-[min(10rem,36vw)] whitespace-nowrap text-[27px]" : "h-14 w-36 text-xl"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
                 ↑ 上・跳ぶ
                 <span className={`mt-0.5 font-black opacity-95 ${isMobileKeys ? "text-[15px]" : "text-[11.5px]"}`}>↑ / W</span>
               </button>
               <div className="flex gap-2">
-                <button type="button" aria-label="左へ移動（←キー・Aキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(7rem,24vw)] w-[min(5.75rem,20vw)] text-5xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("left")}>
+                <button type="button" aria-label="左へ移動（←キー・Aキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.75rem,20vw)] w-[min(5.25rem,19vw)] text-5xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("left")}>
                   ◀
                   <span className={`mt-1 font-black tracking-wide opacity-90 ${isMobileKeys ? "text-[15px]" : "text-[12px]"}`}>← / A</span>
                 </button>
-                <button type="button" aria-label="右へ移動（→キー・Dキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(7rem,24vw)] w-[min(5.75rem,20vw)] text-5xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("right")}>
+                <button type="button" aria-label="右へ移動（→キー・Dキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.75rem,20vw)] w-[min(5.25rem,19vw)] text-5xl" : "h-16 w-16 text-2xl"} flex-col items-center justify-center leading-none`} {...bind("right")}>
                   ▶
                   <span className={`mt-1 font-black tracking-wide opacity-90 ${isMobileKeys ? "text-[15px]" : "text-[12px]"}`}>→ / D</span>
                 </button>
@@ -4727,7 +4729,7 @@ export function App() {
                   <span className="mt-1 text-[12px] font-black opacity-90">Shift</span>
                 </button>
                 )}
-                <button type="button" aria-label="ジャンプ（↑キー・Wキー・Space）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(7.5rem,26vw)] w-[min(7.5rem,26vw)] whitespace-nowrap text-[23px]" : "h-[4.25rem] w-20 text-base"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
+                <button type="button" aria-label="ジャンプ（↑キー・Wキー・Space）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(6.5rem,23vw)] w-[min(6.5rem,23vw)] whitespace-nowrap text-[23px]" : "h-[4.25rem] w-20 text-base"} flex-col items-center justify-center bg-[#f57c00]/85 leading-none active:bg-[#f57c00]`} {...bind("jump")}>
                   ↑ 跳ぶ
                   <span className={`mt-1 font-black opacity-90 ${isMobileKeys ? "text-[13px]" : "text-[11.5px]"}`}>上 ↑/W/Space</span>
                 </button>
@@ -9104,6 +9106,7 @@ export function App() {
           <GambleHall
             perf={hud?.quality === "performance"}
             pretty={hud?.quality === "pretty"}
+            quality={hud?.quality ?? "auto"}
             fps={hud?.fps ?? 0}
             inputMs={hud?.inputMs ?? 0}
             inputMaxMs={hud?.inputMaxMs ?? 0}
