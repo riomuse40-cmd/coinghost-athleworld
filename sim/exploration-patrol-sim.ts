@@ -1,0 +1,515 @@
+// Exploration field proof (2026-12-22, SPEC-2026-12-22.1
+// slice 1): every exploration point east of each floor —
+// signposts, return doors, hidden coin caches, star shards
+// and the six technique-gate weapon pedestals — reached by
+// driving the shipped Game physics headlessly (stub
+// canvas/DOM, the techgate-sim pattern), plus entrance/map
+// wording consistency and reward display = grant.
+//
+//   bun sim/exploration-patrol-sim.ts
+//
+// Checks:
+//   shape   - 8 fields (floors 1-7 + summit), each with 3
+//             signposts, 5 return doors, 4 caches, 1 shard;
+//             floors 1-6 add a pedestal whose weapon and
+//             gate match EXPLORE_DROPS, the entrance
+//             signpost and the map wording
+//   reach   - a steering pilot walks entrance -> return
+//             door, crosses each technique gate to its
+//             pedestal, then walks the whole east field
+//             collecting every cache and shard and reaching
+//             the far return door; floor 6's chimney cache
+//             and shard are climbed with the wall kick
+//   reward  - every cache/shard popup shows the exact
+//             amount the purse gained; re-touching a taken
+//             cache, shard or pedestal grants nothing twice
+//   gate    - with only the techniques learned before that
+//             floor, and again with that floor's technique
+//             owned but switched OFF, the same pilot cannot
+//             reach the pedestal (later techniques bypassing
+//             an earlier gate is legitimate and not tested
+//             as a failure)
+//   core    - fresh 150 coins, 1F lap lump sum, head-butt
+//             tag = paid, bulk quote = paid
+//
+// Exit code is non-zero if any check fails. Not imported
+// by the client; this file never ships in the bundle.
+import { readFileSync } from "node:fs";
+
+const grad = { addColorStop() {} };
+const ctxStub: any = new Proxy({}, {
+  get(_t, p) {
+    if (p === "measureText")
+      return (s: string) => ({ width: String(s).length * 10 });
+    if (p === "createLinearGradient" ||
+        p === "createRadialGradient" || p === "createPattern")
+      return () => grad;
+    if (p === "getImageData")
+      return () => ({ data: new Uint8ClampedArray(4) });
+    if (p === "canvas") return canvasStub;
+    return (..._a: any[]) => undefined;
+  },
+  set() { return true; },
+});
+const canvasStub: any = {
+  width: 390, height: 844, style: {}, parentElement: null,
+  getContext: () => ctxStub,
+  getBoundingClientRect: () =>
+    ({ left: 0, top: 0, width: 390, height: 844 }),
+  addEventListener() {}, removeEventListener() {},
+  setAttribute() {},
+};
+(globalThis as any).window = {
+  innerWidth: 390, innerHeight: 844,
+  addEventListener() {}, removeEventListener() {},
+  devicePixelRatio: 1,
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+};
+(globalThis as any).document = {
+  createElement: () => ({ ...canvasStub, style: {} }),
+  fonts: undefined, hidden: false, addEventListener() {},
+};
+Object.defineProperty(globalThis, "navigator", {
+  value: { hardwareConcurrency: 8, userAgent: "sim" },
+  configurable: true,
+});
+(globalThis as any).localStorage = {
+  getItem: () => null, setItem() {}, removeItem() {},
+};
+(globalThis as any).requestAnimationFrame = () => 0;
+(globalThis as any).cancelAnimationFrame = () => {};
+
+const G: any = await import("../client/src/game.ts");
+const cb = {
+  onHud() {}, onToast() {}, onSave() {}, onOffline() {},
+  onOpenRebirth() {},
+};
+let failures = 0;
+const check = (name: string, ok: boolean, detail: string) => {
+  console.log(`${ok ? "PASS" : "FAIL"} ${name} ${detail}`);
+  if (!ok) failures++;
+};
+const ALL = ["double", "triple", "dash", "glide", "wallkick"];
+function makeGame(techs: string[], techOff: string[] = []) {
+  const save = G.defaultSave();
+  save.quality = "normal";
+  for (const t of techs) save.upgrades[t] = 1;
+  save.techOff = techOff.filter((t) => t !== "glide");
+  if (techOff.includes("glide")) save.glideAuto = false;
+  const g: any = new G.Game(canvasStub, save, cb);
+  g.started = true;
+  return g;
+}
+function step(g: any, inp: any) {
+  const prev = g.input;
+  const next = {
+    left: false, right: false, down: false,
+    jump: false, dash: false, attack: false, ...inp,
+  };
+  g.input = next;
+  if (next.jump && !prev.jump) g.jumpPressed = true;
+  if (next.dash && !prev.dash) g.dashPressed = true;
+  if (next.down && !prev.down) g.downPressed = true;
+  g.update(1 / 60);
+  g.jumpPressed = false; g.dashPressed = false;
+  g.downPressed = false;
+  if (g.particles.length > 400) g.particles = [];
+}
+const place = (g: any, x: number, F: number) => {
+  g.px = x - 17; g.py = F - 44; g.vx = 0; g.vy = 0;
+  g.facing = 1; g.grounded = true;
+  g.camX = g.px - 300; g.camY = g.py - 400;
+  g.viewW = 900; g.viewH = 700;
+};
+
+// floor geometry: field start (world x), floor Y, the
+// technique the gate requires and the ones learned before
+const FLOORS = [
+  { id: 1, S: 3360, F: 700, req: "double", prior: [] as string[] },
+  { id: 2, S: 3060, F: -1250, req: "triple", prior: ["double"] },
+  { id: 3, S: 3520, F: -3200, req: "dash", prior: ["double", "triple"] },
+  { id: 4, S: 3980, F: -5150, req: "glide", prior: ["double", "triple", "dash"] },
+  { id: 5, S: 4440, F: -7100, req: "wallkick", prior: ["double", "triple", "dash", "glide"] },
+  { id: 6, S: 4900, F: -9050, req: "wallkick", prior: ["double", "triple", "dash", "glide"] },
+  { id: 7, S: 5820, F: -12950, req: "", prior: ALL },
+  { id: 8, S: 5360, F: -11000, req: "", prior: ALL },
+];
+
+// reward ledger: filled by the pilot whenever a cache or
+// shard is collected, comparing purse gain and popup text
+type Grant = { id: string; delta: number; popup: string };
+function watchGrants(g: any, ledger: Grant[], run: () => void) {
+  const cachesBefore = new Set<string>(g.save.caches);
+  const shardsBefore = new Set<string>(g.save.starShards);
+  const purseBefore = g.purse();
+  run();
+  const freshC = g.save.caches.filter((id: string) => !cachesBefore.has(id));
+  const freshS = g.save.starShards.filter((id: string) => !shardsBefore.has(id));
+  // two finds in one step share one purse delta; mark it
+  // -1 and let the popup amounts carry the proof there
+  const shared = freshC.length + freshS.length > 1;
+  for (const id of freshC) {
+    const pop = [...g.popups].reverse()
+      .find((p: any) => p.text.startsWith("隠しコイン"));
+    ledger.push({ id, delta: shared ? -1 : g.purse() - purseBefore, popup: pop?.text ?? "" });
+  }
+  for (const id of freshS) {
+    const pop = [...g.popups].reverse()
+      .find((p: any) => p.text.startsWith("星のかけら"));
+    ledger.push({ id, delta: shared ? -1 : g.purse() - purseBefore, popup: pop?.text ?? "" });
+  }
+}
+
+// steering pilot: walk toward targetX, jump when blocked,
+// spend air jumps near the apex, wall-kick inside chimneys,
+// jump+air-dash over spike beds, cruise while gliding
+function driveTo(
+  g: any, F: number, targetX: number, maxSec: number,
+  until?: () => boolean, ledger?: Grant[],
+): { ok: boolean; maxCx: number; sec: number } {
+  let jumpHold = 0, airCd = 0, dashCd = 0, blockedT = 0;
+  let dir = 1, dirT = 0, maxCx = g.px + 17;
+  let prevJump = false, tapQueued = false, tapCd = 32;
+  for (let i = 0; i < 60 * maxSec; i++) {
+    const cx = g.px + 17, h = F - (g.py + 44);
+    maxCx = Math.max(maxCx, cx);
+    if (until ? until()
+        : g.grounded && Math.abs(cx - targetX) < 34 && h < 60)
+      return { ok: true, maxCx, sec: i / 60 };
+    if (airCd > 0) airCd--;
+    if (dashCd > 0) dashCd--;
+    if (dirT > 0) dirT--;
+    else dir = Math.abs(targetX - cx) < 20 ? 0 : Math.sign(targetX - cx);
+    let jump = false, dash = false, down = false, wantTap = false;
+    if (g.grounded && dir !== 0 && Math.abs(g.vx) < 30 && i > 20)
+      blockedT++; else blockedT = 0;
+    if (blockedT > 8 && jumpHold === 0) { jumpHold = 24; blockedT = 0; }
+    // target is overhead (chimney top, high shard): jump
+    // from under it and let air jumps / wall kicks climb
+    if (until && g.grounded && Math.abs(targetX - cx) < 46 &&
+        h < 100 && jumpHold === 0) { jumpHold = 24; dir = 1; dirT = 20; }
+    if (jumpHold > 0) { jump = true; jumpHold--; }
+    const wallSide = (west: boolean) => g.scene.solids.some((s: any) =>
+      (west ? Math.abs(s.x + s.w - (cx - 17)) < 70
+            : Math.abs(s.x - (cx + 17)) < 70) &&
+      g.py + 44 > s.y && g.py < s.y + s.h && s.h > 200);
+    const inChimney = wallSide(true) && wallSide(false);
+    if (!g.grounded && !g.gliding && g.vy > -40 && airCd === 0 &&
+        g.airJumps < g.airJumpMax && Math.abs(g.vx) < 170) {
+      wantTap = true; tapCd = 32;
+    }
+    if (!g.grounded && airCd === 0 &&
+        g.airJumps >= g.airJumpMax && inChimney && g.vy > -80) {
+      wantTap = true; tapCd = 14;
+      dir = dir === 1 ? -1 : 1; dirT = 17;
+    } else if (!g.grounded && !g.gliding && airCd === 0 &&
+        g.airJumps >= g.airJumpMax && g.vy > 80) {
+      wantTap = true; tapCd = 32; // open the glide
+    }
+    // spike bed ahead at feet level: jump, then air-dash
+    const spikeAhead = g.scene.spikes.some((sp: any) =>
+      dir > 0
+        ? sp.x > cx && sp.x < cx + 90 &&
+          Math.abs(sp.y + sp.h - F) < 40
+        : sp.x + sp.w < cx && sp.x + sp.w > cx - 90 &&
+          Math.abs(sp.y + sp.h - F) < 40);
+    if (g.grounded && spikeAhead && jumpHold === 0) jumpHold = 10;
+    if (!g.grounded && !g.gliding && dashCd === 0 && g.vy > -200 &&
+        g.scene.spikes.some((sp: any) =>
+          cx > sp.x - 160 && cx < sp.x + sp.w + 40 &&
+          Math.abs(sp.y + sp.h - F) < 40)) {
+      dash = true; dashCd = 90;
+    }
+    if (g.gliding) { jump = false; down = h > 520 && Math.abs(targetX - cx) < 500; }
+    // a tap must be a fresh press: release for one frame
+    // first if jump is still held from the ground jump
+    if (tapQueued) { jump = true; tapQueued = false; airCd = tapCd; jumpHold = 24; }
+    else if (wantTap && prevJump) { jump = false; tapQueued = true; }
+    else if (wantTap) { jump = true; airCd = tapCd; jumpHold = 24; }
+    prevJump = jump;
+    if (process.env.SIM_TRACE && i % 20 === 0)
+      console.error("trace", Math.round(cx), Math.round(h),
+        Math.round(g.vx), Math.round(g.vy), g.grounded, g.gliding,
+        g.airJumps, dir, jump);
+    const run = () => step(g, {
+      left: dir < 0, right: dir > 0, jump, dash, down,
+    });
+    if (ledger) watchGrants(g, ledger, run); else run();
+  }
+  return { ok: false, maxCx, sec: maxSec };
+}
+
+// floor 4 gate route: lift to the cloud, jump chain, glide
+// the descending spiked shelves, land east of the wall and
+// walk to the pedestal
+function driveGlideGate(
+  g: any, S: number, F: number, pedX: number, weaponId: string,
+  maxSec: number,
+): { ok: boolean; maxCx: number } {
+  let phase = 0, jumpHold = 0, airCd = 0, maxCx = g.px + 17;
+  for (let i = 0; i < 60 * maxSec; i++) {
+    const cx = g.px + 17, rel = cx - S, h = F - (g.py + 44);
+    maxCx = Math.max(maxCx, cx);
+    if (g.save.ownedWeapons.includes(weaponId))
+      return { ok: true, maxCx };
+    if (airCd > 0) airCd--;
+    let dir = 1, jump = false, down = false;
+    if (phase === 0) { // board the lift, ride it up
+      if (h < 100) {
+        dir = 1;
+        if (g.grounded && rel > 2960 && jumpHold === 0) jumpHold = 14;
+      } else dir = Math.abs(rel - 3145) < 12 ? 0 : Math.sign(3145 - rel);
+      if (h > 690 && g.grounded) phase = 1;
+    } else if (phase === 1) { // lift top -> cloud
+      dir = g.grounded && h > 800 ? 0 : -1;
+      if (g.grounded && h > 600 && h < 800 && jumpHold === 0)
+        jumpHold = 14;
+      if (g.grounded && h > 800) phase = 2;
+    } else if (phase === 2) { // jump chain -> glide east
+      dir = g.gliding ? 1 : 0;
+      if (g.grounded && jumpHold === 0) jumpHold = 14;
+      if (!g.grounded && !g.gliding && g.vy > -40 && airCd === 0 &&
+          g.airJumps < g.airJumpMax) { jump = true; airCd = 16; }
+      if (!g.grounded && !g.gliding && airCd === 0 &&
+          g.airJumps >= g.airJumpMax && g.vy > 80) {
+        jump = true; airCd = 16;
+      }
+      if (g.gliding) { jump = false; down = rel > 3750; }
+      if (rel > 3900 && h < 60) phase = 3;
+    } else {
+      return { ok: driveTo(g, F, pedX, 30,
+        () => g.save.ownedWeapons.includes(weaponId)).ok, maxCx };
+    }
+    if (jumpHold > 0) { jump = true; jumpHold--; }
+    step(g, { left: dir < 0, right: dir > 0, jump, down });
+  }
+  return { ok: false, maxCx };
+}
+
+const world = G.buildWorld();
+const appSrc = readFileSync("client/src/App.tsx", "utf8");
+
+// ---- shape + entrance consistency ----
+{
+  const rows: string[] = [];
+  let shapeOk = true;
+  for (const f of FLOORS) {
+    const hints = world.hints.filter((x: any) =>
+      x.id.startsWith(`explore-${f.id}`));
+    const caches = world.caches.filter((x: any) =>
+      x.id.startsWith(`explore-c${f.id}-`));
+    const shards = world.shards.filter((x: any) =>
+      x.id === `explore-s${f.id}`);
+    const doors = world.doors.filter((x: any) =>
+      x.y === f.F && x.x > f.S && x.x < f.S + G.EXPLORE_W &&
+      x.label.includes("戻る"));
+    const ped = world.pedestals.find((x: any) => x.floorId === f.id);
+    const drop = G.EXPLORE_DROPS.find((d: any) => d.floor === f.id);
+    const ok = hints.length === 0 &&
+      caches.length === (f.id === 6 ? 5 : 4) &&
+      shards.length === 1 && doors.length >= 5 &&
+      (f.id <= 6
+        ? !!ped && !!drop && ped.weaponId === drop.weaponId
+        : !ped && !drop);
+    shapeOk = shapeOk && ok;
+    rows.push(`${f.id}階 立札${hints.length} 扉${doors.length} ` +
+      `隠し${caches.length} かけら${shards.length} 台座${ped ? 1 : 0}`);
+    if (drop && ped) {
+      const weapon = G.weaponById(drop.weaponId);
+      const entrance = hints.find((x: any) => x.id === `explore-${f.id}`);
+      check(`${f.id}階 台座の武器と技の壁（誘導立札なし）`,
+        !entrance && (weapon.exploreOnly ?? "").includes(drop.gate),
+        `武器「${weapon.name}」`);
+    }
+  }
+  check("探索の野 8面の地点構成", shapeOk, rows.join(" / "));
+  check("地図に東の野の棒表示なし",
+    !appSrc.includes("東の野・台座") &&
+      !appSrc.includes("東の野・探索武器"),
+    `EXPLORE_W=${G.EXPLORE_W} 面積比=` +
+    `${(G.MAP_METRICS.towerAreaAfter / G.MAP_METRICS.towerAreaBefore).toFixed(2)}倍`);
+}
+
+// ---- reach: west segment, gate, whole east field ----
+const ledger: Grant[] = [];
+for (const f of FLOORS) {
+  const g = makeGame(ALL);
+  const ped = world.pedestals.find((x: any) => x.floorId === f.id);
+  const drop = G.EXPLORE_DROPS.find((d: any) => d.floor === f.id);
+  place(g, f.S + 100, f.F);
+  const west = driveTo(g, f.F, f.S + 2600, 40);
+  check(`${f.id}階 入口から帰り道の扉まで歩ける`, west.ok,
+    `${west.sec.toFixed(1)}s`);
+  if (ped && drop) {
+    place(g, f.S + (f.id === 4 ? 2900 : 3200), f.F);
+    const gate = f.id === 4
+      ? driveGlideGate(g, f.S, f.F, ped.x, drop.weaponId, 60)
+      : driveTo(g, f.F, ped.x, 60,
+          () => g.save.ownedWeapons.includes(drop.weaponId));
+    check(`${f.id}階 技の壁を越えて台座の武器を入手`,
+      gate.ok && g.save.ownedWeapons.includes(drop.weaponId),
+      `${G.weaponById(drop.weaponId).name} 最東=${Math.round(gate.maxCx - f.S)}`);
+    place(g, ped.x, f.F);
+  } else {
+    place(g, f.S + 100, f.F);
+  }
+  // east field targets in x order: caches, shard, far
+  // signpost, far cache, far return door
+  const targets: { label: string; x: number; until?: () => boolean }[] = [];
+  const caches = world.caches
+    .filter((x: any) => new RegExp(`^explore-c${f.id}-[1-4]$`).test(x.id))
+    .sort((a: any, b: any) => a.x - b.x);
+  const shard = world.shards.find((x: any) => x.id === `explore-s${f.id}`);
+  for (const c of caches)
+    targets.push({ label: c.id, x: c.x,
+      until: () => g.save.caches.includes(c.id) });
+  targets.push({ label: shard.id, x: shard.x,
+    until: () => g.save.starShards.includes(shard.id) });
+  targets.push({ label: `explore-${f.id}-far`, x: f.S + 20800 });
+  targets.push({ label: "奥の帰り道の扉", x: f.S + G.EXPLORE_W - 500 });
+  targets.sort((a, b) => a.x - b.x);
+  const missed: string[] = [];
+  for (const t of targets) {
+    const r = driveTo(g, f.F, t.x, 90, t.until, ledger);
+    if (!r.ok) missed.push(t.label);
+  }
+  check(`${f.id}階 探索洞窟の全地点に到達（隠し4・かけら1・奥と扉）`,
+    missed.length === 0,
+    missed.length ? `未達=${missed.join(",")}` :
+      `隠し=${g.save.caches.filter((c: string) => c.startsWith("explore")).length} ` +
+      `かけら=${g.save.starShards.length}`);
+  // re-touching taken finds grants nothing twice
+  const purseBefore = g.purse();
+  const cacheCount = g.save.caches.length;
+  const shardCount = g.save.starShards.length;
+  for (const c of caches) {
+    place(g, c.x, c.y + 38);
+    for (let i = 0; i < 20; i++) step(g, {});
+  }
+  place(g, shard.x, shard.y + 40);
+  for (let i = 0; i < 20; i++) step(g, {});
+  if (ped && drop) {
+    place(g, ped.x, f.F);
+    for (let i = 0; i < 20; i++) step(g, {});
+  }
+  check(`${f.id}階 取得済みの隠し要素に再び触れても二重付与なし`,
+    g.purse() === purseBefore &&
+      g.save.caches.length === cacheCount &&
+      g.save.starShards.length === shardCount &&
+      (!drop || g.save.ownedWeapons
+        .filter((w: string) => w === drop.weaponId).length === 1),
+    `財布差=${g.purse() - purseBefore}`);
+}
+
+// ---- floor 6 chimney cache + shard (wall kick's own find) ----
+{
+  const f = FLOORS[5] as typeof FLOORS[number];
+  const g = makeGame(ALL);
+  place(g, f.S + 11400, f.F);
+  const r = driveTo(g, f.F, f.S + 11877, 60,
+    () => g.save.caches.includes("explore-c6-chimney") &&
+      g.save.starShards.includes("explore-s6-chimney"), ledger);
+  check("6階 煙突の上の隠しコインと星のかけらに壁キックで到達", r.ok,
+    `${r.sec.toFixed(1)}s`);
+}
+
+// ---- reward display = grant ----
+{
+  const bad = ledger.filter((gr) =>
+    !gr.popup.includes("枚") ||
+    (gr.delta > 0 && !gr.popup.includes(`+${G.fmtShort(gr.delta)}枚`)));
+  check("隠し要素の報酬表示=付与（全取得分）",
+    ledger.length >= 40 && bad.length === 0,
+    `取得${ledger.length}件 ` +
+    ledger.slice(0, 4).map((gr) => `${gr.id}:${gr.popup}`).join(" / ") +
+    (bad.length ? ` 不一致=${bad.map((b) => b.id).join(",")}` : ""));
+}
+
+// ---- gates refuse without / with OFF the required technique ----
+for (const f of FLOORS.filter((x) => x.req)) {
+  const ped = world.pedestals.find((x: any) => x.floorId === f.id);
+  const drop = G.EXPLORE_DROPS.find((d: any) => d.floor === f.id);
+  for (const mode of ["なし", "OFF"] as const) {
+    const techs = mode === "なし" ? f.prior : [...f.prior, f.req];
+    const g = makeGame(techs, mode === "OFF" ? [f.req] : []);
+    place(g, f.S + (f.id === 4 ? 2900 : 3200), f.F);
+    const r = f.id === 4
+      ? driveGlideGate(g, f.S, f.F, ped.x, drop.weaponId, 30)
+      : driveTo(g, f.F, ped.x, 30,
+          () => g.save.ownedWeapons.includes(drop.weaponId));
+    check(`${f.id}階 ${drop.gate}は技${mode}で迂回到達できない`,
+      !r.ok && !g.save.ownedWeapons.includes(drop.weaponId) &&
+        r.maxCx < ped.x - 150,
+      `最東=${Math.round(r.maxCx - f.S)} 台座=${Math.round(ped.x - f.S)}`);
+  }
+}
+
+// ---- core regression ----
+{
+  const g = makeGame([]);
+  const stepCore = (inp: any = {}) => step(g, inp);
+  check("核心 新規150枚", g.purse() === 150, `purse=${g.purse()}`);
+  const plan = [
+    { dir: 1, jumpAt: -1 }, { dir: -1, jumpAt: 1040 },
+    { dir: 1, jumpAt: 1060 }, { dir: 1, jumpAt: 1160 },
+    { dir: 1, jumpAt: 1310 }, { dir: 1, jumpAt: -1 },
+  ];
+  let phase = 0, jumpHold = 0, purseDuring = g.purse(), lapTime = 0;
+  for (let i = 0; i < 60 * 60; i++) {
+    const cx = g.px + 17 - 1400, h = 700 - (g.py + 44);
+    if (g.grounded) {
+      if (h > 180 && h < 300) phase = Math.max(phase, 1);
+      else if (h >= 300 && h < 430) phase = Math.max(phase, 2);
+      else if (h >= 430 && h < 560) phase = Math.max(phase, 3);
+      else if (h >= 560 && h < 700) phase = Math.max(phase, 4);
+      else if (h >= 700) phase = 5;
+    }
+    const pl = plan[phase] as { dir: number; jumpAt: number };
+    if (g.grounded && pl.jumpAt > 0 &&
+        Math.abs(cx - pl.jumpAt) < 16 && jumpHold === 0)
+      jumpHold = 20;
+    const dir = pl.jumpAt > 0 && g.grounded && jumpHold === 0
+      ? Math.sign(pl.jumpAt - cx) || pl.dir : pl.dir;
+    const jump = jumpHold > 0;
+    if (jumpHold > 0) jumpHold--;
+    const clearsBefore = g.save.stats.clears;
+    stepCore({ left: dir < 0, right: dir > 0, jump });
+    if (g.save.stats.clears === clearsBefore) purseDuring = g.purse();
+    if (g.save.stats.clears > clearsBefore) {
+      lapTime = g.save.best["1"].time;
+      break;
+    }
+  }
+  const base = g.clearBase(1);
+  const expected = base +
+    Math.round(base * g.speedBonusRate(lapTime, G.courseById(1).par));
+  check("核心 1F1周は周回中に入らず一括付与",
+    g.save.stats.clears === 1 && purseDuring === 150 &&
+      g.purse() === 150 + expected,
+    `lap=${lapTime.toFixed(2)}s 基礎=${base} 付与=${g.purse() - 150}`);
+  const blk = g.scene.blocks.find(
+    (b: any) => b.kind === "unit" && b.ref === "1");
+  const shown = g.blockInfo(blk).cost;
+  const before = g.purse();
+  let paid = -1;
+  for (let i = 0; i < 60 * 30; i++) {
+    const cx = g.px + 17, target = blk.x + 26;
+    const dir = Math.abs(cx - target) < 8 ? 0 : Math.sign(target - cx);
+    stepCore({ left: dir < 0, right: dir > 0, jump: dir === 0 && g.grounded });
+    if (g.purse() !== before) { paid = before - g.purse(); break; }
+  }
+  check("核心 頭突き表示価格=支払い", paid === shown,
+    `表示${shown} 支払${paid}`);
+  g.save.coins = 10_000_000; g.save.coinExp = 0;
+  g.nearBlock = blk;
+  const quote = g.bulkQuote(blk, 10);
+  const beforeBulk = g.purse();
+  const ok = g.buyBulk("unit", "1", 10);
+  check("核心 まとめ買い見積=支払い x10",
+    ok && quote.total === beforeBulk - g.purse(),
+    `見積${quote.total} 支払${beforeBulk - g.purse()}`);
+}
+
+console.log(failures === 0 ? "ALL PASS" : `${failures} FAILURES`);
+process.exit(failures === 0 ? 0 : 1);

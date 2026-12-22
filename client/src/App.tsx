@@ -828,7 +828,7 @@ function MiniMap({ hud, tall, onSpot }: {
     <svg viewBox={`${vx} ${mini.top} ${VW} ${VH}`}
       className={tall ? "h-44 w-full" : "h-full w-full"}
       preserveAspectRatio="xMidYMid meet" role="img"
-      aria-label="ミニマップ。地形の形と現在地、工房・扉・東の野の入口">
+      aria-label="ミニマップ。地形の形と現在地、工房">
       <rect x={vx} y={mini.top} width={VW} height={VH} fill="#0d1230" />
       {mini.terrain
         .filter((r) => r.x + r.w > vx && r.x < vx + VW)
@@ -850,13 +850,11 @@ function MiniMap({ hud, tall, onSpot }: {
           } : undefined}>
           <circle cx={sp.x} cy={sp.y - 90} r="150" fill="transparent" />
           <circle cx={sp.x} cy={sp.y - 90} r="52"
-            fill={sp.kind === "workshop" ? "#ffd93b"
-              : sp.kind === "door" ? "#ce93d8" : "#69f0ae"}
+            fill="#ffd93b"
             stroke="#0d1230" strokeWidth="14" />
           <text x={sp.x} y={sp.y - 150} textAnchor="middle"
             fontSize="92" fontWeight="900" fill="#ffffff">
-            {sp.kind === "workshop" ? "工房"
-              : sp.kind === "door" ? "扉" : "東の野"}
+            工房
           </text>
         </g>
       ))}
@@ -887,7 +885,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
   const H = top + rows.length * rowH + 30;
   return (
     <svg viewBox={`0 0 840 ${H}`} className="w-full" role="img"
-      aria-label={`星屑の塔の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、カート展示、取引所、試し跳びの庭、遊び広場、ギャンブルホール、右側に強化の工房とアスレの順で、上の階への階段はアスレの囲いの屋根の上にある。ほかの階は左から戻るドア、強化の工房、アスレの順。戻るドアはいつでも使えて、階段は対象の階の技を覚えるか、技が用意されていない階は一周クリアすると登れる。${hud?.duelFound ? "決闘の門は3階の左端と、1階の集いの広間側。地下は決闘場。" : ""}各階の東には広い探索の野が続き、技の壁の先の台座に探索武器、帰り道の扉がところどころに立つ。頂上には星冠のゴール`}>
+      aria-label={`星屑の塔の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から決闘の門、ショップ、カート展示、取引所、${hud?.crown ? "試し跳びの庭、" : ""}遊び広場、ギャンブルホール、案内広場、右側に強化の工房とアスレの順で、上の階への階段はアスレの囲いの屋根の上にある。ほかの階は左から戻るドア、強化の工房、アスレの順。戻るドアはいつでも使えて、階段は対象の階の技を覚えるか、技が用意されていない階は一周クリアすると登れる。${hud?.duelFound ? "決闘の門は3階の左端と、1階の集いの広間側。地下は決闘場。" : ""}頂上には星冠のゴール`}>
       <defs>
         <linearGradient id="mapWall" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1b2350" />
@@ -898,7 +896,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
       <path d="M420 2 L438 34 L402 34 Z" fill="#c9a227" />
       <circle cx="420" cy="8" r="4" fill="#e3c565" />
       {[
-        [150, "移動ドア・工房"], [360, "アスレ"], [540, "東の野・探索武器"], [700, "クリアで次の階へ"],
+        [150, "移動ドア・工房"], [360, "アスレ"], [700, "クリアで次の階へ"],
       ].map(([x, label]) => (
         <text key={label as string} x={x as number} y="26" textAnchor="middle"
           fontSize="18" fontWeight="800" fill="#e8ddc4">{label}</text>
@@ -939,14 +937,6 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
                 d={`M${ax - 13} ${base} L${ax - 13} ${y + 22} Q${ax - 13} ${y + 8} ${ax} ${y + 7} Q${ax + 13} ${y + 8} ${ax + 13} ${y + 22} L${ax + 13} ${base} Z`}
                 fill={found ? row.color : "#3a4256"} opacity="0.4" />
             ))}
-            {row.kind !== "arena" && row.id !== 1 && found && (
-              <g>
-                <rect x="470" y={base - 18} width="144" height="18" rx="4"
-                  fill="rgba(46,125,107,0.35)" stroke="rgba(185,246,202,0.6)" strokeWidth="1.2" />
-                <text x="542" y={base - 5} textAnchor="middle" fontSize="14.5"
-                  fontWeight="900" fill="#b9f6ca">東の野・台座</text>
-              </g>
-            )}
             <rect x="58" y={base} width="556" height="5" fill="#e8ddc4" />
             <rect x="58" y={base + 5} width="556" height="2.4" fill="#c9a227" />
             {row.kind === "course" && found && (() => {
@@ -998,7 +988,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
                 <text x="138" y={base - 34} textAnchor="middle" fontSize="17"
                   fontWeight="900" fill="#ffe082">集いの広間</text>
                 <text x="64" y={y + 16} fontSize="15.5"
-                  fontWeight="700" fill="rgba(232,221,196,0.85)">鏡・ショップ・カート・取引所・庭・遊び広場・ギャンブルホール</text>
+                  fontWeight="700" fill="rgba(232,221,196,0.85)">{hud?.crown ? "決闘・ショップ・カート・取引所・庭・遊び広場・ギャンブルホール・案内広場" : "決闘・ショップ・カート・取引所・遊び広場・ギャンブルホール・案内広場"}</text>
               </g>
             )}
             {row.kind === "summit" && found && (
@@ -1045,9 +1035,6 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
           </g>
         );
       })}
-      <text x="420" y={H - 8} textAnchor="middle" fontSize="14.5" fontWeight="700" fill="rgba(232,221,196,0.75)">
-        1階は左が集いの広間、右側に工房とアスレ。各階の東の野は技の壁の先に探索武器の台座。頂上は星冠のゴール
-      </text>
     </svg>
   );
 }
@@ -1219,7 +1206,7 @@ export function App() {
   // refs, so the callbacks handed to it at creation always reach
   // the latest panel logic
   const panelActionRef = useRef<
-    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble") => void
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble" | "guide") => void
   >(() => undefined);
   const emoteActionRef = useRef<(text: string) => void>(() => undefined);
 
@@ -1578,6 +1565,7 @@ export function App() {
   // the plaza opens straight on the versus shelf
   const [playVersusFirst, setPlayVersusFirst] = useState(false);
   const [gambleOpen, setGambleOpen] = useState(false);
+  const [guidePanel, setGuidePanel] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const deliveryPausedRef = useRef(false);
   const playPausedRef = useRef(false);
@@ -2691,6 +2679,7 @@ export function App() {
   // 試し跳びの庭 from anywhere findable: title, pause, map,
   // help. Refused mid-match like the shop.
   const enterPracticeFromUi = () => {
+    if (!hud?.crown && !hud?.inPractice) return;
     if (inMatch) {
       showToast("試合中は練習場へ行けない。決着がついてからね");
       return;
@@ -3564,7 +3553,7 @@ export function App() {
     }
   };
 
-  // ---------- 集いの広間: 武器屋・取引所・衣装の鏡・決闘の門 ----------
+  // ---------- 集いの広間: 武器屋・取引所・決闘の門・案内広場 ----------
   const tradeItemName = useCallback((kind: string, itemId: string) => {
     if (kind === "hat") return hatById(itemId).name;
     if (kind === "outfit") return outfitById(itemId).name;
@@ -3903,7 +3892,7 @@ export function App() {
     }
   }, []);
   const openLobby = useCallback(
-    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble") => {
+    (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble" | "guide") => {
       if (kind === "race") {
         openRace();
         return;
@@ -3918,6 +3907,14 @@ export function App() {
       }
       if (kind === "arena") {
         openOnline("arena");
+        return;
+      }
+      if (kind === "guide") {
+        setGuidePanel(true);
+        if (startedRef.current && gameRef.current) {
+          gameRef.current.setPaused(true);
+          lobbyPausedRef.current = true;
+        }
         return;
       }
       if ((kind === "shop" || kind === "wardrobe") &&
@@ -4084,7 +4081,7 @@ export function App() {
   // lobby's mode buttons land) and cost a full DOM layer
   // over the canvas on weak devices
   const panelOpen = paused || settings || help || onlinePanel ||
-    mapPanel || !!lobbyPanel || raceOpen || playOpen || gambleOpen;
+    mapPanel || !!lobbyPanel || raceOpen || playOpen || gambleOpen || guidePanel;
   const bulk =
     started && !panelOpen ? hud?.bulk ?? null : null;
   const bulkSel =
@@ -4295,7 +4292,7 @@ export function App() {
                 配達便
               </button>
           </div>
-          <div className={`cg-hud-info max-w-[min(54vw,14.5rem)] rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`cg-hud-info flex max-w-[min(54vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}
@@ -4317,15 +4314,6 @@ export function App() {
                 </span>
               )}
             </div>
-            {hud?.objective && (
-              <div className={`cg-hud-objective font-black leading-snug text-white ${hud.quality === "performance" ? "text-[18px]" : "text-[16px]"}`}>
-                {hud.objective}
-              </div>
-            )}
-            {hud && (() => { const m = hud.objective.match(/(\d+(?:\.\d+)?)%/); const pct = m ? Math.min(100, parseFloat(m[1] ?? "0")) : null; return pct !== null ? (
-              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-white/18" aria-label={`目標の進み具合 ${pct}%`}>
-                <div className="h-full rounded-full bg-[#ffd93b]" style={{ width: `${pct}%` }} />
-              </div>) : null; })()}
             {hud && !hud.inArena && hud.lapPerMin > 0 && (
               <div className={`cg-hud-eff mt-0.5 font-bold tabular-nums ${hud.quality === "performance" ? "text-[14.5px] text-[#ffe082]" : "text-[12.5px] text-[#ffe082]/85"}`}>
                 周回効率 目安 約{fmtRate(hud.lapPerMin)}枚/分 ・ 1周 +{fmtPurse(hud.lapPayout)}枚{hud.lapBreakdown ? `（${hud.lapBreakdown}）` : ""}
@@ -4441,7 +4429,7 @@ export function App() {
             feedback (save-code import, slot changes) still
             shows while the HUD itself is hidden */}
         {toast && (
-          <div className="pointer-events-none absolute left-1.5 top-36 z-50 max-w-[min(82vw,22rem)] rounded-lg bg-[#1d2b45]/85 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94">
+          <div className="pointer-events-none absolute bottom-52 left-1/2 z-50 w-max max-w-[min(82vw,22rem)] -translate-x-1/2 rounded-lg bg-[#1d2b45]/85 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94">
             {toast}
           </div>
         )}
@@ -4766,19 +4754,6 @@ export function App() {
                   最初の1回だけ1分くらい待ってね。
                 </div>
               )}
-              <div className="cg-title-flow mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2 text-left" aria-label="遊びの流れ">
-                {[
-                  ["1", "アスレを1周", "ゴールで\nコイン跳ねる"],
-                  ["2", "頭突きで強化", "ブロックを\n叩いて買う"],
-                  ["3", "影狐と技", "影狐が稼ぐ\n技で登る"],
-                ].map(([n, t, d]) => (
-                  <div key={n} className="border border-[#c9a227]/50 bg-white/5 px-2 py-2">
-                    <div className="text-[13px] font-black text-[#e3c565]">{n}</div>
-                    <div className="whitespace-nowrap text-[13.5px] font-black leading-tight text-white sm:text-[15px]">{t}</div>
-                    <div className="mt-0.5 whitespace-pre-line text-[11.5px] font-bold leading-snug text-white/70 sm:text-[12.5px]">{d}</div>
-                  </div>
-                ))}
-              </div>
               <button
                 type="button"
                 disabled={!loaded || googleAuth === null || googleReloginNeeded}
@@ -4883,17 +4858,12 @@ export function App() {
                   </button>
                 )
               )}
-              <p className="mt-3 text-[16.5px] font-bold leading-relaxed text-[#e8ddc4]/85">
-                1階は左が集いの広間、右側に工房とアスレ。ほかの階は左から移動ドア、強化の工房、アスレの順。
-                対象の階の技を覚えたら、工房の金棚から囲いの屋根を登って階段を登って次の階へ。星冠を目指そう。
-                周回を速くするほどコインが増え、影狐も速くなる。
-              </p>
               {shareMode && (
                 <div className="mx-auto mt-4 max-w-sm border border-[#80deea]/60 bg-[#80deea]/10 px-4 py-3 text-left text-[14.5px] font-bold leading-relaxed text-[#e0f7fa]">
                   <div className="text-[15.5px] font-black text-[#80deea]">
                     共有版で遊んでいるよ
                   </div>
-                  塔・工房{hud?.rebirthUnlocked ? "・転生" : ""}・ショップ・試し跳びの庭・機械決闘は
+                  塔・工房{hud?.rebirthUnlocked ? "・転生" : ""}・ショップ・機械決闘は
                   全部変わらず遊べる。オンライン決闘・チャット・
                   ランキング・取引所・レートは共有版にはない。
                   セーブは今の端末のブラウザの中だけに残るから、
@@ -4977,6 +4947,7 @@ export function App() {
                 >
                   {hud?.shopUnlocked ? "ショップ" : "🔒 ？？？"}
                 </button>
+                {hud?.crown && (
                 <button
                   type="button"
                   aria-label="試し跳びの庭へ行く"
@@ -4985,6 +4956,7 @@ export function App() {
                 >
                   試し跳びの庭
                 </button>
+                )}
                 <button
                   type="button"
                   aria-label="星屑グランプリ（8人対戦ドリフトレース）へ行く"
@@ -5121,6 +5093,7 @@ export function App() {
               >
                 {inMatch ? "ショップは試合中使えない" : "ショップを開く（どこからでも・Bキー）"}
               </button>
+              {(hud?.crown || hud?.inPractice) && (
               <button
                 type="button"
                 aria-label={hud?.inPractice ? "試し跳びの庭の入口へ戻る" : "試し跳びの庭へ行く"}
@@ -5137,6 +5110,7 @@ export function App() {
                   ? "試し跳びの庭の入口へ戻る（リセット）"
                   : "試し跳びの庭で練習する（技は全部使える）"}
               </button>
+              )}
               <div className="mt-3 flex flex-wrap gap-1.5" aria-label="覚えた技">
                 {(hud?.abilities ?? []).filter((a) => a.owned).length === 0 && (
                   <span className="flex h-8 items-center whitespace-nowrap rounded-lg bg-[#eceff1] px-2 text-[14.5px] font-black text-[#90a4ae]">
@@ -5569,7 +5543,7 @@ export function App() {
                 <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#5e35b1]">
                   余ったコインを注ぐと、塔に灯火・旗・花火・金色のきらめきが増えて、
                   すべてのコインが永久に+2%ずつ増える。値段は1段ごとに7倍で天井なし。
-                  転生しても祭壇と装飾は残る。
+                  祭壇と装飾は消えない。
                 </p>
                 <button
                   type="button"
@@ -5939,6 +5913,7 @@ export function App() {
                 >
                   ショップ
                 </button>
+                {hud?.crown && (
                 <button
                   type="button"
                   aria-label="マップから試し跳びの庭へ行く"
@@ -5948,6 +5923,7 @@ export function App() {
                 >
                   試し跳びの庭
                 </button>
+                )}
                 <button
                   type="button"
                   aria-label="マップを閉じる"
@@ -5966,12 +5942,12 @@ export function App() {
                   <MiniMap hud={hud} tall onSpot={teleportToSpot} />
                 </div>
                 <p className="mt-1.5 text-[14px] font-bold text-white/65">
-                  行ったことのある工房・扉と、クリアした階の東の野へ移動できる
+                  行ったことのある工房へ移動できる
                 </p>
-                {(["workshop", "door", "explore"] as const).map((kind) => (
+                {(["workshop"] as const).map((kind) => (
                   <div key={kind} className="mt-2">
                     <div className="text-[14px] font-black text-white/75">
-                      {kind === "workshop" ? "工房" : kind === "door" ? "扉" : "東の野の入口"}
+                      工房
                     </div>
                     <div className="mt-1 grid grid-cols-4 gap-1.5">
                       {(hud?.mini.spots ?? [])
@@ -6011,7 +5987,7 @@ export function App() {
                 <p className="mt-0.5 text-[14px] font-bold text-white/65">
                   {shopUnlocked
                     ? "1階・集いの広間のショップの武器棚。地図からでも店へ行かず買える。武器は2つまで持ててRキーで持ち替え"
-                    : "🔒 ショップは2階をクリアすると開放される（初回だけ）。試し跳びの庭では武器を試し使いできる"}
+                    : "🔒 ショップは2階をクリアすると開放される（初回だけ）"}
                 </p>
                 <div className="mt-2">
                   {shopUnlocked && <WeaponShop hud={hud} dark trial={!!hud?.inPractice}
@@ -6128,6 +6104,7 @@ export function App() {
               >
                 {inMatch ? "ショップは試合中使えない" : "ショップを開く（どこからでも・Bキー）"}
               </button>
+              {(hud?.crown || hud?.inPractice) && (
               <button
                 type="button"
                 aria-label={hud?.inPractice ? "試し跳びの庭の入口へ戻る" : "試し跳びの庭へ行く"}
@@ -6144,6 +6121,7 @@ export function App() {
                   ? "試し跳びの庭の入口へ戻る（リセット）"
                   : "試し跳びの庭で練習する（技は全部使える）"}
               </button>
+              )}
               <div className="mt-3 flex flex-wrap gap-1.5" aria-label="覚えた技">
                 {(hud?.abilities ?? []).filter((a) => a.owned).length === 0 && (
                   <span className="flex h-8 items-center whitespace-nowrap rounded-lg bg-[#eceff1] px-2 text-[14.5px] font-black text-[#90a4ae]">
@@ -6576,7 +6554,7 @@ export function App() {
                 <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#5e35b1]">
                   余ったコインを注ぐと、塔に灯火・旗・花火・金色のきらめきが増えて、
                   すべてのコインが永久に+2%ずつ増える。値段は1段ごとに7倍で天井なし。
-                  転生しても祭壇と装飾は残る。
+                  祭壇と装飾は消えない。
                 </p>
                 <button
                   type="button"
@@ -6946,6 +6924,7 @@ export function App() {
                 >
                   ショップ
                 </button>
+                {hud?.crown && (
                 <button
                   type="button"
                   aria-label="マップから試し跳びの庭へ行く"
@@ -6955,6 +6934,7 @@ export function App() {
                 >
                   試し跳びの庭
                 </button>
+                )}
                 <button
                   type="button"
                   aria-label="マップを閉じる"
@@ -6973,12 +6953,12 @@ export function App() {
                   <MiniMap hud={hud} tall onSpot={teleportToSpot} />
                 </div>
                 <p className="mt-1.5 text-[14px] font-bold text-white/65">
-                  行ったことのある工房・扉と、クリアした階の東の野へ移動できる
+                  行ったことのある工房へ移動できる
                 </p>
-                {(["workshop", "door", "explore"] as const).map((kind) => (
+                {(["workshop"] as const).map((kind) => (
                   <div key={kind} className="mt-2">
                     <div className="text-[14px] font-black text-white/75">
-                      {kind === "workshop" ? "工房" : kind === "door" ? "扉" : "東の野の入口"}
+                      工房
                     </div>
                     <div className="mt-1 grid grid-cols-4 gap-1.5">
                       {(hud?.mini.spots ?? [])
@@ -7018,7 +6998,7 @@ export function App() {
                 <p className="mt-0.5 text-[14px] font-bold text-white/65">
                   {shopUnlocked
                     ? "1階・集いの広間のショップの武器棚。地図からでも店へ行かず買える。武器は2つまで持ててRキーで持ち替え"
-                    : "🔒 ショップは2階をクリアすると開放される（初回だけ）。試し跳びの庭では武器を試し使いできる"}
+                    : "🔒 ショップは2階をクリアすると開放される（初回だけ）"}
                 </p>
                 <div className="mt-2">
                   {shopUnlocked && <WeaponShop hud={hud} dark trial={!!hud?.inPractice}
@@ -7575,7 +7555,7 @@ export function App() {
                       })}
                     </div>
                     <p className="text-[13.5px] font-bold leading-relaxed text-[#90a4ae]">
-                      武器・体力・ブーツ・羽根と戦績は転生しても残る。セーブデータを消すと一緒に消える。
+                      武器・体力・ブーツ・羽根と戦績は消えない。セーブデータを消すと一緒に消える。
                     </p>
 
                     <div className="text-[15px] font-black text-[#37474f]">
@@ -8046,6 +8026,57 @@ export function App() {
 
 
         {/* ショップ: 武器・キャラ・ペット・エフェクト・帽子・服装 */}
+        {guidePanel && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/70 p-3">
+            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[#0d1230] p-5 text-white shadow-2xl ring-2 ring-[#c9a227]/80">
+              <h2 className="font-display text-[26px] font-black text-[#e8ddc4]">案内広場</h2>
+              <div className="mt-4 grid gap-2">
+                <button type="button" aria-label="星屑グランプリを体験する"
+                  className="rounded-2xl bg-[#c62828] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
+                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openRace(); }}>
+                  星屑グランプリ
+                </button>
+                <button type="button" aria-label="遊び広場を体験する"
+                  className="rounded-2xl bg-[#2e7d32] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
+                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openPlay(); }}>
+                  遊び広場
+                </button>
+                <button type="button" aria-label="ギャンブルホールを体験する"
+                  className="rounded-2xl bg-[#6a1b9a] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
+                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openGamble(); }}>
+                  ギャンブルホール
+                </button>
+                {hud?.duelFound && (
+                <button type="button" aria-label="決闘場を体験する"
+                  className="rounded-2xl bg-[#283593] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
+                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openOnline("arena"); }}>
+                  決闘場
+                </button>
+                )}
+                {shopUnlocked && (
+                <button type="button" aria-label="ショップを体験する"
+                  className="rounded-2xl bg-[#f57c00] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
+                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openShop(); }}>
+                  ショップ
+                </button>
+                )}
+                {hud?.crown && (
+                <button type="button" aria-label="試し跳びの庭を体験する"
+                  className="rounded-2xl bg-emerald-700 px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
+                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } enterPracticeFromUi(); }}>
+                  試し跳びの庭
+                </button>
+                )}
+              </div>
+              <button type="button" aria-label="案内広場を閉じる"
+                className="mt-4 w-full rounded-full bg-white/10 py-3 text-[17px] font-black text-white ring-1 ring-[#c9a227]/70 active:bg-white/20"
+                onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } }}>
+                閉じる
+              </button>
+            </div>
+          </div>
+        )}
+
         {lobbyPanel === "shop" && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 shadow-2xl">
@@ -8595,7 +8626,7 @@ export function App() {
                   星の欠片の両替（いま{fmtCoins(hud?.shards ?? 0)}個）
                 </div>
                 <p className="mt-0.5 text-[14px] font-bold leading-relaxed text-[#5e35b1]">
-                  買い取りは安く、売値は高い。転生の欠片を金に換える最後の手段。
+                  買い取りは安く、売値は高い。星の欠片を金に換える最後の手段。
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <button type="button"
@@ -8678,13 +8709,13 @@ export function App() {
                   どこかで詰んだらポーズ画面から「今いる階の工房へ戻る」か
                   「1ステージへ戻る」でいつでも抜け出せる。</p>
                 <p><span className="text-[#2e7d32]">集いの広間</span><br />
-                  1階の左側が集いの広間。左から衣装の鏡、ショップ、星屑グランプリの展示カート、取引所、「試し跳びの庭」、遊び広場、ギャンブルホールの順に並んでいて、並びの右に工房とアスレがある。ショップは2階をクリアすると開放され（初回だけの条件）、開放後はBキーでどこからでも開ける（決闘試合中は不可）。
+                  1階の左側が集いの広間。左から決闘の門、ショップ、星屑グランプリの展示カート、取引所、遊び広場、ギャンブルホール、案内広場の順に並んでいて、並びの右に工房とアスレがある。ショップは2階をクリアすると開放され（初回だけの条件）、開放後はBキーでどこからでも開ける（決闘試合中は不可）。
                   近づいてEキーで開く。ショップでは武器・キャラ・ペット・エフェクト・帽子・服装を
                   まとめて買って着替えられる。取引所では財布にコインを預けて、ほかの狐へ送ったり、
                   帽子・服装・武器を掲示板で買い合ったりできる。
-                  試し跳びの庭では、まだ覚えていない技も武器も全部試せる。Bキーでショップを開くと未所持武器も試し使いできて（コインも所持も変わらない）、[ ]キーや武器切替ボタンでも全武器を順に試せる。F攻撃・R持ち替え、銃はマウス／ドラッグ／, .キーで照準、剣は近づいて振る。東の的ダミーで射程・リーチ・威力を確認できる。タイトル・ポーズ・地図・手引きのボタンからもすぐ行けて、戻る扉は西・中央・東にある。
+                  {hud?.crown ? "試し跳びの庭では技も武器も全部試せる。Bキーでショップを開くと未所持武器も試し使いできて、[ ]キーでも全武器を順に試せる。東の的ダミーで射程・リーチ・威力を確認できる。戻る扉は西・中央・東にある。" : ""}
                   決闘の門は3階の左端、移動ドアの並びにあって、3ステージに着いてから開く。
-                  {hud?.duelFound ? "一度見つけると、1階の集いの広間側（ギャンブルホールの東）にも決闘の門が出て、そこからも入れる。" : ""}</p>
+                  {hud?.duelFound ? "一度見つけると、1階の集いの広間の西端にも決闘の門が出て、そこからも入れる。" : ""}</p>
                 <p><span className="text-[#00695c]">エモート</span><br />
                   Gキー（スマホは★エモートボタン）でエモートが出る。
                   キャラ15種とペット11種の組み合わせで全165通り。回る・跳ねる・転がる・遠吠えなど、
@@ -8762,7 +8793,7 @@ export function App() {
                   印は各ステージ3つ（紋章／韋駄天＝表示秒数以内／無傷＝ミスなし）、全部で18。</p>
                 {hud?.rebirthUnlocked && (
                 <p><span className="text-[#8e24aa]">転生</span><br />
-                  転生は塔を1周クリア（頂上到達）で開放され、転生した後も開放済みのまま。条件は星の欠片が1個以上集まること（紋章1つ、または生涯コイン12億枚で欠片1個）。ポーズ画面、または最初の工房の上の転生ブロックから。スキン・ペット・エフェクト・帽子・服装・武器・決闘場の強化と戦績、集めた印は転生しても残る。
+                  転生は塔を1周クリア（頂上到達）で開放され、転生した後も開放済みのまま。条件は星の欠片が1個以上集まること（紋章1つ、または生涯コイン12億枚で欠片1個）。ポーズ画面、または最初の工房の上の転生ブロックから。スキン・ペット・エフェクト・帽子・服装・武器・決闘場の強化と戦績、集めた印は消えない。
                   転生すると、コイン・技・工房の強化・刻印・影狐・紋章・星冠・最速記録は
                   リセットされて、塔のふもとから新しい人生が始まる。代わりに、今生で稼いだ
                   コイン・紋章・印・星冠・隠し回廊の発見に応じた「星の欠片」がもらえる。
@@ -8803,7 +8834,7 @@ export function App() {
                   設定画面の「星屑の祭壇」に余ったコインを注げる。1段目は3,000万枚で、
                   値段は1段ごとに7倍、天井なし。注ぐたび塔に灯籠・旗・花火・
                   金色のきらめきが増え、すべてのコインが永久に+2%ずつ増える。
-                  転生しても祭壇と装飾は残るから、稼ぎ切ったあとの目標になる。</p>
+                  祭壇と装飾は消えないから、稼ぎ切ったあとの目標になる。</p>
                 )}
                 <p><span className="text-[#2e7d32]">オンライン</span><br />
                   画面右上の「オンライン」から、同じ塔にいるみんなの狐が見える。
@@ -8817,7 +8848,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・PK対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「黄金パチンコ砲」は店でも取引でも手に入らず、出れば転生しても残る。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・PK対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。課金ショップの道具は消えない。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「黄金パチンコ砲」は店でも取引でも手に入らず、出れば消えない。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -8854,8 +8885,8 @@ export function App() {
                   分かれる）。誰も遊んでいないあいだサーバーが
                   眠っていることがあって、寝ていた場合は最初の1回だけ
                   起きるまで1分くらい待つ。LINEなどで共有された
-                  ファイルから開く共有版は、塔・工房・転生・
-                  ショップ・試し跳びの庭・機械決闘が全部遊べる
+                  ファイルから開く共有版は、塔・工房・
+                  ショップ・機械決闘が全部遊べる
                   代わりに、オンラインの機能はない。共有版の
                   セーブは開いた端末のブラウザの中だけに残るので、
                   ブラウザのデータを消すとセーブも消える。
@@ -8879,11 +8910,12 @@ export function App() {
                   跳び直して永遠に跳び続ける（ブロックの下なら買い続ける）。短く押すと低く跳んで、
                   ↑長押しでは滑空は開かず跳び続ける。滑空は落下が速くなってから↑を押し直したとき開き、滑空中の↓で急降下して速度をため、↓から↑で勢いよく大きく上昇できる（下降したぶんほぼ同じ高さまで登り返せる）。滑空中のダッシュでも、ためた勢いを使って急上昇できる。Vキーか画面上の「滑空 入／切」ボタンで自動発動を切ると、空中で↑を押しても翼が開かず、二段・三段や上長押しの跳び直しだけになる。二段・三段ジャンプは跳びの頂点付近でもう一度押したとき出る。
                   Shift/X ダッシュ、↓/S しゃがむ（地面で押し続けるとペットとなれ合いが深まる。ペットなしでも伸び・ほりほり・眠るなど。空中では早落下、水色の薄いガラス棚では一瞬押すと下へ抜ける。厚い石の床は抜けられない）、E 扉と店、B ショップ、G エモート、
-                  決闘中と試し跳びの庭ではF／左クリックで攻撃、Rで武器持ち替え（練習場では[ ]で全武器を試し使い切替）、決闘と練習場以外のRはコースのやり直し、Esc／P ポーズ。スマホは画面の「↑ 跳ぶ」ボタンの長押しでも跳び続ける。
+                  決闘中はF／左クリックで攻撃、Rで武器持ち替え、決闘以外のRはコースのやり直し、Esc／P ポーズ。スマホは画面の「↑ 跳ぶ」ボタンの長押しでも跳び続ける。
                   進みは自動で保存される。コインや設定が変わるたび、遊んでいるあいだ15秒ごと、
                   ゲームを閉じる直前にも保存されるから、保存し忘れはない。
                   ポーズ画面では今すぐ保存と、セーブデータの削除もできる。</p>
               </div>
+              {hud?.crown && (
               <button
                 type="button"
                 aria-label="手引きから試し跳びの庭へ行く"
@@ -8892,6 +8924,7 @@ export function App() {
               >
                 試し跳びの庭で練習する（技は全部使える）
               </button>
+              )}
               <button
                 type="button"
                 aria-label="手引きからショップを開く"
