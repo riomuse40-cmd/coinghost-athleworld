@@ -18,6 +18,7 @@ raceReward,
 raceTimeLimit,
 standings,
 stepRace,
+taBestUpdate,
 trackById,
 type RaceInput,
 type RaceState,
@@ -27,7 +28,7 @@ import {
 createKartPreview, createRace3D, type KartPreview, type Race3D,
 } from "./race3d";
 import { api } from "./api";
-import type { GhostData } from "./race";
+import type { GhostData, TaBestRecord } from "./race";
 
 export type RaceGearKind = "kart" | "tire" | "kite" | "track";
 
@@ -281,16 +282,7 @@ const loadBest = (): BestRecord | null => {
 // whole ghost), and the same run registers online; the
 // server copy is the ranking's, this copy is what you
 // race when offline or before the fetch lands.
-interface TaBest {
-  time: number;
-  bestLap: number;
-  lapTimes: number[];
-  samples: [number, number, number, number][];
-  skin: string;
-  kart: string;
-  name: string;
-  at: number;
-}
+type TaBest = TaBestRecord;
 type TaBestMap = Record<string, TaBest>;
 const TA_KEY = "coinghost-race-ta-v1";
 const loadTaBests = (): TaBestMap => {
@@ -776,17 +768,20 @@ export function RaceScreen(props: {
           const trackId = s.trackId;
           const prevBest = taBestsRef.current[trackId];
           // a time-limit DNF records nothing and pays
-          // nothing: no best, no ghost, no online entry
-          const isBest = !s.dnf && (!prevBest || s.time < prevBest.time);
+          // nothing: no best, no ghost, no online entry;
+          // only a strictly faster finish replaces the
+          // stored ghost (taBestUpdate in race.ts)
           const bestLap = s.lapTimes.length ? Math.min(...s.lapTimes) : s.time / RACE_LAPS;
-          if (isBest) {
+          const { isBest, best } = taBestUpdate(prevBest, {
+            time: s.time, bestLap, lapTimes: [...s.lapTimes],
+            samples: s.recSamples, skin: pr.playerSkin,
+            kart: pr.raceKart, name: pr.playerName, at: Date.now(),
+            dnf: s.dnf,
+          });
+          if (isBest && best) {
             const nextMap: TaBestMap = {
               ...taBestsRef.current,
-              [trackId]: {
-                time: s.time, bestLap, lapTimes: [...s.lapTimes],
-                samples: s.recSamples, skin: pr.playerSkin,
-                kart: pr.raceKart, name: pr.playerName, at: Date.now(),
-              },
+              [trackId]: best,
             };
             taBestsRef.current = nextMap;
             saveTaBests(nextMap);
@@ -803,6 +798,9 @@ export function RaceScreen(props: {
           const finishTime = s.time;
           const samples = s.recSamples;
           window.setTimeout(() => {
+            // restarted during the coast: the old result
+            // must not overlay (or re-pay from) the new race
+            if (stateRef.current !== s) return;
             setResult({
               mode: "ta", place, time: finishTime, reward,
               rows: [], bestLap, isBest, lapTimes,
@@ -884,6 +882,7 @@ export function RaceScreen(props: {
           });
           // brief coast under the confetti, then the results
           window.setTimeout(() => {
+            if (stateRef.current !== s) return;
             setResult({
               mode: "gp", place, time: s.time, reward, rows,
               bestLap: s.lapTimes.length ? Math.min(...s.lapTimes) : null,
@@ -1084,7 +1083,7 @@ export function RaceScreen(props: {
               青いグライダー台を駆け上がるとカイトが開いて滑空する。↓で急降下して加速、↑で上昇。
               道のコインは1枚ごとに最高速+1%（最大10枚で+10%）。
               ぶつかったり草地に出たりするとコインを落とす。
-              オレンジのジャンプ台は、離れる瞬間にドリフトと同じキー（Shift／Space／↑／ドリフトボタン）でJA（ジャンプアクション）。離れる瞬間が一番強く、遅れるほど弱くなる。
+              オレンジのジャンプ台を速く踏むと大きく跳ぶ。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
               TA（タイムアタック）はひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
             </p>
@@ -1646,7 +1645,7 @@ export function RaceScreen(props: {
         </button>
         <button
           type="button"
-          aria-label="ドリフトとJA（同じボタン。押し続けて溜め、離すとブースト。ジャンプ台を離れる瞬間に押すとJA）"
+          aria-label="ドリフト（押し続けて溜め、離すとブースト）"
           className={`${touchBtn} h-[min(8rem,24vw)] w-[min(8rem,24vw)] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[21px]`}
           onPointerDown={(e) => {
             e.preventDefault();
@@ -1664,7 +1663,7 @@ export function RaceScreen(props: {
           }}
         >
           ドリフト
-          <span className="text-[14px] font-black">JAも同じ</span>
+          <span className="text-[14px] font-black">溜めて離す</span>
         </button>
       </div>
       </>)}
