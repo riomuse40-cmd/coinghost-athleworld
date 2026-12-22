@@ -1478,6 +1478,10 @@ export const Actions = {
           emoteAt: z.number(),
           emblems: z.number(),
           crown: z.boolean(),
+          // server time of this player's last heartbeat:
+          // the stamp the duel interpolation buffer
+          // orders snapshots by (stale ones are dropped)
+          seenAt: z.number(),
         }),
       ),
       chat: z.array(
@@ -2115,6 +2119,7 @@ export const Actions = {
           emoteAt: schema.onlinePlayers.emoteAt,
           emblems: schema.onlinePlayers.emblems,
           crown: schema.onlinePlayers.crown,
+          lastSeen: schema.onlinePlayers.lastSeen,
         })
         .from(schema.onlinePlayers)
         .where(
@@ -2619,6 +2624,7 @@ export const Actions = {
           emoteAt: p.emoteAt,
           emblems: p.emblems,
           crown: p.crown === 1,
+          seenAt: p.lastSeen,
         })),
         chat: chat.map((c) => ({
           id: c.id,
