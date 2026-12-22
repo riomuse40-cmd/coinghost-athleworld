@@ -57,9 +57,14 @@
 // written 枚/分 — lag, the title screen, pause and settings never
 // slow it below the promise, and only time away from the game
 // itself pays the reduced offline rate.
-// Rebirth （転生） is always on offer — from the pause screen, or
-// the 転 block in the first workshop — never forced and never
-// gated: giving up the current life (coins, techniques, workshop
+// Rebirth （転生） opens only after the tower has been cleared
+// once (the summit goal reached); until then its entrances and
+// names — the 転 block in the first workshop, the pause panel,
+// 星の欠片, 転生特典, 星屑の祭壇 — stay hidden and rebirth cannot
+// be performed. Once opened it stays open through rebirth, and
+// a save that already rebirthed / cleared the summit / holds
+// shards or altar levels counts as opened, possessions intact.
+// Giving up the current life (coins, techniques, workshop
 // levels, foxes, emblems, seals, crown, discovery, best times)
 // yields 星の欠片 for how far that life got, and every shard ever
 // earned permanently multiplies all coin income, while shards in
@@ -111,6 +116,15 @@
 // outfit ever leaps a gate that needs a technique.
 
 import {
+BATTING_UPGRADES, BOXING_UPGRADES, DEFENSE_UPGRADES, HOCKEY_UPGRADES, PK_UPGRADES,
+SLASH_UPGRADES, PUTT_UPGRADES, BOSS_UPGRADES, PONG_UPGRADES, ROPE_UPGRADES,
+FISH_DEFS, FISH_UPGRADES, fishUpgradeCost, fishUpgradeText,
+battingUpgradeCost, battingUpgradeText, boxingUpgradeCost, boxingUpgradeText,
+hockeyUpgradeCost, hockeyUpgradeText,
+pkUpgradeCost, pkUpgradeText, slashUpgradeCost, slashUpgradeText,
+puttUpgradeCost, puttUpgradeText, bossUpgradeCost, bossUpgradeText,
+pongUpgradeCost, pongUpgradeText, ropeUpgradeCost, ropeUpgradeText,
+defenseUpgradeCost, defenseUpgradeText,
 GAMBLE_ITEMS, gambleItemValueLog, PLAY_COLLECTION, PLAY_FEES_LOG, PLAY_GEAR, PLAY_KIND_IDS,
 defaultPlayGear, gearEffectText, playGearById, playRatingDelta,
 type PlayKind,
@@ -733,6 +747,12 @@ export const PETS: PetDef[] = [
     stats: { speed: 0, jump: 0, coin: 14 } },
   { id: "minikart", name: "ミニカート", desc: "星屑グランプリの小さなカート", price: 75000,
     stats: { speed: 7, jump: 1, coin: 3 } },
+  // 定期追加 (2026-12-20): 星ほたるは腹の光を脈打たせて
+  // 螺旋に飛び、ちび影狐はしっぽを振って跳びかかる
+  { id: "hotaru", name: "星ほたる", desc: "腹の星明かりを脈打たせて飛ぶ", price: 180000,
+    stats: { speed: 2, jump: 3, coin: 6 } },
+  { id: "kageko", name: "ちび影狐", desc: "影から生まれた小さな狐", price: 2800000,
+    stats: { speed: 6, jump: 2, coin: 8 } },
 ];
 const PETS_BY_ID = new Map(PETS.map((d) => [d.id, d]));
 export const petById = (id: string): PetDef =>
@@ -793,7 +813,7 @@ export interface WardrobeDef {
   stats: GearStats;
 }
 export const HATS: WardrobeDef[] = [
-  { id: "none", name: "なし", desc: "耳をそのまま見せる", price: 0,
+  { id: "none", name: "なし", desc: "耳を隠さず見せる", price: 0,
     main: "#90a4ae", accent: "#eceff1", stats: { speed: 0, jump: 0, coin: 0 } },
   { id: "cap", name: "星のキャップ", desc: "つばに星の刺繍", price: 1200,
     main: "#e53935", accent: "#ffd93b", stats: { speed: 2, jump: 0, coin: 0 } },
@@ -838,6 +858,12 @@ export const OUTFITS: WardrobeDef[] = [
     main: "#1d2b45", accent: "#ffd93b", stats: { speed: 0, jump: 0, coin: 16 } },
   { id: "royal", name: "星冠の式服", desc: "星冠の正装", price: 12000000,
     main: "#6a1b9a", accent: "#ffd93b", stats: { speed: 4, jump: 4, coin: 18 } },
+  // 定期追加 (2026-12-20): 裾と袖が体の動きに追従し、
+  // 顔には決してかからない旅装と夜空の礼装
+  { id: "ryosou", name: "星屑の旅装", desc: "二又の裾が風に翻る旅の装い", price: 850000,
+    main: "#14665e", accent: "#ffd93b", stats: { speed: 5, jump: 2, coin: 6 } },
+  { id: "yozora", name: "夜空の礼装", desc: "裾に星座を縫い込んだ夜の礼装", price: 6500000,
+    main: "#1b2a6b", accent: "#b3e5fc", stats: { speed: 3, jump: 4, coin: 16 } },
 ];
 const OUTFITS_BY_ID = new Map(OUTFITS.map((d) => [d.id, d]));
 export const outfitById = (id: string): WardrobeDef =>
@@ -927,6 +953,9 @@ const EMOTE_PET: Record<string, string> = {
   mimizuku: "向かい合って首かしげ",
   kurage: "横で浮き沈みエレベーター",
   kame: "足もとをのんびり一周",
+  minikart: "旗を翻して周回ドリフト",
+  hotaru: "光を脈打たせて螺旋飛行",
+  kageko: "しっぽを振って跳びかかり",
 };
 const EMOTE_FX: Record<string, [string, string]> = {
   akagitsune: ["star", "#ffb74d"],
@@ -1062,13 +1091,52 @@ export function weaponEmoteClass(def: WeaponDef): WeaponEmoteClass {
 // weapon angle during the emote, facing-relative radians
 export function weaponEmoteAngle(def: WeaponDef, u: number): number {
   const t = clamp01(u);
+  const m = weaponMotionOf(def);
+  // the weapon's own tempo, amplitude, phase and stance bend
+  // its class figure, so no two weapons dance alike
+  const tt = (t + m.emotePhase * 0.12) % 1;
+  const amp = m.emoteAmp;
+  // the figure shape is the weapon's own: thrusts jab,
+  // spins turn full circles, steppers tick between poses,
+  // floaters hover in a slow wave, snappers hold then cut
+  const beat = (tt * m.emoteBeats) % 1;
+  switch (m.figure) {
+    case 1: // thrust: jab out, hold, pull back
+      return m.stance - 0.3 +
+        0.9 * amp * keys(beat, [0, 1, 1, 0.15, 0]);
+    case 2: // spin: full turns through the routine
+      return m.stance + TAU * Math.max(1, m.emoteBeats - 1) *
+        easeIO(tt) * (amp > 1 ? 1 : 0.5);
+    case 3: // step: tick between held poses
+      return m.stance - 0.9 * amp +
+        1.8 * amp * (Math.floor(tt * m.emoteBeats * 2) % 4) / 3;
+    case 4: // float: slow hovering wave, never hurried
+      return m.stance - 1.1 * amp +
+        1.1 * amp * (0.5 + 0.5 * Math.sin(TAU * tt - Math.PI / 2));
+    case 5: // snap: still, then one fast cut per beat
+      return m.stance - 1.6 * amp +
+        3.2 * amp * bump(Math.max(0, beat - 0.55) / 0.45);
+    default: break; // arc: the class figure below
+  }
   switch (weaponEmoteClass(def)) {
-    case "blade": return -1.9 + 3.4 * bump((t * 3) % 1);
-    case "heavy": return -2.4 + 3.8 * easeIO(seg(t, 0.08, 0.92));
-    case "spear": return -0.25 + 0.5 * Math.sin(TAU * 2 * t);
-    case "gun": return -0.7 + 0.9 * Math.abs(Math.sin(Math.PI * 4 * t));
-    case "blast": return -1.2 + 1.6 * bump((t * 2) % 1);
-    case "magic": return -1.5 + 1.1 * Math.sin(TAU * t);
+    case "blade":
+      return m.stance - 1.9 * amp +
+        3.4 * amp * bump((tt * m.emoteBeats) % 1);
+    case "heavy":
+      return m.stance - 2.4 * amp +
+        3.8 * amp * easeIO(seg(tt, 0.08, 0.92));
+    case "spear":
+      return m.stance - 0.25 +
+        0.5 * amp * Math.sin(TAU * m.emoteBeats * tt);
+    case "gun":
+      return m.stance - 0.7 * amp +
+        0.9 * amp * Math.abs(Math.sin(Math.PI * m.emoteBeats * tt));
+    case "blast":
+      return m.stance - 1.2 * amp +
+        1.6 * amp * bump((tt * Math.max(1, m.emoteBeats - 1)) % 1);
+    case "magic":
+      return m.stance - 1.5 * amp +
+        1.1 * amp * Math.sin(TAU * Math.max(1, m.emoteBeats - 1) * tt);
   }
 }
 
@@ -1151,6 +1219,36 @@ function emotePetFormation(petId: string, u: number): EmotePetFrame {
         rot: 0.14 * Math.sin(TAU * 2 * u),
         sx: 1 - 0.18 * Math.sin(TAU * 3 * u),
         sy: 1 + 0.26 * Math.sin(TAU * 3 * u), facing: 1 };
+    case "minikart": {
+      // laps the fox, drifting wide at the corners,
+      // nose swinging into each turn
+      const a = TAU * 2 * u;
+      return { ...base, dx: 82 * Math.sin(a),
+        dy: 18 + 10 * Math.cos(a),
+        rot: 0.34 * Math.cos(a), sx: 1.12, sy: 0.94,
+        facing: Math.cos(a) >= 0 ? 1 : -1 };
+    }
+    case "hotaru": {
+      // a tightening spiral, light pulsing, wings a blur
+      const a = TAU * 4 * u;
+      const r = 66 - 34 * bump(u);
+      return { ...base, dx: r * Math.cos(a),
+        dy: -48 + r * 0.55 * Math.sin(a),
+        rot: 0.5 * Math.sin(a),
+        sx: 1 + 0.22 * Math.sin(TAU * 6 * u),
+        sy: 1 - 0.18 * Math.sin(TAU * 6 * u),
+        facing: Math.sin(a) > 0 ? -1 : 1 };
+    }
+    case "kageko": {
+      // pounce arcs: crouch low, leap over, land, turn
+      const leap = bump((u * 3) % 1);
+      return { ...base,
+        dx: -70 + 140 * easeIO(seg(u, 0.06, 0.94)),
+        dy: 16 - 58 * leap,
+        rot: -0.55 * Math.cos(Math.PI * ((u * 3) % 1)),
+        sx: 1 + 0.18 * leap, sy: 1 - 0.12 * leap,
+        facing: u > 0.94 ? -1 : 1 };
+    }
     default: {
       const a = TAU * u;
       return { ...base, dx: 74 * Math.sin(a),
@@ -1165,6 +1263,7 @@ const EMOTE_COUPLING: Record<string, [number, number]> = {
   koneko: [0.8, 0], dragon: [-0.4, 0.3],
   kujira: [0.2, -0.2], kintori: [-0.7, 0.6],
   mimizuku: [0.5, 0.8], kurage: [0, 0.9], kame: [-0.3, 0],
+  minikart: [-0.5, 0.1], hotaru: [0.15, 0.65], kageko: [0.65, 0.35],
 };
 
 // The whole routine at progress u (0..1). Three acts: a
@@ -1286,33 +1385,35 @@ export function emoteChoreography(
   if (weaponId) {
     const wdef = weaponById(weaponId);
     const wc = weaponEmoteClass(wdef);
-    const wEnv = bump(t);
+    const wm = weaponMotionOf(wdef);
+    const wEnv = bump(t) * wm.emoteAmp;
+    const wBeat = wm.emoteBeats;
     if (wc === "blade") {
-      player.rot += Math.sin(TAU * 3 * t) * 0.34 * wEnv;
-      player.dy -= Math.abs(Math.sin(Math.PI * 3 * t)) * 20 * wEnv;
+      player.rot += Math.sin(TAU * wBeat * t + wm.emotePhase * TAU) * 0.34 * wEnv;
+      player.dy -= Math.abs(Math.sin(Math.PI * wBeat * t)) * 20 * wEnv;
       player.pose = segment % 2 === 0 ? "dash" : "jump";
     } else if (wc === "heavy") {
       player.rot += keys(t, [0, -0.55, 0.7, -0.4, 0.55, 0]) * wEnv;
-      player.dx += Math.sin(TAU * t) * 26 * wEnv;
+      player.dx += Math.sin(TAU * t + wm.emotePhase * TAU) * 26 * wEnv;
       player.sy *= 1 - 0.1 * Math.abs(Math.sin(Math.PI * 2 * t)) * wEnv;
       player.pose = "land";
     } else if (wc === "spear") {
-      player.dx += bump(seg(t, 0.05, 0.95)) * 44 * wEnv;
+      player.dx += bump(seg(t, 0.05, 0.95)) * 44 * wEnv; player.rot += wm.stance * 0.4 * wEnv;
       player.dy -= 26 * wEnv;
       player.rot += 0.18 * Math.sin(TAU * 2 * t) * wEnv;
       player.pose = "dash";
     } else if (wc === "gun") {
-      player.dx += Math.sin(TAU * 4 * t) * 18 * wEnv;
-      player.dy -= Math.abs(Math.sin(Math.PI * 4 * t)) * 14 * wEnv;
-      player.rot += 0.22 * Math.sin(TAU * 4 * t) * wEnv;
+      player.dx += Math.sin(TAU * wBeat * t + wm.emotePhase * TAU) * 18 * wEnv;
+      player.dy -= Math.abs(Math.sin(Math.PI * wBeat * t)) * 14 * wEnv;
+      player.rot += 0.22 * Math.sin(TAU * wBeat * t) * wEnv;
       player.pose = "run";
     } else if (wc === "blast") {
-      player.dy -= Math.abs(Math.sin(Math.PI * 2 * t)) * 42 * wEnv;
+      player.dy -= Math.abs(Math.sin(Math.PI * Math.max(1, wBeat - 1) * t)) * 42 * wEnv;
       player.rot += TAU * easeIO(seg(t, 0.55, 0.95)) * wEnv;
       player.pose = "jump";
     } else {
       player.dy -= 38 * wEnv;
-      player.rot += 0.3 * Math.sin(TAU * t) * wEnv;
+      player.rot += 0.3 * Math.sin(TAU * Math.max(1, wBeat - 1) * t + wm.emotePhase * TAU) * wEnv;
       player.sx *= 1 + 0.12 * wEnv;
       player.pose = "glide";
     }
@@ -1501,6 +1602,21 @@ function bondPet(petId: string, t: number, stage: number): EmotePetFrame {
       rot = 0.08 * Math.sin(t * 1.3);
       facing = Math.cos(t * 0.65) >= 0 ? 1 : -1;
       break;
+    case "hotaru": // hovers close, light breathing slow
+      dx += Math.sin(t * 1.7) * 18 * play;
+      dy += -22 * play + Math.sin(t * 3.4) * 8 * play;
+      rot = 0.3 * Math.sin(t * 1.7) * play;
+      sx = 1 + Math.sin(t * 2.6) * 0.16 * play;
+      sy = 1 - Math.sin(t * 2.6) * 0.12 * play;
+      facing = Math.cos(t * 1.7) >= 0 ? 1 : -1;
+      break;
+    case "kageko": // tail wagging, paws kneading, then curls
+      dx += Math.sin(t * 2.9) * 16 * play;
+      dy += -Math.abs(Math.sin(t * 5.8)) * 12 * play + 8;
+      rot = 0.22 * Math.sin(t * 2.9) * play;
+      sy = 1 - Math.abs(Math.cos(t * 5.8)) * 0.14 * play;
+      facing = Math.cos(t * 2.9) >= 0 ? 1 : -1;
+      break;
     default:
       dy += Math.sin(t * 2) * 6 * play;
   }
@@ -1606,6 +1722,16 @@ export interface WeaponDef {
   slow: number; // seconds of slow on the victim
   color: string;
   glow: string;
+  // ギャンブル限定武器: never sold, never traded; the only
+  // way in is the named machine's drop (see
+  // GAMBLE_DUEL_DROPS). price is the nominal tier value
+  // (motion tier + strengthening cost), not a price tag.
+  gambleOnly?: "slot" | "pachinko";
+  // 探索武器: never sold, never traded; the pedestal in
+  // the named exploration field is the only way in (see
+  // EXPLORE_DROPS). price is the nominal tier value
+  // (motion tier + strengthening cost), not a price tag.
+  exploreOnly?: string;
 }
 export const isMelee = (def: WeaponDef) => def.kind === "melee";
 // half-angle of a melee swing's arc, radians
@@ -1733,11 +1859,203 @@ export const WEAPONS: WeaponDef[] = [
   { id: "hajimari", name: "始まりの星剣", desc: "終焉の先、始まりを斬る星の剣",
     kind: "melee", price: 3000000000, dmg: 260, cd: 1.2, pellets: 1, spread: 0, speed: 900,
     range: 156, splash: 70, knock: 950, slow: 0.5, color: "#ffd54f", glow: "#fff8e1" },
+  // ----- 新武器 (2026-12-20 見た目スライス): 買える武器を
+  // 増やし、価格帯と見た目の格（大きさ・光り方）を対応させる。
+  // 強さは同価格帯と互角で、持てば有利になる程度。
+  { id: "gekko", name: "月光の連弩", desc: "月光色の矢を2条、速く放つ連弩",
+    price: 60000, dmg: 7, cd: 0.3, pellets: 2, spread: 0.03, speed: 1380,
+    range: 700, splash: 0, knock: 110, slow: 0.3, color: "#9fa8da", glow: "#e8eaf6" },
+  { id: "enbu", name: "炎舞の双剣", desc: "炎をまとう双剣の舞う連撃",
+    kind: "melee", price: 900000, dmg: 62, cd: 0.42, pellets: 1, spread: 0, speed: 900,
+    range: 118, splash: 30, knock: 300, slow: 0, color: "#ff7043", glow: "#ffccbc" },
+  { id: "kyokusei", name: "極星の重砲", desc: "極星の光を束ねた重い一撃が爆ぜる",
+    price: 800000000, dmg: 80, cd: 1.3, pellets: 1, spread: 0, speed: 1240,
+    range: 860, splash: 90, knock: 560, slow: 0, color: "#fff59d", glow: "#ffffff" },
+  { id: "seikai", name: "星海の薙刀", desc: "星海を薙ぐ長い刃。弧もリーチも最大級",
+    kind: "melee", price: 6000000000, dmg: 300, cd: 1.35, pellets: 1, spread: 0, speed: 900,
+    range: 162, splash: 85, knock: 1000, slow: 0.4, color: "#4dd0e1", glow: "#e0f7fa" },
+  // ----- 探索武器 (2026-12-20): 各階の東の野、技の壁の先の
+  // 台座でだけ手に入る決闘・討伐戦用の武器。売買も取引も
+  // できず、転生しても残る。強さは同格の店売り武器と互角
+  // 以下で、持てば有利になる程度。最上位には届かない。
+  { id: "hisuiyabuki", name: "翡翠の吹き矢", desc: "翡翠の回廊・東の野の台座の武器。毒針で足を鈍らせる",
+    price: 50000, dmg: 15, cd: 0.34, pellets: 1, spread: 0, speed: 1420,
+    range: 740, splash: 0, knock: 110, slow: 0.6, color: "#2e7d6b", glow: "#b9f6ca",
+    exploreOnly: "翡翠の回廊・東の野（二段ジャンプの壁の先の台座）" },
+  { id: "tasogarehou", name: "黄昏の散弾砲", desc: "黄昏の礼拝堂・東の野の台座の武器。夕焼け色の爆炎弾",
+    price: 400000, dmg: 23, cd: 0.62, pellets: 1, spread: 0, speed: 1080,
+    range: 640, splash: 52, knock: 260, slow: 0, color: "#e08a3c", glow: "#ffe0b2",
+    exploreOnly: "黄昏の礼拝堂・東の野（三段ジャンプの壁の先の台座）" },
+  { id: "souhyoujuu", name: "蒼氷の連射銃", desc: "蒼氷の聖堂・東の野の台座の武器。氷弾を速く連射する",
+    price: 2500000, dmg: 21, cd: 0.48, pellets: 1, spread: 0, speed: 1680,
+    range: 840, splash: 0, knock: 140, slow: 0.5, color: "#5fb4dd", glow: "#e1f5fe",
+    exploreOnly: "蒼氷の聖堂・東の野（ダッシュのトゲ床の先の台座）" },
+  { id: "shinenhou", name: "深淵の渦砲", desc: "深淵の泉・東の野の台座の武器。渦巻く水弾が爆ぜる",
+    price: 10000000, dmg: 38, cd: 0.85, pellets: 1, spread: 0, speed: 1120,
+    range: 720, splash: 92, knock: 380, slow: 0.8, color: "#33549e", glow: "#b3e5fc",
+    exploreOnly: "深淵の泉・東の野（滑空の回廊の先の台座）" },
+  { id: "shionhou", name: "紫苑の星砲", desc: "紫苑の回廊・東の野の台座の武器。紫苑色の星弾が爆ぜる",
+    price: 35000000, dmg: 48, cd: 1.0, pellets: 1, spread: 0, speed: 1140,
+    range: 760, splash: 112, knock: 440, slow: 0, color: "#8e5bb5", glow: "#e1bee7",
+    exploreOnly: "紫苑の回廊・東の野（壁キックの煙突の先の台座）" },
+  { id: "oukanken", name: "星冠の大剣", desc: "星冠への階段・東の野の台座の武器。星冠色の大剣",
+    kind: "melee", price: 100000000, dmg: 105, cd: 1.0, pellets: 1, spread: 0, speed: 900,
+    range: 146, splash: 70, knock: 700, slow: 0.3, color: "#c9a227", glow: "#fff8e1",
+    exploreOnly: "星冠への階段・東の野（壁キックの煙突とダッシュのトゲ床の先の台座）" },
+  // ----- ギャンブル限定武器 (2026-12-20): メインスロットと
+  // パチンコでしか出ない決闘武器。売買も取引もできず、
+  // 転生しても残る。強さは同格の店売り武器と互角以下で、
+  // 持てば有利になる程度。最上位の店売り武器には届かない。
+  { id: "nanatsu", name: "777の星砲", desc: "メインスロットでだけ出る星砲。爆ぜる星弾を放つ",
+    price: 5000000, dmg: 34, cd: 0.9, pellets: 1, spread: 0, speed: 1150,
+    range: 700, splash: 64, knock: 340, slow: 0, color: "#e53935", glow: "#ffcdd2",
+    gambleOnly: "slot" },
+  { id: "ougonpachi", name: "黄金パチンコ砲", desc: "パチンコでだけ出る黄金の連射砲。金の玉を速く放つ",
+    price: 800000, dmg: 9, cd: 0.16, pellets: 1, spread: 0, speed: 1520,
+    range: 640, splash: 0, knock: 90, slow: 0, color: "#ffb300", glow: "#fff8e1",
+    gambleOnly: "pachinko" },
 ];
+
+// ギャンブル限定武器の排出: one roll per main-slot spin
+// and per pachinko session, only while unowned. rate is
+// the per-roll chance; pity is the hard ceiling — the
+// pity-th roll since the last drop always grants the
+// weapon, so it can never stay out of reach forever. The
+// hall and the shop print these same numbers, and the
+// roll below reads them, so display and judgement agree.
+export const GAMBLE_DUEL_DROPS = [
+  { source: "slot" as const, weaponId: "nanatsu",
+    sourceLabel: "メインスロット", rate: 0.008, pity: 120 },
+  { source: "pachinko" as const, weaponId: "ougonpachi",
+    sourceLabel: "パチンコ", rate: 0.03, pity: 40 },
+] as const;
+export type GambleDuelSource = (typeof GAMBLE_DUEL_DROPS)[number]["source"];
+// pure judgement for one roll: pityCount is rolls already
+// made without a drop (before this roll), roll in [0,1).
+export const gambleDuelDropHit = (
+  source: GambleDuelSource, pityCount: number, roll: number,
+): boolean => {
+  const def = GAMBLE_DUEL_DROPS.find((d) => d.source === source);
+  if (!def) return false;
+  return pityCount + 1 >= def.pity || roll < def.rate;
+};
+
+// 探索武器の台座: one pedestal per course floor, east of
+// that floor's technique gate in the exploration field.
+// The shop shelf, the signposts and the pedestal plate all
+// print these same names, so the way in is readable in
+// game before the weapon is owned.
+export const EXPLORE_DROPS = [
+  { floor: 1, weaponId: "hisuiyabuki", gate: "二段ジャンプの壁" },
+  { floor: 2, weaponId: "tasogarehou", gate: "三段ジャンプの壁" },
+  { floor: 3, weaponId: "souhyoujuu", gate: "ダッシュのトゲ床" },
+  { floor: 4, weaponId: "shinenhou", gate: "滑空の回廊" },
+  { floor: 5, weaponId: "shionhou", gate: "壁キックの煙突" },
+  { floor: 6, weaponId: "oukanken", gate: "壁キックの煙突とダッシュのトゲ床" },
+] as const;
 WEAPONS.sort((a, b) => a.price - b.price);
 const WEAPONS_BY_ID = new Map(WEAPONS.map((d) => [d.id, d]));
 export const weaponById = (id: string): WeaponDef =>
   WEAPONS_BY_ID.get(id) ?? (WEAPONS[0] as WeaponDef);
+
+// ---------- 武器ごとの固有モーション ----------
+// Every weapon carries its own motion, authored per weapon
+// (never a tier/class template with a new label): the rest
+// stance pitch and idle bob, the glide and dash pitch, the
+// attack ease / wind-up / follow-through / recovery hold,
+// the recoil length and strength, the reload roll, and the
+// emote tempo, amplitude and phase. Adding a weapon means
+// adding its row here — weaponMotionOf falls back to the
+// first row only for an unknown id, and the audit samples
+// every row to prove no two weapons move alike.
+export interface WeaponMotion {
+  name: string; // 固有モーション名 (shown in the shop)
+  stance: number; // rest pitch, facing-relative rad
+  bobAmp: number; bobFreq: number; // idle/run bob of the grip
+  glide: number; // pitch offset while gliding
+  dash: number; // pitch offset while dashing
+  ease: number; // attack sweep ease exponent
+  windup: number; through: number; // body tilt start/end
+  recovery: number; hold: number; // settle seconds / held fraction
+  recoilDur: number; recoilAmp: number;
+  charge: number; // reload roll depth (ranged)
+  emoteBeats: number; emoteAmp: number; emotePhase: number;
+  alternate: boolean; // combo cuts alternate direction
+  finisherEvery: number; // 0 = never, else every Nth combo cut
+  figure: number; // emote figure shape (see weaponEmoteAngle)
+  curve: number; // attack sweep curve shape (see swingSweep)
+}
+type WeaponMotionRow = [string, number, number, number, number,
+  number, number, number, number, number, number, number,
+  number, number, number, number, number, number, number,
+  number, number];
+const WEAPON_MOTION_ROWS: Record<string, WeaponMotionRow> = {
+  pachinko: ["ゴム引き素振り", 0.18, 0.05, 3.1, 0.1, 0.22, 2.0, -0.1, 0.3, 0.2, 0, 0.16, 0.55, 0.02, 3, 0.8, 0.0, 0, 0, 5, 1],
+  starbow: ["弦引き構え", -0.06, 0.03, 1.7, -0.14, -0.1, 2.6, -0.16, 0.42, 0.3, 0.1, 0.3, 0.9, 0.22, 2, 1.0, 0.13, 0, 0, 1, 0],
+  windshot: ["腰だめ雷鳴構え", 0.26, 0.07, 4.2, 0.16, 0.3, 1.7, -0.08, 0.38, 0.26, 0, 0.24, 1.15, 0.05, 4, 0.9, 0.21, 1, 0, 3, 1],
+  flamestaff: ["炎輪回し構え", -0.2, 0.06, 2.2, -0.22, -0.18, 2.4, -0.18, 0.46, 0.34, 0.18, 0.28, 0.95, 0.3, 2, 1.1, 0.31, 0, 0, 2, 3],
+  icespear: ["氷槍の突き構え", -0.02, 0.025, 1.9, -0.08, -0.04, 3.0, -0.12, 0.4, 0.24, 0.06, 0.2, 0.7, 0.12, 3, 0.85, 0.07, 1, 0, 1, 1],
+  thunderrifle: ["肩付け雷撃構え", 0.08, 0.02, 1.4, 0.04, 0.08, 3.4, -0.2, 0.52, 0.4, 0.24, 0.36, 1.3, 0.16, 2, 0.75, 0.41, 0, 0, 3, 1],
+  dragoncannon: ["竜口担ぎ構え", 0.32, 0.08, 2.8, 0.2, 0.34, 1.6, -0.14, 0.5, 0.38, 0.12, 0.34, 1.25, 0.1, 2, 1.05, 0.17, 1, 3, 0, 2],
+  starcannon: ["星屑抱え構え", 0.38, 0.09, 2.4, 0.24, 0.4, 1.5, -0.22, 0.58, 0.46, 0.3, 0.42, 1.4, 0.26, 2, 1.15, 0.27, 0, 3, 2, 2],
+  mameppou: ["豆まき小刻み構え", 0.12, 0.09, 6.0, 0.06, 0.16, 1.8, -0.06, 0.24, 0.16, 0, 0.12, 0.45, 0.01, 6, 0.7, 0.03, 1, 0, 3, 1],
+  hanabi: ["打ち上げ筒構え", -0.34, 0.05, 2.0, -0.28, -0.24, 2.2, -0.15, 0.44, 0.32, 0.14, 0.3, 1.0, 0.18, 3, 1.0, 0.37, 0, 0, 4, 2],
+  shuriken: ["指挟み投げ構え", -0.12, 0.06, 5.2, -0.16, -0.2, 3.2, -0.1, 0.34, 0.2, 0, 0.15, 0.6, 0.03, 5, 0.9, 0.11, 1, 0, 2, 1],
+  mizudeppou: ["水流押し構え", 0.2, 0.08, 5.6, 0.12, 0.26, 1.9, -0.07, 0.28, 0.18, 0, 0.13, 0.65, 0.02, 6, 0.85, 0.19, 1, 0, 3, 0],
+  dokubari: ["口元吹き構え", -0.04, 0.03, 2.6, -0.1, -0.06, 2.8, -0.11, 0.36, 0.22, 0.05, 0.18, 0.55, 0.08, 3, 0.8, 0.23, 0, 0, 1, 4],
+  jishaku: ["磁力引き構え", 0.16, 0.04, 3.6, 0.14, 0.2, 2.1, -0.13, 0.44, 0.3, 0.1, 0.27, 1.1, 0.14, 3, 0.95, 0.29, 1, 0, 0, 3],
+  hikari: ["光刃回転構え", -0.16, 0.07, 4.8, -0.2, -0.26, 3.6, -0.12, 0.4, 0.22, 0.04, 0.17, 0.75, 0.1, 5, 1.0, 0.09, 1, 3, 2, 0],
+  ganseki: ["岩石肩担ぎ構え", 0.42, 0.06, 1.8, 0.28, 0.44, 1.45, -0.24, 0.56, 0.44, 0.26, 0.4, 1.35, 0.08, 2, 0.9, 0.33, 0, 3, 0, 2],
+  fubuki: ["扇開き構え", -0.26, 0.05, 3.0, -0.24, -0.16, 2.7, -0.17, 0.48, 0.3, 0.16, 0.26, 0.85, 0.24, 4, 1.05, 0.15, 1, 0, 4, 3],
+  coilgun: ["電磁照準構え", 0.04, 0.015, 1.2, 0.02, 0.05, 3.8, -0.18, 0.5, 0.36, 0.2, 0.33, 1.2, 0.28, 2, 0.7, 0.43, 0, 0, 1, 1],
+  yougan: ["溶岩抱え構え", 0.34, 0.07, 2.1, 0.22, 0.36, 1.55, -0.19, 0.54, 0.42, 0.2, 0.38, 1.3, 0.12, 2, 1.0, 0.25, 1, 3, 0, 2],
+  kagebari: ["影縫い指構え", -0.08, 0.035, 3.4, -0.12, -0.14, 3.3, -0.13, 0.42, 0.26, 0.08, 0.21, 0.8, 0.15, 4, 0.9, 0.05, 1, 0, 5, 4],
+  ryusei: ["流星振り上げ構え", -0.4, 0.08, 1.6, -0.3, -0.32, 1.4, -0.26, 0.62, 0.5, 0.34, 0.46, 1.5, 0.14, 2, 1.2, 0.39, 0, 3, 0, 2],
+  arashi: ["渦巻き構え", 0.22, 0.09, 3.8, 0.18, 0.32, 2.0, -0.16, 0.52, 0.38, 0.18, 0.35, 1.15, 0.2, 4, 1.1, 0.35, 1, 3, 2, 3],
+  tokidokei: ["砂時計回し構え", -0.22, 0.04, 1.5, -0.18, -0.12, 2.5, -0.2, 0.56, 0.42, 0.38, 0.34, 0.95, 0.34, 2, 0.95, 0.47, 0, 3, 4, 4],
+  ginga: ["銀河渦構え", 0.44, 0.1, 2.0, 0.3, 0.46, 1.35, -0.28, 0.66, 0.54, 0.4, 0.48, 1.55, 0.36, 3, 1.25, 0.45, 1, 3, 2, 2],
+  shuuen: ["終焉静止構え", 0.02, 0.01, 0.9, 0.0, 0.02, 4.2, -0.3, 0.72, 0.6, 0.5, 0.55, 1.7, 0.44, 1, 0.65, 0.49, 0, 2, 4, 4],
+  bokken: ["正眼の構え", 0.1, 0.04, 2.9, 0.08, 0.14, 2.3, -0.14, 0.34, 0.22, 0, 0.18, 0.6, 0, 3, 0.85, 0.01, 0, 0, 0, 0],
+  tantou: ["逆手短剣構え", 0.3, 0.08, 5.8, 0.18, 0.34, 3.5, -0.09, 0.3, 0.16, 0, 0.12, 0.5, 0, 6, 0.95, 0.06, 1, 0, 5, 1],
+  ootsuchi: ["大槌担ぎ構え", -0.46, 0.07, 1.7, -0.34, -0.36, 1.5, -0.28, 0.6, 0.46, 0.22, 0.4, 1.2, 0, 2, 1.0, 0.12, 0, 3, 0, 2],
+  tsukikage: ["月影居合構え", 0.06, 0.03, 2.3, 0.05, 0.1, 3.1, -0.15, 0.44, 0.28, 0.12, 0.22, 0.8, 0, 3, 1.0, 0.18, 1, 3, 5, 4],
+  nagayari: ["長槍突き構え", -0.02, 0.025, 2.0, -0.06, -0.03, 2.9, -0.13, 0.46, 0.3, 0.1, 0.24, 0.85, 0, 3, 0.8, 0.08, 0, 0, 1, 1],
+  ryuurin: ["竜斧薙ぎ構え", 0.36, 0.08, 1.9, 0.26, 0.38, 1.65, -0.25, 0.58, 0.44, 0.2, 0.38, 1.25, 0, 2, 1.05, 0.22, 1, 3, 0, 3],
+  sousei: ["双刃交差構え", -0.18, 0.09, 6.4, -0.22, -0.28, 3.9, -0.11, 0.38, 0.2, 0.03, 0.14, 0.7, 0, 6, 1.1, 0.14, 1, 3, 2, 3],
+  oougama: ["大鎌刈り構え", 0.48, 0.07, 1.8, 0.32, 0.48, 1.7, -0.27, 0.64, 0.5, 0.28, 0.44, 1.35, 0, 2, 1.15, 0.28, 1, 3, 0, 3],
+  shuuenken: ["終焉大剣構え", 0.14, 0.015, 1.0, 0.1, 0.16, 4.0, -0.32, 0.74, 0.62, 0.48, 0.52, 1.6, 0, 1, 0.7, 0.44, 0, 2, 2, 2],
+  kyokkou: ["極光三連構え", -0.14, 0.06, 3.3, -0.18, -0.22, 2.6, -0.19, 0.54, 0.4, 0.24, 0.36, 1.05, 0.32, 3, 1.15, 0.51, 1, 3, 4, 3],
+  suisei: ["彗星狙撃構え", 0.03, 0.012, 1.1, 0.01, 0.04, 4.4, -0.24, 0.64, 0.52, 0.36, 0.5, 1.45, 0.2, 2, 0.65, 0.53, 0, 0, 1, 4],
+  amanogawa: ["天の川降らせ構え", -0.38, 0.09, 2.5, -0.32, -0.3, 1.8, -0.23, 0.6, 0.48, 0.3, 0.44, 1.25, 0.3, 3, 1.2, 0.55, 1, 3, 4, 2],
+  suiseikama: ["彗星双鎌構え", 0.28, 0.09, 5.4, 0.2, 0.36, 3.7, -0.16, 0.5, 0.3, 0.1, 0.2, 0.95, 0, 5, 1.15, 0.57, 1, 3, 2, 3],
+  gingatachi: ["銀河大太刀構え", 0.18, 0.03, 1.6, 0.14, 0.22, 3.0, -0.3, 0.7, 0.58, 0.42, 0.48, 1.5, 0, 2, 0.95, 0.59, 1, 2, 0, 4],
+  hajimari: ["始まり星剣構え", -0.1, 0.02, 1.3, -0.12, -0.08, 4.6, -0.34, 0.8, 0.68, 0.55, 0.56, 1.75, 0, 2, 1.05, 0.61, 1, 2, 2, 4],
+  hisuiyabuki: ["翡翠吹き矢構え", -0.05, 0.035, 2.7, -0.11, -0.07, 2.85, -0.12, 0.38, 0.24, 0.07, 0.19, 0.6, 0.09, 3, 0.82, 0.63, 0, 0, 1, 4],
+  tasogarehou: ["黄昏抱え砲構え", 0.31, 0.07, 2.6, 0.21, 0.33, 1.62, -0.17, 0.51, 0.39, 0.15, 0.35, 1.22, 0.11, 3, 1.02, 0.65, 1, 3, 0, 2],
+  souhyoujuu: ["蒼氷連射構え", 0.09, 0.05, 4.6, 0.07, 0.15, 3.15, -0.14, 0.43, 0.27, 0.09, 0.23, 0.82, 0.17, 5, 0.92, 0.67, 1, 0, 3, 1],
+  shinenhou: ["深淵渦抱え構え", 0.39, 0.08, 2.2, 0.25, 0.41, 1.52, -0.21, 0.57, 0.45, 0.27, 0.41, 1.32, 0.23, 3, 1.12, 0.69, 0, 3, 2, 3],
+  shionhou: ["紫苑星砲構え", 0.41, 0.09, 2.35, 0.27, 0.43, 1.42, -0.25, 0.63, 0.51, 0.35, 0.45, 1.42, 0.27, 3, 1.18, 0.71, 1, 3, 4, 2],
+  oukanken: ["星冠大剣構え", 0.2, 0.025, 1.45, 0.16, 0.24, 3.45, -0.29, 0.68, 0.56, 0.4, 0.5, 1.52, 0, 2, 0.98, 0.73, 1, 2, 0, 4],
+  nanatsu: ["777回転構え", -0.3, 0.11, 4.4, -0.26, -0.34, 2.35, -0.21, 0.59, 0.47, 0.32, 0.43, 1.28, 0.38, 7, 1.3, 0.77, 1, 3, 2, 3],
+  gekko: ["月光連弩構え", -0.1, 0.045, 3.9, -0.13, -0.17, 3.05, -0.14, 0.41, 0.25, 0.07, 0.19, 0.72, 0.11, 4, 0.94, 0.81, 1, 0, 2, 1],
+  enbu: ["炎舞双剣構え", -0.24, 0.085, 5.9, -0.25, -0.3, 3.85, -0.16, 0.46, 0.32, 0.05, 0.16, 0.88, 0, 6, 1.18, 0.83, 1, 3, 2, 3],
+  kyokusei: ["極星重砲構え", 0.46, 0.095, 1.9, 0.29, 0.45, 1.38, -0.27, 0.68, 0.56, 0.44, 0.5, 1.58, 0.4, 3, 1.28, 0.85, 1, 3, 4, 2],
+  seikai: ["星海薙刀構え", 0.22, 0.028, 1.35, 0.12, 0.18, 3.6, -0.31, 0.76, 0.64, 0.52, 0.54, 1.66, 0, 2, 1.08, 0.87, 1, 2, 0, 4],
+  ougonpachi: ["黄金連射構え", 0.15, 0.1, 6.8, 0.11, 0.24, 2.05, -0.08, 0.31, 0.19, 0, 0.13, 0.68, 0.06, 7, 1.0, 0.79, 1, 0, 3, 1],
+};
+export const weaponMotionOf = (def: WeaponDef): WeaponMotion => {
+  const r = WEAPON_MOTION_ROWS[def.id] ??
+    (WEAPON_MOTION_ROWS.pachinko as WeaponMotionRow);
+  return {
+    name: r[0], stance: r[1], bobAmp: r[2], bobFreq: r[3],
+    glide: r[4], dash: r[5], ease: r[6], windup: r[7],
+    through: r[8], recovery: r[9], hold: r[10],
+    recoilDur: r[11], recoilAmp: r[12], charge: r[13],
+    emoteBeats: r[14], emoteAmp: r[15], emotePhase: r[16],
+    alternate: r[17] === 1, finisherEvery: r[18],
+    figure: r[19], curve: r[20],
+  };
+};
 
 // ---------- motion tiers: 高級なほど、かっこいい ----------
 // Price buys choreography as well as power. Every weapon
@@ -1773,6 +2091,330 @@ export const skinTier = (skin: SkinDef): MotionTier =>
   : 0;
 export const motionTierText = (tier: MotionTier): string =>
   `演出 ${MOTION_TIER_LABEL[tier]} ${"★".repeat(tier + 1)}`;
+
+// ---------- 武器の見た目署名 ----------
+// Weapons that used to fall through to one shared picture
+// (the shelf icon's generic cannon, the plain-mode twig,
+// the pretty-mode default barrel) each carry a look
+// signature: silhouette family, motif, length, thickness,
+// barrel/blade count and motif count. No two rows share a
+// signature, and the same painter serves the shelf icon,
+// the held weapon in plain modes and きれいMAX, so a
+// weapon reads the same everywhere. Size and glow grow
+// with the price tier: dearer weapons are bigger, carry
+// more motifs and gain rings — the look itself, not the
+// sales copy, carries the grade. Plain modes draw the
+// same silhouette with flat fills and no shadow work.
+export interface WeaponLook {
+  family: "cannon" | "rifle" | "tube" | "throw" | "fan" |
+    "staff" | "blade" | "twinblade" | "naginata" | "crossbow";
+  motif: "star" | "moon" | "flame" | "drop" | "bolt" |
+    "snow" | "leaf" | "ring" | "gem" | "wave" | "comet" | "gear";
+  len: number; thick: number; barrels: number; motifs: number;
+}
+export const WEAPON_LOOK: Record<string, WeaponLook> = {
+  mameppou: { family: "tube", motif: "leaf", len: 22, thick: 7, barrels: 1, motifs: 2 },
+  hanabi: { family: "tube", motif: "star", len: 26, thick: 11, barrels: 1, motifs: 3 },
+  shuriken: { family: "throw", motif: "bolt", len: 20, thick: 5, barrels: 4, motifs: 1 },
+  mizudeppou: { family: "rifle", motif: "drop", len: 30, thick: 8, barrels: 2, motifs: 2 },
+  dokubari: { family: "tube", motif: "leaf", len: 34, thick: 5, barrels: 1, motifs: 3 },
+  jishaku: { family: "cannon", motif: "ring", len: 28, thick: 12, barrels: 1, motifs: 2 },
+  hikari: { family: "throw", motif: "comet", len: 26, thick: 6, barrels: 2, motifs: 2 },
+  ganseki: { family: "cannon", motif: "gear", len: 30, thick: 16, barrels: 1, motifs: 2 },
+  fubuki: { family: "fan", motif: "snow", len: 28, thick: 6, barrels: 6, motifs: 3 },
+  coilgun: { family: "rifle", motif: "ring", len: 42, thick: 8, barrels: 1, motifs: 4 },
+  yougan: { family: "cannon", motif: "flame", len: 32, thick: 15, barrels: 2, motifs: 3 },
+  kagebari: { family: "throw", motif: "moon", len: 30, thick: 4, barrels: 3, motifs: 2 },
+  ryusei: { family: "staff", motif: "comet", len: 36, thick: 9, barrels: 1, motifs: 3 },
+  arashi: { family: "cannon", motif: "wave", len: 34, thick: 14, barrels: 4, motifs: 3 },
+  tokidokei: { family: "staff", motif: "ring", len: 34, thick: 8, barrels: 1, motifs: 4 },
+  ginga: { family: "cannon", motif: "star", len: 38, thick: 18, barrels: 1, motifs: 5 },
+  shuuen: { family: "cannon", motif: "moon", len: 40, thick: 19, barrels: 1, motifs: 5 },
+  kyokkou: { family: "rifle", motif: "wave", len: 38, thick: 11, barrels: 3, motifs: 4 },
+  suisei: { family: "rifle", motif: "comet", len: 48, thick: 9, barrels: 1, motifs: 4 },
+  amanogawa: { family: "cannon", motif: "star", len: 40, thick: 16, barrels: 6, motifs: 6 },
+  suiseikama: { family: "twinblade", motif: "comet", len: 40, thick: 7, barrels: 2, motifs: 3 },
+  gingatachi: { family: "blade", motif: "star", len: 52, thick: 10, barrels: 1, motifs: 5 },
+  hajimari: { family: "blade", motif: "gem", len: 54, thick: 11, barrels: 1, motifs: 6 },
+  gekko: { family: "crossbow", motif: "moon", len: 34, thick: 7, barrels: 2, motifs: 3 },
+  enbu: { family: "twinblade", motif: "flame", len: 42, thick: 8, barrels: 2, motifs: 4 },
+  kyokusei: { family: "cannon", motif: "gem", len: 44, thick: 20, barrels: 1, motifs: 6 },
+  seikai: { family: "naginata", motif: "wave", len: 58, thick: 9, barrels: 1, motifs: 6 },
+};
+export const weaponLookSignature = (def: WeaponDef): string => {
+  const l = WEAPON_LOOK[def.id];
+  return l
+    ? `${l.family}/${l.motif}/${l.len}x${l.thick}/b${l.barrels}/m${l.motifs}/${def.color}`
+    : `authored/${def.id}/${def.color}`;
+};
+function drawWeaponMotif(
+  ctx: CanvasRenderingContext2D, motif: WeaponLook["motif"],
+  x: number, y: number, r: number, color: string,
+) {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  switch (motif) {
+    case "star": star4(ctx, x, y, r); break;
+    case "moon":
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 6.3);
+      ctx.arc(x + r * 0.55, y - r * 0.3, r * 0.8, 0, 6.3);
+      ctx.fill("evenodd");
+      break;
+    case "flame":
+      ctx.beginPath();
+      ctx.moveTo(x, y - r * 1.3);
+      ctx.quadraticCurveTo(x + r, y - r * 0.2, x + r * 0.55, y + r * 0.8);
+      ctx.quadraticCurveTo(x, y + r * 1.25, x - r * 0.55, y + r * 0.8);
+      ctx.quadraticCurveTo(x - r, y - r * 0.2, x, y - r * 1.3);
+      ctx.fill();
+      break;
+    case "drop":
+      ctx.beginPath();
+      ctx.moveTo(x, y - r * 1.3);
+      ctx.quadraticCurveTo(x + r * 0.9, y + r * 0.4, x, y + r);
+      ctx.quadraticCurveTo(x - r * 0.9, y + r * 0.4, x, y - r * 1.3);
+      ctx.fill();
+      break;
+    case "bolt":
+      ctx.beginPath();
+      ctx.moveTo(x + r * 0.4, y - r * 1.3);
+      ctx.lineTo(x - r * 0.7, y + r * 0.15);
+      ctx.lineTo(x - r * 0.05, y + r * 0.15);
+      ctx.lineTo(x - r * 0.4, y + r * 1.3);
+      ctx.lineTo(x + r * 0.7, y - r * 0.15);
+      ctx.lineTo(x + r * 0.05, y - r * 0.15);
+      ctx.closePath(); ctx.fill();
+      break;
+    case "snow":
+      ctx.lineWidth = Math.max(1.2, r * 0.32);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r);
+        ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+        ctx.stroke();
+      }
+      break;
+    case "leaf":
+      ctx.beginPath();
+      ctx.moveTo(x - r, y + r * 0.7);
+      ctx.quadraticCurveTo(x - r * 0.4, y - r, x + r, y - r * 0.8);
+      ctx.quadraticCurveTo(x + r * 0.5, y + r * 0.9, x - r, y + r * 0.7);
+      ctx.fill();
+      break;
+    case "ring":
+      ctx.lineWidth = Math.max(1.4, r * 0.36);
+      ctx.beginPath(); ctx.arc(x, y, r * 0.8, 0, 6.3); ctx.stroke();
+      break;
+    case "gem":
+      ctx.beginPath();
+      ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r * 0.8, y);
+      ctx.lineTo(x, y + r * 1.2); ctx.lineTo(x - r * 0.8, y);
+      ctx.closePath(); ctx.fill();
+      break;
+    case "wave":
+      ctx.lineWidth = Math.max(1.4, r * 0.36);
+      ctx.beginPath();
+      ctx.arc(x - r * 0.5, y, r * 0.55, Math.PI, 0);
+      ctx.arc(x + r * 0.6, y, r * 0.55, Math.PI, 0);
+      ctx.stroke();
+      break;
+    case "comet":
+      star4(ctx, x + r * 0.4, y - r * 0.3, r * 0.85);
+      ctx.lineWidth = Math.max(1.2, r * 0.3);
+      ctx.beginPath();
+      ctx.moveTo(x - r * 1.2, y + r * 0.9);
+      ctx.lineTo(x + r * 0.1, y - r * 0.1);
+      ctx.stroke();
+      break;
+    case "gear":
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(a) * r * 0.85, y + Math.sin(a) * r * 0.85, r * 0.34, 0, 6.3);
+        ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, 6.3); ctx.fill();
+      break;
+  }
+}
+// One painter for the signature weapons. Local frame: grip
+// near origin, muzzle/tip toward +x, sized by the look row.
+export function drawWeaponLookShape(
+  ctx: CanvasRenderingContext2D, def: WeaponDef,
+  pretty: boolean, time: number,
+) {
+  const look = WEAPON_LOOK[def.id];
+  if (!look) return;
+  const tier = weaponTier(def);
+  const L = look.len, T = look.thick;
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  if (pretty) {
+    const g = ctx.createRadialGradient(L * 0.4, 0, 2, L * 0.4, 0, L * 0.85);
+    g.addColorStop(0, def.glow);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.3 + tier * 0.05;
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(L * 0.4, 0, L * 0.85, 0, 6.3); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  const body = pretty
+    ? (() => {
+        const g = ctx.createLinearGradient(0, -T, 0, T);
+        g.addColorStop(0, def.glow);
+        g.addColorStop(0.42, def.color);
+        g.addColorStop(1, "#263238");
+        return g;
+      })()
+    : def.color;
+  const dark = "#263238";
+  const outline = () => {
+    ctx.strokeStyle = "rgba(16,24,40,0.8)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  };
+  const rr2 = (x: number, y: number, w: number, h: number, r: number,
+    fill: string | CanvasGradient) => {
+    ctx.fillStyle = fill;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.fill();
+    if (pretty) outline();
+  };
+  if (look.family === "blade" || look.family === "twinblade" ||
+      look.family === "naginata") {
+    const blades = look.family === "twinblade" ? 2 : 1;
+    for (let b = 0; b < blades; b++) {
+      const dy = blades === 2 ? (b === 0 ? -T * 0.85 : T * 0.85) : 0;
+      const shaft = look.family === "naginata" ? L * 0.52 : 10;
+      ctx.strokeStyle = "#5d3a17";
+      ctx.lineWidth = Math.max(3, T * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(-8, dy + 3);
+      ctx.lineTo(shaft, dy);
+      ctx.stroke();
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.moveTo(shaft, dy - T / 2);
+      ctx.quadraticCurveTo(L * 0.78, dy - T * 0.72, L, dy);
+      ctx.quadraticCurveTo(L * 0.78, dy + T * 0.4, shaft, dy + T / 2);
+      ctx.closePath();
+      ctx.fill();
+      if (pretty) outline();
+      ctx.strokeStyle = def.glow;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(shaft + 2, dy - T / 2 + 1.2);
+      ctx.quadraticCurveTo(L * 0.78, dy - T * 0.6, L - 2, dy - 0.6);
+      ctx.stroke();
+    }
+  } else if (look.family === "throw" || look.family === "fan") {
+    const n = look.barrels;
+    for (let i = 0; i < n; i++) {
+      const a = n === 1 ? 0 : (i / (n - 1) - 0.5) * (look.family === "fan" ? 1.5 : 0.9);
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.moveTo(2, -T / 2);
+      ctx.lineTo(L, 0);
+      ctx.lineTo(2, T / 2);
+      ctx.quadraticCurveTo(L * 0.4, 0, 2, -T / 2);
+      ctx.fill();
+      if (pretty) outline();
+      ctx.restore();
+    }
+    ctx.fillStyle = dark;
+    ctx.beginPath(); ctx.arc(3, 0, T * 0.55, 0, 6.3); ctx.fill();
+  } else if (look.family === "crossbow") {
+    ctx.strokeStyle = "#5d3a17";
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(L * 0.32, 0, L * 0.42, -1.25, 1.25);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(L * 0.32 + Math.cos(-1.25) * L * 0.42, Math.sin(-1.25) * L * 0.42);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(L * 0.32 + Math.cos(1.25) * L * 0.42, Math.sin(1.25) * L * 0.42);
+    ctx.stroke();
+    rr2(-10, -T / 2, L * 0.85, T, T / 2.4, body);
+    for (let i = 0; i < look.barrels; i++) {
+      const dy = (i - (look.barrels - 1) / 2) * T * 0.9;
+      ctx.strokeStyle = def.glow;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, dy);
+      ctx.lineTo(L, dy);
+      ctx.stroke();
+    }
+  } else {
+    // cannon / rifle / tube / staff: stock + barrel rows
+    rr2(-15, -2, 14, Math.max(7, T * 0.72), 3.5, "#8d5a2b");
+    const rows = Math.min(3, look.barrels);
+    for (let i = 0; i < rows; i++) {
+      const dy = rows === 1 ? 0 : (i - (rows - 1) / 2) * T * 0.78;
+      const h = rows === 1 ? T : T * 0.62;
+      rr2(-3, dy - h / 2, L, h, h / 2.4, body);
+      ctx.fillStyle = dark;
+      ctx.beginPath();
+      ctx.arc(L - 3, dy, h * 0.34, 0, 6.3);
+      ctx.fill();
+    }
+    if (look.family === "staff") {
+      ctx.strokeStyle = "#5d3a17";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-14, 9);
+      ctx.lineTo(L * 0.55, -2);
+      ctx.stroke();
+    }
+    if (look.barrels > 3) {
+      ctx.fillStyle = def.glow;
+      for (let i = 0; i < look.barrels - 3; i++) {
+        ctx.beginPath();
+        ctx.arc(L * (0.35 + i * 0.2), -T * 0.95, 2.6, 0, 6.3);
+        ctx.fill();
+      }
+    }
+  }
+  // motifs along the body: more of them, bigger, as price rises
+  const mr = 2.6 + tier * 0.55;
+  for (let i = 0; i < look.motifs; i++) {
+    const x = look.motifs === 1 ? L * 0.42
+      : L * (0.16 + (0.62 * i) / (look.motifs - 1));
+    const bob = pretty ? Math.sin(time * 3.4 + i * 1.7) * 1.1 : 0;
+    if (pretty) {
+      ctx.save();
+      ctx.shadowColor = def.glow;
+      ctx.shadowBlur = 5 + tier * 1.6;
+      drawWeaponMotif(ctx, look.motif, x, bob, mr, def.glow);
+      ctx.restore();
+    } else {
+      drawWeaponMotif(ctx, look.motif, x, bob, mr, def.glow);
+    }
+  }
+  if (tier >= 4) {
+    ctx.strokeStyle = tier >= 5 ? "#ffd93b" : def.glow;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.ellipse(L * 0.42, 0, L * 0.52, T * 1.15 + 5, 0, 0, 6.3);
+    ctx.stroke();
+    if (tier >= 5) {
+      ctx.strokeStyle = "#311b4d";
+      ctx.beginPath();
+      ctx.ellipse(L * 0.42, 0, L * 0.6, T * 1.35 + 7, 0, 0, 6.3);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 const MELEE_MOTION_TEXT = [
   "素直な一振り",
   "踏み込みが深い振り",
@@ -1790,7 +2432,7 @@ const RANGED_MOTION_TEXT = [
   "銀河の渦を巻く固有の発射",
 ] as const;
 export const weaponMotionText = (def: WeaponDef): string =>
-  (isMelee(def) ? MELEE_MOTION_TEXT : RANGED_MOTION_TEXT)[weaponTier(def)];
+  `${weaponMotionOf(def).name}・${(isMelee(def) ? MELEE_MOTION_TEXT : RANGED_MOTION_TEXT)[weaponTier(def)]}`;
 const SKIN_MOTION_TEXT = [
   "素直な動き",
   "歩き方に個性が出る",
@@ -1865,6 +2507,17 @@ export interface SaveData {
   // once opened it stays open through rebirth, so a new
   // life back on floor 1 shops without restriction
   shopUnlockedEver: boolean;
+  // 転生 opens once the summit goal is reached (one full clear
+  // of the tower) and stays open through rebirth; until then
+  // every rebirth entrance and name is hidden. Saves from
+  // before the gate that already rebirthed, cleared the
+  // summit, or hold shards / blessings / altar levels are
+  // migrated to opened with everything they own intact.
+  rebirthUnlockedEver: boolean;
+  // the duel gate on floor 3 has been found (floor 3 reached):
+  // from then on a second 決闘の門 stands on floor 1 by the
+  // gathering hall, and it survives rebirth's discovery reset
+  duelFoundEver: boolean;
   seals: Record<string, number>; // per stage bitmask: 1 emblem, 2 swift, 4 untouched
   crown: boolean;
   hiddenFound: boolean; // the hidden course above the summit has been found
@@ -1970,10 +2623,142 @@ export interface SaveData {
   playStreak: number; // current rival win streak
   playBestStreak: number; // longest rival win streak
   ownedPlayCollection: string[]; // 超高額コレクション owned
+  // 星屑防衛戦: 守護の星屑 carried home from held waves,
+  // the permanent defense upgrades bought with it, and
+  // the deepest wave ever reached. All survive rebirth.
+  defenseShards: number;
+  defenseUpgrades: Record<string, number>;
+  defenseBestWave: number;
+  // 星屑ボクシング: 拳の星屑 carried home from matches,
+  // the permanent boxing upgrades bought with it, the
+  // highest ladder tier beaten, wins against the champion
+  // (he grows 5% tougher per win) and the fastest KO.
+  // All survive rebirth.
+  boxingShards: number;
+  boxingUpgrades: Record<string, number>;
+  boxingBestTier: number;
+  boxingChampWins: number;
+  boxingBestKoSec: number;
+  // wins per ladder tier: every opponent grows 9% tougher
+  // per win against them, so farming the weakest opponent
+  // at max build stops being a certain win
+  boxingTierWins: Record<string, number>;
+  // 勝ち抜き挑戦の最高連勝と真剣勝負の最高撃破
+  boxingStreakBest: number;
+  boxingShinBestTier: number;
+  // 星屑バッティング: 打撃の星屑 carried home from matches,
+  // the permanent batting upgrades bought with it, the
+  // highest pitcher tier beaten, the longest home run, and
+  // wins per tier (each pitcher learns per win against
+  // them). All survive rebirth.
+  battingShards: number;
+  battingUpgrades: Record<string, number>;
+  battingBestTier: number;
+  battingBestDist: number;
+  battingTierWins: Record<string, number>;
+  // 勝ち抜き挑戦の最高連勝と真剣勝負の最高撃破
+  battingStreakBest: number;
+  battingShinBestTier: number;
+  // 星屑PK対決: 蹴の星屑 carried home from matches, the
+  // permanent PK upgrades bought with it, the highest
+  // keeper tier beaten, the most goals in a match, and
+  // wins per tier (each keeper learns per win against
+  // them). All survive rebirth.
+  pkShards: number;
+  pkUpgrades: Record<string, number>;
+  pkBestTier: number;
+  pkBestGoals: number;
+  pkTierWins: Record<string, number>;
+  // 勝ち抜き挑戦の最高連勝と真剣勝負の最高撃破
+  pkStreakBest: number;
+  pkShinBestTier: number;
+  // 星屑エアホッケー: 氷の星屑 carried home from matches,
+  // the permanent hockey upgrades bought with it, the
+  // highest opponent tier beaten, the fastest win, and
+  // wins per tier (each opponent learns per win against
+  // them). All survive rebirth.
+  hockeyShards: number;
+  hockeyUpgrades: Record<string, number>;
+  hockeyBestTier: number;
+  hockeyBestWinSec: number;
+  hockeyTierWins: Record<string, number>;
+  // 勝ち抜き挑戦の最高連勝と真剣勝負の最高撃破
+  hockeyStreakBest: number;
+  hockeyShinBestTier: number;
+  // 星屑卓球: 回転の星屑 carried home from matches, the
+  // permanent pong upgrades bought with it, the highest
+  // opponent tier beaten, the fastest win, and wins per
+  // tier (each opponent learns per win against them).
+  // All survive rebirth.
+  pongShards: number;
+  pongUpgrades: Record<string, number>;
+  pongBestTier: number;
+  pongBestWinSec: number;
+  pongTierWins: Record<string, number>;
+  // 勝ち抜き挑戦の最高連勝と真剣勝負の最高撃破
+  pongStreakBest: number;
+  pongShinBestTier: number;
+  ropeShards: number;
+  ropeUpgrades: Record<string, number>;
+  ropeBestTier: number;
+  ropeBestClearSec: number;
+  ropeTierWins: Record<string, number>;
+  ropeStreakBest: number;
+  ropeShinBestTier: number;
+  // 星屑剣戟アリーナ: 剣の星屑 carried home from duels,
+  // the permanent slash upgrades bought with it, the
+  // highest swordsman tier beaten, the fastest win, and
+  // wins per tier (each swordsman learns per win against
+  // them). All survive rebirth.
+  slashShards: number;
+  slashUpgrades: Record<string, number>;
+  slashBestTier: number;
+  slashBestWinSec: number;
+  slashTierWins: Record<string, number>;
+  slashStreakBest: number;
+  slashShinBestTier: number;
+  // 星屑ボス討伐: 討伐の星屑 carried home from boss
+  // fights, the permanent boss upgrades bought with it,
+  // the highest boss tier beaten, the fastest win, and
+  // wins per tier (each boss learns per win against
+  // them). All survive rebirth.
+  bossShards: number;
+  bossUpgrades: Record<string, number>;
+  bossBestTier: number;
+  bossBestWinSec: number;
+  bossTierWins: Record<string, number>;
+  bossStreakBest: number;
+  bossShinBestTier: number;
+  // 星屑パット: 芝の星屑 carried home from tours, the
+  // permanent putt upgrades bought with it, the highest
+  // tour tier won, the best (lowest) total strokes, and
+  // wins per tour (each tour learns per win). Survive rebirth.
+  puttShards: number;
+  puttUpgrades: Record<string, number>;
+  puttBestTier: number;
+  puttBestStrokes: number;
+  puttTierWins: Record<string, number>;
+  puttStreakBest: number;
+  puttShinBestTier: number;
+  // 星屑釣り: 潮の星屑 carried home from the spots, the
+  // permanent fishing upgrades bought with it, the highest
+  // spot tier won, wins per spot (each spot learns per
+  // win), and the 魚図鑑 counts per species. Survive rebirth.
+  fishShards: number;
+  fishUpgrades: Record<string, number>;
+  fishBestTier: number;
+  fishTierWins: Record<string, number>;
+  fishDex: Record<string, number>;
+  // 連釣挑戦の最高連勝と真剣釣りの最高達成
+  fishStreakBest: number;
+  fishShinBestTier: number;
   gambleItems: Record<string, number>; // ギャンブル限定アイテム counts
   gambleLv: Record<string, number>; // ギャンブルホール強化 levels
   gambleJackpotLog: number; // ジャックポット積立 log10 (0 = empty)
   gambleSpins: number; // hall spins ever
+  // ギャンブル限定武器の天井カウンタ: rolls since the last
+  // drop per machine; survives rebirth like the weapons
+  gambleDuelPity: { slot: number; pachinko: number };
   gambleWonLog: number; // biggest hall win log10
   quality: QualityMode; // render quality / lag setting
   // internal resolution for きれいMAX: fixed supersampling,
@@ -2081,6 +2866,74 @@ export function gambleUpgradeMaxAffordable(
   }
   return gambleUpgradeBulk(def, lv, lo);
 }
+
+// ----- まとめ買い for every stackable purchase -----
+// One quote function shared by the buttons and the buy
+// itself, so the total on the tag is the total that
+// leaves the purse. Prices rise only with the item's own
+// level (base * growth^lv, the same curve as the single
+// buy); income never raises a price and there is no cap.
+// want>0 buys that many or as many as the purse covers;
+// want<0 buys every level the purse covers, in one press.
+// All totals move in log10, so 無量大数級 purses quote and
+// pay exactly the same.
+export interface StackQuote { count: number; totalLog: number; nextLog: number }
+export const stackCostLog = (base: number, growth: number, lv: number): number =>
+  Math.log10(base) + lv * Math.log10(growth);
+export function stackBulkQuote(
+  base: number, growth: number, lv: number,
+  want: number, purseLog: number,
+): StackQuote {
+  const geom = (count: number): number => {
+    if (count <= 0) return -1;
+    const first = stackCostLog(base, growth, lv);
+    return first + count * Math.log10(growth) +
+      Math.log10(1 - Math.pow(growth, -count)) - Math.log10(growth - 1);
+  };
+  let max = 0;
+  if (Number.isFinite(purseLog)) {
+    let hi = 1;
+    while (geom(hi) <= purseLog + 1e-9 && hi < 2 ** 50) hi *= 2;
+    let lo = 0;
+    while (lo + 1 < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (geom(mid) <= purseLog + 1e-9) lo = mid; else hi = mid;
+    }
+    max = lo;
+  }
+  const count = want < 0 ? max : Math.min(want, max);
+  return {
+    count,
+    totalLog: geom(count),
+    nextLog: stackCostLog(base, growth, lv + count),
+  };
+}
+// 転生特典 are paid in whole shards (each level ceiled), so
+// their bulk total is the exact integer sum of the levels
+// bought — quote and payment are that same sum.
+export function rebirthPerkBulkQuote(
+  def: RebirthPerkDef, lv: number, want: number, shards: number,
+): { count: number; total: number; next: number } {
+  const sum = (count: number): number => {
+    let t = 0;
+    for (let i = 0; i < count; i++) t += rebirthPerkCost(def, lv + i);
+    return t;
+  };
+  let max = 0;
+  if (shards > 0 && !def.once) {
+    let hi = 1;
+    while (sum(hi) <= shards && hi < 100000) hi *= 2;
+    let lo = 0;
+    while (lo + 1 < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (sum(mid) <= shards) lo = mid; else hi = mid;
+    }
+    max = lo;
+  }
+  const count = want < 0 ? max : Math.min(want, max);
+  return { count, total: sum(count), next: rebirthPerkCost(def, lv + count) };
+}
+
 export const gamblePayoutMul = (lv: Record<string, number>): number =>
   1.25 * Math.pow(1.10, lv["payout"] ?? 0);
 
@@ -2207,7 +3060,7 @@ export function purseAsNumber(purse: CoinAmount): number {
 
 export function defaultSave(): SaveData {
   return {
-    v: 31,
+    v: 32,
     playerName: "",
     // starting purse: enough for the first stamp (120) right
     // away, so a new player can head-butt an upgrade before
@@ -2221,6 +3074,8 @@ export function defaultSave(): SaveData {
     unlocked: [1, 2, 3, 4, 5, 6, 7], // nothing is locked away
     cleared: [],
     shopUnlockedEver: false,
+    rebirthUnlockedEver: false,
+    duelFoundEver: false,
     seals: {},
     crown: false,
     hiddenFound: false,
@@ -2283,10 +3138,85 @@ export function defaultSave(): SaveData {
     playStreak: 0,
     playBestStreak: 0,
     ownedPlayCollection: [],
+    defenseShards: 0,
+    defenseUpgrades: {},
+    defenseBestWave: 0,
+    boxingShards: 0,
+    boxingUpgrades: {},
+    boxingBestTier: 0,
+    boxingChampWins: 0,
+    boxingBestKoSec: 0,
+    boxingTierWins: {},
+    boxingStreakBest: 0,
+    boxingShinBestTier: 0,
+    battingShards: 0,
+    battingUpgrades: {},
+    battingBestTier: 0,
+    battingBestDist: 0,
+    battingTierWins: {},
+    battingStreakBest: 0,
+    battingShinBestTier: 0,
+    pkShards: 0,
+    pkUpgrades: {},
+    pkBestTier: 0,
+    pkBestGoals: 0,
+    pkTierWins: {},
+    pkStreakBest: 0,
+    pkShinBestTier: 0,
+    hockeyShards: 0,
+    hockeyUpgrades: {},
+    hockeyBestTier: 0,
+    hockeyBestWinSec: 0,
+    hockeyTierWins: {},
+    hockeyStreakBest: 0,
+    hockeyShinBestTier: 0,
+    pongShards: 0,
+    pongUpgrades: {},
+    pongBestTier: 0,
+    pongBestWinSec: 0,
+    pongTierWins: {},
+    pongStreakBest: 0,
+    pongShinBestTier: 0,
+    ropeShards: 0,
+    ropeUpgrades: {},
+    ropeBestTier: 0,
+    ropeBestClearSec: 0,
+    ropeTierWins: {},
+    ropeStreakBest: 0,
+    ropeShinBestTier: 0,
+    slashShards: 0,
+    slashUpgrades: {},
+    slashBestTier: 0,
+    slashBestWinSec: 0,
+    slashTierWins: {},
+    slashStreakBest: 0,
+    slashShinBestTier: 0,
+    bossShards: 0,
+    bossUpgrades: {},
+    bossBestTier: 0,
+    bossBestWinSec: 0,
+    bossTierWins: {},
+    bossStreakBest: 0,
+    bossShinBestTier: 0,
+    puttShards: 0,
+    puttUpgrades: {},
+    puttBestTier: 0,
+    puttBestStrokes: 0,
+    puttTierWins: {},
+    puttStreakBest: 0,
+    puttShinBestTier: 0,
+    fishShards: 0,
+    fishUpgrades: {},
+    fishBestTier: 0,
+    fishTierWins: {},
+    fishDex: {},
+    fishStreakBest: 0,
+    fishShinBestTier: 0,
     gambleItems: {},
     gambleLv: {},
     gambleJackpotLog: 0,
     gambleSpins: 0,
+    gambleDuelPity: { slot: 0, pachinko: 0 },
     gambleWonLog: 0,
     quality: "auto",
     prettyScale: PRETTY_SCALE,
@@ -2473,6 +3403,12 @@ export function normalizeSave(raw: unknown): SaveData {
   // are squeezed horizontally onto the shorter route so
   // the foxes still run the course instead of through
   // where its walls used to be.
+  // v32 gates 転生 behind the first summit clear and adds the
+  // floor-1 duel gate once floor 3's gate has been found. Both
+  // flags are inferred from what an older save already proves
+  // (rebirths, crown, summit clears, shards, blessings, altar;
+  // floor 3 discovered or cleared, duel record) so nothing
+  // owned is hidden or taken away by the migration.
   const layoutChanged = version < 6;
   const movesChanged = version < 7;
   const paceChanged = version < 8;
@@ -2747,6 +3683,25 @@ export function normalizeSave(raw: unknown): SaveData {
   // v30: purse overflow exponent. An old purse sitting
   // at/above 1e300 (where it stopped growing) folds
   // into coinExp on load, so it can grow again at once.
+  // duel-gate discovery proof for migration: floor 3 was
+  // actually reached — stored discovery, a floor-3+ clear,
+  // a technique sold on floor 3+, or floor-3+ workshop
+  // business. Clearing floor 2 alone only opens the way
+  // up; it is not reaching floor 3, so the inferred
+  // discovered set (which lights the next stage) is not
+  // used here.
+  const duelFoundProof =
+    (Array.isArray(r.discovered) &&
+      r.discovered.some((id) => typeof id === "number" && id >= 3)) ||
+    cleared.some((id) => id >= 3) ||
+    (upgrades.dash ?? 0) > 0 || (upgrades.glide ?? 0) > 0 ||
+    (upgrades.wallkick ?? 0) > 0 ||
+    Object.entries(perks).some(([k, v]) =>
+      v > 0 && (PERKS.find((d) => d.id === k)?.stage ?? 0) >= 3) ||
+    [unit, ghosts, ghostSpeed].some((rec) =>
+      Object.entries(rec).some(([k, v]) => v > 0 && Number(k) >= 3)) ||
+    (r.best && typeof r.best === "object" &&
+      Object.keys(r.best).some((k) => Number(k) >= 3));
   const purseNorm = normalizeCoins(
     coins,
     typeof r.coinExp === "number" && Number.isFinite(r.coinExp)
@@ -2754,7 +3709,7 @@ export function normalizeSave(raw: unknown): SaveData {
       : 0,
   );
   return {
-    v: 31,
+    v: 32,
     coins: purseNorm.coins,
     coinExp: purseNorm.coinExp,
     upgrades,
@@ -2965,6 +3920,22 @@ export function normalizeSave(raw: unknown): SaveData {
       nonNegInt(r.hpLv) > 0 || nonNegInt(r.bootsLv) > 0 ||
       nonNegInt(r.featherLv) > 0 ||
       Object.keys(weaponLv).length > 0,
+    rebirthUnlockedEver:
+      r.rebirthUnlockedEver === true ||
+      !!r.crown ||
+      nonNegInt(r.summitClears) > 0 ||
+      nonNegInt(r.rebirths) > 0 ||
+      nonNegInt(r.shards) > 0 ||
+      nonNegInt(r.totalShards) > 0 ||
+      Object.keys(rebirthPerks).length > 0 ||
+      nonNegInt(r.altarLv) > 0,
+    duelFoundEver:
+      r.duelFoundEver === true ||
+      // a summit clear was climbed through floor 3, even
+      // if a later rebirth reset discovery back to floor 1
+      !!r.crown || nonNegInt(r.summitClears) > 0 ||
+      duelFoundProof ||
+      nonNegInt(r.pvpKills) + nonNegInt(r.pvpDeaths) > 0,
     altarLv: nonNegInt(r.altarLv),
     altarDonated: nonNegInt(r.altarDonated),
     summitClears: nonNegInt(r.summitClears),
@@ -3078,6 +4049,290 @@ export function normalizeSave(raw: unknown): SaveData {
           (id) => PLAY_COLLECTION.some((c) => c.id === id),
           [],
         ),
+        defenseShards: nonNegInt(r.defenseShards),
+        defenseUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.defenseUpgrades && typeof r.defenseUpgrades === "object")
+            for (const def of DEFENSE_UPGRADES) {
+              const v = (r.defenseUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        defenseBestWave: nonNegInt(r.defenseBestWave),
+        boxingShards: nonNegInt(r.boxingShards),
+        boxingUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.boxingUpgrades && typeof r.boxingUpgrades === "object")
+            for (const def of BOXING_UPGRADES) {
+              const v = (r.boxingUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        boxingBestTier: Math.min(8, nonNegInt(r.boxingBestTier)),
+        boxingChampWins: nonNegInt(r.boxingChampWins),
+        boxingBestKoSec: typeof r.boxingBestKoSec === "number" &&
+          Number.isFinite(r.boxingBestKoSec) && r.boxingBestKoSec > 0
+          ? r.boxingBestKoSec : 0,
+        boxingTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.boxingTierWins && typeof r.boxingTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.boxingTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        boxingStreakBest: Math.min(8, nonNegInt(r.boxingStreakBest)),
+        boxingShinBestTier: Math.min(8, nonNegInt(r.boxingShinBestTier)),
+        battingShards: nonNegInt(r.battingShards),
+        battingUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.battingUpgrades && typeof r.battingUpgrades === "object")
+            for (const def of BATTING_UPGRADES) {
+              const v = (r.battingUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        battingBestTier: Math.min(8, nonNegInt(r.battingBestTier)),
+        battingBestDist: nonNegInt(r.battingBestDist),
+        battingTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.battingTierWins && typeof r.battingTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.battingTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        battingStreakBest: Math.min(8, nonNegInt(r.battingStreakBest)),
+        battingShinBestTier: Math.min(8, nonNegInt(r.battingShinBestTier)),
+        pkShards: nonNegInt(r.pkShards),
+        pkUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.pkUpgrades && typeof r.pkUpgrades === "object")
+            for (const def of PK_UPGRADES) {
+              const v = (r.pkUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        pkBestTier: Math.min(8, nonNegInt(r.pkBestTier)),
+        pkBestGoals: Math.min(10, nonNegInt(r.pkBestGoals)),
+        pkTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.pkTierWins && typeof r.pkTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.pkTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        pkStreakBest: Math.min(8, nonNegInt(r.pkStreakBest)),
+        pkShinBestTier: Math.min(8, nonNegInt(r.pkShinBestTier)),
+        hockeyShards: nonNegInt(r.hockeyShards),
+        hockeyUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.hockeyUpgrades && typeof r.hockeyUpgrades === "object")
+            for (const def of HOCKEY_UPGRADES) {
+              const v = (r.hockeyUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        hockeyBestTier: Math.min(8, nonNegInt(r.hockeyBestTier)),
+        hockeyBestWinSec: typeof r.hockeyBestWinSec === "number" &&
+          Number.isFinite(r.hockeyBestWinSec) && r.hockeyBestWinSec > 0
+          ? r.hockeyBestWinSec : 0,
+        hockeyTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.hockeyTierWins && typeof r.hockeyTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.hockeyTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        hockeyStreakBest: Math.min(8, nonNegInt(r.hockeyStreakBest)),
+        hockeyShinBestTier: Math.min(8, nonNegInt(r.hockeyShinBestTier)),
+        pongShards: nonNegInt(r.pongShards),
+        pongUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.pongUpgrades && typeof r.pongUpgrades === "object")
+            for (const def of PONG_UPGRADES) {
+              const v = (r.pongUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        pongBestTier: Math.min(8, nonNegInt(r.pongBestTier)),
+        pongBestWinSec: typeof r.pongBestWinSec === "number" &&
+          Number.isFinite(r.pongBestWinSec) && r.pongBestWinSec > 0
+          ? r.pongBestWinSec : 0,
+        pongTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.pongTierWins && typeof r.pongTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.pongTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        pongStreakBest: Math.min(8, nonNegInt(r.pongStreakBest)),
+        pongShinBestTier: Math.min(8, nonNegInt(r.pongShinBestTier)),
+        slashShards: nonNegInt(r.slashShards),
+        slashUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.slashUpgrades && typeof r.slashUpgrades === "object")
+            for (const def of SLASH_UPGRADES) {
+              const v = (r.slashUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        slashBestTier: Math.min(8, nonNegInt(r.slashBestTier)),
+        slashBestWinSec: typeof r.slashBestWinSec === "number" &&
+          Number.isFinite(r.slashBestWinSec) && r.slashBestWinSec > 0
+          ? r.slashBestWinSec : 0,
+        slashTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.slashTierWins && typeof r.slashTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.slashTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        slashStreakBest: Math.min(8, nonNegInt(r.slashStreakBest)),
+        slashShinBestTier: Math.min(8, nonNegInt(r.slashShinBestTier)),
+        ropeShards: nonNegInt(r.ropeShards),
+        ropeUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.ropeUpgrades && typeof r.ropeUpgrades === "object")
+            for (const def of ROPE_UPGRADES) {
+              const v = (r.ropeUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        ropeBestTier: Math.min(8, nonNegInt(r.ropeBestTier)),
+        ropeBestClearSec: typeof r.ropeBestClearSec === "number" &&
+          Number.isFinite(r.ropeBestClearSec) && r.ropeBestClearSec > 0
+          ? r.ropeBestClearSec : 0,
+        ropeTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.ropeTierWins && typeof r.ropeTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.ropeTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        ropeStreakBest: Math.min(8, nonNegInt(r.ropeStreakBest)),
+        ropeShinBestTier: Math.min(8, nonNegInt(r.ropeShinBestTier)),
+        bossShards: nonNegInt(r.bossShards),
+        bossUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.bossUpgrades && typeof r.bossUpgrades === "object")
+            for (const def of BOSS_UPGRADES) {
+              const v = (r.bossUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        bossBestTier: Math.min(8, nonNegInt(r.bossBestTier)),
+        bossBestWinSec: typeof r.bossBestWinSec === "number" &&
+          Number.isFinite(r.bossBestWinSec) && r.bossBestWinSec > 0
+          ? r.bossBestWinSec : 0,
+        bossTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.bossTierWins && typeof r.bossTierWins === "object")
+            for (let t = 1; t <= 8; t++) {
+              const v = (r.bossTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        bossStreakBest: Math.min(8, nonNegInt(r.bossStreakBest)),
+        bossShinBestTier: Math.min(8, nonNegInt(r.bossShinBestTier)),
+        puttShards: nonNegInt(r.puttShards),
+        puttUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.puttUpgrades && typeof r.puttUpgrades === "object")
+            for (const def of PUTT_UPGRADES) {
+              const v = (r.puttUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        puttBestTier: Math.min(6, nonNegInt(r.puttBestTier)),
+        puttBestStrokes: nonNegInt(r.puttBestStrokes),
+        puttStreakBest: Math.min(6, nonNegInt(r.puttStreakBest)),
+        puttShinBestTier: Math.min(6, nonNegInt(r.puttShinBestTier)),
+        puttTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.puttTierWins && typeof r.puttTierWins === "object")
+            for (let t = 1; t <= 6; t++) {
+              const v = (r.puttTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        fishShards: nonNegInt(r.fishShards),
+        fishUpgrades: (() => {
+          const out: Record<string, number> = {};
+          if (r.fishUpgrades && typeof r.fishUpgrades === "object")
+            for (const def of FISH_UPGRADES) {
+              const v = (r.fishUpgrades as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        fishBestTier: Math.min(6, nonNegInt(r.fishBestTier)),
+        fishTierWins: (() => {
+          const out: Record<string, number> = {};
+          if (r.fishTierWins && typeof r.fishTierWins === "object")
+            for (let t = 1; t <= 6; t++) {
+              const v = (r.fishTierWins as Record<string, unknown>)[String(t)];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[String(t)] = Math.floor(v);
+            }
+          return out;
+        })(),
+        fishDex: (() => {
+          const out: Record<string, number> = {};
+          if (r.fishDex && typeof r.fishDex === "object")
+            for (const def of FISH_DEFS) {
+              const v = (r.fishDex as Record<string, unknown>)[def.id];
+              if (typeof v === "number" && Number.isFinite(v) && v > 0)
+                out[def.id] = Math.floor(v);
+            }
+          return out;
+        })(),
+        fishStreakBest: Math.min(6, nonNegInt(r.fishStreakBest)),
+        fishShinBestTier: Math.min(6, nonNegInt(r.fishShinBestTier)),
         gambleItems: (() => {
           const out: Record<string, number> = {};
           if (r.gambleItems && typeof r.gambleItems === "object")
@@ -3087,6 +4342,14 @@ export function normalizeSave(raw: unknown): SaveData {
                 out[item.id] = Math.floor(v);
             }
           return out;
+        })(),
+        gambleDuelPity: (() => {
+          const raw = (r.gambleDuelPity && typeof r.gambleDuelPity === "object")
+            ? r.gambleDuelPity as Record<string, unknown> : {};
+          const cap = (v: unknown, max: number) =>
+            typeof v === "number" && Number.isFinite(v)
+              ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
+          return { slot: cap(raw.slot, 119), pachinko: cap(raw.pachinko, 39) };
         })(),
         gambleLv: (() => {
           const out: Record<string, number> = {};
@@ -3196,11 +4459,95 @@ export interface HudState {
   playStreak: number;
   playBestStreak: number;
   ownedPlayCollection: string[];
+  defenseShards: number;
+  defenseUpgrades: Record<string, number>;
+  defenseBestWave: number;
+  boxingShards: number;
+  boxingUpgrades: Record<string, number>;
+  boxingBestTier: number;
+  boxingChampWins: number;
+  boxingBestKoSec: number;
+  boxingTierWins: Record<string, number>;
+  boxingStreakBest: number;
+  boxingShinBestTier: number;
+  battingShards: number;
+  battingUpgrades: Record<string, number>;
+  battingBestTier: number;
+  battingBestDist: number;
+  battingTierWins: Record<string, number>;
+  battingStreakBest: number;
+  battingShinBestTier: number;
+  pkShards: number;
+  pkUpgrades: Record<string, number>;
+  pkBestTier: number;
+  pkBestGoals: number;
+  pkTierWins: Record<string, number>;
+  pkStreakBest: number;
+  pkShinBestTier: number;
+  hockeyShards: number;
+  hockeyUpgrades: Record<string, number>;
+  hockeyBestTier: number;
+  hockeyBestWinSec: number;
+  hockeyTierWins: Record<string, number>;
+  hockeyStreakBest: number;
+  hockeyShinBestTier: number;
+  pongShards: number;
+  pongUpgrades: Record<string, number>;
+  pongBestTier: number;
+  pongBestWinSec: number;
+  pongTierWins: Record<string, number>;
+  pongStreakBest: number;
+  pongShinBestTier: number;
+  ropeShards: number;
+  ropeUpgrades: Record<string, number>;
+  ropeBestTier: number;
+  ropeBestClearSec: number;
+  ropeTierWins: Record<string, number>;
+  ropeStreakBest: number;
+  ropeShinBestTier: number;
+  slashShards: number;
+  slashUpgrades: Record<string, number>;
+  slashBestTier: number;
+  slashBestWinSec: number;
+  slashTierWins: Record<string, number>;
+  slashStreakBest: number;
+  slashShinBestTier: number;
+  bossShards: number;
+  bossUpgrades: Record<string, number>;
+  bossBestTier: number;
+  bossBestWinSec: number;
+  bossTierWins: Record<string, number>;
+  bossStreakBest: number;
+  bossShinBestTier: number;
+  // 星屑パット: 芝の星屑 carried home from tours, the
+  // permanent putt upgrades bought with it, the highest
+  // tour tier won, the best (lowest) total strokes, and
+  // wins per tour (each tour learns per win). Survive rebirth.
+  puttShards: number;
+  puttUpgrades: Record<string, number>;
+  puttBestTier: number;
+  puttBestStrokes: number;
+  puttTierWins: Record<string, number>;
+  puttStreakBest: number;
+  puttShinBestTier: number;
+  // 星屑釣り: 潮の星屑 carried home from the spots, the
+  // permanent fishing upgrades bought with it, the highest
+  // spot tier won, wins per spot (each spot learns per
+  // win), and the 魚図鑑 counts per species. Survive rebirth.
+  fishShards: number;
+  fishUpgrades: Record<string, number>;
+  fishBestTier: number;
+  fishTierWins: Record<string, number>;
+  fishDex: Record<string, number>;
+  // 連釣挑戦の最高連勝と真剣釣りの最高達成
+  fishStreakBest: number;
+  fishShinBestTier: number;
   gambleItems: Record<string, number>;
   gambleLv: Record<string, number>;
   gambleJackpotLog: number;
   gambleSpins: number;
   gambleWonLog: number;
+  gambleDuelPity: { slot: number; pachinko: number };
   purseLog: number;
   interact: string; // label of the door/stall in reach, "" when none
   emoteName: string; // the current skin+pet greeting, for the button
@@ -3227,6 +4574,8 @@ export interface HudState {
   inArena: boolean;
   inPractice: boolean;
   duelUnlocked: boolean; // 決闘場 opens once stage 3 is reached
+  duelFound: boolean; // floor 3's duel gate found: floor 1 gate stands
+  rebirthUnlocked: boolean; // 転生 opens at the first summit clear
   shopUnlocked: boolean; // ショップ opens once floor 2 is cleared
   secret: {
     unlocked: boolean;
@@ -3234,6 +4583,8 @@ export interface HudState {
     conditions: { label: string; done: boolean; detail: string }[];
   };
   arenaMode: ArenaMode; // who the arena fight is against
+  arenaMapId: number; // duel map in force (0..2)
+  arenaMapName: string; // its name, for lobby and HUD
   weaponRule: WeaponRule; // 自由 / 銃だけ / 剣だけ
   teamSize: number; // team battle size, 1..4
   // rated match: my rating record and the live pairing state
@@ -3260,6 +4611,7 @@ export interface HudState {
   cpuCount: number; // CPU fighters in the arena right now
   lapPayout: number; // estimated payout of one lap on this floor
   lapPerMin: number; // estimated coins/min repeating that lap
+  lapBreakdown: string; // that estimate's parts, e.g. 基礎27・初回27
   hp: number;
   maxHp: number;
   pvpKills: number;
@@ -3306,9 +4658,10 @@ export interface HudState {
   // is standing by: exact sequential totals for x10 / x100 /
   // as-many-as-affordable, quoted before paying
   bulk: BulkInfo | null;
-  // the workshop speech bubble is on screen: DOM furniture
-  // at the right edge (the tower mini-map) steps aside so
-  // it never covers the bubble's words
+  // the fox is in a workshop (bubble up or not): DOM
+  // furniture at the right edge (the tower mini-map) steps
+  // aside so it never covers the bubble's words, the
+  // effect sub-tags or the price pills
   bubble: boolean;
 }
 
@@ -3334,6 +4687,400 @@ export interface BulkInfo {
   purse: number;
   purseLog: number;
   options: BulkOption[];
+}
+
+// Opt-in real-device measurement (settings: 動作を計測する).
+// Recording is off in normal play. While it is on, the frame
+// loop writes only numbers into preallocated rings; grouping,
+// sorting and text building happen once when the report is
+// opened. Nothing here is written into the save.
+export interface MeasurementFrameSample {
+  at: number; // performance.now() timestamp
+  frameMs: number;
+  screen: string;
+  quality: QualityMode;
+}
+export interface MeasurementInputSample {
+  at: number; // performance.now() timestamp at settle time
+  ms: number; // press -> first drawn frame showing the press
+  screen: string;
+  quality: QualityMode;
+}
+export interface MeasurementRow {
+  screen: string;
+  quality: QualityMode;
+  qualityName: string;
+  seconds: number;
+  frames: number;
+  avgFps: number;
+  minFps: number; // from the single longest frame in the row
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  inputCount: number;
+  inputAvgMs: number;
+  inputP95Ms: number;
+  inputMaxMs: number;
+}
+export interface MeasurementReport {
+  active: boolean;
+  seconds: number;
+  frames: number;
+  rows: MeasurementRow[];
+  text: string;
+}
+
+const MEASUREMENT_QUALITY_NAMES: Record<QualityMode, string> = {
+  performance: "パフォーマンス",
+  light: "軽量",
+  normal: "普通",
+  auto: "自動",
+  pretty: "きれいMAX",
+};
+
+function measurementPercentile(sorted: number[], q: number): number {
+  if (!sorted.length) return 0;
+  if (sorted.length === 1) return sorted[0] as number;
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.min(sorted.length - 1, lo + 1);
+  const frac = pos - lo;
+  return (sorted[lo] as number) * (1 - frac) +
+    (sorted[hi] as number) * frac;
+}
+
+const measurementRound1 = (v: number) => Math.round(v * 10) / 10;
+
+export function summarizeMeasurement(
+  frameSamples: MeasurementFrameSample[],
+  inputSamples: MeasurementInputSample[],
+  active: boolean,
+): MeasurementReport {
+  const frames = frameSamples.filter((s) =>
+    Number.isFinite(s.at) && Number.isFinite(s.frameMs) &&
+    s.frameMs > 0 && s.frameMs <= 1000 && s.screen);
+  const inputs = inputSamples.filter((s) =>
+    Number.isFinite(s.at) && Number.isFinite(s.ms) &&
+    s.ms >= 0 && s.ms < 1000 && s.screen);
+  const end = frames.length
+    ? Math.max(...frames.map((s) => s.at))
+    : inputs.length
+      ? Math.max(...inputs.map((s) => s.at))
+      : 0;
+  const start = end - 60_000;
+  const recentFrames = end
+    ? frames.filter((s) => s.at > start && s.at <= end)
+    : [];
+  const recentInputs = end
+    ? inputs.filter((s) => s.at > start && s.at <= end + 1000)
+    : [];
+
+  interface Group {
+    screen: string;
+    quality: QualityMode;
+    frameMs: number[];
+    inputMs: number[];
+  }
+  const groups = new Map<string, Group>();
+  const groupOf = (screen: string, quality: QualityMode): Group => {
+    const key = `${screen}\u0000${quality}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { screen, quality, frameMs: [], inputMs: [] };
+      groups.set(key, group);
+    }
+    return group;
+  };
+  for (const s of recentFrames) groupOf(s.screen, s.quality).frameMs.push(s.frameMs);
+  for (const s of recentInputs) groupOf(s.screen, s.quality).inputMs.push(s.ms);
+  // A press can settle in a neighbouring sub-area (hall edge,
+  // roof line) that recorded no frame of its own; fold such
+  // orphan input samples into the longest same-quality row
+  // instead of dropping the latency number entirely.
+  {
+    const frameGroups = [...groups.values()]
+      .filter((g) => g.frameMs.length > 0);
+    for (const g of [...groups.values()]) {
+      if (g.frameMs.length > 0 || !g.inputMs.length) continue;
+      const target = frameGroups
+        .filter((f) => f.quality === g.quality)
+        .sort((a, b) => b.frameMs.length - a.frameMs.length)[0] ??
+        frameGroups.sort((a, b) => b.frameMs.length - a.frameMs.length)[0];
+      if (target) target.inputMs.push(...g.inputMs);
+      groups.delete(`${g.screen}\u0000${g.quality}`);
+    }
+  }
+
+  const rows: MeasurementRow[] = [...groups.values()]
+    .filter((g) => g.frameMs.length > 0)
+    .map((g) => {
+      const sorted = [...g.frameMs].sort((a, b) => a - b);
+      const inputSorted = [...g.inputMs].sort((a, b) => a - b);
+      const totalMs = g.frameMs.reduce((a, v) => a + v, 0);
+      const seconds = totalMs / 1000;
+      const longest = sorted[sorted.length - 1] as number;
+      return {
+        screen: g.screen,
+        quality: g.quality,
+        qualityName: MEASUREMENT_QUALITY_NAMES[g.quality],
+        seconds: measurementRound1(seconds),
+        frames: g.frameMs.length,
+        avgFps: measurementRound1(g.frameMs.length / seconds),
+        minFps: measurementRound1(1000 / longest),
+        p50Ms: measurementRound1(measurementPercentile(sorted, 0.5)),
+        p95Ms: measurementRound1(measurementPercentile(sorted, 0.95)),
+        p99Ms: measurementRound1(measurementPercentile(sorted, 0.99)),
+        inputCount: g.inputMs.length,
+        inputAvgMs: g.inputMs.length
+          ? measurementRound1(
+              g.inputMs.reduce((a, v) => a + v, 0) / g.inputMs.length)
+          : 0,
+        inputP95Ms: measurementRound1(
+          measurementPercentile(inputSorted, 0.95)),
+        inputMaxMs: inputSorted.length
+          ? measurementRound1(inputSorted[inputSorted.length - 1] as number)
+          : 0,
+      };
+    })
+    .sort((a, b) => b.seconds - a.seconds || b.frames - a.frames);
+
+  const seconds = measurementRound1(
+    recentFrames.reduce((a, s) => a + s.frameMs, 0) / 1000);
+  const lines = [
+    "コインゴースト 動作計測（直近60秒）",
+    `記録 ${seconds.toFixed(1)}秒・${recentFrames.length}フレーム・${active ? "計測中" : "計測終了"}`,
+  ];
+  if (!rows.length) {
+    lines.push("記録なし。設定を閉じて遊んでから設定へ戻ってね。");
+  } else {
+    for (const row of rows) {
+      const input = row.inputCount
+        ? `入力遅延 平均${row.inputAvgMs.toFixed(1)}ミリ秒・95%値${row.inputP95Ms.toFixed(1)}ミリ秒・最大${row.inputMaxMs.toFixed(1)}ミリ秒（${row.inputCount}回）`
+        : "入力遅延 記録なし";
+      lines.push(
+        `${row.screen}／${row.qualityName}：${row.seconds.toFixed(1)}秒・` +
+        `描画回数 平均毎秒${row.avgFps.toFixed(1)}回・最低毎秒${row.minFps.toFixed(1)}回・` +
+        `描画間隔 中央値${row.p50Ms.toFixed(1)}ミリ秒・95%値${row.p95Ms.toFixed(1)}ミリ秒・` +
+        `99%値${row.p99Ms.toFixed(1)}ミリ秒・${input}`,
+      );
+    }
+    lines.push("最低の描画回数は最も長い描画間隔1回から計算。");
+  }
+  return {
+    active,
+    seconds,
+    frames: recentFrames.length,
+    rows,
+    text: lines.join("\n"),
+  };
+}
+
+
+// Automatic full-tower playthrough measurement (settings:
+// 自動で通し計測する). A dedicated Game instance with a
+// fresh 150-coin save is driven by the steering pilot in
+// the Game class below: real physics, real input edges,
+// head-butt and bulk purchases, technique gates, climbs
+// and doors, from floor 1 to the summit. The player's own
+// save is never touched — the measurement instance has
+// muted callbacks and is destroyed afterwards. Lap pace
+// is held to the ordinary model (about 6.5s a lap) by
+// waiting at the lap start, so the game-time total is
+// comparable with the ordinary-model estimate; floor 5
+// runs longer on its lift cycle and says so in the
+// report. Fast-forwarding is plain repeated update(1/60)
+// calls in time-boxed batches, so a multi-hour game-time
+// run finishes in minutes of wall time. Frame rate and
+// input latency come from separate real-time sample
+// scenes, never from the fast-forward batches.
+export interface AutoMeasureFloorRow {
+  floor: number;
+  name: string;
+  seconds: number;
+  laps: number;
+  deaths: number;
+  bestLap: number | null;
+  purchases: string[];
+}
+export interface AutoMeasureSampleRow {
+  screen: string;
+  qualityName: string;
+  frames: number;
+  avgFps: number;
+  minFps: number;
+  frameAvgMs: number;
+  frameP95Ms: number;
+  workAvgMs: number;
+  workMaxMs: number;
+  inputCount: number;
+  inputAvgMs: number;
+  inputMaxMs: number;
+}
+export interface AutoMeasureProgress {
+  running: boolean;
+  done: boolean;
+  ok: boolean;
+  floor: number;
+  phaseLabel: string;
+  gameSeconds: number;
+  laps: number;
+  stuck: string | null;
+}
+export interface AutoMeasureResult {
+  ok: boolean;
+  stuck: string | null;
+  recovered: string[];
+  gameSeconds: number;
+  realSeconds: number;
+  floors: AutoMeasureFloorRow[];
+  rewardGapMax: number;
+  rewardGapMedian: number;
+  rewardGapP90: number;
+  rewardGapBands: number[]; // <10s, 10-30, 30-60, 60-180, 180+
+  coinGapMax: number;
+  samples: AutoMeasureSampleRow[];
+  text: string;
+}
+
+const AUTO_LAP_SEC: Record<number, number> = {
+  1: 6.5, 2: 6.5, 3: 6.5, 4: 6.5, 5: 6.5, 6: 6.5,
+};
+const AUTO_NATURAL_SEC: Record<number, number> = {
+  1: 3.7, 2: 4.1, 3: 3.5, 4: 4.7, 5: 5.5, 6: 3.0,
+};
+// income refinements the pilot considers, per floor; the
+// stamp, shadow foxes and fox speed of the current floor
+// are always candidates too. Purchases stay on the
+// current floor's workshop, like the ordinary model.
+const AUTO_CANDIDATE_PERKS: Record<number, string[]> = {
+  1: ["coinbag", "fortune", "shadowbell", "timebonus"],
+  2: ["merchant"],
+  3: ["ghostcall"],
+  4: ["unitcraft", "emblembonus", "luck"],
+  5: ["ghostnest"],
+  6: [],
+};
+
+function autoFmtDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}時間${m}分`;
+  if (m > 0) return `${m}分${r}秒`;
+  return `${r}秒`;
+}
+
+function buildAutoMeasureText(
+  r: Omit<AutoMeasureResult, "text">,
+): string {
+  const lines: string[] = [];
+  lines.push("コインゴースト 自動通し計測");
+  lines.push(r.ok
+    ? "結果：頂上到達"
+    : `結果：頂上未到達（詰まった箇所 ${r.stuck ?? "不明"}）`);
+  lines.push(
+    "計測専用状態：新規150枚から開始。本セーブへ書いていない。" +
+    "実物理の操縦で周回・購入・技取得・階移動を行った。" +
+    "周回は普通モデルの速さ（1周約6.5秒）に合わせて間を置いた。");
+  const diffMin = Math.round((r.gameSeconds - 4.31 * 3600) / 60);
+  lines.push(
+    `ゲーム内時間 合計${autoFmtDuration(r.gameSeconds)}` +
+    `（普通モデル約4.31時間との差 ${diffMin >= 0 ? "+" : ""}${diffMin}分）`);
+  lines.push(`実時間 合計${autoFmtDuration(r.realSeconds)}（高速進行と見本画面計測の合計）`);
+  for (const f of r.floors) {
+    lines.push(
+      `${f.floor}階 ${f.name}：${autoFmtDuration(f.seconds)}・` +
+      `周回${f.laps}回・死亡${f.deaths}回・` +
+      `最速${f.bestLap === null ? "記録なし" : `${f.bestLap.toFixed(2)}秒`}`);
+    lines.push(
+      `　購入順：${f.purchases.length ? f.purchases.join("→") : "なし"}`);
+  }
+  const bands = r.rewardGapBands;
+  lines.push(
+    `報酬イベント間隔：最大${r.rewardGapMax.toFixed(1)}秒・` +
+    `中央値${r.rewardGapMedian.toFixed(1)}秒・90%値${r.rewardGapP90.toFixed(1)}秒` +
+    `（10秒未満${bands[0] ?? 0}回／10〜30秒${bands[1] ?? 0}回／` +
+    `30〜60秒${bands[2] ?? 0}回／60〜180秒${bands[3] ?? 0}回／` +
+    `180秒以上${bands[4] ?? 0}回。周回報酬・購入・技取得・階到達の間隔）`);
+  lines.push(
+    `コイン獲得間隔：最大${r.coinGapMax.toFixed(1)}秒` +
+    "（周回報酬と頂上報酬の間隔。影狐の小刻みな入金は除く）");
+  lines.push(`詰まった箇所：${r.stuck ?? "なし"}` +
+    (r.recovered.length
+      ? `（途中で回復した詰まり：${r.recovered.join("／")}）` : ""));
+  if (r.samples.length) {
+    lines.push(
+      "見本画面計測（等速再生。計測用画布へ描画し、画面合成の時間は含まない）");
+    for (const s of r.samples) {
+      const input = s.inputCount
+        ? `自動入力の反映 平均${s.inputAvgMs.toFixed(1)}ミリ秒・最大${s.inputMaxMs.toFixed(1)}ミリ秒（${s.inputCount}回）`
+        : "自動入力の反映 記録なし";
+      lines.push(
+        `${s.screen}／${s.qualityName}：描画回数 平均毎秒${s.avgFps.toFixed(1)}回・` +
+        `最低毎秒${s.minFps.toFixed(1)}回・描画間隔 平均${s.frameAvgMs.toFixed(1)}ミリ秒・` +
+        `95%値${s.frameP95Ms.toFixed(1)}ミリ秒・更新と描画 平均${s.workAvgMs.toFixed(1)}ミリ秒・` +
+        `最大${s.workMaxMs.toFixed(1)}ミリ秒・${input}`);
+    }
+    lines.push(
+      "自動入力の反映は、跳ぶ入力を出した描画の開始から描画完了までの時間。" +
+      "実キーとタッチの遅延は含まない。" +
+      "最低の描画回数は最も長い描画間隔1回から計算。");
+  } else {
+    lines.push("見本画面計測：なし（制作側の自動確認では画面計測を行わない）");
+  }
+  return lines.join("\n");
+}
+
+
+type AutoInput = {
+  left: boolean; right: boolean; down: boolean;
+  jump: boolean; dash: boolean; attack: boolean;
+};
+const AUTO_NO_INPUT: AutoInput = {
+  left: false, right: false, down: false,
+  jump: false, dash: false, attack: false,
+};
+type AutoWp = [number, number, string?];
+interface AutoFloorData {
+  startT: number; laps: number; deaths: number;
+  purchases: string[];
+}
+interface AutoState {
+  phase: string;
+  phaseLabel: string;
+  floor: number;
+  loc: string; // course | lower | upper | arrival
+  gameT: number;
+  phaseT: number;
+  clockMs: number;
+  done: boolean;
+  ok: boolean;
+  stuck: string | null;
+  recovered: string[];
+  recoveries: number;
+  floors: Map<number, AutoFloorData>;
+  events: number[];
+  coinEvents: number[];
+  // route controller
+  wi: number; rel: number; held: boolean;
+  dashed: boolean; nextWall: string; sub: number;
+  // lap
+  lapWaitFrames: number;
+  lapStartT: number;
+  lapWaitSec: number;
+  clears0: number;
+  lapDeaths: number;
+  natural: Record<number, number>;
+  // travel / buy
+  steps: { kind: string; tx: number; th: number }[];
+  stepT: number;
+  target: BlockEnt | null;
+  buyCount: number;
+  buyLevel0: number;
+  bonks0: number;
+  tries: number;
+  afterBuy: string; // decide | climb
 }
 
 // Another player in the tower right now, as the server last
@@ -3507,9 +5254,9 @@ export interface AbilityDef {
 // NOTE for patrols reading raw numbers: `cost` below is
 // written at price level 1. The tag a player actually pays
 // is cost x PRICE_LEVELS[discovered stage] (see price()),
-// so the five tags are 二段 90万 (90万x1), 三段 2,200万
-// (110万x20), ダッシュ 1億400万 (130万x80), 滑空 3億6,000万
-// (300万x120), 壁キック 11億500万 (425万x260) — the settled
+// so the five tags are 二段 90万 (90万x1), 三段 9,900万
+// (110万x90), ダッシュ 7億1,500万 (130万x550), 滑空 60億
+// (300万x2000), 壁キック 297億5,000万 (425万x7000) — the settled
 // hesitation-grade series. Raising the raw costs to those
 // tag values would multiply them by the price level again.
 export const ABILITIES: AbilityDef[] = [
@@ -3544,9 +5291,9 @@ export const ABILITIES: AbilityDef[] = [
   {
     id: "wallkick", name: "壁キック", short: "壁キック",
     cost: 4250000, soldAt: 5, requiredFor: 6,
-    desc: "壁を蹴って登れる",
+    desc: "刻みのある壁を蹴って登れる。壁沿いの近道も登れる",
     how: "壁で↑（押し続けると蹴り続ける）",
-    where: "覚えると進むドアが開く。次の煙突は壁キックで登る",
+    where: "覚えると進むドアが開く。次の煙突と、各階の壁沿いの近道は壁キックで登る",
   },
 ];
 
@@ -3591,6 +5338,18 @@ export const PERKS: PerkDef[] = [
   { id: "ghostnest", name: "影狐の巣", desc: "影狐の持ち帰り +6%", stage: 5, base: 420, growth: 2.15 },
   { id: "crownstamp", name: "王冠の刻印", desc: "すべてのコイン +10%", stage: 6, base: 400, growth: 2.60 },
   { id: "shadowclone", name: "影分身の札", desc: "影狐の持ち帰り +8%", stage: 6, base: 360, growth: 2.25 },
+  // 壁蹴りの爪: the one refinement that bends a technique
+  // itself. Sold on floor 6, right after the kick is learned
+  // on floor 5 and put to work in the chimney, so the kick
+  // keeps growing after its gate: a stronger rebound climbs
+  // every carved shaft faster (lap bests and the shadow
+  // foxes' pace follow), and the wall slide clings slower.
+  // Both effects approach a ceiling without reaching it —
+  // rebound x1.35 at most, slide never under 60 — so no
+  // level of it leaps another technique's gate: kicks only
+  // ever leave a carved wall, and the capped rebound stays
+  // inside the heights the gates were sealed against.
+  { id: "wallclaw", name: "壁蹴りの爪", desc: "壁キックの反発が強くなり、壁滑りがゆっくりになる", stage: 6, base: 380, growth: 2.15 },
   { id: "stardust", name: "星屑の小判", desc: "すべてのコイン +12%", stage: 7, base: 300, growth: 2.65 },
   { id: "foxstar", name: "星狐の首輪", desc: "影狐の持ち帰り +12%", stage: 7, base: 270, growth: 2.20 },
   { id: "lapbell", name: "周回の鈴", desc: "速さの褒美 +20%", stage: 7, base: 240, growth: 2.25 },
@@ -3606,6 +5365,15 @@ export const perksForStage = (stage: number): PerkDef[] =>
 // by another x1.35, compounding — the active-play counterpart to
 // the per-stage stamp, which the shadow foxes share
 export const coinbagMul = (lv: number) => clampMul(Math.pow(1.35, lv));
+
+// 壁蹴りの爪: rebound multiplier and wall-slide fall cap by
+// level. Both are asymptotic — the rebound approaches x1.35
+// and the slide approaches 60, neither ever reaching its
+// limit, and neither ever caps the purchase itself.
+export const wallKickMul = (lv: number) =>
+  1 + 0.35 * (1 - 1 / (1 + 0.18 * Math.max(0, lv)));
+export const wallSlideCap = (lv: number) =>
+  60 + 140 / (1 + 0.1 * Math.max(0, lv));
 
 // ---------- rebirth （転生） ----------
 
@@ -3723,10 +5491,11 @@ export function pickArenaSpawn(
   enemies: { x: number; yOff: number }[],
   allies: { x: number; yOff: number }[] = [],
   rand: () => number = Math.random,
+  points: ArenaSpawnPoint[] = ARENA_SPAWN_POINTS,
 ): ArenaSpawnPoint {
   const dist = (a: ArenaSpawnPoint, b: { x: number; yOff: number }) =>
     Math.hypot(a.x - b.x, a.yOff - b.yOff);
-  const scored = ARENA_SPAWN_POINTS.map((pt) => {
+  const scored = points.map((pt) => {
     const nearestEnemy = enemies.length
       ? Math.min(...enemies.map((e) => dist(pt, e)))
       : 1e9;
@@ -3761,19 +5530,25 @@ export function pickArenaSpawn(
 // a 1v1 start and every respawn put the two fighters on
 // mirror footholds facing each other, never one in the
 // other's sights at fighting distance. Every pair is at
-// least 800px apart, so the anti-respawnkill distance the
-// old random spawn promised (>=640px) still holds.
+// least half the arena width apart (>=1300px of 2600),
+// so a respawn can never be camped at fighting distance
+// and an instant re-KO cannot repeat (2026-12-22: the
+// close pairs at 800-1200px were widened to footholds
+// on the same tiers).
 export const ARENA_PAIRS: [ArenaSpawnPoint, ArenaSpawnPoint][] = [
   [{ x: 480, yOff: 0 }, { x: 2120, yOff: 0 }],
   [{ x: 180, yOff: 0 }, { x: 2420, yOff: 0 }],
-  [{ x: 900, yOff: 0 }, { x: 1700, yOff: 0 }],
+  [{ x: 560, yOff: 0 }, { x: 2040, yOff: 0 }],
   [{ x: 200, yOff: -140 }, { x: 2400, yOff: -140 }],
   [{ x: 420, yOff: -290 }, { x: 2180, yOff: -290 }],
   [{ x: 610, yOff: -440 }, { x: 1990, yOff: -440 }],
   [{ x: 255, yOff: -590 }, { x: 2345, yOff: -590 }],
 ];
-export const arenaPairPoint = (pair: number, side: number): ArenaSpawnPoint => {
-  const p = ARENA_PAIRS[Math.abs(Math.floor(pair)) % ARENA_PAIRS.length] as
+export const arenaPairPoint = (
+  pair: number, side: number,
+  pairs: [ArenaSpawnPoint, ArenaSpawnPoint][] = ARENA_PAIRS,
+): ArenaSpawnPoint => {
+  const p = pairs[Math.abs(Math.floor(pair)) % pairs.length] as
     [ArenaSpawnPoint, ArenaSpawnPoint];
   return p[side === 1 ? 1 : 0] as ArenaSpawnPoint;
 };
@@ -3852,11 +5627,21 @@ export function homingTurn(
   angle: number, x: number, y: number,
   targetX: number, targetY: number,
   dt: number, turnedSoFar: number,
+  targetVx = 0, targetVy = 0, bulletSpeed = 0,
 ): number {
   const dx = targetX - x, dy = targetY - y;
   const dist = Math.hypot(dx, dy);
   if (dist < 56) return 0; // point blank: no last-instant swerve
-  let diff = Math.atan2(dy, dx) - angle;
+  // bend toward where the target will be when the bullet
+  // arrives, not where it is now: bending at the current
+  // position undid the player's manual lead and dragged
+  // well-aimed shots behind a strafing fox (measured:
+  // full-lead hit rate 71% bare, 6% with position homing)
+  const flight = bulletSpeed > 0
+    ? Math.min(0.8, dist / bulletSpeed) : 0;
+  const aimX = targetX + targetVx * flight * 0.9;
+  const aimY = targetY + targetVy * flight * 0.9;
+  let diff = Math.atan2(aimY - y, aimX - x) - angle;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   if (Math.abs(diff) > HOMING_CONE) return 0;
@@ -3948,7 +5733,30 @@ export const FLOOR_OFF: Record<number, number> = {
   1: 0, 2: 460, 3: 920, 4: 1380, 5: 1840, 6: 2300,
   7: 3220, 8: 2760,
 };
-const WORLD_W = FLOOR_W + (FLOOR_OFF[7] as number);
+// 探索の野: every tower floor (courses 1-7 and the summit)
+// runs on east past its old outer wall for another
+// EXPLORE_W of walkable field — signposts, shelves,
+// springs, hidden caches, a technique gate with a weapon
+// pedestal behind it, and return doors to the workshop
+// spaced along the way. A floor's authored width grows
+// 2600 -> 26000 and the tower's floor area (sum of floor
+// widths x FLOOR_H) grows about tenfold; the arena and
+// the practice garden keep their old footprints.
+export const EXPLORE_W = 23400;
+const WORLD_W = FLOOR_W + (FLOOR_OFF[7] as number) + EXPLORE_W;
+// the practice garden keeps the pre-expansion world width
+const PRAC_W = FLOOR_W + (FLOOR_OFF[7] as number);
+export const MAP_METRICS = {
+  floorWBefore: FLOOR_W,
+  floorWAfter: FLOOR_W + EXPLORE_W,
+  worldWBefore: PRAC_W,
+  worldWAfter: WORLD_W,
+  // tower floor area: floor 1 carries the gathering hall
+  // (3360 wide), floors 2-7 and the summit 2600 each;
+  // every one of the eight gains EXPLORE_W of field
+  towerAreaBefore: (3360 + 7 * FLOOR_W) * FLOOR_H,
+  towerAreaAfter: (3360 + 7 * FLOOR_W + 8 * EXPLORE_W) * FLOOR_H,
+};
 export const floorOff = (id: number) => FLOOR_OFF[id] ?? 0;
 const SUMMIT_GOAL_X = (FLOOR_OFF[8] as number) + 1700;
 // The scene is authored and played left to right: the move
@@ -4105,14 +5913,27 @@ export const altarTitle = (lv: number) =>
 // clear & fox payout by another ×1.5 — compounding, and scoped
 // to its own stage only. It is the widest enhancement in the
 // workshop, so its price inflates the most violently of all
-// from the second level on (×2.3 a level, base rising with the
-// stage), and a level also raises every shadow fox's payout
-// with it.
+// from the second level on (×2.92 a level on floor 1, steeper
+// on every floor above: 2.83 + 0.09 per floor, cg-econpace-1209
+// — the upper floors' ladders were bought out so fast that each
+// later technique arrived sooner than the one before). The first tag on a
+// floor scales with that floor's own payout (120 coins on
+// floor 1, where the starting purse covers it, rising with
+// the stamp base^0.9): the old 120×2.2^(floor-1) base left a
+// newly found floor's stamp ladder dirt cheap against the
+// income carried up from below, so every floor after the
+// first was bought out in minutes and the whole tower fell
+// in under half an hour of optimal buying (measured
+// 2026-12-20, see DATA-PLAN.md). The stamp tag still never
+// takes the tower price level, so rebirth drops it back to
+// the floor's first tag exactly as before.
 export const unitMul = (lv: number) => clampMul(Math.pow(1.5, lv));
+const unitPriceBase = (courseId: number) =>
+  120 * Math.pow(courseById(courseId).base / 18, 0.9);
 export const unitCost = (courseId: number, lv: number) =>
-  growPrice(120 * Math.pow(2.2, courseId - 1), 1.95 + 0.02 * courseId, lv);
+  growPrice(unitPriceBase(courseId), 2.83 + 0.09 * courseId, lv);
 export const unitCostLog = (courseId: number, lv: number) =>
-  growPriceLog(120 * Math.pow(2.2, courseId - 1), 1.95 + 0.02 * courseId, lv);
+  growPriceLog(unitPriceBase(courseId), 2.83 + 0.09 * courseId, lv);
 
 // shadow-fox speed: +20% replay speed per level, forever — a
 // wide enhancement, priced to inflate accordingly.
@@ -4124,11 +5945,15 @@ export const ghostSpeedCostLog = (courseId: number, lv: number) =>
 
 // a refinement's price: its base, inflated by its own growth
 // rate (set by the width of its effect) plus a stage premium,
-// level after level without end
+// level after level without end. Every growth rate carries
+// +0.8 since the 2026-12-20 pace pass: at the old rates the
+// compounding refinements (まるもうけ袋 ×1.35 a level above
+// all) were bought out for pocket change once stamp income
+// rose, and income exploded far past the technique tags.
 export const perkCost = (def: PerkDef, lv: number) =>
-  growPrice(def.base, def.growth + 0.03 * def.stage, lv);
+  growPrice(def.base, def.growth + 0.8 + 0.03 * def.stage, lv);
 export const perkCostLog = (def: PerkDef, lv: number) =>
-  growPriceLog(def.base, def.growth + 0.03 * def.stage, lv);
+  growPriceLog(def.base, def.growth + 0.8 + 0.03 * def.stage, lv);
 
 // discount factor for a refinement level: 1 at Lv0, shrinking
 // toward 0 as levels pile up, never reaching it
@@ -4147,12 +5972,20 @@ export const discountFactor = (perLevel: number, lv: number) =>
 // prices fall back to the foot of the tower. Item base costs
 // are written at price level 1; price() multiplies by the
 // current level, so a technique's tag is 90万 at stage 1,
-// 2,200万 at stage 2, 1億400万 at stage 3, 3億6,000万 at
-// stage 4 and 11億500万 at stage 5 — each one a sum worth
-// hesitating over, paced so the last stage clears in roughly
-// five hours of a first life.
+// 9,900万 at stage 2, 7億1,500万 at stage 3, 60億 at
+// stage 4 and 297億5,000万 at stage 5 — each one a sum worth
+// hesitating over. The levels rose again in the
+// cg-econpace-1209 pass (was 1/40/200/600/1800/5400):
+// beam-search optimal buying still reached 壁キック in
+// 83.8 minutes at a steady 5.5s lap pace (119.8 at a 6.5s
+// human cycle), with each later technique arriving sooner
+// than the one before — too light against the roughly
+// five-hour first life. Floor 1 is untouched (二段 stays
+// 90万 and the early income jumps keep their cadence);
+// only the discovered-stage levels above it rose. The
+// measured curve sits in DATA-PLAN.md.
 export const PRICE_LEVELS: Record<number, number> = {
-  1: 1, 2: 20, 3: 80, 4: 120, 5: 260, 6: 520, 7: 800, 8: 520,
+  1: 1, 2: 90, 3: 550, 4: 2000, 5: 7000, 6: 21000, 7: 30000, 8: 21000,
 };
 
 // ---------- scene data ----------
@@ -4195,6 +6028,7 @@ interface Solid {
   entry?: boolean; // the wide drop-through cloud at a floor's entrance
   starTo?: number; // area that route leads to (for its glow once found)
   theme?: Theme; // painted colours, resolved once at build time
+  arena?: boolean; // duel-map geometry, swapped as one set
   idx?: number; // original order, kept when the grid reorders candidates
   stamp?: number; // last candidate/draw sweep that collected this solid
 }
@@ -4232,6 +6066,7 @@ interface Mover {
   // is part of the athletic, and they carry whoever stands on
   // them, player or CPU fighter alike.
   patrol?: boolean;
+  arena?: boolean; // duel-map geometry, swapped as one set
   phase?: number; // seconds offset into the patrol cycle
   period?: number; // seconds for a full there-and-back
 }
@@ -4245,6 +6080,7 @@ interface SpringPad {
   y: number; // feet level it sits on
   power: number; // launch velocity
   vx?: number; // sideways launch (rescue spring throws back to the steps)
+  arena?: boolean; // duel-map geometry, swapped as one set
   squash: number; // animation timer after a bounce
 }
 
@@ -4287,7 +6123,7 @@ interface Scene {
   width: number;
   solids: Solid[];
   movers: Mover[];
-  spikes: { x: number; y: number; w: number; h: number }[];
+  spikes: { x: number; y: number; w: number; h: number; arena?: boolean }[];
   gates: Gate[];
   checkpoints: Checkpoint[];
   blocks: BlockEnt[];
@@ -4306,6 +6142,12 @@ interface Scene {
   fakeWalls: { x: number; y: number; w: number; h: number }[];
   springs: SpringPad[];
   doors: DoorEnt[];
+  // 探索武器の台座: touching one grants the weapon once;
+  // ownership then lives in ownedWeapons (rebirth-proof)
+  pedestals: {
+    id: string; weaponId: string; x: number; y: number;
+    floorId: number;
+  }[];
 }
 
 // A door / stall the fox uses with the interact key: move
@@ -4327,6 +6169,10 @@ export interface DoorEnt {
   // return door beside them is always open
   opensWhenCleared?: number;
   lockedHint?: string; // what opens it, shown at the door
+  // the floor-1 duel gate by the gathering hall: it stands
+  // only once floor 3's duel gate has been found, and is
+  // neither drawn nor usable before that
+  hallDuel?: boolean;
 }
 
 const blk = (
@@ -4389,6 +6235,405 @@ const ARENA_THEME: Theme = {
   ground: "#2c2226", groundTop: "#ecd9b8", plat: "#3d2c30", platTop: "#f2e2c2",
   accent: "#d4af37", deep: "#180e12", trim: "#d4af37", motif: "arena", night: true,
 };
+
+// ----- duel maps -----
+// Three arenas share one footprint (2600 wide, ground at
+// ARENA_Y) so coordinates, camera bounds, spawn-pair indices
+// and the server referee never change with the map: entering
+// a duel swaps the arena-tagged geometry in the scene for
+// the chosen map's set. Every map is mirror-symmetric about
+// x=1300, every tier is a plain jump (rise <= 150) from the
+// one below, the ground lane runs wall to wall, and cover
+// breaks the long sightlines so a sword can close in while
+// a gun still owns the open stretches. Spawn pairs are
+// >=1300px apart on every map; formations keep the same
+// slot counts (team 4 a side, FFA 8, pairs 7) so server
+// slot assignment is map-agnostic. Online, the map rides in
+// the arena format string ("duel-m1", "rated-sword-m2"): the
+// server pools slots and rated pairing by the full string,
+// so two foxes who picked different maps never meet, and a
+// random pick resolves to one concrete map before entry.
+// Every spawn pair on every map is >=1300px apart (half
+// the arena width), start and respawn alike.
+type ArenaSolidSpec = readonly [
+  x: number, yOff: number, w: number, h: number,
+  kind: SolidKind, oneWay?: boolean, icon?: string,
+];
+export interface ArenaMapDef {
+  id: number;
+  name: string;
+  desc: string;
+  theme: Theme;
+  solids: ArenaSolidSpec[];
+  springs: readonly (readonly [x: number, yOff: number, power: number])[];
+  movers: readonly (readonly [
+    x: number, yOff: number, dx: number, dy: number,
+    w: number, period: number, phase?: number,
+  ])[];
+  spikes: readonly (readonly [x: number, w: number])[];
+  pads: { x: number; y: number }[];
+  spawnPoints: ArenaSpawnPoint[];
+  pairs: [ArenaSpawnPoint, ArenaSpawnPoint][];
+  teamFormation: [ArenaSpawnPoint[], ArenaSpawnPoint[]];
+  ffaFormation: ArenaSpawnPoint[];
+  // CPU routing: cover points worth holding, spring columns
+  // to avoid as destinations, and the waypoint graph (spawn
+  // points, ground nodes, platform edges)
+  cover: { x: number; yOff: number }[];
+  springsX: number[];
+  nodes: { x: number; yOff: number }[];
+}
+const arenaGroundWalls: ArenaSolidSpec[] = [
+  [0, 0, FLOOR_W, 340, "ground"],
+  [0, -FLOOR_H, 26, FLOOR_H, "brick"],
+  [FLOOR_W - 26, -FLOOR_H, 26, FLOOR_H, "brick"],
+];
+export const ARENA_MAPS: ArenaMapDef[] = [
+  {
+    id: 0,
+    name: "星屑円形闘技場",
+    desc: "段々の観客席と中央の石柱。王冠台と転送パッドで上下に揺さぶる",
+    theme: ARENA_THEME,
+    solids: [
+      ...arenaGroundWalls,
+      // amphitheatre steps rising to both walls
+      [90, -140, 460, 22, "platform"],
+      [FLOOR_W - 550, -140, 460, 22, "platform"],
+      [270, -290, 380, 22, "platform"],
+      [FLOOR_W - 650, -290, 380, 22, "platform"],
+      [460, -440, 300, 22, "cloud"],
+      [FLOOR_W - 760, -440, 300, 22, "cloud"],
+      [120, -590, 270, 22, "cloud"],
+      [FLOOR_W - 390, -590, 270, 22, "cloud"],
+      // central obelisk: cover from flat fire, crown slab on top
+      [FLOOR_W / 2 - 34, -360, 68, 360, "brick", false, "wallkick"],
+      [FLOOR_W / 2 - 160, -480, 320, 22, "cloud"],
+      [FLOOR_W / 2 - 320, -170, 170, 22, "cloud"],
+      [FLOOR_W / 2 + 150, -170, 170, 22, "cloud"],
+      [FLOOR_W / 2 - 340, -330, 160, 22, "cloud"],
+      [FLOOR_W / 2 + 180, -330, 160, 22, "cloud"],
+      // cover pillars on the ground floor with a slab on top
+      [620, -190, 44, 190, "brick", false, "wallkick"],
+      [580, -300, 124, 22, "cloud"],
+      [FLOOR_W - 664, -190, 44, 190, "brick", false, "wallkick"],
+      [FLOOR_W - 704, -300, 124, 22, "cloud"],
+      // side towers: an upper wall and a roof slab over the
+      // second tier; the ground lane runs corner to spring
+      // unbroken (a ground wall sealed each spawn corner)
+      [300, -460, 44, 160, "brick", false, "wallkick"],
+      [240, -470, 190, 22, "cloud"],
+      [FLOOR_W - 344, -460, 44, 160, "brick", false, "wallkick"],
+      [FLOOR_W - 430, -470, 190, 22, "cloud"],
+      // the crown platform high over the obelisk
+      [FLOOR_W / 2 - 140, -660, 280, 22, "cloud"],
+    ],
+    springs: [
+      [740, 0, 1460], [FLOOR_W - 740, 0, 1460],
+      [FLOOR_W / 2 - 150, 0, 1700], [FLOOR_W / 2 + 150, 0, 1700],
+    ],
+    movers: [
+      [FLOOR_W / 2 - 420, -820, 700, 0, 170, 7.5],
+      [150, -180, 0, -400, 130, 6.5],
+      [FLOOR_W - 280, -180, 0, -400, 130, 6.5, 0.5],
+    ],
+    spikes: [
+      [FLOOR_W / 2 - 330, 170], [FLOOR_W / 2 + 160, 170],
+    ],
+    pads: ARENA_PADS,
+    spawnPoints: ARENA_SPAWN_POINTS,
+    pairs: ARENA_PAIRS,
+    teamFormation: ARENA_TEAM_FORMATION,
+    ffaFormation: ARENA_FFA_FORMATION,
+    cover: [
+      { x: 600, yOff: 0 }, { x: 2000, yOff: 0 },
+      { x: 262, yOff: -140 }, { x: 2338, yOff: -140 },
+      { x: 1300, yOff: -480 },
+    ],
+    springsX: [740, 1860, 1150, 1450],
+    nodes: [
+      // spawn points on the second tier sit west/east of
+      // the side-tower walls; as route nodes they lure
+      // bots into the wall trap above a foe, so the graph
+      // routes around via the tier edges instead
+      ...ARENA_SPAWN_POINTS.filter((pt) => pt.yOff !== -290),
+      { x: 600, yOff: 0 },
+      { x: 1000, yOff: 0 },
+      { x: 1300, yOff: 0 },
+      { x: 1600, yOff: 0 },
+      { x: 2000, yOff: 0 },
+      // platform edges: the way around pillars and under
+      // the tier above is always via an edge, never through
+      ...[
+        [120, -140], [520, -140], [2080, -140], [2480, -140],
+        [360, -290], [620, -290], [1980, -290], [2240, -290],
+        [490, -440], [730, -440], [1870, -440], [2110, -440],
+        [150, -590], [360, -590], [2240, -590], [2450, -590],
+        [1010, -170], [1590, -170], [990, -330], [1610, -330],
+        [1190, -480], [1430, -480], [1190, -660], [1410, -660],
+      ].map(([x, yOff]) => ({ x: x as number, yOff: yOff as number })),
+    ],
+  },
+  {
+    id: 1,
+    name: "月影回廊",
+    desc: "長い回廊が三段に重なる。柱の陰と回廊の切れ目で射線を切る",
+    theme: {
+      skyTop: "#101736", skyBot: "#3d4a8e", flat: "#141a38", far: "#1e2752",
+      ground: "#232838", groundTop: "#dfe6f2", plat: "#2e3650", platTop: "#e8eef8",
+      accent: "#a8c4e8", deep: "#0c1024", trim: "#c8d4ec", motif: "arena", night: true,
+    },
+    solids: [
+      ...arenaGroundWalls,
+      // first gallery: two long lanes, centre gap open
+      [140, -150, 880, 22, "cloud"],
+      [1580, -150, 880, 22, "cloud"],
+      // second gallery: one long lane over the middle
+      [760, -300, 1080, 22, "cloud"],
+      // third gallery: two lanes, centre gap open again
+      [300, -450, 700, 22, "cloud"],
+      [1600, -450, 700, 22, "cloud"],
+      // crown shelf over the middle
+      [1150, -600, 300, 22, "cloud"],
+      // cover pillars under the first gallery, slab on top
+      [560, -180, 48, 180, "brick", false, "wallkick"],
+      [516, -280, 136, 22, "cloud"],
+      [1992, -180, 48, 180, "brick", false, "wallkick"],
+      [1948, -280, 136, 22, "cloud"],
+      // low centre wall: jumpable, breaks flat fire
+      [1276, -110, 48, 110, "brick", false, "wallkick"],
+    ],
+    springs: [
+      [1100, 0, 1500], [1500, 0, 1500],
+    ],
+    movers: [
+      [1050, -720, 500, 0, 160, 7],
+      [150, -150, 0, -300, 130, 6.5],
+      [2320, -150, 0, -300, 130, 6.5, 0.5],
+    ],
+    spikes: [
+      [920, 150], [1530, 150],
+    ],
+    pads: [
+      { x: 420, y: ARENA_Y - 450 },
+      { x: 2180, y: ARENA_Y - 450 },
+    ],
+    spawnPoints: [
+      { x: 180, yOff: 0 }, { x: 480, yOff: 0 }, { x: 850, yOff: 0 },
+      { x: 1750, yOff: 0 }, { x: 2120, yOff: 0 }, { x: 2420, yOff: 0 },
+      { x: 300, yOff: -150 }, { x: 850, yOff: -150 },
+      { x: 1750, yOff: -150 }, { x: 2300, yOff: -150 },
+      { x: 900, yOff: -300 }, { x: 1300, yOff: -300 },
+      { x: 1700, yOff: -300 },
+      { x: 550, yOff: -450 }, { x: 2050, yOff: -450 },
+      { x: 1300, yOff: -600 },
+      { x: 580, yOff: -280 }, { x: 2020, yOff: -280 },
+    ],
+    pairs: [
+      [{ x: 300, yOff: 0 }, { x: 2300, yOff: 0 }],
+      [{ x: 480, yOff: 0 }, { x: 2120, yOff: 0 }],
+      [{ x: 300, yOff: 0 }, { x: 2300, yOff: 0 }],
+      [{ x: 400, yOff: -150 }, { x: 2200, yOff: -150 }],
+      [{ x: 300, yOff: -150 }, { x: 2300, yOff: -150 }],
+      [{ x: 550, yOff: -450 }, { x: 2050, yOff: -450 }],
+      [{ x: 450, yOff: -450 }, { x: 2150, yOff: -450 }],
+    ],
+    teamFormation: [
+      [{ x: 300, yOff: 0 }, { x: 400, yOff: -150 },
+       { x: 900, yOff: -300 }, { x: 550, yOff: -450 }],
+      [{ x: 2300, yOff: 0 }, { x: 2200, yOff: -150 },
+       { x: 1700, yOff: -300 }, { x: 2050, yOff: -450 }],
+    ],
+    ffaFormation: [
+      { x: 180, yOff: 0 }, { x: 2420, yOff: 0 },
+      { x: 400, yOff: -150 }, { x: 2200, yOff: -150 },
+      { x: 900, yOff: -300 }, { x: 1700, yOff: -300 },
+      { x: 550, yOff: -450 }, { x: 2050, yOff: -450 },
+    ],
+    cover: [
+      { x: 540, yOff: 0 }, { x: 2060, yOff: 0 },
+      { x: 300, yOff: -150 }, { x: 2300, yOff: -150 },
+      { x: 1300, yOff: -300 },
+    ],
+    springsX: [1100, 1500],
+    nodes: [
+      { x: 180, yOff: 0 }, { x: 480, yOff: 0 }, { x: 850, yOff: 0 },
+      { x: 1750, yOff: 0 }, { x: 2120, yOff: 0 }, { x: 2420, yOff: 0 },
+      { x: 300, yOff: -150 }, { x: 850, yOff: -150 },
+      { x: 1750, yOff: -150 }, { x: 2300, yOff: -150 },
+      { x: 900, yOff: -300 }, { x: 1300, yOff: -300 },
+      { x: 1700, yOff: -300 },
+      { x: 550, yOff: -450 }, { x: 2050, yOff: -450 },
+      { x: 1300, yOff: -600 },
+      { x: 580, yOff: -280 }, { x: 2020, yOff: -280 },
+      { x: 600, yOff: 0 }, { x: 850, yOff: 0 },
+      { x: 1750, yOff: 0 }, { x: 2000, yOff: 0 },
+      ...[
+        [170, -150], [990, -150], [1610, -150], [2430, -150],
+        [790, -300], [1810, -300],
+        [330, -450], [970, -450], [1630, -450], [2270, -450],
+        [1180, -600], [1420, -600],
+        [540, -280], [2060, -280],
+      ].map(([x, yOff]) => ({ x: x as number, yOff: yOff as number })),
+    ],
+  },
+  {
+    id: 2,
+    name: "星降る塔群",
+    desc: "三つの塔と橋。塔の屋根と橋の上から見下ろす戦い",
+    theme: {
+      skyTop: "#0a2e2a", skyBot: "#1e6e5e", flat: "#0e2e2a", far: "#14423a",
+      ground: "#1e2c28", groundTop: "#e2ecdc", plat: "#2a3d36", platTop: "#eaf2e2",
+      accent: "#7fd6b0", deep: "#081a16", trim: "#d4af37", motif: "arena", night: true,
+    },
+    solids: [
+      ...arenaGroundWalls,
+      // stairs up the side towers
+      [180, -150, 220, 22, "cloud"],
+      [2200, -150, 220, 22, "cloud"],
+      [300, -300, 220, 22, "cloud"],
+      [2080, -300, 220, 22, "cloud"],
+      // side towers on legs: the ground lane passes
+      // through the arch between the pillars
+      [420, -430, 44, 430, "brick", false, "wallkick"],
+      [556, -430, 44, 430, "brick", false, "wallkick"],
+      [420, -430, 180, 26, "brick"],
+      [380, -440, 260, 22, "cloud"],
+      [2000, -430, 44, 430, "brick", false, "wallkick"],
+      [2136, -430, 44, 430, "brick", false, "wallkick"],
+      [2000, -430, 180, 26, "brick"],
+      [1960, -440, 260, 22, "cloud"],
+      // centre tower, taller, same arch shape
+      [1210, -560, 44, 560, "brick", false, "wallkick"],
+      [1346, -560, 44, 560, "brick", false, "wallkick"],
+      [1210, -560, 180, 26, "brick"],
+      [1160, -570, 280, 22, "cloud"],
+      [1230, -300, 140, 22, "cloud"],
+      // bridges from the side roofs to the centre tower,
+      // with a step up toward the centre roof
+      [640, -440, 570, 22, "cloud"],
+      [1390, -440, 570, 22, "cloud"],
+      [1040, -510, 170, 22, "cloud"],
+      [1390, -510, 170, 22, "cloud"],
+      // crown shelf over the centre roof
+      [1180, -720, 240, 22, "cloud"],
+      // ground cover blocks, jumpable
+      [820, -130, 120, 130, "brick", false, "wallkick"],
+      [1660, -130, 120, 130, "brick", false, "wallkick"],
+    ],
+    springs: [
+      [760, 0, 1650], [1840, 0, 1650], [1300, 0, 1700],
+    ],
+    movers: [
+      [1050, -820, 500, 0, 160, 7.5],
+      [140, -150, 0, -300, 130, 6.5],
+      [2330, -150, 0, -300, 130, 6.5, 0.5],
+    ],
+    spikes: [
+      [950, 170], [1480, 170],
+    ],
+    pads: [
+      { x: 510, y: ARENA_Y - 440 },
+      { x: 2090, y: ARENA_Y - 440 },
+    ],
+    spawnPoints: [
+      { x: 220, yOff: 0 }, { x: 700, yOff: 0 }, { x: 1150, yOff: 0 },
+      { x: 1450, yOff: 0 }, { x: 1900, yOff: 0 }, { x: 2380, yOff: 0 },
+      { x: 290, yOff: -150 }, { x: 2310, yOff: -150 },
+      { x: 410, yOff: -300 }, { x: 2190, yOff: -300 },
+      { x: 510, yOff: -440 }, { x: 2090, yOff: -440 },
+      { x: 900, yOff: -440 }, { x: 1700, yOff: -440 },
+      { x: 1300, yOff: -300 }, { x: 1300, yOff: -570 },
+      { x: 880, yOff: -130 }, { x: 1720, yOff: -130 },
+    ],
+    pairs: [
+      [{ x: 220, yOff: 0 }, { x: 2380, yOff: 0 }],
+      [{ x: 650, yOff: 0 }, { x: 1950, yOff: 0 }],
+      [{ x: 290, yOff: -150 }, { x: 2310, yOff: -150 }],
+      [{ x: 410, yOff: -300 }, { x: 2190, yOff: -300 }],
+      [{ x: 510, yOff: -440 }, { x: 2090, yOff: -440 }],
+      [{ x: 450, yOff: -440 }, { x: 2150, yOff: -440 }],
+      [{ x: 240, yOff: -150 }, { x: 2360, yOff: -150 }],
+    ],
+    teamFormation: [
+      [{ x: 220, yOff: 0 }, { x: 290, yOff: -150 },
+       { x: 410, yOff: -300 }, { x: 510, yOff: -440 }],
+      [{ x: 2380, yOff: 0 }, { x: 2310, yOff: -150 },
+       { x: 2190, yOff: -300 }, { x: 2090, yOff: -440 }],
+    ],
+    ffaFormation: [
+      { x: 220, yOff: 0 }, { x: 2380, yOff: 0 },
+      { x: 700, yOff: 0 }, { x: 1900, yOff: 0 },
+      { x: 290, yOff: -150 }, { x: 2310, yOff: -150 },
+      { x: 510, yOff: -440 }, { x: 2090, yOff: -440 },
+    ],
+    cover: [
+      { x: 780, yOff: 0 }, { x: 1820, yOff: 0 },
+      { x: 290, yOff: -150 }, { x: 2310, yOff: -150 },
+      { x: 1300, yOff: -570 },
+    ],
+    springsX: [760, 1300, 1840],
+    nodes: [
+      { x: 220, yOff: 0 }, { x: 700, yOff: 0 }, { x: 1150, yOff: 0 },
+      { x: 1450, yOff: 0 }, { x: 1900, yOff: 0 }, { x: 2380, yOff: 0 },
+      { x: 290, yOff: -150 }, { x: 2310, yOff: -150 },
+      { x: 410, yOff: -300 }, { x: 2190, yOff: -300 },
+      { x: 510, yOff: -440 }, { x: 2090, yOff: -440 },
+      { x: 900, yOff: -440 }, { x: 1700, yOff: -440 },
+      { x: 1300, yOff: -300 }, { x: 1300, yOff: -570 },
+      { x: 880, yOff: -130 }, { x: 1720, yOff: -130 },
+      { x: 510, yOff: 0 }, { x: 900, yOff: 0 },
+      { x: 1700, yOff: 0 }, { x: 2090, yOff: 0 },
+      ...[
+        [200, -150], [380, -150], [2220, -150], [2400, -150],
+        [320, -300], [500, -300], [2100, -300], [2280, -300],
+        [400, -440], [620, -440], [1980, -440], [2200, -440],
+        [660, -440], [1190, -440], [1410, -440], [1940, -440],
+        [1060, -510], [1540, -510],
+        [1180, -570], [1420, -570],
+        [1200, -720], [1400, -720],
+      ].map(([x, yOff]) => ({ x: x as number, yOff: yOff as number })),
+    ],
+  },
+];
+export const arenaMapById = (id: number): ArenaMapDef =>
+  ARENA_MAPS[Math.max(0, Math.min(ARENA_MAPS.length - 1,
+    Math.floor(id) || 0))] as ArenaMapDef;
+// map index carried by an arena format string ("duel-m1");
+// no suffix is the first map, matching older clients
+export const arenaMapOfMode = (mode: string | undefined): number => {
+  const m = /-m([0-9])$/.exec(mode ?? "");
+  return m ? Math.min(ARENA_MAPS.length - 1, Number(m[1])) : 0;
+};
+// build one map's scene geometry, tagged for swapping
+function arenaMapGeometry(def: ArenaMapDef): {
+  solids: Solid[]; movers: Mover[]; springs: SpringPad[];
+  spikes: Scene["spikes"];
+} {
+  return {
+    solids: def.solids.map(([x, yOff, w, h, kind, oneWay, icon]) => ({
+      x, y: ARENA_Y + yOff, w, h, kind,
+      oneWay: oneWay ?? kind === "cloud",
+      // carved pillars and tower legs carry the wall-kick
+      // icon, so a fighter who learned the kick can leave
+      // a wall face upward — off the ground lane, over a
+      // sword swing, onto the tier above — and CPU
+      // fighters kick off the same faces (see updateBots)
+      icon,
+      arena: true, theme: def.theme,
+    })),
+    movers: def.movers.map(([x, yOff, dx, dy, w, period, phase]) => ({
+      x0: x, y0: ARENA_Y + yOff, dx, dy, w, h: 20,
+      cx: x, cy: ARENA_Y + yOff, px: x, py: ARENA_Y + yOff,
+      p: 0, patrol: true, phase: phase ?? 0, period, arena: true,
+    })),
+    springs: def.springs.map(([x, yOff, power]) => ({
+      x, y: ARENA_Y + yOff, power, vx: 0, squash: 0, arena: true,
+    })),
+    spikes: def.spikes.map(([x, w]) => ({
+      x, y: ARENA_Y - 26, w, h: 26, arena: true,
+    })),
+  };
+}
 
 // district by feet height: foot of the tower at the bottom, summit on top
 export function districtAt(feetY: number): { name: string; stageId: number } {
@@ -4472,6 +6717,7 @@ export function buildWorld(): Scene {
   const fakeWalls: Scene["fakeWalls"] = [];
   const springs: SpringPad[] = [];
   const doors: DoorEnt[] = [];
+  const pedestals: Scene["pedestals"] = [];
   const spring = (x: number, y: number, power = 1420, vx = 0) =>
     springs.push({ x, y, power, vx, squash: 0 });
   const patrol = (
@@ -4512,7 +6758,7 @@ export function buildWorld(): Scene {
     caches: caches.length, shards: shards.length,
     hints: hints.length, fakeWalls: fakeWalls.length,
     springs: springs.length,
-    doors: doors.length,
+    doors: doors.length, pedestals: pedestals.length,
   });
   const shiftFrom = (m: ReturnType<typeof marks>, off: number) => {
     if (!off) {
@@ -4549,12 +6795,13 @@ export function buildWorld(): Scene {
         cs.goalMinX += off; cs.goalMaxX += off;
     }
     for (const arr of [signs, caches, shards, hints, fakeWalls,
-      springs] as { x: number }[][]) {
+      springs, pedestals] as { x: number }[][]) {
       const from = arr === signs ? m.signs
         : arr === caches ? m.caches
         : arr === shards ? m.shards
         : arr === hints ? m.hints
         : arr === fakeWalls ? m.fakeWalls
+        : arr === pedestals ? m.pedestals
         : m.springs;
       for (let i = from; i < arr.length; i++)
         (arr[i] as { x: number }).x += off;
@@ -4608,10 +6855,196 @@ export function buildWorld(): Scene {
     3: "ダッシュを覚えれば、囲いの屋根の上の進むドアが開く。平らに速く、が鍵",
     4: "滑空を覚えれば、囲いの屋根の上の進むドアが開く。下はトゲの海",
     5: "壁キックを覚えれば、囲いの屋根の上の進むドアが開く。煙突は星冠への階段に",
-    6: "この階に技はない。アスレを一周すれば、左の頂へのドアが開く",
+    6: "技のない階だ。アスレを一周すれば、左の頂へのドアが開く",
     7: "星屑の回廊の先にも、まだ星明かりがある。見つけた者だけが知る",
     8: "頂の東、星明かりがまだ続いている。段の先の扉へ",
   };
+
+  // 探索の野: the walkable field east of a floor's old
+  // outer wall. Low density on purpose — a signpost, a
+  // shelf, a spring and a return door every old-floor
+  // width, hidden caches and one star shard further east,
+  // and (floors 1-6) the technique gate this floor teaches
+  // with a weapon pedestal behind it. The ground runs the
+  // whole way, so the field is walked, never teleported
+  // into; return doors and the pause returns keep every
+  // stretch escapable, and a miss at a gate lands on the
+  // field floor to try again.
+  const exploreWing = (F: number, id: number, base: number, S: number) => {
+    const E = S + EXPLORE_W;
+    const name = id === 8 ? "頂上"
+      : id === 7 ? HIDDEN_COURSE.name : courseById(id).name;
+    const drop = EXPLORE_DROPS.find((d) => d.floor === id);
+    for (let x = S; x < E; x += 1300)
+      ground(x, F, Math.min(1300, E - x));
+    solids.push({
+      x: E - 18, y: F - FLOOR_H, w: 18, h: FLOOR_H, kind: "brick",
+    }); // far outer wall of the field
+    hints.push({
+      id: `explore-${id}`, x: S + 300, y: F,
+      text: drop
+        ? `${name}・東の野。東へ進むと${drop.gate}、先の台座に${weaponById(drop.weaponId).name}。工房へ戻る扉がところどころに立つ`
+        : `${name}・東の野。隠しコインと星のかけらが眠る。工房へ戻る扉がところどころに立つ`,
+    });
+    hints.push({
+      id: `explore-${id}-mid`, x: S + 10400, y: F,
+      text: `${name}・東の野の中ほど。隠しコインの山が東に続く`,
+    });
+    hints.push({
+      id: `explore-${id}-far`, x: S + 20800, y: F,
+      text: `${name}・東の野の奥。高い棚に星のかけら、東の端に隠しコインの山`,
+    });
+    // return doors: never more than one old-floor width
+    // from a way back to the workshop, facing right on
+    // arrival like every other move door
+    const backX = id === 1 ? SPAWN_X + HALL_W : SPAWN_X;
+    for (const dx of [2600, 7800, 13000, 18200]) {
+      doors.push({
+        x: S + dx, y: F,
+        label: id === 8 ? "頂上の西へ戻る" : "工房へ戻る",
+        prompt: id === 8 ? "頂上の西へ戻る" : "工房へ戻る（探索の野の帰り道）",
+        kind: "move", toX: backX, toFloorY: F,
+      });
+    }
+    doors.push({
+      x: E - 500, y: F,
+      label: id === 8 ? "頂上の西へ戻る" : "工房へ戻る",
+      prompt: id === 8 ? "頂上の西へ戻る" : "工房へ戻る（探索の野の帰り道）",
+      kind: "move", toX: backX, toFloorY: F,
+    });
+    // shelves and springs, one set per old-floor width;
+    // the gate stretch (second segment) stays bare so no
+    // shelf can be used to hop a technique gate
+    const shelfH = [260, 420, 300, 520, 340, 460, 300, 420, 260];
+    for (let k = 0; k < 9; k++) {
+      if (k === 1) continue;
+      const sx = S + 900 + k * 2600;
+      plat(sx, F - (shelfH[k] as number), 280,
+        k % 2 ? "platform" : "cloud", true);
+      spring(sx + 140, F, 1600);
+    }
+    // hidden caches, richer the further east they sleep;
+    // one star shard on a high shelf near the far end
+    caches.push(
+      { id: `explore-c${id}-1`, x: S + 6500, y: F - 38, base: base * 2 },
+      { id: `explore-c${id}-2`, x: S + 14300, y: F - 38, base: base * 4 },
+      { id: `explore-c${id}-3`, x: S + 19500, y: F - 38, base: base * 8 },
+      { id: `explore-c${id}-4`, x: E - 900, y: F - 38, base: base * 16 },
+    );
+    plat(S + 16800, F - 560, 240, "cloud", true);
+    shards.push({ id: `explore-s${id}`, x: S + 16920, y: F - 600, base });
+    spring(S + 16920, F, 1900);
+    if (id === 6) {
+      // a tall carved chimney in the middle stretch: its
+      // ledge (1180) sits past every spring-and-jump chain
+      // the field offers (a 1600 spring plus both air
+      // jumps tops out near 740, and gliding cannot net
+      // height over its launch), so the star shard and
+      // cache on top are the wall kick's own find. The
+      // west wall stops 200px over the field so the fox
+      // walks in under it, the same entry as every chimney.
+      const cx0 = S + 11800;
+      solids.push({
+        x: cx0, y: F - 1180, w: 22, h: 980,
+        kind: "brick", icon: "wallkick",
+      });
+      solids.push({
+        x: cx0 + 132, y: F - 1180, w: 22, h: 1180,
+        kind: "brick", icon: "wallkick",
+      });
+      plat(cx0 - 20, F - 1180, 300, "cloud", true);
+      shards.push({ id: "explore-s6-chimney", x: cx0 + 77, y: F - 1220, base });
+      caches.push({ id: "explore-c6-chimney", x: cx0 + 120, y: F - 1218, base: base * 8 });
+      signs.push({ x: cx0 - 120, y: F - 110, icon: "wallkick" });
+    }
+    if (!drop) return;
+    const G = S + 3600; // technique gate, second segment
+    let pedX = G + 900;
+    if (id === 1 || id === 2) {
+      // a wall only the new air jump tops: 300px past a
+      // plain jump (~187, ~202 at full jump gear) for
+      // 二段 (~346), 450px past 二段 for 三段 (~505)
+      const h = id === 1 ? 300 : 450;
+      wall(G, F, h, id === 1 ? "double" : "triple");
+      plat(G + 44, F - h, 160, "platform", true);
+      plat(G + 300, F - Math.round(h * 0.6), 200, "cloud", true);
+      signs.push({ x: G - 220, y: F - 90, icon: id === 1 ? "double" : "triple" });
+    } else if (id === 3) {
+      // ダッシュ: a spike bed under a low ceiling, entry
+      // wall overhead so the ceiling cannot be walked
+      solids.push({
+        x: G - 104, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 100,
+        kind: "brick", icon: "dash",
+      });
+      solids.push({
+        x: G - 60, y: F - 150, w: 380, h: 50, kind: "brick", icon: "dash",
+      });
+      spikes.push({ x: G, y: F - 26, w: 250, h: 26 });
+      signs.push({ x: G - 240, y: F - 90, icon: "dash" });
+    } else if (id === 4) {
+      // 滑空: the course corridor's shape in the open
+      // field — lift to a cloud, glide the descending
+      // spike shelves, settle on the landing; a stone
+      // wall under the landing closes the ground route
+      movers.push({
+        x0: G - 530, y0: F - 140, dx: 0, dy: -560,
+        w: 150, h: 20, cx: G - 530, cy: F - 140, px: G - 530, py: F - 140, p: 0,
+      });
+      plat(G - 660, F - 850, 232, "cloud");
+      const ceil: [number, number][] = [
+        [G - 420, -1180], [G - 260, -1133], [G - 100, -1086],
+      ];
+      for (const [x, off] of ceil) {
+        solids.push({ x, y: F + off, w: 160, h: 22, kind: "brick", icon: "glide" });
+        spikes.push({ x, y: F + off - 26, w: 160, h: 26 });
+      }
+      const shelf: [number, number, number][] = [
+        [G - 420, -870, 160], [G - 260, -823, 160], [G - 100, -776, 120],
+      ];
+      for (const [x, off, w] of shelf) {
+        plat(x, F + off, w);
+        spikes.push({ x, y: F + off - 26, w, h: 26 });
+      }
+      plat(G - 80, F - 760, 220, "platform", false);
+      solids.push({
+        x: G - 80, y: F - 760, w: 24, h: 760, kind: "brick", icon: "glide",
+      });
+      spring(G + 320, F, 2200); // the way back west over the wall
+      signs.push({ x: G - 820, y: F - 90, icon: "glide" });
+      pedX = G + 800;
+    } else if (id === 5 || id === 6) {
+      // 壁キック: a chimney whose rest ledge sits past
+      // every jump chain; floor 6 adds a dash bed east
+      const rest = id === 5 ? 590 : 750;
+      wall(G, F - 200, rest - 130, "wallkick");
+      wall(G + 154, F, rest + 70, "wallkick");
+      plat(G + 44, F - rest, 110, "cloud", true);
+      plat(G + 300, F - (rest - 90), 220, "cloud", true);
+      signs.push({ x: G - 220, y: F - 90, icon: "wallkick" });
+      if (id === 6) {
+        solids.push({
+          x: G + 696, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 100,
+          kind: "brick", icon: "dash",
+        });
+        solids.push({
+          x: G + 740, y: F - 150, w: 380, h: 50, kind: "brick", icon: "dash",
+        });
+        spikes.push({ x: G + 800, y: F - 26, w: 250, h: 26 });
+        signs.push({ x: G + 560, y: F - 90, icon: "dash" });
+        pedX = G + 1500;
+      }
+    }
+    pedestals.push({
+      id: `explore-ped-${id}`, weaponId: drop.weaponId,
+      x: pedX, y: F, floorId: id,
+    });
+    doors.push({
+      x: pedX + 700, y: F, label: "工房へ戻る",
+      prompt: "工房へ戻る（探索の野の帰り道）",
+      kind: "move", toX: backX, toFloorY: F,
+    });
+  };
+
   const eastArea = (F: number, id: number, base: number) => {
     // floor 1's east side ends soon after the seal: the
     // gathering hall moved to the floor's left, so its old
@@ -4620,9 +7053,9 @@ export function buildWorld(): Scene {
     // alcove with the riddle, cache and shard
     const eastEnd = id === 1 ? 1960 : FLOOR_W;
     ground(EAST_X, F, eastEnd - EAST_X);
-    solids.push({
-      x: eastEnd - 18, y: F - FLOOR_H, w: 18, h: FLOOR_H, kind: "brick",
-    }); // outer wall
+    // the old outer wall is open now: the exploration
+    // field runs east from the east room (see exploreWing)
+    exploreWing(F, id, base, eastEnd);
     // the riddle signpost stands east of the move doors,
     // clear of their name plates and of the first upgrade
     // block's card. On floor 3 that spot belongs to the
@@ -4787,7 +7220,7 @@ export function buildWorld(): Scene {
     if (c.id !== 6 && c.id !== 5)
       plat(1330, T, 286, "platform", true); // goal bridge (one-way: hop up onto it, never bonk under it)
     if (c.id === 5)
-      plat(1460, T, 156, "platform", true); // east of the glide corridor
+      plat(1406, F - 900, 210, "platform", true); // glide landing, high east
     // Courses rebuilt 2026-12-16 (play verdict: the first
     // course could not be cleared and the athletics were
     // simply too hard for the farming loop they carry).
@@ -4802,6 +7235,34 @@ export function buildWorld(): Scene {
     // lands on the floor and tries again.
     const step = (x: number, off: number, w: number, kind: SolidKind = "platform") =>
       plat(x, F - off, w, kind, true);
+    // A carved wall-kick shaft at the course's east end:
+    // two kickable walls (110px apart, the chimney width
+    // the practice garden teaches) rising from past this
+    // floor's own technique gate to the goal bridge, so a
+    // fox that has learned the kick on floor 5 climbs
+    // straight up the wall instead of zigzagging the step
+    // shelves — the lap best, and with it the shadow
+    // foxes' pace, keeps a reason to improve. The west
+    // wall stops 200px over the entry shelf so the fox
+    // walks in under it; without the kick the shaft is a
+    // dead end on that shelf and the old route is
+    // untouched. Entry is always past the floor's gate,
+    // so no shaft ever bypasses the technique the floor
+    // itself teaches.
+    const kickShaft = (baseH: number, topH: number) => {
+      solids.push({
+        x: 1420, y: F - topH, w: 22, h: topH - baseH - 200,
+        kind: "brick", icon: "wallkick",
+      });
+      solids.push({
+        x: 1552, y: F - topH, w: 22, h: topH - baseH,
+        kind: "brick", icon: "wallkick",
+      });
+      solids.push({
+        x: 1574, y: F - topH, w: 42, h: topH - baseH, kind: "brick",
+      }); // filler to the enclosure wall: no squeeze gap
+      signs.push({ x: 1352, y: F - baseH - 110, icon: "wallkick" });
+    };
     if (c.id === 1) {
       // 翡翠の回廊 (no technique): run a long flat nave
       // into a spring, then wide marble steps zigzag up
@@ -4819,8 +7280,17 @@ export function buildWorld(): Scene {
       // 187 plain jump, each shelf one-way.
       step(1020, 230, 590);
       step(760, 360, 450);
-      step(1000, 490, 450);
-      step(1100, 620, 450);
+      // the two upper shelves stop at the kick shaft's
+      // west wall (x1420) instead of crossing it; both
+      // stay wide and the zigzag home is unchanged
+      step(1000, 490, 420);
+      step(1100, 620, 320);
+      // wall-kick shortcut: from the spring shelf (230)
+      // straight up the carved shaft to the goal bridge
+      // (760), skipping the zigzag. The rise is past a
+      // triple jump from that shelf (~735), so the shaft
+      // is the kick's own line, not a jump chain's.
+      kickShaft(230, 760);
       // rescue spring at the east ground: overshooting
       // every shelf still bounces back up to the steps
       // instead of ending at a bare wall. It sits close
@@ -4856,107 +7326,105 @@ export function buildWorld(): Scene {
       signs.push({ x: 1240, y: F - 90, icon: "triple" });
       checkpoints.push({ courseId: 3, x: 1470, y: F - 450, rx: 1470, ry: F - 450 });
     } else if (c.id === 4) {
-      // 深淵の泉: ダッシュ mandatory — a 250px spike bed
-      // under a 190px ceiling. A hop plus air-dash crosses
-      // with room; triple jumps bonk the ceiling and lose
-      // their speed, so no jump chain threads it. Flat
+      // 深淵の泉: ダッシュ mandatory — a 420px spike bed
+      // under a 130px ceiling. A hop plus air-dash crosses
+      // with room; a triple-jump chain bonking the ceiling
+      // falls short of the far side, so no jump chain
+      // threads it. Flat
       // runway in, flat landing out, a lift to the altar
       // shelf and a flat run east into the goal.
       ground(0, F, EAST_X);
-      spikes.push({ x: 920, y: F - 26, w: 250, h: 26 });
+      spikes.push({ x: 920, y: F - 26, w: 420, h: 26 });
       solids.push({
-        x: 830, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 200,
+        x: 830, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 130,
         kind: "brick", icon: "dash",
       }); // entry wall: the gate gap at its foot, no climbing over
       solids.push({
-        x: 874, y: F - 240, w: 380, h: 50, kind: "brick", icon: "dash",
-      }); // ceiling slab: 190px of headroom over the bed
+        x: 874, y: F - 180, w: 460, h: 50, kind: "brick", icon: "dash",
+      }); // ceiling slab: 130px of headroom over the bed
       signs.push({ x: 980, y: F - 90, icon: "dash" }); // over the bed, clear of the gate arch
       movers.push({
         x0: 1390, y0: F - 120, dx: 0, dy: -640,
         w: 170, h: 20, cx: 1390, cy: F - 120, px: 1390, py: F - 120, p: 0,
       }); // lift, rising flush with the goal bridge
+      // wall-kick shortcut: carved walls flank the lift
+      // itself, so once the kick is learned the fox kicks
+      // up the lift shaft instead of riding it (the ride
+      // takes 1.7s; the kicks take about half that, less
+      // as 壁蹴りの爪 grows). Entry is east of the dash
+      // bed, past this floor's gate; without the kick the
+      // lift ride inside the shaft is exactly as before.
+      solids.push({
+        x: 1368, y: F - 760, w: 22, h: 500,
+        kind: "brick", icon: "wallkick",
+      }); // west wall, bottom at 260: the jump arc onto the
+      // lift crosses under it, so the ride stays open to a
+      // fox without the kick
+      solids.push({
+        x: 1560, y: F - 760, w: 22, h: 760,
+        kind: "brick", icon: "wallkick",
+      });
+      solids.push({
+        x: 1582, y: F - 760, w: 34, h: 760, kind: "brick",
+      }); // filler to the enclosure wall
+      signs.push({ x: 1300, y: F - 320, icon: "wallkick" });
       step(1080, 760, 300, "ice");
       checkpoints.push({ courseId: 4, x: 1400, y: F - 760, rx: 1470, ry: F });
     } else if (c.id === 5) {
-      // 紫苑の回廊: 滑空 mandatory — a lift to a wide cloud,
-      // a run east along it, then one long glide
-      // down a wide descending corridor over the spike
-      // shelves to the goal bridge. The band is ~228px tall
-      // (a glide's sink fits with room to flare). The
-      // shelves are spiked end to end: with safe east ends
-      // they were walkable steps and the corridor could be
-      // crossed on foot, no wings needed. A jump arc bonks
-      // the ceiling steps and drops onto the spikes.
+      // 紫苑の回廊: 滑空 mandatory — a lift to a high cloud,
+      // then the same dive-and-flare shape the floor-4
+      // climb teaches: spend the air jumps, dive under a
+      // fin hanging from the roof, and flare up onto the
+      // high goal landing. The old descending corridor
+      // over spike shelves read as glide-only, but a
+      // ground dash plus a tap jump flew it flat at
+      // 780px/s and landed on the bridge in 0.9s with no
+      // wings at all (beam search over real physics,
+      // 2026-12-21 — the dash is already owned here, so
+      // the gate leaked). A flat dash now meets the fin;
+      // dashing low under it meets the landing's west
+      // face below its top and falls to the spikes, and
+      // the lip over the landing bonks a jump chain
+      // climbing its face, exactly as on the floor-4
+      // climb. Only the banked dive pays for the flare.
       ground(0, F, EAST_X);
-      // the lift rises under the cloud's west half: its
-      // top (F-700) is clear of every glide shelf, and a
-      // plain jump from it passes up through the one-way
-      // cloud (F-820) and lands on top. (East of here the
-      // shelves hang over the lift and a jump off it
-      // bonked their undersides short of the cloud.)
+      // the lift rises west of the cloud; its top (F-900)
+      // is a short hop under the one-way cloud (F-960)
       movers.push({
-        x0: 1010, y0: F - 140, dx: 0, dy: -560,
-        w: 150, h: 20, cx: 1010, cy: F - 140, px: 1010, py: F - 140, p: 0,
+        x0: 860, y0: F - 140, dx: 0, dy: -760,
+        w: 150, h: 20, cx: 860, cy: F - 140, px: 860, py: F - 140, p: 0,
       });
-      // the cloud ends west of the first spike shelf:
-      // at its old 320 width the east end ran under the
-      // shelf slab (bottom F-848) with the fox's head
-      // (F-894) inside it, so the fox was squeezed to a
-      // crawl and could not jump into the corridor at
-      // all (simmed 2026-12-20: vx 340 -> 13 under the
-      // shelf, every entry died on the spikes)
-      plat(880, F - 850, 232, "cloud");
-      const c5Ceil: [number, number][] = [
-        [1120, -1180], [1280, -1133], [1440, -1086],
-      ];
-      for (const [x, off] of c5Ceil) {
-        solids.push({ x, y: F + off, w: 160, h: 22, kind: "brick", icon: "glide" });
-        spikes.push({ x, y: F + off - 26, w: 160, h: 26 });
-      }
-      // shelf line: the seal roof (bottom F-1040) caps
-      // the corridor, so the band between roof and the
-      // first spike tips (F-896) is ~144px and the fox's
-      // feet fly it between F-996 and F-896 — room for a
-      // held flare, while a wingless triple-jump arc
-      // still descends onto the spikes. 30px lower (the
-      // 2026-12-20 02:12 line) squeezed the cloud run
-      // under the slab; 30px higher let short-hop triple
-      // jumps clear with no wings. This line simmed both
-      // ways: glide clears 27/27 input variants in ~4.3s,
-      // wingless clears 0/36 (2026-12-20).
-      const c5Shelf: [number, number, number][] = [
-        [1120, -870, 160], [1280, -823, 160],
-        // the last shelf stops 56px short of the seal wall:
-        // the slot east of it is where wings sink onto the
-        // goal bridge. At the old 160 width the slot was
-        // 16px — narrower than the fox — so a corridor glide
-        // met the shelf's spike tips against the seal wall
-        // and died at the goal's doorstep
-        [1440, -776, 120],
-      ];
-      for (const [x, off, w] of c5Shelf) {
-        plat(x, F + off, w);
-        spikes.push({ x, y: F + off - 26, w, h: 26 });
-      }
-      // the goal bridge plat(1460, T, 156) above is the
-      // band's landing: wings settle onto it at the end.
-      // A slab under the bridge and a fin at its west edge
-      // close the under-route: dropping under the shelves
-      // and air-jumping up through the one-way bridge used
-      // to clear the course with no wings at all (found by
-      // input search, triple jump alone). The fin hangs
-      // 170px below the bridge, past a jump arc from the
-      // floor of the underpass, and rises 60px above it
-      // into the last shelf's spike band, so its top is
-      // neither a stepping stone at bridge height nor a
-      // wall an air jump can clear from below. The slab
-      // means the bridge can only be landed on from above.
+      plat(800, F - 960, 80, "cloud");
+      signs.push({ x: 760, y: F - 90, icon: "glide" });
+      // fin x1286, band 560..1040: the glide route dives
+      // under 560 and flares onto the 900 landing. The
+      // dive is deeper than a triple jump can repay
+      // (air jumps alone climb ~312px from under the fin;
+      // the landing is 384px over the dive band), so only
+      // the banked dive pays for the flare. No
+      // ceiling bricks above the roof slab: the old steps
+      // at 1180/1133/1086 poked through the enclosure
+      // roof with spikes on top, so an eastward roof walk
+      // was sent back west to its last foothold over and
+      // over, and the lowest brick hung 2px over the roof
+      // slab, stopping that walk dead. The roof now walks
+      // flat to the east wall like every other floor's.
       solids.push({
-        x: 1460, y: F - 738, w: 156, h: 22, kind: "brick", icon: "glide",
+        x: 1286, y: F - 1040, w: 22, h: 480, kind: "brick", icon: "glide",
       });
+      // spiked shelf under the dive band, as on the
+      // floor-4 climb: a miss lands on the spikes and
+      // retries from the gate, never a soft-lock
+      plat(880, F - 360, 526, "platform", false);
+      spikes.push({ x: 880, y: F - 386, w: 526, h: 26 });
+      // lip over the landing's east part: climbing the
+      // landing face with jumps bonks it at feet 966, and
+      // the exposed west strip (1406..1540) is past a
+      // spent jump chain from under the fin. The glide
+      // route flares onto the landing from the west,
+      // under the lip, untouched.
       solids.push({
-        x: 1440, y: F - 820, w: 20, h: 230, kind: "brick", icon: "glide",
+        x: 1540, y: F - 1032, w: 76, h: 22, kind: "brick", icon: "glide",
       });
       checkpoints.push({ courseId: 5, x: 1300, y: F, rx: 1300, ry: F });
     } else if (c.id === 6) {
@@ -4967,12 +7435,19 @@ export function buildWorld(): Scene {
       // and kicks between the two walls, the same shape the
       // practice garden teaches; wide clouds step home.
       ground(0, F, EAST_X);
-      wall(1300, F - 200, 460, "wallkick");
-      wall(1454, F, 660, "wallkick");
+      // the chimney walls now run all the way to the goal
+      // ledge (860), past the rest cloud (590): the first
+      // climb is the gate, and every lap after it can keep
+      // kicking straight to the goal instead of zigzagging
+      // the clouds west and back east. The clouds stop at
+      // the west wall instead of crossing it and stay as
+      // the resting route.
+      wall(1300, F - 200, 660, "wallkick");
+      wall(1454, F, 860, "wallkick");
       signs.push({ x: 1218, y: F - 130, icon: "wallkick" });
       plat(1344, F - 590, 110, "cloud");
-      plat(1060, F - 680, 260, "cloud");
-      plat(1180, F - 770, 220, "cloud");
+      plat(1060, F - 680, 240, "cloud");
+      plat(1180, F - 770, 120, "cloud");
       plat(1400, F - 860, 216, "platform", true);
       checkpoints.push({ courseId: 6, x: 1399, y: F - 590, rx: 1399, ry: F - 590 });
     } else {
@@ -5033,13 +7508,15 @@ export function buildWorld(): Scene {
       const solidShelf = (x: number, off: number, w = 200) =>
         plat(x, F - off, w, "platform", false, true);
       if (c.id === 1) {
-        // 二段ジャンプ mandatory: the 640 shelf is 212px
-        // over the upper block tops (428) — past a plain
-        // jump even at full jump gear (~202) — and 355px
-        // over the gallery, so the route is block top,
-        // then the second jump. With it, every rise is
-        // gentle.
-        shelf(520, 640); shelf(240, 790); shelf(24, 940);
+        // 二段ジャンプ mandatory: the 670 shelf is 242px
+        // over the upper block tops (428). cg-gate-seal2-1410:
+        // at 640 a plain jump at full jump gear landed on it
+        // (beam-measured apex 212px over the block top, hang
+        // time included, not the ~202 the old note assumed),
+        // so the climb needed no second jump at all. 670
+        // leaves a 30px margin over that apex; with 二段
+        // every rise stays gentle (670 -> 790 -> 940).
+        shelf(520, 670); shelf(240, 790); shelf(24, 940);
         shelf(360, 1010); // east toward the enclosure roof
       } else if (c.id === 2) {
         // 三段ジャンプ mandatory: 820 is 392px over the
@@ -5078,6 +7555,19 @@ export function buildWorld(): Scene {
         solids.push({ x: 224, y: F - 1400, w: 22, h: 700, kind: "brick" });
         spikes.push({ x: 246, y: F - 748, w: 274, h: 26 });
         spikes.push({ x: 224, y: F - 1448, w: 22, h: 26 }); // wall top is not a floor
+        // cg-gate-seal-1326: a spiked slab under the tunnel
+        // gap. The tunnel alone leaked: the upper block
+        // tops (428) sit east of the ceiling's west edge,
+        // so a triple jump from the dash block itself
+        // arced under the ceiling onto the landing. The
+        // slab (top 560, spikes to 586) caps any rise east
+        // of x224 at feet 478, and bonk-hopping east over
+        // the spikes from the west shelf scrubs momentum
+        // at the ceiling each hop — three hops fall far
+        // short of the 296px gap. A flat dash at shelf
+        // height crosses clean over the spikes.
+        solids.push({ x: 224, y: F - 560, w: 296, h: 38, kind: "brick" });
+        spikes.push({ x: 224, y: F - 586, w: 296, h: 26 });
         shelf(520, 980);
       } else if (c.id === 4) {
         // 滑空 mandatory: climb the west shelves to 960,
@@ -5102,7 +7592,18 @@ export function buildWorld(): Scene {
         // the landing's west face below its top and falls
         // to the gallery.
         shelf(24, 620, 100); shelf(24, 800, 100); shelf(24, 960, 50);
-        solidShelf(600, 860, 136);
+        // cg-gate-seal2-1410: final form — one-way cloud
+        // landing at 920 (x600..736), fin underside 740.
+        // At the old 970 landing / 840 fin the flare could
+        // not repay the dive (return ~88%) and eighteen
+        // pilot variants all fell to the spikes: mandatory
+        // and near-impossible at once. With the dive bank
+        // at 1.0, cruise at 0.55 and glide entry bank 120,
+        // dive->flare returns ~96% and 11 of 12 segment
+        // variants land on 920; without wings the beam
+        // search (prior techs and all-others, max gear)
+        // never reaches the door.
+        shelf(600, 920, 136); // one-way: the flare rises through it and settles on top; a solid shelf bonked that rise
         // the ceiling ends at the landing's west edge:
         // over the landing itself the sky is open, so the
         // fox can jump from the landing onto the roof
@@ -5112,29 +7613,51 @@ export function buildWorld(): Scene {
         });
         solids.push({ x: 124, y: F - 1600, w: 22, h: 560, kind: "brick" });
         spikes.push({ x: 124, y: F - 1648, w: 22, h: 26 }); // wall top is not a floor
-        // the fin reaches down to 840, not the landing's
-        // 860: at 860 a triple jump plus a flat dash under
-        // the fin landed on the shelf with no wings. The
-        // glide route dives under 840 and flares back up
-        // to the 860 landing; a dash stays flat and meets
-        // the fin's face or falls short below it.
-        solids.push({ x: 480, y: F - 1040, w: 22, h: 200, kind: "brick" });
+        // fin x480, band 740..1040: the glide route dives
+        // under 740 and flares onto the 920 landing.
+        solids.push({ x: 480, y: F - 1040, w: 22, h: 300, kind: "brick" });
         plat(124, F - 560, 476, "platform", false);
         spikes.push({ x: 124, y: F - 586, w: 476, h: 26 });
+        // cg-gate-seal-1326: a lip over the seal wall's
+        // west face at 980. Without glide the search
+        // climbed that face with triple+dash from the
+        // upper block tops and dropped west onto the
+        // landing; the lip bonks that climb at feet 936,
+        // and the landing's exposed west strip (600..680)
+        // is past a spent jump chain from there. The
+        // glide route flares onto the landing from the
+        // west, under the lip, untouched.
+        solids.push({ x: 680, y: F - 1032, w: 56, h: 22, kind: "brick" });
+        // cg-gate-seal-1326: spiked slab over the east
+        // block tops, as on floor 3 — the seal-wall climb
+        // launched from the glide block's top (428) and
+        // arced west onto the landing; east of x360 any
+        // rise now caps at feet 478 under the slab, and
+        // an arc from west of it cannot stay over the
+        // landing height across the slab's width.
+        solids.push({ x: 360, y: F - 560, w: 376, h: 38, kind: "brick" });
+        spikes.push({ x: 360, y: F - 586, w: 376, h: 26 });
         // the glide ceiling's top is spiked: walking it to
         // the roof would skip the glide entirely
         spikes.push({ x: 124, y: F - 1088, w: 476, h: 26 });
       } else if (c.id === 5) {
-        // 壁キック: a short chimney over the workshop; the
-        // landing at 1220 is past any triple jump from 620
-        // (~545 at full jump gear, to 1165) and past a
-        // glide, which cannot net height over its launch
+        // 壁キック: a chimney over the workshop.
+        // cg-gate-seal-1326: the landing sits at 1400 and
+        // the east shelf at 1480, past every non-kick
+        // combination the search could chain — triple
+        // jump + dash + glide flare tops out near 1230
+        // from the 620 entry shelf and near 1030 from the
+        // upper block tops. The old 1220/1120 heights
+        // were inside that chain, and the seal wall's
+        // west face climbed straight to the roof. Wall
+        // kicks climb the chimney without limit, so the
+        // taller chimney is only a few more kicks.
         shelf(24, 620);
         shelf(280, 620, 198);
-        wall(280, F - 700, 580, "wallkick"); // entry gap under the west wall
-        wall(434, F - 620, 660, "wallkick");
-        shelf(24, 1220, 410);
-        shelf(520, 1120); // east toward the enclosure roof
+        wall(280, F - 700, 720, "wallkick"); // entry gap under the west wall
+        wall(434, F - 620, 800, "wallkick");
+        shelf(24, 1400, 410);
+        shelf(600, 1480, 200); // east toward the enclosure roof
       } else {
         // 卒業: dash a 376px gap under a ceiling (jump
         // arcs bonk it), then triple 400px to the summit
@@ -5161,6 +7684,11 @@ export function buildWorld(): Scene {
         spikes.push({ x: 246, y: F - 848, w: 96, h: 26 });
         spikes.push({ x: 640, y: F - 848, w: 96, h: 26 });
         spikes.push({ x: 224, y: F - 1448, w: 22, h: 26 }); // wall top is not a floor
+        // cg-gate-seal-1326: same spiked slab under the
+        // graduation tunnel as floor 3 — no block-top arc
+        // under the ceiling, no bonk-hop across the spikes
+        solids.push({ x: 224, y: F - 560, w: 376, h: 38, kind: "brick" });
+        spikes.push({ x: 224, y: F - 586, w: 376, h: 26 });
         shelf(520, 1080);
       }
       // over the enclosure roof: a stone pillar at its west
@@ -5174,13 +7702,29 @@ export function buildWorld(): Scene {
       // edge, so floor 4's glide landing (under the roof,
       // flush with the west wall) can hop onto the roof
       // first and then over the pillar
+      // cg-gate-seal-1326: floor 5's pillar rose to 1620.
+      // cg-gate-seal2-1410: that made the door unreachable
+      // even with wall kick — the floor above's ground
+      // slab underside sits at 1610 over this roof, so a
+      // jump from the 1480 east shelf bonks at feet 1566,
+      // short of the 1620 top, and no body can cross a
+      // pillar whose top is above that slab. The pillar
+      // now tops at 1540 (crossed from the east shelf
+      // with 26px to spare under the slab) and a ceiling
+      // at 1400 over the roof's west end seals the
+      // no-kick route: from the roof (1062) every jump,
+      // dash and glide flare bonks it at feet 1334, far
+      // short of 1540, while the wall-kick route arrives
+      // over it on the 1480 shelf.
+      if (c.id === 5)
+        solids.push({ x: 700, y: F - 1400, w: 160, h: 22, kind: "brick" });
       solids.push({
-        x: 860, y: F - 1260, w: 48, h: 198, kind: "brick",
+        x: 860, y: F - (c.id === 5 ? 1540 : 1260), w: 48,
+        h: (c.id === 5 ? 1540 : 1260) - SEAL_TOP, kind: "brick",
         icon: soldHere ? soldHere.id : "dash",
       });
-      // one gold shelf over the roof, then the door: east
-      // of here floor 5's glide ceiling steps poke through
-      // the roof, so the door stands clear of them at 1100
+      // one gold shelf over the roof, then the door
+      // standing on the roof's east end at 1150
       shelf(960, 1210, 140);
       signs.push({
         x: 700, y: F - 1130,
@@ -5196,7 +7740,7 @@ export function buildWorld(): Scene {
         opensWhenCleared: c.id,
         lockedHint: soldHere
           ? `${soldHere.name}を覚えると開く`
-          : "この階を一周クリアすると開く",
+          : "階を一周クリアすると開く",
       });
     }
     if (c.id === 3) {
@@ -5210,10 +7754,10 @@ export function buildWorld(): Scene {
     courseStarts.push({
       courseId: c.id, floorY: F,
       gateX: 820, startX: 740, spawnX: SPAWN_X,
-      goalX: c.id === 6 ? 1520 : c.id === 5 ? 1540 : 1440,
-      goalY: c.id === 6 ? F - 860 : T,
+      goalX: c.id === 6 ? 1520 : c.id === 5 ? 1460 : 1440,
+      goalY: c.id === 6 ? F - 860 : c.id === 5 ? F - 900 : T,
       // the authored goal ledge plat() for this floor
-      goalMinX: c.id === 6 ? 1400 : c.id === 5 ? 1460 : 1330,
+      goalMinX: c.id === 6 ? 1400 : c.id === 5 ? 1406 : 1330,
       goalMaxX: 1616,
       // the dash course's spike bed starts at 860, so its
       // lap starts back at the gate with room to dash-jump;
@@ -5255,13 +7799,27 @@ export function buildWorld(): Scene {
         // its plate (~1170..1310) clears the plaza plate and
         // the workshop starts past HALL_W
         { x: 1240, y: F, label: "ギャンブルホール", prompt: "ギャンブルホールに入る（台を選んで賭ける）", kind: "gamble" },
+        // the second duel gate, east of the gamble hall at
+        // the workshop's west edge: it appears only after
+        // floor 3's duel gate has been found (hallDuel), so
+        // a fox who found the arena can re-enter from floor
+        // 1. Its plate (~1447..1553) clears the gamble plate
+        // (ends ~1310) and the lower workshop row's first
+        // card (starts ~1656); its body (1456..1544) clears
+        // the gamble facade (ends ~1323) and the first
+        // lower block (starts 1686)
+        { x: 1500, y: F, label: "決闘の門", prompt: "決闘場へ行く", kind: "arena", hallDuel: true },
       );
       // a cloud step up to the workshop galleries: floor 1
       // has no air jump yet, and hopping up via a block top
       // (head-butting it on the way) was the only route to
       // the upper perks. Step -> gallery -> gallery, each
-      // rise a plain jump, clear of the door plates.
-      plat(1420, F - 150, 120, "cloud");
+      // rise a plain jump. The step sits west of the floor-1
+      // duel gate (body from 1456, plate bottom at F-153):
+      // 1330..1440 clears the gamble facade (ends ~1323),
+      // the gate body and its plate, and still overlaps the
+      // gallery's west end (1424) for the hop up.
+      plat(1330, F - 150, 110, "cloud");
     } else {
       shiftFrom(mark, FLOOR_OFF[c.id] as number);
     }
@@ -5274,9 +7832,7 @@ export function buildWorld(): Scene {
   // arrives here directly, nothing emerges through the slab
   const summitMark = marks();
   ground(0, TOP_Y, FLOOR_W);
-  solids.push({
-    x: FLOOR_W - 18, y: TOP_Y - FLOOR_H, w: 18, h: FLOOR_H, kind: "brick",
-  });
+  exploreWing(TOP_Y, 8, 36000, FLOOR_W);
   shards.push({ id: "s8-crown", x: 900, y: TOP_Y - 330, base: 36000 });
   // the staircase tops out at +360: the camera shows
   // ~388px above the feet at desktop and low-window sizes
@@ -5302,69 +7858,20 @@ export function buildWorld(): Scene {
   });
   shiftFrom(summitMark, FLOOR_OFF[8] as number);
 
-  // ----- 決闘場 (arena), one floor below the tower foot,
-  // rebuilt as a colosseum: tiered stone stands rising to
-  // both walls, a central tower with a crown platform, two
-  // spring pads that launch fighters to the high tiers, and
-  // a patrol ferry crossing the middle airspace. Symmetric,
-  // so neither side owns the map; every tier is a plain jump
-  // (rise <= 160) from the one below, so a brand-new fox —
-  // or a CPU fighter — can tour the whole arena.
-  ground(0, ARENA_Y, FLOOR_W);
-  solids.push({ x: 0, y: ARENA_Y - FLOOR_H, w: 26, h: FLOOR_H, kind: "brick" });
-  solids.push({
-    x: FLOOR_W - 26, y: ARENA_Y - FLOOR_H, w: 26, h: FLOOR_H, kind: "brick",
-  });
-  // amphitheatre steps rising to both walls
-  plat(90, ARENA_Y - 140, 460);
-  plat(FLOOR_W - 550, ARENA_Y - 140, 460);
-  plat(270, ARENA_Y - 290, 380);
-  plat(FLOOR_W - 650, ARENA_Y - 290, 380);
-  plat(460, ARENA_Y - 440, 300, "cloud");
-  plat(FLOOR_W - 760, ARENA_Y - 440, 300, "cloud");
-  plat(120, ARENA_Y - 590, 270, "cloud");
-  plat(FLOOR_W - 390, ARENA_Y - 590, 270, "cloud");
-  // central obelisk: cover from flat fire, crown slab on top
-  solids.push({
-    x: FLOOR_W / 2 - 34, y: ARENA_Y - 360, w: 68, h: 360, kind: "brick",
-  });
-  plat(FLOOR_W / 2 - 160, ARENA_Y - 480, 320, "cloud");
-  plat(FLOOR_W / 2 - 320, ARENA_Y - 170, 170, "cloud");
-  plat(FLOOR_W / 2 + 150, ARENA_Y - 170, 170, "cloud");
-  plat(FLOOR_W / 2 - 340, ARENA_Y - 330, 160, "cloud");
-  plat(FLOOR_W / 2 + 180, ARENA_Y - 330, 160, "cloud");
-  spring(740, ARENA_Y, 1460);
-  spring(FLOOR_W - 740, ARENA_Y, 1460);
-  patrol(FLOOR_W / 2 - 420, ARENA_Y - 820, 700, 0, 170, 7.5);
-  // --- arena v2: cover, towers, a crown, lifts, warp pads ---
-  // cover pillars on the ground floor with a slab on top:
-  // break line of sight, then take the high shot over them
-  for (const px of [620, FLOOR_W - 664]) {
-    solids.push({ x: px, y: ARENA_Y - 190, w: 44, h: 190, kind: "brick" });
-    plat(px - 40, ARENA_Y - 300, 124, "cloud");
+  // ----- 決闘場 (arena), one floor below the tower foot.
+  // The scene starts with the first duel map; entering a
+  // duel swaps the arena-tagged geometry for the chosen
+  // map's set (see ARENA_MAPS / applyArenaMap). Symmetric,
+  // so neither side owns the map; every tier is a plain
+  // jump (rise <= 150) from the one below, so a brand-new
+  // fox — or a CPU fighter — can tour the whole arena.
+  {
+    const geo = arenaMapGeometry(ARENA_MAPS[0] as ArenaMapDef);
+    solids.push(...geo.solids);
+    movers.push(...geo.movers);
+    springs.push(...geo.springs);
+    spikes.push(...geo.spikes);
   }
-  // side towers: an upper wall and a roof slab over the
-  // second tier. The old ground-floor wall sealed each
-  // spawn corner (the tier above left no jump clearance),
-  // trapping fighters — and the CPU — against it forever;
-  // the ground lane now runs corner to spring unbroken
-  for (const tx of [300, FLOOR_W - 344]) {
-    solids.push({ x: tx, y: ARENA_Y - 460, w: 44, h: 160, kind: "brick" });
-    plat(tx - 60, ARENA_Y - 470, 190, "cloud");
-  }
-  // the crown platform high over the obelisk: the best
-  // firing perch in the pit, reached by spring, lift or
-  // the ferry — and exposed from everywhere
-  plat(FLOOR_W / 2 - 140, ARENA_Y - 660, 280, "cloud");
-  spring(FLOOR_W / 2 - 150, ARENA_Y, 1700);
-  spring(FLOOR_W / 2 + 150, ARENA_Y, 1700);
-  // spike beds flanking the obelisk base: the short way
-  // across the middle is the dangerous way
-  spikes.push({ x: FLOOR_W / 2 - 330, y: ARENA_Y - 26, w: 170, h: 26 });
-  spikes.push({ x: FLOOR_W / 2 + 160, y: ARENA_Y - 26, w: 170, h: 26 });
-  // vertical lifts at both ends, ground to top tier
-  patrol(150, ARENA_Y - 180, 0, -400, 130, 6.5);
-  patrol(FLOOR_W - 280, ARENA_Y - 180, 0, -400, 130, 6.5, 0.5);
   // ----- 試し跳びの庭 (practice garden), far below the
   // arena: a vast hall (full world width, 4550 tall) where
   // every technique works whether bought or not. Zones:
@@ -5373,12 +7880,12 @@ export function buildWorld(): Scene {
   // springs for dive->flare and glide-dash practice.
   // Falling always lands on the garden floor or an island;
   // return doors west / centre / east, reset in pause.
-  ground(0, PRAC_Y, WORLD_W);
+  ground(0, PRAC_Y, PRAC_W);
   solids.push({ x: 0, y: PRAC_Y - PRAC_H, w: 26, h: PRAC_H, kind: "brick" });
   solids.push({
-    x: WORLD_W - 26, y: PRAC_Y - PRAC_H, w: 26, h: PRAC_H, kind: "brick",
+    x: PRAC_W - 26, y: PRAC_Y - PRAC_H, w: 26, h: PRAC_H, kind: "brick",
   });
-  for (const dx of [120, 2900, WORLD_W - 260]) {
+  for (const dx of [120, 2900, PRAC_W - 260]) {
     doors.push({
       x: dx, y: PRAC_Y, label: "集いの広間へ",
       prompt: "集いの広間へ戻る",
@@ -5472,7 +7979,7 @@ export function buildWorld(): Scene {
   return {
     width: WORLD_W, solids, movers, spikes, gates,
     checkpoints, blocks, courseStarts, signs,
-    caches, shards, hints, fakeWalls, springs, doors,
+    caches, shards, hints, fakeWalls, springs, doors, pedestals,
   };
 }
 
@@ -5518,6 +8025,8 @@ export function perkTotalText(id: string, lv: number): string {
     case "ghostnest": return `影狐の持ち帰り +${fmtNum(6 * lv)}%`;
     case "crownstamp": return `すべてのコイン +${fmtNum(10 * lv)}%`;
     case "shadowclone": return `影狐の持ち帰り +${fmtNum(8 * lv)}%`;
+    case "wallclaw":
+      return `壁キックの反発 ${fmtMul(wallKickMul(lv))}・壁滑りの速さ 上限${fmtNum(Math.round(wallSlideCap(lv)))}`;
     case "stardust": return `すべてのコイン +${fmtNum(12 * lv)}%`;
     case "foxstar": return `影狐の持ち帰り +${fmtNum(12 * lv)}%`;
     case "lapbell": return `速さの褒美 +${fmtNum(20 * lv)}%`;
@@ -5660,6 +8169,29 @@ export class Game {
   private glideDash = false; // dash began mid-glide: wings stay open
   private glideDashDir = 0; // -1 up (↑+dash) / 0 flat / 1 down (↓+dash)
   private physDt = 1 / 120; // current physics substep, for jump calibration
+  // cg-fixedstep-1010: physics runs on a fixed timestep
+  // (1/120, or 1/60 in the light modes / under load),
+  // decoupled from the render frame: frame time feeds an
+  // accumulator and whole steps drain it, so a jump, a
+  // dash and every technique gate integrate identically
+  // at 24, 30, 45, 60 or 120fps. The remainder (< one
+  // step) carries to the next frame instead of stretching
+  // the step to fit the frame, which is what used to make
+  // apex height and lap feel drift with the frame rate.
+  private physAcc = 0;
+  // a press that lands in a frame where no whole step is
+  // due yet (120Hz display, 60Hz physics) stays queued
+  // for the next step instead of being dropped at the
+  // end of update; it expires after 0.25s so a press
+  // during death / countdown / a menu can never fire
+  // late. Keyboard/touch presses still step immediately
+  // in the handler (pressStepNow) — this queue is the
+  // guarantee underneath, not a replacement.
+  private pressHold = 0;
+  // off-screen fx skipped by the draw culls below, so the
+  // saving is a number in perf(), not a claim
+  private fxCulled = 0;
+  private projCulled = 0;
   private dashCd = 0;
   private airDashUsed = false;
   private wallDir = 0;
@@ -5711,6 +8243,196 @@ export class Game {
   private specDrag: { id: number; x: number; y: number } | null = null;
   private viewW = 900;
   private viewH = 600;
+  // Off-screen work stops here: every world element is
+  // drawn and updated only inside the camera frame plus a
+  // margin wider than the element itself, so nothing pops
+  // at the edge and nothing outside is painted or stepped
+  // (shadow-fox income, timers, presence receipt and the
+  // duel's own flight/hit simulation are the exceptions —
+  // they are settlement and match progression, not decor).
+  //
+  // cg-cullpop-1221: a fixed margin is not enough on its
+  // own. At 15fps a dash (780px/s) or a fall (1320px/s)
+  // moves the camera 50-90 world px between frames, and
+  // the smoothing catch-up after a hitch moves it further,
+  // so an element whose margin only just covered its own
+  // extent could cross from culled to well inside the
+  // frame in one step — the jump-time pop-in the player
+  // reported. The cull frame therefore grows toward the
+  // camera's direction of travel: lead = |camera velocity|
+  // x 0.30s (capped), full on the entering side, a quarter
+  // on the leaving side, recomputed every draw from the
+  // measured camera velocity. Every element also carries
+  // enter/exit hysteresis: once drawn it stays drawn until
+  // it is 180px past the enter margin, so hovering at the
+  // boundary (jump apex, camera settle) never flickers.
+  // Far off-screen work still stops exactly as before —
+  // the lead only widens the band around the frame, and
+  // shadow-fox income stays calculation-only at any range.
+  private camVelX = 0; // measured camera velocity, world px/s
+  private camVelY = 0;
+  private prevDrawCamX: number | null = null;
+  private prevDrawCamY: number | null = null;
+  private cullLeadL = 0; // velocity lead per side, world px
+  private cullLeadR = 0;
+  private cullLeadT = 0;
+  private cullLeadB = 0;
+  // true while painting into a cache tile / layer: cull
+  // tests there use the plain enter margin against the
+  // cache's own frame and never touch hysteresis state,
+  // so a tile paint cannot flip a live element's state
+  private cullPainting = false;
+  private visHystObj = new WeakMap<object, boolean>();
+  private visHystKey = new Map<string, boolean>();
+  // drawn-element counter (dynamic canvas only): the cost
+  // of the wider margins as a number in perf()/settings,
+  // not a claim. Counted where a cull test passes.
+  private cullDrawnFrame = 0;
+  private cullDrawnEma = 0;
+  private cullDrawnMax = 0;
+  private cullFrames = 0;
+  // measurement switch (debug hook only): false restores
+  // the old fixed-margin, no-hysteresis cull so the cost
+  // of the lead band can be measured in the same session
+  private cullPredict = true;
+  private inView(x: number, y: number, margin: number): boolean {
+    const l = this.cullPainting ? 0 : this.cullLeadL;
+    const r = this.cullPainting ? 0 : this.cullLeadR;
+    const t = this.cullPainting ? 0 : this.cullLeadT;
+    const b = this.cullPainting ? 0 : this.cullLeadB;
+    return x >= this.camX - margin - l &&
+      x <= this.camX + this.viewW + margin + r &&
+      y >= this.camY - margin - t &&
+      y <= this.camY + this.viewH + margin + b;
+  }
+  private rectInView(
+    x: number, y: number, w: number, h: number, margin: number,
+  ): boolean {
+    const l = this.cullPainting ? 0 : this.cullLeadL;
+    const r = this.cullPainting ? 0 : this.cullLeadR;
+    const t = this.cullPainting ? 0 : this.cullLeadT;
+    const b = this.cullPainting ? 0 : this.cullLeadB;
+    return x + w >= this.camX - margin - l &&
+      x <= this.camX + this.viewW + margin + r &&
+      y + h >= this.camY - margin - t &&
+      y <= this.camY + this.viewH + margin + b;
+  }
+  // cull bounds for the draw loops that walk an x-window:
+  // base margin (the element extent the site already
+  // allowed for) plus this frame's velocity lead
+  private cullLeft(base: number): number {
+    return this.camX - base - (this.cullPainting ? 0 : this.cullLeadL);
+  }
+  private cullRight(viewW: number, base: number): number {
+    return this.camX + viewW + base +
+      (this.cullPainting ? 0 : this.cullLeadR);
+  }
+  private cullTop(base: number): number {
+    return this.camY - base - (this.cullPainting ? 0 : this.cullLeadT);
+  }
+  private cullBottom(base: number): number {
+    return this.camY + this.viewH + base +
+      (this.cullPainting ? 0 : this.cullLeadB);
+  }
+  // per-element hysteresis over a rect: enter at the
+  // site's margin (+ lead), leave 180px beyond it. The
+  // x-window at each site is widened by the same 180 so
+  // a retained element is never dropped by the window
+  // before this test can keep it.
+  private hystRect(
+    obj: object | string, x: number, y: number, w: number, h: number,
+    margin: number,
+  ): boolean {
+    if (this.cullPainting)
+      return this.rectInView(x, y, w, h, margin);
+    const was = typeof obj === "string"
+      ? this.visHystKey.get(obj) === true
+      : this.visHystObj.get(obj) === true;
+    const m = was && this.cullPredict ? margin + 180 : margin;
+    const seen = this.rectInView(x, y, w, h, m);
+    if (seen !== was) {
+      if (typeof obj === "string") this.visHystKey.set(obj, seen);
+      else this.visHystObj.set(obj, seen);
+    }
+    if (seen) this.cullDrawnFrame += 1;
+    return seen;
+  }
+  private hystPoint(
+    obj: object | string, x: number, y: number,
+    marginX: number, marginY = marginX,
+  ): boolean {
+    if (this.cullPainting)
+      return x >= this.camX - marginX &&
+        x <= this.camX + this.viewW + marginX &&
+        y >= this.camY - marginY &&
+        y <= this.camY + this.viewH + marginY;
+    const was = typeof obj === "string"
+      ? this.visHystKey.get(obj) === true
+      : this.visHystObj.get(obj) === true;
+    const extra = was && this.cullPredict ? 180 : 0;
+    const seen =
+      x >= this.camX - marginX - this.cullLeadL - extra &&
+      x <= this.camX + this.viewW + marginX + this.cullLeadR + extra &&
+      y >= this.camY - marginY - this.cullLeadT - extra &&
+      y <= this.camY + this.viewH + marginY + this.cullLeadB + extra;
+    if (seen !== was) {
+      if (typeof obj === "string") this.visHystKey.set(obj, seen);
+      else this.visHystObj.set(obj, seen);
+    }
+    if (seen) this.cullDrawnFrame += 1;
+    return seen;
+  }
+  // x-sorted entity index: update and draw loops ask for
+  // the slice near the fox / camera instead of walking
+  // every door, spring, spike, cache, shard, hint, block,
+  // mover, sign and pedestal in a ten-times-wider tower.
+  // Margins at each call site are wider than the element,
+  // so nothing pops at the frame edge; settlement (shadow
+  // fox income) and duel flight stay calculation-only.
+  private idxDoors: DoorEnt[] = [];
+  private idxDoorsX: number[] = [];
+  private idxSprings: SpringPad[] = [];
+  private idxSpringsX: number[] = [];
+  private idxSpikes: Scene["spikes"] = [];
+  private idxSpikesX: number[] = [];
+  private idxCaches: Scene["caches"] = [];
+  private idxCachesX: number[] = [];
+  private idxShards: Scene["shards"] = [];
+  private idxShardsX: number[] = [];
+  private idxHints: Scene["hints"] = [];
+  private idxHintsX: number[] = [];
+  private idxBlocks: BlockEnt[] = [];
+  private idxBlocksX: number[] = [];
+  private idxMovers: Mover[] = [];
+  private idxMoversX: number[] = [];
+  private idxSigns: Scene["signs"] = [];
+  private idxSignsX: number[] = [];
+  private idxFakeWalls: Scene["fakeWalls"] = [];
+  private idxFakeWallsX: number[] = [];
+  private idxPedestals: Scene["pedestals"] = [];
+  private idxPedestalsX: number[] = [];
+  private idxCheckpoints: Checkpoint[] = [];
+  private idxCheckpointsX: number[] = [];
+  private idxGates: Gate[] = [];
+  private idxGatesX: number[] = [];
+  private cullChecks = 0;
+  private cullQueries = 0;
+  private win(xs: number[], lo: number, hi: number): [number, number] {
+    let a = 0, b = xs.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if ((xs[m] as number) < lo) a = m + 1; else b = m;
+    }
+    const start = a;
+    b = xs.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if ((xs[m] as number) <= hi) a = m + 1; else b = m;
+    }
+    this.cullQueries += 1;
+    this.cullChecks += a - start;
+    return [start, a];
+  }
   private shake = 0;
   private district = districtAt(HUB_Y).name;
   private districtId = 1; // sticky: the staircase overlaps the
@@ -5784,7 +8506,18 @@ export class Game {
   private hudEmits = 0;
   private hudSkips = 0;
   private bubbleT = 0; // bubble pop-in animation 0..1
-  private bubblePlace: { key: string; x: number; y: number; at: number } | null = null;
+  private bubblePlace: { key: string; x: number; y: number; bw: number; at: number } | null = null;
+  // cg-hudavoid-0935: the workshop bubble avoids the HUD
+  // as actually laid out (top row, facility row, info
+  // panel, bulk-buy panel, touch clusters), measured from
+  // the DOM a few times a second while the bubble is up —
+  // the old guessed rects let its top edge slide under
+  // the info panel whenever the top row wrapped taller
+  // than the guess. Signature change re-runs placement.
+  private hudAvoidRects:
+    { x: number; y: number; w: number; h: number }[] | null = null;
+  private hudAvoidSig = "";
+  private hudAvoidAt = 0;
   private bubbleSuppressUntil = 0; // brief quiet after rebirth, for its banner
   private hudAcc = 0;
   private toastCd = 0;
@@ -5808,7 +8541,7 @@ export class Game {
   >();
   private bubbleSprite: { key: string; c: HTMLCanvasElement } | null = null;
   private bubbleCache: {
-    key: string; title: string[]; scope: string[];
+    key: string; bw: number; title: string[]; scope: string[];
     body: string[]; status: string[]; bh: number;
   } | null = null;
   private textWidths = new Map<string, number>();
@@ -5865,7 +8598,7 @@ export class Game {
   private layerTerrainTx = "";
   private layerVisible = false;
   private layerRepaints = 0;
-  // cg-staticfurniture-0909: true while the cache layers
+  // cg-hudavoid-0935: true while the cache layers
   // are carrying the static picture this frame, so the
   // dynamic canvas skips doors/plates/signs/banner that
   // the terrain layer already holds
@@ -5886,10 +8619,15 @@ export class Game {
   private washBase = "";
   private washFill = "";
   private arenaMapSolids: Scene["solids"] | null = null;
+  // cg-hudavoid-0935: flat modes cache the minimap's
+  // still picture (panel, solids, legend, title); only
+  // the score text and the fighter dots paint live.
+  // きれいMAX keeps painting it live at full resolution.
+  private arenaMapSprite:
+    { key: string; c: HTMLCanvasElement } | null = null;
   private legendWidths = new Map<string, number>();
   private blueWash = 0; // late-floor blue, eased toward its target
   private blueTarget = 0;
-  private blueMinute = -1;
   private blueCheckAt = 0; // next wall-clock re-read (ms)
   private blueDistrict = -1;
   // background colour drift + floor crossfade: the theme
@@ -5933,16 +8671,1266 @@ export class Game {
   private drawRaw: number[] = [];
   private updateRaw: number[] = [];
   private inputRaw: number[] = [];
+  // cg-latency-1221: frame-interval ring plus per-kind
+  // input rings (move / jump / dash / down / attack) in
+  // both ms and whole frames from press to the first
+  // drawn frame that shows it, and the head-butt ring
+  // (jump press -> block bonk). Averages alone hide the
+  // spikes; these survive into settings as p95/max.
+  private frameRaw: number[] = [];
+  private frameSeq = 0;
+  private inputKind = "";
+  private inputFrameAt = 0;
+  private inputKindRaw = new Map<string, { ms: number[]; frames: number[] }>();
+  private lastJumpAt = 0;
+  private lastJumpFrame = 0;
+  private headbuttMsRaw: number[] = [];
+  private headbuttFramesRaw: number[] = [];
+  // benchPerf() runs update/draw in a tight batch so a
+  // coarse probe clock still yields real per-call ms
+  // (total / iterations). While it runs, saves, toasts,
+  // sounds and HUD callbacks are muted and every piece
+  // of touched state is restored afterwards.
+  private clockCoarse = false; // performance.now() leaps: work EMAs untrusted
+  private perkHudCache: { key: string; value: HudState["rebirthPerks"] } | null = null;
+  private abilityHudCache: { key: string; value: HudState["abilities"] } | null = null;
+  private benching = false;
+  // cg-overlap-1221: screen-space label rects recorded
+  // only while measuring HUD overlap (settings button);
+  // null in normal play, so the draw path pays one null
+  // check per card and nothing else
+  private labelRects: { kind: string; x: number; y: number; w: number; h: number }[] | null = null;
+  private drawScaleCur = 1;
+  private overlapText = "";
+  private measuringOverlap = false;
+  private benchText = "";
+  private benchData: Record<string, number> = {};
+  // Real-device measurement rings. Null and inactive in
+  // normal play; startMeasurement() allocates once, then
+  // each frame writes four numbers and advances one head.
+  // 14,400 frames cover 60 seconds even at 240Hz.
+  private measuring = false;
+  private measurementScreenOverride: string | null = null;
+  private measurementOverrideCodes = new Map<string, number>();
+  private measurementOverrideNames = new Map<number, string>();
+  private measureFrameAt: Float64Array | null = null;
+  private measureFrameMs: Float64Array | null = null;
+  private measureFrameScreen: Uint16Array | null = null;
+  private measureFrameQuality: Uint8Array | null = null;
+  private measureFrameHead = 0;
+  private measureFrameCount = 0;
+  private measureInputAt: Float64Array | null = null;
+  private measureInputMs: Float64Array | null = null;
+  private measureInputScreen: Uint16Array | null = null;
+  private measureInputQuality: Uint8Array | null = null;
+  private measureInputHead = 0;
+  private measureInputCount = 0;
+
+  // DOM screens (race / plaza / gamble hall and friends)
+  // pause the tower loop, but the loop's requestAnimationFrame
+  // cadence still follows the visible screen. The shell names
+  // that screen here so measurement keeps one honest timeline;
+  // null means the tower / duel canvas itself.
+  setMeasurementScreen(screen: string | null) {
+    this.measurementScreenOverride = screen;
+  }
+
+  startMeasurement(): MeasurementReport {
+    if (!this.measureFrameAt) {
+      this.measureFrameAt = new Float64Array(14_400);
+      this.measureFrameMs = new Float64Array(14_400);
+      this.measureFrameScreen = new Uint16Array(14_400);
+      this.measureFrameQuality = new Uint8Array(14_400);
+      this.measureInputAt = new Float64Array(1024);
+      this.measureInputMs = new Float64Array(1024);
+      this.measureInputScreen = new Uint16Array(1024);
+      this.measureInputQuality = new Uint8Array(1024);
+    }
+    this.measureFrameHead = 0;
+    this.measureFrameCount = 0;
+    this.measureInputHead = 0;
+    this.measureInputCount = 0;
+    this.measuring = true;
+    return this.measurementReport();
+  }
+
+  stopMeasurement(): MeasurementReport {
+    this.measuring = false;
+    return this.measurementReport();
+  }
+
+  measurementReport(): MeasurementReport {
+    const qualities: QualityMode[] = [
+      "performance", "light", "normal", "auto", "pretty",
+    ];
+    const frames: MeasurementFrameSample[] = [];
+    if (this.measureFrameAt && this.measureFrameMs &&
+        this.measureFrameScreen && this.measureFrameQuality) {
+      const cap = this.measureFrameAt.length;
+      const first = (this.measureFrameHead - this.measureFrameCount + cap) % cap;
+      for (let i = 0; i < this.measureFrameCount; i++) {
+        const j = (first + i) % cap;
+        frames.push({
+          at: this.measureFrameAt[j] as number,
+          frameMs: this.measureFrameMs[j] as number,
+          screen: this.measurementScreenName(
+            this.measureFrameScreen[j] as number),
+          quality: qualities[this.measureFrameQuality[j] as number] ?? "auto",
+        });
+      }
+    }
+    const inputs: MeasurementInputSample[] = [];
+    if (this.measureInputAt && this.measureInputMs &&
+        this.measureInputScreen && this.measureInputQuality) {
+      const cap = this.measureInputAt.length;
+      const first = (this.measureInputHead - this.measureInputCount + cap) % cap;
+      for (let i = 0; i < this.measureInputCount; i++) {
+        const j = (first + i) % cap;
+        inputs.push({
+          at: this.measureInputAt[j] as number,
+          ms: this.measureInputMs[j] as number,
+          screen: this.measurementScreenName(
+            this.measureInputScreen[j] as number),
+          quality: qualities[this.measureInputQuality[j] as number] ?? "auto",
+        });
+      }
+    }
+    return summarizeMeasurement(frames, inputs, this.measuring);
+  }
+
+  private measurementQualityCode(): number {
+    switch (this.save.quality) {
+      case "performance": return 0;
+      case "light": return 1;
+      case "normal": return 2;
+      case "pretty": return 4;
+      default: return 3;
+    }
+  }
+
+  private measurementScreenCode(): number {
+    const override = this.measurementScreenOverride;
+    if (override) {
+      let code = this.measurementOverrideCodes.get(override);
+      if (code === undefined) {
+        code = 1000 + this.measurementOverrideCodes.size;
+        this.measurementOverrideCodes.set(override, code);
+        this.measurementOverrideNames.set(code, override);
+      }
+      return code;
+    }
+    if (this.inPractice) return 900;
+    if (this.spectating) return 920 + Math.min(9, Math.max(0, this.arenaMapId));
+    if (this.inArena) return 910 + Math.min(9, Math.max(0, this.arenaMapId));
+    const id = Math.min(8, Math.max(1, this.districtId));
+    const feet = this.py + PH;
+    const floorY = id === 8 ? TOP_Y
+      : id === 7 ? HIDDEN_Y
+      : courseById(Math.min(6, id)).floorY;
+    if (feet < floorY - 900) return id * 10 + 3;
+    if (id === 1 && this.px + PW / 2 < HALL_W && feet > floorY - 300)
+      return 11;
+    const eastRoomX = EAST_X + floorOff(id) + (id === 1 ? HALL_W : 0);
+    const fieldX = (id === 1 ? 1960 + HALL_W : FLOOR_W) + floorOff(id);
+    if (this.px + PW / 2 > fieldX) return id * 10 + 2;
+    if (this.px + PW / 2 > eastRoomX) return id * 10 + 1;
+    return id * 10;
+  }
+
+  private measurementScreenName(code: number): string {
+    const override = this.measurementOverrideNames.get(code);
+    if (override) return override;
+    if (code === 900) return "試し跳びの庭";
+    if (code >= 920 && code < 930) {
+      const map = ARENA_MAPS[code - 920];
+      return `決闘場・${map?.name ?? "観戦席"}・観戦中`;
+    }
+    if (code >= 910 && code < 920) {
+      const map = ARENA_MAPS[code - 910];
+      return `決闘場・${map?.name ?? "闘技場"}`;
+    }
+    if (code === 11) return "集いの広間";
+    const id = Math.min(8, Math.max(1, Math.floor(code / 10)));
+    const base = id === 8 ? "頂上"
+      : id === 7 ? HIDDEN_COURSE.name
+      : courseById(id).name;
+    const sub = code % 10;
+    if (sub === 1) return `${base}・東の間`;
+    if (sub === 2) return `${base}・東の野`;
+    if (sub === 3) return `${base}・アスレの屋根`;
+    return base;
+  }
+
+  private recordMeasurementFrame(at: number, frameMs: number) {
+    if (!this.measureFrameAt || !this.measureFrameMs ||
+        !this.measureFrameScreen || !this.measureFrameQuality) return;
+    const j = this.measureFrameHead;
+    this.measureFrameAt[j] = at;
+    this.measureFrameMs[j] = frameMs;
+    this.measureFrameScreen[j] = this.measurementScreenCode();
+    this.measureFrameQuality[j] = this.measurementQualityCode();
+    this.measureFrameHead = (j + 1) % this.measureFrameAt.length;
+    if (this.measureFrameCount < this.measureFrameAt.length)
+      this.measureFrameCount += 1;
+  }
+
+  private recordMeasurementInput(at: number, ms: number) {
+    if (!this.measureInputAt || !this.measureInputMs ||
+        !this.measureInputScreen || !this.measureInputQuality) return;
+    const j = this.measureInputHead;
+    this.measureInputAt[j] = at;
+    this.measureInputMs[j] = ms;
+    this.measureInputScreen[j] = this.measurementScreenCode();
+    this.measureInputQuality[j] = this.measurementQualityCode();
+    this.measureInputHead = (j + 1) % this.measureInputAt.length;
+    if (this.measureInputCount < this.measureInputAt.length)
+      this.measureInputCount += 1;
+  }
+
+
+  // ----- automatic full-tower playthrough measurement -----
+  // Driven from settings on a dedicated instance (fresh
+  // save, muted callbacks) or headlessly by
+  // sim/auto-playthrough-sim.ts. One frame is one
+  // update(1/60) with pilot input edges, exactly like a
+  // player's held keys; shadow-fox income runs on a
+  // synthetic clock advanced by the same 1/60 steps, so
+  // the written 枚/分 pays in full at game-time pace.
+  private auto: AutoState | null = null;
+
+  beginAutoMeasure() {
+    this.benching = true; // mute saves, toasts, sounds, HUD
+    this.started = true;
+    this.paused = false;
+    this.save.muted = true;
+    const floors = new Map<number, AutoFloorData>();
+    floors.set(1, { startT: 0, laps: 0, deaths: 0, purchases: [] });
+    this.auto = {
+      phase: "decide", phaseLabel: "1階で進め方を決めている",
+      floor: 1, loc: "arrival",
+      gameT: 0, phaseT: 0, clockMs: 1_000_000,
+      done: false, ok: false, stuck: null, recovered: [], recoveries: 0,
+      floors, events: [0], coinEvents: [0],
+      wi: 0, rel: 0, held: false, dashed: false,
+      nextWall: "east", sub: 0,
+      lapWaitFrames: 0, lapStartT: 0, lapWaitSec: 0,
+      clears0: this.save.stats.clears, lapDeaths: 0,
+      natural: { ...AUTO_NATURAL_SEC },
+      steps: [], stepT: 0, target: null, buyCount: 1,
+      buyLevel0: 0, bonks0: 0, tries: 0, afterBuy: "decide",
+    };
+    this.ghostClock = this.auto.clockMs;
+  }
+
+  autoMeasureProgress(): AutoMeasureProgress {
+    const a = this.auto;
+    if (!a) {
+      return {
+        running: false, done: false, ok: false, floor: 1,
+        phaseLabel: "", gameSeconds: 0, laps: 0, stuck: null,
+      };
+    }
+    let laps = 0;
+    for (const f of a.floors.values()) laps += f.laps;
+    return {
+      running: !a.done, done: a.done, ok: a.ok,
+      floor: a.floor, phaseLabel: a.phaseLabel,
+      gameSeconds: a.gameT, laps, stuck: a.stuck,
+    };
+  }
+
+  // Advance the pilot for up to budgetMs of wall time.
+  // Returns true when the run is finished (summit or
+  // stuck). The caller yields to the browser between
+  // batches so progress and the stop button stay live.
+  autoMeasureAdvance(budgetMs: number): boolean {
+    const a = this.auto;
+    if (!a) return true;
+    const t0 = performance.now();
+    let frames = 0;
+    while (!a.done) {
+      this.autoFrame();
+      frames += 1;
+      if (frames % 256 === 0 && performance.now() - t0 >= budgetMs)
+        break;
+    }
+    return a.done;
+  }
+
+  autoMeasureResult(
+    realSeconds: number,
+    samples: AutoMeasureSampleRow[],
+  ): AutoMeasureResult {
+    const a = this.auto;
+    const floors: AutoMeasureFloorRow[] = [];
+    if (a) {
+      const ids = [...a.floors.keys()].sort((x, y) => x - y);
+      for (const id of ids) {
+        const d = a.floors.get(id) as AutoFloorData;
+        const next = a.floors.get(id + 1);
+        const endT = next ? next.startT : a.gameT;
+        floors.push({
+          floor: id,
+          name: courseById(id).name,
+          seconds: Math.max(0, endT - d.startT),
+          laps: d.laps,
+          deaths: d.deaths,
+          bestLap: this.save.best[String(id)]?.time ?? null,
+          purchases: [...d.purchases],
+        });
+      }
+    }
+    const gaps = (ts: number[]) => {
+      const out: number[] = [];
+      for (let i = 1; i < ts.length; i++)
+        out.push((ts[i] as number) - (ts[i - 1] as number));
+      return out;
+    };
+    const rg = gaps(a?.events ?? []).sort((x, y) => x - y);
+    const cg = gaps(a?.coinEvents ?? []);
+    const bands = [0, 0, 0, 0, 0];
+    for (const g of rg) {
+      const i = g < 10 ? 0 : g < 30 ? 1 : g < 60 ? 2 : g < 180 ? 3 : 4;
+      bands[i] = (bands[i] as number) + 1;
+    }
+    const partial: Omit<AutoMeasureResult, "text"> = {
+      ok: a?.ok ?? false,
+      stuck: a?.stuck ?? null,
+      recovered: a?.recovered ?? [],
+      gameSeconds: a?.gameT ?? 0,
+      realSeconds,
+      floors,
+      rewardGapMax: rg.length ? (rg[rg.length - 1] as number) : 0,
+      rewardGapMedian: measurementPercentile(rg, 0.5),
+      rewardGapP90: measurementPercentile(rg, 0.9),
+      rewardGapBands: bands,
+      coinGapMax: cg.length ? Math.max(...cg) : 0,
+      samples,
+    };
+    return { ...partial, text: buildAutoMeasureText(partial) };
+  }
+
+  private autoLocalX(floor: number) {
+    return this.px + PW / 2 -
+      ((FLOOR_OFF[floor] ?? 0) + (floor === 1 ? HALL_W : 0));
+  }
+  private autoHeight(floor: number) {
+    return courseById(floor).floorY - (this.py + PH);
+  }
+  private autoSetPhase(phase: string, label: string) {
+    const a = this.auto as AutoState;
+    a.phase = phase;
+    a.phaseLabel = label;
+    a.phaseT = 0;
+    a.wi = 0; a.rel = 0; a.held = false;
+    a.dashed = false; a.sub = 0; a.nextWall = "east";
+  }
+
+  private autoFrame() {
+    const a = this.auto as AutoState;
+    if (a.gameT > 12 * 3600) {
+      a.stuck = `${a.floor}階・${a.phaseLabel}・ゲーム内12時間を超えた`;
+      a.done = true;
+      return;
+    }
+    if (a.phase === "decide") {
+      this.autoDecide();
+      return;
+    }
+    let inp: Partial<AutoInput> = {};
+    const limit =
+      a.phase === "lap" ? 150
+      : a.phase === "climb" ? 240
+      : a.phase === "travel" ? 120
+      : a.phase === "buy" ? 60
+      : 90;
+    if (a.phaseT > limit) {
+      this.autoStuck(limit);
+      return;
+    }
+    if (a.phase === "lap") inp = this.autoLapInput();
+    else if (a.phase === "travel") inp = this.autoTravelInput();
+    else if (a.phase === "buy") inp = this.autoBuyInput();
+    else if (a.phase === "climb") inp = this.autoClimbInput();
+    else if (a.phase === "door") {
+      if (this.grounded) this.interact();
+      if (this.districtId !== a.floor) {
+        this.autoArrive(this.districtId);
+        return;
+      }
+    } else if (a.phase === "summit") {
+      inp = { right: true };
+      if (this.save.summitClears > 0) {
+        a.events.push(a.gameT);
+        a.coinEvents.push(a.gameT);
+        a.ok = true;
+        a.done = true;
+        a.phaseLabel = "頂上に到達した";
+        return;
+      }
+    }
+    this.autoStep(inp);
+  }
+
+  private autoStep(inp: Partial<AutoInput>) {
+    const a = this.auto as AutoState;
+    const prev = this.input;
+    const next: AutoInput = { ...AUTO_NO_INPUT, ...inp };
+    this.input = next;
+    if (next.jump && !prev.jump) this.jumpPressed = true;
+    if (next.dash && !prev.dash) this.dashPressed = true;
+    if (next.down && !prev.down) this.downPressed = true;
+    a.clockMs += 1000 / 60;
+    this.tickGhosts(a.clockMs);
+    const clearsBefore = this.save.stats.clears;
+    this.update(1 / 60);
+    this.jumpPressed = false;
+    this.dashPressed = false;
+    this.downPressed = false;
+    if (this.particles.length > 400) this.particles.length = 0;
+    a.gameT += 1 / 60;
+    a.phaseT += 1 / 60;
+    if (a.phase === "lap") {
+      a.lapDeaths = Math.max(a.lapDeaths, this.deaths);
+      if (this.save.stats.clears > clearsBefore) {
+        const d = a.floors.get(a.floor) as AutoFloorData;
+        d.laps += 1;
+        d.deaths += a.lapDeaths;
+        const dur = a.gameT - a.lapStartT;
+        const natural = dur - a.lapWaitSec;
+        if (a.lapDeaths === 0 && natural > 1)
+          a.natural[a.floor] = natural;
+        a.events.push(a.gameT);
+        a.coinEvents.push(a.gameT);
+        this.ghostEcon.clear();
+        a.loc = "course";
+        this.autoSetPhase("decide", `${a.floor}階で進め方を決めている`);
+      }
+    }
+  }
+
+  private autoStuck(limit: number) {
+    const a = this.auto as AutoState;
+    const where =
+      `${a.floor}階・${a.phaseLabel}・横位置${Math.round(this.autoLocalX(a.floor))}` +
+      `・高さ${Math.round(this.autoHeight(a.floor))}・${limit}秒進まなかった`;
+    if (a.recoveries >= 2) {
+      a.stuck = where;
+      a.done = true;
+      return;
+    }
+    a.recoveries += 1;
+    a.recovered.push(where);
+    this.returnToWorkshop();
+    a.loc = "arrival";
+    // after a climb stall the technique is already owned:
+    // head back to the gallery and climb again; anything
+    // else re-enters the normal decide loop
+    const tech = abilitySoldAt(a.floor);
+    if (a.phase === "climb" && tech && this.ownedTech(tech.id)) {
+      this.autoGoGalleryThenClimb();
+    } else {
+      this.autoSetPhase("decide", `${a.floor}階で進め方を決めている`);
+    }
+  }
+
+  private autoArrive(district: number) {
+    const a = this.auto as AutoState;
+    a.events.push(a.gameT);
+    a.recoveries = 0;
+    if (district === 8) {
+      a.floor = 6;
+      a.loc = "arrival";
+      this.autoSetPhase("summit", "頂上で星冠へ歩いている");
+      return;
+    }
+    a.floor = district;
+    a.loc = "arrival";
+    if (!a.floors.has(district))
+      a.floors.set(district, {
+        startT: a.gameT, laps: 0, deaths: 0, purchases: [],
+      });
+    this.autoSetPhase("decide", `${district}階で進め方を決めている`);
+  }
+
+  // ----- purchase policy -----
+  private autoBlock(kind: string, ref: string, floor: number) {
+    const floorY = courseById(floor).floorY;
+    return this.scene.blocks.find(
+      (b) => b.floorY === floorY && b.kind === kind && b.ref === ref,
+    ) ?? null;
+  }
+  private autoBlockName(b: BlockEnt): string {
+    if (b.kind === "perk") return perkById(b.ref).name;
+    if (b.kind === "unit") return "報酬の刻印";
+    if (b.kind === "ghost") return "影狐";
+    if (b.kind === "ghostspeed") return "影狐の速さ";
+    if (b.kind === "upgrade") return abilityById(b.ref).name;
+    return b.ref;
+  }
+  private autoBlockShelf(b: BlockEnt): string {
+    return b.y < b.floorY - 300 ? "upper" : "lower";
+  }
+  private autoBlockCx(b: BlockEnt, floor: number) {
+    return b.x + BLOCK / 2 -
+      ((FLOOR_OFF[floor] ?? 0) + (floor === 1 ? HALL_W : 0));
+  }
+  private autoCost(b: BlockEnt): number {
+    const log = this.bulkPriceLogAt(b, this.bulkLevel(b));
+    return log >= 308 ? COIN_CAP : Math.pow(10, log);
+  }
+  private autoIncomePerSec(floor: number): number {
+    const c = courseById(floor);
+    const t = AUTO_LAP_SEC[floor] ?? 6.5;
+    const base = this.clearBase(floor);
+    const own = base * (1 +
+      this.speedBonusRate(t, c.par) *
+        (1 + 0.15 * this.perk("timebonus")) +
+      luckChance(this.perk("luck")) *
+        luckBonusRate(this.perk("luck"))) / t;
+    return own + this.ghostRate() / 60;
+  }
+  private autoApply(b: BlockEnt, delta: number) {
+    const f = String(Number(b.ref) || 0);
+    if (b.kind === "perk")
+      this.save.perks[b.ref] = (this.save.perks[b.ref] ?? 0) + delta;
+    else if (b.kind === "unit")
+      this.save.unit[f] = (this.save.unit[f] ?? 0) + delta;
+    else if (b.kind === "ghost")
+      this.save.ghosts[f] = (this.save.ghosts[f] ?? 0) + delta;
+    else if (b.kind === "ghostspeed")
+      this.save.ghostSpeed[f] = (this.save.ghostSpeed[f] ?? 0) + delta;
+    this.ghostEcon.clear();
+  }
+  private autoTripSec(from: string, to: string): number {
+    if (from === to) return 0.5;
+    const key = `${from}>${to}`;
+    const table: Record<string, number> = {
+      "course>lower": 4, "course>upper": 9,
+      "lower>course": 4, "upper>course": 7,
+      "lower>upper": 7, "upper>lower": 6,
+      "arrival>lower": 3, "arrival>upper": 8,
+      "arrival>course": 3,
+    };
+    return table[key] ?? 6;
+  }
+  // One-step lookahead, the same shape as the ordinary
+  // model: buy the candidate whose (wait to afford it +
+  // wait for the technique afterwards) is shortest, and
+  // only when that beats saving straight for the technique.
+  private autoGreedyPick(
+    floor: number, purse: number, loc: string,
+  ): { block: BlockEnt; cost: number } | null {
+    const tech = abilitySoldAt(floor);
+    if (!tech) return null;
+    const inc0 = this.autoIncomePerSec(floor);
+    if (inc0 <= 0) return null;
+    const techCost0 = this.price(tech.cost);
+    const tNone =
+      Math.max(0, (techCost0 - purse) / inc0) +
+      this.autoTripSec(loc, "upper");
+    let best: { block: BlockEnt; cost: number; t: number } | null = null;
+    const cands: BlockEnt[] = [];
+    for (const id of AUTO_CANDIDATE_PERKS[floor] ?? []) {
+      const b = this.autoBlock("perk", id, floor);
+      if (b) cands.push(b);
+    }
+    for (const kind of ["unit", "ghost", "ghostspeed"]) {
+      const b = this.autoBlock(kind, String(floor), floor);
+      if (b) cands.push(b);
+    }
+    for (const b of cands) {
+      const cost = this.autoCost(b);
+      const shelf = this.autoBlockShelf(b);
+      const wait = Math.max(0, (cost - purse) / inc0) +
+        this.autoTripSec(loc, shelf);
+      this.autoApply(b, 1);
+      const inc1 = this.autoIncomePerSec(floor);
+      const techCost1 = this.price(tech.cost);
+      this.autoApply(b, -1);
+      if (inc1 <= 0) continue;
+      const purseAfter = purse + inc0 * wait - cost;
+      const t = wait +
+        Math.max(0, (techCost1 - purseAfter) / inc1) +
+        this.autoTripSec(shelf, "course") +
+        this.autoTripSec("course", "upper");
+      if (!best || t < best.t) best = { block: b, cost, t };
+    }
+    if (best && best.t < tNone - 1e-9)
+      return { block: best.block, cost: best.cost };
+    return null;
+  }
+  // How many of the same block to buy in one trip: keep
+  // simulating greedy picks at the shelf while the purse
+  // covers them and the pick stays on this block.
+  private autoBatchCount(b: BlockEnt): number {
+    const a = this.auto as AutoState;
+    const shelf = this.autoBlockShelf(b);
+    let purse = this.purse();
+    let count = 0;
+    while (count < 100) {
+      const pick = this.autoGreedyPick(a.floor, purse, shelf);
+      if (!pick || pick.block !== b || purse < pick.cost) break;
+      purse -= pick.cost;
+      this.autoApply(b, 1);
+      count += 1;
+    }
+    for (let i = 0; i < count; i++) this.autoApply(b, -1);
+    return Math.max(1, count);
+  }
+
+  private autoDecide() {
+    const a = this.auto as AutoState;
+    const f = a.floor;
+    if (f >= 6) {
+      const d = a.floors.get(6) as AutoFloorData;
+      if (d.laps < 1) {
+        this.autoStartLap();
+      } else {
+        this.autoGoGalleryThenClimb();
+      }
+      return;
+    }
+    const tech = abilitySoldAt(f) as AbilityDef;
+    if (this.ownedTech(tech.id)) {
+      this.autoGoGalleryThenClimb();
+      return;
+    }
+    const purse = this.purse();
+    if (purse >= this.price(tech.cost)) {
+      const b = this.autoBlock("upgrade", tech.id, f) as BlockEnt;
+      a.target = b;
+      a.buyCount = 1;
+      a.afterBuy = "climb";
+      this.autoTravelToBlock(b, `${f}階で${tech.name}を買いに向かっている`);
+      return;
+    }
+    const pick = this.autoGreedyPick(f, purse, a.loc);
+    if (pick && purse >= pick.cost) {
+      a.target = pick.block;
+      a.buyCount = 0; // counted at the shelf
+      a.afterBuy = "decide";
+      this.autoTravelToBlock(
+        pick.block,
+        `${f}階で${this.autoBlockName(pick.block)}を買いに向かっている`);
+      return;
+    }
+    this.autoStartLap();
+  }
+
+  private autoStartLap() {
+    const a = this.auto as AutoState;
+    if (a.loc !== "course" && this.activeCourseId !== a.floor) {
+      a.steps = [{ kind: "course", tx: 0, th: 0 }];
+      a.stepT = 0;
+      a.afterBuy = "lap";
+      this.autoSetPhase("travel", `${a.floor}階のアスレへ向かっている`);
+      return;
+    }
+    const natural = a.natural[a.floor] ?? 6.5;
+    const waitSec = Math.max(
+      0, (AUTO_LAP_SEC[a.floor] ?? 6.5) - natural - this.timer);
+    a.lapWaitFrames = Math.round(waitSec * 60);
+    a.lapWaitSec = a.lapWaitFrames / 60;
+    a.lapStartT = a.gameT;
+    a.lapDeaths = 0;
+    a.clears0 = this.save.stats.clears;
+    this.autoSetPhase("lap", `${a.floor}階を周回している`);
+  }
+
+  // ----- travel -----
+  private autoTravelToBlock(b: BlockEnt, label: string) {
+    const a = this.auto as AutoState;
+    const f = a.floor;
+    const shelf = this.autoBlockShelf(b);
+    const cx = this.autoBlockCx(b, f);
+    const steps: AutoState["steps"] = [];
+    if (shelf === "upper" && a.loc !== "upper") {
+      if (f === 1) {
+        steps.push({ kind: "walk", tx: 0, th: 0 });
+        steps.push({ kind: "walk", tx: -15, th: 150 });
+        steps.push({ kind: "walk", tx: 80, th: 285 });
+      } else {
+        steps.push({ kind: "walk", tx: 60, th: 0 });
+        steps.push({ kind: "walk", tx: 120, th: 285 });
+      }
+    }
+    if (shelf === "lower" && a.loc === "upper") {
+      steps.push({ kind: "walk", tx: 372, th: 285 });
+      steps.push({ kind: "drop", tx: 0, th: 0 });
+    }
+    steps.push({
+      kind: "walk", tx: cx, th: shelf === "upper" ? 285 : 0,
+    });
+    a.steps = steps;
+    a.stepT = 0;
+    this.autoSetPhase("travel", label);
+  }
+  private autoGoGalleryThenClimb() {
+    const a = this.auto as AutoState;
+    const f = a.floor;
+    if (a.loc === "upper") {
+      this.autoSetPhase("climb", `${f}階の囲いの屋根へ登っている`);
+      return;
+    }
+    const steps: AutoState["steps"] = [];
+    if (f === 1) {
+      steps.push({ kind: "walk", tx: 0, th: 0 });
+      steps.push({ kind: "walk", tx: -15, th: 150 });
+      steps.push({ kind: "walk", tx: 80, th: 285 });
+    } else {
+      steps.push({ kind: "walk", tx: 60, th: 0 });
+      steps.push({ kind: "walk", tx: 120, th: 285 });
+    }
+    steps.push({ kind: "walk", tx: 664, th: 285 });
+    a.steps = steps;
+    a.stepT = 0;
+    a.afterBuy = "climb";
+    a.target = null;
+    this.autoSetPhase("travel", `${f}階の画廊へ向かっている`);
+  }
+  private autoTravelInput(): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    const step = a.steps[0];
+    if (!step) {
+      this.autoTravelDone();
+      return {};
+    }
+    a.stepT += 1 / 60;
+    if (a.stepT > 45) {
+      this.autoStuck(45);
+      return {};
+    }
+    const cx = this.autoLocalX(a.floor);
+    const h = this.autoHeight(a.floor);
+    if (step.kind === "drop") {
+      if (a.stepT < 0.05) return { down: true };
+      if (this.grounded && h < 30) {
+        a.steps.shift();
+        a.stepT = 0;
+        a.loc = "lower";
+      }
+      return {};
+    }
+    if (step.kind === "course") {
+      if (this.activeCourseId === a.floor && cx > 750) {
+        a.steps.shift();
+        a.stepT = 0;
+        a.loc = "course";
+        this.autoTravelDone();
+        return {};
+      }
+      if (a.loc === "upper" && h > 200) {
+        // drop through the gallery east end first
+        if (cx < 690) return { right: true };
+        if (a.stepT < 0.05 || this.grounded) return { down: true };
+        return {};
+      }
+      return { right: true };
+    }
+    // walk
+    if (this.grounded &&
+        Math.abs(cx - step.tx) < 14 && Math.abs(h - step.th) < 30) {
+      a.steps.shift();
+      a.stepT = 0;
+      a.wi = 0; a.rel = 0; a.held = false;
+      if (a.steps.length === 0) this.autoTravelDone();
+      return {};
+    }
+    return this.autoWaypointInput(
+      [[step.tx, step.th]], 14, 30);
+  }
+  private autoTravelDone() {
+    const a = this.auto as AutoState;
+    if (a.afterBuy === "lap") {
+      a.afterBuy = "decide";
+      this.autoStartLap();
+      return;
+    }
+    if (a.afterBuy === "climb" && !a.target) {
+      a.loc = "upper";
+      this.autoSetPhase("climb", `${a.floor}階の囲いの屋根へ登っている`);
+      return;
+    }
+    const b = a.target as BlockEnt;
+    a.loc = this.autoBlockShelf(b);
+    a.buyLevel0 = this.bulkLevel(b);
+    a.bonks0 = this.save.stats.bonks;
+    a.tries = 0;
+    if (b.kind !== "upgrade" && a.buyCount === 0)
+      a.buyCount = this.autoBatchCount(b);
+    this.autoSetPhase(
+      "buy", `${a.floor}階で${this.autoBlockName(b)}を買っている`);
+  }
+
+  private autoBuyInput(): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    const b = a.target as BlockEnt;
+    const levelNow = b.kind === "upgrade"
+      ? (this.ownedTech(b.ref) ? 1 : 0)
+      : this.bulkLevel(b);
+    const want = b.kind === "upgrade" ? 1 : a.buyLevel0 + a.buyCount;
+    if (levelNow >= want) {
+      const d = a.floors.get(a.floor) as AutoFloorData;
+      const name = this.autoBlockName(b);
+      const last = d.purchases[d.purchases.length - 1];
+      const m = last?.match(/^(.*)×(\d+)$/);
+      if (last === name || (m && m[1] === name)) {
+        const n = (m ? Number(m[2]) : 1) + a.buyCount;
+        d.purchases[d.purchases.length - 1] = `${name}×${n}`;
+      } else {
+        d.purchases.push(
+          a.buyCount > 1 ? `${name}×${a.buyCount}` : name);
+      }
+      a.events.push(a.gameT);
+      this.ghostEcon.clear();
+      this.infoCache.clear();
+      a.target = null;
+      if (a.afterBuy === "climb") {
+        a.loc = "upper";
+        this.autoSetPhase(
+          "climb", `${a.floor}階の囲いの屋根へ登っている`);
+      } else {
+        this.autoSetPhase(
+          "decide", `${a.floor}階で進め方を決めている`);
+      }
+      return {};
+    }
+    if (b.kind !== "upgrade" && a.buyCount > 1) {
+      // bulk purchase at the block, the panel's own path
+      if (this.nearBlock === b) {
+        if (this.buyBulk(b.kind, b.ref, a.buyCount)) return {};
+        a.tries += 1;
+        if (a.tries > 3) this.autoStuck(0);
+        return {};
+      }
+      return {}; // wait for the near-block scan
+    }
+    // single purchase: head-butt from under the block
+    const cx = this.autoLocalX(a.floor);
+    const tx = this.autoBlockCx(b, a.floor);
+    if (this.grounded && Math.abs(cx - tx) > 12)
+      return { left: cx > tx, right: cx < tx };
+    if (this.grounded) {
+      a.held = true;
+      return { jump: true };
+    }
+    if (this.vy > 0) a.held = false;
+    return { jump: a.held };
+  }
+
+  // ----- steering controllers -----
+  private autoWaypointInput(
+    wps: AutoWp[], advanceR: number, dhAir: number,
+  ): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    const cx = this.autoLocalX(a.floor);
+    const h = this.autoHeight(a.floor);
+    while (a.wi < wps.length - 1) {
+      const wp = wps[a.wi] as AutoWp;
+      if (this.grounded &&
+          Math.abs(cx - wp[0]) < advanceR &&
+          Math.abs(h - wp[1]) < 60) {
+        a.wi += 1;
+        a.dashed = false;
+      } else break;
+    }
+    const wp = wps[Math.min(a.wi, wps.length - 1)] as AutoWp;
+    const [tx, th, mode] = wp;
+    const dx = tx - cx;
+    const dh = th - h;
+    let jump = false;
+    let dash = false;
+    let down = false;
+    let left = dx < -10;
+    let right = dx > 10;
+    if (a.rel > 0) a.rel -= 1;
+    if (mode === "dash") {
+      right = true; left = false;
+      if (this.grounded && !a.dashed && cx > tx - 430) {
+        dash = true;
+        a.dashed = true;
+      }
+    } else if (mode === "blocktop") {
+      if (this.grounded && dh > 45) jump = true;
+      else if (!this.grounded && this.vy > -60 && dh > 60 &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (a.held && !this.grounded && this.vy < -150) jump = true;
+      if (!this.grounded && (this.vy > 0 || cx > tx - 15)) {
+        left = false; right = false;
+      }
+    } else if (mode === "glide4") {
+      // 4F climb: run east off the 960 shelf, spend the air
+      // jumps under the ceiling, glide, dive under the fin
+      // (underside 740) and flare onto the 920 landing
+      right = true; left = false;
+      if (this.grounded && h > 900) {
+        // run east off the shelf
+      } else if (!this.grounded && !this.gliding && this.vy > 120 &&
+          h < 985 && cx > 165 && this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (!this.grounded && !this.gliding &&
+          this.airJumps >= this.airJumpMax && this.vy > 160) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (this.gliding) {
+        down = cx < 520 ? h > 845
+          : (cx >= 610 && cx < 705 && h > 545);
+        if (cx >= 430) {
+          jump = h < 935 && !down;
+          left = cx > 700;
+          right = cx < 640;
+        }
+      } else if (a.held && !this.grounded && this.vy < -200) jump = true;
+    } else if (mode === "chimney5") {
+      // 5F climb chimney: west face 324 (bottom 700), east
+      // face 434 (bottom 620), landing at 1400
+      if (h > 1350) { left = cx > 300; right = cx < 200; }
+      else if (this.grounded && h < 660) {
+        right = cx < 395; left = cx > 415;
+        if (cx > 385) { jump = true; a.nextWall = "east"; }
+      } else {
+        const nearEast = cx > 400;
+        const nearWest = cx < 358 && h > 710;
+        if ((a.nextWall === "east" && nearEast) ||
+            (a.nextWall === "west" && nearWest)) {
+          if (this.vy > -260) {
+            if (a.held) a.rel = 2;
+            else {
+              jump = true;
+              a.nextWall = a.nextWall === "east" ? "west" : "east";
+            }
+          } else if (a.held && this.vy < -60) jump = true;
+        } else if (a.held && this.vy < -60) jump = true;
+        if (a.nextWall === "east") { right = this.vx < 240; left = false; }
+        else { left = this.vx > -240; right = false; }
+      }
+    } else {
+      if (mode !== "spring" && this.grounded && dh > 45 &&
+          dh <= 560 && Math.abs(dx) < 420) jump = true;
+      else if (!this.grounded && !this.gliding && dh > dhAir &&
+          this.vy > -60 && this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (a.held && !this.grounded && this.vy < -150 && dh > 0)
+        jump = true;
+    }
+    if (a.rel > 0) jump = false;
+    a.held = jump;
+    return { left, right, jump, dash, down };
+  }
+
+  private autoLapInput(): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    if (a.lapWaitFrames > 0) {
+      a.lapWaitFrames -= 1;
+      return {};
+    }
+    const f = a.floor;
+    if (f === 4) return this.autoLap4Input();
+    if (f === 5) return this.autoLap5Input();
+    if (f === 6) return this.autoLap6Input();
+    const wps: Record<number, AutoWp[]> = {
+      1: [[1150, 0, "spring"], [1450, 230, "spring"],
+        [1050, 360], [1210, 490], [1260, 620], [1440, 760]],
+      2: [[1310, 0], [1480, 300], [1250, 430],
+        [1330, 560], [1230, 670], [1440, 760]],
+      3: [[1310, 0], [1480, 450], [1250, 570],
+        [1330, 690], [1440, 760]],
+    };
+    return this.autoWaypointInput(wps[f] as AutoWp[], 85, 80);
+  }
+
+  private autoLap4Input(): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    const cx = this.autoLocalX(4);
+    const h = this.autoHeight(4);
+    let jump = false;
+    let dash = false;
+    let left = false;
+    let right = false;
+    if (a.rel > 0) a.rel -= 1;
+    if (a.sub === 0) {
+      // low hop + air dash over the spike bed 920..1340
+      right = true;
+      if (this.grounded && cx > 872 && cx < 905 && !a.dashed)
+        jump = true;
+      else if (!this.grounded && !a.dashed && cx > 922) {
+        dash = true;
+        a.dashed = true;
+      }
+      if (this.grounded && cx > 1360) a.sub = 1;
+      if (this.grounded && cx < 700) a.dashed = false;
+    } else {
+      const lift = this.scene.movers.find(
+        (m) => Math.abs(m.x0 - ((FLOOR_OFF[4] ?? 0) + 1390)) < 2);
+      const liftH = lift
+        ? courseById(4).floorY - lift.cy : 0;
+      if (h > 700) { right = cx < 1470; left = cx > 1500; }
+      else if (this.grounded && h < 60) {
+        right = cx < 1460; left = cx > 1500;
+        if (liftH < 200 && cx > 1400 && cx < 1550) jump = true;
+      } else if (!this.grounded && h < 200 && this.vy > 0 &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (a.held && !this.grounded && this.vy < -150) jump = true;
+      if (this.grounded && h > 60) {
+        left = cx > 1500 && this.vx > -70;
+        right = cx < 1440 && this.vx < 70;
+      }
+    }
+    if (a.rel > 0) jump = false;
+    a.held = jump;
+    return { left, right, jump, dash };
+  }
+
+  private autoLap5Input(): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    const cx = this.autoLocalX(5);
+    const h = this.autoHeight(5);
+    let jump = false;
+    let left = false;
+    let right = false;
+    let down = false;
+    if (a.rel > 0) a.rel -= 1;
+    if (a.sub === 0) {
+      // board the lift at its west strip (the spiked shelf
+      // underside crushes a centred rider), ride to 900
+      const lift = this.scene.movers.find(
+        (m) => Math.abs(m.x0 - ((FLOOR_OFF[5] ?? 0) + 860)) < 2);
+      const liftH = lift
+        ? courseById(5).floorY - lift.cy : 0;
+      if (this.grounded && h > 850) a.sub = 1;
+      else if (this.grounded && h < 60) {
+        right = cx < 845; left = cx > 875;
+        if (liftH < 230 && cx > 815 && cx < 895) jump = true;
+      } else if (!this.grounded && h < liftH - 15 && this.vy > 0 &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (a.held && !this.grounded && this.vy < -150) jump = true;
+      if (!this.grounded && h < 400) {
+        left = cx > 868; right = cx < 842;
+      }
+      if (this.grounded && h > 60 && h <= 850) {
+        left = cx > 862 && this.vx > -60;
+        right = cx < 848 && this.vx < 60;
+      }
+    } else if (a.sub === 1) {
+      // hop west onto the cloud 800..880 at 960
+      if (this.grounded && h > 930 && cx < 900) a.sub = 2;
+      else {
+        left = cx > 845; right = cx < 825;
+        if (this.grounded && h > 850 && cx < 1010) jump = true;
+        else if (!this.grounded && this.vy > -60 &&
+            this.airJumps < this.airJumpMax && h < 990) {
+          if (a.held) a.rel = 2; else jump = true;
+        } else if (a.held && !this.grounded && this.vy < -150) jump = true;
+      }
+    } else {
+      // glide east, dive under the fin, flare to the landing
+      right = true;
+      if (this.grounded && h > 930 && cx > 855) jump = true;
+      else if (!this.grounded && !this.gliding && this.vy > -40 &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (!this.grounded && !this.gliding &&
+          this.airJumps >= this.airJumpMax && this.vy > 160) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (this.gliding) {
+        if (cx < 1300) down = h > 545;
+        else {
+          jump = h < 915;
+          left = cx > 1520;
+          right = cx < 1450;
+        }
+      } else if (a.held && !this.grounded && this.vy < -200) jump = true;
+      if (this.grounded && h < 400) a.sub = 0;
+    }
+    if (a.rel > 0) jump = false;
+    a.held = jump;
+    return { left, right, jump, down };
+  }
+
+  private autoLap6Input(): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    const cx = this.autoLocalX(6);
+    const h = this.autoHeight(6);
+    let jump = false;
+    let left = false;
+    let right = false;
+    if (a.rel > 0) a.rel -= 1;
+    if (h > 845) { left = cx > 1500; right = cx < 1470; }
+    else if (this.grounded && h < 40) {
+      right = cx < 1405; left = cx > 1425;
+      if (cx > 1395) { jump = true; a.nextWall = "east"; }
+    } else {
+      // chimney: west face 1344 (bottom 200), east face
+      // 1454; kick the east wall first, then alternate
+      const nearEast = cx > 1432;
+      const nearWest = cx < 1366 && h > 205;
+      if ((a.nextWall === "east" && nearEast) ||
+          (a.nextWall === "west" && nearWest)) {
+        if (this.vy > -260) {
+          if (a.held) a.rel = 2;
+          else {
+            jump = true;
+            a.nextWall = a.nextWall === "east" ? "west" : "east";
+          }
+        } else if (a.held && this.vy < -60) jump = true;
+      } else if (a.held && this.vy < -60) jump = true;
+      if (a.nextWall === "east") right = this.vx < 240;
+      else left = this.vx > -240;
+    }
+    if (a.rel > 0) jump = false;
+    a.held = jump;
+    return { left, right, jump };
+  }
+
+  private autoClimbInput(): Partial<AutoInput> {
+    const a = this.auto as AutoState;
+    const cx = this.autoLocalX(a.floor);
+    const h = this.autoHeight(a.floor);
+    if (this.grounded &&
+        Math.abs(cx - 1150) < 50 && Math.abs(h - 1062) < 40) {
+      this.autoSetPhase(
+        "door", a.floor >= 6 ? "頂上へのドアを開けている"
+          : `${a.floor + 1}階へのドアを開けている`);
+      return {};
+    }
+    const routes: Record<number, AutoWp[]> = {
+      1: [[420, 285], [528, 428], [620, 670], [340, 790],
+        [124, 940], [460, 1010], [800, 1062], [884, 1260],
+        [1030, 1210], [1150, 1062]],
+      2: [[500, 285], [600, 428, "blocktop"], [620, 820],
+        [340, 970], [124, 1120], [520, 1120], [800, 1062],
+        [884, 1260], [1030, 1210], [1150, 1062]],
+      3: [[124, 620], [620, 620, "dash"], [620, 980],
+        [800, 1062], [884, 1260], [1030, 1210], [1150, 1062]],
+      4: [[74, 620], [74, 800], [49, 960], [668, 920, "glide4"],
+        [615, 920], [708, 1032, "blocktop"], [800, 1062],
+        [884, 1260], [1030, 1210], [1150, 1062]],
+      5: [[124, 620], [380, 620], [240, 1400, "chimney5"],
+        [700, 1480], [884, 1540], [1030, 1210], [1150, 1062]],
+      6: [[124, 620], [660, 620, "dash"], [620, 1080],
+        [800, 1062], [884, 1260], [1030, 1210], [1150, 1062]],
+    };
+    return this.autoWaypointInput(routes[a.floor] as AutoWp[], 50, 30);
+  }
+
+  // Real-time sample scenes for frame rate and input
+  // latency, staged on the measurement instance after the
+  // playthrough (techniques and shadow foxes present, so
+  // draw cost is late-game representative). Each scene
+  // runs at display cadence on the measurement canvas;
+  // work time is update+draw measured around the calls,
+  // input latency is the synthetic jump press to the end
+  // of the draw that shows it.
+  async runAutoMeasureSamples(
+    qualities: QualityMode[],
+  ): Promise<AutoMeasureSampleRow[]> {
+    const rows: AutoMeasureSampleRow[] = [];
+    const scenes: { name: string; stage: () => void }[] = [
+      { name: "1階工房", stage: () => {
+        this.districtId = 1;
+        this.activeCourseId = 0;
+        const b = this.autoBlock("ghost", "1", 1);
+        this.px = (b ? b.x + BLOCK / 2 : HALL_W + 432) - PW / 2;
+        this.py = HUB_Y - PH;
+        this.nearBlock = b;
+      } },
+      { name: "1階アスレ", stage: () => {
+        this.districtId = 1;
+        this.enterCourse(1, true);
+      } },
+      { name: "4階アスレ", stage: () => {
+        this.districtId = 4;
+        this.enterCourse(4, true);
+      } },
+      { name: "6階アスレ", stage: () => {
+        this.districtId = 6;
+        this.enterCourse(6, true);
+      } },
+      { name: "頂上", stage: () => {
+        this.districtId = 8;
+        this.activeCourseId = 0;
+        this.px = (FLOOR_OFF[8] ?? 0) + 1100;
+        this.py = TOP_Y - PH;
+        this.nearBlock = null;
+      } },
+    ];
+    const raf = () =>
+      new Promise<number>((r) => requestAnimationFrame((t) => r(t)));
+    for (const q of qualities) {
+      this.setQuality(q);
+      for (const scene of scenes) {
+        scene.stage();
+        this.vx = 0; this.vy = 0; this.facing = 1;
+        this.grounded = true;
+        this.input = { ...AUTO_NO_INPUT };
+        const frameMs: number[] = [];
+        const workMs: number[] = [];
+        const inputMs: number[] = [];
+        let last = await raf();
+        const total = 92; // 20 warmup + 72 measured
+        for (let i = 0; i < total; i++) {
+          const now = await raf();
+          const press = i >= 20 && (i - 20) % 24 === 0;
+          const jumpHeld = i >= 20 && (i - 20) % 24 < 10;
+          this.input = {
+            ...AUTO_NO_INPUT, right: true, jump: jumpHeld,
+          };
+          if (press) this.jumpPressed = true;
+          const w0 = performance.now();
+          this.update(1 / 60);
+          this.jumpPressed = false;
+          this.draw();
+          const w1 = performance.now();
+          if (i >= 20) {
+            frameMs.push(now - last);
+            workMs.push(w1 - w0);
+            if (press) inputMs.push(w1 - now);
+          }
+          last = now;
+          if (this.particles.length > 400) this.particles.length = 0;
+        }
+        const sorted = [...frameMs].sort((x, y) => x - y);
+        const totalMs = frameMs.reduce((s, v) => s + v, 0);
+        const longest = sorted[sorted.length - 1] ?? 16.7;
+        const avg = (xs: number[]) =>
+          xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0;
+        rows.push({
+          screen: scene.name,
+          qualityName: MEASUREMENT_QUALITY_NAMES[q],
+          frames: frameMs.length,
+          avgFps: measurementRound1(frameMs.length / (totalMs / 1000)),
+          minFps: measurementRound1(1000 / longest),
+          frameAvgMs: measurementRound1(avg(frameMs)),
+          frameP95Ms: measurementRound1(
+            measurementPercentile(sorted, 0.95)),
+          workAvgMs: measurementRound1(avg(workMs)),
+          workMaxMs: measurementRound1(Math.max(...workMs)),
+          inputCount: inputMs.length,
+          inputAvgMs: measurementRound1(avg(inputMs)),
+          inputMaxMs: measurementRound1(
+            inputMs.length ? Math.max(...inputMs) : 0),
+        });
+      }
+    }
+    this.input = { ...AUTO_NO_INPUT };
+    return rows;
+  }
+
   private pushRaw(ring: number[], v: number) {
     ring.push(v);
     if (ring.length > 240) ring.shift();
   }
   private pct(ring: number[]) {
-    if (!ring.length) return { n: 0, p50: 0, p95: 0, max: 0 };
+    if (!ring.length) return { n: 0, avg: 0, p50: 0, p95: 0, max: 0 };
     const a = [...ring].sort((x, y) => x - y);
     const at = (q: number) =>
       Math.round((a[Math.min(a.length - 1, Math.floor(q * a.length))] as number) * 10) / 10;
-    return { n: a.length, p50: at(0.5), p95: at(0.95), max: at(1) };
+    const avg = Math.round(
+      (a.reduce((x, y) => x + y, 0) / a.length) * 100) / 100;
+    return { n: a.length, avg, p50: at(0.5), p95: at(0.95), max: at(1) };
   }
   // input latency, measured not guessed: stamped when a
   // key / touch press lands, settled at the end of the
@@ -5991,10 +9979,17 @@ export class Game {
     }
     return best;
   }
-  private stampInput(t: number) {
-    if (!this.started || this.paused || this.inputStampAt !== 0) return;
+  private stampInput(t: number, kind = "other") {
+    if (!this.started || this.paused) return;
+    if (kind === "jump") {
+      this.lastJumpAt = this.stampOf(t);
+      this.lastJumpFrame = this.frameSeq;
+    }
+    if (this.inputStampAt !== 0) return;
     this.inputStampAt = this.stampOf(t);
     this.inputHandlerAt = performance.now();
+    this.inputKind = kind;
+    this.inputFrameAt = this.frameSeq;
   }
   private inputLatencyEma = 0;
   private inputLatencyMax = 0;
@@ -6128,6 +10123,10 @@ export class Game {
   private arenaMode: ArenaMode = "online";
   private weaponRule: WeaponRule = "all";
   private teamSize = 2;
+  // duel map whose geometry is in the scene right now;
+  // chosen in the lobby (random resolves before entry) and
+  // fixed for the whole match, spectating included
+  private arenaMapId = 0;
   // rated match state, mirrored from the server heartbeat
   private rating = 1500;
   private ratedWins = 0;
@@ -6230,6 +10229,7 @@ export class Game {
     stuckT: number; detourDir: number; detourUntil: number;
     routeUntil: number; lastX: number;
     wallFails: number; wallFailAt: number; airJumpAt: number;
+    wallKickAt: number;
     patrolIdx: number;
     // anti-stall bookkeeping: when a foe was last actually
     // seen, when this bot last dealt damage, when the next
@@ -6241,7 +10241,8 @@ export class Game {
     pinX: number; pinY: number; pinSince: number;
     repositions: number;
     ai: { switches: number; dodges: number; dashes: number;
-      jumps: number; retreats: number; shots: number; swings: number };
+      jumps: number; retreats: number; shots: number; swings: number;
+      kicks: number };
   }[] = [];
 
   constructor(canvas: HTMLCanvasElement, save: SaveData, cb: Callbacks) {
@@ -6318,23 +10319,7 @@ export class Game {
       }
     }
     this.camY = HUB_Y - 560;
-    // resolve each solid's colours once, and index every solid into
-    // the grid cells it overlaps so a physics step only tests the
-    // handful near the fox instead of the whole tower
-    this.scene.solids.forEach((sol, i) => {
-      sol.idx = i;
-      sol.theme = themeAt(sol.y + 10);
-      const cell = 160;
-      const x0 = Math.floor(sol.x / cell), x1 = Math.floor((sol.x + sol.w) / cell);
-      const y0 = Math.floor(sol.y / cell), y1 = Math.floor((sol.y + sol.h) / cell);
-      for (let gx = x0; gx <= x1; gx++)
-        for (let gy = y0; gy <= y1; gy++) {
-          const key = this.solidCellKey(gx, gy);
-          const bucket = this.solidGrid.get(key);
-          if (bucket) bucket.push(sol);
-          else this.solidGrid.set(key, [sol]);
-        }
-    });
+    this.rebuildSolidGrid();
     this.rebuildGhosts();
     this.applyOffline();
     // lettering sprites painted before the web fonts land
@@ -6423,7 +10408,7 @@ export class Game {
       state: () => JSON.parse(JSON.stringify(this.save)) as SaveData,
       pos: () => ({
         x: this.px, y: this.py, vx: this.vx, vy: this.vy,
-        grounded: this.grounded,
+        grounded: this.grounded, facing: this.facing,
         timer: this.timer, coins: this.purse(),
         gliding: this.gliding, airJumps: this.airJumps,
         airJumpMax: this.airJumpMax, timerHold: this.timerHold,
@@ -6488,6 +10473,15 @@ export class Game {
         petTilt: Math.round(this.petTilt * 1000) / 1000,
         priceLevel: this.priceLevel(),
       }),
+      bench: () => this.benchPerf(),
+      cullPredict: (on: boolean) => {
+        this.cullPredict = on;
+        this.visHystObj = new WeakMap();
+        this.visHystKey.clear();
+        this.cullDrawnEma = 0;
+        this.cullDrawnMax = 0;
+        this.cullFrames = 0;
+      },
       perf: () => ({
         frameMs: Math.round(this.frameEma * 10000) / 10,
         drawMs: Math.round(this.drawEma * 10000) / 10,
@@ -6510,13 +10504,63 @@ export class Game {
         budgetScale: Math.round(this.budgetScale * 100) / 100,
         candidates: this.lastCandidates,
         solids: this.scene.solids.length,
+        // exploration slice: entity-window queries vs the
+        // full lists they replaced, plus map dimensions
+        cullChecks: this.cullChecks,
+        cullQueries: this.cullQueries,
+        cullAvg: this.cullQueries
+          ? Math.round((this.cullChecks / this.cullQueries) * 10) / 10 : 0,
+        sceneCounts: {
+          doors: this.scene.doors.length,
+          springs: this.scene.springs.length,
+          spikes: this.scene.spikes.length,
+          caches: this.scene.caches.length,
+          shards: this.scene.shards.length,
+          hints: this.scene.hints.length,
+          blocks: this.scene.blocks.length,
+          movers: this.scene.movers.length,
+          signs: this.scene.signs.length,
+          pedestals: this.scene.pedestals.length,
+        },
+        mapMetrics: MAP_METRICS,
         blockSprites: this.blockSprites.size,
         drawPartsMs: this.drawPartEma.map((v) => Math.round(v * 10) / 10),
-        buildMark: "cg-staticfurniture-0909",
+        buildMark: "cg-fixedstep-1010",
+        // fixed-timestep evidence: step rate, accumulator
+        // remainder (always under one step), off-screen
+        // fx/projectiles skipped by the draw culls, and
+        // the dynamic-resolution floors this quality may
+        // never cross (autoScale floor / budgetScale
+        // floor / absolute dpr floor in draw())
+        physHz: Math.round(1 / this.physDt),
+        physAccMs: Math.round(this.physAcc * 10000) / 10,
+        fxCulled: this.fxCulled,
+        projCulled: this.projCulled,
+        scaleFloor: this.perf ? 0.5 : this.light ? 0.58 : 0.55,
+        budgetFloor: 0.32,
+        dprFloor: this.save.quality === "pretty" ? 0.5 : 0.3,
         layerRepaints: this.layerRepaints,
+        cullDrawnAvg: Math.round(this.cullDrawnEma * 10) / 10,
+        cullDrawnMax: this.cullDrawnMax,
+        cullFrames: this.cullFrames,
+        cullLead: [this.cullLeadL, this.cullLeadR,
+          this.cullLeadT, this.cullLeadB].map((v) => Math.round(v)),
+        camVel: [Math.round(this.camVelX), Math.round(this.camVelY)],
+        cullPredict: this.cullPredict,
         drawPct: this.pct(this.drawRaw),
         updatePct: this.pct(this.updateRaw),
         inputPct: this.pct(this.inputRaw),
+        framePct: this.pct(this.frameRaw),
+        frameOver33: this.frameRaw.filter((v) => v > 33.4).length,
+        inputKinds: Object.fromEntries(
+          [...this.inputKindRaw.entries()].map(([k, r]) => [k, {
+            ms: this.pct(r.ms), frames: this.pct(r.frames),
+          }])),
+        headbutt: {
+          ms: this.pct(this.headbuttMsRaw),
+          frames: this.pct(this.headbuttFramesRaw),
+        },
+        bench: { ...this.benchData }, 
         hudMs: Math.round(this.hudEma * 10) / 10,
         hudEmits: this.hudEmits,
         hudSkips: this.hudSkips,
@@ -6529,6 +10573,14 @@ export class Game {
     this.ghostClock = this.last;
     const loop = (now: number) => {
       if (this.destroyed) return;
+      if (this.benching || this.measuringOverlap) {
+        // bench sections drive update/draw themselves;
+        // the live loop must not run the game (or sample
+        // frame times) between their awaited handshakes
+        this.last = now;
+        this.raf = requestAnimationFrame(loop);
+        return;
+      }
       // shadow-fox income runs on real elapsed time, every frame,
       // whatever the screen is doing — title, pause, settings, or
       // a frame rate too laggy for the capped physics dt. The
@@ -6557,6 +10609,15 @@ export class Game {
         // react fast to a drop below 30fps, ease back slowly
         const k = rawDt > 0.033 ? 0.22 : 0.05;
         this.frameEma = this.frameEma * (1 - k) + rawDt * k;
+        this.pushRaw(this.frameRaw, rawDt * 1000);
+      }
+      // Opt-in measurement only: one boolean check in normal
+      // play. A named DOM screen keeps recording while the
+      // tower is paused behind that screen; settings and the
+      // pause sheet have no override, so neither is recorded.
+      if (this.measuring && this.started && rawDt > 0 && rawDt <= 1 &&
+          (!this.paused || this.measurementScreenOverride)) {
+        this.recordMeasurementFrame(now, rawDt * 1000);
       }
       if (this.started && !this.paused && this.adaptWarmup > 0)
         this.adaptWarmup -= 1;
@@ -6619,7 +10680,7 @@ export class Game {
               Math.sqrt(0.027 / this.frameEma));
             this.autoScale = Math.max(floor, this.autoScale * factor);
             this.physics60 = true;
-            this.adaptCooldown = 900;
+            this.adaptCooldown = 300;
           } else
           // frame interval is the truth: GPU compositing time
           // never shows in draw/update ms, so a GPU-bound
@@ -6629,16 +10690,20 @@ export class Game {
             const over = Math.min(2.4, this.frameEma / 0.022);
             const step = 0.05 + 0.1 * (over - 1);
             this.autoScale = Math.max(floor, this.autoScale - step);
-            this.adaptCooldown = 360; // climb back slowly: no oscillation
+            this.adaptCooldown = 240; // climb back slowly: no oscillation
           } else if (
             !missing &&
             this.frameEma < 0.0165 &&
-            work < 0.006 &&
+            // a coarse clock reports work in whole frame
+            // leaps, so work < 6ms can never hold there and
+            // shed resolution never climbed back; the
+            // frame interval itself is the honest signal
+            (work < 0.006 || this.clockCoarse) &&
             this.adaptCooldown === 0 &&
             this.autoScale < 1
           ) {
-            this.autoScale = Math.min(1, this.autoScale + 0.02);
-            this.adaptCooldown = 600;
+            this.autoScale = Math.min(1, this.autoScale + 0.04);
+            this.adaptCooldown = 180;
           }
         }
       }
@@ -6656,7 +10721,7 @@ export class Game {
           // restores them with headroom
           const f = Math.max(0.82, Math.sqrt(0.018 / this.frameEma));
           this.budgetScale = Math.max(0.32, this.budgetScale * f);
-          this.budgetCooldown = 600;
+          this.budgetCooldown = 300;
         } else if (this.frameEma < 0.0175 &&
             this.budgetCooldown === 0 && this.budgetScale < 1) {
           this.budgetScale = Math.min(1, this.budgetScale * 1.03);
@@ -6674,7 +10739,13 @@ export class Game {
       }
       if (this.paused && this.pausedDrawn) {
         // the pause / settings sheet covers the canvas: painting
-        // the frozen tower sixty times a second is pure waste
+        // the frozen tower sixty times a second is pure waste.
+        // Presses landing here are menu input: discard them
+        // so none fires on the first step after resuming.
+        this.jumpPressed = false;
+        this.dashPressed = false;
+        this.downPressed = false;
+        this.pressHold = 0;
         this.raf = requestAnimationFrame(loop);
         return;
       }
@@ -6684,6 +10755,7 @@ export class Game {
         this.raf = requestAnimationFrame(loop);
         return;
       }
+      this.frameSeq += 1;
       const t0 = performance.now();
       this.update(dt * (!this.started ? 2 : 1));
       const t1 = performance.now();
@@ -6694,10 +10766,25 @@ export class Game {
       // poison the average (and block resolution climbing) for
       // seconds afterwards
       if (this.started && !this.paused && this.adaptWarmup === 0) {
-        this.updateEma =
-          this.updateEma * 0.88 + Math.min(0.034, (t1 - t0) / 1000) * 0.12;
-        this.drawEma =
-          this.drawEma * 0.88 + Math.min(0.034, (t2 - t1) / 1000) * 0.12;
+        // cg-latency-1221: a span longer than twice the
+        // frame that contains it cannot be real work — it
+        // is a coarse/quantised clock (some webviews step
+        // performance.now() in whole 16ms leaps, so a 1ms
+        // draw reports 176ms). Feeding that into the EMAs
+        // pinned drawMs at the 34ms cap forever: the
+        // governor's climb-back needs work < 6ms, so once
+        // resolution shed on such a device it never came
+        // back and 普通 stayed blurry at the floor. The
+        // raw rings below still record the span for the
+        // settings readout; only the governor is shielded.
+        const frameMs = Math.max(4, rawDt * 1000);
+        if (t2 - t1 > frameMs * 2 + 4) this.clockCoarse = true;
+        if (t1 - t0 <= frameMs * 2 + 4)
+          this.updateEma =
+            this.updateEma * 0.88 + Math.min(0.034, (t1 - t0) / 1000) * 0.12;
+        if (t2 - t1 <= frameMs * 2 + 4)
+          this.drawEma =
+            this.drawEma * 0.88 + Math.min(0.034, (t2 - t1) / 1000) * 0.12;
         if (this.started && !this.paused) {
           this.pushRaw(this.drawRaw, t2 - t1);
           this.pushRaw(this.updateRaw, t1 - t0);
@@ -6728,6 +10815,21 @@ export class Game {
             ms, this.inputLatencyMax * 0.92);
           this.inputSamples += 1;
           this.pushRaw(this.inputRaw, ms);
+          const kind = this.inputKind || "other";
+          let ring = this.inputKindRaw.get(kind);
+          if (!ring) {
+            ring = { ms: [], frames: [] };
+            this.inputKindRaw.set(kind, ring);
+          }
+          this.pushRaw(ring.ms, ms);
+          this.pushRaw(ring.frames,
+            Math.max(0, this.frameSeq - this.inputFrameAt));
+          // stamp with the frame's own clock (now), not
+          // performance.now(): the two can disagree in
+          // embedded webviews, and a mismatched input
+          // timestamp falls out of the 60-second window
+          if (this.measuring) this.recordMeasurementInput(now, ms);
+          this.inputKind = "";
         }
       }
       this.raf = requestAnimationFrame(loop);
@@ -6848,6 +10950,555 @@ export class Game {
     }
   }
 
+
+  // cg-latency-1221: batch measurement for coarse clocks.
+  // Each section runs its call until at least ~140ms of
+  // wall time has passed (or an iteration cap), then
+  // divides — per-call ms stay real even where a single
+  // performance.now() span quantises to 0.0 or 160ms.
+  // Sections: draw standing / draw while the fox sweeps
+  // right (camera + cull lead + layer repaints included),
+  // update idle / update running right, one physics
+  // substep, HUD build, one input press handler, and one
+  // head-butt response. State is snapshotted before and
+  // restored after every section; saves/toasts/sounds/
+  // HUD callbacks are muted while benching, so measuring
+  // can never spend, earn or save anything.
+  private noteLabel(kind: string, x: number, y: number, w: number, h: number) {
+    if (!this.labelRects || this.cullPainting) return;
+    if (x + w < 0 || y + h < 0 || x > this.cssW || y > this.cssH) return;
+    this.labelRects.push({ kind, x, y, w, h });
+  }
+
+  // cg-overlap-1221: HUD/UI overlap census at the current
+  // window size. Representative screens — hall, 1F workshop
+  // (bubble + bulk panel up), 2F workshop, athletic course —
+  // are staged in turn with the live loop frozen, drawn,
+  // and measured: DOM chrome rects plus the canvas label
+  // rects the draw just recorded (block cards with price
+  // pills, bubble) plus door plates and signs computed
+  // from the scene. Reports pairwise overlap count/area
+  // (DOM-over-label broken out) and how much of the screen
+  // centre band the chrome covers. State is restored and
+  // nothing is saved or spent.
+  async measureOverlap() {
+    if (!this.started || this.measuringOverlap || this.benching) return;
+    const saveJson = JSON.stringify(this.save);
+    const keep = {
+      px: this.px, py: this.py, vx: this.vx, vy: this.vy,
+      camX: this.camX, camY: this.camY, facing: this.facing,
+      grounded: this.grounded, nearBlock: this.nearBlock,
+      nearDoor: this.nearDoor, activeCourseId: this.activeCourseId,
+      courseId: this.courseId, timer: this.timer,
+      districtId: this.districtId, bubbleT: this.bubbleT,
+      paused: this.paused,
+    };
+    type R = { kind: string; x: number; y: number; w: number; h: number; dom: boolean };
+    const domRects = (): R[] => {
+      const parent = this.canvas.parentElement;
+      if (!parent) return [];
+      const cr = this.canvas.getBoundingClientRect();
+      const out: R[] = [];
+      const take = (sel: string, kind: string) => {
+        parent.querySelectorAll(sel).forEach((el) => {
+          const r = (el as HTMLElement).getBoundingClientRect();
+          if (r.width < 4 || r.height < 4) return;
+          // stepped-aside chrome (mini-map in the workshop)
+          // is invisible and covers nothing
+          const cs = getComputedStyle(el as HTMLElement);
+          if (cs.display === "none" || cs.visibility === "hidden" ||
+              cs.opacity === "0") return;
+          out.push({ kind, x: r.left - cr.left, y: r.top - cr.top, w: r.width, h: r.height, dom: true });
+        });
+      };
+      take(".cg-hud-top > *", "上部");
+      take(".cg-hud-facility > button", "施設ボタン");
+      take(".cg-hud-info", "情報欄");
+      take(".cg-bulk", "まとめ買い");
+      take(".cg-touch > *", "タッチキー");
+      take(".cg-interact", "扉ボタン");
+      take(".cg-emote", "エモート");
+      take(".cg-minimap", "地図");
+      return out;
+    };
+    const sceneRects = (): R[] => {
+      const out: R[] = [];
+      const sc = this.drawScaleCur;
+      const plateYOf = (d: DoorEnt) => d.kind === "trade" ? d.y - 172
+        : d.kind === "arena" ? d.y - 176
+        : d.kind === "wardrobe" ? d.y - 196
+        : d.kind === "shop" ? d.y - 190
+        : d.kind === "play" ? d.y - 140
+        : d.kind === "gamble" ? d.y - 206
+        : d.kind === "race" ? d.y - 140
+        : d.y - 152;
+      for (const d of this.scene.doors) {
+        if (d.hallDuel && !this.duelFound()) continue;
+        if (Math.abs(d.x - this.camX - this.viewW / 2) > this.viewW / 2 + 160) continue;
+        if (Math.abs(d.y - this.camY - this.viewH / 2) > this.viewH / 2 + 160) continue;
+        const text = this.doorLocked(d) && d.kind !== "arena" ? `🔒 ${d.label}` : d.label;
+        const w = (this.textW(text, `900 ${this.perf ? 22 : this.flat ? 20 : 22}px ${FONT}`) + 38) * sc;
+        const h = (this.flat ? 42 : 46) * sc;
+        out.push({
+          kind: "扉の札", dom: false,
+          x: (d.x - this.camX) * sc - w / 2,
+          y: (plateYOf(d) - this.camY) * sc - h / 2, w, h,
+        });
+      }
+      for (const sign of this.scene.signs) {
+        if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
+        if (Math.abs(sign.x - this.camX - this.viewW / 2) > this.viewW / 2 + 120) continue;
+        if (Math.abs(sign.y - this.camY - this.viewH / 2) > this.viewH / 2 + 120) continue;
+        const text = this.iconLabel(sign.icon);
+        const w = (this.textW(text, `900 ${this.perf ? 22 : this.flat ? 20 : 22}px ${FONT}`) + 38) * sc;
+        const h = (this.flat ? 42 : 46) * sc;
+        out.push({
+          kind: "看板", dom: false,
+          x: (sign.x - this.camX) * sc - w / 2,
+          y: (sign.y + 50 - this.camY) * sc - h / 2, w, h,
+        });
+      }
+      return out.filter((r) => r.x + r.w > 0 && r.y + r.h > 0 && r.x < this.cssW && r.y < this.cssH);
+    };
+    const census = (rects: R[]) => {
+      let pairs = 0, area = 0;
+      // cg-bubblezero-1833: pair categories, so the workshop
+      // acceptance (bubble x block card, chrome x tag, tag x
+      // tag, bubble x chrome — each 0 pairs / 0px²) reads
+      // straight off the measure instead of one lumped total
+      const cats: Record<string, [number, number]> = {
+        "吹き出し×ブロック札": [0, 0],
+        "吹き出し×画面部品": [0, 0],
+        "吹き出し×扉・看板": [0, 0],
+        "画面部品×札": [0, 0],
+        "札同士": [0, 0],
+        "画面部品同士": [0, 0],
+      };
+      const worst: string[] = [];
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i] as R, b = rects[j] as R;
+          const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          // cg-bubblezero-1833: strict — the old census
+          // forgave overlaps up to 1px on a side or under
+          // 16px², so "0 pairs" could hide a sliver. Half a
+          // pixel is the only tolerance left (float rects
+          // that merely touch), and every real overlap
+          // counts toward the 0 the workshop must reach.
+          if (ox <= 0.5 || oy <= 0.5) continue;
+          const ar = ox * oy;
+          pairs += 1; area += ar;
+          const bubble = a.kind === "吹き出し" ? a
+            : b.kind === "吹き出し" ? b : null;
+          const other = bubble === a ? b : a;
+          const cat = bubble
+            ? other.kind === "ブロック札" ? "吹き出し×ブロック札"
+              : other.dom ? "吹き出し×画面部品"
+                : "吹き出し×扉・看板"
+            : a.dom && b.dom ? "画面部品同士"
+              : a.dom !== b.dom ? "画面部品×札"
+                : "札同士";
+          const slot = cats[cat] as [number, number];
+          slot[0] += 1; slot[1] += ar;
+          worst.push(`${a.kind}×${b.kind} ${Math.round(ar)}`);
+        }
+      }
+      worst.sort((p, q) => Number(q.split(" ").pop()) - Number(p.split(" ").pop()));
+      const cx0 = this.cssW * 0.25, cx1 = this.cssW * 0.75;
+      const cy0 = this.cssH * 0.35, cy1 = this.cssH * 0.65;
+      let covered = 0, chromeCovered = 0, cells = 0;
+      const chrome = rects.filter((r) => r.dom || r.kind === "吹き出し");
+      // cg-centre-breakdown-1808: per-kind centre coverage, so
+      // the headline % splits into world labels (block cards,
+      // door plates, signs — the workshop's own contents), the
+      // explanation bubble, and DOM chrome. Each kind's % is
+      // its own union over the centre band; kinds overlap each
+      // other, so the parts can sum past the headline.
+      const kinds = [...new Set(rects.map((r) => r.kind))];
+      const kindCells = new Map<string, number>(kinds.map((k) => [k, 0]));
+      const kindCount = new Map<string, number>();
+      for (const r of rects) kindCount.set(r.kind, (kindCount.get(r.kind) ?? 0) + 1);
+      for (let x = cx0; x < cx1; x += 4) {
+        for (let y = cy0; y < cy1; y += 4) {
+          cells += 1;
+          if (rects.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h))
+            covered += 1;
+          if (chrome.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h))
+            chromeCovered += 1;
+          for (const k of kinds)
+            if (rects.some((r) => r.kind === k &&
+                x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h))
+              kindCells.set(k, (kindCells.get(k) ?? 0) + 1);
+        }
+      }
+      const pct = (n: number) => cells ? Math.round((n / cells) * 1000) / 10 : 0;
+      const group = (label: string, ks: string[]) => {
+        const present = ks.filter((k) => kindCount.has(k));
+        if (!present.length) return "";
+        const n = present.reduce((a, k) => a + (kindCount.get(k) ?? 0), 0);
+        const parts = present.map((k) =>
+          `${k}${kindCount.get(k)}件/中心${(kindCells.get(k) ?? 0) * 16}px²/` +
+          `${pct(kindCells.get(k) ?? 0)}%`).join("・");
+        return `${label}${n}件（${parts}）`;
+      };
+      const breakdown = [
+        group("世界内", ["ブロック札", "扉の札", "看板"]),
+        group("吹き出し", ["吹き出し"]),
+        group("画面部品", ["上部", "施設ボタン", "情報欄", "まとめ買い",
+          "タッチキー", "扉ボタン", "エモート", "地図"]),
+      ].filter(Boolean).join("／");
+      const catText = Object.entries(cats)
+        .map(([k, [n, ar]]) => `${k}${n}組/${Math.round(ar)}px²`)
+        .join("・");
+      return {
+        pairs, area: Math.round(area),
+        catText,
+        centre: pct(covered),
+        chromeCentre: pct(chromeCovered),
+        worst: worst.slice(0, 3).join("、"),
+        n: rects.length,
+        breakdown,
+      };
+    };
+    const raf = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+    const results: string[] = [];
+    this.measuringOverlap = true;
+    this.paused = false;
+    try {
+      // cg-bubblezero-1833: the 2F workshop is staged the
+      // same measurement-only way (state restored after, the
+      // save untouched), so a floor past the first proves
+      // the bubble placement there too
+      const workshopStage = (ref: string) => () => {
+        this.activeCourseId = 0;
+        const b = this.scene.blocks.find(
+          (bl) => bl.kind === "ghostspeed" && bl.ref === ref) ??
+          this.scene.blocks[0] as BlockEnt;
+        this.px = b.x + BLOCK / 2 - PW / 2;
+        this.py = b.floorY - PH;
+        this.nearBlock = b; this.nearDoor = null;
+        this.bubbleT = 1;
+        this.bubblePlace = null;
+      };
+      const scenes: { name: string; district: number; stage: () => void }[] = [
+        { name: "集いの広間", district: 1, stage: () => {
+          this.activeCourseId = 0;
+          this.px = 700; this.py = HUB_Y - PH;
+          this.nearBlock = null; this.nearDoor = null;
+        } },
+        { name: "工房", district: 1, stage: workshopStage("1") },
+        { name: "工房2階", district: 2, stage: workshopStage("2") },
+        { name: "アスレ", district: 1, stage: () => {
+          this.nearBlock = null; this.nearDoor = null;
+          this.enterCourse(1, true);
+          this.timer = 3.2;
+        } },
+      ];
+      for (const scene of scenes) {
+        this.benching = true;
+        scene.stage();
+        this.vx = 0; this.vy = 0; this.facing = 1; this.grounded = true;
+        this.districtId = scene.district;
+        this.draw();
+        this.benching = false;
+        this.lastHudAt = 0;
+        this.emitHud();
+        await raf(); await raf();
+        // redraw once the staged scene's own DOM (bulk
+        // panel, info column, stepped-aside mini-map) is
+        // laid out, so the bubble placement measured here
+        // avoided the same chrome the census then counts —
+        // the old order placed it against the previous
+        // scene's DOM
+        this.benching = true;
+        this.hudAvoidAt = 0;
+        this.bubblePlace = null;
+        this.labelRects = [];
+        this.draw();
+        const labels = (this.labelRects ?? []).map((r) => ({ ...r, dom: false }));
+        this.labelRects = null;
+        this.benching = false;
+        const rects = [...domRects(), ...labels, ...sceneRects()];
+        const c = census(rects);
+        results.push(
+          `${scene.name} 要素${c.n}件・重なり${c.pairs}組/${c.area}px²` +
+          `（区分 ${c.catText}）` +
+          `・中心占有${c.centre}%（画面部品のみ${c.chromeCentre}%）` +
+          `・内訳 ${c.breakdown}` +
+          (c.worst ? `・大きい順 ${c.worst}` : ""));
+        this.benching = true;
+        if (this.activeCourseId) this.exitCourse();
+        this.benching = false;
+      }
+    } finally {
+      this.benching = false;
+      this.measuringOverlap = false;
+      this.labelRects = null;
+      Object.assign(this, keep);
+      this.save = JSON.parse(saveJson) as SaveData;
+      this.rebuildGhosts();
+      this.lastHudAt = 0;
+      this.emitHud();
+    }
+    this.overlapText =
+      `重なり計測（画布${Math.round(this.cssW)}x${Math.round(this.cssH)}） ` +
+      results.join("／");
+    this.lastHudAt = 0;
+    this.emitHud();
+  }
+
+  async benchPerf(): Promise<Record<string, number>> {
+    if (this.benching) return { ...this.benchData };
+    const wasPaused = this.paused;
+    const snap = () => ({
+      save: JSON.stringify(this.save),
+      px: this.px, py: this.py, vx: this.vx, vy: this.vy,
+      facing: this.facing, grounded: this.grounded,
+      time: this.time, timer: this.timer,
+      activeCourseId: this.activeCourseId, courseId: this.courseId,
+      district: this.district, districtId: this.districtId,
+      camX: this.camX, camY: this.camY,
+      camVelX: this.camVelX, camVelY: this.camVelY,
+      prevDrawCamX: this.prevDrawCamX, prevDrawCamY: this.prevDrawCamY,
+      physAcc: this.physAcc, pressStepDebt: this.pressStepDebt,
+      input: { ...this.input },
+      jumpPressed: this.jumpPressed, dashPressed: this.dashPressed,
+      downPressed: this.downPressed, pressHold: this.pressHold,
+      particles: this.particles.slice(),
+      petX: this.petX, petY: this.petY,
+      nearBlock: this.nearBlock, nearDoor: this.nearDoor,
+      bubbleKey: this.bubbleKey, hudAcc: this.hudAcc,
+      lastHudAt: this.lastHudAt, lastHudKey: this.lastHudKey,
+      banner: this.banner, bannerUntil: this.bannerUntil,
+      shake: this.shake, deaths: this.deaths,
+      progressMax: this.progressMax,
+      recordingLen: this.recording.length, recAcc: this.recAcc,
+      emoteT: this.emoteT, crouching: this.crouching,
+      cullDrawnEma: this.cullDrawnEma, cullDrawnMax: this.cullDrawnMax,
+      cullFrames: this.cullFrames,
+      inputStampAt: this.inputStampAt,
+      inputHandlerAt: this.inputHandlerAt,
+      frameEma: this.frameEma,
+      autoScale: this.autoScale, budgetScale: this.budgetScale,
+    });
+    type Snap = ReturnType<typeof snap>;
+    const restore = (a: Snap) => {
+      this.save = JSON.parse(a.save) as SaveData;
+      this.px = a.px; this.py = a.py; this.vx = a.vx; this.vy = a.vy;
+      this.facing = a.facing; this.grounded = a.grounded;
+      this.time = a.time; this.timer = a.timer;
+      this.activeCourseId = a.activeCourseId; this.courseId = a.courseId;
+      this.district = a.district; this.districtId = a.districtId;
+      this.camX = a.camX; this.camY = a.camY;
+      this.camVelX = a.camVelX; this.camVelY = a.camVelY;
+      this.prevDrawCamX = a.prevDrawCamX;
+      this.prevDrawCamY = a.prevDrawCamY;
+      this.physAcc = a.physAcc; this.pressStepDebt = a.pressStepDebt;
+      this.input = { ...a.input };
+      this.jumpPressed = a.jumpPressed; this.dashPressed = a.dashPressed;
+      this.downPressed = a.downPressed; this.pressHold = a.pressHold;
+      this.particles = a.particles.slice();
+      this.petX = a.petX; this.petY = a.petY;
+      this.nearBlock = a.nearBlock; this.nearDoor = a.nearDoor;
+      this.bubbleKey = a.bubbleKey; this.hudAcc = a.hudAcc;
+      this.lastHudAt = a.lastHudAt; this.lastHudKey = a.lastHudKey;
+      this.banner = a.banner; this.bannerUntil = a.bannerUntil;
+      this.shake = a.shake; this.deaths = a.deaths;
+      this.progressMax = a.progressMax;
+      this.recording.length = a.recordingLen; this.recAcc = a.recAcc;
+      this.emoteT = a.emoteT; this.crouching = a.crouching;
+      this.cullDrawnEma = a.cullDrawnEma;
+      this.cullDrawnMax = a.cullDrawnMax;
+      this.cullFrames = a.cullFrames;
+      this.inputStampAt = a.inputStampAt;
+      this.inputHandlerAt = a.inputHandlerAt;
+      this.frameEma = a.frameEma;
+      this.autoScale = a.autoScale; this.budgetScale = a.budgetScale;
+      this.rebuildGhosts();
+    };
+    // The batch total is timed on a worker thread's
+    // clock, not this thread's: some embedded webviews
+    // quantise performance.now() so coarsely (whole 16ms
+    // leaps per call) and freeze Date.now() during
+    // synchronous work, so even a batch total divided by
+    // its iterations stays fiction on the main thread.
+    // The worker stamps start, this thread runs the
+    // batch, the worker stamps stop — its clock kept
+    // real time while this thread was busy. Where a
+    // worker cannot start, Date.now() is the fallback
+    // (honest on a normal browser).
+    let worker: Worker | null = null;
+    try {
+      const src = "let t0=0;onmessage=(e)=>{" +
+        "if(e.data==='start'){t0=performance.now();postMessage('started')}" +
+        "else if(e.data==='stop'){postMessage(performance.now()-t0)}}";
+      worker = new Worker(
+        URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    } catch {
+      worker = null;
+    }
+    const workerWait = (w: Worker) => new Promise<unknown>((resolve) => {
+      const timer = window.setTimeout(() => resolve(null), 800);
+      w.onmessage = (e: MessageEvent) => {
+        window.clearTimeout(timer);
+        resolve(e.data);
+      };
+      w.onerror = () => {
+        window.clearTimeout(timer);
+        resolve(null);
+      };
+    });
+    const run = async (
+      fn: (i: number) => void, cap: number, minMs = 120,
+    ): Promise<{ per: number; n: number }> => {
+      for (let i = 0; i < 3; i++) fn(i); // warm caches
+      let started = false;
+      if (worker) {
+        worker.postMessage("start");
+        started = (await workerWait(worker)) === "started";
+      }
+      let n = 0;
+      const t0 = Date.now();
+      while (n < cap) {
+        fn(n);
+        n += 1;
+        if (n % 8 === 0 && Date.now() - t0 >= minMs) break;
+      }
+      let total = Math.max(1, Date.now() - t0);
+      if (worker && started) {
+        worker.postMessage("stop");
+        const delta = await workerWait(worker);
+        if (typeof delta === "number" && delta > 0) total = delta;
+      }
+      return { per: Math.round((total / Math.max(1, n)) * 1000) / 1000, n };
+    };
+    const out: Record<string, number> = {};
+    const base = snap();
+    this.benching = true;
+    this.paused = false;
+    // measure at full resolution: a governor-shed canvas
+    // would flatter every number and hide the cost the
+    // player pays before shedding starts
+    this.autoScale = 1;
+    this.budgetScale = 1;
+    try {
+      const section = async (
+        key: string, cap: number,
+        setup: () => void, fn: (i: number) => void,
+      ) => {
+        restore(base);
+        this.autoScale = 1;
+        this.budgetScale = 1;
+        setup();
+        const r = await run(fn, cap);
+        out[key] = r.per;
+        out[`${key}N`] = r.n;
+      };
+      const noInput = () => {
+        this.input = { left: false, right: false, down: false,
+          jump: false, dash: false, attack: false };
+      };
+      await section("drawStill", 600, noInput, () => this.draw());
+      out.drawnAvg = Math.round(this.cullDrawnEma * 10) / 10;
+      out.drawnMax = this.cullDrawnMax;
+      await section("drawMove", 600, noInput, (i) => {
+        this.px = base.px + (i % 60) * 8;
+        this.draw();
+      });
+      out.drawnMoveAvg = Math.round(this.cullDrawnEma * 10) / 10;
+      out.drawnMoveMax = this.cullDrawnMax;
+      await section("drawLayer", 120, noInput, () => {
+        // force both cache layers to repaint from scratch:
+        // the spike frame a running fox pays each time the
+        // camera crosses a layer margin
+        this.layerBgKey = "";
+        this.layerTerrainKey = "";
+        this.draw();
+      });
+      await section("updateIdle", 600, noInput, () => this.update(1 / 60));
+      await section("updateMove", 240, () => {
+        noInput();
+        this.input.right = true;
+      }, () => this.update(1 / 60));
+      await section("step", 480, () => {
+        noInput();
+        this.input.right = true;
+      }, () => this.step(1 / 120));
+      await section("hud", 300, noInput, () => {
+        this.lastHudAt = 0;
+        this.emitHud();
+      });
+      await section("inputPress", 300, noInput, (i) => {
+        this.touch("right", i % 2 === 0);
+      });
+      const block = this.scene.blocks.find((b) => b.kind === "upgrade");
+      if (block) {
+        await section("bonk", 300, noInput, () => this.bonk(block));
+      }
+      // head-butt reach: fox under the first floor's
+      // everyday block, jump held, physics stepped at
+      // 120Hz until the bonk lands — steps to contact,
+      // the same count at any frame rate
+      {
+        restore(base);
+        const lower = this.scene.blocks
+          .filter((b) => b.floorY === HUB_Y && b.kind === "perk")
+          .sort((a, b) => b.y - a.y)[0];
+        if (lower) {
+          noInput();
+          this.px = lower.x + BLOCK / 2 - PW / 2;
+          this.py = lower.floorY - PH;
+          this.vx = 0; this.vy = 0; this.grounded = true;
+          this.input.jump = true;
+          this.jumpPressed = true;
+          const bonks0 = this.save.stats.bonks;
+          let steps = 0;
+          while (steps < 240 && this.save.stats.bonks === bonks0) {
+            this.step(1 / 120);
+            this.jumpPressed = false;
+            steps += 1;
+          }
+          out.headbuttSteps = steps;
+          out.headbuttMs60 = Math.round(steps * 1000 / 120 * 10) / 10;
+        }
+      }
+      out.quality = this.save.quality === "normal" ? 2
+        : this.save.quality === "pretty" ? 4
+        : this.save.quality === "light" ? 1
+        : this.save.quality === "performance" ? 0 : 3;
+      out.canvasW = this.canvas.width;
+      out.canvasH = this.canvas.height;
+      out.dpr = Math.round(this.lastDpr * 100) / 100;
+    } finally {
+      worker?.terminate();
+      restore(base);
+      this.benching = false;
+      this.paused = wasPaused;
+      this.pausedDrawn = false;
+    }
+    this.benchData = out;
+    const f2 = (v: number | undefined) =>
+      v === undefined ? "-" : v.toFixed(3);
+    this.benchText =
+      `一括計測（合計÷回数） 描画静止${f2(out.drawStill)}ms/回（${out.drawStillN ?? 0}回・表示要素平均${out.drawnAvg ?? 0}件/最大${out.drawnMax ?? 0}件）` +
+      `・描画移動${f2(out.drawMove)}ms/回（${out.drawMoveN ?? 0}回・表示要素平均${out.drawnMoveAvg ?? 0}件/最大${out.drawnMoveMax ?? 0}件）` +
+      `・層再描画${f2(out.drawLayer)}ms/回（${out.drawLayerN ?? 0}回）` +
+      `・更新待機${f2(out.updateIdle)}ms/回（${out.updateIdleN ?? 0}回）` +
+      `・更新移動${f2(out.updateMove)}ms/回（${out.updateMoveN ?? 0}回）` +
+      `・物理1段${f2(out.step)}ms/回（${out.stepN ?? 0}回）` +
+      `・画面情報${f2(out.hud)}ms/回（${out.hudN ?? 0}回）` +
+      `・入力処理${f2(out.inputPress)}ms/回（${out.inputPressN ?? 0}回）` +
+      (out.bonk !== undefined
+        ? `・頭突き処理${f2(out.bonk)}ms/回（${out.bonkN ?? 0}回）` : "") +
+      (out.headbuttSteps !== undefined
+        ? `・頭突き到達${out.headbuttSteps}物理段（約${out.headbuttMs60}ms）` : "") +
+      `・画布${out.canvasW ?? 0}x${out.canvasH ?? 0}`;
+    this.lastHudAt = 0;
+    this.emitHud();
+    return { ...out };
+  }
+
   setPaused(paused: boolean) {
     this.paused = paused;
     this.pausedDrawn = false;
@@ -6937,6 +11588,7 @@ export class Game {
       this.save.ownedOutfits.length, this.save.ownedWeapons.length,
       this.emblems(), this.sealsTotal(),
       this.save.starShards.length, this.save.rebirths,
+      this.rebirthUnlocked() ? 1 : 0,
     ].join("|");
     if (this.secretCache?.key === key) return this.secretCache.rows;
     const stages = [1, 2, 3, 4, 5, 6, 7].filter(
@@ -6966,8 +11618,11 @@ export class Game {
       { label: "星のかけらを全部集める",
         done: this.save.starShards.length >= this.scene.shards.length,
         detail: `${this.save.starShards.length}/${this.scene.shards.length}` },
-      { label: "転生する", done: this.save.rebirths >= 1,
-        detail: `${this.save.rebirths}回` },
+      // the row still counts toward the secret either way;
+      // only its name stays hidden until 転生 opens
+      { label: this.rebirthUnlocked() ? "転生する" : "？？？",
+        done: this.save.rebirths >= 1,
+        detail: this.rebirthUnlocked() ? `${this.save.rebirths}回` : "まだ" },
     ];
     this.secretCache = { key, rows };
     return rows;
@@ -6981,7 +11636,7 @@ export class Game {
       return true;
     }
     if (!this.shopUnlocked()) {
-      this.toast("ショップは2階をクリアすると開放される（初回だけ。転生後も開放済みのまま）");
+      this.toast("ショップは2階をクリアすると開放される（初回だけ）");
       return true;
     }
     return false;
@@ -7306,11 +11961,680 @@ export class Game {
     this.emitHud();
     return true;
   }
+  // ----- 星屑防衛戦: held waves carry home 守護の星屑,
+  // spent on permanent defense upgrades. Both survive
+  // rebirth; the deepest wave reached is the record the
+  // endless waves are chased for. -----
+  grantDefenseRun(shards: number, waveReached: number): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.defenseShards += gain;
+    const wave = Math.max(0, Math.floor(waveReached));
+    if (wave > this.save.defenseBestWave) this.save.defenseBestWave = wave;
+    if (gain > 0 || wave > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyDefenseUpgrade(id: string): boolean {
+    const def = DEFENSE_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.defenseUpgrades[id] ?? 0;
+    const cost = defenseUpgradeCost(def, lv);
+    if (this.save.defenseShards < cost) {
+      this.toast(`守護の星屑が足りない（あと${cost - this.save.defenseShards}個）`);
+      return false;
+    }
+    this.save.defenseShards -= cost;
+    this.save.defenseUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} Lv${lv + 1}。${defenseUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑ボクシング: matches carry home 拳の星屑,
+  // spent on permanent boxing upgrades. Both survive
+  // rebirth; the ladder record and fastest KO are the
+  // marks chased between matches. -----
+  grantBoxingRun(
+    shards: number, tierBeaten: number, champWin: boolean, koSec: number,
+    extra?: {
+      beatenTiers?: number[];
+      streakWins?: number;
+      shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.boxingShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierBeaten)));
+    if (tier > this.save.boxingBestTier) this.save.boxingBestTier = tier;
+    // 勝ち抜き挑戦 beats several opponents in one run;
+    // each of them learns from the loss exactly like a
+    // plain bout, so the ladder keeps hardening.
+    const beaten = extra?.beatenTiers && extra.beatenTiers.length > 0
+      ? extra.beatenTiers
+      : tier > 0 ? [tier] : [];
+    for (const t of beaten) {
+      const bt = Math.max(0, Math.min(8, Math.floor(t)));
+      if (bt > 0)
+        this.save.boxingTierWins[String(bt)] =
+          (this.save.boxingTierWins[String(bt)] ?? 0) + 1;
+    }
+    if (champWin) this.save.boxingChampWins += 1;
+    if (koSec > 0 && (this.save.boxingBestKoSec <= 0 ||
+      koSec < this.save.boxingBestKoSec))
+      this.save.boxingBestKoSec = koSec;
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.boxingStreakBest)
+      this.save.boxingStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.boxingShinBestTier)
+      this.save.boxingShinBestTier = shin;
+    if (gain > 0 || tier > 0 || champWin || koSec > 0 ||
+      streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyBoxingUpgrade(id: string): boolean {
+    const def = BOXING_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.boxingUpgrades[id] ?? 0;
+    const cost = boxingUpgradeCost(def, lv);
+    if (this.save.boxingShards < cost) {
+      this.toast(`拳の星屑が足りない（あと${cost - this.save.boxingShards}個）`);
+      return false;
+    }
+    this.save.boxingShards -= cost;
+    this.save.boxingUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} Lv${lv + 1}。${boxingUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑バッティング: matches carry home 打撃の星屑,
+  // spent on permanent batting upgrades. Both survive
+  // rebirth; the pitcher ladder record and longest home
+  // run are the marks chased between matches. -----
+  grantBattingRun(
+    shards: number, tierBeaten: number, bestDist: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.battingShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierBeaten)));
+    if (tier > this.save.battingBestTier) this.save.battingBestTier = tier;
+    if (tier > 0)
+      this.save.battingTierWins[String(tier)] =
+        (this.save.battingTierWins[String(tier)] ?? 0) + 1;
+    // 勝ち抜き挑戦: every pitcher beaten in the run learns
+    // one rematch stage, exactly as a single win would
+    for (const bt of extra?.beatenTiers ?? []) {
+      const t = Math.max(0, Math.min(8, Math.floor(bt)));
+      if (t > 0 && t !== tier) {
+        if (t > this.save.battingBestTier)
+          this.save.battingBestTier = t;
+        this.save.battingTierWins[String(t)] =
+          (this.save.battingTierWins[String(t)] ?? 0) + 1;
+      }
+    }
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.battingStreakBest)
+      this.save.battingStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.battingShinBestTier)
+      this.save.battingShinBestTier = shin;
+    if (bestDist > this.save.battingBestDist)
+      this.save.battingBestDist = Math.floor(bestDist);
+    if (gain > 0 || tier > 0 || bestDist > 0 || streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyBattingUpgrade(id: string): boolean {
+    const def = BATTING_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.battingUpgrades[id] ?? 0;
+    const cost = battingUpgradeCost(def, lv);
+    if (this.save.battingShards < cost) {
+      this.toast(`打撃の星屑が足りない（あと${cost - this.save.battingShards}個）`);
+      return false;
+    }
+    this.save.battingShards -= cost;
+    this.save.battingUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} Lv${lv + 1}。${battingUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑PK対決: matches carry home 蹴の星屑, spent
+  // on permanent PK upgrades. Both survive rebirth; the
+  // keeper ladder record and most goals in a match are
+  // the marks chased between matches. -----
+  grantPkRun(
+    shards: number, tierBeaten: number, goals: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.pkShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierBeaten)));
+    if (tier > this.save.pkBestTier) this.save.pkBestTier = tier;
+    if (tier > 0)
+      this.save.pkTierWins[String(tier)] =
+        (this.save.pkTierWins[String(tier)] ?? 0) + 1;
+    // 勝ち抜き挑戦: every keeper beaten in the run learns
+    // one rematch stage, exactly as a single win would
+    for (const bt of extra?.beatenTiers ?? []) {
+      const t = Math.max(0, Math.min(8, Math.floor(bt)));
+      if (t > 0 && t !== tier) {
+        if (t > this.save.pkBestTier)
+          this.save.pkBestTier = t;
+        this.save.pkTierWins[String(t)] =
+          (this.save.pkTierWins[String(t)] ?? 0) + 1;
+      }
+    }
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.pkStreakBest)
+      this.save.pkStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.pkShinBestTier)
+      this.save.pkShinBestTier = shin;
+    if (goals > this.save.pkBestGoals)
+      this.save.pkBestGoals = Math.min(10, Math.floor(goals));
+    if (gain > 0 || tier > 0 || goals > 0 ||
+      streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyPkUpgrade(id: string): boolean {
+    const def = PK_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.pkUpgrades[id] ?? 0;
+    const cost = pkUpgradeCost(def, lv);
+    if (this.save.pkShards < cost) {
+      this.toast(`蹴の星屑が足りない（あと${cost - this.save.pkShards}個）`);
+      return false;
+    }
+    this.save.pkShards -= cost;
+    this.save.pkUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} Lv${lv + 1}。${pkUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑エアホッケー: matches carry home 氷の星屑,
+  // spent on permanent hockey upgrades. Both survive
+  // rebirth; the opponent ladder record and fastest win
+  // are the marks chased between matches. -----
+  grantHockeyRun(
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.hockeyShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierBeaten)));
+    if (tier > this.save.hockeyBestTier) this.save.hockeyBestTier = tier;
+    if (tier > 0)
+      this.save.hockeyTierWins[String(tier)] =
+        (this.save.hockeyTierWins[String(tier)] ?? 0) + 1;
+    // 勝ち抜き挑戦: every opponent beaten in the run learns
+    // one rematch stage, exactly as a single win would
+    for (const bt of extra?.beatenTiers ?? []) {
+      const t = Math.max(0, Math.min(8, Math.floor(bt)));
+      if (t > 0 && t !== tier) {
+        if (t > this.save.hockeyBestTier)
+          this.save.hockeyBestTier = t;
+        this.save.hockeyTierWins[String(t)] =
+          (this.save.hockeyTierWins[String(t)] ?? 0) + 1;
+      }
+    }
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.hockeyStreakBest)
+      this.save.hockeyStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.hockeyShinBestTier)
+      this.save.hockeyShinBestTier = shin;
+    if (winSec > 0 && (this.save.hockeyBestWinSec <= 0 ||
+      winSec < this.save.hockeyBestWinSec))
+      this.save.hockeyBestWinSec = winSec;
+    if (gain > 0 || tier > 0 || winSec > 0 ||
+      streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyHockeyUpgrade(id: string): boolean {
+    const def = HOCKEY_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.hockeyUpgrades[id] ?? 0;
+    const cost = hockeyUpgradeCost(def, lv);
+    if (this.save.hockeyShards < cost) {
+      this.toast(`氷の星屑が足りない（あと${cost - this.save.hockeyShards}個）`);
+      return false;
+    }
+    this.save.hockeyShards -= cost;
+    this.save.hockeyUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} ${lv + 1}段。${hockeyUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑卓球: matches carry home 回転の星屑, spent
+  // on permanent pong upgrades. Both survive rebirth;
+  // the opponent ladder record and fastest win are the
+  // marks chased between matches. -----
+  grantPongRun(
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.pongShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierBeaten)));
+    if (tier > this.save.pongBestTier) this.save.pongBestTier = tier;
+    if (tier > 0)
+      this.save.pongTierWins[String(tier)] =
+        (this.save.pongTierWins[String(tier)] ?? 0) + 1;
+    // 勝ち抜き挑戦: every opponent beaten in the run learns
+    // one rematch stage, exactly as a single win would
+    for (const bt of extra?.beatenTiers ?? []) {
+      const t = Math.max(0, Math.min(8, Math.floor(bt)));
+      if (t > 0 && t !== tier) {
+        if (t > this.save.pongBestTier)
+          this.save.pongBestTier = t;
+        this.save.pongTierWins[String(t)] =
+          (this.save.pongTierWins[String(t)] ?? 0) + 1;
+      }
+    }
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.pongStreakBest)
+      this.save.pongStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.pongShinBestTier)
+      this.save.pongShinBestTier = shin;
+    if (winSec > 0 && (this.save.pongBestWinSec <= 0 ||
+      winSec < this.save.pongBestWinSec))
+      this.save.pongBestWinSec = winSec;
+    if (gain > 0 || tier > 0 || winSec > 0 ||
+      streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyPongUpgrade(id: string): boolean {
+    const def = PONG_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.pongUpgrades[id] ?? 0;
+    const cost = pongUpgradeCost(def, lv);
+    if (this.save.pongShards < cost) {
+      this.toast(`回転の星屑が足りない（あと${cost - this.save.pongShards}個）`);
+      return false;
+    }
+    this.save.pongShards -= cost;
+    this.save.pongUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} ${lv + 1}段。${pongUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 狐の綱渡り: crossings carry home 風の星屑,
+  // spent on permanent rope upgrades. Both survive
+  // rebirth; the course record and fastest clear are
+  // the marks chased between crossings. -----
+  grantRopeRun(
+    shards: number, tierCleared: number, clearSec: number,
+    extra?: { clearedTiers?: number[]; streakWins?: number;
+      shinTier?: number },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.ropeShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierCleared)));
+    const cleared = extra?.clearedTiers?.length
+      ? extra.clearedTiers : tier > 0 ? [tier] : [];
+    for (const raw of cleared) {
+      const t = Math.max(0, Math.min(8, Math.floor(raw)));
+      if (t <= 0) continue;
+      if (t > this.save.ropeBestTier) this.save.ropeBestTier = t;
+      this.save.ropeTierWins[String(t)] =
+        (this.save.ropeTierWins[String(t)] ?? 0) + 1;
+    }
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.ropeStreakBest)
+      this.save.ropeStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.ropeShinBestTier)
+      this.save.ropeShinBestTier = shin;
+    if (clearSec > 0 && (this.save.ropeBestClearSec <= 0 ||
+      clearSec < this.save.ropeBestClearSec))
+      this.save.ropeBestClearSec = clearSec;
+    if (gain > 0 || tier > 0 || clearSec > 0 || streak > 0 ||
+      shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyRopeUpgrade(id: string): boolean {
+    const def = ROPE_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.ropeUpgrades[id] ?? 0;
+    const cost = ropeUpgradeCost(def, lv);
+    if (this.save.ropeShards < cost) {
+      this.toast(`風の星屑が足りない（あと${cost - this.save.ropeShards}個）`);
+      return false;
+    }
+    this.save.ropeShards -= cost;
+    this.save.ropeUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} ${lv + 1}段。${ropeUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑剣戟アリーナ: duels carry home 剣の星屑,
+  // spent on permanent slash upgrades. Both survive
+  // rebirth; the ladder record and fastest win are the
+  // marks chased between duels. -----
+  grantSlashRun(
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: {
+      beatenTiers?: number[];
+      streakWins?: number;
+      shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.slashShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierBeaten)));
+    if (tier > this.save.slashBestTier) this.save.slashBestTier = tier;
+    // 勝ち抜き挑戦 beats several swordsmen in one run;
+    // each of them learns from the loss exactly like a
+    // plain bout, so the ladder keeps hardening.
+    const beaten = extra?.beatenTiers && extra.beatenTiers.length > 0
+      ? extra.beatenTiers
+      : tier > 0 ? [tier] : [];
+    for (const t of beaten) {
+      const bt = Math.max(0, Math.min(8, Math.floor(t)));
+      if (bt > 0)
+        this.save.slashTierWins[String(bt)] =
+          (this.save.slashTierWins[String(bt)] ?? 0) + 1;
+    }
+    if (winSec > 0 && (this.save.slashBestWinSec <= 0 ||
+      winSec < this.save.slashBestWinSec))
+      this.save.slashBestWinSec = winSec;
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.slashStreakBest)
+      this.save.slashStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.slashShinBestTier)
+      this.save.slashShinBestTier = shin;
+    if (gain > 0 || tier > 0 || winSec > 0 || streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buySlashUpgrade(id: string): boolean {
+    const def = SLASH_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.slashUpgrades[id] ?? 0;
+    const cost = slashUpgradeCost(def, lv);
+    if (this.save.slashShards < cost) {
+      this.toast(`剣の星屑が足りない（あと${cost - this.save.slashShards}個）`);
+      return false;
+    }
+    this.save.slashShards -= cost;
+    this.save.slashUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} Lv${lv + 1}。${slashUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑ボス討伐: boss fights carry home 討伐の星屑,
+  // spent on permanent boss upgrades. Both survive
+  // rebirth; the ladder record and fastest win are the
+  // marks chased between fights. -----
+  grantBossRun(
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: {
+      beatenTiers?: number[];
+      streakWins?: number;
+      shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.bossShards += gain;
+    const tier = Math.max(0, Math.min(8, Math.floor(tierBeaten)));
+    if (tier > this.save.bossBestTier) this.save.bossBestTier = tier;
+    // 連戦挑戦 beats several bosses in one run; each of
+    // them learns from the loss exactly like a plain
+    // fight, so the ladder keeps hardening.
+    const beaten = extra?.beatenTiers && extra.beatenTiers.length > 0
+      ? extra.beatenTiers
+      : tier > 0 ? [tier] : [];
+    for (const t of beaten) {
+      const bt = Math.max(0, Math.min(8, Math.floor(t)));
+      if (bt > 0)
+        this.save.bossTierWins[String(bt)] =
+          (this.save.bossTierWins[String(bt)] ?? 0) + 1;
+    }
+    if (winSec > 0 && (this.save.bossBestWinSec <= 0 ||
+      winSec < this.save.bossBestWinSec))
+      this.save.bossBestWinSec = winSec;
+    const streak = Math.max(0, Math.min(8,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.bossStreakBest)
+      this.save.bossStreakBest = streak;
+    const shin = Math.max(0, Math.min(8,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.bossShinBestTier)
+      this.save.bossShinBestTier = shin;
+    if (gain > 0 || tier > 0 || winSec > 0 || streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyBossUpgrade(id: string): boolean {
+    const def = BOSS_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.bossUpgrades[id] ?? 0;
+    const cost = bossUpgradeCost(def, lv);
+    if (this.save.bossShards < cost) {
+      this.toast(`討伐の星屑が足りない（あと${cost - this.save.bossShards}個）`);
+      return false;
+    }
+    this.save.bossShards -= cost;
+    this.save.bossUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} Lv${lv + 1}。${bossUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑パット: tours carry home 芝の星屑, spent
+  // on permanent putt upgrades. Both survive rebirth;
+  // the tour record and best total strokes are the marks
+  // chased between tours. -----
+  grantPuttRun(
+    shards: number, tierBeaten: number, totalStrokes: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.puttShards += gain;
+    const tier = Math.max(0, Math.min(6, Math.floor(tierBeaten)));
+    if (tier > this.save.puttBestTier) this.save.puttBestTier = tier;
+    if (tier > 0)
+      this.save.puttTierWins[String(tier)] =
+        (this.save.puttTierWins[String(tier)] ?? 0) + 1;
+    // 連巡り挑戦: every tour beaten in the run learns
+    // one rematch stage, exactly as a single win would
+    for (const bt of extra?.beatenTiers ?? []) {
+      const t = Math.max(0, Math.min(6, Math.floor(bt)));
+      if (t > 0 && t !== tier) {
+        if (t > this.save.puttBestTier)
+          this.save.puttBestTier = t;
+        this.save.puttTierWins[String(t)] =
+          (this.save.puttTierWins[String(t)] ?? 0) + 1;
+      }
+    }
+    const streak = Math.max(0, Math.min(6,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.puttStreakBest)
+      this.save.puttStreakBest = streak;
+    const shin = Math.max(0, Math.min(6,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.puttShinBestTier)
+      this.save.puttShinBestTier = shin;
+    const strokes = Math.max(0, Math.floor(totalStrokes));
+    if (strokes > 0 && (this.save.puttBestStrokes <= 0 ||
+      strokes < this.save.puttBestStrokes))
+      this.save.puttBestStrokes = strokes;
+    if (gain > 0 || tier > 0 || strokes > 0 || streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyPuttUpgrade(id: string): boolean {
+    const def = PUTT_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.puttUpgrades[id] ?? 0;
+    const cost = puttUpgradeCost(def, lv);
+    if (this.save.puttShards < cost) {
+      this.toast(`芝の星屑が足りない（あと${cost - this.save.puttShards}個）`);
+      return false;
+    }
+    this.save.puttShards -= cost;
+    this.save.puttUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} Lv${lv + 1}。${puttUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
+  // ----- 星屑釣り: spots carry home 潮の星屑, spent on
+  // permanent fishing upgrades; landed species fill the
+  // 魚図鑑. All survive rebirth. -----
+  grantFishRun(
+    shards: number, tierBeaten: number, caughtIds: string[],
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ): void {
+    const gain = Math.max(0, Math.floor(shards));
+    if (gain > 0) this.save.fishShards += gain;
+    const tier = Math.max(0, Math.min(6, Math.floor(tierBeaten)));
+    if (tier > this.save.fishBestTier) this.save.fishBestTier = tier;
+    if (tier > 0)
+      this.save.fishTierWins[String(tier)] =
+        (this.save.fishTierWins[String(tier)] ?? 0) + 1;
+    // 連釣挑戦: every spot beaten in the run learns one
+    // rematch stage, exactly as a single win would
+    for (const bt of extra?.beatenTiers ?? []) {
+      const t = Math.max(0, Math.min(6, Math.floor(bt)));
+      if (t > 0 && t !== tier) {
+        if (t > this.save.fishBestTier)
+          this.save.fishBestTier = t;
+        this.save.fishTierWins[String(t)] =
+          (this.save.fishTierWins[String(t)] ?? 0) + 1;
+      }
+    }
+    const streak = Math.max(0, Math.min(6,
+      Math.floor(extra?.streakWins ?? 0)));
+    if (streak > this.save.fishStreakBest)
+      this.save.fishStreakBest = streak;
+    const shin = Math.max(0, Math.min(6,
+      Math.floor(extra?.shinTier ?? 0)));
+    if (shin > this.save.fishShinBestTier)
+      this.save.fishShinBestTier = shin;
+    let dexChanged = false;
+    for (const id of caughtIds) {
+      if (!FISH_DEFS.some((d) => d.id === id)) continue;
+      this.save.fishDex[id] = (this.save.fishDex[id] ?? 0) + 1;
+      dexChanged = true;
+    }
+    if (gain > 0 || tier > 0 || dexChanged ||
+      streak > 0 || shin > 0) {
+      this.dirty();
+      this.emitHud();
+    }
+  }
+  buyFishUpgrade(id: string): boolean {
+    const def = FISH_UPGRADES.find((d) => d.id === id);
+    if (!def) return false;
+    const lv = this.save.fishUpgrades[id] ?? 0;
+    const cost = fishUpgradeCost(def, lv);
+    if (this.save.fishShards < cost) {
+      this.toast(`潮の星屑が足りない（あと${cost - this.save.fishShards}個）`);
+      return false;
+    }
+    this.save.fishShards -= cost;
+    this.save.fishUpgrades[id] = lv + 1;
+    this.toast(
+      `${def.name} ${lv + 1}段。${fishUpgradeText(id, lv + 1)}（転生しても残る）`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return true;
+  }
   // ----- ギャンブルホール: bets and wins move in log10
   // so a share-of-purse bet works at any exponent, and
   // the payout number the player sees is the number that
   // actually lands in the purse. -----
+  // cg-fps-spritekey-2214: exact memo on the four fields
+  // the purse derives from — blockInfo asks canAffordLog
+  // for every visible block every frame, and the log10
+  // chain ran ~16x a frame for an unchanged purse. Any
+  // coin movement changes a field and misses the memo,
+  // so the value is never stale.
+  private purseLogMemo: {
+    coins: number; coinExp: number; pending: number;
+    pendingLog: number; log: number;
+  } | null = null;
   purseLog10(): number {
+    const m = this.purseLogMemo;
+    if (m && m.coins === this.save.coins &&
+        m.coinExp === (this.save.coinExp ?? 0) &&
+        m.pending === this.ghostPending &&
+        m.pendingLog === this.ghostPendingLog)
+      return m.log;
     const settled = this.save.coins > 0
       ? Math.log10(this.save.coins) + (this.save.coinExp ?? 0) : -Infinity;
     const pending = this.ghostPending > 0
@@ -7318,16 +12642,24 @@ export class Game {
     const pendingLog = this.ghostPendingLog >= 0
       ? this.ghostPendingLog : -Infinity;
     const hi = Math.max(settled, pending, pendingLog);
-    if (!Number.isFinite(hi)) return -Infinity;
-    let total = hi;
-    for (const v of [settled, pending, pendingLog]) {
-      if (v === hi || !Number.isFinite(v)) continue;
-      total = logAddAmount(total, v);
+    let total = -Infinity;
+    if (Number.isFinite(hi)) {
+      total = hi;
+      for (const v of [settled, pending, pendingLog]) {
+        if (v === hi || !Number.isFinite(v)) continue;
+        total = logAddAmount(total, v);
+      }
     }
+    this.purseLogMemo = {
+      coins: this.save.coins, coinExp: this.save.coinExp ?? 0,
+      pending: this.ghostPending, pendingLog: this.ghostPendingLog,
+      log: total,
+    };
     return total;
   }
   gambleBetLog10(betLog: number): boolean {
-    if (!Number.isFinite(betLog) || betLog > this.purseLog10() + 1e-9)
+    if (!Number.isFinite(betLog) || betLog < 0 ||
+        betLog > this.purseLog10() + 1e-9)
       return false;
     // settle the ghost drip first so the log subtraction
     // is against the whole visible purse
@@ -7434,6 +12766,33 @@ export class Game {
     }
     return names;
   }
+  // ギャンブル限定武器の抽選: one roll per main-slot spin
+  // / pachinko session. Only while unowned; the pity
+  // counter makes the ceiling exact. Returns the weapon
+  // name on a drop, null otherwise. Ownership lands in
+  // ownedWeapons, so the duel, the shop shelf and rebirth
+  // all treat the weapon like any other held weapon.
+  rollGambleDuelDrop(source: GambleDuelSource): string | null {
+    const def = GAMBLE_DUEL_DROPS.find((d) => d.source === source);
+    if (!def) return null;
+    if (this.save.ownedWeapons.includes(def.weaponId)) return null;
+    const pity = this.save.gambleDuelPity[source];
+    if (!gambleDuelDropHit(source, pity, Math.random())) {
+      this.save.gambleDuelPity[source] = pity + 1;
+      this.dirty();
+      this.emitHud();
+      return null;
+    }
+    this.save.gambleDuelPity[source] = 0;
+    this.save.ownedWeapons.push(def.weaponId);
+    const weapon = weaponById(def.weaponId);
+    this.toast(
+      `${def.sourceLabel}から決闘武器「${weapon.name}」が出た。決闘で使えて、転生しても残る`);
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+    return weapon.name;
+  }
   // 限定アイテム交換: trade duplicate limited items for
   // coins (one of each kind always stays, so the plaza
   // reward bonus never drops). Returns coins log10 paid.
@@ -7466,7 +12825,11 @@ export class Game {
   // Returns the amount actually spent (0 = refused), so
   // the plaza can settle the prize against the real fee.
   payPlayFeeLog10(kind: PlayKind, feeLog: number, allIn = false): number {
-    const stakeLog = allIn ? this.purseLog10() : feeLog;
+    // allIn stakes the exact amount shown (the whole purse
+    // on a fresh all-in, the shown fee on a もう1回 after
+    // one), never more than the purse holds
+    const stakeLog = allIn
+      ? Math.min(feeLog, this.purseLog10()) : feeLog;
     if (!allIn && !PLAY_FEES_LOG.includes(feeLog)) return -1;
     if (!Number.isFinite(stakeLog) || stakeLog < 0) {
       this.toast("コインが0枚では参加できない");
@@ -7491,6 +12854,39 @@ export class Game {
     this.dirty();
     this.emitHud();
     return stakeLog;
+  }
+  // 月夜の配達便: the fee is a share of the purse chosen
+  // in the panel, spent in log space at exactly the shown
+  // size (huge purses included); the return lands the
+  // same way. Returns the fee actually spent, -1 refused.
+  payDeliveryFeeLog10(feeLog: number): number {
+    if (!Number.isFinite(feeLog) || feeLog < 0) {
+      this.toast("コインが0枚では参加できない");
+      return -1;
+    }
+    if (this.purseLog10() < feeLog - 1e-9) {
+      this.toast(`参加費が足りない（参加費 ${fmtLog10(feeLog)}枚）`);
+      return -1;
+    }
+    this.settlePendingLog();
+    if (this.ghostPending > 0) {
+      this.earnCoins(Math.floor(this.ghostPending), false);
+      this.ghostSpent = clampCoin(
+        this.ghostSpent + Math.floor(this.ghostPending));
+      this.ghostPending = 0;
+    }
+    const next = spendCoinsLog10From(
+      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, feeLog);
+    this.save.coins = next.coins;
+    this.save.coinExp = next.coinExp;
+    this.dirty();
+    this.emitHud();
+    return feeLog;
+  }
+  grantDeliveryRewardLog10(rewardLog: number) {
+    if (rewardLog >= 0) this.earnCoinsLog10(rewardLog);
+    this.dirty();
+    this.emitHud();
   }
   // prize money at the end of a round: real income like a
   // lap payout, and the best score is kept for the board
@@ -7539,6 +12935,12 @@ export class Game {
       : kind === "outfit" ? OUTFITS.some((o) => o.id === itemId)
       : WEAPONS.some((w) => w.id === itemId);
     if (!known) return false;
+    // ギャンブル限定武器は取引でも渡らない: the only way
+    // in is the machine drop, for every fox. 探索武器も
+    // 同じく台座でだけ手に入る
+    if (kind === "weapon" &&
+        (weaponById(itemId).gambleOnly || weaponById(itemId).exploreOnly))
+      return false;
     if (!owned.includes(itemId)) owned.push(itemId);
     this.dirty();
     this.emitHud();
@@ -7592,29 +12994,45 @@ export class Game {
   // and a coin sink / source only at the margins.
   static SHARD_BUY = 50_000_000; // coins for one shard
   static SHARD_SELL = 8_000_000; // coins back for one shard
-  buyShard(): boolean {
+  // count: 1 / 10 / 100, or -1 = 買えるだけ一気に.
+  // Flat rate, so the quote is count * rate in log10 and
+  // exactly that leaves the purse, at any purse size.
+  buyShard(count = 1): boolean {
+    if (!this.rebirthUnlocked()) return false;
     if (this.shopLocked()) return false;
-    if (!this.spendCoins(Game.SHARD_BUY)) {
+    const rateLog = Math.log10(Game.SHARD_BUY);
+    const purseLog = this.purseLog10();
+    const maxLog = purseLog - rateLog;
+    const max = maxLog < 0 ? 0
+      : maxLog > 300 ? 1e300 : Math.floor(Math.pow(10, maxLog));
+    const n = count < 0 ? max : Math.min(count, max);
+    if (!(n >= 1)) {
       this.toast("星の欠片を買うコインが足りない");
       return false;
     }
-    this.save.shards += 1;
-    this.save.totalShards += 1;
-    this.toast("星の欠片を1個買った");
+    const totalLog = rateLog + Math.log10(n);
+    this.spendLog(totalLog);
+    this.save.shards += n;
+    this.save.totalShards += n;
+    this.toast(`星の欠片を${fmtNum(n)}個買った（合計${fmtLog10(totalLog)}枚）`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
     return true;
   }
-  sellShard(): boolean {
+  sellShard(count = 1): boolean {
+    if (!this.rebirthUnlocked()) return false;
     if (this.shopLocked()) return false;
-    if (this.save.shards < 1) {
+    const n = count < 0 ? this.save.shards
+      : Math.min(count, this.save.shards);
+    if (!(n >= 1)) {
       this.toast("売れる星の欠片がない");
       return false;
     }
-    this.save.shards -= 1;
-    this.earnCoins(Game.SHARD_SELL, false);
-    this.toast(`星の欠片を売って${fmtNum(Game.SHARD_SELL)}枚になった`);
+    this.save.shards -= n;
+    const totalLog = Math.log10(Game.SHARD_SELL) + Math.log10(n);
+    this.earnCoinsLog10(totalLog);
+    this.toast(`星の欠片${fmtNum(n)}個を売って${fmtLog10(totalLog)}枚になった`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -7711,7 +13129,7 @@ export class Game {
       this.inArena && second &&
       !weaponFitsRule(weaponById(second), this.weaponRule)
     ) {
-      this.toast(`${WEAPON_RULE_LABEL[this.weaponRule]}ではその武器は使えない`);
+      this.toast(`${WEAPON_RULE_LABEL[this.weaponRule]}では選んだ武器は使えない`);
       return false;
     }
     if (!second || !this.save.ownedWeapons.includes(second)) {
@@ -7735,6 +13153,16 @@ export class Game {
     const def = WEAPONS.find((w) => w.id === id);
     if (!def) return false;
     if (this.save.ownedWeapons.includes(id)) return this.equipWeapon(id);
+    if (def.gambleOnly) {
+      const drop = GAMBLE_DUEL_DROPS.find((d) => d.source === def.gambleOnly);
+      this.toast(
+        `${def.name}は売り物ではない。${drop?.sourceLabel ?? "ギャンブル"}でだけ出る`);
+      return false;
+    }
+    if (def.exploreOnly) {
+      this.toast(`${def.name}は売り物ではない。${def.exploreOnly}で受け取る`);
+      return false;
+    }
     if (this.purse() < def.price) return false;
     this.spend(def.price);
     this.save.ownedWeapons.push(id);
@@ -7748,7 +13176,7 @@ export class Game {
     this.emitHud();
     return true;
   }
-  upgradeWeapon(id: string): boolean {
+  upgradeWeapon(id: string, count = 1): boolean {
     if (this.inPractice) {
       this.toast("練習場では強化できない。試し使いでコインは減らない");
       return false;
@@ -7757,53 +13185,86 @@ export class Game {
     const def = WEAPONS.find((w) => w.id === id);
     if (!def || !this.save.ownedWeapons.includes(id)) return false;
     const lv = this.save.weaponLv[id] ?? 0;
-    const cost = weaponUpgradeCost(def, lv);
-    if (this.purse() < cost) return false;
-    this.spend(cost);
-    this.save.weaponLv[id] = lv + 1;
-    this.toast(
-      `${def.name}を強化した（Lv${lv + 1}・威力${weaponDamage(def, lv + 1)}）`,
-    );
+    if (count === 1) {
+      const cost = weaponUpgradeCost(def, lv);
+      if (this.purse() < cost) return false;
+      this.spend(cost);
+      this.save.weaponLv[id] = lv + 1;
+      this.toast(
+        `${def.name}を強化した（Lv${lv + 1}・威力${weaponDamage(def, lv + 1)}）`,
+      );
+    } else {
+      const q = stackBulkQuote(
+        Math.max(2000, def.price * 0.5), 2.7, lv, count, this.purseLog10());
+      if (q.count < 1) return false;
+      this.spendLog(q.totalLog);
+      this.save.weaponLv[id] = lv + q.count;
+      this.toast(
+        `${def.name}を${fmtNum(q.count)}段まとめて強化した（Lv${fmtNum(lv + q.count)}・威力${fmtNum(weaponDamage(def, lv + q.count))}・合計${fmtLog10(q.totalLog)}枚）`,
+      );
+    }
     this.sfx("buy");
     this.dirty();
     this.emitHud();
     return true;
   }
-  buyHpUpgrade(): boolean {
+  buyHpUpgrade(count = 1): boolean {
     if (this.shopLocked()) return false;
-    const cost = hpUpgradeCost(this.save.hpLv);
-    if (this.purse() < cost) return false;
-    this.spend(cost);
-    this.save.hpLv += 1;
-    this.toast(
-      `体力を強化した（決闘場の最大HP ${this.myMaxHp()}）`,
-    );
+    if (count === 1) {
+      const cost = hpUpgradeCost(this.save.hpLv);
+      if (this.purse() < cost) return false;
+      this.spend(cost);
+      this.save.hpLv += 1;
+      this.toast(`体力を強化した（決闘場の最大HP ${fmtNum(this.myMaxHp())}）`);
+    } else {
+      const q = stackBulkQuote(5000, 2.6, this.save.hpLv, count, this.purseLog10());
+      if (q.count < 1) return false;
+      this.spendLog(q.totalLog);
+      this.save.hpLv += q.count;
+      this.toast(`体力を${fmtNum(q.count)}段まとめて強化した（Lv${fmtNum(this.save.hpLv)}・決闘場の最大HP ${fmtNum(this.myMaxHp())}・合計${fmtLog10(q.totalLog)}枚）`);
+    }
     this.sfx("buy");
     this.dirty();
     this.emitHud();
     return true;
   }
-  buyBoots(): boolean {
+  buyBoots(count = 1): boolean {
     if (this.shopLocked()) return false;
     const lv = this.save.bootsLv;
-    const cost = bootsCost(lv);
-    if (this.purse() < cost) return false;
-    this.spend(cost);
-    this.save.bootsLv = lv + 1;
-    this.toast(`俊足ブーツ Lv${lv + 1}（決闘場の移動速度 +${(lv + 1) * 5}%）`);
+    if (count === 1) {
+      const cost = bootsCost(lv);
+      if (this.purse() < cost) return false;
+      this.spend(cost);
+      this.save.bootsLv = lv + 1;
+      this.toast(`俊足ブーツ Lv${fmtNum(lv + 1)}（決闘場の移動速度 +${fmtNum((lv + 1) * 5)}%）`);
+    } else {
+      const q = stackBulkQuote(15000, 2.8, lv, count, this.purseLog10());
+      if (q.count < 1) return false;
+      this.spendLog(q.totalLog);
+      this.save.bootsLv = lv + q.count;
+      this.toast(`俊足ブーツを${fmtNum(q.count)}段まとめて買った（Lv${fmtNum(lv + q.count)}・決闘場の移動速度 +${fmtNum((lv + q.count) * 5)}%・合計${fmtLog10(q.totalLog)}枚）`);
+    }
     this.sfx("buy");
     this.dirty();
     this.emitHud();
     return true;
   }
-  buyFeather(): boolean {
+  buyFeather(count = 1): boolean {
     if (this.shopLocked()) return false;
     const lv = this.save.featherLv;
-    const cost = featherCost(lv);
-    if (this.purse() < cost) return false;
-    this.spend(cost);
-    this.save.featherLv = lv + 1;
-    this.toast(`跳躍の羽根 Lv${lv + 1}（決闘場で空中ジャンプ +${lv + 1}回）`);
+    if (count === 1) {
+      const cost = featherCost(lv);
+      if (this.purse() < cost) return false;
+      this.spend(cost);
+      this.save.featherLv = lv + 1;
+      this.toast(`跳躍の羽根 Lv${fmtNum(lv + 1)}（決闘場で空中ジャンプ +${fmtNum(lv + 1)}回）`);
+    } else {
+      const q = stackBulkQuote(100000, 4.5, lv, count, this.purseLog10());
+      if (q.count < 1) return false;
+      this.spendLog(q.totalLog);
+      this.save.featherLv = lv + q.count;
+      this.toast(`跳躍の羽根を${fmtNum(q.count)}段まとめて買った（Lv${fmtNum(lv + q.count)}・決闘場で空中ジャンプ +${fmtNum(lv + q.count)}回・合計${fmtLog10(q.totalLog)}枚）`);
+    }
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -7812,16 +13273,17 @@ export class Game {
   // 星屑の祭壇: offer leftover coins, level the tower's
   // decoration and the permanent +2%/Lv coin blessing.
   // No ceiling — the price simply keeps multiplying.
-  donateAltar(): boolean {
+  donateAltar(count = 1): boolean {
+    if (!this.rebirthUnlocked()) return false;
     if (this.shopLocked()) return false;
-    const costLog = altarCostLog(this.save.altarLv);
-    if (!this.canAffordLog(costLog)) return false;
-    this.spendLog(costLog);
-    this.save.altarLv += 1;
+    const q = stackBulkQuote(30_000_000, 7, this.save.altarLv, count, this.purseLog10());
+    if (q.count < 1) return false;
+    this.spendLog(q.totalLog);
+    this.save.altarLv += q.count;
     this.save.altarDonated = clampCoin(
-      this.save.altarDonated + Math.min(COIN_CAP, Math.pow(10, costLog)));
+      this.save.altarDonated + Math.min(COIN_CAP, Math.pow(10, q.totalLog)));
     this.toast(
-      `星屑の祭壇に${fmtLog10(costLog)}枚を注いだ。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${this.save.altarLv * 2}%）`,
+      `星屑の祭壇に${fmtLog10(q.totalLog)}枚を注いだ（${fmtNum(q.count)}段・Lv${fmtNum(this.save.altarLv)}）。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${fmtNum(this.save.altarLv * 2)}%）`,
     );
     this.sfx("buy");
     this.confetti(this.px + PW / 2, this.py, 90);
@@ -7873,6 +13335,8 @@ export class Game {
     this.save.cleared = [1, 2, 3, 4, 5, 6, 7];
     this.save.unlocked = [1, 2, 3, 4, 5, 6, 7];
     this.save.crown = true;
+    this.save.rebirthUnlockedEver = true;
+    this.save.duelFoundEver = true;
     this.save.hiddenFound = true;
     this.toast("[開発] 全ステージ解放・クリア済み・星冠取得済み");
     this.sfx("buy");
@@ -7891,6 +13355,7 @@ export class Game {
     this.emitHud();
   }
   cheatShards() {
+    this.save.rebirthUnlockedEver = true;
     this.save.shards += 100;
     this.save.totalShards += 100;
     this.save.altarLv += 1;
@@ -8125,7 +13590,14 @@ export class Game {
 
   touch(name: "left" | "right" | "down" | "jump" | "dash" | "attack", down: boolean, stamp = 0) {
     this.unlockAudio();
-    if (down) this.stampInput(stamp);
+    if (down) this.stampInput(stamp,
+      name === "left" || name === "right" ? "move" : name);
+    // cg-hudavoid-0935: left/right edges and releases
+    // answer on the press itself too (one repaid substep,
+    // like jump/dash/down) — at 30fps a direction change
+    // or a jump release used to wait up to a whole frame
+    // before physics saw it, which reads as input lag
+    const wasHeld = this.input[name];
     if (name === "attack") {
       this.input.attack = down;
       if (down) this.tryFire(); // no frame of input lag
@@ -8146,7 +13618,11 @@ export class Game {
       if (fresh) this.pressStepNow();
     } else {
       this.input[name] = down;
+      if (down !== wasHeld) this.pressStepNow();
     }
+    if (!down && wasHeld &&
+        (name === "jump" || name === "down"))
+      this.pressStepNow();
   }
 
   // エモート: G key / the star button. The pair's dance
@@ -8214,13 +13690,24 @@ export class Game {
     const feet = this.py + PH;
     let best: DoorEnt | null = null;
     let bestD = 56;
-    for (const d of this.scene.doors) {
+    const [da, db] = this.win(this.idxDoorsX, cx - 80, cx + 80);
+    for (let di = da; di < db; di++) {
+      const d = this.idxDoors[di] as DoorEnt;
+      if (d.hallDuel && !this.duelFound()) continue;
       if (Math.abs(feet - d.y) > 40) continue;
       const dist = Math.abs(cx - d.x);
       if (dist < bestD) {
         bestD = dist;
         best = d;
       }
+    }
+    // standing at floor 3's duel gate is finding it: the
+    // floor-1 gate by the gathering hall stands from now on
+    if (best && best.kind === "arena" && !best.hallDuel &&
+        !this.save.duelFoundEver) {
+      this.save.duelFoundEver = true;
+      this.dirty();
+      this.toast("決闘の門を見つけた。1階の集いの広間側にも決闘の門が出た");
     }
     return best;
   }
@@ -8265,8 +13752,8 @@ export class Game {
     const fromY = this.py + PH;
     this.activeCourseId = 0;
     this.state = "play";
-    this.moveTo(door.toX ?? spawnXFor(1), door.toFloorY ?? HUB_Y);
     this.facing = 1;
+    this.moveTo(door.toX ?? spawnXFor(1), door.toFloorY ?? HUB_Y);
     this.sfx("ghost");
     if (Math.abs((door.toFloorY ?? HUB_Y) - fromY) > 300) {
       this.banner = this.district;
@@ -8296,6 +13783,7 @@ export class Game {
       this.activeCourseId = 0;
       this.courseId = 0;
       this.state = "play";
+      this.facing = 1;
       this.moveTo(470, HUB_Y);
       this.toast("集いの広間に戻った");
       this.emitHud();
@@ -8313,6 +13801,7 @@ export class Game {
     this.activeCourseId = 0;
     this.courseId = 0;
     this.state = "play";
+    this.facing = 1;
     this.moveTo(spawnXFor(this.districtId), floorY);
     this.toast("工房に戻った。ステージはいつでも挑める");
     this.emitHud();
@@ -8366,6 +13855,7 @@ export class Game {
     this.activeCourseId = 0;
     this.courseId = 0;
     this.state = "play";
+    this.facing = 1;
     this.moveTo(spawnXFor(1), HUB_Y);
     this.toast("1ステージの工房に戻った");
     this.emitHud();
@@ -8381,6 +13871,8 @@ export class Game {
       return;
     }
     this.state = "play";
+    this.facing = 1;
+    this.aimAngle = 0;
     this.vx = 0;
     this.vy = 0;
     this.gliding = false;
@@ -8400,14 +13892,14 @@ export class Game {
       this.snapPet();
       this.camX = Math.max(0, Math.min(WORLD_W - this.viewW, this.px - this.viewW / 2));
       this.camY = this.py + PH - this.viewH * 0.8;
-      this.toast("目覚めの場所へ戻った。コインも進み具合もそのまま");
+      this.toast("目覚めの場所へ戻った。コインも進み具合も変わらない");
     } else {
       const floorY =
         this.districtId === 8 ? TOP_Y
         : this.districtId === 7 ? HIDDEN_Y
         : courseById(Math.min(6, Math.max(1, this.districtId))).floorY;
       this.moveTo(spawnXFor(this.districtId), floorY);
-      this.toast("目覚めの場所へ戻った。コインも進み具合もそのまま");
+      this.toast("目覚めの場所へ戻った。コインも進み具合も変わらない");
     }
     this.sfx("ghost");
     this.emitHud();
@@ -8427,6 +13919,32 @@ export class Game {
   isInArena() {
     return this.inArena;
   }
+  // 転生 opens at the first summit clear and never closes
+  // again. The flag is the record; the other terms keep a
+  // save that already rebirthed, cleared the summit, or
+  // holds shards / blessings / altar levels opened even if
+  // it predates the flag (normalizeSave migrates the same
+  // way), so possessions are never hidden or taken away.
+  rebirthUnlocked(): boolean {
+    const s = this.save;
+    if (s.rebirthUnlockedEver || s.crown || s.summitClears > 0 ||
+        s.rebirths > 0 || s.shards > 0 || s.totalShards > 0 ||
+        s.altarLv > 0)
+      return true;
+    for (const k in s.rebirthPerks) if ((s.rebirthPerks[k] ?? 0) > 0) return true;
+    return false;
+  }
+  // floor 3's duel gate has been found: floor 3 reached this
+  // life or any earlier one (the flag survives rebirth), or
+  // a duel record proves the arena was entered
+  duelFound(): boolean {
+    // the flag is set by emerging into floor 3 or standing
+    // at its gate; discovered alone is not proof (clearing
+    // floor 2 lights floor 3 on the map before it is reached)
+    return this.save.duelFoundEver ||
+      this.save.cleared.includes(3) ||
+      this.save.pvpKills + this.save.pvpDeaths > 0;
+  }
   // 決闘は本筋の寄り道: it opens only once the climb has
   // reached stage 3, so the first floors stay about laps
   // and climbing.
@@ -8435,7 +13953,7 @@ export class Game {
     // the shop: rebirth resets discovery, and a fox who
     // owns duel weapons and a rating must not find the
     // gate locked again in the next life
-    return this.save.discovered.includes(3) ||
+    return this.duelFound() ||
       this.save.cleared.length >= 2 ||
       this.save.rebirths > 0 ||
       this.save.ownedWeapons.length > 1 ||
@@ -8476,8 +13994,105 @@ export class Game {
   private bodyBoostOff() {
     return this.inArena && this.weaponRule === "sword";
   }
+  // the duel map in force for the current match
+  private arenaMap(): ArenaMapDef {
+    return arenaMapById(this.arenaMapId);
+  }
+  // a fighter record belongs to the map in its format
+  // string; maps share one footprint, so records from
+  // another map must never render, aim-assist or score here
+  private fighterOnMyMap(mode: string | undefined): boolean {
+    return arenaMapOfMode(mode) === this.arenaMapId;
+  }
+  // backdrop colours where the fox stands: the duel map's
+  // own theme inside the arena, the floor theme elsewhere
+  private themeHere(): Theme {
+    return this.inArena
+      ? this.arenaMap().theme : themeAt(this.py + PH);
+  }
+  // lobby selection: -1 is random, resolved to one concrete
+  // map before entry so the match (and the online pool) is
+  // fixed from the first frame; out-of-range picks fall back
+  // to the first map
+  private resolveArenaMap(sel: number): number {
+    if (sel < 0)
+      return Math.floor(Math.random() * ARENA_MAPS.length);
+    return Math.max(0, Math.min(ARENA_MAPS.length - 1,
+      Math.floor(sel) || 0));
+  }
+  // index every solid into the grid cells it overlaps so a
+  // physics step only tests the handful near the fox instead
+  // of the whole tower; arena solids keep their map colours
+  private rebuildSolidGrid() {
+    this.solidGrid.clear();
+    this.scene.solids.forEach((sol, i) => {
+      sol.idx = i;
+      if (!sol.arena) sol.theme = themeAt(sol.y + 10);
+      const cell = 160;
+      const x0 = Math.floor(sol.x / cell), x1 = Math.floor((sol.x + sol.w) / cell);
+      const y0 = Math.floor(sol.y / cell), y1 = Math.floor((sol.y + sol.h) / cell);
+      for (let gx = x0; gx <= x1; gx++)
+        for (let gy = y0; gy <= y1; gy++) {
+          const key = this.solidCellKey(gx, gy);
+          const bucket = this.solidGrid.get(key);
+          if (bucket) bucket.push(sol);
+          else this.solidGrid.set(key, [sol]);
+        }
+    });
+    const sorted = <T,>(arr: T[], xOf: (v: T) => number): [T[], number[]] => {
+      const copy = [...arr].sort((a, b) => xOf(a) - xOf(b));
+      return [copy, copy.map(xOf)];
+    };
+    [this.idxDoors, this.idxDoorsX] = sorted(this.scene.doors, (d) => d.x);
+    [this.idxSprings, this.idxSpringsX] =
+      sorted(this.scene.springs, (d) => d.x);
+    [this.idxSpikes, this.idxSpikesX] = sorted(this.scene.spikes, (d) => d.x);
+    [this.idxCaches, this.idxCachesX] = sorted(this.scene.caches, (d) => d.x);
+    [this.idxShards, this.idxShardsX] = sorted(this.scene.shards, (d) => d.x);
+    [this.idxHints, this.idxHintsX] = sorted(this.scene.hints, (d) => d.x);
+    [this.idxBlocks, this.idxBlocksX] = sorted(this.scene.blocks, (d) => d.x);
+    [this.idxMovers, this.idxMoversX] =
+      sorted(this.scene.movers, (d) => Math.min(d.x0, d.x0 + d.dx));
+    [this.idxSigns, this.idxSignsX] = sorted(this.scene.signs, (d) => d.x);
+    [this.idxFakeWalls, this.idxFakeWallsX] =
+      sorted(this.scene.fakeWalls, (d) => d.x);
+    [this.idxPedestals, this.idxPedestalsX] =
+      sorted(this.scene.pedestals, (d) => d.x);
+    [this.idxCheckpoints, this.idxCheckpointsX] =
+      sorted(this.scene.checkpoints, (d) => d.x);
+    [this.idxGates, this.idxGatesX] = sorted(this.scene.gates, (d) => d.x);
+  }
+  // swap the arena geometry for the chosen map's set. The
+  // footprint never changes, so coordinates, camera bounds
+  // and spawn indices stay valid; scenery tiles, the terrain
+  // layer and the minimap picture are repainted once.
+  private applyArenaMap(id: number) {
+    const def = arenaMapById(id);
+    if (def.id === this.arenaMapId &&
+        this.scene.solids.some((s) => s.arena)) return;
+    this.arenaMapId = def.id;
+    const geo = arenaMapGeometry(def);
+    this.scene.solids = [
+      ...this.scene.solids.filter((s) => !s.arena), ...geo.solids,
+    ];
+    this.scene.movers = [
+      ...this.scene.movers.filter((m) => !m.arena), ...geo.movers,
+    ];
+    this.scene.springs = [
+      ...this.scene.springs.filter((s) => !s.arena), ...geo.springs,
+    ];
+    this.scene.spikes = [
+      ...this.scene.spikes.filter((s) => !s.arena), ...geo.spikes,
+    ];
+    this.rebuildSolidGrid();
+    this.prettyTiles.clear();
+    this.arenaMapSolids = null;
+    this.arenaMapSprite = null;
+    this.fontEpoch += 1; // terrain layer repaints with the map
+  }
   enterArena(
     mode: ArenaMode = "online", teamSize = 2, rule: WeaponRule = "all",
+    mapSel = 0,
   ): boolean {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
     if (this.onlineLocked()) {
@@ -8489,7 +14104,7 @@ export class Game {
       // rated CPU match as a loss, silently: make the
       // player leave through the door, where the forfeit
       // is spelled out, or finish the match
-      this.toast("レートマッチCPU戦の途中だよ。決着まで戦うか、決闘場を出て棄権してね（棄権は負けになる）");
+      this.toast("レートマッチ機械戦の途中だよ。決着まで戦うか、決闘場を出て棄権してね（棄権は負けになる）");
       this.sfx("deny");
       return false;
     }
@@ -8499,6 +14114,7 @@ export class Game {
       return false;
     }
     if (this.inArena) this.leaveArena(true);
+    this.applyArenaMap(this.resolveArenaMap(mapSel));
     this.arenaMode = mode;
     this.weaponRule = rule;
     this.teamSize = Math.max(1, Math.min(4, Math.round(teamSize)));
@@ -8509,7 +14125,7 @@ export class Game {
     this.bannerUntil = this.time + 2;
     this.toast(
       mode === "rated"
-        ? "レートの近い相手を探し中。待っている間も動けるよ。60秒募集して見つからなければレート相当のCPU戦になって、その勝敗でもレートが動く"
+        ? "レートの近い相手を探し中。待っている間も動けるよ。20秒募集して見つからなければレート相当の機械戦になって、機械戦の勝敗でもレートが動く"
         : mode === "ffa"
           ? "フリーフォーオール参加者募集中。2人そろったら20秒募集してから開始（8人で即開始）。募集のあいだは撃てないし当たらない"
           : mode === "team"
@@ -8544,7 +14160,8 @@ export class Game {
     this.ratedCancelPending = false;
     this.cpuRatingEq = 0;
     this.mySpawnSlot = 0;
-    this.mySpawnPair = Math.floor(Math.random() * ARENA_PAIRS.length);
+    this.mySpawnPair = Math.floor(
+      Math.random() * this.arenaMap().pairs.length);
     this.myRespawnPair = this.mySpawnPair;
     this.spawnPlacedFor = "";
     this.relocateAt = 0;
@@ -8607,15 +14224,16 @@ export class Game {
   private myStartPoint(): ArenaSpawnPoint {
     if (this.arenaMode === "team" || this.arenaMode === "teamCpu") {
       const team = this.cpuMode() ? 0 : this.myTeam;
-      const row = ARENA_TEAM_FORMATION[team === 1 ? 1 : 0] as
+      const row = this.arenaMap().teamFormation[team === 1 ? 1 : 0] as
         ArenaSpawnPoint[];
       return row[Math.min(3, Math.max(0, this.mySpawnSlot))] as
         ArenaSpawnPoint;
     }
     if (this.arenaMode === "ffa" || this.arenaMode === "ffaCpu")
-      return ARENA_FFA_FORMATION[
+      return this.arenaMap().ffaFormation[
         Math.min(7, Math.max(0, this.mySpawnSlot))] as ArenaSpawnPoint;
-    return arenaPairPoint(this.mySpawnPair, this.mySpawnSlot % 2);
+    return arenaPairPoint(
+      this.mySpawnPair, this.mySpawnSlot % 2, this.arenaMap().pairs);
   }
   private placeAtMyStart() {
     this.placeInArena(this.myStartPoint());
@@ -8635,7 +14253,7 @@ export class Game {
   // difficulty sets bot aim, reaction, HP and weapon tier.
   enterCpuArena(
     difficulty: number, mode: ArenaMode = "cpu", teamSize = 2,
-    rule: WeaponRule = "all",
+    rule: WeaponRule = "all", mapSel = 0,
   ): boolean {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
     if (this.onlineLocked()) {
@@ -8647,7 +14265,7 @@ export class Game {
       // rated CPU match as a loss, silently: make the
       // player leave through the door, where the forfeit
       // is spelled out, or finish the match
-      this.toast("レートマッチCPU戦の途中だよ。決着まで戦うか、決闘場を出て棄権してね（棄権は負けになる）");
+      this.toast("レートマッチ機械戦の途中だよ。決着まで戦うか、決闘場を出て棄権してね（棄権は負けになる）");
       this.sfx("deny");
       return false;
     }
@@ -8657,6 +14275,7 @@ export class Game {
       return false;
     }
     if (this.inArena) this.leaveArena(true);
+    this.applyArenaMap(this.resolveArenaMap(mapSel));
     this.cpuDifficulty = Math.max(0, Math.min(3, Math.round(difficulty)));
     this.cpuSkill = this.cpuDifficulty;
     this.arenaMode = mode;
@@ -8686,10 +14305,11 @@ export class Game {
   // The spectator never registers as a fighter (presence
   // reports inArena=false), cannot fire or be hit, and the
   // camera follows the two fighters' midpoint.
-  enterSpectate() {
+  enterSpectate(mapSel = 0) {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return; }
     if (this.inArena && this.arenaMode !== "spectate" &&
         !this.leaveArena()) return; // locked in a match
+    this.applyArenaMap(this.resolveArenaMap(mapSel));
     this.arenaMode = "spectate";
     this.specMode = "all";
     this.specTargetId = "";
@@ -8707,9 +14327,13 @@ export class Game {
     this.state = "play";
     this.projectiles = [];
     this.swings = [];
-    // a seat on the left top tier, facing the pit
+    // a seat on the left top tier of the chosen map,
+    // facing the pit
+    const seatYOff = Math.min(...this.arenaMap().spawnPoints
+      .filter((pt) => pt.x < FLOOR_W / 2)
+      .map((pt) => pt.yOff));
     this.px = 210;
-    this.py = ARENA_Y - 590 - PH;
+    this.py = ARENA_Y + seatYOff - PH;
     this.vx = 0;
     this.vy = 0;
     this.facing = 1;
@@ -8719,7 +14343,7 @@ export class Game {
     this.camY = ARENA_Y - this.viewH * 0.8;
     this.district = "決闘場・観戦席";
     this.districtId = 9;
-    this.banner = "観戦中";
+    this.banner = `観戦中・${this.arenaMap().name}`;
     this.bannerUntil = this.time + 1.8;
     this.toast("観戦中。ドラッグや矢印キーでカメラ移動、ホイールでズーム、Tabで選手を追える。下のボタンでロビーへ戻れる");
     this.sfx("start");
@@ -8731,7 +14355,10 @@ export class Game {
   // ----- spectate camera controls (never fighter controls) -----
   private specFighters() {
     return [...this.onlineRt.values()]
-      .filter((pl) => this.pvpFighters.has(pl.id))
+      .filter((pl) => {
+        const f = this.pvpFighters.get(pl.id);
+        return !!f && this.fighterOnMyMap(f.mode);
+      })
       .sort((a, b) => a.id < b.id ? -1 : 1);
   }
   spectateSetMode(mode: "all" | "follow" | "free") {
@@ -8804,7 +14431,14 @@ export class Game {
     const base = this.arenaMode === "ffa" ? "ffa"
       : this.arenaMode === "team" ? `team${this.teamSize}`
       : this.arenaMode === "rated" ? "rated" : "duel";
-    return this.weaponRule === "all" ? base : `${base}-${this.weaponRule}`;
+    const ruled = this.weaponRule === "all"
+      ? base : `${base}-${this.weaponRule}`;
+    // the map rides in the format string: the server pools
+    // slots and rated pairing by the full string, so foxes
+    // on different maps never meet. Map 0 keeps the bare
+    // string older clients already use.
+    return this.arenaMapId > 0
+      ? `${ruled}-m${this.arenaMapId}` : ruled;
   }
   // an online match is running (opponent present, or a rated
   // pairing made): leaving is locked until it ends or the
@@ -8896,10 +14530,10 @@ export class Game {
   }
   // seconds of opponent search before the CPU takes over
   private duelWaitLimit() {
-    // a full minute of recruiting before the CPU takes
-    // over (user: 人を募集する時間をかけて) — the fox
-    // moves freely the whole time
-    return 60;
+    // 20 seconds of recruiting before the CPU takes over
+    // — the fox moves freely the whole time, and the
+    // remaining seconds stay on screen
+    return 20;
   }
   private waitingForOpponent(): boolean {
     // rated only: casual online searches and exits exactly
@@ -8963,7 +14597,8 @@ export class Game {
     this.matchOver = false;
     this.arenaSession += 1;
     this.mySpawnSlot = Math.floor(Math.random() * 2);
-    this.mySpawnPair = Math.floor(Math.random() * ARENA_PAIRS.length);
+    this.mySpawnPair = Math.floor(
+      Math.random() * this.arenaMap().pairs.length);
     this.placeAtMyStart();
     this.spawnBots();
     this.countdownUntil = this.time + 3;
@@ -8972,7 +14607,7 @@ export class Game {
     this.banner = this.modeLabel();
     this.bannerUntil = this.time + 2.4;
     this.toast(
-      `相手が見つからないので、レート${this.rating}相当のCPU戦にする。勝てばレートが上がって、負ければ下がるよ`);
+      `相手が見つからないので、レート${this.rating}相当の機械戦にする。勝てばレートが上がって、負ければ下がるよ`);
     this.sfx("start");
     this.emitHud();
   }
@@ -9001,21 +14636,22 @@ export class Game {
   private modeLabel() {
     const rule = this.weaponRule === "all"
       ? "" : `・${WEAPON_RULE_LABEL[this.weaponRule]}`;
+    const map = `・${this.arenaMap().name}`;
     switch (this.arenaMode) {
       case "cpu": return this.cpuRatingEq > 0
-        ? `レートマッチCPU戦（レート${this.cpuRatingEq}相当）${rule}`
-        : `1対1 CPU戦（${["弱い", "ふつう", "強い", "鬼"][this.cpuDifficulty]}）${rule}`;
-      case "ffa": return `フリーフォーオール${rule}`;
+        ? `レートマッチ機械戦（レート${this.cpuRatingEq}相当）${rule}${map}`
+        : `1対1 機械戦（${["弱い", "ふつう", "強い", "鬼"][this.cpuDifficulty]}）${rule}${map}`;
+      case "ffa": return `フリーフォーオール${rule}${map}`;
       case "ffaCpu": return this.cpuRatingEq > 0
-        ? `フリーフォーオール（レート${this.cpuRatingEq}相当CPU）${rule}`
-        : `フリーフォーオール（CPUあり）${rule}`;
-      case "team": return `チーム戦 ${this.teamSize}対${this.teamSize}${rule}`;
+        ? `フリーフォーオール（レート${this.cpuRatingEq}相当の機械）${rule}${map}`
+        : `フリーフォーオール（機械あり）${rule}${map}`;
+      case "team": return `チーム戦 ${this.teamSize}対${this.teamSize}${rule}${map}`;
       case "teamCpu": return this.cpuRatingEq > 0
-        ? `チーム戦 ${this.teamSize}対${this.teamSize}（レート${this.cpuRatingEq}相当CPU）${rule}`
-        : `チーム戦 ${this.teamSize}対${this.teamSize}（CPU）${rule}`;
+        ? `チーム戦 ${this.teamSize}対${this.teamSize}（レート${this.cpuRatingEq}相当の機械）${rule}${map}`
+        : `チーム戦 ${this.teamSize}対${this.teamSize}（機械）${rule}${map}`;
       case "spectate": return "観戦";
-      case "rated": return `レートマッチ（${WEAPON_RULE_LABEL[this.weaponRule]}）`;
-      default: return `オンライン決闘 1対1${rule}`;
+      case "rated": return `レートマッチ（${WEAPON_RULE_LABEL[this.weaponRule]}）${map}`;
+      default: return `オンライン決闘 1対1${rule}${map}`;
     }
   }
   private matchScoreText(): string {
@@ -9121,7 +14757,7 @@ export class Game {
         Math.pow(2, Math.min(5, cleared)) *
         (this.arenaMode === "rated" ? 2 : 1));
       this.earnCoins(reward);
-      detail = `${detail} 勝利報酬 +${reward.toLocaleString("ja-JP")}枚`;
+      void reward; // cg-no-earn-display: purse total only
     }
     // who won, written out, held on screen a few seconds —
     // then the fox flies to the gathering hall (the lobby)
@@ -9232,18 +14868,18 @@ export class Game {
     // roster pairs: a ranged and a melee weapon each, so the
     // AI can switch with distance; the rule filters the pair
     const roster: [string, string, string, string][] = [
-      ["CPU・ぽんた", "tanuki", "pachinko", "bokken"],
-      ["CPU・ゆき", "yukigistune", "starbow", "tantou"],
-      ["CPU・くろ", "kuroneko", "shuriken", "tsukikage"],
-      ["CPU・よる", "yorugitsune", "flamestaff", "ootsuchi"],
-      ["CPU・おおかみ", "ookami", "fubuki", "nagayari"],
-      ["CPU・あか", "akagitsune", "windshot", "bokken"],
-      ["CPU・みどり", "tanuki", "mizudeppou", "tantou"],
-      ["CPU・しろ", "yukigistune", "icespear", "tsukikage"],
-      ["CPU・むらさき", "yorugitsune", "thunderrifle", "ryuurin"],
-      ["CPU・きん", "ookami", "hikari", "sousei"],
-      ["CPU・そら", "kuroneko", "dokubari", "nagayari"],
-      ["CPU・ほし", "akagitsune", "hanabi", "oougama"],
+      ["機械・ぽんた", "tanuki", "pachinko", "bokken"],
+      ["機械・ゆき", "yukigistune", "starbow", "tantou"],
+      ["機械・くろ", "kuroneko", "shuriken", "tsukikage"],
+      ["機械・よる", "yorugitsune", "flamestaff", "ootsuchi"],
+      ["機械・おおかみ", "ookami", "fubuki", "nagayari"],
+      ["機械・あか", "akagitsune", "windshot", "bokken"],
+      ["機械・みどり", "tanuki", "mizudeppou", "tantou"],
+      ["機械・しろ", "yukigistune", "icespear", "tsukikage"],
+      ["機械・むらさき", "yorugitsune", "thunderrifle", "ryuurin"],
+      ["機械・きん", "ookami", "hikari", "sousei"],
+      ["機械・そら", "kuroneko", "dokubari", "nagayari"],
+      ["機械・ほし", "akagitsune", "hanabi", "oougama"],
     ];
     // HP and weapon level scale continuously with skill
     // (a rated fallback tunes both to the player's rating)
@@ -9261,7 +14897,7 @@ export class Game {
         if (slot === this.mySpawnSlot) continue;
         plan.push({
           team: 10 + n, slot: n + 1,
-          spawn: ARENA_FFA_FORMATION[slot] as ArenaSpawnPoint,
+          spawn: this.arenaMap().ffaFormation[slot] as ArenaSpawnPoint,
         });
         n += 1;
       }
@@ -9269,20 +14905,21 @@ export class Game {
       for (let i = 1; i < this.teamSize; i++)
         plan.push({
           team: 0, slot: i,
-          spawn: (ARENA_TEAM_FORMATION[0] as ArenaSpawnPoint[])[i] as
+          spawn: (this.arenaMap().teamFormation[0] as ArenaSpawnPoint[])[i] as
             ArenaSpawnPoint,
         });
       for (let i = 0; i < this.teamSize; i++)
         plan.push({
           team: 1, slot: this.teamSize + i,
-          spawn: (ARENA_TEAM_FORMATION[1] as ArenaSpawnPoint[])[i] as
+          spawn: (this.arenaMap().teamFormation[1] as ArenaSpawnPoint[])[i] as
             ArenaSpawnPoint,
         });
     } else {
       plan.push({
         team: 1, slot: diff,
         spawn: arenaPairPoint(
-          this.mySpawnPair, this.mySpawnSlot % 2 === 0 ? 1 : 0),
+          this.mySpawnPair, this.mySpawnSlot % 2 === 0 ? 1 : 0,
+          this.arenaMap().pairs),
       });
     }
     this.bots = plan.map(({ team, slot, spawn }, i) => {
@@ -9320,13 +14957,14 @@ export class Game {
         airJumps: 0, dashCd: 0, dashTime: 0, crouchUntil: 0,
         stuckT: 0, detourDir: 0, detourUntil: 0, routeUntil: 0,
         lastX: spawn.x, wallFails: 0, wallFailAt: -9, airJumpAt: 0,
+        wallKickAt: -9,
         patrolIdx: 0,
         lastSeenAt: this.time, lastDmgAt: this.time, atkAt: 0,
         killerIdx: -1, respawnPair: 0,
         pinX: spawn.x, pinY: ARENA_Y + spawn.yOff, pinSince: this.time,
         repositions: 0,
         ai: { switches: 0, dodges: 0, dashes: 0, jumps: 0,
-          retreats: 0, shots: 0, swings: 0 },
+          retreats: 0, shots: 0, swings: 0, kicks: 0 },
       };
     });
   }
@@ -9364,7 +15002,7 @@ export class Game {
     this.enemySeenThisMatch = false;
     if (!quiet)
       this.toast(abandoned
-        ? `レートマッチCPU戦を棄権した。負けとしてレート ${this.ratedCpuPredicted} になるよ`
+        ? `レートマッチ機械戦を棄権した。負けとしてレート ${this.ratedCpuPredicted} になるよ`
         : "決闘場を出た");
     this.emitHud();
     return true;
@@ -9426,7 +15064,7 @@ export class Game {
       this.leaveArena(true);
       this.banner = "満員";
       this.bannerUntil = this.time + 2.2;
-      this.toast("その形式はいま満員。終わるまで待つか、CPU戦で腕試ししよう");
+      this.toast("選んだ形式はいま満員。終わるまで待つか、機械戦で腕試ししよう");
       this.cb.onOpenPanel?.("arena");
       return;
     }
@@ -9542,6 +15180,12 @@ export class Game {
     // their age, so a 200ms-old bullet appears 200ms along
     for (const s of state.shots) {
       if (s.shooterId === this.myPlayerId) continue;
+      // shots from another duel map share the footprint but
+      // not the fight: never spawn them here
+      const shooter = this.pvpFighters.get(s.shooterId);
+      if (this.inArena &&
+          (!shooter || !this.fighterOnMyMap(shooter.mode)))
+        continue;
       if (this.seenShots.has(s.id)) continue;
       this.seenShots.add(s.id);
       if (this.seenShots.size > 600) {
@@ -9599,7 +15243,9 @@ export class Game {
         // count toward the match — another pair's third KO
         // must never end my match as a loss and walk me out
         // of a rated game I had not lost
-        const countsForMatch = this.spectating ||
+        const countsForMatch = (this.spectating &&
+            this.fighterOnMyMap(
+              this.pvpFighters.get(e.actorId)?.mode)) ||
           this.arenaMode === "ffa" || this.arenaMode === "team" ||
           mine || e.targetId === this.myPlayerId;
         if (countsForMatch &&
@@ -9638,7 +15284,7 @@ export class Game {
           this.earnCoins(reward);
           this.popup(
             this.px + PW / 2, this.py - 92,
-            `KO！ +${fmtNum(reward)}枚`, "#69f0ae", 28,
+            "KO！", "#69f0ae", 28,
           );
           this.confetti(this.px + PW / 2, this.py, 60);
           this.sfx("clear");
@@ -9674,7 +15320,8 @@ export class Game {
     // so the pair starts >=800px apart and spawn
     // protection covers the first steps
     if (this.inArena && wasDead && state.hp > 0) {
-      const spawn = arenaPairPoint(this.myRespawnPair, this.myPairSide());
+      const spawn = arenaPairPoint(
+        this.myRespawnPair, this.myPairSide(), this.arenaMap().pairs);
       this.placeInArena(spawn);
       this.burst(this.px + PW / 2, this.py + PH / 2, "#69f0ae", 22, 240);
       this.toast("復活した。倒した相手も反対側へ移るよ（少しのあいだ守られている）");
@@ -9727,7 +15374,7 @@ export class Game {
     // and from 伝説 up every third cut is a spinning
     // finisher. The sector, reach and hit window never
     // change — only how the cut travels through them.
-    const tier = weaponTier(def);
+    const wm = weaponMotionOf(def);
     const prev = this.swingCombo.get(owner);
     const combo = prev && this.time - prev.at < 1.15 ? prev.n + 1 : 0;
     this.swingCombo.set(owner, { n: combo, at: this.time });
@@ -9737,8 +15384,9 @@ export class Game {
       shotId, hostile, hitDone: false,
       owner, dmg, hitSet: new Set<string>(),
       combo,
-      dir: (tier >= 2 && combo % 2 === 1 ? -1 : 1) as 1 | -1,
-      finisher: tier >= 4 && combo % 3 === 2,
+      dir: (wm.alternate && combo % 2 === 1 ? -1 : 1) as 1 | -1,
+      finisher: wm.finisherEvery > 0 &&
+        combo % wm.finisherEvery === wm.finisherEvery - 1,
     };
     this.swings.push(sw);
     if (this.swings.length > 24) this.swings.shift();
@@ -9747,7 +15395,7 @@ export class Game {
   // how long the blade (and body) take to settle after a
   // cut: dearer weapons hold their finishing pose longer
   private swingRecovery(def: WeaponDef): number {
-    return 0.2 + weaponTier(def) * 0.045;
+    return weaponMotionOf(def).recovery;
   }
   // where the blade itself points inside its sector: an
   // ease-out sweep, fast off the shoulder and settling at
@@ -9761,11 +15409,30 @@ export class Game {
   ): number {
     const def = weaponById(sw.weapon);
     const tier = weaponTier(def);
+    const wm = weaponMotionOf(def);
     const arc = meleeArc(def);
     const t = tOverride ?? sw.t;
     if (t <= sw.dur) {
       const k = Math.min(1, Math.max(0, t / sw.dur));
-      const eased = 1 - Math.pow(1 - k, 2 + tier * 0.55);
+      // the sweep curve shape is the weapon's own: a snap
+      // cut, an overshoot past the line and back, a double
+      // cut with a hitch, or a creep that suddenly cuts
+      const eased = wm.curve === 1
+        ? (k < 0.18 ? k * 0.4 : 0.07 + 0.93 *
+            (1 - Math.pow(1 - (k - 0.18) / 0.82, wm.ease)))
+        : wm.curve === 2
+          ? Math.min(1.12, (1 - Math.pow(1 - k, wm.ease)) *
+              (1 + 0.16 * Math.sin(k * Math.PI)))
+          : wm.curve === 3
+            ? (k < 0.45
+                ? 0.55 * (1 - Math.pow(1 - k / 0.45, wm.ease))
+                : 0.55 + 0.45 *
+                    (1 - Math.pow(1 - (k - 0.45) / 0.55, wm.ease)))
+            : wm.curve === 4
+              ? (k < 0.62 ? 0.16 * (k / 0.62)
+                  : 0.16 + 0.84 *
+                      (1 - Math.pow(1 - (k - 0.62) / 0.38, wm.ease)))
+              : 1 - Math.pow(1 - k, wm.ease);
       return sw.angle + sw.dir * (-arc + arc * 2 * eased);
     }
     // follow-through recovery: the blade eases back from
@@ -9777,12 +15444,13 @@ export class Game {
     // held finishing pose; a finisher spins the blade
     // full turns on its way back — 神話級 twice.
     const end = sw.angle + sw.dir * arc;
-    const rest = Math.cos(sw.angle) >= 0 ? 0.12 : Math.PI - 0.12;
+    const rest = Math.cos(sw.angle) >= 0
+      ? wm.stance : Math.PI - wm.stance;
     let diff = rest - end;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     const k = Math.min(1, (t - sw.dur) / this.swingRecovery(def));
-    const hold = tier >= 3 ? 0.45 : 0;
+    const hold = wm.hold;
     const kk = Math.max(0, (k - hold) / (1 - hold));
     const eased = 1 - (1 - kk) * (1 - kk);
     let ang = end + diff * eased;
@@ -9801,10 +15469,11 @@ export class Game {
     sw: (typeof this.swings)[number], facing: 1 | -1,
   ): number {
     const def = weaponById(sw.weapon);
-    const tier = weaponTier(def);
+    const wm = weaponMotionOf(def);
     const k = Math.min(1, sw.t / sw.dur);
-    const thru = (-0.14 + 0.34 * (1 - Math.pow(1 - k, 2 + tier * 0.4))) *
-      (1 + tier * 0.17) * sw.dir;
+    const thru = (wm.windup +
+      (wm.through - wm.windup) * (1 - Math.pow(1 - k, wm.ease))) *
+      sw.dir;
     const rec = sw.t > sw.dur
       ? 1 - Math.min(1, (sw.t - sw.dur) / this.swingRecovery(def))
       : 1;
@@ -9823,15 +15492,16 @@ export class Game {
   // rise and flash all read this one curve. Dearer guns
   // kick longer and settle with a springy overshoot.
   private recoilKick(at: number, weaponId = ""): number {
-    const tier = weaponId ? weaponTier(weaponById(weaponId)) : 0;
-    const dur = 0.18 + tier * 0.045;
+    const wm = weaponId
+      ? weaponMotionOf(weaponById(weaponId)) : null;
+    const dur = wm ? wm.recoilDur : 0.18;
     const e = this.time - at;
     if (e < 0 || e > dur) return 0;
     const k = 1 - e / dur;
-    let v = k * k;
-    if (tier >= 3)
-      v += Math.sin(e * 42) * 0.14 * k * (tier - 2) / 3;
-    return Math.max(0, Math.min(1.15, v));
+    let v = k * k * (wm ? wm.recoilAmp : 1);
+    if (wm && wm.recoilAmp > 0.9)
+      v += Math.sin(e * (30 + wm.bobFreq * 6)) * 0.12 * k;
+    return Math.max(0, Math.min(1.6, v));
   }
   // blade afterimages trailing the sweep, dearer blades
   // leaving more of them; the ghosts ride the exact
@@ -9872,7 +15542,8 @@ export class Game {
     def: WeaponDef, progress: number,
   ) {
     const tier = weaponTier(def);
-    if (tier < 2 || this.fxLevel === 0) return;
+    if (weaponMotionOf(def).charge < 0.08 || this.fxLevel === 0)
+      return;
     if (progress <= 0.04 || progress >= 0.995) return;
     const ctx = this.ctx;
     const mx = x + Math.cos(angle) * 36;
@@ -9945,9 +15616,10 @@ export class Game {
   // the reload flip: from 絢爛 up the gun rolls up and
   // back while it reloads, deeper the dearer it is
   private chargeTilt(def: WeaponDef, progress: number): number {
-    const tier = weaponTier(def);
-    if (tier < 3 || progress <= 0.04 || progress >= 0.995) return 0;
-    return Math.sin(progress * Math.PI) * (0.32 + tier * 0.09);
+    const wm = weaponMotionOf(def);
+    if (wm.charge <= 0 || progress <= 0.04 || progress >= 0.995)
+      return 0;
+    return Math.sin(progress * Math.PI) * wm.charge;
   }
   // the arm that holds the weapon: shoulder to grip with
   // a soft elbow, paw wrapped on the grip, so body, arm
@@ -10158,7 +15830,7 @@ export class Game {
         if (!b.dead && b.team !== 0) consider(b.x + PW / 2, b.y + PH / 2);
     } else {
       for (const f of this.pvpFighters.values()) {
-        if (f.dead) continue;
+        if (f.dead || !this.fighterOnMyMap(f.mode)) continue;
         if (this.arenaMode === "team" && f.team === this.myTeam) continue;
         const rt = this.onlineRt.get(f.id);
         if (rt) consider(rt.cx + PW / 2, rt.cy + PH / 2);
@@ -10206,7 +15878,7 @@ export class Game {
           consider(b.x + PW / 2, b.y + PH / 2, b.vx, b.vy);
     } else if (this.onlineMode()) {
       for (const f of this.pvpFighters.values()) {
-        if (f.dead) continue;
+        if (f.dead || !this.fighterOnMyMap(f.mode)) continue;
         if (this.arenaMode === "team" && f.team === this.myTeam)
           continue;
         const rt = this.onlineRt.get(f.id);
@@ -10493,11 +16165,14 @@ export class Game {
       // curves the same way on both screens.
       {
         let tx: number | null = null, ty = 0, bestD = Infinity;
-        const considerHome = (x: number, y: number) => {
+        let tvx = 0, tvy = 0;
+        const considerHome = (
+          x: number, y: number, vx = 0, vy = 0,
+        ) => {
           const d = Math.hypot(x - p.x, y - p.y);
           if (d > p.range - p.travelled + 90 || d >= bestD) return;
           if (!this.losClear(p.x, p.y, x, y)) return;
-          tx = x; ty = y; bestD = d;
+          tx = x; ty = y; tvx = vx; tvy = vy; bestD = d;
         };
         if (p.mine && this.inPractice) {
           for (const t of this.practiceTargets)
@@ -10505,27 +16180,28 @@ export class Game {
         } else if (p.mine && this.cpuMode()) {
           for (const b of this.bots)
             if (!b.dead && b.team !== 0 && this.time >= b.invulnUntil)
-              considerHome(b.x + PW / 2, b.y + PH / 2);
+              considerHome(b.x + PW / 2, b.y + PH / 2, b.vx, b.vy);
         } else if (p.mine && this.onlineMode()) {
           for (const f of this.pvpFighters.values()) {
             if (f.dead) continue;
             if (this.arenaMode === "team" && f.team === this.myTeam)
               continue;
             const rt = this.onlineRt.get(f.id);
-            if (rt) considerHome(rt.cx + PW / 2, rt.cy + PH / 2);
+            if (rt) considerHome(rt.cx + PW / 2, rt.cy + PH / 2, rt.vx, rt.vy);
           }
         } else if (p.fromBot !== undefined) {
           const shooter = this.bots[p.fromBot];
           if (shooter && !shooter.dead) {
             if (shooter.team !== 0 && this.pvpHp > 0 &&
                 this.time >= this.cpuInvulnUntil)
-              considerHome(this.px + PW / 2, this.py + PH / 2);
+              considerHome(this.px + PW / 2, this.py + PH / 2,
+                this.vx, this.vy);
             for (let bi = 0; bi < this.bots.length; bi++) {
               if (bi === p.fromBot) continue;
               const b = this.bots[bi] as (typeof this.bots)[number];
               if (!b.dead && b.team !== shooter.team &&
                   this.time >= b.invulnUntil)
-                considerHome(b.x + PW / 2, b.y + PH / 2);
+                considerHome(b.x + PW / 2, b.y + PH / 2, b.vx, b.vy);
             }
           }
         } else if (!p.mine && this.inArena && !invuln) {
@@ -10533,12 +16209,13 @@ export class Game {
             ? this.pvpFighters.get(p.shooterId) : undefined;
           if (!(this.arenaMode === "team" && shooter &&
                 shooter.team === this.myTeam))
-            considerHome(this.px + PW / 2, this.py + PH / 2);
+            considerHome(this.px + PW / 2, this.py + PH / 2,
+              this.vx, this.vy);
         }
         if (tx !== null) {
           const ang = Math.atan2(p.vy, p.vx);
           const turn = homingTurn(ang, p.x, p.y, tx, ty, dt,
-            p.homeTurned ?? 0);
+            p.homeTurned ?? 0, tvx, tvy, speed);
           if (turn !== 0) {
             p.homeTurned = (p.homeTurned ?? 0) + turn;
             const na = ang + turn;
@@ -10610,7 +16287,7 @@ export class Game {
             }
           } else if (p.fromBot !== undefined) {
             const shooter = this.bots[p.fromBot];
-            const shooterName = shooter?.name ?? "CPU";
+            const shooterName = shooter?.name ?? "機械";
             if (
               shooter && shooter.team !== 0 &&
               this.pvpHp > 0 && this.time >= this.cpuInvulnUntil &&
@@ -10709,20 +16386,22 @@ export class Game {
     // player revival: I respawn on one side of a mirror
     // pair and the CPU who KO'd me re-places on the other
     // side at the same moment — nobody camps a respawn
-    // point, and the pair is >=800px apart with spawn
-    // protection on top
+    // point, and the pair is >=1300px apart (half the
+    // arena width) with spawn protection on top
     if (this.pvpHp <= 0 && this.cpuRespawnAt > 0 && this.time >= this.cpuRespawnAt) {
       this.cpuRespawnAt = 0;
       this.pvpHp = this.myMaxHp();
       this.cpuInvulnUntil = this.time + 2.2;
       const side = this.myPairSide();
-      const spawn = arenaPairPoint(this.cpuRespawnPair, side);
+      const spawn = arenaPairPoint(
+        this.cpuRespawnPair, side, this.arenaMap().pairs);
       this.placeInArena(spawn);
       const killer = this.cpuKillerIdx >= 0
         ? this.bots[this.cpuKillerIdx] : undefined;
       if (killer && !killer.dead) {
         const mirror = arenaPairPoint(
-          this.cpuRespawnPair, side === 0 ? 1 : 0);
+          this.cpuRespawnPair, side === 0 ? 1 : 0,
+          this.arenaMap().pairs);
         killer.x = mirror.x - PW / 2;
         killer.y = ARENA_Y + mirror.yOff - PH;
         killer.vx = 0;
@@ -10743,46 +16422,22 @@ export class Game {
       this.toast("復活した。相手も反対側へ移ったよ（少しのあいだ無敵）");
       this.emitHud();
     }
-    // places worth going: cover pillars, towers, springs,
-    // the crown — the AI routes through these
-    const COVER = [
-      { x: 600, yOff: 0 }, { x: 2000, yOff: 0 },
-      { x: 262, yOff: -140 }, { x: 2338, yOff: -140 },
-      { x: 1300, yOff: -480 },
-    ];
-    const SPRINGS = [740, 1860, 1150, 1450];
-    // waypoint graph over the arena's tiers: spawn points
-    // and platform edges. The naive straight-line walk gets
-    // pinned on towers and pillars — and, worse, stands on
-    // the tier directly above a foe it cannot see, walking
-    // back and forth over their head forever. Routing node
-    // to node (jump up one tier, drop any distance) gets a
-    // bot anywhere in the colosseum. Spring pads are not
-    // nodes: walking to one launches the bot back up the
-    // tiers it just came down. Combat itself stays direct
-    // once the foe is seen and close.
-    const NODES = [
-      // spawn points on the second tier sit west/east of
-      // the side-tower walls; as route nodes they lure
-      // bots into the wall trap above a foe, so the graph
-      // routes around via the tier edges instead
-      ...ARENA_SPAWN_POINTS.filter((pt) => pt.yOff !== -290),
-      { x: 600, yOff: 0 },
-      { x: 1000, yOff: 0 },
-      { x: 1300, yOff: 0 },
-      { x: 1600, yOff: 0 },
-      { x: 2000, yOff: 0 },
-      // platform edges: the way around pillars and under
-      // the tier above is always via an edge, never through
-      ...[
-        [120, -140], [520, -140], [2080, -140], [2480, -140],
-        [360, -290], [620, -290], [1980, -290], [2240, -290],
-        [490, -440], [730, -440], [1870, -440], [2110, -440],
-        [150, -590], [360, -590], [2240, -590], [2450, -590],
-        [1010, -170], [1590, -170], [990, -330], [1610, -330],
-        [1190, -480], [1430, -480], [1190, -660], [1410, -660],
-      ].map(([x, yOff]) => ({ x: x as number, yOff: yOff as number })),
-    ];
+    // places worth going and the waypoint graph come from
+    // the map definition: cover points, spring columns and
+    // route nodes (spawn points, ground nodes, platform
+    // edges). The naive straight-line walk gets pinned on
+    // towers and pillars — and, worse, stands on the tier
+    // directly above a foe it cannot see, walking back and
+    // forth over their head forever. Routing node to node
+    // (jump up one tier, drop any distance) gets a bot
+    // anywhere in the arena. Spring pads are not nodes:
+    // walking to one launches the bot back up the tiers it
+    // just came down. Combat itself stays direct once the
+    // foe is seen and close.
+    const mapDef = this.arenaMap();
+    const COVER = mapDef.cover;
+    const SPRINGS = mapDef.springsX;
+    const NODES = mapDef.nodes;
     const routeNext = (
       fromX: number, fromYOff: number, toX: number, toYOff: number,
     ): { x: number; yOff: number } => {
@@ -10871,14 +16526,16 @@ export class Game {
           // respawn on one side of a mirror pair; whoever
           // KO'd this bot re-places on the mirror side at
           // the same moment, so a respawn point can never
-          // be camped and the pair starts >=800px apart
+          // be camped and the pair starts >=1300px apart
           const side = this.arenaMode === "teamCpu"
             ? (b.team === 1 ? 1 : 0)
             : this.arenaMode === "ffaCpu" ? idx % 2
             : (this.mySpawnSlot % 2 === 0 ? 1 : 0);
-          const spawn = arenaPairPoint(b.respawnPair, side);
+          const spawn = arenaPairPoint(
+            b.respawnPair, side, this.arenaMap().pairs);
           const mirror = arenaPairPoint(
-            b.respawnPair, side === 0 ? 1 : 0);
+            b.respawnPair, side === 0 ? 1 : 0,
+            this.arenaMap().pairs);
           if (b.killerIdx === -2 && this.pvpHp > 0 && !this.matchOver) {
             this.placeInArena(mirror);
             this.cpuInvulnUntil = Math.max(
@@ -11244,10 +16901,10 @@ export class Game {
               Math.abs(destDyOff) <= 72) {
             // nobody here: patrol the spawn points, where
             // a fighter is most likely to be waiting
-            b.patrolIdx = (b.patrolIdx + 1) %
-              ARENA_SPAWN_POINTS.length;
-            const patrol = ARENA_SPAWN_POINTS[b.patrolIdx] as
-              (typeof ARENA_SPAWN_POINTS)[number];
+            const patrolPoints = this.arenaMap().spawnPoints;
+            b.patrolIdx = (b.patrolIdx + 1) % patrolPoints.length;
+            const patrol = patrolPoints[b.patrolIdx] as
+              ArenaSpawnPoint;
             b.memX = patrol.x - PW / 2;
             b.memY = ARENA_Y + patrol.yOff - PH;
             b.memVx = 0; b.memVy = 0;
@@ -11273,7 +16930,7 @@ export class Game {
       if (!crouching && b.grounded && destDyOff > 72 &&
           Math.abs(destDx) < 430) {
         let stand: Solid | null = null;
-        for (const s of this.scene.solids) {
+        for (const s of this.nearSolids(b.x, b.y)) {
           if (s.kind === "block" || s.kind === "barrier") continue;
           if (Math.abs(b.y + PH - s.y) > 6) continue;
           if (bcx < s.x - 8 || bcx > s.x + s.w + 8) continue;
@@ -11379,6 +17036,35 @@ export class Game {
           b.ai.dashes += 1;
         }
       } else {
+        // wall kick off a carved pillar or tower leg: the
+        // same move the player makes, used to climb toward
+        // a higher destination or to leave a wall face
+        // upward while retreating. One kick per approach —
+        // the cooldown keeps it a step, not a ladder the
+        // bot rides instead of routing.
+        if (b.vy > -240 && this.time - b.wallKickAt > 0.9 &&
+            (destDyOff < -40 || b.plan === "retreat" ||
+              b.plan === "kite") &&
+            Math.random() > mistake * 0.6) {
+          let kickDir = 0;
+          for (const s of this.nearSolids(b.x, b.y)) {
+            if (s.icon !== "wallkick" || !s.arena || s.oneWay) continue;
+            if (b.y + PH - 8 <= s.y || b.y + 8 >= s.y + s.h) continue;
+            const gapR = s.x - (b.x + PW);
+            const gapL = b.x - (s.x + s.w);
+            if (gapR >= -2 && gapR <= 14) kickDir = 1;
+            else if (gapL >= -2 && gapL <= 14) kickDir = -1;
+            if (kickDir !== 0) break;
+          }
+          if (kickDir !== 0) {
+            b.vy = -JUMP_VEL * 1.03;
+            b.vx = -kickDir * 310;
+            b.facing = -kickDir as 1 | -1;
+            b.wallKickAt = this.time;
+            b.ai.kicks += 1;
+            b.ai.jumps += 1;
+          }
+        }
         if (b.vy > -80 && b.airJumps < 3 &&
             this.time - b.airJumpAt > 0.38 &&
             !this.pointInSolid(bcx, b.y - 34) &&
@@ -11415,10 +17101,16 @@ export class Game {
       if (b.vy > 1020) b.vy = 1020;
       b.lastX = b.x;
       this.moveBot(b, dt);
-      for (const sp of this.scene.springs) {
+      const [bsa, bsb] = this.win(this.idxSpringsX, b.x - 140, b.x + PW + 140);
+      for (let bsi = bsa; bsi < bsb; bsi++) {
+        const sp = this.idxSprings[bsi] as SpringPad;
+        // the feet window grows by this frame's fall: at
+        // 20fps a falling bot steps 51px and used to jump
+        // clean over the 40px trigger band
         if (
           Math.abs(b.x + PW / 2 - sp.x) < 34 &&
-          b.y + PH > sp.y - 26 && b.y + PH < sp.y + 14 && b.vy >= -60
+          b.y + PH > sp.y - 26 &&
+          b.y + PH < sp.y + 14 + Math.max(0, b.vy) * dt && b.vy >= -60
         ) {
           b.y = sp.y - PH;
           b.vy = -sp.power;
@@ -11429,7 +17121,8 @@ export class Game {
         }
       }
       if (b.y > ARENA_Y + 200) {
-        const spawn = pickArenaSpawn([]);
+        const spawn = pickArenaSpawn(
+          [], [], Math.random, this.arenaMap().spawnPoints);
         b.x = spawn.x - PW / 2;
         b.y = ARENA_Y + spawn.yOff - PH;
         b.vx = 0;
@@ -11471,7 +17164,8 @@ export class Game {
             allies.push(p);
           else enemies.push(p);
         });
-        const spawn = pickArenaSpawn(enemies, allies);
+        const spawn = pickArenaSpawn(
+          enemies, allies, Math.random, this.arenaMap().spawnPoints);
         this.burst(nowCx, nowCy, "#b39ddb", 12, 180);
         b.x = spawn.x - PW / 2;
         b.y = ARENA_Y + spawn.yOff - PH;
@@ -11498,53 +17192,65 @@ export class Game {
     const solids = this.scene.solids;
     const overlap = (s: Solid) =>
       b.x < s.x + s.w && b.x + PW > s.x && b.y < s.y + s.h && b.y + PH > s.y;
-    // horizontal
-    b.x += b.vx * dt;
-    for (const s of solids) {
-      if (s.oneWay || s.kind === "block" || s.kind === "barrier") continue;
-      if (s.y > ARENA_Y + 60 || s.y + s.h < ARENA_Y - FLOOR_H) continue;
-      if (!overlap(s)) continue;
-      // step up low lips instead of sticking
-      if (b.grounded && b.y + PH - s.y > 0 && b.y + PH - s.y <= 28) {
-        b.y = s.y - PH;
-        continue;
+    // Bots integrate on the frame dt (capped at 50ms), not
+    // the player's fixed step, so the move itself is split
+    // into <=1/60 slices: a spring launch (1700px/s) at
+    // 20fps used to step 85px and tunnel through a 22px
+    // arena shelf the player bonks on. At 1/60 the step is
+    // 28px, inside the 66px overlap window, at any fps.
+    const subs = Math.max(1, Math.ceil(dt / (1 / 60)));
+    const h = dt / subs;
+    for (let sub = 0; sub < subs; sub++) {
+      // horizontal
+      b.x += b.vx * h;
+      for (const s of solids) {
+        if (s.oneWay || s.kind === "block" || s.kind === "barrier") continue;
+        if (s.y > ARENA_Y + 60 || s.y + s.h < ARENA_Y - FLOOR_H) continue;
+        if (!overlap(s)) continue;
+        // step up low lips instead of sticking
+        if (b.grounded && b.y + PH - s.y > 0 && b.y + PH - s.y <= 28) {
+          b.y = s.y - PH;
+          continue;
+        }
+        if (b.vx > 0) b.x = s.x - PW;
+        else if (b.vx < 0) b.x = s.x + s.w;
+        b.vx = 0;
       }
-      if (b.vx > 0) b.x = s.x - PW;
-      else if (b.vx < 0) b.x = s.x + s.w;
-      b.vx = 0;
-    }
-    b.x = Math.max(26, Math.min(FLOOR_W - 26 - PW, b.x));
-    // vertical
-    const prevBottom = b.y + PH;
-    b.y += b.vy * dt;
-    b.grounded = false;
-    for (const s of solids) {
-      if (s.kind === "block" || s.kind === "barrier") continue;
-      if (s.y > ARENA_Y + 60 || s.y + s.h < ARENA_Y - FLOOR_H) continue;
-      if (!overlap(s)) continue;
-      if (s.oneWay) {
-        if (b.vy >= 0 && prevBottom <= s.y + 16) {
+      b.x = Math.max(26, Math.min(FLOOR_W - 26 - PW, b.x));
+      // vertical
+      const prevBottom = b.y + PH;
+      b.y += b.vy * h;
+      b.grounded = false;
+      for (const s of solids) {
+        if (s.kind === "block" || s.kind === "barrier") continue;
+        if (s.y > ARENA_Y + 60 || s.y + s.h < ARENA_Y - FLOOR_H) continue;
+        if (!overlap(s)) continue;
+        if (s.oneWay) {
+          if (b.vy >= 0 && prevBottom <= s.y + 16) {
+            b.y = s.y - PH;
+            b.vy = 0;
+            b.grounded = true;
+          }
+          continue;
+        }
+        if (b.vy >= 0 && prevBottom <= s.y + Math.max(16, b.vy * h + 2)) {
+          b.y = s.y - PH;
+          b.vy = 0;
+          b.grounded = true;
+        } else if (b.vy < 0 && b.y + PH - s.y > s.h - 20) {
+          b.y = s.y + s.h;
+          b.vy = 0;
+        } else if (b.vy >= 0) {
           b.y = s.y - PH;
           b.vy = 0;
           b.grounded = true;
         }
-        continue;
-      }
-      if (b.vy >= 0 && prevBottom <= s.y + Math.max(16, b.vy * dt + 2)) {
-        b.y = s.y - PH;
-        b.vy = 0;
-        b.grounded = true;
-      } else if (b.vy < 0 && b.y + PH - s.y > s.h - 20) {
-        b.y = s.y + s.h;
-        b.vy = 0;
-      } else if (b.vy >= 0) {
-        b.y = s.y - PH;
-        b.vy = 0;
-        b.grounded = true;
       }
     }
     // patrol ferry and lifts carry bots standing on them
-    for (const m of this.scene.movers) {
+    const [bma, bmb] = this.win(this.idxMoversX, b.x - 1000, b.x + PW + 200);
+    for (let bmi = bma; bmi < bmb; bmi++) {
+      const m = this.idxMovers[bmi] as Mover;
       if (
         b.vy >= 0 &&
         b.x + PW > m.cx && b.x < m.cx + m.w &&
@@ -11587,7 +17293,8 @@ export class Game {
     b.deaths += 1;
     b.respawnAt = this.time + 2.2;
     b.killerIdx = byPlayer ? -2 : attackerIdx;
-    b.respawnPair = Math.floor(Math.random() * ARENA_PAIRS.length);
+    b.respawnPair = Math.floor(
+      Math.random() * this.arenaMap().pairs.length);
     this.confetti(b.x + PW / 2, b.y, 46);
     this.sfx("clear");
     if (byPlayer) {
@@ -11604,7 +17311,7 @@ export class Game {
       this.pvpScore += 100 * (this.cpuDifficulty + 1) + this.pvpStreak * 25;
       this.popup(
         b.x + PW / 2, b.y - 76,
-        `KO！ +${fmtNum(reward)}枚${this.pvpStreak >= 2 ? ` ${this.pvpStreak}連勝` : ""}`,
+        `KO！${this.pvpStreak >= 2 ? ` ${this.pvpStreak}連勝` : ""}`,
         "#ffd93b", 28,
       );
       this.koFeed.push({
@@ -11651,7 +17358,7 @@ export class Game {
       this.cpuRespawnAt = this.time + 2.2;
       this.cpuKillerIdx = attackerIdx ?? -1;
       this.cpuRespawnPair =
-        Math.floor(Math.random() * ARENA_PAIRS.length);
+        Math.floor(Math.random() * this.arenaMap().pairs.length);
       this.confetti(this.px + PW / 2, this.py, 40);
       this.koFeed.push({
         text: `${attackerName} ⚔ あなた KO`,
@@ -11684,6 +17391,13 @@ export class Game {
       this.saveEpoch += 1;
       this.infoCache.clear();
     }
+    if (id === 3 && !this.save.duelFoundEver) {
+      // reaching floor 3 is finding its duel gate; the
+      // floor-1 gate by the gathering hall stands from now
+      // on, through rebirth as well
+      this.save.duelFoundEver = true;
+      this.dirty();
+    }
     if (this.isDiscovered(id)) return false;
     this.save.discovered.push(id);
     this.save.discovered.sort((a, b) => a - b);
@@ -11701,7 +17415,9 @@ export class Game {
         ? "頂上に出た。星冠が待っている"
         : id === 7
           ? "星屑の隠し回廊を見つけた。短い周回で星屑がどっさり集まる"
-          : `次のステージ「${name}」を見つけた。実りがいいぶん、工房の値段も跳ね上がる`,
+          : id === 3
+            ? `次のステージ「${name}」を見つけた。決闘の門も見つけた。1階の集いの広間側にも決闘の門が出た`
+            : `次のステージ「${name}」を見つけた。実りがいいぶん、工房の値段も跳ね上がる`,
     );
     this.sfx("ghost");
     this.dirty();
@@ -11714,6 +17430,7 @@ export class Game {
   climbNext() {
     this.activeCourseId = 0;
     this.state = "play";
+    this.facing = 1;
     const cs = this.courseStart(this.courseId || 1);
     this.moveTo(cs.spawnX, cs.floorY);
     const missing = this.missingForNext(this.courseId);
@@ -11733,6 +17450,7 @@ export class Game {
   enterHidden() {
     this.activeCourseId = 0;
     this.state = "play";
+    this.facing = 1;
     this.moveTo(spawnXFor(7), HIDDEN_Y);
     if (this.bannerUntil <= this.time) {
       this.banner = HIDDEN_COURSE.name;
@@ -11811,6 +17529,8 @@ export class Game {
     this.recording = [];
     this.recAcc = 0;
     this.respawn = { x: spawnXFor(1), y: HUB_Y - PH };
+    this.facing = 1;
+    this.aimAngle = 0;
     this.vx = 0;
     this.vy = 0;
     this.jumpPressed = false;
@@ -11862,6 +17582,9 @@ export class Game {
   // hidden course. Available from the first emblem on — or
   // whenever the purse has earned enough — and never forced.
   rebirthGain() {
+    // before the first summit clear there is nothing to
+    // claim: the entrances are hidden and the gain reads 0
+    if (!this.rebirthUnlocked()) return 0;
     return (
       Math.floor(Math.sqrt(Math.max(0, this.save.lifeEarned) / 4000000)) +
       this.emblems() +
@@ -11871,11 +17594,13 @@ export class Game {
     );
   }
   // spend shards on a permanent blessing; levels never cap out
-  buyRebirthPerk(id: string): boolean {
-    // rebirth is its own system, open from the very first
-    // life: it never waits on the shop unlock (floor 2
-    // clear). Only a live duel match holds it, like every
-    // other purchase made from the pause screen.
+  buyRebirthPerk(id: string, count = 1): boolean {
+    // blessings exist only once 転生 has opened at the
+    // first summit clear; before that the panel is hidden
+    // and this refuses silently. Only a live duel match
+    // holds it after that, like every other purchase made
+    // from the pause screen.
+    if (!this.rebirthUnlocked()) return false;
     if (this.inMatch()) {
       this.toast("試合中は転生の特典を買えない");
       return false;
@@ -11884,10 +17609,23 @@ export class Game {
     if (!def) return false;
     const lv = this.rebirthPerkLv(id);
     if (def.once && lv > 0) return false;
-    const cost = rebirthPerkCost(def, lv);
-    if (this.save.shards < cost) return false;
-    this.save.shards -= cost;
-    this.save.rebirthPerks[id] = lv + 1;
+    if (def.once || count === 1) {
+      const cost = rebirthPerkCost(def, lv);
+      if (this.save.shards < cost) return false;
+      this.save.shards -= cost;
+      this.save.rebirthPerks[id] = lv + 1;
+    } else {
+      const q = rebirthPerkBulkQuote(def, lv, count, this.save.shards);
+      if (q.count < 1) return false;
+      this.save.shards -= q.total;
+      this.save.rebirthPerks[id] = lv + q.count;
+      this.toast(
+        `${def.name}を${fmtNum(q.count)}段まとめて買った（Lv${fmtNum(lv + q.count)}・欠片${fmtNum(q.total)}個）。${rebirthPerkTotalText(id, lv + q.count)}`);
+      this.sfx("buy");
+      this.dirty();
+      this.emitHud();
+      return true;
+    }
     // 刻印の記憶 applies the moment it is bought, on top of
     // whatever stamps this life bought — unitLv() adds it,
     // so the blessing raises the payout without ever
@@ -11907,6 +17645,7 @@ export class Game {
   // setting carry over. The permanent multiplier grows with
   // every shard, so each life climbs faster than the last.
   rebirth(): boolean {
+    if (!this.rebirthUnlocked()) return false;
     const gain = this.rebirthGain();
     if (gain <= 0) return false;
     const keep = {
@@ -11915,6 +17654,10 @@ export class Game {
       // is every shop purchase below (ownership + effects)
       shopUnlockedEver:
         this.save.shopUnlockedEver || this.save.cleared.includes(2),
+      // 転生 stays open in the next life, and the floor-1
+      // duel gate stays standing once floor 3's was found
+      rebirthUnlockedEver: true,
+      duelFoundEver: this.duelFound(),
       rebirths: this.save.rebirths + 1,
       shards: this.save.shards + gain,
       totalShards: this.save.totalShards + gain,
@@ -11966,10 +17709,85 @@ export class Game {
       playStreak: this.save.playStreak,
       playBestStreak: this.save.playBestStreak,
       ownedPlayCollection: this.save.ownedPlayCollection,
+      defenseShards: this.save.defenseShards,
+      defenseUpgrades: this.save.defenseUpgrades,
+      defenseBestWave: this.save.defenseBestWave,
+      boxingShards: this.save.boxingShards,
+      boxingUpgrades: this.save.boxingUpgrades,
+      boxingBestTier: this.save.boxingBestTier,
+      boxingChampWins: this.save.boxingChampWins,
+      boxingBestKoSec: this.save.boxingBestKoSec,
+      boxingTierWins: this.save.boxingTierWins,
+      boxingStreakBest: this.save.boxingStreakBest,
+      boxingShinBestTier: this.save.boxingShinBestTier,
+      battingShards: this.save.battingShards,
+      battingUpgrades: this.save.battingUpgrades,
+      battingBestTier: this.save.battingBestTier,
+      battingBestDist: this.save.battingBestDist,
+      battingTierWins: this.save.battingTierWins,
+      battingStreakBest: this.save.battingStreakBest,
+      battingShinBestTier: this.save.battingShinBestTier,
+      pkShards: this.save.pkShards,
+      pkUpgrades: this.save.pkUpgrades,
+      pkBestTier: this.save.pkBestTier,
+      pkBestGoals: this.save.pkBestGoals,
+      pkTierWins: this.save.pkTierWins,
+      pkStreakBest: this.save.pkStreakBest,
+      pkShinBestTier: this.save.pkShinBestTier,
+      hockeyShards: this.save.hockeyShards,
+      hockeyUpgrades: this.save.hockeyUpgrades,
+      hockeyBestTier: this.save.hockeyBestTier,
+      hockeyBestWinSec: this.save.hockeyBestWinSec,
+      hockeyTierWins: this.save.hockeyTierWins,
+      hockeyStreakBest: this.save.hockeyStreakBest,
+      hockeyShinBestTier: this.save.hockeyShinBestTier,
+      pongShards: this.save.pongShards,
+      pongUpgrades: this.save.pongUpgrades,
+      pongBestTier: this.save.pongBestTier,
+      pongBestWinSec: this.save.pongBestWinSec,
+      pongTierWins: this.save.pongTierWins,
+      pongStreakBest: this.save.pongStreakBest,
+      pongShinBestTier: this.save.pongShinBestTier,
+      ropeShards: this.save.ropeShards,
+      ropeUpgrades: this.save.ropeUpgrades,
+      ropeBestTier: this.save.ropeBestTier,
+      ropeBestClearSec: this.save.ropeBestClearSec,
+      ropeTierWins: this.save.ropeTierWins,
+      ropeStreakBest: this.save.ropeStreakBest,
+      ropeShinBestTier: this.save.ropeShinBestTier,
+      slashShards: this.save.slashShards,
+      slashUpgrades: this.save.slashUpgrades,
+      slashBestTier: this.save.slashBestTier,
+      slashBestWinSec: this.save.slashBestWinSec,
+      slashTierWins: this.save.slashTierWins,
+      slashStreakBest: this.save.slashStreakBest,
+      slashShinBestTier: this.save.slashShinBestTier,
+      bossShards: this.save.bossShards,
+      bossUpgrades: this.save.bossUpgrades,
+      bossBestTier: this.save.bossBestTier,
+      bossBestWinSec: this.save.bossBestWinSec,
+      bossTierWins: this.save.bossTierWins,
+      bossStreakBest: this.save.bossStreakBest,
+      bossShinBestTier: this.save.bossShinBestTier,
+      puttShards: this.save.puttShards,
+      puttUpgrades: this.save.puttUpgrades,
+      puttBestTier: this.save.puttBestTier,
+      puttBestStrokes: this.save.puttBestStrokes,
+      puttTierWins: this.save.puttTierWins,
+      puttStreakBest: this.save.puttStreakBest,
+      puttShinBestTier: this.save.puttShinBestTier,
+      fishShards: this.save.fishShards,
+      fishUpgrades: this.save.fishUpgrades,
+      fishBestTier: this.save.fishBestTier,
+      fishTierWins: this.save.fishTierWins,
+      fishDex: this.save.fishDex,
+      fishStreakBest: this.save.fishStreakBest,
+      fishShinBestTier: this.save.fishShinBestTier,
       gambleItems: this.save.gambleItems,
       gambleLv: this.save.gambleLv,
       gambleJackpotLog: this.save.gambleJackpotLog,
       gambleSpins: this.save.gambleSpins,
+      gambleDuelPity: this.save.gambleDuelPity,
       gambleWonLog: this.save.gambleWonLog,
       quality: this.save.quality,
       prettyScale: this.save.prettyScale,
@@ -12086,8 +17904,8 @@ export class Game {
     for (const t of this.practiceTargets) {
       t.hp = 100; t.flash = 0; t.downUntil = 0; t.hits = 0;
     }
-    this.moveTo(300, PRAC_Y);
     this.facing = 1;
+    this.moveTo(300, PRAC_Y);
     this.aimAngle = 0;
     this.banner = "試し跳びの庭";
     this.bannerUntil = this.time + 2;
@@ -12100,8 +17918,8 @@ export class Game {
   resetPractice() {
     if (!this.inPractice) { this.enterPractice(); return; }
     this.state = "play";
-    this.moveTo(300, PRAC_Y);
     this.facing = 1;
+    this.moveTo(300, PRAC_Y);
     this.toast("試し跳びの庭の入口に戻った");
     this.sfx("ghost");
     this.emitHud();
@@ -12354,23 +18172,41 @@ export class Game {
   // What one lap on the floor underfoot is worth right now, and
   // the coins-per-minute of repeating it at your best pace (par
   // until a best exists) — the number the whole loop optimises.
-  private lapEstimate(): { payout: number; perMin: number } {
-    if (this.inArena) return { payout: 0, perMin: 0 };
+  private lapEstimate(): { payout: number; perMin: number; breakdown: string } {
+    if (this.inArena) return { payout: 0, perMin: 0, breakdown: "" };
     const district = districtAt(this.py + PH);
     const id = this.activeCourseId || district.stageId;
-    if (id < 1 || id > 7) return { payout: 0, perMin: 0 };
+    if (id < 1 || id > 7) return { payout: 0, perMin: 0, breakdown: "" };
     const c = courseById(id);
-    const lap = this.save.best[String(id)]?.time ?? c.par;
+    const best = this.save.best[String(id)]?.time;
+    const lap = best ?? c.par;
     const base = this.clearBase(id);
+    // a floor with no lap yet this life pays its base again
+    // on the first clear (see clearCourse), so the written
+    // estimate includes that first-lap share — the HUD
+    // number and the goal payout must never disagree by
+    // the first-lap amount
+    const firstBonus = best === undefined
+      ? Math.round(base * 1.0 * (1 + 0.25 * this.perk("firstbonus")))
+      : 0;
     const payout = clampCoin(Math.round(
       base *
         (1 +
           this.speedBonusRate(lap, c.par) *
             (1 + 0.15 * this.perk("timebonus") + 0.2 * this.perk("lapbell"))),
-    ));
+    ) + firstBonus);
+    // the speed share is whatever is left, so the written
+    // parts always sum to the written total exactly
+    const speed = Math.max(0, payout - base - firstBonus);
+    const breakdown = [
+      `基礎${fmtNum(base)}`,
+      ...(speed > 0 ? [`速度${fmtNum(speed)}`] : []),
+      ...(firstBonus > 0 ? [`初回${fmtNum(firstBonus)}`] : []),
+    ].join("・");
     return {
       payout,
       perMin: clampCoin((payout * 60) / (Number.isFinite(lap) && lap > 0 ? lap : c.par)),
+      breakdown,
     };
   }
   // Shadow foxes replay the fastest run of their stage at
@@ -12423,14 +18259,26 @@ export class Game {
   // stream, so each costs far more than the last, steepest on
   // the later stages, where
   // strengthening is expensive enough that letting a pack of
-  // foxes run while away is a genuine way to pay for it
+  // foxes run while away is a genuine way to pay for it.
+  // Floor 1's first fox is 800, not 1500 (cg-earlypace-1757):
+  // at 1500 its payback at stamp Lv1 was ~9 min of lap income,
+  // so payback-greedy buying reached it at 5.7 min and optimal
+  // buying skipped it until 11.2 min — the efficiency lesson
+  // arrived after the five-minute window it belongs in. At 800
+  // it lands at 2.3-3.4 min (optimal/normal models) while the
+  // 二段ジャンプ arrival barely moves (31.9 -> 31.2 min normal).
+  // Floors 2+ keep the old base exactly, so the upper tower's
+  // pace is untouched; growth per fox is unchanged everywhere.
+  private ghostBase(courseId: number) {
+    return courseId === 1 ? 800 : 1500 * Math.pow(1.6, courseId - 1);
+  }
   private ghostCost(
     courseId: number,
     owned = this.save.ghosts[String(courseId)] ?? 0,
     callLv = this.perk("ghostcall"),
   ) {
     const call = discountFactor(0.08, callLv);
-    const raw = growPrice(1500 * Math.pow(1.6, courseId - 1), 1.95 + 0.02 * courseId, owned);
+    const raw = growPrice(this.ghostBase(courseId), 2.45 + 0.02 * courseId, owned);
     return this.price(raw * call);
   }
   private ghostCostLog(
@@ -12439,7 +18287,7 @@ export class Game {
     callLv = this.perk("ghostcall"),
   ) {
     return this.priceLog(
-      growPriceLog(1500 * Math.pow(1.6, courseId - 1), 1.95 + 0.02 * courseId, owned) +
+      growPriceLog(this.ghostBase(courseId), 2.45 + 0.02 * courseId, owned) +
       Math.log10(discountFactor(0.08, callLv)));
   }
   private emblems() {
@@ -12472,22 +18320,36 @@ export class Game {
         : `決闘場 ${this.modeLabel()}${score ? ` ・ ${score}` : ""} ・ ${def.name}${lv > 0 ? ` Lv${lv}` : ""}（${this.pvpKills}勝 ${this.pvpDeaths}敗）`;
     }
     const district = { name: this.district, stageId: this.districtId };
-    const head = `紋章 ${this.emblems()}/6`;
+    // cg-main-goal-1259: one goal at a time, large in the HUD.
+    // The first five minutes read off the terrain and this
+    // single line in turn — lap, head-butt the stamp, save
+    // for the technique, climb the roof — never a paragraph
+    // of facilities, emblem counts and side notes at once.
     if (district.stageId === 1 && this.px + PW / 2 < HALL_W)
-      return `${head} ・ 集いの広間。左から衣装の鏡・ショップ・星屑グランプリ（8人対戦レース）・取引所・試し跳びの庭・遊び広場（厳選40種類・ライバル対戦）・ギャンブルホール（台を選んで賭ける館）。東へ進むと工房とアスレ`;
-    if (this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 7)
-      return `${head} ・ 東の間。ポーズから工房へ戻れる`;
+      return "東の工房とアスレへ進む";
+    const districtFloorY = district.stageId === 8 ? TOP_Y
+      : district.stageId === 7 ? HIDDEN_Y
+      : courseById(Math.min(6, Math.max(1, district.stageId))).floorY;
+    if (this.py + PH > districtFloorY - 300 &&
+        this.px + PW / 2 > EAST_X + floorOff(district.stageId) + (district.stageId === 1 ? HALL_W : 0) && district.stageId <= 8) {
+      const drop = EXPLORE_DROPS.find((d) => d.floor === district.stageId);
+      if (drop && !this.save.ownedWeapons.includes(drop.weaponId))
+        return `東の野の${drop.gate}の先の台座で${weaponById(drop.weaponId).name}を受け取る`;
+      return "東の野で隠しコインと星のかけらを探す。工房へ戻る扉がところどころに立つ";
+    }
     if (district.stageId === 7)
-      return `隠し回廊 ・ 短い周回で星屑を集めよう（紋章${this.emblems()}/6で実りが増える）`;
+      return "短い周回で星屑を集める";
     if (district.stageId === 8)
       return !this.save.crown
-        ? `${head} ・ 頂上のゴールで星冠を受け取る`
-        : `${head} ・ 頂上クリア ${this.save.summitClears}回。ゴールで報酬、東の星屑の扉から隠し回廊、西の扉で下の階へ`;
+        ? "頂上のゴールで星冠を受け取る"
+        : "ゴールで頂上報酬を受け取る";
     const c = courseById(district.stageId);
     if (this.save.crown && this.emblems() === 6) {
       if (this.sealsTotal() < 18)
-        return `星冠を手に入れた ・ 印 ${this.sealsTotal()}/18 を集める`;
-      return `星冠と18の印、すべて集めた ・ 余ったコインは設定の星屑の祭壇へ（Lv${this.save.altarLv}）／転生で星の欠片+${fmtNum(this.rebirthGain())}個`;
+        return `印を集める（${this.sealsTotal()}/18）`;
+      return this.rebirthUnlocked()
+        ? `星屑の祭壇へ捧げる（Lv${this.save.altarLv}）`
+        : "頂上のゴールで星冠を受け取る";
     }
     if (!this.save.cleared.includes(c.id)) {
       // not cleared yet: floors 1-5 clear by taking the
@@ -12495,22 +18357,25 @@ export class Game {
       const missing = this.missingForNext(c.id);
       if (missing) {
         const cost = this.price(missing.cost);
-        const shopNote = c.id === 2 ? "。ショップも開放される" : "";
-        if (this.purse() < cost) {
-          const pct = Math.min(99, Math.floor((this.purse() / cost) * 100));
-          const stamp = this.unitPrice(c.id, this.unitOwned(c.id));
-          const near = this.purse() < stamp
-            ? `まずは報酬の刻印（${fmtNum(stamp)}枚）を頭突きで買おう。`
-            : "";
-          return `${head} ・ 右のアスレを1周するとコインが跳ねる。${near}${missing.name}まであと${fmtNum(cost - this.purse())}枚（${pct}%）${shopNote}`;
-        }
-        return `${head} ・ 工房の金棚で${missing.name}（${fmtNum(cost)}枚）を覚えよう。進むドアが開く${shopNote}`;
+        if (this.purse() >= cost)
+          return `金棚の${missing.name}を頭突きで覚える（${fmtNum(cost)}枚）`;
+        // no lap finished on this floor yet: the lap itself
+        // is the goal, and its lump sum is the lesson
+        if (!this.save.best[String(c.id)])
+          return "右のアスレを1周してコインを受け取る";
+        // first stamp still unbought and in reach: name the
+        // head-butt that starts the efficiency loop
+        const stamp = this.unitPrice(c.id, this.unitOwned(c.id));
+        if (this.unitOwned(c.id) === 0 && this.purse() >= stamp)
+          return `刻印ブロックを頭突きする（${fmtNum(stamp)}枚）`;
+        const pct = Math.min(99, Math.floor((this.purse() / cost) * 100));
+        return `${missing.name}まであと${fmtNum(cost - this.purse())}枚（${pct}%）`;
       }
-      return `${head} ・ アスレを一周クリアしよう。囲いの屋根の上の頂へのドアが開く`;
+      return "アスレを1周クリアする";
     }
     if (c.id < 6)
-      return `${head} ・ 工房の金棚から囲いの屋根を登って進むドアから「${courseById(c.id + 1).name}」へ。周回で稼ぐのも自由`;
-    return `${head} ・ 工房の金棚から囲いの屋根を登って頂へのドアから頂上へ。星冠が待っている`;
+      return `金棚から屋根を登り「${courseById(c.id + 1).name}」のドアへ`;
+    return "金棚から屋根を登り頂上へのドアへ";
   }
   private courseStart(courseId: number): CourseStart {
     return (
@@ -12612,6 +18477,7 @@ export class Game {
   // workshop reading a bubble. The bubble's shortfall line is
   // refreshed on its own slower clock in blockInfo().
   private dirty(soft = false) {
+    if (this.benching) return;
     this.save.savedAt = Date.now();
     const norm = normalizeCoins(this.save.coins, this.save.coinExp ?? 0);
     this.save.coins = norm.coins;
@@ -12778,6 +18644,7 @@ export class Game {
   }
 
   private toast(msg: string) {
+    if (this.benching) return;
     if (this.time < this.toastCd) return;
     this.toastCd = this.time + 0.4;
     this.cb.onToast(msg);
@@ -12831,9 +18698,18 @@ export class Game {
     this.pad.dash = btn(2) || btn(1) || btn(6);
     this.pad.attack = btn(5) || btn(7);
     const interact = btn(3);
-    if (this.pad.jump && !this.padPrev.jump) this.jumpPressed = true;
-    if (this.pad.dash && !this.padPrev.dash) this.dashPressed = true;
-    if (this.pad.down && !this.padPrev.down) this.downPressed = true;
+    if (this.pad.jump && !this.padPrev.jump) {
+      this.jumpPressed = true;
+      this.stampInput(performance.now(), "jump");
+    }
+    if (this.pad.dash && !this.padPrev.dash) {
+      this.dashPressed = true;
+      this.stampInput(performance.now(), "dash");
+    }
+    if (this.pad.down && !this.padPrev.down) {
+      this.downPressed = true;
+      this.stampInput(performance.now(), "down");
+    }
     if (this.pad.attack && !this.padPrev.attack) this.tryFire();
     if (interact && !this.padPrev.interact && this.started && !this.paused) this.interact();
     this.padPrev = { jump: this.pad.jump, dash: this.pad.dash, down: this.pad.down, attack: this.pad.attack, interact };
@@ -12858,11 +18734,18 @@ export class Game {
     // this handler got the main thread: on a laggy frame
     // the queue wait IS part of the felt delay, and the
     // HUD average/max must not hide it
-    this.stampInput(e.timeStamp);
+    this.stampInput(e.timeStamp,
+      ["arrowleft", "a", "arrowright", "d"].includes(k) ? "move"
+      : ["arrowup", "w", " ", "z", "k"].includes(k) ? "jump"
+      : ["shift", "x", "j"].includes(k) ? "dash"
+      : ["arrowdown", "s"].includes(k) ? "down"
+      : ["f", "c", "l"].includes(k) ? "attack" : "other");
     const wasJump = this.input.jump;
     const wasDash = this.input.dash;
     const wasDown = this.input.down;
     const wasAttack = this.input.attack;
+    const wasLeft = this.input.left;
+    const wasRight = this.input.right;
     this.keysDown.add(k);
     this.syncKeys();
     // the up key IS the jump key
@@ -12875,7 +18758,9 @@ export class Game {
     // itself (one repaid substep), not next frame
     if ((this.input.jump && !wasJump) ||
         (this.input.dash && !wasDash) ||
-        (this.input.down && !wasDown))
+        (this.input.down && !wasDown) ||
+        this.input.left !== wasLeft ||
+        this.input.right !== wasRight)
       this.pressStepNow();
     if (this.spectating && this.started && !this.paused) {
       // camera keys only — no weapon swap, no emote conflict
@@ -12914,8 +18799,16 @@ export class Game {
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
+    const was = { ...this.input };
     this.keysDown.delete(e.key.toLowerCase());
     this.syncKeys();
+    // releases answer at once too: jump cut and direction
+    // stop land in the next drawn frame, not the one after
+    if (this.input.jump !== was.jump ||
+        this.input.left !== was.left ||
+        this.input.right !== was.right ||
+        this.input.down !== was.down)
+      this.pressStepNow();
   };
 
   // ----- scene flow -----
@@ -12945,6 +18838,14 @@ export class Game {
 
   private startRun(id: number, quiet = false) {
     const cs = this.courseStart(id);
+    // every athletic start faces right, however the fox was
+    // turned before: gate crossing, R restart, the quiet
+    // re-arm after a lap, and the first entry alike. The
+    // route runs left to right, so a left-facing start
+    // reads as a bug and aims the first dash backwards.
+    this.facing = 1;
+    this.aimAngle = 0;
+    this.snapPet();
     this.activeCourseId = id;
     this.courseId = id;
     this.state = "play";
@@ -12989,8 +18890,12 @@ export class Game {
       base * bonusRate *
         (1 + 0.15 * this.perk("timebonus") + 0.2 * this.perk("lapbell")),
     );
+    // cg-main-goal-1259: the first lap of a floor pays its
+    // base again on top (was half) — one lump per floor per
+    // life, so the jump is felt at once while the farming
+    // pace toward the technique prices is untouched
     const firstBonus = isFirstClear
-      ? Math.round(base * 0.5 * (1 + 0.25 * this.perk("firstbonus")))
+      ? Math.round(base * 1.0 * (1 + 0.25 * this.perk("firstbonus")))
       : 0;
     const bestBonus =
       isNewBest && prevBest !== null
@@ -13035,7 +18940,7 @@ export class Game {
       1 +
       bonusRate * (1 + 0.15 * this.perk("timebonus") +
         0.2 * this.perk("lapbell")) +
-      (isFirstClear ? 0.5 * (1 + 0.25 * this.perk("firstbonus")) : 0) +
+      (isFirstClear ? 1.0 * (1 + 0.25 * this.perk("firstbonus")) : 0) +
       (isNewBest && prevBest !== null
         ? 0.15 * (1 + 0.5 * this.perk("recordpen")) : 0) +
       (sealLv > 0
@@ -13089,10 +18994,43 @@ export class Game {
       this.toast(`最速を塗り替えた。影狐の走りも速くなった`);
     this.enterCourse(c.id, true);
     this.confetti(this.px + PW / 2, this.py, 70);
+    // coin fountain over the fox: the lump sum made visible.
+    // Count follows the quality budget (fxLevel) and the
+    // particle cap, and each coin is one cached medallion
+    // blit; パフォーマンス spawns none and keeps the popup.
+    const coinFx = [0, 3, 6, 12][this.fxLevel] ?? 0;
+    for (let i = 0; i < coinFx; i++) {
+      this.spawn({
+        x: this.px + PW / 2 + (Math.random() - 0.5) * 36,
+        y: this.py - 6,
+        vx: (Math.random() - 0.5) * 300,
+        vy: -380 - Math.random() * 260,
+        life: 0.85, max: 0.85, color: "#ffd93b", size: 22,
+        grav: 900, icon: "coin",
+      });
+    }
+    // the goal popup writes the payout breakdown itself —
+    // base, speed, and the first-lap share when it applies
+    // — so the displayed total is the amount that just
+    // landed in the purse, component for component
+    void totalLog;
+    const parts = [
+      `基礎${fmtNum(base)}`,
+      ...(timeBonus > 0 ? [`速度${fmtNum(timeBonus)}`] : []),
+      ...(firstBonus > 0 ? [`初回${fmtNum(firstBonus)}`] : []),
+      ...(bestBonus > 0 ? [`記録${fmtNum(bestBonus)}`] : []),
+      ...(sealBonus > 0 ? [`印${fmtNum(sealBonus)}`] : []),
+      ...(luckBonus > 0 ? [`幸運${fmtNum(luckBonus)}`] : []),
+    ];
     this.popup(
       this.px + PW / 2, this.py - 76,
-      `${rank}ランク ${t.toFixed(2)}秒 +${totalLog > 290 ? fmtLog10(totalLog) : fmtNum(total)}枚${timeBonus > 0 && totalLog <= 290 ? `（速さ+${fmtNum(timeBonus)}）` : ""}`,
+      `${rank}ランク ${t.toFixed(2)}秒`,
       "#ffd93b", 30,
+    );
+    this.popup(
+      this.px + PW / 2, this.py - 40,
+      `+${fmtNum(total)}枚（${parts.join("・")}）`,
+      "#fff8e1", 20,
     );
     if (rival) {
       const diff = rival.time - t;
@@ -13123,6 +19061,10 @@ export class Game {
     this.sfx("die");
     this.timerHold = true;
     this.timerHoldReady = false;
+    this.facing = 1;
+    this.aimAngle = 0;
+    this.gliding = false;
+    this.dashTime = 0;
     this.px = this.respawn.x;
     this.py = this.respawn.y;
     this.snapPet();
@@ -13135,8 +19077,18 @@ export class Game {
 
   // ----- workshop blocks: every purchase is a head-butt -----
   private bonk(b: BlockEnt) {
+    if (this.lastJumpAt > 0 && !this.benching) {
+      const ms = performance.now() - this.lastJumpAt;
+      if (ms >= 0 && ms < 2500) {
+        this.pushRaw(this.headbuttMsRaw, ms);
+        this.pushRaw(this.headbuttFramesRaw,
+          Math.max(0, this.frameSeq - this.lastJumpFrame));
+      }
+      this.lastJumpAt = 0;
+    }
     this.save.stats.bonks += 1;
     if (b.kind === "rebirth") {
+      if (!this.rebirthUnlocked()) return;
       // not a purchase: the altar opens the rebirth panel, where
       // the trade is spelled out and confirmed before anything
       // is given up
@@ -13166,7 +19118,7 @@ export class Game {
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, def.id);
       this.confetti(b.x + BLOCK / 2, b.y, 60);
-      this.toast(`${def.name}を覚えた（全階で使える）。この階はクリア扱いで、囲いの屋根の上の進むドアが開いた。地図からいつでも戻れる`);
+      this.toast(`${def.name}を覚えた（全階で使える）。技を覚えた階はクリア扱いで、囲いの屋根の上の進むドアが開いた。地図からいつでも戻れる`);
       this.sfx("buy");
       this.dirty();
       this.emitHud();
@@ -13199,7 +19151,7 @@ export class Game {
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, "unit");
       this.toast(
-        `${c.short}の刻印 Lv${this.unitLv(c.id)}（この階だけ）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
+        `${c.short}の刻印 Lv${this.unitLv(c.id)}（階限定）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
       );
       this.sfx("buy");
       this.dirty();
@@ -13218,7 +19170,7 @@ export class Game {
       this.itemPop(b, "ghostspeed");
       this.confetti(b.x + BLOCK / 2, b.y, 50);
       this.toast(
-        `${c.short}の影狐が速くなった（この階だけ・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
+        `${c.short}の影狐が速くなった（階限定・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
       );
       this.sfx("ghost");
       this.dirty();
@@ -13239,8 +19191,8 @@ export class Game {
     this.confetti(b.x + BLOCK / 2, b.y, 50);
     this.toast(
       this.save.best[String(c.id)]
-        ? `${c.short}の影狐が増えた（この階だけ）。最速${fmtLapSec(this.lapTime(c.id))}秒の走りをなぞり、1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`
-        : `${c.short}の影狐が増えた（この階だけ）。目安${c.par}秒の走りで周回し、最速を出すとその走りになる。1周で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
+        ? `${c.short}の影狐が増えた（階限定）。最速${fmtLapSec(this.lapTime(c.id))}秒の走りをなぞり、1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`
+        : `${c.short}の影狐が増えた（階限定）。目安${c.par}秒の走りで周回し、最速を出すと最速の走りになる。1周で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`,
     );
     this.sfx("ghost");
     this.dirty();
@@ -13325,7 +19277,7 @@ export class Game {
     const key = `${b.kind}:${b.ref}:${this.bulkLevel(b)}`;
     const now = performance.now();
     if (this.bulkCache && this.bulkCache.key === key &&
-        now - this.bulkCache.at < 300)
+        now - this.bulkCache.at < 700)
       return { ...this.bulkCache.info, purse: this.purse(),
         purseLog: this.purseLog10() };
     const info = this.blockInfo(b);
@@ -13381,19 +19333,19 @@ export class Game {
     } else if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
       this.save.unit[String(c.id)] = after;
-      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（この階だけ・合計${fmtLog10(quote.totalLog)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
+      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（階限定・合計${fmtLog10(quote.totalLog)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
       this.buyFx(b, "#ffd93b");
     } else if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       this.save.ghostSpeed[String(c.id)] = after;
-      msg = `${c.short}の影狐の速さ Lv${fmtNum(start)}→Lv${fmtNum(after)}（この階だけ・合計${fmtLog10(quote.totalLog)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
+      msg = `${c.short}の影狐の速さ Lv${fmtNum(start)}→Lv${fmtNum(after)}（階限定・合計${fmtLog10(quote.totalLog)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
       this.buyFx(b, "#6ee7ff");
     } else {
       const c = courseById(Number(b.ref));
       this.save.ghosts[String(c.id)] = after;
       this.save.stats.summons += count;
       this.rebuildGhosts();
-      msg = `${c.short}の影狐が${fmtNum(count)}体増えて${fmtNum(after)}体（この階だけ・合計${fmtLog10(quote.totalLog)}枚）。` +
+      msg = `${c.short}の影狐が${fmtNum(count)}体増えて${fmtNum(after)}体（階限定・合計${fmtLog10(quote.totalLog)}枚）。` +
         (this.save.best[String(c.id)]
           ? `最速${fmtLapSec(this.lapTime(c.id))}秒の走りをなぞり、1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`
           : `目安${c.par}秒の走りで周回し、1周で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`);
@@ -13421,6 +19373,15 @@ export class Game {
   private buyFx(b: BlockEnt, color: string) {
     b.bounce = 0.32;
     this.burst(b.x + BLOCK / 2, b.y + 4, color, 18, 240);
+    // one expanding ring off the struck face: the head-butt
+    // lands even where the burst is budgeted down to a few
+    // sparks; パフォーマンス keeps bounce + shake only
+    if (this.fxLevel > 0) {
+      this.spawn({
+        x: b.x + BLOCK / 2, y: b.y + BLOCK - 4, vx: 0, vy: 6,
+        life: 0.36, max: 0.36, color, size: 8, grav: 0, shape: "ring",
+      });
+    }
     this.shake = Math.max(this.shake, 2.5);
   }
 
@@ -13661,6 +19622,7 @@ export class Game {
   }
 
   private sfx(name: string) {
+    if (this.benching) return;
     switch (name) {
       case "jump": this.tone(320, 640, 0.14, "square", 0.06); break;
       case "djump": this.tone(520, 980, 0.14, "square", 0.06); break;
@@ -13698,6 +19660,14 @@ export class Game {
   private update(dt: number) {
     this.pollPad();
     if (this.hallAt > 0 && this.time >= this.hallAt) this.flyToHall();
+    if (this.paused || !this.started) {
+      // presses made on the title / pause sheet are menu
+      // input, never a queued jump for the first step back
+      this.jumpPressed = false;
+      this.dashPressed = false;
+      this.downPressed = false;
+      this.pressHold = 0;
+    }
     if (this.paused) return; // time itself freezes in the pause menu
     this.time += dt;
     // my victim respawns now: I re-place on the mirror
@@ -13707,7 +19677,8 @@ export class Game {
       if (this.inArena && this.onlineMode() && !this.matchOver &&
           !this.pvpDead()) {
         this.placeInArena(
-          arenaPairPoint(this.relocatePair, this.relocateSide));
+          arenaPairPoint(this.relocatePair, this.relocateSide,
+            this.arenaMap().pairs));
         this.burst(this.px + PW / 2, this.py + PH / 2,
           "#b39ddb", 16, 200);
         this.toast("相手の復活に合わせて反対側へ移ったよ");
@@ -13908,25 +19879,38 @@ export class Game {
     this.updateProjectiles(dt);
     if (this.started && dt > 0) this.updateBots(dt);
     if (this.state === "play" && this.started && dt > 0 && !this.pvpDead() && !this.spectating) {
-      // fixed-size physics substeps so movement feels identical at
-      // any display refresh rate; 軽量 halves the substep rate (the
-      // jump velocity is compensated in the getter, so jump height
-      // — and every technique gate — stays exactly where it was)
-      // きれいMAX always integrates at 120Hz (gaming-PC mode);
-      // only the light modes halve the substep rate
+      // cg-fixedstep-1010: fixed-timestep physics, decoupled
+      // from the render frame. Frame time feeds the
+      // accumulator; whole steps of exactly h drain it and
+      // the remainder carries over, so integration — jump
+      // apex, coyote/buffer windows, technique gates — is
+      // identical at any frame rate. (The old dt/steps split
+      // stretched the step to fit each frame: 11.1ms steps
+      // at 45fps, 8.3ms at 60, 16.7ms at 30.) 軽量 halves
+      // the step rate (jump velocity is compensated in the
+      // getter, so jump height stays exactly where it was);
+      // きれいMAX always integrates at 120Hz. A press that
+      // arrives in a frame with no whole step due stays
+      // queued (pressHold) and is consumed by the next
+      // step — never dropped, never stretched.
       if (this.save.quality === "pretty") this.physics60 = false;
-      const steps = Math.max(
-        1,
-        Math.ceil(dt / (this.light || this.perf || this.physics60 ? 1 / 60 : 1 / 120)),
-      );
-      const sub = dt / steps;
-      this.physDt = sub;
-      for (let i = 0; i < steps && this.state === "play"; i++) {
-        this.step(sub);
+      const h = this.light || this.perf || this.physics60 ? 1 / 60 : 1 / 120;
+      this.physDt = h;
+      this.physAcc += dt;
+      let stepped = 0;
+      while (this.physAcc >= h && stepped < h * 8 &&
+          this.state === "play") {
+        this.step(h);
+        this.physAcc -= h;
+        stepped += h;
         this.jumpPressed = false;
         this.dashPressed = false;
         this.downPressed = false;
       }
+      // spiral guard: after a long stall the backlog is
+      // dropped to under one step instead of replaying
+      // seconds of physics in one frame
+      if (this.physAcc > h) this.physAcc = h;
       if (this.activeCourseId) {
         // the clock starts on the first step, not on entry:
         // standing at the gate reading the sign must not
@@ -13941,10 +19925,14 @@ export class Game {
         } else {
           this.timerHold = false;
           this.timerHoldReady = false;
+          // the lap clock counts physics time actually
+          // stepped, so a best time means the same thing
+          // at every frame rate (frame dt would drift by
+          // the accumulator remainder each frame)
           if (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded)
-            this.timer += dt;
+            this.timer += stepped;
         }
-        this.recAcc += dt;
+        this.recAcc += stepped;
         if (this.recAcc >= 0.08) {
           this.recAcc = 0;
           this.recording.push([Math.round(this.px), Math.round(this.py), this.facing]);
@@ -14039,9 +20027,23 @@ export class Game {
       }
     }
     this.updatePetAndTrail(dt);
-    this.jumpPressed = false;
-    this.dashPressed = false;
-    this.downPressed = false;
+    // cg-fixedstep-1010: a press no step consumed yet
+    // (no whole step due this frame, or briefly dead /
+    // spectating) stays queued for the next step — the
+    // old unconditional clear dropped exactly those
+    // presses. It expires after 0.25s so it can never
+    // fire late out of a menu, a respawn or a countdown.
+    if (this.jumpPressed || this.dashPressed || this.downPressed) {
+      this.pressHold += dt;
+      if (this.pressHold > 0.25) {
+        this.jumpPressed = false;
+        this.dashPressed = false;
+        this.downPressed = false;
+        this.pressHold = 0;
+      }
+    } else {
+      this.pressHold = 0;
+    }
     this.hudAcc += dt;
     if (this.hudAcc > (this.perf ? (this.activeCourseId ? 0.3 : 0.6)
       : this.light ? (this.activeCourseId ? 0.25 : 0.5)
@@ -14060,6 +20062,13 @@ export class Game {
   // and each reacts to the fox's actions in its own way (see
   // drawPet). The trail effect sheds its shapes alongside.
   private updatePetAndTrail(dt: number) {
+    if (this.save.pet !== "none" &&
+        !this.inView(this.px + PW / 2, this.py + PH / 2, 320)) {
+      this.petX = this.px - this.facing * 52;
+      this.petY = this.py - 6;
+      this.petFacing = this.facing;
+      return;
+    }
     if ((!this.perf || this.emoteActive || this.crouching) &&
         this.save.pet !== "none") {
       const id = this.save.pet;
@@ -14075,6 +20084,9 @@ export class Game {
         : id === "mimizuku" ? 3.0 + spd * 0.007
         : id === "kurage" ? 2.0 + spd * 0.004
         : id === "kame" ? 2.4 + spd * 0.006
+        : id === "minikart" ? 6.4 + spd * 0.018
+        : id === "hotaru" ? 4.4 + spd * 0.01
+        : id === "kageko" ? 8.2 + spd * 0.021
         : 2.8 + spd * 0.007; // kintori
       this.petPhase += dt * rate;
       const ph = this.petPhase;
@@ -14121,6 +20133,24 @@ export class Game {
         bobY = -Math.abs(Math.sin(ph)) * 5;
         this.petTilt = Math.sin(ph * 2) * 0.06 * this.petFacing;
         this.petSquash = Math.cos(ph * 2) * 0.15;
+      } else if (id === "minikart") {
+        behind = 56; spring = 8.8;
+        bobY = -Math.abs(Math.sin(ph * 2)) * 3.5;
+        this.petTilt = Math.sin(ph * 2) * 0.05 * this.petFacing;
+        this.petSquash = Math.cos(ph * 4) * 0.12;
+      } else if (id === "hotaru") {
+        // spiral hover: circles its follow point, light
+        // pulsing with the squash
+        behind = 50 + Math.sin(ph) * 15; spring = 5.6;
+        bobY = Math.cos(ph) * 13 - 18;
+        this.petTilt = Math.cos(ph) * 0.3 * this.petFacing;
+        this.petSquash = Math.sin(ph * 2.2) * 0.28;
+      } else if (id === "kageko") {
+        // bounding kit: high arcs, tail-stream tilt
+        behind = 52; spring = 9.2;
+        bobY = -Math.abs(Math.sin(ph)) * 17;
+        this.petTilt = Math.cos(ph) * 0.22 * this.petFacing;
+        this.petSquash = -Math.sin(ph * 2) * 0.5;
       } else {
         behind = 58 + Math.sin(ph * 0.7) * 23; spring = 4.6;
         bobY = Math.sin(ph) * 17 - 16;
@@ -14200,6 +20230,9 @@ export class Game {
           mimizuku: ["#d7ccc8", "feather"],
           kurage: ["#b39ddb", "dust"],
           kame: ["#a5d6a7", "dust"],
+          minikart: ["#ef9a9a", "dust"],
+          hotaru: ["#fff59d", "star"],
+          kageko: ["#b39ddb", "dust"],
         };
         const [color, shape] = sig[id] ?? ["#ffffff", "dust"];
         this.spawn({
@@ -14282,14 +20315,9 @@ export class Game {
     if (rateLog > 290) {
       const amountLog = rateLog - Math.log10(60) + Math.log10(effective);
       this.ghostPendingLog = logAddAmount(this.ghostPendingLog, amountLog);
-      if (now - this.ghostPopupAt > 4000 && this.started && !this.paused) {
-        this.ghostPopupAt = now;
-        this.popup(
-          this.px + PW / 2, this.py - 90,
-          `影狐 +${fmtLog10(amountLog + Math.log10(4 / Math.max(0.01, effective)))}枚`,
-          "#6ee7ff", 22, "ghost:log",
-        );
-      }
+      // cg-no-earn-display: shadow-fox income shows only
+      // in the top-left purse total, never as a popup
+      void this.ghostPopupAt;
       if (this.ghostHudAcc >= (this.light ? 0.75 : 0.25)) {
         this.ghostHudAcc = 0;
         this.emitHud();
@@ -14330,14 +20358,15 @@ export class Game {
           Math.abs(cs.goalX - (this.camX + this.viewW / 2)) < this.viewW * 0.75 &&
           Math.abs(cs.goalY - (this.camY + this.viewH / 2)) < this.viewH * 0.85
         ) {
-          this.popup(cs.goalX, cs.goalY - 110, `影狐 +${fmtShort(amount)}枚`, "#6ee7ff", 22, `ghost:${gh.courseId}`);
+          // cg-no-earn-display: burst + sound only; the
+          // amount itself lives in the top-left total
           this.burst(cs.goalX, cs.goalY - 70, "#6ee7ff", 12, 180);
           this.sfx("payout");
         }
       }
     }
     if (elapsed >= 60 && paidTotal > 0)
-      this.toast(`留守のあいだ、影狐が${fmtNum(paidTotal)}枚持ち帰った`);
+      this.toast("留守のあいだ、影狐がコインを持ち帰った");
     if (paidTotal > 0 && this.ghostHudAcc >= (this.light ? 0.75 : 0.25)) {
       this.ghostHudAcc = 0;
       this.emitHud();
@@ -14396,6 +20425,8 @@ export class Game {
         if (this.particlePool.length < 320) this.particlePool.push(p);
         continue;
       }
+      // off-screen: expiry only, no motion integration
+      if (!this.inView(p.x, p.y, 160)) continue;
       p.vy += p.grav * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -14409,13 +20440,21 @@ export class Game {
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const p = this.popups[i] as Popup;
       p.life -= dt;
-      p.y -= 56 * dt;
+      if (this.inView(p.x, p.y, 220)) p.y -= 56 * dt;
       if (p.life <= 0) {
         this.popups[i] = this.popups[this.popups.length - 1] as Popup;
         this.popups.pop();
       }
     }
-    for (const b of this.scene.blocks) {
+    const [ba, bb] = this.win(
+      this.idxBlocksX, this.camX - 260 - this.cullLeadL,
+      this.camX + this.viewW + 260 + this.cullLeadR);
+    for (let bi = ba; bi < bb; bi++) {
+      const b = this.idxBlocks[bi] as BlockEnt;
+      if (b.bounce <= 0 && b.shake <= 0) continue;
+      // a block outside the frame does not bounce or shake;
+      // its timers resume when the camera returns
+      if (!this.rectInView(b.x, b.y, BLOCK, BLOCK, 200)) continue;
       b.bounce = Math.max(0, b.bounce - dt);
       b.shake = Math.max(0, b.shake - dt);
     }
@@ -14466,6 +20505,12 @@ export class Game {
   // ended up bouncing the fox up and down forever
   private solidLive(s: Solid): boolean {
     if (s.kind === "barrier" && !this.barrierActive(s)) return false;
+    // the 転生 block does not exist until the first summit
+    // clear opens 転生. The flag flips only at the summit,
+    // far from the block, so this is never the position-
+    // dependent solid the barrier note warns about.
+    if (s.block?.kind === "rebirth" && !this.rebirthUnlocked())
+      return false;
     return true;
   }
 
@@ -14487,7 +20532,10 @@ export class Game {
     // of the screen from halfway across the workshop
     let best = 185 * 185;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
-    for (const b of this.scene.blocks) {
+    const [ba, bb] = this.win(this.idxBlocksX, cx - 240, cx + 240);
+    for (let bi = ba; bi < bb; bi++) {
+      const b = this.idxBlocks[bi] as BlockEnt;
+      if (b.kind === "rebirth" && !this.rebirthUnlocked()) continue;
       const dx = cx - (b.x + BLOCK / 2);
       if (dx > 185 || dx < -185) continue;
       const dy = cy - (b.y + BLOCK / 2);
@@ -14505,12 +20553,21 @@ export class Game {
   // from the grid, in their original order so collision resolves
   // exactly as it did when the whole tower was tested
   private candStamp = 0;
-  private nearSolids(): Solid[] {
+  private moverAt(x: number, y: number): Mover | undefined {
+    const [a, b] = this.win(this.idxMoversX, x - 1000, x + 200);
+    for (let i = a; i < b; i++) {
+      const mv = this.idxMovers[i] as Mover;
+      if (Math.abs(mv.cx - x) < 1 && Math.abs(mv.cy - y) < 1) return mv;
+    }
+    return undefined;
+  }
+
+  private nearSolids(atX = this.px, atY = this.py): Solid[] {
     const cell = 160, pad = 110;
-    const x0 = Math.floor((this.px - pad) / cell);
-    const x1 = Math.floor((this.px + PW + pad) / cell);
-    const y0 = Math.floor((this.py - pad) / cell);
-    const y1 = Math.floor((this.py + PH + pad) / cell);
+    const x0 = Math.floor((atX - pad) / cell);
+    const x1 = Math.floor((atX + PW + pad) / cell);
+    const y0 = Math.floor((atY - pad) / cell);
+    const y1 = Math.floor((atY + PH + pad) / cell);
     const stamp = ++this.candStamp;
     const out = this.candBuf;
     out.length = 0;
@@ -14527,7 +20584,18 @@ export class Game {
   }
 
   private step(dt: number) {
-    for (const m of this.scene.movers) {
+    const [msa, msb] = this.win(
+      this.idxMoversX, this.camX - 1000 - this.cullLeadL,
+      this.camX + this.viewW + 400 + this.cullLeadR);
+    let standingStepped = false;
+    for (let msi = msa; msi < msb; msi++) {
+      const m = this.idxMovers[msi] as Mover;
+      if (m === this.standingMover) standingStepped = true;
+      if (this.standingMover !== m &&
+          !this.rectInView(
+            Math.min(m.x0, m.x0 + m.dx), Math.min(m.y0, m.y0 + m.dy),
+            m.w + Math.abs(m.dx), 80 + Math.abs(m.dy), 260))
+        continue;
       m.px = m.cx;
       m.py = m.cy;
       if (m.patrol) {
@@ -14545,6 +20613,15 @@ export class Game {
       // the fox stands on it, and drifts back down once empty
       if (this.standingMover === m) m.p = Math.min(1, m.p + dt / 1.7);
       else m.p = Math.max(0, m.p - dt / 1.4);
+      const eased = m.p * m.p * (3 - 2 * m.p);
+      m.cx = m.x0 + m.dx * eased;
+      m.cy = m.y0 + m.dy * eased;
+    }
+    if (this.standingMover && !standingStepped) {
+      const m = this.standingMover;
+      m.px = m.cx;
+      m.py = m.cy;
+      m.p = Math.min(1, m.p + dt / 1.7);
       const eased = m.p * m.p * (3 - 2 * m.p);
       m.cx = m.x0 + m.dx * eased;
       m.cy = m.y0 + m.dy * eased;
@@ -14585,24 +20662,48 @@ export class Game {
         // speed builds through the burst and the height
         // spent banks at the dive rate, exactly like a
         // held ↓ dive, so the flare can return it
-        this.vy = Math.min(1180, this.vy + 2600 * dt);
+        // cg-glide-dash-dir-1948: a dive dash falls
+        // harder than the dive that fed it (820 cruise
+        // dive -> 1320 burst), banking every px spent
+        this.vy = Math.min(1320, this.vy + 3400 * dt);
         if (this.vy > 0)
           this.glideEnergy = Math.min(1500,
-            this.glideEnergy + this.vy * dt * 0.92);
+            this.glideEnergy + this.vy * dt * 1.0);
         this.glideSpeed = Math.min(1320, this.glideSpeed + 900 * dt);
         this.glidePitch = Math.min(1.05, this.glidePitch + 3.2 * dt);
       } else if (this.glideDash && this.glideDashDir === -1) {
         // ↑+dash mid-glide: a steep powered climb, paid
-        // from the dive bank as the height is gained
-        this.vy = Math.max(-1180, this.vy - 1900 * dt);
-        if (this.vy < 0)
-          this.glideEnergy = Math.max(0,
-            this.glideEnergy + this.vy * dt);
+        // from the dive bank as the height is gained.
+        // cg-gate-seal-1326: the acceleration itself is
+        // bank-paid — it used to keep accelerating to
+        // -1180 even after the bank hit zero, so repeated
+        // ↑ dashes climbed any wall forever (the F5
+        // chimney and every seal wall included), breaking
+        // the bank guarantee the glide is built on. With
+        // the bank spent the burst only holds its line.
+        if (this.glideEnergy > 0) {
+          this.vy = Math.max(-1260, this.vy - 2600 * dt);
+          if (this.vy < 0)
+            this.glideEnergy = Math.max(0,
+              this.glideEnergy + this.vy * dt);
+        } else {
+          this.vy *= Math.max(0, 1 - dt * 2.2);
+        }
         this.glidePitch = Math.max(-0.5, this.glidePitch - 3.2 * dt);
+      } else if (this.glideDash) {
+        // cg-glide-dash-dir-1948: a level glide dash is
+        // level — vertical speed settles to zero through
+        // the burst and the bank is untouched; only the
+        // forward burst answers. (It used to spend the
+        // bank and climb, so a level dash never flew
+        // level.)
+        this.vy += Math.sign(-this.vy) *
+          Math.min(Math.abs(this.vy), 2600 * dt);
+        this.glidePitch += (0.42 - this.glidePitch) *
+          Math.min(1, 7 * dt);
       } else {
-        // a glide dash keeps its steep climb through the
-        // burst (slow decay); a plain dash holds its height
-        this.vy *= Math.max(0, 1 - dt * (this.glideDash ? 2.2 : 7));
+        // a plain dash holds its height
+        this.vy *= Math.max(0, 1 - dt * 7);
       }
       if (Math.random() < 0.4)
         this.spawn({
@@ -14649,12 +20750,24 @@ export class Game {
         this.dashTime = 0.55;
         this.dashGrounded = this.grounded;
         this.glideDash = fromGlide;
+        // cg-glide-dash-dir-1953: an explicit ↑/↓ held
+        // with the dash decides outright — ↑ in a steep
+        // dive still dashes up, ↓ in a hard climb still
+        // dashes down. Only with neither held does the
+        // posture decide: a steep dive (vy over 420)
+        // dashes down, a hard climb (vy under -220)
+        // dashes up, level flight dashes level. ↑+↓
+        // together counts as ↓, matching the glide
+        // physics where diving wins over flaring.
         this.glideDashDir = fromGlide
-          ? this.input.down ? 1 : this.input.jump ? -1 : 0
+          ? this.input.down ? 1
+            : this.input.jump ? -1
+            : this.vy > 420 ? 1
+            : this.vy < -220 ? -1 : 0
           : 0;
         this.dashCd = fromGlide ? 0.9 : 0.5;
         if (fromGlide && this.glideDashDir === 1) {
-          this.vy = Math.max(this.vy, 920);
+          this.vy = Math.max(this.vy, 980);
           this.glideSpeed = Math.min(1320,
             Math.max(this.glideSpeed, 860));
           this.burst(
@@ -14662,10 +20775,41 @@ export class Game {
           );
         } else if (fromGlide) {
           this.glideSpeed = 415;
-          const spend = Math.min(this.glideEnergy, 260);
-          this.glideEnergy -= spend;
-          this.vy = Math.min(this.vy,
-            -(spend * 1.9) - (this.glideDashDir === -1 ? 240 : 0));
+          // cg-gate-seal-1326: the climb a glide dash buys
+          // must stay under the height banked for it. The
+          // old ↑ dash converted spend at 1.9x into rise
+          // speed plus a free 240, returning over twice
+          // the banked height per dash — repeated against
+          // a wall it climbed the seal face to the roof
+          // with no wall kick. Now ↑ dash starts as a
+          // small hop and its acceleration drains the
+          // bank 1:1 as height is gained (see dashTime
+          // handling); a plain glide dash converts at
+          // 1.1x, still sharp, still under the bank.
+          // cg-gate-seal2-1410: the hop itself was still
+          // free — vy pinned to -240 every 0.9s with an
+          // empty bank gained ~76px a cycle, 925px in 12s
+          // of empty sky, enough to glide-dash up the
+          // floor-5 chimney with no wall kick. The hop is
+          // now bought from the bank like the acceleration
+          // after it; an empty bank hops nowhere.
+          const spend = this.glideDashDir === -1
+            ? Math.min(this.glideEnergy, 220) : 0;
+          if (this.glideDashDir === -1) {
+            this.glideEnergy -= spend;
+            // cg-glide-dash-dir-1953: the hop reverses a
+            // dive outright instead of only capping a
+            // climb already under way; the spend above
+            // pays for it and the burst keeps draining
+            // the bank as height is gained, so the total
+            // rise stays inside the bank
+            this.vy = this.vy < 0
+              ? Math.min(this.vy, -spend * 1.45)
+              : -spend * 1.45;
+          } else {
+            // level dash: forward burst only, bank kept
+            this.glideSpeed = Math.max(this.glideSpeed, 640);
+          }
           if (spend > 40)
             this.burst(
               this.px + PW / 2, this.py + PH, "#bdefff", 10, 200,
@@ -14737,8 +20881,14 @@ export class Game {
       this.glideAt = this.time;
       this.glideSpeed = Math.max(415, Math.abs(this.vx));
       // entry speed over cruise (a dash)
-      // banks a capped slice of climb
-      this.glideEnergy = Math.min(180,
+      // banks a capped slice of climb; cg-gate-seal-1326
+      // capped it at 60 (180 let a flare clear landings
+      // the dive never paid for), cg-gate-seal2-1410
+      // raises it to 120 with the dive banking 1.0 and
+      // cruise 0.55: the floor-4 flare could not repay
+      // its dive at the old rates (return ~88%), so the
+      // climb the dive paid for now comes back ~96%
+      this.glideEnergy = Math.min(120,
         Math.max(0, (this.glideSpeed - 415) * 0.45));
       this.glidePitch = 0.52;
       this.glideClimbSfx = false;
@@ -14779,17 +20929,21 @@ export class Game {
         this.glideClimbSfx = false;
         if (this.vy > 0)
           this.glideEnergy = Math.min(1500,
-            this.glideEnergy + this.vy * dt * 0.92);
+            this.glideEnergy + this.vy * dt * 1.0);
       } else if (flaring) {
         if (this.glideEnergy > 1) {
           // spend the bank as climb: the fuller the bank,
-          // the harder the rise (380..1060px/s), tapering
-          // as it empties so the top of the climb settles
-          // into cruise instead of stalling
-          vyTarget = -Math.max(380,
-            Math.min(1060, 340 + this.glideEnergy * 0.85));
-          if (this.glideEnergy < 90)
-            vyTarget *= 0.45 + 0.55 * (this.glideEnergy / 90);
+          // the harder the rise, tapering as it empties so
+          // the top of the climb settles into cruise
+          // instead of stalling. cg-gate-seal2-1410: the
+          // rise is proportional to the bank with no floor
+          // — the old 380px/s minimum meant a bank of a
+          // few px still bought a -180px/s impulse, and
+          // alternating tiny cruise deposits, flares and
+          // plain glide dashes climbed the floor-5 chimney
+          // with no wall kick. Now a small bank rises
+          // slowly and the total climb stays the bank.
+          vyTarget = -Math.min(1060, this.glideEnergy * 2.2);
           this.glideSpeed = Math.max(330,
             this.glideSpeed + vyTarget * 0.28 * dt);
         } else {
@@ -14804,7 +20958,7 @@ export class Game {
           Math.min(Math.abs(415 - this.glideSpeed), 300 * dt);
         if (this.vy > 0)
           this.glideEnergy = Math.min(1500,
-            this.glideEnergy + this.vy * dt * 0.45);
+            this.glideEnergy + this.vy * dt * 0.55);
       }
       // the pull-up answers at once: a flare reverses a
       // full dive's fall in about a quarter second, while
@@ -14813,7 +20967,14 @@ export class Game {
       const vyRate = diving ? 3400 : flaring ? 6800 : 1500;
       this.vy += Math.sign(vyTarget - this.vy) *
         Math.min(Math.abs(vyTarget - this.vy), vyRate * dt);
-      if (flaring && this.vy < 0)
+      // cg-glide-bank-1221: the bank pays for every px of
+      // glide climb, not only while ↑ is held. Spending
+      // only during the flare let a 1-frame ↑ tap buy a
+      // climb impulse for almost nothing — the rise after
+      // release was free — and tapping against the 6F
+      // chimney wall porpoised up it with no wall kick
+      // (beam search over real physics, 2026-12-21).
+      if (this.vy < 0)
         this.glideEnergy = Math.max(0, this.glideEnergy + this.vy * dt);
       const glideTarget = glideDir * this.glideSpeed;
       this.vx += Math.sign(glideTarget - this.vx) *
@@ -14839,8 +21000,10 @@ export class Game {
           life: 0.55, max: 0.55, color: "#ffffff", size: 5,
           grav: -60, shape: "feather", rot: Math.random() * 3,
         });
-    } else if (this.vy > 1020) {
-      this.vy = 1020;
+    } else if (this.vy > (this.glideDash &&
+        this.glideDashDir === 1 ? 1320 : 1020)) {
+      this.vy = this.glideDash && this.glideDashDir === 1
+        ? 1320 : 1020;
     }
     // sense a kickable wall: carved chimney walls only,
     // within 12px of the body with real vertical overlap.
@@ -14877,9 +21040,9 @@ export class Game {
       this.has("wallkick") && !this.grounded &&
       this.wallNearDir !== 0 &&
       (move === this.wallNearDir || move === 0) &&
-      this.vy > 200
+      this.vy > wallSlideCap(this.perk("wallclaw"))
     ) {
-      this.vy = Math.max(200, this.vy - 6200 * dt);
+      this.vy = Math.max(wallSlideCap(this.perk("wallclaw")), this.vy - 6200 * dt);
       if (move === 0) this.vx = this.wallNearDir * 36;
       if (Math.random() < 0.3)
         this.spawn({
@@ -14934,7 +21097,13 @@ export class Game {
       ) {
         this.descending = false;
         // a jump out of a ground dash keeps the dash running:
-        // flat and fast over a spike bed is the whole move
+        // flat and fast over a spike bed is the whole move.
+        // cg-gate-seal2-1410: the dash's jump is spent by
+        // firing it — dashGrounded stayed true for the whole
+        // dash, so a held ↑ re-fired this branch every step
+        // and pinned vy at -jumpVel, flying up any wall and
+        // over every technique gate with dash alone.
+        this.dashGrounded = false;
         this.vy = Math.min(this.vy, -this.jumpVel);
         this.grounded = false;
         this.coyote = 0;
@@ -14964,7 +21133,10 @@ export class Game {
         // touch over a plain jump so each kick gains.
         const away = move === -kickWallDir ? 385
           : move === kickWallDir ? 235 : 310;
-        this.vy = -this.jumpVel * 1.03;
+        // 壁蹴りの爪 strengthens the rebound (asymptote
+        // x1.35): the same chimney climbs in fewer, taller
+        // kicks, so lap bests keep improving after the gate
+        this.vy = -this.jumpVel * 1.03 * wallKickMul(this.perk("wallclaw"));
         this.vx = -kickWallDir * away;
         this.descending = false;
         this.wallKickLock = 0.14;
@@ -15037,13 +21209,39 @@ export class Game {
       }
     };
 
-    // horizontal move + collide (static solids, then movers)
+    // horizontal move + collide (static solids, then movers).
+    // Candidates are gathered at the pre-move position: the
+    // swept tests below need the solids the step crosses,
+    // not only the ones it ends inside (a 4400px/s practice
+    // spring at 60Hz steps 73px, past a 22px floor plus the
+    // 44px body — an overlap-only test tunnels clean
+    // through it in the light modes).
+    const candidates = this.nearSolids();
     this.px += this.vx * dt;
     this.wallDir = 0;
     const collideX = (s: Solid) => {
       if (s.oneWay) return;
       if (!this.solidLive(s)) return;
-      if (!this.overlap(s)) return;
+      if (!this.overlap(s)) {
+        // swept: crossed the whole wall this step without
+        // ending inside it (stacked knockback, a spring's
+        // sideways launch) — stop at the face it entered
+        const vOverlap =
+          this.py < s.y + s.h && this.py + PH > s.y;
+        if (!vOverlap) return;
+        if (this.vx > 0 && prevPx + PW <= s.x &&
+            this.px >= s.x + s.w) {
+          this.px = s.x - PW;
+          this.wallDir = 1;
+          this.vx = 0;
+        } else if (this.vx < 0 && prevPx >= s.x + s.w &&
+            this.px + PW <= s.x) {
+          this.px = s.x + s.w;
+          this.wallDir = -1;
+          this.vx = 0;
+        }
+        return;
+      }
       if (prevOverlap(s)) {
         resolveDeep(s);
         return;
@@ -15076,10 +21274,14 @@ export class Game {
       }
       this.vx = 0;
     };
-    const candidates = this.nearSolids();
     for (const s of candidates) collideX(s);
-    for (const m of this.scene.movers)
-      collideX({ x: m.cx, y: m.cy, w: m.w, h: m.h, kind: "platform", oneWay: true });
+    {
+      const [ma, mb] = this.win(this.idxMoversX, this.px - 1000, this.px + PW + 200);
+      for (let mi = ma; mi < mb; mi++) {
+        const m = this.idxMovers[mi] as Mover;
+        collideX({ x: m.cx, y: m.cy, w: m.w, h: m.h, kind: "platform", oneWay: true });
+      }
+    }
     this.px = Math.max(0, Math.min(this.scene.width - PW, this.px));
 
     // vertical move + collide, with a little corner forgiveness when
@@ -15090,16 +21292,63 @@ export class Game {
     this.standingOneWay = false;
     const collideY = (s: Solid) => {
       if (!this.solidLive(s)) return;
-      if (!this.overlap(s)) return;
+      if (!this.overlap(s)) {
+        // swept: crossed the whole solid this step without
+        // ending inside it. Upward is the practice springs
+        // (4400px/s at 60Hz = 73px a step, past a 22px
+        // floor and the 44px body); downward cannot happen
+        // at the capped fall speeds, but the same test
+        // keeps the guarantee if a launch ever points down.
+        const hOverlap =
+          this.px < s.x + s.w && this.px + PW > s.x;
+        if (!hOverlap) return;
+        if (s.oneWay) {
+          if (s.star && this.descending) return;
+          if (this.vy >= 0 && prevBottom <= s.y + 16 &&
+              this.py >= s.y + s.h) {
+            this.py = s.y - PH;
+            this.land(fallSpeed, wasGrounded);
+            this.standingOneWay = true;
+            const m = this.moverAt(s.x, s.y);
+            if (m) this.standingMover = m;
+          }
+          return;
+        }
+        if (this.vy > 0 && prevBottom <= s.y &&
+            this.py >= s.y + s.h) {
+          this.py = s.y - PH;
+          this.land(fallSpeed, wasGrounded);
+          const m = this.moverAt(s.x, s.y);
+          if (m) this.standingMover = m;
+        } else if (this.vy < 0 && prevPy >= s.y + s.h &&
+            this.py + PH <= s.y) {
+          // the same corner forgiveness as the overlap
+          // path: a head clipping a ledge edge by a few px
+          // slips past instead of bonking
+          const clipLeft = this.px + PW - s.x;
+          const clipRight = s.x + s.w - this.px;
+          if (!s.block && clipLeft > 0 && clipLeft <= 14) {
+            this.px = s.x - PW;
+            return;
+          }
+          if (!s.block && clipRight > 0 && clipRight <= 14) {
+            this.px = s.x + s.w;
+            return;
+          }
+          this.py = s.y + s.h;
+          this.vy = 0;
+          if (this.dashTime <= 0) { this.vx *= 0.15; this.bonkLock = 0.28; }
+          if (s.block) this.bonk(s.block);
+        }
+        return;
+      }
       if (s.oneWay) {
         if (s.star && this.descending) return;
         if (this.vy >= 0 && prevBottom <= s.y + 16) {
           this.py = s.y - PH;
           this.land(fallSpeed, wasGrounded);
           this.standingOneWay = true;
-          const m = this.scene.movers.find(
-            (mv) => Math.abs(mv.cx - s.x) < 1 && Math.abs(mv.cy - s.y) < 1,
-          );
+          const m = this.moverAt(s.x, s.y);
           if (m) this.standingMover = m;
         }
         return;
@@ -15111,9 +21360,7 @@ export class Game {
       if (this.vy > 0 && prevBottom <= s.y + Math.max(16, this.vy * dt + 2)) {
         this.py = s.y - PH;
         this.land(fallSpeed, wasGrounded);
-        const m = this.scene.movers.find(
-          (mv) => Math.abs(mv.cx - s.x) < 1 && Math.abs(mv.cy - s.y) < 1,
-        );
+        const m = this.moverAt(s.x, s.y);
         if (m) this.standingMover = m;
       } else if (this.vy < 0 && prevPy >= s.y + s.h - 16) {
         // corner correction: nudge sideways past a clipped edge
@@ -15145,8 +21392,13 @@ export class Game {
       }
     };
     for (const s of candidates) collideY(s);
-    for (const m of this.scene.movers)
-      collideY({ x: m.cx, y: m.cy, w: m.w, h: m.h, kind: "platform", oneWay: true });
+    {
+      const [ma, mb] = this.win(this.idxMoversX, this.px - 1000, this.px + PW + 200);
+      for (let mi = ma; mi < mb; mi++) {
+        const m = this.idxMovers[mi] as Mover;
+        collideY({ x: m.cx, y: m.cy, w: m.w, h: m.h, kind: "platform", oneWay: true });
+      }
+    }
     if (this.grounded) {
       this.airJumps = 0;
       this.airDashUsed = false;
@@ -15156,10 +21408,15 @@ export class Game {
       // clear of any spike bed, for climb-spike returns
       if (!this.activeCourseId) {
         const cx = this.px + PW / 2;
-        const overSpikes = this.scene.spikes.some(
-          (sp) => cx > sp.x - 12 && cx < sp.x + sp.w + 12 &&
-            Math.abs(this.py + PH - (sp.y + sp.h)) < 90,
-        );
+        let overSpikes = false;
+        {
+          const [spa, spb] = this.win(this.idxSpikesX, cx - 700, cx + 60);
+          for (let spi = spa; spi < spb && !overSpikes; spi++) {
+            const sp = this.idxSpikes[spi] as Scene["spikes"][number];
+            overSpikes = cx > sp.x - 12 && cx < sp.x + sp.w + 12 &&
+              Math.abs(this.py + PH - (sp.y + sp.h)) < 90;
+          }
+        }
         if (!overSpikes) this.lastSafe = { x: this.px, y: this.py };
       }
     }
@@ -15169,11 +21426,17 @@ export class Game {
     // mid-course checkpoint: grounded on the marked shelf
     // moves the respawn there for the rest of the lap
     if (this.activeCourseId && this.grounded && !this.checkpointHit) {
-      const cp = this.scene.checkpoints.find(
-        (c) => c.courseId === this.activeCourseId &&
-          Math.abs(this.px + PW / 2 - c.x) < 80 &&
-          Math.abs(this.py + PH - c.y) < 42,
-      );
+      let cp: Checkpoint | undefined;
+      {
+        const [cpa, cpb] = this.win(
+          this.idxCheckpointsX, this.px - 140, this.px + PW + 140);
+        for (let cpi = cpa; cpi < cpb; cpi++) {
+          const c = this.idxCheckpoints[cpi] as Checkpoint;
+          if (c.courseId === this.activeCourseId &&
+              Math.abs(this.px + PW / 2 - c.x) < 80 &&
+              Math.abs(this.py + PH - c.y) < 42) { cp = c; break; }
+        }
+      }
       if (cp) {
         this.checkpointHit = true;
         this.respawn = { x: cp.rx - PW / 2, y: cp.ry - PH };
@@ -15186,8 +21449,15 @@ export class Game {
     // Springs launch whoever lands on them (the bounce resets
     // air jumps and the air dash, so a spring is also a
     // mid-air refuel).
-    for (const sp of this.scene.springs) {
-      sp.squash = Math.max(0, sp.squash - dt * 3.2);
+    {
+      const [spa, spb] = this.win(
+        this.idxSpringsX,
+        Math.min(this.camX - 300 - this.cullLeadL, this.px - 140),
+        Math.max(this.camX + this.viewW + 300 + this.cullLeadR,
+          this.px + PW + 140));
+      for (let spi = spa; spi < spb; spi++) {
+        const sp = this.idxSprings[spi] as SpringPad;
+        sp.squash = Math.max(0, sp.squash - dt * 3.2);
       if (
         Math.abs(this.px + PW / 2 - sp.x) < 46 &&
         this.py + PH > sp.y - 26 && this.py + PH < sp.y + 14 &&
@@ -15207,18 +21477,20 @@ export class Game {
         this.triggerMotion("jump");
         this.burst(sp.x, sp.y - 8, "#ffd93b", 12, 220);
         this.sfx("djump");
+        }
       }
     }
     // warp pads (arena tower roofs): step on, appear on the
     // far roof, facing back into the pit
     if (this.inArena && !this.spectating && this.time >= this.padCdUntil) {
-      for (let i = 0; i < ARENA_PADS.length; i++) {
-        const pad = ARENA_PADS[i] as (typeof ARENA_PADS)[number];
+      const pads = this.arenaMap().pads;
+      for (let i = 0; i < pads.length; i++) {
+        const pad = pads[i] as (typeof pads)[number];
         if (
           Math.abs(this.px + PW / 2 - pad.x) < 34 &&
           Math.abs(this.py + PH - pad.y) < 26 && this.grounded
         ) {
-          const other = ARENA_PADS[1 - i] as (typeof ARENA_PADS)[number];
+          const other = pads[1 - i] as (typeof pads)[number];
           this.burst(this.px + PW / 2, this.py + PH / 2, "#ce93d8", 16, 300);
           this.px = other.x - PW / 2;
           this.py = other.y - PH;
@@ -15242,7 +21514,9 @@ export class Game {
     // reported "no damage" bug. Grazing the very tips
     // mid-jump still forgives 2px.
     if (this.invuln <= 0 && !(this.descending && !this.activeCourseId)) {
-      for (const sp of this.scene.spikes) {
+      const [spa, spb] = this.win(this.idxSpikesX, this.px - 700, this.px + PW + 60);
+      for (let spi = spa; spi < spb; spi++) {
+        const sp = this.idxSpikes[spi] as Scene["spikes"][number];
         if (
           this.px + PW - 8 > sp.x && this.px + 8 < sp.x + sp.w &&
           this.py + PH > sp.y + 2 && this.py < sp.y + sp.h
@@ -15262,6 +21536,8 @@ export class Game {
           this.toast("トゲに触れた。足場に戻った");
           this.burst(this.px + PW / 2, sp.y, "#ff5252", 12, 240);
           this.shake = Math.max(this.shake, 5);
+          this.facing = 1;
+          this.aimAngle = 0;
           this.px = this.lastSafe.x;
           this.py = this.lastSafe.y;
           this.snapPet();
@@ -15284,6 +21560,7 @@ export class Game {
         return;
       }
     } else if (!this.inArena && !this.inPractice && this.py > HUB_Y + 520) {
+      this.facing = 1;
       this.moveTo(spawnXFor(1), HUB_Y);
       this.toast("塔の入口に戻った");
       return;
@@ -15395,6 +21672,9 @@ export class Game {
       this.summitGoalArmed = false;
       this.save.summitClears += 1;
       const first = !this.save.crown;
+      // one full clear of the tower opens 転生 for good
+      const rebirthJustOpened = !this.rebirthUnlocked();
+      this.save.rebirthUnlockedEver = true;
       const reward = first
         ? 50000000
         : Math.max(1, Math.round(36000 * 90 * this.coinMul()));
@@ -15405,15 +21685,18 @@ export class Game {
       this.confetti(SUMMIT_GOAL_X, TOP_Y - 180, 140);
       this.popup(
         SUMMIT_GOAL_X, TOP_Y - 240,
-        first ? `星冠 +${fmtNum(reward)}枚` : `頂上報酬 +${fmtNum(reward)}枚`,
+        first ? "星冠を手に入れた" : "頂上クリア",
         "#ffd93b", 34,
       );
       this.toast(
-        first
+        (first
           ? this.emblems() === 6
             ? "星冠を手に入れた。東の段の先に星屑の扉、西の扉で下の階へ戻れる"
             : `星冠を手に入れた。紋章はあと${6 - this.emblems()}つ。西の扉で下の階へ戻れる`
-          : `頂上クリア ${this.save.summitClears}回目。東の星屑の扉か、西の扉で下の階へ`,
+          : `頂上クリア ${this.save.summitClears}回目。東の星屑の扉か、西の扉で下の階へ`) +
+        (rebirthJustOpened
+          ? "。転生が開放された。ポーズ画面と1階工房の転生ブロックから"
+          : ""),
       );
       this.sfx("clear");
       this.dirty();
@@ -15422,15 +21705,30 @@ export class Game {
   }
 
   private land(fallSpeed: number, wasGrounded: boolean) {
-    if (
-      !wasGrounded && fallSpeed > 420 &&
-      this.save.quality === "pretty"
-    ) {
-      this.spawn({
-        x: this.px + PW / 2, y: this.py + PH - 2, vx: 0, vy: 8,
-        life: 0.42, max: 0.42, color: "#ffe082", size: 10,
-        grav: 0, shape: "ring",
-      });
+    // cg-main-goal-1259: landing reads at every quality —
+    // a ring in きれいMAX, a few dust puffs below it, sized
+    // by the same fx budget as every other particle so
+    // 軽量/パフォーマンス stay light (perf spawns none)
+    if (!wasGrounded && fallSpeed > 420) {
+      if (this.save.quality === "pretty") {
+        this.spawn({
+          x: this.px + PW / 2, y: this.py + PH - 2, vx: 0, vy: 8,
+          life: 0.42, max: 0.42, color: "#ffe082", size: 10,
+          grav: 0, shape: "ring",
+        });
+      }
+      const dust = [0, 2, 4, 6][this.fxLevel] ?? 0;
+      for (let i = 0; i < dust; i++) {
+        const dir = i % 2 === 0 ? -1 : 1;
+        this.spawn({
+          x: this.px + PW / 2 + dir * (6 + Math.random() * 8),
+          y: this.py + PH - 3,
+          vx: dir * (70 + Math.random() * 90),
+          vy: -24 - Math.random() * 36,
+          life: 0.34, max: 0.34, color: "#d7ccc8",
+          size: 5 + Math.random() * 4, grav: -60, shape: "dust",
+        });
+      }
     }
     if (!wasGrounded && fallSpeed > 520) {
       this.squash = 1;
@@ -15454,8 +21752,9 @@ export class Game {
   // the back of a floor reads as being somewhere
   private placeName(): string {
     if (this.inPractice) return "試し跳びの庭";
-    if (this.spectating) return "決闘場・観戦中";
-    if (this.inArena) return "決闘場";
+    if (this.spectating)
+      return `決闘場・${this.arenaMap().name}・観戦中`;
+    if (this.inArena) return `決闘場・${this.arenaMap().name}`;
     const feet = this.py + PH;
     const floorY = this.districtId === 8 ? TOP_Y
       : this.districtId === 7 ? HIDDEN_Y
@@ -15463,7 +21762,13 @@ export class Game {
     if (feet < floorY - 900) return `${this.district}・アスレの屋根`;
     if (this.districtId === 1 && this.px + PW / 2 < HALL_W && feet > floorY - 300)
       return "集いの広間";
-    if (this.px + PW / 2 > EAST_X + floorOff(this.districtId) + (this.districtId === 1 ? HALL_W : 0))
+    const eastRoomX = EAST_X + floorOff(this.districtId) +
+      (this.districtId === 1 ? HALL_W : 0);
+    const fieldX = (this.districtId === 1 ? 1960 + HALL_W : FLOOR_W) +
+      floorOff(this.districtId);
+    if (this.px + PW / 2 > fieldX)
+      return `${this.district}・東の野`;
+    if (this.px + PW / 2 > eastRoomX)
       return `${this.district}・東の間`;
     return this.district;
   }
@@ -15475,7 +21780,9 @@ export class Game {
     if (!this.started) return;
     const cx = this.px + PW / 2;
     const cy = this.py + PH / 2;
-    for (const cache of this.scene.caches) {
+    const [ca, cb] = this.win(this.idxCachesX, cx - 140, cx + 140);
+    for (let ci = ca; ci < cb; ci++) {
+      const cache = this.idxCaches[ci] as Scene["caches"][number];
       if (this.save.caches.includes(cache.id)) continue;
       if (Math.abs(cx - cache.x) > 46 || Math.abs(cy - cache.y) > 56) continue;
       this.save.caches.push(cache.id);
@@ -15483,14 +21790,17 @@ export class Game {
         1, Math.round(cache.base * 4 * this.coinMul()),
       );
       this.earnCoins(amount);
-      this.popup(cache.x, cache.y - 56, `隠しコイン +${fmtNum(amount)}枚`, "#ffd93b", 24);
+      this.popup(cache.x, cache.y - 56,
+        `隠しコイン +${fmtNum(amount)}枚`, "#ffd93b", 24);
       this.toast("壁の向こうに隠しコインの山を見つけた");
       this.confetti(cache.x, cache.y - 20, 46);
       this.sfx("payout");
       this.dirty();
       this.emitHud();
     }
-    for (const shard of this.scene.shards) {
+    const [sa, sb] = this.win(this.idxShardsX, cx - 140, cx + 140);
+    for (let si = sa; si < sb; si++) {
+      const shard = this.idxShards[si] as Scene["shards"][number];
       if (this.save.starShards.includes(shard.id)) continue;
       if (Math.abs(cx - shard.x) > 42 || Math.abs(cy - shard.y) > 52) continue;
       this.save.starShards.push(shard.id);
@@ -15499,7 +21809,8 @@ export class Game {
       );
       this.earnCoins(amount);
       const n = this.save.starShards.length;
-      this.popup(shard.x, shard.y - 56, `星のかけら +${fmtNum(amount)}枚`, "#ce93d8", 24);
+      this.popup(shard.x, shard.y - 56,
+        `星のかけら +${fmtNum(amount)}枚`, "#ce93d8", 24);
       this.toast(
         n >= this.scene.shards.length
           ? `星のかけらをすべて集めた。すべてのコイン +${n}%`
@@ -15510,7 +21821,28 @@ export class Game {
       this.dirty();
       this.emitHud();
     }
-    for (const hint of this.scene.hints) {
+    const [pa, pb] = this.win(this.idxPedestalsX, cx - 140, cx + 140);
+    for (let pi = pa; pi < pb; pi++) {
+      const ped = this.idxPedestals[pi] as Scene["pedestals"][number];
+      if (this.save.ownedWeapons.includes(ped.weaponId)) continue;
+      if (Math.abs(cx - ped.x) > 58 || Math.abs(cy - (ped.y - 40)) > 76)
+        continue;
+      const weapon = weaponById(ped.weaponId);
+      this.save.ownedWeapons.push(ped.weaponId);
+      if (this.save.weapon && this.save.weapon !== ped.weaponId)
+        this.save.weapon2 = this.save.weapon;
+      this.save.weapon = ped.weaponId;
+      this.popup(ped.x, ped.y - 170, `${weapon.name}を入手`, "#ffd93b", 26);
+      this.toast(
+        `台座の${weapon.name}を受け取って手に持った。決闘と討伐戦で使えて、転生しても残る`);
+      this.confetti(ped.x, ped.y - 90, 70);
+      this.sfx("buy");
+      this.dirty();
+      this.emitHud();
+    }
+    const [ha, hb] = this.win(this.idxHintsX, cx - 140, cx + 140);
+    for (let hi = ha; hi < hb; hi++) {
+      const hint = this.idxHints[hi] as Scene["hints"][number];
       if (Math.abs(cx - hint.x) > 76) continue;
       if (Math.abs(this.py + PH - hint.y) > 96) continue;
       if ((this.hintCd.get(hint.id) ?? 0) > this.time) continue;
@@ -15536,14 +21868,51 @@ export class Game {
     const ghostLog = this.ghostRateLog10();
     const ghostRate =
       ghostLog < 0 ? 0 : ghostLog >= 308 ? COIN_CAP : Math.pow(10, ghostLog);
+    // cg-latency-1221: the perk and ability rows only
+    // change when a level or switch does, yet every emit
+    // rebuilt their text (combined notes walk the perk
+    // tables). Cache both behind their exact inputs;
+    // emitHud measured 0.55ms at 390x844 and lands every
+    // 200-350ms, so its spike is worth shaving.
+    const perkKey = REBIRTH_PERKS.map((d) => this.rebirthPerkLv(d.id)).join(",") +
+      "|" + ["shadowbell", "ghostnest", "shadowclone", "foxstar",
+        "crownstamp", "stardust", "emblembonus", "merchant"]
+        .map((id) => this.perk(id)).join(",");
+    if (!this.perkHudCache || this.perkHudCache.key !== perkKey) {
+      this.perkHudCache = {
+        key: perkKey,
+        value: REBIRTH_PERKS.map((def) => {
+          const lv = this.rebirthPerkLv(def.id);
+          const combined = lv > 0 ? this.combinedPerkNote(def.id) : "";
+          return {
+            id: def.id,
+            name: def.name,
+            desc: def.desc,
+            total: rebirthPerkTotalText(def.id, lv) +
+              (combined ? `。${combined}` : ""),
+            lv,
+            cost: rebirthPerkCost(def, lv),
+            once: !!def.once,
+          };
+        }),
+      };
+    }
+    const abilityKey = ABILITIES.map((a) =>
+      this.ownedTech(a.id) ? (this.techOn(a.id) ? "2" : "1") : "0").join("");
+    if (!this.abilityHudCache || this.abilityHudCache.key !== abilityKey) {
+      this.abilityHudCache = {
+        key: abilityKey,
+        value: ABILITIES.map((a) => ({
+          id: a.id, name: a.short, owned: this.ownedTech(a.id),
+          on: this.techOn(a.id),
+        })),
+      };
+    }
     const hud: HudState = {
       coins: this.purse(),
       purseText: this.purseText(),
       coinExp: this.save.coinExp ?? 0,
-      abilities: ABILITIES.map((a) => ({
-        id: a.id, name: a.short, owned: this.ownedTech(a.id),
-        on: this.techOn(a.id),
-      })),
+      abilities: this.abilityHudCache.value,
       worldPos: Math.round(
         Math.min(1, Math.max(0, (HUB_Y - (this.py + PH)) / (HUB_Y - HIDDEN_Y))) * 100,
       ) / 100,
@@ -15602,11 +21971,86 @@ export class Game {
       playStreak: this.save.playStreak,
       playBestStreak: this.save.playBestStreak,
       ownedPlayCollection: [...this.save.ownedPlayCollection],
+      defenseShards: this.save.defenseShards,
+      defenseUpgrades: { ...this.save.defenseUpgrades },
+      defenseBestWave: this.save.defenseBestWave,
+      boxingShards: this.save.boxingShards,
+      boxingUpgrades: { ...this.save.boxingUpgrades },
+      boxingBestTier: this.save.boxingBestTier,
+      boxingChampWins: this.save.boxingChampWins,
+      boxingBestKoSec: this.save.boxingBestKoSec,
+      boxingTierWins: { ...this.save.boxingTierWins },
+      boxingStreakBest: this.save.boxingStreakBest,
+      boxingShinBestTier: this.save.boxingShinBestTier,
+      battingShards: this.save.battingShards,
+      battingUpgrades: { ...this.save.battingUpgrades },
+      battingBestTier: this.save.battingBestTier,
+      battingBestDist: this.save.battingBestDist,
+      battingTierWins: { ...this.save.battingTierWins },
+      battingStreakBest: this.save.battingStreakBest,
+      battingShinBestTier: this.save.battingShinBestTier,
+      pkShards: this.save.pkShards,
+      pkUpgrades: { ...this.save.pkUpgrades },
+      pkBestTier: this.save.pkBestTier,
+      pkBestGoals: this.save.pkBestGoals,
+      pkTierWins: { ...this.save.pkTierWins },
+      pkStreakBest: this.save.pkStreakBest,
+      pkShinBestTier: this.save.pkShinBestTier,
+      hockeyShards: this.save.hockeyShards,
+      hockeyUpgrades: { ...this.save.hockeyUpgrades },
+      hockeyBestTier: this.save.hockeyBestTier,
+      hockeyBestWinSec: this.save.hockeyBestWinSec,
+      hockeyTierWins: { ...this.save.hockeyTierWins },
+      hockeyStreakBest: this.save.hockeyStreakBest,
+      hockeyShinBestTier: this.save.hockeyShinBestTier,
+      pongShards: this.save.pongShards,
+      pongUpgrades: { ...this.save.pongUpgrades },
+      pongBestTier: this.save.pongBestTier,
+      pongBestWinSec: this.save.pongBestWinSec,
+      pongTierWins: { ...this.save.pongTierWins },
+      pongStreakBest: this.save.pongStreakBest,
+      pongShinBestTier: this.save.pongShinBestTier,
+      ropeShards: this.save.ropeShards,
+      ropeUpgrades: { ...this.save.ropeUpgrades },
+      ropeBestTier: this.save.ropeBestTier,
+      ropeBestClearSec: this.save.ropeBestClearSec,
+      ropeTierWins: { ...this.save.ropeTierWins },
+      ropeStreakBest: this.save.ropeStreakBest,
+      ropeShinBestTier: this.save.ropeShinBestTier,
+      slashShards: this.save.slashShards,
+      slashUpgrades: { ...this.save.slashUpgrades },
+      slashBestTier: this.save.slashBestTier,
+      slashBestWinSec: this.save.slashBestWinSec,
+      slashTierWins: { ...this.save.slashTierWins },
+      slashStreakBest: this.save.slashStreakBest,
+      slashShinBestTier: this.save.slashShinBestTier,
+      bossShards: this.save.bossShards,
+      bossUpgrades: { ...this.save.bossUpgrades },
+      bossBestTier: this.save.bossBestTier,
+      bossBestWinSec: this.save.bossBestWinSec,
+      bossTierWins: { ...this.save.bossTierWins },
+      bossStreakBest: this.save.bossStreakBest,
+      bossShinBestTier: this.save.bossShinBestTier,
+      puttShards: this.save.puttShards,
+      puttUpgrades: { ...this.save.puttUpgrades },
+      puttBestTier: this.save.puttBestTier,
+      puttBestStrokes: this.save.puttBestStrokes,
+      puttTierWins: { ...this.save.puttTierWins },
+      puttStreakBest: this.save.puttStreakBest,
+      puttShinBestTier: this.save.puttShinBestTier,
+      fishShards: this.save.fishShards,
+      fishUpgrades: { ...this.save.fishUpgrades },
+      fishBestTier: this.save.fishBestTier,
+      fishTierWins: { ...this.save.fishTierWins },
+      fishDex: { ...this.save.fishDex },
+      fishStreakBest: this.save.fishStreakBest,
+      fishShinBestTier: this.save.fishShinBestTier,
       gambleItems: { ...this.save.gambleItems },
       gambleLv: { ...this.save.gambleLv },
       gambleJackpotLog: this.save.gambleJackpotLog,
       gambleSpins: this.save.gambleSpins,
       gambleWonLog: this.save.gambleWonLog,
+      gambleDuelPity: { ...this.save.gambleDuelPity },
       ownedPets: [...this.save.ownedPets],
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
@@ -15635,6 +22079,8 @@ export class Game {
       inArena: this.inArena,
       inPractice: this.inPractice,
       duelUnlocked: this.duelUnlocked(),
+      duelFound: this.duelFound(),
+      rebirthUnlocked: this.rebirthUnlocked(),
       shopUnlocked: this.shopUnlocked(),
       secret: {
         unlocked: this.secretUnlocked(),
@@ -15642,6 +22088,8 @@ export class Game {
         conditions: this.secretProgress(),
       },
       arenaMode: this.arenaMode,
+      arenaMapId: this.arenaMapId,
+      arenaMapName: this.arenaMap().name,
       weaponRule: this.weaponRule,
       teamSize: this.teamSize,
       rating: this.rating,
@@ -15669,6 +22117,7 @@ export class Game {
       cpuCount: this.bots.filter((b) => !b.dead).length,
       lapPayout: lap.payout,
       lapPerMin: lap.perMin,
+      lapBreakdown: lap.breakdown,
       hp: this.pvpHp,
       maxHp: this.myMaxHp(),
       pvpKills: this.pvpKills,
@@ -15685,14 +22134,19 @@ export class Game {
         ? 0
         : this.cpuMode()
           ? this.bots.filter((b) => !b.dead).length + 1
-          : this.pvpFighters.size + 1,
+          : [...this.pvpFighters.values()]
+              .filter((f) => this.fighterOnMyMap(f.mode)).length + 1,
       quality: this.save.quality,
       fps: this.started ? Math.round(1 / Math.max(0.001, this.frameEma)) : 0,
       inputMs: this.inputSamples ? Math.round(this.inputLatencyEma) : 0,
       // cg-input-max-2355: average alone hides the spikes a
       // player actually feels, so the HUD also carries the
       // worst recent sample and how many presses back it
-      inputMaxMs: this.inputSamples ? Math.round(this.inputLatencyMax) : 0,
+      // true ring maximum: the decaying EMA max could sit
+      // below the average and read as a contradiction
+      inputMaxMs: this.inputRaw.length
+        ? Math.round(Math.max(...this.inputRaw))
+        : this.inputSamples ? Math.round(this.inputLatencyMax) : 0,
       inputSamples: this.inputSamples,
       inputQueueMs: Math.round(this.inputQueueEma * 10) / 10,
       inputWaitMs: Math.round(this.inputWaitEma * 10) / 10,
@@ -15706,26 +22160,37 @@ export class Game {
         `・画面${this.hudEma.toFixed(1)}`,
       rawPct: (() => {
         const d = this.pct(this.drawRaw), u = this.pct(this.updateRaw),
-          i = this.pct(this.inputRaw);
-        return `生値 描画 中央${d.p50}/95%${d.p95}/最大${d.max}ms（${d.n}）・更新 中央${u.p50}/95%${u.p95}ms・入力 中央${i.p50}/95%${i.p95}/最大${i.max}ms（${i.n}）`;
+          f = this.pct(this.frameRaw);
+        const over33 = this.frameRaw.filter((v) => v > 33.4).length;
+        const kindText = (kind: string, label: string) => {
+          const ring = this.inputKindRaw.get(kind);
+          if (!ring || !ring.ms.length) return "";
+          const m = this.pct(ring.ms), fr = this.pct(ring.frames);
+          return `・${label} 平均${m.avg}/95%${m.p95}/最大${m.max}ms・${fr.avg}フレーム（最大${fr.max}・${m.n}回）`;
+        };
+        const hb = this.pct(this.headbuttMsRaw);
+        const hbf = this.pct(this.headbuttFramesRaw);
+        const hbText = hb.n
+          ? `・頭突き 平均${hb.avg}/95%${hb.p95}/最大${hb.max}ms・${hbf.avg}フレーム（最大${hbf.max}・${hb.n}回）`
+          : "";
+        const coarseNote = d.n > 60 && f.n > 60 && d.avg > f.avg * 1.5
+          ? "。時計の刻みが粗い端末では描画・更新・入力のms生値が実時間より大きく出る。フレーム数と一括計測が実時間に近い"
+          : "";
+        return `生値 フレーム 平均${f.avg}/95%${f.p95}/最大${f.max}ms（33ms超${over33}/${f.n}）・描画 平均${d.avg}/中央${d.p50}/95%${d.p95}/最大${d.max}ms（${d.n}）・更新 平均${u.avg}/中央${u.p50}/95%${u.p95}/最大${u.max}ms${kindText("move", "移動入力")}${kindText("jump", "跳ぶ入力")}${hbText}・表示要素 平均${Math.round(this.cullDrawnEma)}件/描画（最大${this.cullDrawnMax}件）・先読み余白 左${Math.round(this.cullLeadL)}/右${Math.round(this.cullLeadR)}/上${Math.round(this.cullLeadT)}/下${Math.round(this.cullLeadB)}${this.benchText ? `。${this.benchText}` : ""}${this.overlapText ? `。${this.overlapText}` : ""}${coarseNote}`;
       })(),
       bulk: this.bulkInfo(),
-      bubble: !!this.nearBlock && this.started &&
-        !this.activeCourseId && this.grounded,
-      rebirthPerks: REBIRTH_PERKS.map((def) => {
-        const lv = this.rebirthPerkLv(def.id);
-        const combined = lv > 0 ? this.combinedPerkNote(def.id) : "";
-        return {
-          id: def.id,
-          name: def.name,
-          desc: def.desc,
-          total: rebirthPerkTotalText(def.id, lv) +
-            (combined ? `。${combined}` : ""),
-          lv,
-          cost: rebirthPerkCost(def, lv),
-          once: !!def.once,
-        };
-      }),
+      // cg-bubblezero-1833: the mini-map steps aside for the
+      // whole workshop, not only while the bubble is up —
+      // at spawn (bubble still quiet) and mid-jump it used
+      // to sit over the east cards' effect sub-tags and
+      // price pills. The map button in the top bar still
+      // opens the full map from here.
+      bubble: this.started && !this.activeCourseId &&
+        !this.inArena && !this.inPractice &&
+        this.districtId <= 6 &&
+        this.px - floorOff(this.districtId) -
+          (this.districtId === 1 ? HALL_W : 0) < WORKSHOP_EDGE + 90,
+      rebirthPerks: this.perkHudCache.value,
     };
     // a hand-built key instead of stringifying the whole HUD:
     // same change detection, a fraction of the garbage
@@ -15760,9 +22225,22 @@ export class Game {
       Object.entries(hud.gambleItems).map(([k, v]) => `${k}:${v}`).join(","),
       Object.entries(hud.gambleLv).map(([k, v]) => `${k}:${v}`).join(","),
       Math.round(hud.gambleJackpotLog * 100), hud.gambleSpins,
+      // ギャンブル限定武器の天井カウンタ: a losing spin
+      // moves nothing else in this key, so without the
+      // counters the printed あとN回 never counted down
+      hud.gambleDuelPity.slot, hud.gambleDuelPity.pachinko,
       Math.round(hud.purseLog * 1000),
       hud.shopUnlocked ? 1 : 0,
       hud.interact, hud.emoteName, hud.bubble ? 1 : 0,
+      // the bulk panel's identity: without it, walking
+      // from one repeatable block to the next left the
+      // panel quoting the previous block (nothing else
+      // in the key moves on a flat workshop floor)
+      hud.bulk
+        ? `${hud.bulk.kind}:${hud.bulk.ref}:${hud.bulk.current}:` +
+          hud.bulk.options.map((o) =>
+            `${o.count}@${Math.round(o.totalLog * 1e6)}`).join(",")
+        : "",
       hud.altarLv, hud.quality,
       // cg-hudemit-0601: flat modes quantize the noisy
       // telemetry buckets far coarser — fps/input/drawMs
@@ -15776,13 +22254,14 @@ export class Game {
       hud.weapon, hud.ownedWeapons.join(","),
       Object.entries(hud.weaponLv).map(([k, v]) => `${k}:${v}`).join(","),
       hud.hpLv, hud.inArena ? 1 : 0, hud.duelUnlocked ? 1 : 0, hud.hp, hud.pvpKills, hud.pvpDeaths,
+      hud.duelFound ? 1 : 0, hud.rebirthUnlocked ? 1 : 0,
       hud.pvpScore, hud.arenaCount, Math.ceil(hud.respawnIn * 2),
       hud.arenaMode, hud.weaponRule, hud.teamSize, hud.rating, hud.ratedWins,
       hud.ratedLosses, hud.matchState, hud.opponentName, hud.opponentRating,
       hud.onlineLocked ? 1 : 0, hud.crouching ? 1 : 0, hud.glideAuto ? 1 : 0, hud.bondStage,
       hud.matchScore, hud.countdown, hud.waitIn, hud.specMode, hud.specTarget,
       hud.specZoom, hud.weapon2, hud.bootsLv, hud.featherLv,
-      hud.cpuDifficulty, hud.cpuCount, hud.lapPayout, Math.round(hud.lapPerMin),
+      hud.cpuDifficulty, hud.cpuCount, hud.lapPayout, Math.round(hud.lapPerMin), hud.lapBreakdown,
       Math.round(hud.renderScale * (this.flat ? 20 : 50)), Math.round(hud.drawMs / (this.flat ? 8 : 2)), hud.cacheTiles,
       // owned AND on/off: without the on bit, toggling
       // 二段/ダッシュ/etc changed nothing on screen until
@@ -15794,6 +22273,7 @@ export class Game {
           hud.bulk.options.map((o) => `${o.count}/${o.total}/${o.affordable ? 1 : 0}`).join(",")
         : "", 
       hud.rebirthPerks.map((p) => p.lv).join(","),
+      this.benchText, this.overlapText,
       hud.inCourse ? Math.floor(hud.timer * 10) : 0,
       hud.inCourse ? Math.round(hud.progress * 50) : 0,
     ].join("|");
@@ -15802,7 +22282,7 @@ export class Game {
     if (hudKey === this.lastHudKey) { this.hudSkips += 1; return; }
     this.lastHudKey = hudKey;
     this.hudEmits += 1;
-    this.cb.onHud(hud);
+    if (!this.benching) this.cb.onHud(hud);
   }
 
   // cg-layercache-0836: paint/refresh the two static
@@ -15827,12 +22307,19 @@ export class Game {
       }
       return false;
     }
-    // cg-staticfurniture-0909: wider margins halve how
-    // often a run crosses them and forces a full layer
-    // repaint (the spike frame); the layers are composited
-    // textures, so the extra margin costs memory, not
-    // per-frame main-thread paint
-    const BG_MX = 160, BG_MY = 64, T_MX = 320, T_MY = 192;
+    // cg-latency-1221: margins sized by the repaint
+    // spike, not by repaint count. Measured at 390x844
+    // full resolution, repainting both layers cost
+    // 1.24ms against 0.40ms for a still draw — the
+    // single largest periodic hitch in 普通, and on a
+    // weak CPU it is the frame that drops under 30fps
+    // and queues the next input. Narrower margins cut
+    // the repaint area ~27% (terrain) / ~16% (backdrop);
+    // repaints come more often but each spike is
+    // smaller, and the velocity lead below still starts
+    // the repaint before any edge can show, so nothing
+    // pops in at the frame border.
+    const BG_MX = 112, BG_MY = 48, T_MX = 224, T_MY = 128;
     const sizeLayer = (
       c: HTMLCanvasElement, mx: number, my: number,
     ): boolean => {
@@ -15867,17 +22354,30 @@ export class Game {
     const washAlpha = blueA + driftA - blueA * driftA;
     const fadeQ = this.bgPrevTheme && this.bgFade < 1
       ? Math.round(this.bgFade * 16) : -1;
+    // cg-fps-spritekey-2214: the drift/wash steps in this
+    // key repaint the whole backdrop layer (screen plus
+    // margins) each time one ticks over — at /8 and /16
+    // that was a full-layer paint every ~5-11s of standing
+    // still. Halving the steps doubles the interval; the
+    // wash alpha moves in ~0.006 increments either way,
+    // far under anything an eye can catch, and the
+    // crossfade/floor-change terms stay exact.
     const bgKey = [
       this.save.quality, Math.round(cssW), Math.round(cssH),
       Math.round(dpr * 100), theme.motif, theme.skyTop,
       this.bgPrevTheme?.motif ?? "", fadeQ,
-      Math.round(blueA * 12), Math.round(drift * 8),
-      Math.round(washAlpha * 16),
+      Math.round(blueA * 8), Math.round(drift * 4),
+      Math.round(washAlpha * 8),
     ].join("|");
     let bgDx = -(this.camX - this.layerBgCamX) * 0.1;
     let bgDy = -(this.camY - this.layerBgCamY) * 0.04;
+    const bgLeadX = this.cullPredict
+      ? Math.min(64, Math.abs(this.camVelX) * 0.1 * 0.15) : 0;
+    const bgLeadY = this.cullPredict
+      ? Math.min(32, Math.abs(this.camVelY) * 0.04 * 0.15) : 0;
     if (bgKey !== this.layerBgKey ||
-        Math.abs(bgDx) > BG_MX - 16 || Math.abs(bgDy) > BG_MY - 16) {
+        Math.abs(bgDx) > BG_MX - 16 - bgLeadX ||
+        Math.abs(bgDy) > BG_MY - 16 - bgLeadY) {
       const g = bg.getContext("2d");
       if (!g) return false;
       const realCtx = this.ctx;
@@ -15930,13 +22430,19 @@ export class Game {
       Math.round(dpr * 100), Math.round(scale * 1000),
       this.save.discovered.join(","), this.save.cleared.join(","),
       this.duelUnlocked() ? 1 : 0, this.save.crown ? 1 : 0,
+      this.duelFound() ? 1 : 0, this.rebirthUnlocked() ? 1 : 0,
       JSON.stringify(this.save.seals),
       this.inArena ? 1 : 0, this.fontEpoch,
     ].join("|");
     let tDx = -(this.camX - this.layerTerrainCamX) * scale;
     let tDy = -(this.camY - this.layerTerrainCamY) * scale;
+    const tLeadX = this.cullPredict
+      ? Math.min(160, Math.abs(this.camVelX) * scale * 0.15) : 0;
+    const tLeadY = this.cullPredict
+      ? Math.min(96, Math.abs(this.camVelY) * scale * 0.15) : 0;
     if (terrainKey !== this.layerTerrainKey ||
-        Math.abs(tDx) > T_MX - 24 || Math.abs(tDy) > T_MY - 24) {
+        Math.abs(tDx) > T_MX - 24 - tLeadX ||
+        Math.abs(tDy) > T_MY - 24 - tLeadY) {
       const g = terr.getContext("2d");
       if (!g) return false;
       const realCtx = this.ctx;
@@ -15945,6 +22451,7 @@ export class Game {
       const expW = realViewW + (T_MX * 2) / scale;
       const expH = realViewH + (T_MY * 2) / scale;
       this.ctx = g;
+      this.cullPainting = true;
       try {
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, terr.width, terr.height);
@@ -15960,7 +22467,7 @@ export class Game {
         this.viewH = expH;
         this.drawPrettyStatic(expW, expH);
         if (!this.perf && !this.light) this.drawSealHall(expW);
-        // cg-staticfurniture-0909: door bodies, name plates,
+        // cg-hudavoid-0935: door bodies, name plates,
         // route signs and the kart banner are still pictures;
         // baking them here removes their blits from every
         // dynamic frame in the hall and workshop. Animated
@@ -15971,6 +22478,7 @@ export class Game {
         this.drawSigns(expW);
         this.drawGates(expW);
       } finally {
+        this.cullPainting = false;
         this.ctx = realCtx;
         this.camX = realCamX;
         this.camY = realCamY;
@@ -16066,6 +22574,7 @@ export class Game {
     // phone, and the roomy stages scroll past instead of shrinking
     const scale = viewScale(cssW, cssH) *
       (this.spectating ? this.specZoom : 1);
+    this.drawScaleCur = scale;
     const viewW = cssW / scale;
     const viewH = cssH / scale;
     this.viewW = viewW;
@@ -16121,7 +22630,7 @@ export class Game {
     // own extent; a view wider/taller than the area centres
     // on it instead of spilling over.
     const area = this.inPractice
-      ? { x0: 0, x1: WORLD_W, y0: PRAC_Y - PRAC_H - 40, y1: PRAC_Y + 330 }
+      ? { x0: 0, x1: PRAC_W, y0: PRAC_Y - PRAC_H - 40, y1: PRAC_Y + 330 }
       : this.inArena
         ? { x0: 0, x1: FLOOR_W, y0: ARENA_Y - FLOOR_H - 40, y1: ARENA_Y + 330 }
         : (() => {
@@ -16134,7 +22643,7 @@ export class Game {
               // floor 1: hall west wing to the compact east
               // alcove's outer wall; other floors authored width
               x0: off,
-              x1: off + (id === 1 ? HALL_W + 1960 : FLOOR_W),
+              x1: off + (id === 1 ? HALL_W + 1960 : FLOOR_W) + EXPLORE_W,
               // seal ceiling is F-1062, glide ceilings F-1180:
               // F-1400 keeps the whole climb in frame while
               // the floor above (ground at F-1950) stays unseen
@@ -16210,15 +22719,73 @@ export class Game {
     // enough to keep the fox inside a margin, and no more.
     if (!this.spectating) {
       const fx = this.px + PW / 2, fy = this.py + PH / 2;
-      const mx = Math.min(120, viewW * 0.22);
-      const my = Math.min(110, viewH * 0.2);
+      // cg-main-goal-1259: a wider keep-in margin, so a dash
+      // or glide never pins the fox against the frame edge
+      // while the smoothing catches up
+      const mx = Math.min(140, viewW * 0.26);
+      const my = Math.min(120, viewH * 0.22);
       if (fx < this.camX + mx) this.camX = fx - mx;
       if (fx > this.camX + viewW - mx) this.camX = fx - viewW + mx;
       if (fy < this.camY + my) this.camY = fy - my;
       if (fy > this.camY + viewH - my) this.camY = fy - viewH + my;
     }
+    // cg-cullpop-1221: snap the draw camera to the device
+    // pixel grid. The static cache layers move by a CSS
+    // transform snapped to that grid (updateLayers), while
+    // the dynamic canvas used to draw at the exact camera —
+    // so during a jump the baked terrain stepped in whole
+    // device pixels while blocks, doors and the fox moved
+    // smoothly, and the two pictures visibly slid against
+    // each other; a layer repaint also reset the snap
+    // phase, jumping the terrain by up to a pixel against
+    // everything dynamic. One shared grid: both pictures
+    // now step together and a repaint lands on the same
+    // phase it left. The quantum is one device pixel in
+    // world units, so the fox's own motion is untouched
+    // below what the screen can show anyway.
+    {
+      const quantum = 1 / (scale * dpr);
+      this.camX = Math.round(this.camX / quantum) * quantum;
+      this.camY = Math.round(this.camY / quantum) * quantum;
+    }
+    // measured camera velocity -> this frame's cull lead.
+    // A teleport (door, respawn, map jump) is not velocity:
+    // a step larger than the frame resets it, so the lead
+    // never balloons after a warp. The lead is full toward
+    // the travel direction (elements enter there) and a
+    // quarter behind it (elements leave there, and the
+    // hysteresis band already covers the exit).
+    {
+      const dt = Math.max(1 / 240, this.frameDt);
+      if (this.prevDrawCamX === null || this.prevDrawCamY === null ||
+          Math.abs(this.camX - this.prevDrawCamX) > viewW ||
+          Math.abs(this.camY - this.prevDrawCamY) > viewH) {
+        this.camVelX = 0;
+        this.camVelY = 0;
+      } else {
+        const ivx = (this.camX - this.prevDrawCamX) / dt;
+        const ivy = (this.camY - this.prevDrawCamY) / dt;
+        // fast attack, slower release: the lead must be
+        // there on the first fast frame, not after it
+        const kx = Math.abs(ivx) > Math.abs(this.camVelX) ? 0.65 : 0.25;
+        const ky = Math.abs(ivy) > Math.abs(this.camVelY) ? 0.65 : 0.25;
+        this.camVelX += (ivx - this.camVelX) * kx;
+        this.camVelY += (ivy - this.camVelY) * ky;
+      }
+      this.prevDrawCamX = this.camX;
+      this.prevDrawCamY = this.camY;
+      const leadX = this.cullPredict
+        ? Math.min(420, Math.abs(this.camVelX) * 0.3) : 0;
+      const leadY = this.cullPredict
+        ? Math.min(420, Math.abs(this.camVelY) * 0.3) : 0;
+      this.cullLeadR = this.camVelX > 0 ? leadX : leadX * 0.25;
+      this.cullLeadL = this.camVelX < 0 ? leadX : leadX * 0.25;
+      this.cullLeadB = this.camVelY > 0 ? leadY : leadY * 0.25;
+      this.cullLeadT = this.camVelY < 0 ? leadY : leadY * 0.25;
+      this.cullDrawnFrame = 0;
+    }
 
-    const theme = themeAt(this.py + PH);
+    const theme = this.themeHere();
     if (!this.bgTheme) this.bgTheme = theme;
     else if (theme !== this.bgTheme) {
       this.bgPrevTheme = this.bgTheme;
@@ -16243,7 +22810,6 @@ export class Game {
         this.blueDistrict = stageId;
         this.blueCheckAt = nowMs + 5000;
         const now = new Date();
-        this.blueMinute = now.getHours() * 60 + now.getMinutes();
         const target = lateFloorBlue(
           stageId, now.getHours() + now.getMinutes() / 60);
         if (Math.abs(target - this.blueTarget) > 0.02)
@@ -16398,7 +22964,12 @@ export class Game {
     if (!layered && !this.perf && !this.light) this.drawSealHall(viewW);
     this.drawDoors(viewW);
     this.drawKartDisplay(viewW);
-    if (!this.perf && !this.light && this.camY + viewH > ARENA_Y - FLOOR_H) this.drawArenaDecor(viewW);
+    // arena decor lives at ARENA_Y-892..ARENA_Y; the old
+    // guard (view bottom past ARENA_Y-FLOOR_H) let the
+    // hall and workshop pay for it every frame
+    if (!this.perf && !this.light &&
+        this.camY + viewH > ARENA_Y - 950 && this.camY < ARENA_Y + 120)
+      this.drawArenaDecor(viewW);
     if (!this.perf && !this.light && !this.shed) this.drawAltarDecor(viewW);
     profT[3] = performance.now();
     this.drawGhosts();
@@ -16407,7 +22978,8 @@ export class Game {
     this.drawOnlinePlayers();
     this.drawBots();
     if (!this.perf && !this.light && this.py + PH < TOP_Y + 320) this.drawNpc();
-    if (!this.perf && this.save.pet !== "none") {
+    if (!this.perf && this.save.pet !== "none" &&
+        this.inView(this.petX + PW / 2, this.petY + PH / 2, 160)) {
       if (!this.flat) {
         ctx.fillStyle = "rgba(0,0,0,0.16)";
         ctx.beginPath();
@@ -16434,7 +23006,7 @@ export class Game {
             emote: this.emoteActive,
           });
       } else {
-        ctx.drawImage(this.petSprite(), PW / 2 - 40, PH / 2 - 40, 80, 80);
+        this.blitSprite(this.petSprite(), PW / 2 - 40, PH / 2 - 40, 80, 80);
       }
       ctx.restore();
       if (this.pretty && this.petSpeed > 90) {
@@ -16450,7 +23022,9 @@ export class Game {
         ctx.globalAlpha = 1;
       }
     }
-    if (this.perf && (this.emoteActive || this.crouching) && this.save.pet !== "none") {
+    if (this.perf && (this.emoteActive || this.crouching) &&
+        this.save.pet !== "none" &&
+        this.inView(this.petX + PW / 2, this.petY + PH / 2, 160)) {
       ctx.save();
       ctx.translate(this.petX + PW / 2, this.petY + PH / 2);
       ctx.rotate(this.petTilt);
@@ -16462,11 +23036,13 @@ export class Game {
       ctx.fillRect(this.petFacing === 1 ? PW / 2 - 13 : -PW / 2 + 8, -PH / 2 + 24, 5, 7);
       ctx.restore();
     }
-    this.drawPlayer();
+    if (this.inView(this.px + PW / 2, this.py + PH / 2, 200))
+      this.drawPlayer();
     this.drawProjectiles();
     if (this.spectating)
-      this.drawNameplate(this.px + PW / 2, this.py - 34, "観戦中", "#ce93d8", this.time < this.ownEmoteUntil && !this.emoteActive && !this.crouching ? this.ownEmote : "");
-    else if (this.ownEmote && this.time < this.ownEmoteUntil &&
+      this.drawNameplate(this.px + PW / 2, this.py - 34, "観戦中", "#ce93d8", this.time < this.ownEmoteUntil && !this.emoteActive && !this.crouching && this.ownEmote !== "\u0001" ? this.ownEmote : "");
+    else if (this.ownEmote && this.ownEmote !== "\u0001" &&
+        this.time < this.ownEmoteUntil &&
         !this.emoteActive && !this.crouching) {
       const ef = this.emoteFrame();
       this.drawNameplate(
@@ -16536,35 +23112,85 @@ export class Game {
         const sx = mw / FLOOR_W;
         const sy = mh / 1000;
         const topY = ARENA_Y - 1000;
-        ctx.save();
-        ctx.fillStyle = "rgba(13,18,38,0.78)";
-        roundRect(ctx, mx - 6, my - 22, mw + 12, mh + 44, 12);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(227,197,101,0.8)";
-        ctx.lineWidth = 1.6;
-        roundRect(ctx, mx - 6, my - 22, mw + 12, mh + 44, 12);
-        ctx.stroke();
-        ctx.font = `900 14.5px ${FONT}`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#e3c565";
-        ctx.fillText(`決闘場マップ ${this.matchScoreText()}`, mx, my - 11);
-        ctx.fillStyle = "rgba(232,221,196,0.55)";
-        // cg-perf-minimap-0257: the arena solids are static;
-        // filtering all 253 scene solids every frame of a
-        // duel was pure scan garbage. Cache the short list
-        // once (scene never changes after build).
         if (!this.arenaMapSolids) {
           this.arenaMapSolids = this.scene.solids.filter(
             (sol) => sol.y >= topY && sol.y <= ARENA_Y + 40 &&
               sol.kind !== "block" && sol.kind !== "barrier");
         }
-        for (const sol of this.arenaMapSolids) {
-          ctx.fillRect(
-            mx + sol.x * sx, my + (sol.y - topY) * sy,
-            Math.max(1.5, sol.w * sx), Math.max(1.5, Math.min(sol.h, 60) * sy),
-          );
+        const legend = this.arenaMode === "team" ||
+            this.arenaMode === "teamCpu"
+          ? LEGEND_TEAM : LEGEND_SOLO;
+        // the still picture, in panel-local coords (origin
+        // at the panel's top-left): panel, title, solids,
+        // legend. The score and dots stay live below.
+        const paintBase = (c2: CanvasRenderingContext2D) => {
+          c2.fillStyle = "rgba(13,18,38,0.78)";
+          roundRect(c2, 0, 0, mw + 12, mh + 44, 12);
+          c2.fill();
+          c2.strokeStyle = "rgba(227,197,101,0.8)";
+          c2.lineWidth = 1.6;
+          roundRect(c2, 0, 0, mw + 12, mh + 44, 12);
+          c2.stroke();
+          c2.font = `900 14.5px ${FONT}`;
+          c2.textAlign = "left";
+          c2.textBaseline = "middle";
+          c2.fillStyle = "#e3c565";
+          c2.fillText(`${this.arenaMap().name} `, 6, 11);
+          c2.fillStyle = "rgba(232,221,196,0.55)";
+          for (const sol of this.arenaMapSolids ?? []) {
+            c2.fillRect(
+              6 + sol.x * sx, 22 + (sol.y - topY) * sy,
+              Math.max(1.5, sol.w * sx),
+              Math.max(1.5, Math.min(sol.h, 60) * sy),
+            );
+          }
+          c2.font = `900 13px ${FONT}`;
+          c2.textAlign = "left";
+          c2.textBaseline = "middle";
+          let lx = 6;
+          const realCtx = this.ctx;
+          this.ctx = c2;
+          try {
+            for (const [affil, label] of legend) {
+              this.drawAffilShape(lx + 6, mh + 32, 5.2, affil);
+              c2.fillStyle = "#f4ecd8";
+              c2.fillText(label, lx + 15, mh + 32.5);
+              let w = this.legendWidths.get(label);
+              if (w === undefined) {
+                w = c2.measureText(label).width;
+                this.legendWidths.set(label, w);
+              }
+              lx += 15 + w + 14;
+            }
+          } finally {
+            this.ctx = realCtx;
+          }
+        };
+        ctx.save();
+        if (this.flat) {
+          const key = `${this.save.quality}|${legend === LEGEND_TEAM ? 1 : 0}|${this.fontEpoch}|${this.arenaMapId}`;
+          if (!this.arenaMapSprite || this.arenaMapSprite.key !== key) {
+            const ss = 1.5;
+            const [c, g] = makeCanvas((mw + 12) * ss, (mh + 44) * ss);
+            g.scale(ss, ss);
+            paintBase(g);
+            this.arenaMapSprite = { key, c };
+          }
+          this.blitSprite(this.arenaMapSprite.c,
+            mx - 6, my - 22, mw + 12, mh + 44, 24);
+        } else {
+          ctx.save();
+          ctx.translate(mx - 6, my - 22);
+          paintBase(ctx);
+          ctx.restore();
         }
+        // live score beside the cached title
+        ctx.font = `900 14.5px ${FONT}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#e3c565";
+        ctx.fillText(this.matchScoreText(),
+          mx + this.textW(`${this.arenaMap().name} `, ctx.font), my - 11);
         // same colour+shape language as the field markers:
         // ally blue circle, enemy red triangle, me a gold
         // diamond — the map reads without colour alone
@@ -16578,7 +23204,7 @@ export class Game {
           dot(b.x + PW / 2, b.y + PH / 2, this.botAffiliation(b));
         }
         for (const f of this.pvpFighters.values()) {
-          if (f.dead) continue;
+          if (f.dead || !this.fighterOnMyMap(f.mode)) continue;
           const pl = this.onlineRt.get(f.id);
           if (!pl) continue;
           dot(pl.cx + PW / 2, pl.cy + PH / 2,
@@ -16586,27 +23212,6 @@ export class Game {
         }
         if (!this.spectating)
           dot(this.px + PW / 2, this.py + PH / 2, "self");
-        // legend under the map, in the same shapes
-        ctx.font = `900 13px ${FONT}`;
-        ctx.textAlign = "left";
-        // legend rows are constants, and their text widths
-        // are measured once per label (cg-perf-minimap-0257:
-        // no array literal + measureText per duel frame)
-        const legend = this.arenaMode === "team" ||
-            this.arenaMode === "teamCpu"
-          ? LEGEND_TEAM : LEGEND_SOLO;
-        let lx = mx;
-        for (const [affil, label] of legend) {
-          this.drawAffilShape(lx + 6, my + mh + 10, 5.2, affil);
-          ctx.fillStyle = "#f4ecd8";
-          ctx.fillText(label, lx + 15, my + mh + 10.5);
-          let w = this.legendWidths.get(label);
-          if (w === undefined) {
-            w = ctx.measureText(label).width;
-            this.legendWidths.set(label, w);
-          }
-          lx += 15 + w + 14;
-        }
         ctx.restore();
       }
       // course pace pill: the efficiency loop made visible
@@ -16649,7 +23254,7 @@ export class Game {
       if (this.waitingForOpponent() || this.recruiting()) {
         const rp = this.recruitParticipants();
         const text = this.ratedCancelPending
-          ? "相手が見つからないのでCPU戦に切り替え中…"
+          ? "相手が見つからないので機械戦に切り替え中…"
           : this.recruiting()
             ? this.recruitUntil > 0
               ? `参加者募集中 ${rp.total}人… あと${this.waitRemaining()}秒で開始（募集のあいだは当たらない）`
@@ -16658,7 +23263,7 @@ export class Game {
                 : this.arenaMode === "team"
                   ? `チーム戦参加者募集中 ${rp.total}/${this.teamSize * 2}人（両チームそろったら20秒募集）`
                   : "オンライン1対1、相手を募集中…（来たら3・2・1で開始）"
-            : `レートマッチ相手を募集中… あと${this.waitRemaining()}秒でCPU戦（動けるよ）`;
+            : `レートマッチ相手を募集中… あと${this.waitRemaining()}秒で機械戦（動けるよ）`;
         ctx.save();
         // below the DOM top bar (two rows on phones) and
         // never wider than the screen
@@ -16785,6 +23390,12 @@ export class Game {
           (profT[i + 1] as number) - (profT[i] as number)) * scaleParts;
         this.drawPartEma[i] = (this.drawPartEma[i] as number) * 0.88 + ms * 0.12;
       }
+      this.cullFrames += 1;
+      this.cullDrawnEma = this.cullFrames === 1
+        ? this.cullDrawnFrame
+        : this.cullDrawnEma * 0.92 + this.cullDrawnFrame * 0.08;
+      if (this.cullDrawnFrame > this.cullDrawnMax)
+        this.cullDrawnMax = this.cullDrawnFrame;
     }
   }
 
@@ -17444,7 +24055,7 @@ export class Game {
   private drawBackdrop(viewW: number, viewH: number) {
     // きれいMAX paints the same sky as the light modes,
     // then the living layer breathes over it
-    const theme = themeAt(this.py + PH);
+    const theme = this.themeHere();
     this.drawBackdropCrossfade(viewW, viewH, theme);
     this.drawLivingBackdrop(viewW, viewH, theme);
   }
@@ -17706,6 +24317,7 @@ export class Game {
     this.viewW = T;
     this.viewH = T;
     const realArena = this.inArena;
+    this.cullPainting = true;
     try {
       if (this.perf || this.light) {
         this.inArena = false; // 入口 plaque is scenery, always baked
@@ -17716,6 +24328,7 @@ export class Game {
         this.drawSolids(T, true);
       }
     } finally {
+      this.cullPainting = false;
       this.inArena = realArena;
       this.ctx = realCtx;
       this.camX = realCamX;
@@ -17784,10 +24397,10 @@ export class Game {
   // spell out what opens them. Nothing decorative.
   private drawPerfSolids(viewW: number, staticOnly = false) {
     const ctx = this.ctx;
-    const left = this.camX - 80;
-    const right = this.camX + viewW + 80;
-    const top = this.camY - 120;
-    const bottom = this.camY + this.viewH + 120;
+    const left = this.cullLeft(80);
+    const right = this.cullRight(viewW, 80);
+    const top = this.cullTop(120);
+    const bottom = this.cullBottom(120);
     const cell = 160;
     const stamp = ++this.candStamp;
     const visible = this.visibleBuf;
@@ -17882,7 +24495,7 @@ export class Game {
       }
     }
     // warp pads, spelled out
-    for (const pad of ARENA_PADS) {
+    for (const pad of this.arenaMap().pads) {
       if (pad.x < left || pad.x > right || pad.y < top || pad.y > bottom) continue;
       ctx.fillStyle = "#ce93d8";
       ctx.fillRect(pad.x - 34, pad.y - 6, 68, 6);
@@ -17905,9 +24518,7 @@ export class Game {
       this.starSolidsCache = this.scene.solids.filter((s) => s.star);
     const ctx = this.ctx;
     for (const s of this.starSolidsCache) {
-      if (s.x + s.w < this.camX - 80 || s.x > this.camX + this.viewW + 80 ||
-          s.y > this.camY + this.viewH + 120 || s.y + s.h < this.camY - 120)
-        continue;
+      if (!this.hystRect(s, s.x, s.y, s.w, s.h, 80)) continue;
       const known = s.starTo !== undefined && this.isDiscovered(s.starTo);
       const dx = Math.max(s.x - (this.px + PW / 2),
         this.px + PW / 2 - (s.x + s.w), 0);
@@ -17936,25 +24547,61 @@ export class Game {
   // きれいMAX never enters here, so its resolution and
   // picture are untouched.
   private spriteCells = new WeakMap<HTMLCanvasElement,
-    { cols: number; rows: number; cell: number; on: Uint8Array }>();
+    { cols: number; rows: number; cell: number; on: Uint8Array;
+      tx0: number; ty0: number; tx1: number; ty1: number }>();
   private cellsOf(sprite: HTMLCanvasElement, cellSrc: number) {
     let hit = this.spriteCells.get(sprite);
     if (hit) return hit;
     const cols = Math.max(1, Math.ceil(sprite.width / cellSrc));
     const rows = Math.max(1, Math.ceil(sprite.height / cellSrc));
     const on = new Uint8Array(cols * rows);
+    // cg-hudavoid-0935: the same alpha scan also finds the
+    // painted bounding box, so blitCells can crop the
+    // transparent margin first (a 160px actor sprite holds
+    // a ~80px fox; the margin was blended every frame).
+    // Padded by the 2px sample step so no edge pixel the
+    // sampler stepped over can be clipped.
+    let tx0 = sprite.width, ty0 = sprite.height, tx1 = 0, ty1 = 0;
+    let pad = 2;
     try {
       const g = sprite.getContext("2d");
       if (g) {
         const img = g.getImageData(0, 0, sprite.width, sprite.height);
         const d = img.data;
-        for (let y = 0; y < sprite.height; y += 2) {
-          const row = Math.min(rows - 1, Math.floor(y / cellSrc));
-          const base = y * sprite.width * 4 + 3;
-          for (let x = 0; x < sprite.width; x += 2) {
-            if ((d[base + x * 4] as number) > 8)
-              on[row * cols + Math.min(cols - 1,
+        // cg-hudavoid-0935: big sprites (block cards,
+        // bubbles, doors) scanned every 2px were a
+        // first-draw spike; sample coarser as area grows,
+        // never coarser than 1/8 of a cell so a painted
+        // cell still gets many probes, and pad the box
+        // by the step below
+        const area = sprite.width * sprite.height;
+        const step = Math.max(2, Math.min(
+          Math.floor(cellSrc / 8) || 2,
+          area > 4000000 ? 8 : area > 1000000 ? 4 : 2));
+        pad = step;
+        // cg-fps-spritekey-2214: same probes, same result,
+        // read as 32-bit pixels (alpha is the top byte on
+        // little-endian, the low byte otherwise) instead
+        // of byte-index arithmetic per probe — a 512px
+        // tile scan is 65k probes on the spike frame
+        const u32 = new Uint32Array(
+          d.buffer, d.byteOffset, Math.floor(d.byteLength / 4));
+        const alphaShift = new Uint8Array(
+          new Uint32Array([0x01020304]).buffer)[0] === 4 ? 24 : 0;
+        const wpx = sprite.width;
+        for (let y = 0; y < sprite.height; y += step) {
+          const rowBase = Math.min(rows - 1,
+            Math.floor(y / cellSrc)) * cols;
+          const base = y * wpx;
+          for (let x = 0; x < wpx; x += step) {
+            if ((((u32[base + x] as number) >>> alphaShift) & 255) > 8) {
+              on[rowBase + Math.min(cols - 1,
                 Math.floor(x / cellSrc))] = 1;
+              if (x < tx0) tx0 = x;
+              if (x > tx1) tx1 = x;
+              if (y < ty0) ty0 = y;
+              if (y > ty1) ty1 = y;
+            }
           }
         }
         // dilate one cell down: shadows and thin lines sit
@@ -17964,7 +24611,13 @@ export class Game {
             if (on[r * cols + c]) on[(r + 1) * cols + c] = 1;
       } else on.fill(1);
     } catch { on.fill(1); }
-    hit = { cols, rows, cell: cellSrc, on };
+    if (tx1 < tx0) { tx0 = 0; ty0 = 0; tx1 = sprite.width; ty1 = sprite.height; }
+    hit = {
+      cols, rows, cell: cellSrc, on,
+      tx0: Math.max(0, tx0 - pad), ty0: Math.max(0, ty0 - pad),
+      tx1: Math.min(sprite.width, tx1 + pad + 1),
+      ty1: Math.min(sprite.height, ty1 + pad + 1),
+    };
     this.spriteCells.set(sprite, hit);
     return hit;
   }
@@ -17981,6 +24634,18 @@ export class Game {
     }
     const kx = sw / dw, ky = sh / dh;
     const info = this.cellsOf(sprite, Math.max(8, cellDest * kx));
+    // crop to the painted box (intersected with the asked
+    // sub-rect) before the cell walk: margins cost no
+    // blend and no cell tests
+    const ix0 = Math.max(sx, info.tx0), iy0 = Math.max(sy, info.ty0);
+    const ix1 = Math.min(sx + sw, info.tx1);
+    const iy1 = Math.min(sy + sh, info.ty1);
+    if (ix1 <= ix0 || iy1 <= iy0) return;
+    dx += (ix0 - sx) / kx;
+    dy += (iy0 - sy) / ky;
+    dw = (ix1 - ix0) / kx;
+    dh = (iy1 - iy0) / ky;
+    sx = ix0; sy = iy0; sw = ix1 - ix0; sh = iy1 - iy0;
     const c0 = Math.max(0, Math.floor(sx / info.cell));
     const c1 = Math.min(info.cols - 1,
       Math.floor((sx + sw - 1) / info.cell));
@@ -18005,6 +24670,16 @@ export class Game {
         }
       }
     }
+  }
+
+  // whole-sprite blit through the trim/cell path above;
+  // きれいMAX still paints the full sprite (blitCells
+  // branches), flat modes skip the transparent margin
+  private blitSprite(sprite: HTMLCanvasElement,
+    dx: number, dy: number, dw: number, dh: number,
+    cellDest = 16) {
+    this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
+      dx, dy, dw, dh, cellDest);
   }
 
   private drawPrettyStatic(viewW: number, viewH: number) {
@@ -18065,17 +24740,26 @@ export class Game {
   // over the cached scenery in きれい
   private drawDynamicSolids(viewW: number) {
     const ctx = this.ctx;
-    const left = this.camX - 160;
-    const right = this.camX + viewW + 160;
-    const top = this.camY - 220;
-    const bottom = this.camY + this.viewH + 160;
-    for (const b of this.scene.blocks) {
-      if (b.x + BLOCK < left || b.x > right || b.y + BLOCK < top || b.y > bottom)
-        continue;
-      this.drawBlock(b);
+    const left = this.cullLeft(160);
+    const right = this.cullRight(viewW, 160);
+    {
+      const [ba, bb] = this.win(
+        this.idxBlocksX, left - BLOCK - 180, right + 180);
+      for (let bi = ba; bi < bb; bi++) {
+        const b = this.idxBlocks[bi] as BlockEnt;
+        // the card (scope badge, name tag, price pill)
+        // reaches ~63 above and ~30 below the face and
+        // ~73 to each side: cull on the card, not the face,
+        // or the price pill pops in ahead of the block
+        if (!this.hystRect(
+          b, b.x - 48, b.y - 96, BLOCK + 96, BLOCK + 132, 64)) continue;
+        this.drawBlock(b);
+      }
     }
-    for (const m of this.scene.movers) {
-      if (m.cx + m.w < left || m.cx > right || m.cy > bottom || m.cy < top) continue;
+    const [dma, dmb] = this.win(this.idxMoversX, left - 1180, right + 180);
+    for (let dmi = dma; dmi < dmb; dmi++) {
+      const m = this.idxMovers[dmi] as Mover;
+      if (!this.hystRect(m, m.cx, m.cy - 130, m.w, 154, 64)) continue;
       ctx.strokeStyle = "rgba(60,40,20,0.55)";
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -18097,8 +24781,8 @@ export class Game {
 
   private drawTowerDecor() {
     const ctx = this.ctx;
-    const top = this.camY - 100;
-    const bottom = this.camY + this.viewH + 100;
+    const top = this.cullTop(100);
+    const bottom = this.cullBottom(100);
     // a soft jewel wash per floor over the sky backdrop
     if (!this.decorFloors) {
       this.decorFloors = [
@@ -18131,12 +24815,16 @@ export class Game {
     if (bottom > HUB_Y + 148 && top < ARENA_Y - FLOOR_H + 60) {
       ctx.fillStyle = "#141a24";
       const cryptBottom = Math.min(bottom, ARENA_Y - FLOOR_H + 60);
-      ctx.fillRect(0, HUB_Y + 148, WORLD_W, cryptBottom - (HUB_Y + 148));
+      const cryptX0 = Math.max(0, this.camX - 60);
+      const cryptX1 = Math.min(WORLD_W, this.camX + this.viewW + 60);
+      ctx.fillRect(cryptX0, HUB_Y + 148, cryptX1 - cryptX0,
+        cryptBottom - (HUB_Y + 148));
     }
     // no side walls or string-course lines at the world's
     // edges: area boundaries are never drawn as lines
     // the star crown on its pedestal
-    if (TOP_Y > top - 300 && TOP_Y < bottom + 300) {
+    if (TOP_Y > top - 300 && TOP_Y < bottom + 300 &&
+        this.hystRect("crown", SUMMIT_GOAL_X - 120, TOP_Y - 190, 240, 190, 64)) {
       ctx.fillStyle = "#e8ddc4";
       ctx.fillRect(SUMMIT_GOAL_X + -34, TOP_Y - 34, 68, 34);
       ctx.fillStyle = "#c9a227";
@@ -18178,8 +24866,7 @@ export class Game {
   private drawSealHall(viewW: number) {
     if (this.inArena) return;
     const ctx = this.ctx;
-    const left = this.camX - 80;
-    const right = this.camX + viewW + 80;
+    void viewW;
     ctx.save();
     for (const c of ALL_COURSES) {
       const F = c.floorY;
@@ -18188,9 +24875,10 @@ export class Game {
       const OX = floorOff(c.id) + (c.id === 1 ? HALL_W : 0);
       const SX0 = SEAL_X0 + OX;
       const top = F - SEAL_TOP;
-      if (F < this.camY - 120 || top > this.camY + this.viewH + 160)
+      if (F < this.cullTop(120) || top > this.cullBottom(160))
         continue;
-      if (SX0 > left - 120 && SX0 < right + 120) {
+      if (this.hystRect(
+        `seal:${c.id}`, SX0 - 140, F - 262, 140, 38, 80)) {
         ctx.font = `900 ${this.perf ? 23 : 21}px ${FONT}`;
         const gLabel = "入口";
         const gw = this.textW(gLabel, ctx.font) + 34;
@@ -18441,12 +25129,17 @@ export class Game {
   private drawDoors(viewW: number, layerStatic = false) {
     if (this.inArena) return;
     const ctx = this.ctx;
-    const left = this.camX - 140;
-    const right = this.camX + viewW + 140;
-    const top = this.camY - 200;
-    const bottom = this.camY + this.viewH + 120;
-    for (const d of this.scene.doors) {
-      if (d.x < left || d.x > right || d.y < top || d.y > bottom)
+    const left = this.cullLeft(140);
+    const right = this.cullRight(viewW, 140);
+    const [dda, ddb] = this.win(this.idxDoorsX, left - 180, right + 180);
+    for (let ddi = dda; ddi < ddb; ddi++) {
+      const d = this.idxDoors[ddi] as DoorEnt;
+      if (d.hallDuel && !this.duelFound()) continue;
+      // cull on the whole furniture (body sprite +-95,
+      // name plate up to 206 above the feet): the old
+      // point test let the plate slide into frame from
+      // below while the door point was still culled
+      if (!this.hystRect(d, d.x - 110, d.y - 230, 220, 230, 64))
         continue;
       const near = !layerStatic && this.nearDoor === d;
       const inLayer = this.layeredNow && !layerStatic &&
@@ -18547,11 +25240,13 @@ export class Game {
   // big lettering, so it reads even in パフォーマンス.
   private kartSprites = new Map<number, HTMLCanvasElement>();
   private drawKartDisplay(viewW: number, layerStatic = false) {
+    void viewW;
     if (this.inArena) return;
-    const cx = 474;
+    // 8px east of the door centre so the kart's flag clears
+    // the shop awning beside it (sim/ui-patrol-sim.ts)
+    const cx = 482;
     const fy = HUB_Y;
-    if (cx + 380 < this.camX || cx - 380 > this.camX + viewW) return;
-    if (fy < this.camY - 40 || fy - 300 > this.camY + this.viewH) return;
+    if (!this.hystRect("kart", 160, fy - 300, 628, 300, 64)) return;
     if (this.flat) {
       // cg-blitcrop-0736: banner and kart as two tight
       // sprites — one 680x320 picture was mostly the empty
@@ -18595,7 +25290,7 @@ export class Game {
   }
   private paintKartDisplay(part: "banner" | "kart" | "all" = "all") {
     const ctx = this.ctx;
-    const cx = 474;
+    const cx = 482; // matches drawKartDisplay
     const fy = HUB_Y;
     ctx.save();
     if (part !== "kart") {
@@ -19019,6 +25714,13 @@ export class Game {
     const maxDrawn = this.perf ? 6 : this.light ? 12 : 24;
     let drawn = 0;
     for (const p of this.onlineRt.values()) {
+      // duel maps share one footprint: a fox fighting (or
+      // spectating) on another map stands at arena
+      // coordinates but is not in this fight — never draw it
+      if (this.inArena && p.place.startsWith("決闘場")) {
+        const f = this.pvpFighters.get(p.id);
+        if (!f || !this.fighterOnMyMap(f.mode)) continue;
+      }
       // chase where the fox is heading, not where it was:
       // the reported position is already a heartbeat plus
       // half an RTT old on arrival, so extrapolate along
@@ -19026,6 +25728,13 @@ export class Game {
       // that turned is chased back within a few frames).
       // Aiming at the drawn fox is then aiming at the
       // real one, which is the whole point in a duel.
+      if (!this.inView(p.x, p.y, 300) && !this.inView(p.cx, p.cy, 300)) {
+        // far off-screen: no smoothing work; the reported
+        // position alone keeps the minimap dot honest
+        p.cx = p.x;
+        p.cy = p.y;
+        continue;
+      }
       const ageSec = Math.max(0, (now - p.seenAt) / 1000);
       const leadX = Math.min(0.34, 0.13 + ageSec);
       const leadY = Math.min(0.22, 0.09 + ageSec * 0.7);
@@ -19034,10 +25743,7 @@ export class Game {
       p.cx += (tx - p.cx) * k;
       p.cy += (ty - p.cy) * k;
       if (drawn >= maxDrawn) continue;
-      if (
-        p.cx < this.camX - 110 || p.cx > this.camX + this.viewW + 110 ||
-        p.cy < this.camY - 140 || p.cy > this.camY + this.viewH + 110
-      ) continue;
+      if (!this.hystPoint(p, p.cx, p.cy, 110, 140)) continue;
       drawn += 1;
       const age = now - p.seenAt;
       const alpha = age > 3500 ? Math.max(0.15, 1 - (age - 3500) / 3500) : 1;
@@ -19138,7 +25844,7 @@ export class Game {
           sprites = makeGhostSprites(skin);
           this.ghostSprites.set(p.skin, sprites);
         }
-        ctx.drawImage(
+        this.blitSprite(
           sprites[facing === 1 ? 0 : 1] as HTMLCanvasElement,
           p.cx + PW / 2 - 36, p.cy + PH / 2 - 42, 72, 80,
         );
@@ -19153,7 +25859,7 @@ export class Game {
               ? p.pose
               : "idle"
         ) as Pose;
-        ctx.drawImage(
+        this.blitSprite(
           this.charSprite(
             pose, pose === "glide", skin, faceEff, p.hat, p.outfit,
           ),
@@ -19189,11 +25895,15 @@ export class Game {
           // times, riding its swing sweep while it cuts;
           // a gun points where its last shot went while
           // the kick settles, then rests forward
+          const fwm = weaponMotionOf(fdef);
+          const fRest = fwm.stance +
+            (this.perf ? 0
+              : Math.sin(this.time * fwm.bobFreq) * fwm.bobAmp);
           const baseAng = isMelee(fdef) && fswing
             ? this.swingSweep(fswing)
             : !isMelee(fdef) && flash && fkick > 0
               ? flash.angle
-              : facing === 1 ? 0.12 : Math.PI - 0.12;
+              : facing === 1 ? fRest : Math.PI - fRest;
           const fCharge = !isMelee(fdef) && flash
             ? Math.min(1, (this.time - flash.at) / fdef.cd)
             : 1;
@@ -19260,10 +25970,7 @@ export class Game {
     if (this.bots.length === 0) return;
     const ctx = this.ctx;
     for (const [bi, b] of this.bots.entries()) {
-      if (
-        b.x < this.camX - 120 || b.x > this.camX + this.viewW + 120 ||
-        b.y < this.camY - 160 || b.y > this.camY + this.viewH + 160
-      ) continue;
+      if (!this.hystPoint(b, b.x, b.y, 120, 160)) continue;
       const skin = skinById(b.skin);
       ctx.save();
       if (b.dead) ctx.globalAlpha = 0.3;
@@ -19300,7 +26007,7 @@ export class Game {
       ctx.translate(-(b.x + PW / 2), -(b.y + PH / 2));
       if (this.perf)
         this.drawPerfActor(b.x, b.y, b.facing, AFFIL_COLOR[affil]);
-      else ctx.drawImage(
+      else this.blitSprite(
         this.charSprite(pose, false, skin, b.facing),
         b.x + PW / 2 - 80, b.y + PH / 2 - 80, 160, 160,
       );
@@ -19386,10 +26093,7 @@ export class Game {
     const x = (a[0] ?? 0) + ((b[0] ?? 0) - (a[0] ?? 0)) * frac;
     const y = (a[1] ?? 0) + ((b[1] ?? 0) - (a[1] ?? 0)) * frac;
     const facing: 1 | -1 = (b[2] ?? a[2] ?? 1) < 0 ? -1 : 1;
-    if (
-      x < this.camX - 120 || x > this.camX + this.viewW + 120 ||
-      y < this.camY - 150 || y > this.camY + this.viewH + 120
-    ) {
+    if (!this.hystPoint("rivalGhost", x, y, 120, 150)) {
       // off-screen rival: an edge arrow with the gap, so the
       // race is readable even when the ghost is out of frame
       const ahead = x > this.px;
@@ -19437,7 +26141,7 @@ export class Game {
       ctx.stroke();
     }
     if (this.perf) this.drawPerfActor(x, y, facing, "#ce93d8");
-    else ctx.drawImage(
+    else this.blitSprite(
       sprites[facing === 1 ? 0 : 1] as HTMLCanvasElement,
       x + PW / 2 - 36, y + PH / 2 - 42, 72, 80,
     );
@@ -19470,10 +26174,7 @@ export class Game {
     const x = (a[0] ?? 0) + ((b[0] ?? 0) - (a[0] ?? 0)) * frac;
     const y = (a[1] ?? 0) + ((b[1] ?? 0) - (a[1] ?? 0)) * frac;
     const facing: 1 | -1 = (b[2] ?? a[2] ?? 1) < 0 ? -1 : 1;
-    if (
-      x < this.camX - 120 || x > this.camX + this.viewW + 120 ||
-      y < this.camY - 150 || y > this.camY + this.viewH + 120
-    ) return;
+    if (!this.hystPoint("ownGhost", x, y, 120, 150)) return;
     let sprites = this.ghostSprites.get(this.save.skin);
     if (!sprites) {
       sprites = makeGhostSprites(skinById(this.save.skin));
@@ -19489,7 +26190,7 @@ export class Game {
       ctx.stroke();
     }
     if (this.perf) this.drawPerfActor(x, y, facing, "#ffd54f");
-    else ctx.drawImage(
+    else this.blitSprite(
       sprites[facing === 1 ? 0 : 1] as HTMLCanvasElement,
       x + PW / 2 - 36, y + PH / 2 - 42, 72, 80,
     );
@@ -19511,12 +26212,12 @@ export class Game {
       this.ghostSprites.set(this.save.skin, sprites);
     }
     // 最高画質以外は描写距離の外の影狐を描かない（コインは
-    // そのまま入る。稼ぎの計算は描画と無関係）。距離内でも
+    // 変わらず入る。稼ぎの計算は描画と無関係）。距離内でも
     // 少し減らす: パフォーマンス1・軽量2・普通/自動3。
     // きれいMAXだけ今まで通り最大22体まで描く。
     const maxDrawn = this.pretty ? 22
       : this.shed || this.perf ? 1 : this.light ? 2 : 3;
-    const margin = this.pretty ? 80 : 24;
+    const margin = 96;
     let drawn = 0;
     ctx.globalAlpha = 0.55;
     // the silhouettes lap on the same real clock the coins do, so
@@ -19525,27 +26226,27 @@ export class Game {
     for (const gh of this.ghostsRt) {
       if (drawn >= maxDrawn) break;
       const count = this.save.ghosts[String(gh.courseId)] ?? 0;
-      if (!this.pretty && count > 0) {
-        // whole course outside the draw distance: skip the
-        // position math entirely, the coins still arrive
+      if (count > 0) {
+        // whole course outside the frame (every quality,
+        // きれいMAX included): skip the position math
+        // entirely — the coins still arrive by calculation
         const cs = this.courseStart(gh.courseId);
-        if (cs.floorY < this.camY - 160 ||
-            cs.floorY > this.camY + this.viewH + 480)
+        if (!this.hystRect(
+          gh, Math.min(cs.startX, cs.goalX) - 160, cs.floorY - 1280,
+          Math.abs(cs.goalX - cs.startX) + 320, 1360, margin))
           continue;
       }
       const shown = Math.min(count, 8);
       for (let i = 0; i < shown && drawn < maxDrawn; i++) {
         const phase = (nowS / this.ghostEconFor(gh.courseId).lap + i / shown) % 1;
         const pos = this.ghostPos(gh.courseId, phase);
-        if (
-          pos.x < this.camX - margin || pos.x > this.camX + this.viewW + margin ||
-          pos.y < this.camY - margin || pos.y > this.camY + this.viewH + margin
-        ) continue;
+        if (!this.hystPoint(
+          `ghost:${gh.courseId}:${i}`, pos.x, pos.y, margin)) continue;
         drawn += 1;
         const bob = this.perf ? 0 : Math.sin(nowS * 5 + i * 1.7) * 2;
         if (this.perf) this.drawPerfActor(pos.x, pos.y, pos.facing, "#7fd4ff");
         else {
-          ctx.drawImage(
+          this.blitSprite(
             sprites[pos.facing === 1 ? 0 : 1] as HTMLCanvasElement,
             pos.x + PW / 2 - 36, pos.y + PH / 2 - 42 + bob, 72, 80,
           );
@@ -19557,10 +26258,10 @@ export class Game {
 
   private drawSolids(viewW: number, staticOnly = false) {
     const ctx = this.ctx;
-    const left = this.camX - 80;
-    const right = this.camX + viewW + 80;
-    const top = this.camY - 120;
-    const bottom = this.camY + this.viewH + 120;
+    const left = this.cullLeft(80);
+    const right = this.cullRight(viewW, 80);
+    const top = this.cullTop(120);
+    const bottom = this.cullBottom(120);
     // only the solids in the visible grid cells, in paint order —
     // the rest of the tower costs nothing per frame
     const cell = 160;
@@ -19904,7 +26605,9 @@ export class Game {
       }
     }
     if (staticOnly) return; // lifts move: never baked into a tile
-    for (const m of this.scene.movers) {
+    const [sma, smb] = this.win(this.idxMoversX, left - 1000, right);
+    for (let smi = sma; smi < smb; smi++) {
+      const m = this.idxMovers[smi] as Mover;
       if (m.cx + m.w < left || m.cx > right || m.cy > bottom || m.cy < top) continue;
       ctx.strokeStyle = "rgba(60,40,20,0.55)";
       ctx.lineWidth = 3;
@@ -19933,6 +26636,7 @@ export class Game {
   private blockInfo(b: BlockEnt): {
     title: string; label: string; lines: string[]; face: string;
     scope: "all" | "floor"; scopeLabel: string; scopeDetail: string;
+    subLabel: string;
     done: boolean; cost: number | null; costLog: number | null;
     status: string;
   } {
@@ -19970,6 +26674,10 @@ export class Game {
     scope: "all" | "floor";
     scopeLabel: string; // badge over the name tag
     scopeDetail: string; // the same fact spelled out in the bubble
+    // one short effect line under the price pill, for the two
+    // purchases a new player weighs first: the stamp's payout
+    // step and one fox's coins per minute (cg-centre-breakdown-1808)
+    subLabel: string;
     done: boolean;
     cost: number | null;
     costLog: number | null;
@@ -20004,6 +26712,7 @@ export class Game {
         scope: "all",
         scopeLabel: "全階で使える",
         scopeDetail: "覚えた技は、どの階でも使える",
+        subLabel: "",
         done: owned,
         cost,
         costLog: cost === null ? null : Math.log10(cost),
@@ -20029,6 +26738,7 @@ export class Game {
         scope: "all",
         scopeLabel: "全階に効く",
         scopeDetail: "買った階だけでなく、すべての階に効く",
+        subLabel: "",
         done: false,
         cost,
         costLog,
@@ -20055,6 +26765,7 @@ export class Game {
         face: "unit",
         ...floorScope(c),
         scopeDetail: `「${c.name}」だけに効く。ほかの階の報酬は増えない`,
+        subLabel: `報酬${fmtNum(this.clearBase(c.id))}→${fmtNum(nextBase)}枚`,
         done: false,
         cost,
         costLog,
@@ -20081,6 +26792,7 @@ export class Game {
         face: "ghostspeed",
         ...floorScope(c),
         scopeDetail: `「${c.name}」の影狐だけ速くなる。ほかの階の影狐は変わらない`,
+        subLabel: "",
         done: false,
         cost,
         costLog,
@@ -20099,13 +26811,14 @@ export class Game {
         scope: "all",
         scopeLabel: "全階に効く",
         scopeDetail: "星の欠片の加護は、すべての階のコインに効く",
+        subLabel: "",
         done: false,
         cost: null,
         costLog: null,
         status:
           gain > 0
             ? `いま転生できる（星の欠片+${fmtNum(gain)}個）・頭で叩くと転生画面へ`
-            : "条件：星の欠片1個以上（紋章1つ、または生涯400万枚で1個）。2階クリアは不要",
+            : "条件：星の欠片1個以上（紋章1つ、または生涯400万枚で1個）",
       };
     }
     const c = courseById(Number(b.ref));
@@ -20131,6 +26844,7 @@ export class Game {
       face: "ghost",
       ...floorScope(c),
       scopeDetail: `「${c.name}」を周回する影狐。ほかの階では働かない`,
+      subLabel: `約${perMinText2}枚/分`,
       done: false,
       cost,
       costLog,
@@ -20200,6 +26914,29 @@ export class Game {
   // purchase that works everywhere, blue ○階だけ for one tied
   // to this course. Words, not colour alone — the colour only
   // makes the two kinds separable at a glance.
+  // effect line under the price pill (stamp payout step, one
+  // fox's rate): dark teal so it never reads as a second price
+  private subTagSprite(subLabel: string) {
+    return this.tagSprite(`sub:${subLabel}`, (c2) => {
+      const font = `900 16px ${FONT}`;
+      c2.font = font;
+      const w = Math.ceil(c2.measureText(subLabel).width) + 20;
+      c2.fillStyle = "rgba(0,77,64,0.95)";
+      roundRect(c2, 0, 0, w, 24, 12);
+      c2.fill();
+      c2.strokeStyle = "rgba(255,255,255,0.75)";
+      c2.lineWidth = 1.4;
+      roundRect(c2, 0.7, 0.7, w - 1.4, 22.6, 11);
+      c2.stroke();
+      c2.font = font;
+      c2.textAlign = "center";
+      c2.textBaseline = "middle";
+      c2.fillStyle = "#ffffff";
+      c2.fillText(subLabel, w / 2, 13);
+      return [w, 24];
+    });
+  }
+
   private scopeTagSprite(info: ReturnType<Game["blockInfoFresh"]>) {
     return this.tagSprite(
       `scope:${info.scope}:${info.scopeLabel}`,
@@ -20225,6 +26962,7 @@ export class Game {
   }
 
   private drawBlock(b: BlockEnt) {
+    if (b.kind === "rebirth" && !this.rebirthUnlocked()) return;
     const ctx = this.ctx;
     const info = this.blockInfo(b);
     const bounceY = b.bounce > 0 ? -Math.sin((b.bounce / 0.32) * Math.PI) * 14 : 0;
@@ -20277,9 +27015,16 @@ export class Game {
       // card, blitted once instead of three or four alpha
       // images per block per frame
       const card = this.blockCard(b, info);
+      // sub-label cards grow upward, never down into the
+      // bulk-buy panel under the lower row
+      const cardTop = y - 62 - (info.subLabel ? 26 : 0);
+      this.noteLabel("ブロック札",
+        (x + BLOCK / 2 - card.w / 2 - this.camX) * this.drawScaleCur,
+        (cardTop - this.camY) * this.drawScaleCur,
+        card.w * this.drawScaleCur, card.h * this.drawScaleCur);
       ctx.drawImage(
         card.c,
-        x + BLOCK / 2 - card.w / 2, y - 62, card.w, card.h,
+        x + BLOCK / 2 - card.w / 2, cardTop, card.w, card.h,
       );
       return;
     }
@@ -20302,9 +27047,14 @@ export class Game {
         return;
       }
       const card = this.blockCardFlat(b, info);
+      const cardTop = y - 63 - (info.subLabel ? 26 : 0);
+      this.noteLabel("ブロック札",
+        (x + BLOCK / 2 - card.w / 2 - this.camX) * this.drawScaleCur,
+        (cardTop - this.camY) * this.drawScaleCur,
+        card.w * this.drawScaleCur, card.h * this.drawScaleCur);
       // cell-skip: the card's corners/gaps are transparent
       this.blitCells(card.c, 0, 0, card.c.width, card.c.height,
-        x + BLOCK / 2 - card.w / 2, y - 63, card.w, card.h, 16);
+        x + BLOCK / 2 - card.w / 2, cardTop, card.w, card.h, 16);
       return;
     }
     if (this.perf) {
@@ -20375,14 +27125,14 @@ export class Game {
         const font = `800 19px ${FONT}`;
         c2.font = font;
         const w = Math.ceil(c2.measureText(label).width) + 40;
-        c2.fillStyle = afford ? "rgba(240,230,207,0.96)" : "rgba(246,220,220,0.96)";
+        c2.fillStyle = afford ? "rgba(255,213,79,0.98)" : "rgba(246,220,220,0.96)";
         roundRect(c2, 0, 0, w, 30, 15);
         c2.fill();
         if (!this.perf) drawIcon(c2, "coin", 15, 15, 18, "#8d5a00", "#ffb300");
         c2.font = font;
         c2.textAlign = "center";
         c2.textBaseline = "middle";
-        c2.fillStyle = afford ? "#5d4037" : "#c62828";
+        c2.fillStyle = afford ? "#4e2600" : "#c62828";
         c2.fillText(label, w / 2 + (this.perf ? 0 : 8), 16);
         return [w, 30];
       });
@@ -20395,6 +27145,14 @@ export class Game {
         x + BLOCK / 2 - (pill.w * pillScale) / 2,
         y + BLOCK - (this.perf ? 14 : 8),
         pill.w * pillScale, pill.h * pillScale);
+      if (info.subLabel) {
+        const sub = this.subTagSprite(info.subLabel);
+        const subScale = Math.min(tagScale, 112 / sub.w);
+        ctx.drawImage(sub.c, 0, 0, sub.w * sub.s, sub.h * sub.s,
+          x + BLOCK / 2 - (sub.w * subScale) / 2,
+          nameY - 6 - scopeTag.h * scopeScale - sub.h * subScale,
+          sub.w * subScale, sub.h * subScale);
+      }
     }
   }
 
@@ -20410,7 +27168,7 @@ export class Game {
     const afford = info.costLog === null || this.canAffordLog(info.costLog);
     const key =
       `${b.kind}:${info.face}:${info.done ? 1 : 0}:${info.label}:` +
-      `${info.scope}:${info.scopeLabel}:` +
+      `${info.scope}:${info.scopeLabel}:${info.subLabel}:` +
       `${info.costLog ?? "-"}:${afford ? 1 : 0}`;
     let card = this.blockCardSprites.get(key);
     if (card) return card;
@@ -20441,7 +27199,7 @@ export class Game {
         const font = `900 21px ${FONT}`;
         c2.font = font;
         const w = Math.ceil(c2.measureText(label).width) + 44;
-        c2.fillStyle = afford ? "rgba(240,230,207,0.97)" : "rgba(246,220,220,0.97)";
+        c2.fillStyle = afford ? "rgba(255,213,79,0.98)" : "rgba(246,220,220,0.97)";
         roundRect(c2, 0, 0, w, 34, 17);
         c2.fill();
         c2.strokeStyle = afford ? "rgba(201,162,39,0.9)" : "rgba(198,40,40,0.6)";
@@ -20452,7 +27210,7 @@ export class Game {
         c2.font = font;
         c2.textAlign = "center";
         c2.textBaseline = "middle";
-        c2.fillStyle = afford ? "#5d4037" : "#c62828";
+        c2.fillStyle = afford ? "#4e2600" : "#c62828";
         c2.fillText(label, w / 2 + 9, 18);
         return [w, 34];
       });
@@ -20476,24 +27234,32 @@ export class Game {
     // pill hung on the face's lower edge: the card ends 22px
     // under the block bottom, clear of the fox standing
     // under the block
-    const h = 142;
+    const h = info.subLabel ? 168 : 142;
     const [c, g] = makeCanvas(w * 4, h * 4);
     g.scale(4, 4);
+    const dy = info.subLabel ? 26 : 0;
     const scopeScale = Math.min(1, (w - 8) / scopeTag.w);
     g.drawImage(scopeTag.c, 0, 0, scopeTag.w * scopeTag.s, scopeTag.h * scopeTag.s,
-      w / 2 - (scopeTag.w * scopeScale) / 2, 2,
+      w / 2 - (scopeTag.w * scopeScale) / 2, 2 + dy,
       scopeTag.w * scopeScale, scopeTag.h * scopeScale);
     const nameScale = Math.min(1, (w - 8) / nameTag.w);
     g.drawImage(nameTag.c, 0, 0, nameTag.w * nameTag.s, nameTag.h * nameTag.s,
-      w / 2 - (nameTag.w * nameScale) / 2, 30,
+      w / 2 - (nameTag.w * nameScale) / 2, 30 + dy,
       nameTag.w * nameScale, nameTag.h * nameScale);
-    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 62, BLOCK + 14, BLOCK + 14);
+    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 62 + dy, BLOCK + 14, BLOCK + 14);
     if (pill) {
       const pillScale = Math.min(1, (w - 8) / pill.w);
       const pillH = pill.h * pillScale;
       g.drawImage(pill.c, 0, 0, pill.w * pill.s, pill.h * pill.s,
         w / 2 - (pill.w * pillScale) / 2, h - pillH,
         pill.w * pillScale, pillH);
+    }
+    if (info.subLabel) {
+      const sub = this.subTagSprite(info.subLabel);
+      const subScale = Math.min(1, (w - 8) / sub.w);
+      g.drawImage(sub.c, 0, 0, sub.w * sub.s, sub.h * sub.s,
+        w / 2 - (sub.w * subScale) / 2, 0,
+        sub.w * subScale, sub.h * subScale);
     }
     card = { c, w, h };
     this.blockCardSprites.set(key, card);
@@ -20513,7 +27279,7 @@ export class Game {
     const key =
       `flat|${this.save.quality}|${b.kind}:${info.face}:` +
       `${info.done ? 1 : 0}:${info.label}:${info.scope}:` +
-      `${info.scopeLabel}:${info.costLog ?? "-"}:${afford ? 1 : 0}`;
+      `${info.scopeLabel}:${info.subLabel}:${info.costLog ?? "-"}:${afford ? 1 : 0}`;
     let card = this.blockCardSprites.get(key);
     if (card) return card;
     if (this.blockCardSprites.size > 160) this.blockCardSprites.clear();
@@ -20539,14 +27305,14 @@ export class Game {
         const font = `800 19px ${FONT}`;
         c2.font = font;
         const w = Math.ceil(c2.measureText(label).width) + 40;
-        c2.fillStyle = afford ? "rgba(240,230,207,0.96)" : "rgba(246,220,220,0.96)";
+        c2.fillStyle = afford ? "rgba(255,213,79,0.98)" : "rgba(246,220,220,0.96)";
         roundRect(c2, 0, 0, w, 30, 15);
         c2.fill();
         drawIcon(c2, "coin", 15, 15, 18, "#8d5a00", "#ffb300");
         c2.font = font;
         c2.textAlign = "center";
         c2.textBaseline = "middle";
-        c2.fillStyle = afford ? "#5d4037" : "#c62828";
+        c2.fillStyle = afford ? "#4e2600" : "#c62828";
         c2.fillText(label, w / 2 + 8, 16);
         return [w, 30];
       });
@@ -20561,27 +27327,78 @@ export class Game {
       112,
       Math.max(80, nameTag.w + 8, scopeTag.w + 8, (pill?.w ?? 0) + 8),
     );
-    const h = 137;
+    const h = info.subLabel ? 163 : 137;
     const [c, g] = makeCanvas(w * 1.25, h * 1.25);
     g.scale(1.25, 1.25);
+    const dy = info.subLabel ? 26 : 0;
     const scopeScale = Math.min(1, 112 / scopeTag.w);
     g.drawImage(scopeTag.c, 0, 0, scopeTag.w * scopeTag.s, scopeTag.h * scopeTag.s,
-      w / 2 - (scopeTag.w * scopeScale) / 2, 0,
+      w / 2 - (scopeTag.w * scopeScale) / 2, dy,
       scopeTag.w * scopeScale, scopeTag.h * scopeScale);
     const nameScale = Math.min(1, 112 / nameTag.w);
     g.drawImage(nameTag.c, 0, 0, nameTag.w * nameTag.s, nameTag.h * nameTag.s,
-      w / 2 - (nameTag.w * nameScale) / 2, 28,
+      w / 2 - (nameTag.w * nameScale) / 2, 28 + dy,
       nameTag.w * nameScale, nameTag.h * nameScale);
-    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 54, BLOCK + 14, BLOCK + 14);
+    g.drawImage(face, w / 2 - (BLOCK + 14) / 2, 54 + dy, BLOCK + 14, BLOCK + 14);
     if (pill) {
       const pillScale = Math.min(1, 112 / pill.w);
       g.drawImage(pill.c, 0, 0, pill.w * pill.s, pill.h * pill.s,
-        w / 2 - (pill.w * pillScale) / 2, 107,
+        w / 2 - (pill.w * pillScale) / 2, 107 + dy,
         pill.w * pillScale, pill.h * pillScale);
+    }
+    if (info.subLabel) {
+      const sub = this.subTagSprite(info.subLabel);
+      const subScale = Math.min(1, 112 / sub.w);
+      g.drawImage(sub.c, 0, 0, sub.w * sub.s, sub.h * sub.s,
+        w / 2 - (sub.w * subScale) / 2, 0,
+        sub.w * subScale, sub.h * subScale);
     }
     card = { c, w, h };
     this.blockCardSprites.set(key, card);
     return card;
+  }
+
+  // Measure the DOM chrome the bubble must not cover, in
+  // canvas CSS px. Throttled by the caller; a changed
+  // signature invalidates the cached placement through
+  // placeKey. No DOM (stub) leaves the guessed rects.
+  private refreshHudAvoid() {
+    this.hudAvoidAt = performance.now();
+    const parent = this.canvas.parentElement;
+    if (!parent || typeof parent.querySelectorAll !== "function") {
+      this.hudAvoidRects = null;
+      this.hudAvoidSig = "";
+      return;
+    }
+    try {
+      const cr = this.canvas.getBoundingClientRect();
+      const els = parent.querySelectorAll(
+        ".cg-hud-top,.cg-hud-facility,.cg-hud-info,.cg-bulk," +
+        ".cg-interact,.cg-emote,.cg-minimap,.cg-touch > *");
+      const rects: { x: number; y: number; w: number; h: number }[] = [];
+      els.forEach((el) => {
+        const r = (el as HTMLElement).getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) return;
+        // stepped-aside chrome (the tower mini-map in the
+        // workshop) is invisible: it must not fence the
+        // bubble out of the space it just vacated
+        const cs = getComputedStyle(el as HTMLElement);
+        if (cs.display === "none" || cs.visibility === "hidden" ||
+            cs.opacity === "0") return;
+        rects.push({
+          x: r.left - cr.left - 4, y: r.top - cr.top - 4,
+          w: r.width + 8, h: r.height + 8,
+        });
+      });
+      this.hudAvoidRects = rects.length ? rects : null;
+      this.hudAvoidSig = rects
+        .map((r) => `${Math.round(r.x)},${Math.round(r.y)},` +
+          `${Math.round(r.w)},${Math.round(r.h)}`)
+        .join(";");
+    } catch {
+      this.hudAvoidRects = null;
+      this.hudAvoidSig = "";
+    }
   }
 
   // Speech bubble for the nearest workshop block, drawn in screen
@@ -20592,6 +27409,7 @@ export class Game {
   private drawBubble(cssW: number, cssH: number, scale: number) {
     const b = this.nearBlock;
     if (!b || !this.started || this.activeCourseId || !this.grounded) return;
+    if (!this.rectInView(b.x, b.y, BLOCK, BLOCK, 260)) return;
     const ctx = this.ctx;
     const info = this.blockInfo(b);
     const phoneBubble = cssW < 560 && !this.perf;
@@ -20602,39 +27420,59 @@ export class Game {
     // whole lower block row on a 390px phone (the band
     // between the two rows is only ~90px tall there).
     const compact = phoneBubble && b.kind !== "upgrade" && b.kind !== "rebirth";
-    const bw = cssW < 560 ? Math.min(cssW - 24, 340) : 384;
-    const pad = phoneBubble ? 10 : 13;
-    const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
-      ctx.font = font;
-      const out: string[] = [];
-      let line = "";
-      for (const ch of text) {
-        if (ctx.measureText(line + ch).width > maxW && line) {
-          out.push(line);
-          line = ch;
-        } else {
-          line += ch;
-        }
-      }
-      if (line) out.push(line);
-      return out;
-    };
-    // wrapping measures every character; do it once per block /
-    // price / width, not sixty times a second
+    const pad = phoneBubble ? 7 : 13;
     // きれいMAX: larger type in a wider bubble, painted
     // at 3x below; パフォーマンス keeps its own big type
-    const titlePx = this.perf ? 23 : phoneBubble ? 16 : this.flat ? 20 : 22;
-    const bodyPx = this.perf ? 19 : phoneBubble ? 13.5 : this.flat ? 17 : 18;
-    const statusPx = this.perf ? 20.5 : phoneBubble ? 15 : this.flat ? 18 : 19.5;
-    const lh = this.perf ? 26 : phoneBubble ? 17 : this.flat ? 23 : 24;
+    // cg-main-goal-1259: phone bubble type up a step — the
+    // explanation is the workshop's teaching surface and
+    // 13.5px body text was the smallest words in the game;
+    // the placement search still keeps it off the HUD
+    const titlePx = this.perf ? 23 : phoneBubble ? 17 : this.flat ? 20 : 22;
+    const bodyPx = this.perf ? 19 : phoneBubble ? 15 : this.flat ? 17 : 18;
+    const statusPx = this.perf ? 20.5 : phoneBubble ? 16.5 : this.flat ? 18 : 19.5;
+    // phone line heights sit a touch tighter (type size
+    // unchanged): every px of height is band the bubble
+    // needs between the workshop rows
+    const lh = this.perf ? 26 : phoneBubble ? 17.5 : this.flat ? 23 : 24;
     const titleLh = this.perf ? 29 : phoneBubble ? 21 : this.flat ? 26 : 27;
-    const statusLh = this.perf ? 27 : phoneBubble ? 19 : this.flat ? 24 : 25;
-    const cacheKey =
-      `${b.kind}:${b.ref}:${bw}:${this.save.quality}|${info.title}|` +
+    const statusLh = this.perf ? 27 : phoneBubble ? 19.5 : this.flat ? 24 : 25;
+    // cg-bubblezero-1833: the bubble's width is part of the
+    // placement search now. At the old fixed 330px the
+    // workshop bubble wrapped to a height that fit nowhere
+    // on a 390px phone — HUD above, two rows of block cards,
+    // bulk panel and touch keys below left no clear band,
+    // and the census kept 4 pairs / ~1,925px² of bubble x
+    // block card. A wider bubble wraps the same words into
+    // fewer lines and drops into the band between the rows;
+    // a narrower one can use a side gap on sparser floors.
+    // Every candidate keeps the full text at the same type
+    // size — only the wrap changes. 330px stays first, so
+    // the bubble only changes shape when 330px cannot sit
+    // clear of everything.
+    type BubbleLayout = {
+      key: string; bw: number; bh: number;
+      title: string[]; scope: string[]; body: string[]; status: string[];
+    };
+    const baseKey =
+      `${b.kind}:${b.ref}:${this.save.quality}|${info.title}|` +
       `${info.scope}:${info.scopeLabel}:${info.scopeDetail}|` +
       `${info.status}|${info.lines.join("~")}`;
-    let layout = this.bubbleCache;
-    if (!layout || layout.key !== cacheKey) {
+    const layoutFor = (bw: number): BubbleLayout => {
+      const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
+        ctx.font = font;
+        const out: string[] = [];
+        let line = "";
+        for (const ch of text) {
+          if (ctx.measureText(line + ch).width > maxW && line) {
+            out.push(line);
+            line = ch;
+          } else {
+            line += ch;
+          }
+        }
+        if (line) out.push(line);
+        return out;
+      };
       const title = compact ? [] : wrap(
         info.title, `900 ${titlePx}px ${FONT}`,
         bw - pad * 2 - (this.perf ? 0 : 46),
@@ -20648,21 +27486,15 @@ export class Game {
       );
       const body = info.lines.flatMap((l) => wrap(l, `700 ${bodyPx}px ${FONT}`));
       const status = wrap(info.status, `900 ${statusPx}px ${FONT}`);
-      layout = {
-        key: cacheKey, title, scope, body, status,
+      return {
+        key: `${baseKey}:${bw}`, bw, title, scope, body, status,
         bh: pad * 2 +
           (title.length ? title.length * titleLh + 8 : 0) +
           (scope.length ? scope.length * lh + 16 : 0) +
-          body.length * lh + 8 +
+          body.length * lh + (phoneBubble ? 4 : 8) +
           status.length * statusLh,
       };
-      this.bubbleCache = layout;
-    }
-    const titleLines = layout.title;
-    const scopeLines = layout.scope;
-    const bodyLines = layout.body;
-    const statusLines = layout.status;
-    const bh = layout.bh;
+    };
     const blockSx = (b.x + BLOCK / 2 - this.camX) * scale;
     const blockSy = (b.y - this.camY) * scale;
     const pop = 0.92 + 0.08 * this.bubbleT;
@@ -20677,26 +27509,39 @@ export class Game {
       w: PW * scale + 32,
       h: PH * scale + 32,
     };
-    // Placement is a small grid search, cached while the
-    // camera is still: the bubble must not cover the fox,
-    // the HUD (top bar + compact panel), the touch pads /
-    // emote / interact buttons, any visible block card
-    // (name tag, face, price pill) or door plate. Among
-    // equally clear spots the one nearest the block wins.
+    // Placement is a search over candidate widths and
+    // edge-snapped spots, cached while the camera is still:
+    // the bubble must not cover the fox, the HUD (top bar +
+    // compact panel), the touch pads / emote / interact
+    // buttons, any visible block card (name tag, face, price
+    // pill, effect sub-tag) or door plate or route sign.
+    // Census rects (everything the overlap measure counts)
+    // outrank the fox, which outranks nearness to the block,
+    // so a spot with zero counted overlap always wins when
+    // one exists at any candidate width.
+    if (performance.now() - this.hudAvoidAt > 200)
+      this.refreshHudAvoid();
     const placeKey =
-      `${b.kind}:${b.ref}:${b.floorY}:${cssW}x${cssH}:${bh}:` +
+      `${b.kind}:${b.ref}:${b.floorY}:${cssW}x${cssH}:` +
       `${Math.round(this.camX / 24)}:${Math.round(this.camY / 24)}:` +
-      `${Math.round(this.px / 24)}:${Math.round(this.py / 24)}`;
-    type Rect = { x: number; y: number; w: number; h: number; weight: number };
+      `${Math.round(this.px / 24)}:${Math.round(this.py / 24)}:` +
+      `${baseKey}|${this.hudAvoidSig}`;
+    type Rect = {
+      x: number; y: number; w: number; h: number;
+      weight: number; fox?: boolean;
+    };
     const phone = cssW < 560;
+    let layout: BubbleLayout;
     let bx: number;
     let by: number;
-    // Cached spot, reused while the quantised camera/fox
-    // key holds: the key already bounds how far anything
-    // moved since the search, so re-testing every avoid
-    // rect (and rebuilding that list) each frame was pure
-    // workshop frame cost for the same answer.
-    if (this.bubblePlace?.key === placeKey) {
+    // Cached spot and shape, reused while the quantised
+    // camera/fox key holds: the key already bounds how far
+    // anything moved since the search, so re-testing every
+    // avoid rect (and rebuilding that list) each frame was
+    // pure workshop frame cost for the same answer.
+    if (this.bubblePlace?.key === placeKey &&
+        this.bubbleCache?.key === `${baseKey}:${this.bubblePlace.bw}`) {
+      layout = this.bubbleCache;
       bx = this.bubblePlace.x;
       by = this.bubblePlace.y;
     } else {
@@ -20707,8 +27552,14 @@ export class Game {
       // the touch clusters fill the bottom ~230px at both
       // sides. The old rects guessed at all three, so the
       // search happily parked the bubble over the blocks.
-      const avoid: Rect[] = phone ? [
-        { ...fox, weight: 40 },
+      // measured DOM chrome outranks every other rect:
+      // the bubble may sit over a distant block card
+      // before it ever slides under the HUD again
+      const avoid: Rect[] = this.hudAvoidRects ? [
+        { ...fox, weight: 50, fox: true },
+        ...this.hudAvoidRects.map((r) => ({ ...r, weight: 80 })),
+      ] : phone ? [
+        { ...fox, weight: 40, fox: true },
         { x: 0, y: 0, w: cssW, h: 132, weight: 40 },
         { x: 0, y: 132, w: 252, h: 58, weight: 40 },
         { x: 0, y: cssH - 230, w: 196, h: 230, weight: 40 },
@@ -20718,7 +27569,7 @@ export class Game {
           : [{ x: 8, y: cssH - 252, w: 148, h: 56, weight: 40 },
              { x: cssW - 230, y: cssH - 252, w: 222, h: 56, weight: 40 }]),
       ] : [
-        { ...fox, weight: 40 },
+        { ...fox, weight: 40, fox: true },
         { x: 0, y: 0, w: cssW, h: 52, weight: 40 },
         { x: 0, y: 0, w: 356, h: 164, weight: 40 },
         { x: 0, y: cssH - 96, w: 164, h: 96, weight: 40 },
@@ -20729,71 +27580,173 @@ export class Game {
           ? [{ x: cssW / 2 - 224, y: cssH - 104, w: 448, h: 96, weight: 40 }]
           : []),
       ];
-      for (const ob of this.scene.blocks) {
+      const [aba, abb] = this.win(
+        this.idxBlocksX, this.camX - 320, this.camX + this.viewW + 320);
+      for (let abi = aba; abi < abb; abi++) {
+        const ob = this.idxBlocks[abi] as BlockEnt;
+        if (ob.kind === "rebirth" && !this.rebirthUnlocked()) continue;
         const cx = (ob.x + BLOCK / 2 - this.camX) * scale;
         const cy = (ob.y - this.camY) * scale;
         if (cx < -90 || cx > cssW + 90 || cy < -110 || cy > cssH + 110) continue;
+        // the card as actually drawn: effect sub-tag (when
+        // present) on top, price pill ending just under the
+        // block's lower edge. The old rect reached 8 world
+        // px past the card on every side, which closed the
+        // one band the bubble can use between the two rows.
+        const topOff = this.blockInfo(ob).subLabel ? 90 : 64;
+        const botOff = this.flat ? 75 : 81;
         avoid.push({
-          x: cx - 58 * scale, y: cy - 66 * scale,
-          w: 116 * scale, h: 148 * scale,
+          x: cx - 57 * scale, y: cy - topOff * scale,
+          w: 114 * scale, h: (topOff + botOff) * scale,
           // the block being explained most of all
-          weight: ob === b ? 60 : phone ? 30 : 20,
+          weight: ob === b ? 200 : phone ? 120 : 60,
         });
       }
-      for (const d of this.scene.doors) {
+      const [ada, adb] = this.win(
+        this.idxDoorsX, this.camX - 320, this.camX + this.viewW + 320);
+      for (let adi = ada; adi < adb; adi++) {
+        const d = this.idxDoors[adi] as DoorEnt;
+        if (d.hallDuel && !this.duelFound()) continue;
         const cx = (d.x - this.camX) * scale;
         const plateY = d.kind === "trade" ? d.y - 172
           : d.kind === "arena" ? d.y - 176
           : d.kind === "wardrobe" ? d.y - 196
+          : d.kind === "shop" ? d.y - 190
+          : d.kind === "play" ? d.y - 140
+          : d.kind === "gamble" ? d.y - 206
+          : d.kind === "race" ? d.y - 140
           : d.y - 152;
         const cy = (plateY - this.camY) * scale;
         if (cx < -110 || cx > cssW + 110 || cy < -60 || cy > cssH + 60) continue;
         const pw = ([...d.label].length * 23 + 66) * scale;
         avoid.push({
           x: cx - pw / 2, y: cy - 26 * scale,
-          w: pw, h: 52 * scale, weight: 8,
+          w: pw, h: 52 * scale, weight: phone ? 120 : 60,
         });
       }
-      const overlap = (x: number, y: number, r: Rect) => {
-        const ox = Math.min(x + bw + 4, r.x + r.w) - Math.max(x - 4, r.x);
-        const oy = Math.min(y + bh + 4, r.y + r.h) - Math.max(y - 4, r.y);
-        return ox > 0 && oy > 0 ? ox * oy * r.weight : 0;
-      };
-      const scoreAt = (x: number, y: number) => {
-        let score = Math.hypot(x + bw / 2 - blockSx, y + bh / 2 - blockSy);
-        for (const r of avoid) score += overlap(x, y, r);
-        return score;
-      };
-      bx = 8;
-      by = phone ? 200 : 140;
-      let bestScore = Infinity;
-      const maxX = Math.max(8, cssW - bw - 8);
-      const maxY = Math.max(8, cssH - bh - 8);
-      // Coarse-to-fine search: the old 8px grid scored
-      // ~20k spots against every avoid rect whenever the
-      // camera crossed a 24px quantum — the single most
-      // expensive thing in the workshop frame. A 32px
-      // sweep plus an 8px refinement around the winner
-      // lands on the same clear spots for ~1/12 the work.
-      for (let x = 8; x <= maxX; x += 32) {
-        for (let y = 8; y <= maxY; y += 32) {
-          const score = scoreAt(x, y);
-          if (score < bestScore) { bestScore = score; bx = x; by = y; }
+      const [asa, asb] = this.win(
+        this.idxSignsX, this.camX - 320, this.camX + this.viewW + 320);
+      for (let asi = asa; asi < asb; asi++) {
+        const sign = this.idxSigns[asi] as Scene["signs"][number];
+        if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
+        const cx = (sign.x - this.camX) * scale;
+        const cy = (sign.y + 50 - this.camY) * scale;
+        if (cx < -110 || cx > cssW + 110 || cy < -60 || cy > cssH + 60) continue;
+        const pw = (this.textW(
+          this.iconLabel(sign.icon),
+          `900 ${this.perf ? 22 : this.flat ? 20 : 22}px ${FONT}`,
+        ) + 38) * scale;
+        const ph = (this.flat ? 42 : 46) * scale;
+        avoid.push({
+          x: cx - pw / 2, y: cy - ph / 2,
+          w: pw, h: ph, weight: phone ? 120 : 60,
+        });
+      }
+      // score tiers: counted overlap first, fox overlap
+      // second, distance to the block last. The 4px inflation
+      // keeps a real margin between the bubble and every
+      // tag, panel and button it sits beside.
+      type Score = [number, number, number];
+      const better = (a: Score, bScore: Score) =>
+        a[0] !== bScore[0] ? a[0] < bScore[0]
+          : a[1] !== bScore[1] ? a[1] < bScore[1]
+            : a[2] < bScore[2];
+      const widths = phone
+        ? [...new Set([330, 348, 374, 306, 270, 234]
+            .map((w) => Math.min(w, cssW - 16))
+            .filter((w) => w >= 196))]
+        : [384];
+      let best: {
+        layout: BubbleLayout; x: number; y: number; score: Score;
+      } | null = null;
+      for (const candW of widths) {
+        const cand = layoutFor(candW);
+        const { bw: candBw, bh: candBh } = cand;
+        const scoreAt = (x: number, y: number): Score => {
+          let census = 0;
+          let foxArea = 0;
+          for (const r of avoid) {
+            const ox = Math.min(x + candBw + 4, r.x + r.w) - Math.max(x - 4, r.x);
+            if (ox <= 0) continue;
+            const oy = Math.min(y + candBh + 4, r.y + r.h) - Math.max(y - 4, r.y);
+            if (oy <= 0) continue;
+            if (r.fox) foxArea += ox * oy;
+            else census += ox * oy * r.weight;
+          }
+          return [census, foxArea,
+            Math.hypot(x + candBw / 2 - blockSx, y + candBh / 2 - blockSy)];
+        };
+        const maxX = Math.max(8, cssW - candBw - 8);
+        const maxY = Math.max(8, cssH - candBh - 8);
+        const clampX = (x: number) =>
+          Math.round(Math.max(8, Math.min(maxX, x)));
+        const clampY = (y: number) =>
+          Math.round(Math.max(8, Math.min(maxY, y)));
+        // Edge-snapped candidates: a clear spot can always
+        // be slid until it rests against a rect edge or the
+        // screen edge, so those rests (plus centred on the
+        // block) are the spots worth scoring. The old 16px
+        // grid stepped straight over the few-px-tall clear
+        // band between the workshop rows.
+        const xs = new Set<number>([8, maxX, clampX(blockSx - candBw / 2)]);
+        const ys = new Set<number>([
+          8, maxY,
+          clampY(blockSy - candBh - 18),
+          clampY(blockSy + BLOCK * scale + 18),
+        ]);
+        for (const r of avoid) {
+          xs.add(clampX(r.x - candBw - 6));
+          xs.add(clampX(r.x + r.w + 6));
+          ys.add(clampY(r.y - candBh - 6));
+          ys.add(clampY(r.y + r.h + 6));
         }
-      }
-      const cx0 = bx, cy0 = by;
-      for (let x = Math.max(8, cx0 - 32); x <= Math.min(maxX, cx0 + 32); x += 8) {
-        for (let y = Math.max(8, cy0 - 32); y <= Math.min(maxY, cy0 + 32); y += 8) {
-          const score = scoreAt(x, y);
-          if (score < bestScore) { bestScore = score; bx = x; by = y; }
+        let candBest: { x: number; y: number; score: Score } | null = null;
+        for (const x of xs) {
+          for (const y of ys) {
+            const score = scoreAt(x, y);
+            if (!candBest || better(score, candBest.score))
+              candBest = { x, y, score };
+          }
         }
+        // refine around the winner so a clear spot centres
+        // itself in its band instead of hugging one edge
+        if (candBest) {
+          const cx0 = candBest.x, cy0 = candBest.y;
+          for (let x = Math.max(8, cx0 - 20); x <= Math.min(maxX, cx0 + 20); x += 4) {
+            for (let y = Math.max(8, cy0 - 20); y <= Math.min(maxY, cy0 + 20); y += 4) {
+              const score = scoreAt(x, y);
+              if (better(score, candBest.score)) candBest = { x, y, score };
+            }
+          }
+        }
+        if (candBest &&
+            (!best || better(candBest.score, best.score)))
+          best = { layout: cand, x: candBest.x, y: candBest.y, score: candBest.score };
+        // first width that sits completely clear wins;
+        // narrower shapes are only for when wider ones
+        // cannot clear the tags at all
+        if (best && best.score[0] === 0 && best.score[1] === 0 &&
+            best.layout === cand)
+          break;
       }
-      for (const [x, y] of [[maxX, by], [bx, maxY], [maxX, maxY]] as const) {
-        const score = scoreAt(x, y);
-        if (score < bestScore) { bestScore = score; bx = x; by = y; }
-      }
-      this.bubblePlace = { key: placeKey, x: bx, y: by, at: performance.now() };
+      const chosen = best as {
+        layout: BubbleLayout; x: number; y: number; score: Score;
+      };
+      layout = chosen.layout;
+      bx = chosen.x;
+      by = chosen.y;
+      this.bubbleCache = layout;
+      this.bubblePlace = {
+        key: placeKey, x: bx, y: by, bw: layout.bw, at: performance.now(),
+      };
     }
+    const bw = layout.bw;
+    const bh = layout.bh;
+    const titleLines = layout.title;
+    const scopeLines = layout.scope;
+    const bodyLines = layout.body;
+    const statusLines = layout.status;
+    this.noteLabel("吹き出し", bx, by, bw, bh);
     ctx.translate(bx + bw / 2, by + bh / 2);
     ctx.scale(pop, pop);
     ctx.translate(-(bx + bw / 2), -(by + bh / 2));
@@ -20801,7 +27754,18 @@ export class Game {
     const tailX = Math.max(bx + 26, Math.min(bx + bw - 26, blockSx));
     const gapAbove = blockSy - (by + bh);
     const gapBelow = by - (blockSy + BLOCK * scale);
-    if ((gapAbove >= 0 && gapAbove < 200) || (gapBelow >= 0 && gapBelow < 200)) {
+    // cg-short590-1027: the body avoids the HUD, but the
+    // tail still reached up to a block sitting under it,
+    // crossing the info column; drop the tail then
+    const tailTipY = gapBelow >= 0 && gapBelow < 200
+      ? blockSy + BLOCK * scale + 16
+      : blockSy - 14;
+    const tailUnderHud = (this.hudAvoidRects ?? []).some(
+      (r) => blockSx >= r.x && blockSx <= r.x + r.w &&
+        tailTipY >= r.y && tailTipY <= r.y + r.h,
+    );
+    if (!tailUnderHud &&
+      ((gapAbove >= 0 && gapAbove < 200) || (gapBelow >= 0 && gapBelow < 200))) {
       ctx.fillStyle = "rgba(255,255,255,0.98)";
       ctx.strokeStyle = "rgba(29,43,69,0.35)";
       ctx.lineWidth = 2;
@@ -20910,9 +27874,12 @@ export class Game {
       roundRect(ctx, bx + 3, by + 5, bw, bh, 18);
       ctx.fill();
     }
-    this.blitCells(this.bubbleSprite.c, 0, 0,
-      this.bubbleSprite.c.width, this.bubbleSprite.c.height,
-      bx, by, bw, bh, 24);
+    // cg-fps-spritekey-2214: the bubble body is a filled
+    // rounded rect — every cell is painted, so the
+    // cell-skip alpha scan (a full getImageData of the
+    // sprite on every shortfall-text repaint) bought
+    // nothing. One plain blit, identical picture.
+    ctx.drawImage(this.bubbleSprite.c, bx, by, bw, bh);
     ctx.restore();
   }
 
@@ -20989,13 +27956,17 @@ export class Game {
     const lanternColors = LANTERN_COLORS;
     for (const fl of floors) {
       const F = fl.y;
-      if (F < this.camY - 420 || F > this.camY + this.viewH + 420) continue;
-      // lantern string across the course, sagging in the middle
+      if (F < this.cullTop(420) || F > this.cullBottom(420)) continue;
+      // lantern string across the course, sagging in the middle;
+      // only the stretch inside the frame is stroked or hung
       const x0 = 600 + fl.off, x1 = 1460 + fl.off, yTop = F - 330;
+      const stringSeen = x1 >= this.cullLeft(90) &&
+        x0 <= this.cullRight(viewW, 90);
       ctx.strokeStyle = "rgba(60,40,20,0.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      for (let x = x0; x <= x1; x += 40) {
+      for (let x = stringSeen ? Math.max(x0, this.cullLeft(90)) : x1 + 1;
+           x <= Math.min(x1, this.cullRight(viewW, 90)); x += 40) {
         const k = (x - x0) / (x1 - x0);
         const y = yTop + Math.sin(k * Math.PI) * 46;
         if (x === x0) ctx.moveTo(x, y);
@@ -21006,6 +27977,8 @@ export class Game {
       for (let i = 0; i < count; i++) {
         const k = count === 1 ? 0.5 : i / (count - 1);
         const x = x0 + k * (x1 - x0);
+        if (!this.hystPoint(`lantern:${F}:${i}`, x, yTop + 62, 90, 160))
+          continue;
         const sway = Math.sin(t * 1.4 + i * 1.1 + F * 0.01) * 4;
         const y = yTop + Math.sin(k * Math.PI) * 46 + 16;
         const col = lanternColors[i % lanternColors.length] as string;
@@ -21027,7 +28000,9 @@ export class Game {
         ctx.fillRect(x + sway - 5, y - 17, 10, 4);
         ctx.fillRect(x + sway - 5, y + 13, 10, 4);
       }
-      if (lv >= 2) {
+      if (lv >= 2 &&
+          fl.off + WORKSHOP_EDGE + 74 >= this.cullLeft(90) &&
+          fl.off + WORKSHOP_EDGE <= this.cullRight(viewW, 90)) {
         // pennant banners down the tower wall
         for (let i = 0; i < 3; i++) {
           const by = F - 260 - i * 170;
@@ -21050,6 +28025,7 @@ export class Game {
         if (phase < 0.55) {
           const bx = fl.off + 640 + rand(cycle * 37 + F) * 760;
           const by = F - 560 - rand(cycle * 53 + F) * 160;
+          if (!this.hystPoint(`firework:${F}`, bx, by, 260)) continue;
           const r = 16 + phase * 190;
           const alpha = 1 - phase / 0.55;
           for (let i = 0; i < 18; i++) {
@@ -21089,12 +28065,10 @@ export class Game {
   // modes like everything else.
   private drawExploration(viewW: number) {
     const ctx = this.ctx;
-    const left = this.camX - 140;
-    const right = this.camX + viewW + 140;
-    const top = this.camY - 160;
-    const bottom = this.camY + this.viewH + 160;
-    const visible = (x: number, y: number) =>
-      x > left && x < right && y > top && y < bottom;
+    const left = this.cullLeft(140);
+    const right = this.cullRight(viewW, 140);
+    const top = this.cullTop(160);
+    const bottom = this.cullBottom(160);
     const t = this.time;
     // stair-shaft dressing: stone fox statues on plinths
     // along the east ground (not in the gathering hall,
@@ -21110,7 +28084,7 @@ export class Game {
         const theme = themeAt(F - 10);
         for (let i = 0; i < 3; i++) {
           const x = 1840 + i * 260 + rand(F * 0.01 + i * 7) * 40;
-          if (!visible(x, F - 60)) continue;
+          if (!this.hystPoint(`statue:${F}:${i}`, x, F - 60, 140, 160)) continue;
           ctx.fillStyle = "rgba(16,20,30,0.85)";
           ctx.fillRect(x - 22, F - 34, 44, 34);
           ctx.fillStyle = hexA(theme.trim, 0.8);
@@ -21137,8 +28111,12 @@ export class Game {
     // hairline crack runs down the panel and a sparkle blinks
     // at its foot now and then; while the fox is inside the
     // panel it goes translucent so the alcove reads clearly.
-    for (const fw of this.scene.fakeWalls) {
-      if (!visible(fw.x + fw.w / 2, fw.y + fw.h / 2)) continue;
+    const [fwa, fwb] = this.win(this.idxFakeWallsX, left - 300, right + 180);
+    for (let fwi = fwa; fwi < fwb; fwi++) {
+      const fw = this.idxFakeWalls[fwi] as Scene["fakeWalls"][number];
+      // rect, not centre: a tall panel's top was on screen
+      // while its centre was still past the cull margin
+      if (!this.hystRect(fw, fw.x, fw.y, fw.w, fw.h, 64)) continue;
       const inside =
         this.px + PW > fw.x && this.px < fw.x + fw.w &&
         this.py + PH > fw.y && this.py < fw.y + fw.h;
@@ -21167,9 +28145,11 @@ export class Game {
       }
     }
     // hidden coin caches: a little pile with a sparkle
-    for (const cache of this.scene.caches) {
+    const [dca, dcb] = this.win(this.idxCachesX, left - 180, right + 180);
+    for (let dci = dca; dci < dcb; dci++) {
+      const cache = this.idxCaches[dci] as Scene["caches"][number];
       if (this.save.caches.includes(cache.id)) continue;
-      if (!visible(cache.x, cache.y)) continue;
+      if (!this.hystPoint(cache, cache.x, cache.y, 140, 160)) continue;
       const bob = this.flat ? 0 : Math.sin(t * 2.6 + cache.x) * 2;
       if (this.perf) {
         ctx.fillStyle = "#ffd93b";
@@ -21192,9 +28172,11 @@ export class Game {
       if (this.perf) this.drawTextSign("隠しコイン", cache.x, cache.y - 52);
     }
     // star shards: a slowly turning purple crystal
-    for (const shard of this.scene.shards) {
+    const [dsa, dsb] = this.win(this.idxShardsX, left - 180, right + 180);
+    for (let dsi = dsa; dsi < dsb; dsi++) {
+      const shard = this.idxShards[dsi] as Scene["shards"][number];
       if (this.save.starShards.includes(shard.id)) continue;
-      if (!visible(shard.x, shard.y)) continue;
+      if (!this.hystPoint(shard, shard.x, shard.y, 140, 160)) continue;
       const bob = this.perf ? 0 : Math.sin(t * 2.2 + shard.x * 0.05) * 5;
       if (this.perf) {
         ctx.fillStyle = "#ce93d8";
@@ -21232,9 +28214,49 @@ export class Game {
       star4(ctx, shard.x + 16, shard.y - 18 + bob, 5);
       if (this.perf) this.drawTextSign("星のかけら", shard.x, shard.y - 48);
     }
+    // 探索武器の台座: a stone plinth, the weapon floating
+    // over it in its floor colour, and a name plate that
+    // says how it is taken (or that it is already held)
+    const [dpa, dpb] = this.win(this.idxPedestalsX, left - 180, right + 180);
+    for (let dpi = dpa; dpi < dpb; dpi++) {
+      const ped = this.idxPedestals[dpi] as Scene["pedestals"][number];
+      if (!this.hystRect(ped, ped.x - 90, ped.y - 165, 180, 165, 64)) continue;
+      const weapon = weaponById(ped.weaponId);
+      const owned = this.save.ownedWeapons.includes(ped.weaponId);
+      ctx.fillStyle = this.perf ? "#232c44" : "#39434f";
+      ctx.beginPath();
+      ctx.moveTo(ped.x - 34, ped.y);
+      ctx.lineTo(ped.x - 22, ped.y - 44);
+      ctx.lineTo(ped.x + 22, ped.y - 44);
+      ctx.lineTo(ped.x + 34, ped.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#c9a227";
+      ctx.fillRect(ped.x - 30, ped.y - 50, 60, 6);
+      if (!owned) {
+        const bob = this.flat ? 0 : Math.sin(t * 2.4 + ped.x * 0.01) * 4;
+        ctx.save();
+        ctx.translate(ped.x, ped.y - 86 + bob);
+        ctx.scale(0.62, 0.62);
+        ctx.translate(-ped.x, -(ped.y - 86 + bob));
+        this.drawWeapon(ped.x - 8, ped.y - 86 + bob, -0.12, weapon, 0,
+          isMelee(weapon));
+        ctx.restore();
+        if (!this.flat) {
+          ctx.fillStyle = "rgba(255,243,196,0.95)";
+          star4(ctx, ped.x + 34, ped.y - 112 + bob, 6);
+          star4(ctx, ped.x - 36, ped.y - 66 + bob, 4.5);
+        }
+      }
+      this.drawTextSign(
+        owned ? `${weapon.name}（入手済み）` : `${weapon.name}・台座に触れて入手`,
+        ped.x, ped.y - 142);
+    }
     // riddle signposts at each wing's mouth
-    for (const hint of this.scene.hints) {
-      if (!visible(hint.x, hint.y - 40)) continue;
+    const [dha, dhb] = this.win(this.idxHintsX, left - 180, right + 180);
+    for (let dhi = dha; dhi < dhb; dhi++) {
+      const hint = this.idxHints[dhi] as Scene["hints"][number];
+      if (!this.hystPoint(hint, hint.x, hint.y - 40, 140, 160)) continue;
       if (this.perf) {
         continue;
       }
@@ -21262,7 +28284,7 @@ export class Game {
       const dx = Math.max(s.x - cx, cx - (s.x + s.w), 0);
       const dy = Math.abs(s.y - cy);
       if (Math.hypot(dx, dy) > 420) continue;
-      if (!visible(s.x + s.w / 2, s.y)) continue;
+      if (!this.hystRect(`starspark:${s.x},${s.y}`, s.x, s.y - 24, s.w, 24, 64)) continue;
       ctx.fillStyle = "rgba(255,217,59,0.9)";
       const n = this.perf || this.light ? 2 : 4;
       for (let i = 0; i < n; i++) {
@@ -21278,21 +28300,20 @@ export class Game {
   // live only in きれいMAX / unlayered fallback
   private drawSigns(viewW: number) {
     const ctx = this.ctx;
-    const left = this.camX - 140;
-    const right = this.camX + viewW + 140;
-    const top = this.camY - 160;
-    const bottom = this.camY + this.viewH + 160;
-    for (const sign of this.scene.signs) {
+    const left = this.cullLeft(140);
+    const right = this.cullRight(viewW, 140);
+    const [sga, sgb] = this.win(this.idxSignsX, left - 180, right + 180);
+    for (let sgi = sga; sgi < sgb; sgi++) {
+      const sign = this.idxSigns[sgi] as Scene["signs"][number];
       if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
-      if (!(sign.x > left && sign.x < right &&
-            sign.y > top && sign.y < bottom)) continue;
+      if (!this.hystPoint(sign, sign.x, sign.y, 140, 160)) continue;
       if (this.perf) {
         this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y);
       } else if (!this.flat) {
         ctx.drawImage(this.iconSprite(sign.icon), sign.x - 27, sign.y - 27, 54, 54);
         this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 48);
       } else {
-        ctx.drawImage(this.iconSprite(sign.icon), sign.x - 24, sign.y - 24, 48, 48);
+        this.blitSprite(this.iconSprite(sign.icon), sign.x - 24, sign.y - 24, 48, 48);
         this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 50);
       }
     }
@@ -21300,17 +28321,14 @@ export class Game {
 
   private drawProps(viewW: number) {
     const ctx = this.ctx;
-    const left = this.camX - 140;
-    const right = this.camX + viewW + 140;
-    const top = this.camY - 160;
-    const bottom = this.camY + this.viewH + 160;
-    const visible = (x: number, y: number) => x > left && x < right && y > top && y < bottom;
+    const left = this.cullLeft(140);
+    const right = this.cullRight(viewW, 140);
     this.drawExploration(viewW);
     // practice target dummies: straw fox-shaped targets with
     // a hp bar; down for 2s after a KO, then back at full
     if (this.inPractice) {
       for (const t of this.practiceTargets) {
-        if (!visible(t.x, PRAC_Y - 24)) continue;
+        if (!this.hystPoint(t, t.x, PRAC_Y - 24, 140, 160)) continue;
         const down = this.time < t.downUntil;
         ctx.save();
         ctx.translate(t.x, PRAC_Y);
@@ -21342,8 +28360,10 @@ export class Game {
     // ----- springs -----
     // Gilded and unmistakable: a spring is a gold-rimmed red
     // cushion on a coil.
-    for (const sp of this.scene.springs) {
-      if (!visible(sp.x, sp.y)) continue;
+    const [psa, psb] = this.win(this.idxSpringsX, left - 180, right + 180);
+    for (let psi = psa; psi < psb; psi++) {
+      const sp = this.idxSprings[psi] as SpringPad;
+      if (!this.hystPoint(sp, sp.x, sp.y, 140, 160)) continue;
       if (this.perf) {
         ctx.fillStyle = "#e53935";
         ctx.fillRect(sp.x - 28, sp.y - 14, 56, 14);
@@ -21405,8 +28425,10 @@ export class Game {
     // checkpoint flags: pale until claimed this lap, then
     // gold with a wave — the respawn point, readable at a
     // glance from across the course
-    for (const cp of this.scene.checkpoints) {
-      if (!visible(cp.x, cp.y)) continue;
+    const [cpa, cpb] = this.win(this.idxCheckpointsX, left - 180, right + 180);
+    for (let cpi = cpa; cpi < cpb; cpi++) {
+      const cp = this.idxCheckpoints[cpi] as Checkpoint;
+      if (!this.hystPoint(cp, cp.x, cp.y, 140, 160)) continue;
       const claimed = this.activeCourseId === cp.courseId && this.checkpointHit;
       const wave = this.flat ? 0 : Math.sin(this.time * 6 + cp.x) * 3;
       ctx.fillStyle = "#37474f";
@@ -21430,13 +28452,23 @@ export class Game {
       // (user: 屋上に謎のゴールがある)
       if (cs.courseId !== this.districtId &&
           cs.courseId !== this.activeCourseId) continue;
-      if (visible(cs.goalX, cs.goalY))
+      // the flag stands 232 above its base point: cull on
+      // the flag, or its top pops in from below the frame
+      if (this.hystRect(cs, cs.goalX - 80, cs.goalY - 232, 160, 240, 64))
         this.drawGoalFlag(cs.goalX, cs.goalY, "#e53935", "ゴール");
+    }
+    const spikeSeen: Scene["spikes"] = [];
+    {
+      const [ska, skb] = this.win(this.idxSpikesX, left - 880, right + 180);
+      for (let ski = ska; ski < skb; ski++) {
+        const sp = this.idxSpikes[ski] as Scene["spikes"][number];
+        if (this.hystRect(sp, sp.x, sp.y, sp.w, sp.h, 64))
+          spikeSeen.push(sp);
+      }
     }
     if (!this.flat) {
       // steel teeth on a dark base bar, with a lit edge per tooth
-      for (const sp of this.scene.spikes) {
-        if (!visible(sp.x + sp.w / 2, sp.y)) continue;
+      for (const sp of spikeSeen) {
         ctx.fillStyle = "#455a64";
         roundRect(ctx, sp.x - 3, sp.y + sp.h - 5, sp.w + 6, 9, 4);
         ctx.fill();
@@ -21475,34 +28507,46 @@ export class Game {
       }
     } else {
       // flat modes: dark teeth on a base bar with crimson
-      // tips — three batched fills, danger unmistakable
+      // tips — three batched fills, danger unmistakable.
+      // パフォーマンス draws teeth three times wider: a
+      // wide spike bed was the single heaviest screen in
+      // that mode (78 teeth x 8 commands on 4F), and big
+      // teeth read at least as clearly as small ones.
+      // 軽量 keeps the 22px teeth and its current picture.
+      const toothW = this.perf ? 66 : 22;
       ctx.fillStyle = "#455a64";
-      for (const sp of this.scene.spikes) {
-        if (!visible(sp.x + sp.w / 2, sp.y)) continue;
+      for (const sp of spikeSeen)
         ctx.fillRect(sp.x - 3, sp.y + sp.h - 5, sp.w + 6, 9);
-      }
+      // teeth are fitted to the bed width (count rounded,
+      // width = bed / count) so the drawn teeth always
+      // cover the whole dangerous span — a floor count
+      // left up to a tooth-width of bare, still-dangerous
+      // bed at the far end in パフォーマンス
+      const fitted = (sp: Scene["spikes"][number]) => {
+        const n = Math.max(1, Math.round(sp.w / toothW));
+        return { n, w: sp.w / n };
+      };
       ctx.fillStyle = "#90a4ae";
       ctx.beginPath(); // every spike tooth in one path, one fill
-      for (const sp of this.scene.spikes) {
-        if (!visible(sp.x + sp.w / 2, sp.y)) continue;
-        const n = Math.floor(sp.w / 22);
+      for (const sp of spikeSeen) {
+        const { n, w } = fitted(sp);
         for (let i = 0; i < n; i++) {
-          ctx.moveTo(sp.x + i * 22, sp.y + sp.h);
-          ctx.lineTo(sp.x + i * 22 + 11, sp.y);
-          ctx.lineTo(sp.x + i * 22 + 22, sp.y + sp.h);
+          ctx.moveTo(sp.x + i * w, sp.y + sp.h);
+          ctx.lineTo(sp.x + i * w + w / 2, sp.y);
+          ctx.lineTo(sp.x + i * w + w, sp.y + sp.h);
           ctx.closePath();
         }
       }
       ctx.fill();
       ctx.fillStyle = "#e53935";
       ctx.beginPath();
-      for (const sp of this.scene.spikes) {
-        if (!visible(sp.x + sp.w / 2, sp.y)) continue;
-        const n = Math.floor(sp.w / 22);
+      for (const sp of spikeSeen) {
+        const { n, w } = fitted(sp);
+        const inset = w * 7 / 22;
         for (let i = 0; i < n; i++) {
-          ctx.moveTo(sp.x + i * 22 + 7, sp.y + 9);
-          ctx.lineTo(sp.x + i * 22 + 11, sp.y);
-          ctx.lineTo(sp.x + i * 22 + 15, sp.y + 9);
+          ctx.moveTo(sp.x + i * w + inset, sp.y + 9);
+          ctx.lineTo(sp.x + i * w + w / 2, sp.y);
+          ctx.lineTo(sp.x + i * w + w - inset, sp.y + 9);
           ctx.closePath();
         }
       }
@@ -21631,13 +28675,15 @@ export class Game {
 
   private gateSprites = new Map<string, HTMLCanvasElement>();
   private drawGates(viewW: number) {
-    const left = this.camX - 140;
-    const right = this.camX + viewW + 140;
-    const top = this.camY - 160;
-    const bottom = this.camY + this.viewH + 160;
-    for (const gt of this.scene.gates) {
-      if (!(gt.x > left && gt.x < right &&
-            gt.y > top && gt.y < bottom)) continue;
+    const left = this.cullLeft(140);
+    const right = this.cullRight(viewW, 140);
+    const [gta, gtb] = this.win(this.idxGatesX, left - 180, right + 180);
+    for (let gti = gta; gti < gtb; gti++) {
+      const gt = this.idxGates[gti] as Gate;
+      // the arch stands 364 above its base point: cull on
+      // the arch, or its top pops in from below the frame
+      if (!this.hystRect(gt, gt.x - 100, gt.y - 372, 200, 372, 64))
+        continue;
       this.drawGate(gt);
     }
   }
@@ -21752,6 +28798,9 @@ export class Game {
   }
 
   private drawNpc() {
+    if (!this.hystPoint(
+      "elder", floorOff(8) + 1366 + PW / 2, TOP_Y - PH / 2, 160))
+      return;
     if (this.perf) {
       const ctx = this.ctx;
       ctx.fillStyle = "#90a4ae";
@@ -21763,8 +28812,7 @@ export class Game {
     }
     // the elder at the summit: a grey fox, whatever the player
     // wears — sprite-blitted like the player
-    const ctx = this.ctx;
-    ctx.drawImage(
+    this.blitSprite(
       this.charSprite("idle", false, ELDER_SKIN, 1),
       floorOff(8) + 1366 + PW / 2 - 80, TOP_Y - PH + PH / 2 - 80, 160, 160,
     );
@@ -21806,14 +28854,27 @@ export class Game {
         : 0;
     // run already buckets by phase and remote foxes bob by
     // draw offset: a time bucket there only repainted the
-    // whole character vector 12x a second for nothing
+    // whole character vector 12x a second for nothing.
+    // cg-fps-spritekey-2214: idle/crouch keep the 4s sway
+    // cycle (that sway is the whole point of standing
+    // still); every action pose cycles in 1s — its tail
+    // and ear sway amplitudes are a few hundredths of a
+    // radian, and the 4s cycle multiplied poses x facing
+    // x 32 buckets into a fresh sprite every few frames
+    // of ordinary jumping (71 per 600 frames measured).
     const timeBucket = skinOverride || pose === "run"
       ? 0
-      : Math.floor(this.time * fps) % (fps * 4);
-    const motionFps = this.light || this.normal ? 12 : 24;
-    const motionBucket = skinOverride
-      ? 0
-      : Math.min(20, Math.floor(this.motionT * motionFps));
+      : Math.floor(this.time * fps) %
+        (pose === "idle" || pose === "crouch" ? fps * 4 : fps);
+    // cg-fps-spritekey-2214: the flourish clock is NOT part
+    // of the sprite key. drawCharacter never reads motionT
+    // (the flip/lean lives in poseTransform, applied live
+    // outside the sprite in drawPlayer), so keying on it
+    // repainted identical pixels: measured 187 fresh
+    // 160px sprites + alpha scans per 600 run/jump frames
+    // in 普通, the single largest JS cost in the workshop,
+    // athletic and duel alike. Pose + time bucket already
+    // describe every pixel the sprite can hold.
     // cg-normal-actor-0618: size the sprite to the pixels
     // it will actually cover (160 world px through the
     // camera scale and internal DPR, plus headroom),
@@ -21825,8 +28886,8 @@ export class Game {
       Math.ceil(160 * viewScale(this.cssW || 390, this.cssH || 590) *
         Math.max(1, this.lastDpr || 1) * 1.15 / 32) * 32));
     const key =
-      `3|${spritePx}|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
-      `${runBucket}|${timeBucket}|${motionBucket}|${hat}|${outfit}`;
+      `4|${spritePx}|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
+      `${runBucket}|${timeBucket}|${hat}|${outfit}`;
     let sprite = this.charSprites.get(key);
     if (!sprite) {
       if (this.charSprites.size > 420) this.charSprites.clear();
@@ -21837,7 +28898,7 @@ export class Game {
       const realMotionT = this.motionT;
       this.ctx = g;
       this.time = timeBucket / fps;
-      this.motionT = skinOverride ? 0 : motionBucket / motionFps;
+      this.motionT = 0;
       this.drawCharacter(
         63, 58, facing,
         runBucket * ((Math.PI * 2) / runSteps),
@@ -21854,11 +28915,22 @@ export class Game {
 
   private petSprite(): HTMLCanvasElement {
     const fps = this.light ? 6 : 10;
-    const timeBucket = Math.floor(this.time * fps) % (fps * 4);
-    const reactBucket = Math.min(20, Math.floor(this.petReactT * 24));
+    // cg-fps-spritekey-2214: 2s cycle, not 4s — the gait
+    // phase is not in the key, so a longer cycle only
+    // multiplied cached sprites without smoother motion
+    const timeBucket = Math.floor(this.time * fps) % (fps * 2);
+    // cg-fps-spritekey-2214: a reaction lasts 0.42-0.58s
+    // (drawPet's reactDur); after it the kind and bucket
+    // no longer change a pixel, so they leave the key
+    // instead of multiplying every time bucket by the
+    // last reaction the pet ever played
+    const reacting = this.petReactKind !== "none" &&
+      this.petReactT < 0.58;
+    const reactBucket = reacting
+      ? Math.min(20, Math.floor(this.petReactT * 24)) : 20;
     const key =
-      `1|${this.save.pet}|${this.petFacing}|${timeBucket}|` +
-      `${this.petReactKind}|${reactBucket}`;
+      `2|${this.save.pet}|${this.petFacing}|${timeBucket}|` +
+      `${reacting ? this.petReactKind : "none"}|${reactBucket}`;
     let sprite = this.petSprites.get(key);
     if (!sprite) {
       if (this.petSprites.size > 256) this.petSprites.clear();
@@ -22933,7 +30005,8 @@ export class Game {
       }
       case "suiseikama":
       case "gingatachi":
-      case "hajimari": {
+      case "hajimari":
+      case "oukanken": {
         aura(def.range * 0.62, 0, 44, def.glow);
         grip(1, 0, 16);
         guard(grad(-8, 8, [[0, def.glow], [1, def.color]]));
@@ -22968,14 +30041,116 @@ export class Game {
         sparkles(def.range * 0.72, 0, 30, "#d1c4e9");
         break;
       }
+      case "hisuiyabuki":
+      case "tasogarehou":
+      case "souhyoujuu":
+      case "shinenhou":
+      case "shionhou": {
+        // 探索武器 at full finish: the floor-coloured barrel
+        // carries the pedestal gem it rested on, ringed in
+        // gold — a relic read, distinct from shop cannons
+        aura(17, 0, 36, def.glow);
+        rr(-16, -1, 15, 11, 4, woodG);
+        barrel(-2, 0, 33, 14, grad(-8, 8, [
+          [0, def.glow], [0.45, def.color], [1, def.color],
+        ]));
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = 2.4;
+        for (const x of [5, 15, 25]) {
+          ctx.beginPath();
+          ctx.ellipse(x, 0, 2.2, 7.6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        gem(10, 0, 5, def.glow);
+        circ(31, 0, 3.6, grad(-4, 4, [
+          [0, "#ffffff"], [0.5, def.glow], [1, def.color],
+        ]));
+        sparkles(22, -5, 18, def.glow);
+        break;
+      }
+      case "nanatsu": {
+        // 777の星砲 at full finish: lacquered red cabinet,
+        // gold trim, three glowing 7 windows that light in
+        // turn, side lever with a ruby knob, star muzzle
+        aura(18, 0, 38, "rgba(229,57,53,0.9)");
+        rr(-17, -3, 16, 12, 5, woodG);
+        barrel(-1, 0, 31, 20, grad(-11, 10, [
+          [0, "#ffcdd2"], [0.4, "#e53935"], [1, "#7f0000"],
+        ]));
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = 2.6;
+        for (const x of [4, 24]) {
+          ctx.beginPath();
+          ctx.ellipse(x, 0, 2.6, 10.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        rr(6, -7, 17, 14, 3, grad(-7, 7, [
+          [0, "#ffffff"], [1, "#ffe0b2"],
+        ]));
+        for (let i = 0; i < 3; i++) {
+          const lit = Math.floor(t * 3 + i) % 3 === 0;
+          ctx.save();
+          if (lit) {
+            ctx.shadowColor = "#e53935";
+            ctx.shadowBlur = 9 + pulse * 6;
+          }
+          ctx.fillStyle = lit ? "#c62828" : "#ef9a9a";
+          ctx.font = "900 11px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("7", 10.5 + i * 5.8, 0.6);
+          ctx.restore();
+        }
+        ctx.strokeStyle = darkG;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(-3, -8);
+        ctx.lineTo(-9, -17);
+        ctx.stroke();
+        circ(-9.5, -18, 4, grad(-22, -14, [
+          [0, "#ffcdd2"], [0.45, "#e53935"], [1, "#7f0000"],
+        ]));
+        gem(29, 0, 5, "#ffd93b");
+        sparkles(20, 0, 22, "#ffcdd2");
+        break;
+      }
+      case "ougonpachi": {
+        // 黄金パチンコ砲 at full finish: polished gold
+        // barrel, a hopper tray of shining balls feeding
+        // the breech, one ball always chambered at the tip
+        aura(17, 0, 34, "rgba(255,179,0,0.9)");
+        rr(-16, 0, 15, 10, 4, woodG);
+        grain(-14, -3, 5, 2);
+        barrel(-2, 0, 33, 11, gold);
+        rr(-1, -12, 20, 6.5, 3, grad(-12, -5, [
+          [0, "#fff8e1"], [0.5, "#ffd93b"], [1, "#8d6e00"],
+        ]));
+        for (let i = 0; i < 3; i++)
+          circ(3.5 + i * 6.2, -12.5, 3.4, grad(-16, -9, [
+            [0, "#ffffff"], [0.45, "#ffd93b"], [1, "#c9a227"],
+          ]));
+        rivets([2, 12, 22], 0);
+        circ(31, 0, 3.8, grad(-4, 4, [
+          [0, "#ffffff"], [0.5, "#ffd93b"], [1, "#8d6e00"],
+        ]));
+        gem(8, 0, 3.6, "#fff8e1");
+        sparkles(22, -4, 16, "#fff8e1");
+        break;
+      }
       default: {
-        // any future weapon still gets material, trim and aura
-        aura(16, 0, 30, def.glow);
-        rr(-15, -3, 15, 11, 4, woodG);
-        barrel(0, 0, 31, 13, bodyG);
-        runes(7, 0, 3, def.glow);
-        gem(8, 0, 4.4, def.color);
-        sparkles(24, 0, 18, def.glow);
+        // signature weapons (極光/彗星/天の川 and the newest
+        // shelf) draw their own silhouette at full finish
+        if (WEAPON_LOOK[def.id]) {
+          drawWeaponLookShape(ctx, def, true, t);
+          sparkles(24, 0, 18, def.glow);
+        } else {
+          aura(16, 0, 30, def.glow);
+          rr(-15, -3, 15, 11, 4, woodG);
+          barrel(0, 0, 31, 13, bodyG);
+          runes(7, 0, 3, def.glow);
+          gem(8, 0, 4.4, def.color);
+          sparkles(24, 0, 18, def.glow);
+        }
       }
     }
   }
@@ -23180,11 +30355,12 @@ export class Game {
       case "suiseikama":
       case "gingatachi":
       case "hajimari":
+      case "oukanken":
       case "shuuenken": {
         // blades from the body: grip, guard, then the edge
         // out to the exact reach — length and heft tell
         // the weapon apart at a glance
-        const big = def.id === "shuuenken" || def.id === "hajimari" || def.id === "gingatachi";
+        const big = def.id === "shuuenken" || def.id === "hajimari" || def.id === "gingatachi" || def.id === "oukanken";
         const len = def.range - 23;
         const wid = big ? 8 : def.id === "bokken" ? 6 : 4.4;
         ctx.strokeStyle = "#37474f";
@@ -23307,7 +30483,100 @@ export class Game {
         star4(ctx, 26, -8, 4);
         break;
       }
+      case "hisuiyabuki":
+      case "tasogarehou":
+      case "souhyoujuu":
+      case "shinenhou":
+      case "shionhou": {
+        // 探索武器: floor-coloured barrel, gold rings and
+        // the pedestal gem set into the breech
+        ctx.fillStyle = wood;
+        roundRect(ctx, -16, 1, 15, 8, 3);
+        ctx.fill();
+        ctx.fillStyle = def.color;
+        roundRect(ctx, -2, -6, 34, 12, 6);
+        ctx.fill();
+        ctx.fillStyle = "#c9a227";
+        for (const x of [5, 15, 25]) ctx.fillRect(x, -6, 2.6, 12);
+        ctx.fillStyle = def.glow;
+        star4(ctx, 10, 0, 6);
+        ctx.fillStyle = "#263238";
+        ctx.beginPath();
+        ctx.arc(32, 0, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case "nanatsu": {
+        // 777の星砲: a slot-machine cannon — red cabinet
+        // body, three lit windows, a lever on the side and
+        // a star muzzle; the windows blink in turn
+        ctx.fillStyle = "#6d4c41";
+        roundRect(ctx, -16, -2, 15, 11, 4);
+        ctx.fill();
+        ctx.fillStyle = def.color;
+        roundRect(ctx, -2, -10, 30, 20, 7);
+        ctx.fill();
+        ctx.fillStyle = "#fff8e1";
+        roundRect(ctx, 2, -6.5, 19, 13, 3);
+        ctx.fill();
+        for (let i = 0; i < 3; i++) {
+          const lit = Math.floor(this.time * 3 + i) % 3 === 0;
+          ctx.fillStyle = lit ? "#e53935" : "#ef9a9a";
+          ctx.font = "900 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("7", 6.5 + i * 6.5, 0.5);
+        }
+        ctx.strokeStyle = "#37474f";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-4, -8);
+        ctx.lineTo(-9, -16);
+        ctx.stroke();
+        ctx.fillStyle = "#e53935";
+        ctx.beginPath();
+        ctx.arc(-9.5, -17, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#311b4d";
+        ctx.beginPath();
+        ctx.arc(28, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffd93b";
+        star4(ctx, 28, 0, 4.4);
+        break;
+      }
+      case "ougonpachi": {
+        // 黄金パチンコ砲: a golden rapid gun with a ball
+        // hopper on top — three gold balls queue in the
+        // tray and the next one rides the barrel
+        ctx.fillStyle = "#8d5a2b";
+        roundRect(ctx, -15, 1, 15, 8, 3);
+        ctx.fill();
+        ctx.fillStyle = def.color;
+        roundRect(ctx, -2, -4, 32, 9, 4.5);
+        ctx.fill();
+        ctx.fillStyle = "#c9a227";
+        roundRect(ctx, 0, -11, 18, 6, 3);
+        ctx.fill();
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = i === 2 ? "#fff8e1" : "#ffd93b";
+          ctx.beginPath();
+          ctx.arc(4 + i * 6, -11.5, 3.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#6d4c00";
+        ctx.beginPath();
+        ctx.arc(30, 0.5, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff8e1";
+        star4(ctx, 10, 0.5, 3.6);
+        break;
+      }
       default: {
+        if (WEAPON_LOOK[def.id]) {
+          drawWeaponLookShape(ctx, def, false, this.time);
+          break;
+        }
         // ひのきのパチンコ: a forked twig and a band
         ctx.strokeStyle = wood;
         ctx.lineWidth = 4.5;
@@ -23341,10 +30610,19 @@ export class Game {
   private drawArenaDecor(viewW: number) {
     const ctx = this.ctx;
     const t = this.time;
+    // cg-hudavoid-0935: every piece below used to paint
+    // whenever its x was in range, whatever the camera's
+    // height — from the hall and workshop the whole
+    // colosseum set (nameplate, banners, torches, trophy)
+    // was path-filled ~800px under the screen each frame.
+    // Cull by y as well; margins cover sway and bob, so
+    // the picture on screen is identical at any quality.
+    void viewW;
     // warp pads on the tower roofs, labelled so the flank
     // route reads at a glance
-    for (const pad of ARENA_PADS) {
-      if (pad.x < this.camX - 90 || pad.x > this.camX + viewW + 90) continue;
+    for (const pad of this.arenaMap().pads) {
+      if (!this.hystRect(pad, pad.x - 40, pad.y - 70, 80, 86, 64))
+        continue;
       ctx.save();
       ctx.fillStyle = "rgba(171,71,188,0.35)";
       ctx.beginPath();
@@ -23363,28 +30641,30 @@ export class Game {
     // nobody wonders where the battle area is once inside
     {
       const cx = FLOOR_W / 2;
-      if (cx > this.camX - 320 && cx < this.camX + viewW + 320) {
+      if (this.hystRect(
+        "arenaName", cx - 240, ARENA_Y - 892, 480, 112, 64)) {
         const grad = ctx.createLinearGradient(0, ARENA_Y - 880, 0, ARENA_Y - 790);
         grad.addColorStop(0, "#3d1030");
         grad.addColorStop(1, "#6e1430");
         ctx.fillStyle = grad;
-        roundRect(ctx, cx - 190, ARENA_Y - 884, 380, 96, 20);
+        roundRect(ctx, cx - 240, ARENA_Y - 884, 480, 96, 20);
         ctx.fill();
         ctx.strokeStyle = "#ffd93b";
         ctx.lineWidth = 4;
-        roundRect(ctx, cx - 190, ARENA_Y - 884, 380, 96, 20);
+        roundRect(ctx, cx - 240, ARENA_Y - 884, 480, 96, 20);
         ctx.stroke();
-        ctx.font = `900 54px ${FONT_DISPLAY}`;
+        ctx.font = `900 42px ${FONT_DISPLAY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#ffd93b";
-        ctx.fillText("⚔ 決闘場 ⚔", cx, ARENA_Y - 834);
+        ctx.fillText(`⚔ ${this.arenaMap().name} ⚔`, cx, ARENA_Y - 834);
       }
     }
     // hanging banners along the back wall
     for (let i = 0; i < 7; i++) {
       const bx = 260 + i * 360;
-      if (bx < this.camX - 120 || bx > this.camX + viewW + 120) continue;
+      if (!this.hystRect(
+        `banner:${i}`, bx - 42, ARENA_Y - 816, 84, 196, 64)) continue;
       const sway = this.perf ? 0 : Math.sin(t * 1.6 + i * 1.3) * 3;
       ctx.fillStyle = i % 2 === 0 ? "#6a1b9a" : "#ad1457";
       ctx.beginPath();
@@ -23407,7 +30687,8 @@ export class Game {
       [FLOOR_W / 2 - 90, ARENA_Y - 280], [FLOOR_W / 2 + 90, ARENA_Y - 280],
     ];
     for (const [tx, ty] of torches) {
-      if (tx < this.camX - 80 || tx > this.camX + viewW + 80) continue;
+      if (!this.hystRect(
+        `torch:${tx},${ty}`, tx - 52, ty - 130, 104, 138, 64)) continue;
       ctx.fillStyle = "#4e342e";
       ctx.fillRect(tx - 3, ty - 34, 6, 34);
       ctx.fillStyle = "#6d4c41";
@@ -23433,7 +30714,8 @@ export class Game {
     }
     // the champion's trophy above the centre pillar
     const cx = FLOOR_W / 2;
-    if (cx > this.camX - 120 && cx < this.camX + viewW + 120) {
+    if (this.hystRect(
+      "trophy", cx - 40, ARENA_Y - 580, 80, 90, 64)) {
       const bob = this.perf ? 0 : Math.sin(t * 1.8) * 4;
       const ty = ARENA_Y - 540 + bob;
       ctx.fillStyle = "#ffb300";
@@ -23475,6 +30757,9 @@ export class Game {
     for (const sw of this.swings) {
       if (sw.t > sw.dur) continue; // recovery: blade only
       const def = weaponById(sw.weapon);
+      // sector outside the frame paints nothing; the hit
+      // test in updateProjectiles is untouched
+      if (!this.hystPoint(sw, sw.x, sw.y, def.range + 90)) continue;
       const tier = weaponTier(def);
       const k = Math.min(1, sw.t / sw.dur);
       const arc = meleeArc(def);
@@ -23598,6 +30883,14 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     for (const p of this.projectiles) {
+      // cg-fixedstep-1010: a shot whose head and trail
+      // are both off-screen paints nothing (margin covers
+      // the longest tier trail); flight/hit logic in
+      // updateProjectiles is untouched
+      if (!this.hystPoint(p, p.x, p.y, 140)) {
+        this.projCulled += 1;
+        continue;
+      }
       const def = weaponById(p.weapon);
       const tier = weaponTier(def);
       const sp = Math.hypot(p.vx, p.vy) || 1;
@@ -23720,6 +31013,10 @@ export class Game {
     // afterimages of the fast flourishes, fading behind
     // (きれいMAXはいつも、自動・普通は絢爛以上のスキンで)
     for (const a of this.afterimages) {
+      if (!this.hystPoint(a, a.x, a.y, 120)) {
+        this.fxCulled += 1;
+        continue;
+      }
       ctx.save();
       ctx.globalAlpha = Math.min(0.4, a.life * 1.3);
       ctx.translate(a.x + PW / 2, a.y + PH / 2);
@@ -23734,7 +31031,7 @@ export class Game {
         roundRect(ctx, -PW / 2, -PH / 2 + 6, PW, PH - 6, 11);
         ctx.fill();
         ctx.globalAlpha = Math.min(0.34, a.life * 1.1);
-        ctx.drawImage(
+        this.blitSprite(
           this.charSprite(a.pose, a.pose === "glide"),
           -80, -80, 160, 160,
         );
@@ -23932,7 +31229,7 @@ export class Game {
     } else if (this.flat) {
       // cached character sprite: one blit, full illustration,
       // at auto/light/performance alike
-      ctx.drawImage(
+      this.blitSprite(
         this.charSprite(pose, gliding, undefined, faceEff),
         PW / 2 - 80, PH / 2 - 80, 160, 160,
       );
@@ -23979,20 +31276,24 @@ export class Game {
       } else if (isMelee(def) && ownSwing) {
         aim = this.swingSweep(ownSwing);
       } else if (isMelee(def)) {
+        // the weapon's own stance: pitch, bob tempo, glide
+        // and dash offsets are authored per weapon
+        const wm = weaponMotionOf(def);
+        const bob = Math.sin(this.time * wm.bobFreq) * wm.bobAmp;
         const rest = gliding
-          ? this.glidePitch + Math.sin(this.time * 7) * 0.05 + 0.1
-          : pose === "run"
-            ? 0.14 + Math.sin(this.runPhase) * 0.09
-            : pose === "crouch"
-              ? 0.38
-              : !this.grounded
-                ? Math.max(-0.3, Math.min(0.55, this.vy * 0.00045)) + 0.08
-                : 0.12 + Math.sin(this.time * 2) *
-                    (0.04 + weaponTier(def) * 0.022) +
-                  // a dear blade idly flourishes in the paw
-                  (weaponTier(def) >= 4
-                    ? Math.sin(this.time * 1.3) * 0.16
-                    : 0);
+          ? this.glidePitch + wm.glide +
+            Math.sin(this.time * wm.bobFreq) * wm.bobAmp * 0.6
+          : pose === "dash"
+            ? wm.stance + wm.dash + bob * 0.5
+            : pose === "run"
+              ? wm.stance + Math.sin(this.runPhase) *
+                  (0.05 + wm.bobAmp)
+              : pose === "crouch"
+                ? wm.stance + 0.26
+                : !this.grounded
+                  ? Math.max(-0.3, Math.min(0.55,
+                      this.vy * 0.00045)) + wm.stance * 0.6
+                  : wm.stance + bob;
         aim = this.facing === 1 ? rest : Math.PI - rest;
       } else {
         // muzzle rise: the gun climbs against the kick
@@ -24013,17 +31314,24 @@ export class Game {
       // melee geometry is drawn from the body centre, so
       // the tip lands exactly def.range away; a gun sits
       // in the paw as before
+      // a gun rides its own stance: grip height and bob
+      // tempo per weapon, pitched with glide/dash; the aim
+      // angle itself stays on the reticle line
+      const gwm = weaponMotionOf(def);
+      const gripBob = this.perf ? 0
+        : Math.sin(this.time * gwm.bobFreq) * gwm.bobAmp * 14 +
+          (gliding ? gwm.glide * 10 : pose === "dash" ? gwm.dash * 8 : 0);
       const wx = isMelee(def)
         ? this.px + PW / 2 + (eframe ? faceEff * eframe.player.dx : 0)
         : this.px + PW / 2 +
           (eframe ? faceEff * eframe.player.dx : 0) +
-          Math.cos(aim) * 14;
+          Math.cos(aim) * 14 - Math.sin(aim) * gripBob;
       const wy = isMelee(def)
         ? this.py + PH / 2 + 8 + (this.crouching ? 10 : 0) +
           (eframe ? eframe.player.dy : 0)
         : this.py + PH / 2 + 12 + (this.crouching ? 10 : 0) +
           (eframe ? eframe.player.dy : 0) +
-          Math.sin(aim) * 14;
+          Math.sin(aim) * 14 + Math.cos(aim) * gripBob;
       if (!isMelee(def) && !eframe) {
         // the reticle is always on for a gun: a sight line
         // to the weapon's true reach (the projectile dies
@@ -25349,6 +32657,41 @@ export class Game {
       ctx.quadraticCurveTo(-18 + flow * 0.6, 14 + lift * 0.7, -14, 22 + lift * 0.5);
       ctx.quadraticCurveTo(-10, 8, -6, 4);
       ctx.closePath();
+    } else if (outfit.id === "ryosou") {
+      // twin coat tails split around the tail, streaming
+      // flat in a dash and pooling in a crouch
+      for (const side of [0, 1]) {
+        const sx0 = side === 0 ? -9 : -2;
+        ctx.beginPath();
+        ctx.moveTo(sx0, 0);
+        ctx.quadraticCurveTo(
+          sx0 - 13 + flow, 10 + sway + lift * 0.5 + side * 3,
+          sx0 - 15 + flow * 0.8, 25 + lift + side * 2);
+        ctx.quadraticCurveTo(
+          sx0 - 6 + flow * 0.4, 20 + lift * 0.6, sx0 + 1, 12);
+        ctx.closePath();
+        ctx.fill(); outline(1.7);
+      }
+      ctx.strokeStyle = outfit.accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-24 + flow * 0.8, 24 + lift);
+      ctx.lineTo(-17 + flow * 0.8, 26 + lift);
+      ctx.moveTo(-17 + flow * 0.8, 26 + lift);
+      ctx.lineTo(-10 + flow * 0.8, 27 + lift);
+      ctx.stroke();
+    } else if (outfit.id === "yozora") {
+      // a long night train with a wavy star hem
+      ctx.moveTo(-6, -4);
+      ctx.quadraticCurveTo(-26 + flow, 2 + sway + lift * 0.4,
+        -29 + flow, 22 + sway + lift);
+      for (let i = 0; i <= 4; i++) {
+        const hx = -29 + flow + i * 6.5;
+        ctx.quadraticCurveTo(hx + 3, 26 + lift + (i % 2) * 2.4,
+          hx + 6.5, 23 + lift);
+      }
+      ctx.quadraticCurveTo(-8, 10, -5, 2);
+      ctx.closePath();
     } else if (outfit.id === "dress") {
       ctx.moveTo(-8, 2);
       ctx.quadraticCurveTo(-22 + flow * 0.5, 12 + sway + lift * 0.5, -20, 24 + lift);
@@ -25611,6 +32954,44 @@ export class Game {
         ctx.arc(1, 1, 3, 0, Math.PI * 2);
         ctx.fill();
         if (outfit.id === "royal") star4(ctx, -8, 8, 4.4);
+      } else if (outfit.id === "ryosou") {
+        // crossed sash with a star clasp, strap pockets
+        ctx.strokeStyle = outfit.accent;
+        ctx.lineWidth = 4.4;
+        ctx.beginPath();
+        ctx.moveTo(-12, -1 + sway * 0.4);
+        ctx.lineTo(11, 13 + sway * 0.4);
+        ctx.stroke();
+        star4(ctx, 0, 6, 4.6);
+        ctx.fillStyle = this.shade(outfit.main, -0.28);
+        for (const px of [-11, 6]) {
+          roundRect(ctx, px, 9, 7, 5.4, 1.5);
+          ctx.fill(); outline(1.1);
+        }
+      } else if (outfit.id === "yozora") {
+        // constellation stitched across the chest
+        const stars: [number, number][] = [
+          [-9, 1], [-4, 5], [1, 2], [6, 7], [10, 3], [3, 11],
+        ];
+        ctx.strokeStyle = "rgba(179,229,252,0.75)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        stars.forEach(([sx2, sy2], i) => {
+          if (i === 0) ctx.moveTo(sx2, sy2 + sway * 0.3);
+          else ctx.lineTo(sx2, sy2 + sway * 0.3);
+        });
+        ctx.stroke();
+        ctx.fillStyle = outfit.accent;
+        for (const [sx2, sy2] of stars)
+          star4(ctx, sx2, sy2 + sway * 0.3, 2.5);
+        ctx.fillStyle = "#fff9c4";
+        ctx.beginPath();
+        ctx.arc(-8, 12, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = outfit.main;
+        ctx.beginPath();
+        ctx.arc(-6.6, 11, 3.1, 0, Math.PI * 2);
+        ctx.fill();
       } else if (outfit.id === "robe") {
         star4(ctx, -6, 6, 4);
         star4(ctx, 7, 12, 3.4);
@@ -25994,7 +33375,16 @@ export class Game {
     // パフォーマンス draws almost no particles; the gold
     // sparkles that mark emote/bonding stages and the text
     // popups below are the payoff and always stay.
+    // cg-fixedstep-1010: off-screen particles/popups are
+    // not painted at all (bursts on another floor, duel
+    // fx across the arena) — the margin covers the
+    // largest sprite a particle can blit (80px medallion,
+    // ring growth) so nothing visible pops at the edge.
     for (const p of this.particles) {
+      if (!this.hystPoint(p, p.x, p.y, 96)) {
+        this.fxCulled += 1;
+        continue;
+      }
       if (this.perf && p.shape !== "sparkle") continue;
       ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.6));
       if (p.shape === "sparkle") {
@@ -26043,7 +33433,7 @@ export class Game {
           g.stroke();
           drawIcon(g, p.icon as string, 40, 40, p.size, "#5d4037", "#f57c00");
         });
-        ctx.drawImage(sprite, p.x - 40, p.y - 40, 80, 80);
+        this.blitSprite(sprite, p.x - 40, p.y - 40, 80, 80);
       } else if (p.shape && !this.flat) {
         const sizeBucket = Math.round(p.size * 2) / 2;
         const sprite = this.particleSprite(
@@ -26067,6 +33457,13 @@ export class Game {
       }
     }
     for (const p of this.popups) {
+      // popup text is centred and can run ~200px wide;
+      // the wider margin keeps a half-visible reward
+      // readout from being culled at the frame edge
+      if (!this.hystPoint(p, p.x, p.y, 216, 96)) {
+        this.fxCulled += 1;
+        continue;
+      }
       ctx.globalAlpha = Math.min(1, p.life / 0.5);
       const px = this.perf ? Math.round(p.size * 1.45)
         : this.flat ? Math.round(p.size * 1.25) : Math.round(p.size * 1.35);
@@ -26640,6 +34037,18 @@ export function drawIcon(
         ctx.stroke();
       }
       break;
+    case "wallclaw": {
+      // carved wall with three claw marks raked across it
+      ctx.fillStyle = main;
+      roundRect(ctx, -14, -13, 12, 26, 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      for (const y of [-6, 1, 8]) ctx.fillRect(-14, y, 12, 2);
+      line([[-2, -11], [7, 2]], 3.4, accent);
+      line([[3, -12], [12, 1]], 3.4, accent);
+      line([[8, -11], [15, -1]], 3.4, accent);
+      break;
+    }
     case "crownstamp":
     case "crown":
       crown(0, 0, 1);
@@ -26711,6 +34120,59 @@ export function drawIcon(
       line([[1, 1], [12, 9]], 5, "#8d5a2b");
       line([[9, -12], [0, -1], [12, 9]], 2.6, red);
       circle(2, -1, 4.6, gold);
+      break;
+    case "hisuiyabuki":
+    case "tasogarehou":
+    case "souhyoujuu":
+    case "shinenhou":
+    case "shionhou": {
+      // 探索武器: floor-coloured barrel with gold rings
+      const w = WEAPONS.find((x) => x.id === id);
+      ctx.fillStyle = "#8d5a2b";
+      roundRect(ctx, -15, 2, 12, 7, 3);
+      ctx.fill();
+      ctx.fillStyle = w?.color ?? "#37474f";
+      roundRect(ctx, -4, -5, 20, 11, 5);
+      ctx.fill();
+      ctx.fillStyle = gold;
+      for (const x of [1, 8]) ctx.fillRect(x, -5, 2.2, 11);
+      ctx.fillStyle = w?.glow ?? white;
+      star4(ctx, 4, 0, 4.6);
+      circle(16, 0, 3.2, "#263238");
+      break;
+    }
+    case "nanatsu":
+      // slot cabinet with three 7 windows and a lever
+      ctx.fillStyle = red;
+      roundRect(ctx, -13, -11, 24, 22, 5);
+      ctx.fill();
+      ctx.fillStyle = white;
+      roundRect(ctx, -10, -6, 18, 11, 3);
+      ctx.fill();
+      ctx.fillStyle = red;
+      ctx.font = "900 9.5px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = 0; i < 3; i++) ctx.fillText("7", -6.5 + i * 6, 0);
+      line([[11, -8], [15, -14]], 3, "#37474f");
+      circle(15.5, -14.5, 3.2, red);
+      ctx.fillStyle = goldL;
+      star4(ctx, -1, 8.5, 3.4);
+      break;
+    case "ougonpachi":
+      // golden gun with a hopper of balls
+      ctx.fillStyle = "#8d5a2b";
+      roundRect(ctx, -15, 2, 12, 7, 3);
+      ctx.fill();
+      ctx.fillStyle = gold;
+      roundRect(ctx, -5, -3, 20, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = "#c9a227";
+      roundRect(ctx, -4, -9, 15, 5, 2.5);
+      ctx.fill();
+      circle(-0.5, -9.5, 3, goldL);
+      circle(5.5, -9.5, 3, goldL);
+      circle(14, 1, 3.4, goldL);
       break;
     case "starbow":
       ctx.strokeStyle = "#8d5a2b";
@@ -26795,6 +34257,7 @@ export function drawIcon(
     case "tantou":
     case "tsukikage":
     case "sousei":
+    case "oukanken":
     case "shuuenken": {
       // a blade on the diagonal, grip at lower left
       const w = WEAPONS.find((x) => x.id === id);
@@ -26809,7 +34272,7 @@ export function drawIcon(
       ctx.closePath();
       ctx.fill();
       if (id === "sousei") line([[2, 13], [14, 2]], 3.4, w?.glow ?? white);
-      if (id === "shuuenken") {
+      if (id === "shuuenken" || id === "oukanken") {
         ctx.fillStyle = goldL;
         star4(ctx, 3, -3, 5);
       }
@@ -26955,7 +34418,9 @@ export function drawIcon(
     case "armor":
     case "ninja":
     case "suit":
-    case "royal": {
+    case "royal":
+    case "ryosou":
+    case "yozora": {
       const o = outfitById(id);
       ctx.fillStyle = o.main;
       ctx.beginPath();
@@ -26984,6 +34449,30 @@ export function drawIcon(
         ctx.quadraticCurveTo(0, 13, -12, 9);
         ctx.closePath(); ctx.fill();
         star4(ctx, 3, -4, 4);
+      } else if (id === "ryosou") {
+        // crossed sash over the chest, split hem below
+        line([[-8, -11], [8, 3]], 4.2, o.accent);
+        line([[8, -11], [-8, 3]], 4.2, o.accent);
+        circle(0, -4, 3, o.accent);
+        ctx.fillStyle = o.main;
+        ctx.beginPath();
+        ctx.moveTo(-12, 8); ctx.lineTo(-2, 8); ctx.lineTo(-7, 17);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(12, 8); ctx.lineTo(2, 8); ctx.lineTo(7, 17);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = o.accent;
+        star4(ctx, -7, 13, 3);
+        star4(ctx, 7, 13, 3);
+      } else if (id === "yozora") {
+        // constellation stitched across the long hem
+        line([[-8, 2], [-3, 8], [3, 5], [8, 11]], 1.6, o.accent);
+        circle(-8, 2, 2.2, o.accent);
+        circle(-3, 8, 2.6, white);
+        circle(3, 5, 2.2, o.accent);
+        circle(8, 11, 2.6, white);
+        star4(ctx, 5, -7, 4);
+        ctx.fillRect(-12, 13.5, 24, 2.6);
       } else {
         star4(ctx, 0, 0, 5.4);
         ctx.fillRect(-12, 9, 24, 3.4);
@@ -26992,7 +34481,16 @@ export function drawIcon(
     }
     default: {
       const w = WEAPONS.find((x) => x.id === id);
-      if (w) {
+      if (w && WEAPON_LOOK[w.id]) {
+        const look = WEAPON_LOOK[w.id] as WeaponLook;
+        ctx.save();
+        ctx.rotate(-0.55);
+        const sc = 27 / (look.len + 16);
+        ctx.scale(sc, sc);
+        ctx.translate(-look.len * 0.32, 0);
+        drawWeaponLookShape(ctx, w, false, 0);
+        ctx.restore();
+      } else if (w) {
         ctx.fillStyle = "#37474f";
         roundRect(ctx, -16, -2, 13, 10, 4);
         ctx.fill();
@@ -27106,6 +34604,20 @@ export function drawPet(
       // ducks into the shell, pops back out
       ctx.translate(0, hop * 3.5);
       ctx.scale(1 + hop * 0.1, 1 - hop * 0.16);
+    } else if (id === "hotaru") {
+      // light flares and it spirals up, startled
+      ctx.translate(Math.sin(rk * Math.PI * 4) * 6, -hop * 15);
+      ctx.rotate(Math.sin(rk * Math.PI * 4) * 0.4);
+      ctx.scale(1 + hop * 0.24, 1 + hop * 0.24);
+    } else if (id === "kageko") {
+      // pounces after the fox, tail streaming
+      if (react === "double" || react === "triple")
+        ctx.rotate(-rk * Math.PI * 2);
+      else {
+        ctx.translate(hop * 7, -hop * 13);
+        ctx.rotate(-hop * 0.4);
+        ctx.scale(1 + hop * 0.2, 1 - hop * 0.1);
+      }
     }
     if (pretty && react === "land") {
       ctx.scale(1 + hop * 0.16, 1 - hop * 0.2);
@@ -27120,7 +34632,7 @@ export function drawPet(
     const offsets: Record<string, number> = {
       hiyoko: 0, yukiusagi: 1.3, koneko: 2.1, dragon: 0.7,
       kujira: 2.8, kintori: 1.7, mimizuku: 3.4, kurage: 0.4,
-      kame: 4.1, minikart: 2.6,
+      kame: 4.1, minikart: 2.6, hotaru: 0.9, kageko: 3.0,
     };
     const cycle = (time + (offsets[id] ?? 0)) % 6;
     if (cycle < 1.1) {
@@ -27158,6 +34670,15 @@ export function drawPet(
       } else if (id === "kame") {
         ctx.translate(0, env * 3);
         ctx.scale(1 + env * 0.07, 1 - env * 0.12);
+      } else if (id === "hotaru") {
+        // a small spiral loop, light swelling
+        ctx.translate(Math.sin(v * Math.PI * 2) * 7,
+          -env * 8 + Math.cos(v * Math.PI * 2) * 3);
+        ctx.scale(1 + env * 0.16, 1 + env * 0.16);
+      } else if (id === "kageko") {
+        // tail-chase spin, then a proud sit
+        ctx.rotate(Math.sin(v * Math.PI * 2) * 0.5 * env);
+        ctx.translate(0, -env * 4);
       }
     }
   }
@@ -27169,6 +34690,7 @@ export function drawPet(
       ? (Math.sin(time * 1.7) > 0.45 || reacting
           ? Math.sin(time * 13) * 0.5 : 0.12) // soars, flaps in bursts
     : id === "kujira" ? Math.sin(phase) * 0.3
+    : id === "hotaru" ? Math.sin(time * 34) * 0.7
     : Math.sin(time * 10) * 0.35;
   const circle = (x: number, y: number, r: number, fill: string) => {
     ctx.fillStyle = fill;
@@ -27501,6 +35023,113 @@ export function drawPet(
     circle(12.5, 1, 5, "#81c784");
     eye(13.5, -0.5);
     cheek(10.5, 3);
+  } else if (id === "hotaru") {
+    // star firefly: striped body, blurred wings, and a
+    // belly light that pulses on its own clock
+    const pulse = 0.55 + 0.45 * Math.sin(time * 3.1);
+    const glowR = 9 + pulse * 7 + (reacting ? hop * 6 : 0);
+    const glow = ctx.createRadialGradient(0, 7, 1, 0, 7, glowR + 8);
+    glow.addColorStop(0, `rgba(255,241,150,${0.75 * pulse + 0.2})`);
+    glow.addColorStop(1, "rgba(255,241,150,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 7, glowR + 8, 0, Math.PI * 2);
+    ctx.fill();
+    // antennae with star tips, swaying against the flight
+    ctx.strokeStyle = "#4e342e";
+    ctx.lineWidth = 1.7;
+    for (const dir of [-1, 1]) {
+      const swayA = Math.sin(time * 5 + dir) * 1.8 -
+        Math.min(3, speed * 0.008);
+      ctx.beginPath();
+      ctx.moveTo(6, -6);
+      ctx.quadraticCurveTo(10 + dir * 2, -12,
+        13 + swayA, -14 + dir * 2.4);
+      ctx.stroke();
+      ctx.fillStyle = "#ffd93b";
+      star4(ctx, 13 + swayA, -14 + dir * 2.4, 2.6);
+    }
+    wing(-2, -3, "rgba(225,245,254,0.85)", 1.05);
+    ell(-1, 4, 10, 8.6, 0.25, "#5d4037");
+    // glowing belly segments
+    ell(2.5, 7.5, 6.4, 5, 0.25,
+      pulse > 0.72 ? "#fff59d" : "#ffee58");
+    ctx.strokeStyle = "rgba(93,64,55,0.55)";
+    ctx.lineWidth = 1.3;
+    for (const gx of [-1, 2.6, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 3.4);
+      ctx.quadraticCurveTo(gx + 1.4, 7.5, gx, 11.4);
+      ctx.stroke();
+    }
+    circle(8.5, -2.5, 6, "#4e342e");
+    eye(10, -3.5);
+    cheek(6.5, 0.5);
+    // six little legs paddling in the air
+    ctx.strokeStyle = "#4e342e";
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 3; i++) {
+      const paddle = Math.sin(phase * 2.4 + i * 2.1) * 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-3 + i * 4.4, 10);
+      ctx.lineTo(-4.4 + i * 4.4 + paddle, 14.5);
+      ctx.stroke();
+    }
+  } else if (id === "kageko") {
+    // shadow fox kit: big ears, a tail that wags on its
+    // own beat, paws kneading when idle
+    const wag = Math.sin(time * (idle ? 7.5 : 11)) *
+      (idle ? 0.34 : 0.2);
+    ctx.strokeStyle = "#37474f";
+    ctx.lineWidth = 6.4;
+    ctx.beginPath();
+    ctx.moveTo(-8, 8);
+    ctx.quadraticCurveTo(-17, 7 + wag * 8,
+      -16, -3 + wag * 11);
+    ctx.stroke();
+    ctx.fillStyle = "#eceff1";
+    ctx.beginPath();
+    ctx.ellipse(-16, -3 + wag * 11, 4.4, 5.4, wag, 0,
+      Math.PI * 2);
+    ctx.fill();
+    for (const ex of [-6, 5]) {
+      const flop = Math.sin(phase - 0.6) *
+        (0.08 + Math.min(0.22, speed * 0.0005));
+      ctx.fillStyle = "#455a64";
+      ctx.beginPath();
+      ctx.moveTo(ex - 4.6, -4);
+      ctx.lineTo(ex + flop * 8, -14.5);
+      ctx.lineTo(ex + 5, -3.6);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#b39ddb";
+      ctx.beginPath();
+      ctx.moveTo(ex - 2, -5.4);
+      ctx.lineTo(ex + flop * 6, -11.4);
+      ctx.lineTo(ex + 2.6, -5);
+      ctx.closePath(); ctx.fill();
+    }
+    ell(0, 3, 10.5, 9.5, 0, "#455a64");
+    ell(3.5, 6.5, 5.5, 5, 0, "#eceff1");
+    // star marking on the forehead
+    ctx.fillStyle = "#ffd93b";
+    star4(ctx, 3, -6.4, 3.2);
+    eye(6, -0.5);
+    circle(10.6, 3.2, 1.8, "#263238");
+    cheek(2, 4);
+    if (idle && !reacting) {
+      // kneading paws, alternating
+      for (const side of [0, 1]) {
+        const knead = Math.max(0,
+          Math.sin(time * 6.4 + side * Math.PI)) * 3;
+        ctx.strokeStyle = "#455a64";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(4 + side * 5, 10);
+        ctx.lineTo(6 + side * 5, 13.6 - knead);
+        ctx.stroke();
+        circle(6 + side * 5, 13.6 - knead, 2.7, "#eceff1");
+      }
+    }
   }
   if (pretty) {
     // finer markings per pet, over the unchanged body:
@@ -27596,6 +35225,18 @@ export function drawPet(
       ctx.stroke();
       ctx.fillStyle = "#ffd93b";
       star4(ctx, -10, -7.5, 2.6);
+    } else if (id === "hotaru") {
+      ctx.fillStyle = "#fff9c4";
+      star4(ctx, -5, -1, 2.8);
+      star4(ctx, 8.5, -8.5, 2.2);
+    } else if (id === "kageko") {
+      ctx.strokeStyle = "rgba(179,157,219,0.8)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 3, 8.6, Math.PI * 0.2, Math.PI * 0.8);
+      ctx.stroke();
+      ctx.fillStyle = "#ce93d8";
+      star4(ctx, -7, 8, 2.4);
     } else if (id === "kame") {
       ctx.strokeStyle = "rgba(27,94,32,0.6)";
       ctx.lineWidth = 1.3;
@@ -27616,6 +35257,7 @@ export function drawPet(
       kujira: ["bubble", "#81d4fa"], kintori: ["star", "#ffe082"],
       mimizuku: ["feather", "#d7ccc8"], kurage: ["bubble", "#ce93d8"],
       kame: ["star", "#a5d6a7"], minikart: ["star", "#ef9a9a"],
+      hotaru: ["star", "#fff59d"], kageko: ["star", "#b39ddb"],
     };
     const [shape, color] = aura[id] ?? ["star", "#ffd93b"];
     for (let i = 0; i < 3; i++) {
