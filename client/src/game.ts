@@ -4719,7 +4719,7 @@ export interface HudState {
   cpuCount: number; // CPU fighters in the arena right now
   lapPayout: number; // estimated payout of one lap on this floor
   lapPerMin: number; // estimated coins/min repeating that lap
-  lapBreakdown: string; // that estimate's parts, e.g. 基礎27・初回27
+  lapBreakdown: string; // that estimate's parts, e.g. 基礎27・速度10
   hp: number;
   maxHp: number;
   pvpKills: number;
@@ -5647,7 +5647,7 @@ export const PERKS: PerkDef[] = [
   { id: "timebonus", name: "韋駄天の褒美", desc: "速さの褒美 +15%", stage: 1, base: 300, growth: 2.15 },
   { id: "recordpen", name: "記録の羽ペン", desc: "最速を塗り替えたときの褒美が増える", stage: 2, base: 720, growth: 2.35 },
   { id: "merchant", name: "商いの札", desc: "工房の値段が少しずつ下がる", stage: 2, base: 800, growth: 2.80 },
-  { id: "firstbonus", name: "開拓の札", desc: "初めてのクリアの褒美 +25%", stage: 2, base: 640, growth: 2.15 },
+  { id: "firstbonus", name: "開拓の札", desc: "自分のクリア報酬 +3%", stage: 2, base: 640, growth: 2.15 },
   { id: "moonseal", name: "月影の札", desc: "留守のあいだの持ち帰り +25%", stage: 3, base: 540, growth: 2.15 },
   { id: "sealbonus", name: "印の小判", desc: "新しい印を取るたび、コインをもらえる", stage: 3, base: 456, growth: 2.10 },
   { id: "ghostcall", name: "影狐の呼び声", desc: "影狐を呼ぶ値段が少しずつ下がる", stage: 3, base: 420, growth: 2.55 },
@@ -6545,7 +6545,7 @@ export interface DoorEnt {
   y: number; // feet level it stands on
   label: string; // sign over it
   prompt: string; // interact prompt
-  kind: "move" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble";
+  kind: "move" | "stair" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble";
   toX?: number;
   toFloorY?: number;
   locked?: string; // shown instead of opening (duel gate)
@@ -7079,6 +7079,30 @@ function blendHex(a: string, b: string, t: number): string {
   return `#${mix.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+// background colours blend gradually as the fox climbs
+// between floors instead of switching at a boundary line;
+// the blend is quantised so backdrop caches repaint in
+// sixteen steps, not every frame
+export function themeBlendAt(feetY: number): Theme {
+  const stageFloat = 1 + (HUB_Y - feetY) / FLOOR_H;
+  const lo = Math.max(1, Math.min(7, Math.floor(stageFloat)));
+  const frac = stageFloat - Math.floor(stageFloat);
+  const t = Math.round(Math.max(0, Math.min(1,
+    (frac - 0.45) / 0.5)) * 16) / 16;
+  const a = themeAt(HUB_Y - (lo - 1) * FLOOR_H);
+  if (t <= 0 || lo >= 7) return a;
+  const b = themeAt(HUB_Y - lo * FLOOR_H);
+  const mix = (x: string, y: string) => blendHex(x, y, t);
+  return {
+    ...a,
+    skyTop: mix(a.skyTop, b.skyTop), skyBot: mix(a.skyBot, b.skyBot),
+    flat: mix(a.flat, b.flat), far: mix(a.far, b.far),
+    ground: mix(a.ground, b.ground), groundTop: mix(a.groundTop, b.groundTop),
+    plat: mix(a.plat, b.plat), platTop: mix(a.platTop, b.platTop),
+    accent: mix(a.accent, b.accent), deep: mix(a.deep, b.deep),
+    trim: mix(a.trim, b.trim),
+  };
+}
 function themeAt(feetY: number): Theme {
   const d = districtAt(feetY);
   if (d.stageId === 9 || d.stageId === 10) return ARENA_THEME;
@@ -7239,11 +7263,11 @@ export function buildWorld(): Scene {
   // whole again: nothing emerges through it any more, and
   // no catch cloud floats over the shaft.
   const RIDDLES: Record<number, string> = {
-    1: "工房で二段ジャンプを覚えた者だけ、囲いの屋根の上の進むドアが開くという",
-    2: "三段ジャンプを覚えれば、囲いの屋根の上の進むドアが開く。次の壁はさらに高い",
-    3: "ダッシュを覚えれば、囲いの屋根の上の進むドアが開く。平らに速く、が鍵",
-    4: "滑空を覚えれば、囲いの屋根の上の進むドアが開く。下はトゲの海",
-    5: "壁キックを覚えれば、囲いの屋根の上の進むドアが開く。煙突は星冠への階段に",
+    1: "工房で二段ジャンプを覚えた者だけ、囲いの屋根の上の階段が登れるという",
+    2: "三段ジャンプを覚えれば、囲いの屋根の上の階段が登れる。次の壁はさらに高い",
+    3: "ダッシュを覚えれば、囲いの屋根の上の階段が登れる。平らに速く、が鍵",
+    4: "滑空を覚えれば、囲いの屋根の上の階段が登れる。下はトゲの海",
+    5: "壁キックを覚えれば、囲いの屋根の上の階段が登れる。煙突は星冠への階段に",
     6: "技のない階だ。アスレを一周すれば、左の頂へのドアが開く",
     7: "星屑の回廊の先にも、まだ星明かりがある。見つけた者だけが知る",
     8: "頂の東、星明かりがまだ続いている。段の先の扉へ",
@@ -7725,17 +7749,11 @@ export function buildWorld(): Scene {
       // 187 plain jump, each shelf one-way.
       step(1020, 230, 590);
       step(760, 360, 450);
-      // the two upper shelves stop at the kick shaft's
-      // west wall (x1420) instead of crossing it; both
-      // stay wide and the zigzag home is unchanged
-      step(1000, 490, 420);
-      step(1100, 620, 320);
-      // wall-kick shortcut: from the spring shelf (230)
-      // straight up the carved shaft to the goal bridge
-      // (760), skipping the zigzag. The rise is past a
-      // triple jump from that shelf (~735), so the shaft
-      // is the kick's own line, not a jump chain's.
-      kickShaft(230, 760);
+      // no wall-kick element on floor 1 at all: the first
+      // course is spring and steps only, every shelf
+      // reachable with the plain jump
+      step(1000, 490, 590);
+      step(1100, 620, 500);
       // rescue spring at the east ground: overshooting
       // every shelf still bounces back up to the steps
       // instead of ending at a bare wall. It sits close
@@ -7745,7 +7763,6 @@ export function buildWorld(): Scene {
       // ended at 1546 and the wall-hugger jumped in place
       // forever without ever touching it (sim-verified).
       spring(1562, F, 1500, -380);
-      checkpoints.push({ courseId: 1, x: 1180, y: F - 490, rx: 1180, ry: F - 490 });
     } else if (c.id === 2) {
       // 黄昏の礼拝堂: 二段ジャンプ mandatory — a 300px wall
       // (plain jump ~187, ~202 at full jump gear; a double
@@ -7757,7 +7774,6 @@ export function buildWorld(): Scene {
       step(1100, 430, 300);
       step(1180, 560, 300);
       step(1080, 670, 300);
-      checkpoints.push({ courseId: 2, x: 1470, y: F - 300, rx: 1470, ry: F - 300 });
     } else if (c.id === 3) {
       // 蒼氷の聖堂: 三段ジャンプ mandatory — a 450px crystal
       // wall (double tops ~346, triple ~505). No spring
@@ -7769,7 +7785,6 @@ export function buildWorld(): Scene {
       step(1100, 570, 300, "ice");
       step(1180, 690, 300, "ice");
       signs.push({ x: 1240, y: F - 90, icon: "triple" });
-      checkpoints.push({ courseId: 3, x: 1470, y: F - 450, rx: 1470, ry: F - 450 });
     } else if (c.id === 4) {
       // 深淵の泉: ダッシュ mandatory — a 420px spike bed
       // under a 130px ceiling. A hop plus air-dash crosses
@@ -7814,7 +7829,6 @@ export function buildWorld(): Scene {
       }); // filler to the enclosure wall
       signs.push({ x: 1300, y: F - 320, icon: "wallkick" });
       step(1080, 760, 300, "ice");
-      checkpoints.push({ courseId: 4, x: 1400, y: F - 760, rx: 1470, ry: F });
     } else if (c.id === 5) {
       // 紫苑の回廊: 滑空 mandatory — a lift to a high cloud,
       // then the same dive-and-flare shape the floor-4
@@ -7871,7 +7885,6 @@ export function buildWorld(): Scene {
       solids.push({
         x: 1540, y: F - 1032, w: 76, h: 22, kind: "brick", icon: "glide",
       });
-      checkpoints.push({ courseId: 5, x: 1300, y: F, rx: 1300, ry: F });
     } else if (c.id === 6) {
       // 星冠への階段: 壁キック mandatory — a chimney whose
       // rest ledge sits 590px up, past any triple jump
@@ -7895,7 +7908,6 @@ export function buildWorld(): Scene {
       plat(1060, F - 680, 240, "cloud");
       plat(1180, F - 770, 120, "cloud");
       plat(1400, F - 900, 216, "platform", true);
-      checkpoints.push({ courseId: 6, x: 1399, y: F - 590, rx: 1399, ry: F - 590 });
     } else {
       // 星屑の秘回廊: spring, spring, spring — wide
       // clouds and a short hop home. The richest short lap,
@@ -7907,7 +7919,6 @@ export function buildWorld(): Scene {
       plat(900, F - 470, 300, "cloud");
       spring(1050, F - 470, 1220);
       plat(1080, F - 640, 320, "cloud");
-      checkpoints.push({ courseId: 7, x: 1050, y: F - 470, rx: 1050, ry: F - 470 });
     }
 
     sealHall(F);
@@ -8178,9 +8189,9 @@ export function buildWorld(): Scene {
       });
       doors.push({
         x: 1150, y: F - SEAL_TOP,
-        label: c.id < 6 ? "上の階" : "頂上へ",
-        prompt: c.id < 6 ? "上の階へ進む" : "頂上へ進む",
-        kind: "move",
+        label: c.id < 6 ? "上の階への階段" : "頂上への階段",
+        prompt: c.id < 6 ? "階段を登って上の階へ" : "階段を登って頂上へ",
+        kind: "stair",
         toX: DOOR_RETURN_X + 76,
         toFloorY: c.id < 6 ? F - FLOOR_H : TOP_Y,
         opensWhenCleared: c.id,
@@ -8266,6 +8277,16 @@ export function buildWorld(): Scene {
       // the gate body and its plate, and still overlaps the
       // gallery's west end (1424) for the hop up.
       plat(1330, F - 150, 110, "cloud");
+      // short facility notes where each facility stands
+      const facilityHint = (id: string, x: number, text: string) =>
+        hints.push({ id: `facility-${id}`, x, y: F, text });
+      facilityHint("mirror", 140, "衣装の鏡：帽子と服装を替える");
+      facilityHint("shop", 360, "ショップ：武器とキャラとペット");
+      facilityHint("race", 474, "星屑グランプリ：8人ドリフトレース");
+      facilityHint("trade", 624, "取引所：コインと品物のやり取り");
+      facilityHint("practice", 800, "試し跳びの庭：技と武器を全部試せる");
+      facilityHint("play", 1020, "遊び広場：コインで遊ぶ厳選9種類");
+      facilityHint("gamble", 1240, "ギャンブルホール：台を選んで賭ける");
     } else {
       shiftFrom(mark, FLOOR_OFF[c.id] as number);
     }
@@ -8458,7 +8479,7 @@ export function perkTotalText(id: string, lv: number): string {
     case "timebonus": return `速さの褒美 +${fmtNum(15 * lv)}%`;
     case "recordpen": return `記録更新の褒美 +${fmtNum(50 * lv)}%`;
     case "merchant": return `工房の値段 −${pctOff(0.05, lv)}%`;
-    case "firstbonus": return `初めてのクリアの褒美 +${fmtNum(25 * lv)}%`;
+    case "firstbonus": return `自分のクリア報酬 +${fmtNum(3 * lv)}%`;
     case "moonseal": return `留守の持ち帰り +${fmtNum(25 * lv)}%`;
     case "sealbonus":
       return `新しい印1つで、報酬の${fmtNum(25 + 5 * Math.max(0, lv - 1))}%ぶん`;
@@ -9800,7 +9821,7 @@ private bubbleCache: {
     ): { t: number; seq: BlockEnt[] } => {
       const inc = this.autoIncomePerSec(floor);
       let best = {
-        t: Math.max(0, (this.price(tech.cost) - purseNow) / inc) +
+        t: Math.max(0, (this.price(tech.cost, tech.soldAt) - purseNow) / inc) +
           this.autoTripSec(locNow, "upper"),
         seq: [] as BlockEnt[],
       };
@@ -9865,7 +9886,7 @@ private bubbleCache: {
       return;
     }
     const purse = this.purse();
-    if (purse >= this.price(tech.cost)) {
+    if (purse >= this.price(tech.cost, tech.soldAt)) {
       const b = this.autoBlock("upgrade", tech.id, f) as BlockEnt;
       a.target = b;
       a.buyCount = 1;
@@ -14441,7 +14462,27 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     return best;
   }
+  // the way up is a staircase, not a door: standing on its
+  // top step (or pressing interact there) climbs to the next
+  // floor once this floor is cleared; before that the steps
+  // simply do not lead anywhere yet
+  tryStair(door: DoorEnt) {
+    if (door.kind !== "stair") return;
+    if (this.doorLocked(door)) {
+      this.toast(door.lockedHint ?? "まだ登れない");
+      return;
+    }
+    this.activeCourseId = 0;
+    this.state = "play";
+    this.facing = 1;
+    this.moveTo(door.toX ?? spawnXFor(1), door.toFloorY ?? HUB_Y);
+    this.sfx("ghost");
+    this.banner = this.district;
+    this.bannerUntil = this.time + 1.8;
+    this.emitHud();
+  }
   private useDoor(door: DoorEnt) {
+    if (door.kind === "stair") { this.tryStair(door); return; }
     this.unlockAudio();
     if (this.doorLocked(door)) {
       this.sfx("deny");
@@ -14645,7 +14686,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (sol.kind === "barrier" || sol.kind === "seal") continue;
         terrain.push({
           x: sol.x, y: sol.y, w: sol.w,
-          h: Math.min(sol.h, 240), k: sol.kind,
+          h: sol.h, k: sol.kind,
         });
       }
       for (const sp of this.scene.spikes) {
@@ -14858,7 +14899,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   // own theme inside the arena, the floor theme elsewhere
   private themeHere(): Theme {
     return this.inArena
-      ? this.arenaMap().theme : themeAt(this.py + PH);
+      ? this.arenaMap().theme : themeBlendAt(this.py + PH);
   }
   // lobby selection: -1 is random, resolved to one concrete
   // map before entry so the match (and the online pool) is
@@ -18327,7 +18368,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const missing = this.missingForNext(this.courseId);
     this.toast(
       missing
-        ? `${missing.name}を覚えると、囲いの屋根の上の進むドアが開く。まずはコインを貯めよう`
+        ? `${missing.name}を覚えると、囲いの屋根の上の階段が登れる。まずはコインを貯めよう`
         : this.courseId === 7
           ? "階段の頂の扉から、頂上へ戻れる"
           : "囲いの屋根の上の進むドアから、次の階へ行ける",
@@ -18894,15 +18935,16 @@ if ((this.save.quality === "auto" || this.normal) &&
       return `商いの札 Lv${fmtNum(this.perk("merchant"))}と合わせて合計 −${pctOffCombined(this.priceDiscountMul())}%（両方掛かる）`;
     return "";
   }
-  private price(base: number, merchantLv = this.perk("merchant")) {
-    // the item's own price at the current stage's price level,
-    // bent down only by 商いの札 this life and 商いの記憶 from
-    // lives past, approaching free without reaching it.
-    // merchantLv is simulated ahead when quoting a bulk buy
-    // of 商いの札 itself, whose discount deepens as it levels.
+  private price(base: number, stage = 1, merchantLv = this.perk("merchant")) {
+    // the item's own price: its base at its own stage's price
+    // level, rising only with its own purchase count (the
+    // caller passes the levelled base). Holding more coins,
+    // earning more, discovering a richer floor or buying
+    // something else never raises it; only the 商いの札 /
+    // 商いの記憶 discount bends it down.
     const raw =
       base *
-      this.priceLevel() *
+      (PRICE_LEVELS[stage] ?? 1) *
       this.priceDiscountMul(merchantLv);
     return Number.isFinite(raw)
       ? Math.min(COIN_CAP, Math.max(1, Math.round(raw)))
@@ -18912,8 +18954,8 @@ if ((this.save.quality === "auto" || this.normal) &&
   // upgrades are priced, checked and paid in log space, so
   // the price keeps rising forever past 1e308 instead of
   // pinning at the cap while the purse grows beyond it.
-  private priceLog(baseLog: number, merchantLv = this.perk("merchant")) {
-    return baseLog + Math.log10(this.priceLevel()) +
+  private priceLog(baseLog: number, stage = 1, merchantLv = this.perk("merchant")) {
+    return baseLog + Math.log10(PRICE_LEVELS[stage] ?? 1) +
       Math.log10(this.priceDiscountMul(merchantLv));
   }
   private canAffordLog(costLog: number) {
@@ -19067,6 +19109,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       log(base) + log(1.5) +
       this.unitLv(courseId) * Math.log10(1.5) +
       this.perk("coinbag") * Math.log10(1.35) +
+      log(1 + 0.03 * this.perk("firstbonus")) +
       log(1 + 0.08 * this.perk("fortune")) +
       log(1 + 0.1 * this.perk("crownstamp")) +
       log(1 + 0.12 * this.perk("stardust")) +
@@ -19089,6 +19132,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     return clampCoin(Math.round(
       this.stampBase(courseId) * 1.5 *
         coinbagMul(this.perk("coinbag")) *
+        (1 + 0.03 * this.perk("firstbonus")) *
         (1 + 0.08 * this.perk("fortune")) *
         this.coinMul(),
     ));
@@ -19113,27 +19157,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     const best = this.save.best[String(id)]?.time;
     const lap = best ?? c.par;
     const base = this.clearBase(id);
-    // a floor with no lap yet this life pays its base again
-    // on the first clear (see clearCourse), so the written
-    // estimate includes that first-lap share — the HUD
-    // number and the goal payout must never disagree by
-    // the first-lap amount
-    const firstBonus = best === undefined
-      ? Math.round(base * 1.0 * (1 + 0.25 * this.perk("firstbonus")))
-      : 0;
     const payout = clampCoin(Math.round(
       base *
         (1 +
           this.speedBonusRate(lap, c.par) *
             (1 + 0.15 * this.perk("timebonus") + 0.2 * this.perk("lapbell"))),
-    ) + firstBonus);
+    ));
     // the speed share is whatever is left, so the written
     // parts always sum to the written total exactly
-    const speed = Math.max(0, payout - base - firstBonus);
+    const speed = Math.max(0, payout - base);
     const breakdown = [
       `基礎${fmtNum(base)}`,
       ...(speed > 0 ? [`速度${fmtNum(speed)}`] : []),
-      ...(firstBonus > 0 ? [`初回${fmtNum(firstBonus)}`] : []),
     ].join("・");
     return {
       payout,
@@ -19211,7 +19246,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   ) {
     const call = discountFactor(0.08, callLv);
     const raw = growPrice(this.ghostBase(courseId), 2.45 + 0.02 * courseId, owned);
-    return this.price(raw * call);
+    return this.price(raw * call, courseId);
   }
   private ghostCostLog(
     courseId: number,
@@ -19220,7 +19255,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   ) {
     return this.priceLog(
       growPriceLog(this.ghostBase(courseId), 2.45 + 0.02 * courseId, owned) +
-      Math.log10(discountFactor(0.08, callLv)));
+      Math.log10(discountFactor(0.08, callLv)), courseId);
   }
   private emblems() {
     return COURSES.filter((c) => this.save.cleared.includes(c.id)).length;
@@ -19239,6 +19274,11 @@ if ((this.save.quality === "auto" || this.normal) &&
   // flickers somewhere in the back of the floor, until the
   // area above has actually been discovered.
   private objectiveText() {
+    // no guidance line in the tower: the terrain, the signs
+    // and the 1F facility notes say where things are. Only
+    // status (arena / practice / spectating) still reads here.
+    if (!this.inPractice && !this.inArena && !this.spectating)
+      return "";
     if (this.inPractice)
       return `試し跳びの庭 ・ ${weaponById(this.trialWeapon).name}${this.save.ownedWeapons.includes(this.trialWeapon) ? "" : "（試し使い）"}`;
     if (this.spectating)
@@ -19288,7 +19328,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // technique, floor 6 by lapping the course once
       const missing = this.missingForNext(c.id);
       if (missing) {
-        const cost = this.price(missing.cost);
+        const cost = this.price(missing.cost, missing.soldAt);
         if (this.purse() >= cost)
           return `金棚の${missing.name}を頭突きで覚える（${fmtNum(cost)}枚）`;
         // no lap finished on this floor yet: the lap itself
@@ -19822,13 +19862,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       base * bonusRate *
         (1 + 0.15 * this.perk("timebonus") + 0.2 * this.perk("lapbell")),
     );
-    // cg-main-goal-1259: the first lap of a floor pays its
-    // base again on top (was half) — one lump per floor per
-    // life, so the jump is felt at once while the farming
-    // pace toward the technique prices is untouched
-    const firstBonus = isFirstClear
-      ? Math.round(base * 1.0 * (1 + 0.25 * this.perk("firstbonus")))
-      : 0;
     const bestBonus =
       isNewBest && prevBest !== null
         ? Math.round(base * 0.15 * (1 + 0.5 * this.perk("recordpen")))
@@ -19862,7 +19895,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         : 0;
     const total = Math.max(
       1,
-      base + timeBonus + firstBonus + bestBonus + sealBonus + luckBonus,
+      base + timeBonus + bestBonus + sealBonus + luckBonus,
     );
     // past the double ceiling the reward is paid in log
     // space at its true size, so the purse (coins ×
@@ -19872,7 +19905,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       1 +
       bonusRate * (1 + 0.15 * this.perk("timebonus") +
         0.2 * this.perk("lapbell")) +
-      (isFirstClear ? 1.0 * (1 + 0.25 * this.perk("firstbonus")) : 0) +
       (isNewBest && prevBest !== null
         ? 0.15 * (1 + 0.5 * this.perk("recordpen")) : 0) +
       (sealLv > 0
@@ -19894,7 +19926,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (c.id < 6) {
         unlockedNext = `${c.desc}を手に入れた`;
       } else if (c.id === 6) {
-        unlockedNext = "最後の紋章を手に入れた。左の頂へのドアが開いた。頂上で星冠が待っている";
+        unlockedNext = "最後の紋章を手に入れた。頂上への階段が登れるようになった。頂上で星冠が待っている";
       } else {
         unlockedNext = "星屑の印を手に入れた。回廊の実りは紋章とともに増える";
       }
@@ -19953,7 +19985,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     const parts = [
       `基礎${fmtNum(base)}`,
       ...(timeBonus > 0 ? [`速度${fmtNum(timeBonus)}`] : []),
-      ...(firstBonus > 0 ? [`初回${fmtNum(firstBonus)}`] : []),
       ...(bestBonus > 0 ? [`記録${fmtNum(bestBonus)}`] : []),
       ...(sealBonus > 0 ? [`印${fmtNum(sealBonus)}`] : []),
       ...(luckBonus > 0 ? [`幸運${fmtNum(luckBonus)}`] : []),
@@ -20038,7 +20069,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       const def = abilityById(b.ref);
       if (this.ownedTech(def.id) && !this.inPractice)
         return this.dull(b, `${def.name}は、もう覚えている。${def.how}`);
-      const cost = this.price(def.cost);
+      const cost = this.price(def.cost, def.soldAt);
       if (this.purse() < cost)
         return this.dull(b, `コインがあと${fmtNum(cost - this.purse())}枚足りない（${def.name}）`);
       this.spend(cost);
@@ -20054,7 +20085,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, def.id);
       this.confetti(b.x + BLOCK / 2, b.y, 60);
-      this.toast(`${def.name}を覚えた（全階で使える）。技を覚えた階はクリア扱いで、囲いの屋根の上の進むドアが開いた。地図からいつでも戻れる`);
+      this.toast(`${def.name}を覚えた（全階で使える）。技を覚えた階はクリア扱いで、囲いの屋根の上の階段が登れるようになった。地図からいつでも戻れる`);
       this.sfx("buy");
       this.dirty();
       this.emitHud();
@@ -20063,7 +20094,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       const lv = this.perk(def.id);
-      const costLog = this.priceLog(perkCostLog(def, lv));
+      const costLog = this.priceLog(perkCostLog(def, lv), def.stage);
       if (!this.canAffordLog(costLog))
         return this.dull(b, `コインがあと${this.shortfallText(costLog)}枚足りない（${def.name}）`);
       this.spendLog(costLog);
@@ -20097,7 +20128,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       const lv = this.ghostSpeedOwned(c.id);
-      const costLog = this.priceLog(ghostSpeedCostLog(c.id, lv));
+      const costLog = this.priceLog(ghostSpeedCostLog(c.id, lv), c.id);
       if (!this.canAffordLog(costLog))
         return this.dull(b, `コインがあと${this.shortfallText(costLog)}枚足りない（影狐の速さ）`);
       this.spendLog(costLog);
@@ -20158,11 +20189,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       const merchantLv = def.id === "merchant" ? level : this.perk("merchant");
-      return this.priceLog(perkCostLog(def, level), merchantLv);
+      return this.priceLog(perkCostLog(def, level), def.stage, merchantLv);
     }
     if (b.kind === "unit") return this.unitPriceLog(Number(b.ref), level);
     if (b.kind === "ghostspeed")
-      return this.priceLog(ghostSpeedCostLog(Number(b.ref), level));
+      return this.priceLog(ghostSpeedCostLog(Number(b.ref), level), Number(b.ref));
     return this.ghostCostLog(Number(b.ref), level);
   }
   private bulkQuote(
@@ -20846,6 +20877,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.nearDoor = doorNow;
       this.emitHud();
     }
+    if (doorNow && doorNow.kind === "stair" && this.grounded &&
+        !this.doorLocked(doorNow))
+      this.tryStair(doorNow);
     this.updateFx(dt);
     // bubble pop-in animation follows the nearest workshop block
     const near = this.frameParity ? this.nearestBlock() : this.nearBlock;
@@ -22445,28 +22479,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.grounded && Math.abs(this.vx) > 30)
       this.runPhase += dt * Math.abs(this.vx) * 0.045;
 
-    // mid-course checkpoint: grounded on the marked shelf
-    // moves the respawn there for the rest of the lap
-    if (this.activeCourseId && this.grounded && !this.checkpointHit) {
-      let cp: Checkpoint | undefined;
-      {
-        const [cpa, cpb] = this.win(
-          this.idxCheckpointsX, this.px - 140, this.px + PW + 140);
-        for (let cpi = cpa; cpi < cpb; cpi++) {
-          const c = this.idxCheckpoints[cpi] as Checkpoint;
-          if (c.courseId === this.activeCourseId &&
-              Math.abs(this.px + PW / 2 - c.x) < 80 &&
-              Math.abs(this.py + PH - c.y) < 42) { cp = c; break; }
-        }
-      }
-      if (cp) {
-        this.checkpointHit = true;
-        this.respawn = { x: cp.rx - PW / 2, y: cp.ry - PH };
-        this.popup(cp.rx, cp.ry - 84, "中間地点", "#ffd93b", 22);
-        this.confetti(cp.rx, cp.ry - 40, 26);
-        this.sfx("payout");
-      }
-    }
     // ----- springs -----
     // Springs launch whoever lands on them (the bounce resets
     // air jumps and the air dash, so a spring is also a
@@ -22806,6 +22818,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     for (let ci = ca; ci < cb; ci++) {
       const cache = this.idxCaches[ci] as Scene["caches"][number];
       if (this.save.caches.includes(cache.id)) continue;
+      if (this.behindFakeWall(cache.x, cache.y)) continue;
       if (Math.abs(cx - cache.x) > 46 || Math.abs(cy - cache.y) > 56) continue;
       this.save.caches.push(cache.id);
       const amount = Math.max(
@@ -22824,6 +22837,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     for (let si = sa; si < sb; si++) {
       const shard = this.idxShards[si] as Scene["shards"][number];
       if (this.save.starShards.includes(shard.id)) continue;
+      if (this.behindFakeWall(shard.x, shard.y)) continue;
       if (Math.abs(cx - shard.x) > 42 || Math.abs(cy - shard.y) > 52) continue;
       this.save.starShards.push(shard.id);
       const amount = Math.max(
@@ -24313,7 +24327,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         const best = this.save.best[String(c.id)]?.time;
         const bonus = Math.round(this.speedBonusRate(this.timer, c.par) * 100);
         const gap = best === undefined
-          ? "初クリアで報酬+50%"
+          ? "自己ベスト記録なし"
           : this.timer < best
             ? `自己ベストまであと${(best - this.timer).toFixed(2)}秒`
             : `自己ベスト+${(this.timer - best).toFixed(2)}秒`;
@@ -25998,6 +26012,29 @@ if ((this.save.quality === "auto" || this.normal) &&
   // large labels in パフォーマンス.
   private doorSprites = new Map<string, HTMLCanvasElement>();
   private drawDoorBody(d: DoorEnt, near: boolean) {
+    if (d.kind === "stair") {
+      const ctx = this.ctx;
+      const locked = this.doorLocked(d);
+      ctx.save();
+      for (let i = 0; i < 5; i++) {
+        const w = 96 - i * 14, y = d.y - i * 22;
+        ctx.fillStyle = locked ? "#546e7a" : i % 2 ? "#c9a227" : "#e3c565";
+        ctx.fillRect(d.x - w / 2, y - 20, w, 20);
+        ctx.fillStyle = "rgba(29,43,69,0.35)";
+        ctx.fillRect(d.x - w / 2, y - 4, w, 4);
+      }
+      if (locked) {
+        ctx.font = `900 24px ${FONT}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🔒", d.x, d.y - 130);
+      } else if (!this.perf) {
+        ctx.fillStyle = "#fff8e1";
+        star4(ctx, d.x, d.y - 132, 10);
+      }
+      ctx.restore();
+      return;
+    }
     const ctx = this.ctx;
     ctx.save();
     if (this.perf) {
@@ -26217,6 +26254,17 @@ if ((this.save.quality === "auto" || this.normal) &&
   // (bodies + plates, near=false); dynamic call while
   // layeredNow draws only the animated gamble body, the
   // near-door body highlight and the near frame
+  // a treasure behind a fake wall stays unseen until the fox
+  // is past that wall: nothing sparkles through stone
+  private behindFakeWall(x: number, y: number): boolean {
+    const cx = this.px + PW / 2;
+    for (const fw of this.scene.fakeWalls) {
+      if (x > fw.x && x < fw.x + 760 && cx < fw.x &&
+          Math.abs(y - (fw.y + fw.h)) < 460)
+        return true;
+    }
+    return false;
+  }
   private drawDoors(viewW: number, layerStatic = false) {
     if (this.inArena) return;
     const ctx = this.ctx;
@@ -27293,6 +27341,10 @@ if ((this.save.quality === "auto" || this.normal) &&
   // itself. Same 0.08s recording the shadow foxes use.
   private drawOwnBestGhost() {
     if (this.rivalGhost || !this.activeCourseId) return;
+    // the fastest-run ghost belongs to the shadow foxes:
+    // before one is bought on this floor (or with no record
+    // at all) nothing runs beside the fox
+    if ((this.save.ghosts[String(this.activeCourseId)] ?? 0) <= 0) return;
     const best = this.save.best[String(this.activeCourseId)];
     if (!best || !best.rec || best.rec.length < 2) return;
     const ctx = this.ctx;
@@ -27830,7 +27882,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (b.kind === "upgrade") {
       const def = abilityById(b.ref);
       const owned = this.ownedTech(def.id);
-      const cost = owned ? null : this.price(def.cost);
+      const cost = owned ? null : this.price(def.cost, def.soldAt);
       const stage = courseById(def.soldAt);
       const runs =
         cost !== null && this.purse() < cost
@@ -27856,8 +27908,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       const lv = this.perk(def.id);
-      const cost = this.price(perkCost(def, lv));
-      const costLog = this.priceLog(perkCostLog(def, lv));
+      const cost = this.price(perkCost(def, lv), def.stage);
+      const costLog = this.priceLog(perkCostLog(def, lv), def.stage);
       const combined = this.combinedPerkNote(def.id);
       return {
         title: `${def.name} Lv${lv}`,
@@ -27907,8 +27959,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       const lv = this.ghostSpeedOwned(c.id);
-      const cost = this.price(ghostSpeedCost(c.id, lv));
-      const costLog = this.priceLog(ghostSpeedCostLog(c.id, lv));
+      const cost = this.price(ghostSpeedCost(c.id, lv), c.id);
+      const costLog = this.priceLog(ghostSpeedCostLog(c.id, lv), c.id);
       const perMin = (mul: number) =>
         (this.ghostPayout(c.id) * 60) / (this.lapTime(c.id) / mul);
       const perMinText = this.ghostPayoutLog10(c.id) > 290
@@ -29290,6 +29342,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     for (let dci = dca; dci < dcb; dci++) {
       const cache = this.idxCaches[dci] as Scene["caches"][number];
       if (this.save.caches.includes(cache.id)) continue;
+      if (this.behindFakeWall(cache.x, cache.y)) continue;
       if (!this.hystPoint(cache, cache.x, cache.y, 140, 160)) continue;
       const bob = this.flat ? 0 : Math.sin(t * 2.6 + cache.x) * 2;
       if (this.perf) {
@@ -29317,6 +29370,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     for (let dsi = dsa; dsi < dsb; dsi++) {
       const shard = this.idxShards[dsi] as Scene["shards"][number];
       if (this.save.starShards.includes(shard.id)) continue;
+      if (this.behindFakeWall(shard.x, shard.y)) continue;
       if (!this.hystPoint(shard, shard.x, shard.y, 140, 160)) continue;
       const bob = this.perf ? 0 : Math.sin(t * 2.2 + shard.x * 0.05) * 5;
       if (this.perf) {
@@ -29578,29 +29632,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (!this.layeredNow) this.drawSigns(viewW);
     if (!this.layeredNow) this.drawGates(viewW);
-    // checkpoint flags: pale until claimed this lap, then
-    // gold with a wave — the respawn point, readable at a
-    // glance from across the course
-    const [cpa, cpb] = this.win(this.idxCheckpointsX, left - 180, right + 180);
-    for (let cpi = cpa; cpi < cpb; cpi++) {
-      const cp = this.idxCheckpoints[cpi] as Checkpoint;
-      if (!this.hystPoint(cp, cp.x, cp.y, 140, 160)) continue;
-      const claimed = this.activeCourseId === cp.courseId && this.checkpointHit;
-      const wave = this.flat ? 0 : Math.sin(this.time * 6 + cp.x) * 3;
-      ctx.fillStyle = "#37474f";
-      ctx.fillRect(cp.x - 2, cp.y - 74, 4, 74);
-      ctx.fillStyle = claimed ? "#ffd93b" : "rgba(255,255,255,0.75)";
-      ctx.beginPath();
-      ctx.moveTo(cp.x - 2, cp.y - 74);
-      ctx.lineTo(cp.x - 34, cp.y - 64 + wave);
-      ctx.lineTo(cp.x - 2, cp.y - 52);
-      ctx.closePath();
-      ctx.fill();
-      if (!this.perf) {
-        ctx.fillStyle = claimed ? "#f57c00" : "rgba(55,71,79,0.6)";
-        star4(ctx, cp.x - 13, cp.y - 63 + wave * 0.5, 5);
-      }
-    }
     for (const cs of this.scene.courseStarts) {
       // only this floor's goal flag: another floor's flag
       // seen through a slab / from the enclosure roof

@@ -967,18 +967,18 @@ export function RaceScreen(props: {
     };
   }, [inGarage]);
 
-  // keyboard: arrows/AD steer, Shift/Space/Z/X and Up/W
-  // are the SAME key: drift on the ground, JA (trick) off
-  // a ramp — one button, no finger gymnastics. Down/S brake,
-  // Esc back to the hall
+  // keyboard: arrows/AD steer, Shift alone is drift on the
+  // ground and JA (trick) off a ramp. Up/W/Space/Z/X never
+  // start a drift — holding them (accelerate habit, jump
+  // habit) used to break the kart loose unasked. Down/S
+  // brake, Esc back to the hall
   useEffect(() => {
     const set = (key: string, down: boolean) => {
       const k = key.toLowerCase();
       const input = inputRef.current;
       if (k === "arrowleft" || k === "a") input.left = down;
       else if (k === "arrowright" || k === "d") input.right = down;
-      else if (k === "shift" || k === " " || k === "z" || k === "x" ||
-        k === "arrowup" || k === "w") {
+      else if (k === "shift") {
         input.drift = down;
         input.trick = down;
       }
@@ -1076,7 +1076,7 @@ export function RaceScreen(props: {
             </div>
             <p className="mt-1 text-[16px] font-bold text-white/85">
               8人対戦・3周。アイテムなし、勝負はドリフトとカイト滑空だけ。
-              スタートは「2」が出たらドリフト（Shift／↑でも可）を押しっぱなしでスタートダッシュ。
+              スタートは「2」が出たらドリフト（Shift）を押しっぱなしでスタートダッシュ。
               「3」から押すとエンストするから注意。
               ドリフトを溜めて（青→橙→紫）離すとブースト。直線でもカーブでも同じように溜まる。
               道の外の茶色いダートでは減速する（ブースト中は緩い）。

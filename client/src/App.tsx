@@ -813,7 +813,9 @@ function MiniMap({ hud, tall, onSpot }: {
 }) {
   const mini = hud?.mini;
   if (!mini) return null;
-  const VW = 3000, VH = mini.height;
+  // uniform scale only: the window keeps the container's
+  // aspect, so terrain is a true similar reduction
+  const VW = tall ? 3600 : 1500, VH = mini.height;
   const vx = Math.max(mini.left,
     Math.min(mini.left + mini.width - VW, mini.px - VW / 2));
   const color: Record<string, string> = {
@@ -825,14 +827,14 @@ function MiniMap({ hud, tall, onSpot }: {
   return (
     <svg viewBox={`${vx} ${mini.top} ${VW} ${VH}`}
       className={tall ? "h-44 w-full" : "h-full w-full"}
-      preserveAspectRatio="none" role="img"
+      preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="ミニマップ。地形の形と現在地、工房・扉・東の野の入口">
       <rect x={vx} y={mini.top} width={VW} height={VH} fill="#0d1230" />
       {mini.terrain
         .filter((r) => r.x + r.w > vx && r.x < vx + VW)
         .map((r, i) => (
           <rect key={i} x={r.x} y={r.y} width={r.w}
-            height={Math.max(r.h, 26)}
+            height={r.h}
             fill={color[r.k] ?? "#8d9bb5"}
             opacity={r.k === "ground" ? 0.95 : 0.8} />
         ))}
@@ -878,14 +880,14 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
     ...[...ALL_COURSES].slice(0, 6).reverse().map((c) => ({
       id: c.id, name: c.name, color: c.color, kind: "course",
     })),
-    { id: 9, name: "決闘場", color: "#5a4a52", kind: "arena" },
+    ...(hud?.duelFound ? [{ id: 9, name: "決闘場", color: "#5a4a52", kind: "arena" }] : []),
   ];
   const rowH = 74;
   const top = 40;
   const H = top + rows.length * rowH + 30;
   return (
     <svg viewBox={`0 0 840 ${H}`} className="w-full" role="img"
-      aria-label={`星屑の塔の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、カート展示、取引所、試し跳びの庭、遊び広場、ギャンブルホール、右側に強化の工房とアスレの順で、進むドアはアスレの囲いの屋根の上にある。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアはいつでも使えて、進むドアは対象の階の技を覚えるか、技が用意されていない階は一周クリアすると開く。決闘の門は3階の左端${hud?.duelFound ? "と、1階の集いの広間側" : ""}。各階の東には広い探索の野が続き、技の壁の先の台座に探索武器、帰り道の扉がところどころに立つ。頂上には星冠のゴール。地下は決闘場`}>
+      aria-label={`星屑の塔の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から衣装の鏡、ショップ、カート展示、取引所、試し跳びの庭、遊び広場、ギャンブルホール、右側に強化の工房とアスレの順で、上の階への階段はアスレの囲いの屋根の上にある。ほかの階は左から戻るドア、強化の工房、アスレの順。戻るドアはいつでも使えて、階段は対象の階の技を覚えるか、技が用意されていない階は一周クリアすると登れる。${hud?.duelFound ? "決闘の門は3階の左端と、1階の集いの広間側。地下は決闘場。" : ""}各階の東には広い探索の野が続き、技の壁の先の台座に探索武器、帰り道の扉がところどころに立つ。頂上には星冠のゴール`}>
       <defs>
         <linearGradient id="mapWall" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1b2350" />
@@ -980,7 +982,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
               </g>
               );
             })()}
-            {row.id === 3 && found && (
+            {row.id === 3 && hud?.duelFound && (
               <g>
                 <rect x="66" y={base - 26} width="17" height="26" rx="8" fill="rgba(106,27,154,0.35)" stroke="#ce93d8" strokeWidth="2" />
                 <text x="92" y={base - 8} fontSize="16.5" fontWeight="800" fill="#e1bee7">決闘の門</text>
@@ -4238,6 +4240,7 @@ export function App() {
           </div>
 
           <div className="cg-hud-facility pointer-events-auto flex flex-wrap gap-1.5">
+              {hud?.duelUnlocked && (
               <button
                 type="button"
                 aria-label={`決闘場を開く（機械戦・オンライン戦・レート戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
@@ -4251,6 +4254,7 @@ export function App() {
                   </span>
                 )}
               </button>
+              )}
               <button
                 type="button"
                 aria-label="星屑グランプリ（8人対戦ドリフトレース・ガレージでキャラやカートをコインで買える）へ行く"
@@ -4314,7 +4318,7 @@ export function App() {
                 </span>
               )}
             </div>
-            {hud && (
+            {hud?.objective && (
               <div className={`cg-hud-objective font-black leading-snug text-white ${hud.quality === "performance" ? "text-[18px]" : "text-[16px]"}`}>
                 {hud.objective}
               </div>
@@ -4799,6 +4803,7 @@ export function App() {
                 </p>
               )}
               <div className="cg-title-entries mx-auto mt-3 grid max-w-sm grid-cols-3 gap-2">
+                {hud?.duelUnlocked && (
                 <button
                   type="button"
                   aria-label={`決闘場を開く（機械戦・オンライン戦・レート戦・武器${WEAPONS.length}種）`}
@@ -4812,6 +4817,7 @@ export function App() {
                       : "機械戦とレート"}
                   </span>
                 </button>
+                )}
                 <button
                   type="button"
                   aria-label="ギャンブルホール（独立した賭け場・777は600倍・パチンコ）へ行く"
@@ -4880,7 +4886,7 @@ export function App() {
               )}
               <p className="mt-3 text-[16.5px] font-bold leading-relaxed text-[#e8ddc4]/85">
                 1階は左が集いの広間、右側に工房とアスレ。ほかの階は左から移動ドア、強化の工房、アスレの順。
-                対象の階の技を覚えたら、工房の金棚から囲いの屋根を登って進むドアから次の階へ。星冠を目指そう。
+                対象の階の技を覚えたら、工房の金棚から囲いの屋根を登って階段を登って次の階へ。星冠を目指そう。
                 周回を速くするほどコインが増え、影狐も速くなる。
               </p>
               {shareMode && (
@@ -6016,8 +6022,9 @@ export function App() {
                     onUpgrade={(id, count) => gameRef.current?.upgradeWeapon(id, count ?? 1)} />}
                 </div>
               </div>
+              {hud?.duelUnlocked && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
-                <span className="text-[14px] font-bold text-white/55">{hud?.duelUnlocked ? "地下の決闘場（寄り道）機械：" : "🔒 決闘は3ステージに着いてから："}</span>
+                <span className="text-[14px] font-bold text-white/55">地下の決闘場（寄り道）機械：</span>
                 {["弱い", "ふつう", "強い", "鬼"].map((label, i) => (
                   <button
                     key={label}
@@ -6053,6 +6060,7 @@ export function App() {
                   👀 観戦する
                 </button>
               </div>
+              )}
               <div className="mt-3">
                 <button
                   type="button"
@@ -7021,8 +7029,9 @@ export function App() {
                     onUpgrade={(id, count) => gameRef.current?.upgradeWeapon(id, count ?? 1)} />}
                 </div>
               </div>
+              {hud?.duelUnlocked && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
-                <span className="text-[14px] font-bold text-white/55">{hud?.duelUnlocked ? "地下の決闘場（寄り道）機械：" : "🔒 決闘は3ステージに着いてから："}</span>
+                <span className="text-[14px] font-bold text-white/55">地下の決闘場（寄り道）機械：</span>
                 {["弱い", "ふつう", "強い", "鬼"].map((label, i) => (
                   <button
                     key={label}
@@ -7058,6 +7067,7 @@ export function App() {
                   👀 観戦する
                 </button>
               </div>
+              )}
               <div className="mt-3 grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -7960,7 +7970,7 @@ export function App() {
                       )}
                     </div>
                                         <div className="mt-3 flex flex-wrap gap-1.5" aria-label="定型文">
-                      {["こんにちは！", "決闘しよう！⚔", "機械戦やってる", "新しい階見つけた！", "コイン貯まった！", "おつかれさま"].map((phrase) => (
+                      {["こんにちは！", ...(hud?.duelUnlocked ? ["決闘しよう！⚔", "機械戦やってる"] : []), "新しい階見つけた！", "コイン貯まった！", "おつかれさま"].map((phrase) => (
                         <button
                           key={phrase}
                           type="button"
@@ -8661,7 +8671,7 @@ export function App() {
                   塔は真上に積み重ならず、階ごとに右へずれる階段状。1階は左側が集いの広間で、広間の右に強化の工房、アスレの順。ほかの階は左から移動ドア、強化の工房、アスレの順。戻るドアは最初からいつでも使えて、進むドアはアスレの囲いの屋根の上にあって、階をクリアすると開く。登りは登る階で覚えた技を使う短いアスレで、工房の金棚から囲いの屋根へ渡り、落ちても棚か屋根に戻るだけ。頂上には星冠のゴールがあって、着くたび報酬と記録が増える。
                   アスレへは西の足元の入口からだけ入れて、東の壁と天井は抜けられない。
                   クリアの定義は階ごとに決まっている：技が売っている階（1〜5階）は工房で階の技を覚えること、技のない6階はアスレを一周すること。
-                  金棚と囲いの屋根を登って進むドアの前でEキー（スマホは画面のボタン）を押すと、次の階へ着く。
+                  金棚と囲いの屋根を登って階段の最上段に立つと、次の階へ着く。
                   周回が終わると結果画面は出ず、報酬を受け取って続けて次の
                   周回が始まる。工房へ戻りたいときは「やめる」ボタンか、入口を
                   左へ抜けよう。下の階へは工房の西端の扉から降りられるし、
@@ -8687,9 +8697,7 @@ export function App() {
                   星のかけらは1個ごとに、すべてのコインが+1%増える。
                   技を覚えてから戻った場所にも隠れていることがある。
                   立て札は近づくと読める。トゲは赤い先端が目印で、触れると
-                  足場へ戻される（試練では中間地点かスタートへ）。
-                  アスレの中には金色の旗の中間地点があって、踏むと戻る場所が
-                  旗の場所になる。</p>
+                  足場へ戻される（試練ではスタートへ）。</p>
                 <p><span className="text-[#f57c00]">工房の札</span><br />
                   ブロックに近づくと札が開いて、技の効き目や使い方、値段、あと何枚足りないかが読める。
                   ブロックの上には、効く範囲の札と名前、下には値段。緑の「全階に効く」「全階で使える」は、買った階だけでなくすべての階に効く品と技。
@@ -8708,7 +8716,7 @@ export function App() {
                   刻印は1段ごとにステージ報酬が×1.5に増えていくから、
                   刻印や影狐や小さな品を先にそろえて稼ぎ自体を育てながら、
                   じっくり技の値段まで登っていこう。
-                  技を覚えること自体が階のクリアになる。覚えたら工房の金棚から囲いの屋根を登って、屋根の上の進むドアから次の階へ。
+                  技を覚えること自体が階のクリアになる。覚えたら工房の金棚から囲いの屋根を登って、屋根の上の階段を登って次の階へ。
                   品は2回目から値段が激しく上がっていく。強化の幅が大きい品ほど
                   値上がりは激しく、報酬の刻印やまるもうけ袋、値引きの札は特に跳ね上がる。
                   同じ品を連打しても一気には強くなれないから、いろいろな品に分けて育てよう。
@@ -8863,7 +8871,7 @@ export function App() {
                   チャットは15分たつか、塔に誰もいなくなると消える。
                   アカウント名は保存され、次に開いても保存した名前が使われる。</p>
                 <p><span className="text-[#e65100]">コースの仕掛け</span><br />
-                  アスレは石の囲いの中。次の階へは工房の金棚から囲いの屋根を登った先の進むドアから。
+                  アスレは石の囲いの中。次の階へは工房の金棚から囲いの屋根を登った先の階段から。
                   技が要る仕掛けが階ごとに待っている。
                   赤いバネは高く跳ねて空中ジャンプとダッシュも回復する。
                   リフトは乗ると上がる。最速ラインを狙おう。</p>

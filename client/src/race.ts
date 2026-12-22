@@ -1724,7 +1724,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   const angleTarget = p.drifting
     ? p.driftDir * 0.62
     : clamp(p.latVel * 0.28 + steer * 0.05, -0.5, 0.5);
-  p.angle += (angleTarget - p.angle) * Math.min(1, dt * (p.drifting ? 6.5 : 5) / Math.sqrt(me.weight));
+  p.angle += (angleTarget - p.angle) * Math.min(1, dt * (p.drifting ? 7.5 : 6.5) / Math.sqrt(me.weight));
 
   // on a shortcut the same speed covers more course:
   // the cut is shorter than the road it replaces
@@ -4229,13 +4229,13 @@ export function drawRaceHud(
       : revState === "late" ? "押しっぱなしで小さくダッシュ"
       : viewW < 560
         ? "2でドリフト押しっぱなし！"
-        : "2が出たら Shift／↑ 押しっぱなしでスタートダッシュ（早すぎるとエンスト）",
+        : "2が出たら Shift押しっぱなしでスタートダッシュ（早すぎるとエンスト）",
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 60);
     ctx.font = `800 ${viewW < 560 ? 14 : 18}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "rgba(255,255,255,0.9)";
     ctx.fillText(viewW < 560
       ? "◀▶ ハンドル ・ ドリフトボタンで溜める"
-      : "←→ ハンドル ・ Shift／↑ ドリフト ・ ↓ ブレーキ",
+      : "←→ ハンドル ・ Shift ドリフト ・ ↓ ブレーキ",
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 90);
   } else if (s.time < 0.8 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;
