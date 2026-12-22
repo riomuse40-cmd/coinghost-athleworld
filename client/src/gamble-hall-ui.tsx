@@ -16,7 +16,10 @@
 // The other gambling games live here too, settled the
 // same way: fee in, chips out as coins.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { fmtLog10, GAMBLE_DUEL_DROPS, weaponById, type GambleDuelSource } from "./game";
+import {
+  fmtLog10, GAMBLE_DUEL_DROPS, isFourKDisplay, rewardSpectacle,
+  weaponById, type GambleDuelSource, type QualityMode,
+} from "./game";
 import { ReelColumn } from "./reel";
 import {
 SLOT_POOL_RATE, SLOT_SYMBOLS, arrangeNearMiss, gridMultiplier,
@@ -34,6 +37,7 @@ RouletteGame, ScratchGame, WheelGame,
 export interface GambleHallProps {
   perf: boolean;
   pretty?: boolean;
+  quality?: QualityMode;
   // measured frame rate / press latency, shown small in
   // the hall header: the tower HUD is behind this panel,
   // so without it the hall's own cost is invisible
@@ -229,6 +233,14 @@ const SIDE_DIVISORS: Record<string, number> = {
 export function GambleHall(props: GambleHallProps) {
   const { perf } = props;
   const pretty = !!props.pretty && !perf;
+  // win spectacle grows on the high-quality side only
+  // (普通・自動・きれいMAX・4K表示); 軽量・
+  // パフォーマンス keep the stars they already had
+  const winSpec = rewardSpectacle(
+    props.quality ?? (pretty ? "pretty" : perf ? "performance" : "light"),
+    { fourK: typeof window !== "undefined" && isFourKDisplay(
+      window.innerWidth, window.innerHeight,
+      window.devicePixelRatio || 1) });
   const payoutMul = 1; // 強化なし: 配当表どおり
   const machines = 1;
   // no floor: every speed level really does spin faster
@@ -1037,7 +1049,7 @@ export function GambleHall(props: GambleHallProps) {
         {bigWin && !perf && view !== "slot" && (
           <div key={bigWin.key} aria-hidden
             className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-            {Array.from({ length: bigWin.mul >= 30 ? 44 : 28 }, (_, i) => (
+            {Array.from({ length: (bigWin.mul >= 30 ? 44 : 28) + winSpec.stars }, (_, i) => (
               <span key={i} className="dopa-star"
                 style={{
                   left: `${(i * 37) % 100}%`,
@@ -1060,7 +1072,7 @@ export function GambleHall(props: GambleHallProps) {
             {seatHeader("メインスロット", "777", "#e53935")}
             {betPanel}
           <div className={`relative mt-2 overflow-hidden rounded-3xl px-3 py-2 sm:py-3 ${panel}`}>
-            {!perf && winTier >= 1 && Array.from({ length: winTier >= 4 ? 48 : winTier === 3 ? 36 : winTier === 2 ? 24 : 12 }, (_, i) => (
+            {!perf && winTier >= 1 && Array.from({ length: (winTier >= 4 ? 48 : winTier === 3 ? 36 : winTier === 2 ? 24 : 12) + (winTier >= 2 ? winSpec.stars : 0) }, (_, i) => (
               <span key={i} aria-hidden className="dopa-star"
                 style={{
                   left: `${(i * 37) % 100}%`,
