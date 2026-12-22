@@ -4714,6 +4714,11 @@ export interface MeasurementRow {
   frames: number;
   avgFps: number;
   minFps: number; // from the single longest frame in the row
+  p1Fps: number; // 1% low: fps of the slowest 1% of frames
+  over50: number; // frames longer than 50ms (visible hitch)
+  over100: number; // frames longer than 100ms (hard stall)
+  longestMs: number;
+  longestAtSec: number; // when the longest frame began, row-relative
   p50Ms: number;
   p95Ms: number;
   p99Ms: number;
@@ -4750,6 +4755,65 @@ function measurementPercentile(sorted: number[], q: number): number {
 }
 
 const measurementRound1 = (v: number) => Math.round(v * 10) / 10;
+
+// cg-device-report-1222: one summary for every fps report,
+// measured on real display intervals (requestAnimationFrame
+// deltas), never on draw-call time alone. Average fps hid
+// second-long stalls on the N100 report (a 2558ms frame
+// inside a "20fps" average), so the report always carries
+// the 1% low, the >50ms / >100ms hitch counts and the
+// longest stall with the moment it began. Warmup frames
+// (cache painting right after a scene or quality switch)
+// are excluded by the caller through warmupFrames.
+export interface FrameIntervalSummary {
+  frames: number;
+  avgFps: number;
+  p1Fps: number;
+  over50: number;
+  over100: number;
+  longestMs: number;
+  longestAtSec: number;
+}
+export function summarizeFrameIntervals(
+  frameMs: number[],
+  warmupFrames = 0,
+): FrameIntervalSummary {
+  const ms = frameMs.slice(Math.max(0, warmupFrames))
+    .filter((v) => Number.isFinite(v) && v > 0);
+  if (!ms.length)
+    return {
+      frames: 0, avgFps: 0, p1Fps: 0, over50: 0,
+      over100: 0, longestMs: 0, longestAtSec: 0,
+    };
+  const sorted = [...ms].sort((a, b) => a - b);
+  const total = ms.reduce((a, v) => a + v, 0);
+  const slowCount = Math.max(1, Math.ceil(ms.length * 0.01));
+  const slow = sorted.slice(sorted.length - slowCount);
+  const slowAvg = slow.reduce((a, v) => a + v, 0) / slow.length;
+  let longestMs = 0;
+  let longestAtSec = 0;
+  let acc = 0;
+  let over50 = 0;
+  let over100 = 0;
+  for (const v of ms) {
+    if (v > 50) over50 += 1;
+    if (v > 100) over100 += 1;
+    if (v > longestMs) {
+      longestMs = v;
+      longestAtSec = acc / 1000;
+    }
+    acc += v;
+  }
+  return {
+    frames: ms.length,
+    avgFps: measurementRound1(ms.length / (total / 1000)),
+    p1Fps: measurementRound1(1000 / slowAvg),
+    over50,
+    over100,
+    longestMs: measurementRound1(longestMs),
+    longestAtSec: measurementRound1(longestAtSec),
+  };
+}
 
 export function summarizeMeasurement(
   frameSamples: MeasurementFrameSample[],
@@ -4814,19 +4878,30 @@ export function summarizeMeasurement(
   const rows: MeasurementRow[] = [...groups.values()]
     .filter((g) => g.frameMs.length > 0)
     .map((g) => {
-      const sorted = [...g.frameMs].sort((a, b) => a - b);
+      // cg-device-report-1222: drop the first 30 frames of
+      // each screen row (cache warm-up right after entry)
+      // from every statistic, like the sample scenes do
+      const frameMs = g.frameMs.length > 60
+        ? g.frameMs.slice(30) : g.frameMs;
+      const sorted = [...frameMs].sort((a, b) => a - b);
       const inputSorted = [...g.inputMs].sort((a, b) => a - b);
-      const totalMs = g.frameMs.reduce((a, v) => a + v, 0);
+      const totalMs = frameMs.reduce((a, v) => a + v, 0);
       const seconds = totalMs / 1000;
       const longest = sorted[sorted.length - 1] as number;
+      const sum = summarizeFrameIntervals(frameMs);
       return {
         screen: g.screen,
         quality: g.quality,
         qualityName: MEASUREMENT_QUALITY_NAMES[g.quality],
         seconds: measurementRound1(seconds),
-        frames: g.frameMs.length,
-        avgFps: measurementRound1(g.frameMs.length / seconds),
+        frames: frameMs.length,
+        avgFps: measurementRound1(frameMs.length / seconds),
         minFps: measurementRound1(1000 / longest),
+        p1Fps: sum.p1Fps,
+        over50: sum.over50,
+        over100: sum.over100,
+        longestMs: sum.longestMs,
+        longestAtSec: sum.longestAtSec,
         p50Ms: measurementRound1(measurementPercentile(sorted, 0.5)),
         p95Ms: measurementRound1(measurementPercentile(sorted, 0.95)),
         p99Ms: measurementRound1(measurementPercentile(sorted, 0.99)),
@@ -4859,12 +4934,15 @@ export function summarizeMeasurement(
         : "入力遅延 記録なし";
       lines.push(
         `${row.screen}／${row.qualityName}：${row.seconds.toFixed(1)}秒・` +
-        `描画回数 平均毎秒${row.avgFps.toFixed(1)}回・最低毎秒${row.minFps.toFixed(1)}回・` +
+        `描画回数 平均毎秒${row.avgFps.toFixed(1)}回・1%低値毎秒${row.p1Fps.toFixed(1)}回・` +
+        `最低毎秒${row.minFps.toFixed(1)}回・カクつき50ミリ秒超${row.over50}回・` +
+        `100ミリ秒超${row.over100}回・最長停止${row.longestMs.toFixed(1)}ミリ秒` +
+        `（画面記録の先頭から${row.longestAtSec.toFixed(1)}秒）・` +
         `描画間隔 中央値${row.p50Ms.toFixed(1)}ミリ秒・95%値${row.p95Ms.toFixed(1)}ミリ秒・` +
         `99%値${row.p99Ms.toFixed(1)}ミリ秒・${input}`,
       );
     }
-    lines.push("最低の描画回数は最も長い描画間隔1回から計算。");
+    lines.push("最低の描画回数は最も長い描画間隔1回から計算。各画面の先頭30フレームは温めとして除外。");
   }
   return {
     active,
@@ -4906,7 +4984,13 @@ export interface AutoMeasureSampleRow {
   screen: string;
   qualityName: string;
   frames: number;
+  warmupFrames: number; // excluded start-up frames
   avgFps: number;
+  p1Fps: number;
+  over50: number;
+  over100: number;
+  longestMs: number;
+  longestAtSec: number;
   minFps: number;
   frameAvgMs: number;
   frameP95Ms: number;
@@ -4942,6 +5026,13 @@ export interface AutoMeasureResult {
   text: string;
 }
 
+// Phase time limits (game seconds). The climb limit was
+// 240s, which is exactly how long the N100 report sat on
+// the 4F lip; the watchdog below recovers in seconds and
+// this limit is only the last resort (cg-device-report-1222).
+export const AUTO_PHASE_LIMITS: Record<string, number> = {
+  lap: 150, climb: 90, travel: 60, buy: 60, door: 90, summit: 90,
+};
 const AUTO_LAP_SEC: Record<number, number> = {
   1: 6.5, 2: 6.5, 3: 6.5, 4: 6.5, 5: 6.5, 6: 6.5,
 };
@@ -5011,16 +5102,20 @@ function buildAutoMeasureText(
       ? `（途中で回復した詰まり：${r.recovered.join("／")}）` : ""));
   if (r.samples.length) {
     lines.push(
-      "見本画面計測（等速再生。計測用画布へ描画し、画面合成の時間は含まない）");
+      "見本画面計測（実画面へ表示して表示間隔で計測。開始直後の" +
+      "温めフレームは除外し、除外数を各行に書く）");
     for (const s of r.samples) {
       const input = s.inputCount
         ? `自動入力の反映 平均${s.inputAvgMs.toFixed(1)}ミリ秒・最大${s.inputMaxMs.toFixed(1)}ミリ秒（${s.inputCount}回）`
         : "自動入力の反映 記録なし";
       lines.push(
         `${s.screen}／${s.qualityName}：描画回数 平均毎秒${s.avgFps.toFixed(1)}回・` +
-        `最低毎秒${s.minFps.toFixed(1)}回・描画間隔 平均${s.frameAvgMs.toFixed(1)}ミリ秒・` +
+        `1%低値毎秒${s.p1Fps.toFixed(1)}回・最低毎秒${s.minFps.toFixed(1)}回・` +
+        `カクつき50ミリ秒超${s.over50}回・100ミリ秒超${s.over100}回・` +
+        `最長停止${s.longestMs.toFixed(1)}ミリ秒（見本開始から${s.longestAtSec.toFixed(1)}秒）・` +
+        `描画間隔 平均${s.frameAvgMs.toFixed(1)}ミリ秒・` +
         `95%値${s.frameP95Ms.toFixed(1)}ミリ秒・更新と描画 平均${s.workAvgMs.toFixed(1)}ミリ秒・` +
-        `最大${s.workMaxMs.toFixed(1)}ミリ秒・${input}`);
+        `最大${s.workMaxMs.toFixed(1)}ミリ秒・除外した温め${s.warmupFrames}フレーム・${input}`);
     }
     lines.push(
       "自動入力の反映は、跳ぶ入力を出した描画の開始から描画完了までの時間。" +
@@ -5065,10 +5160,28 @@ interface AutoState {
   // route controller
   wi: number; rel: number; held: boolean;
   dashed: boolean; nextWall: string; sub: number;
+  // input sampling: one pilot frame per display frame.
+  // The default 1/30 halves the fast-forward wall time;
+  // sim injects 15-25fps patterns to prove the pilot
+  // still climbs when frames drop (cg-device-report-1222)
+  stepPattern: number[];
+  stepIdx: number;
+  stepDt: number;
+  // no-progress watchdog (climb / travel): anchor spot,
+  // when it was set, and the recovery hop still running
+  anchorX: number;
+  anchorY: number;
+  anchorT: number;
+  hopT: number;
+  hops: number;
+  hopTx: number;
+  wiSeen: number;
+  wiT: number;
   // lap
   lapWaitFrames: number;
   lapStartT: number;
   lapWaitSec: number;
+  lapWaitTotal: number;
   clears0: number;
   lapDeaths: number;
   natural: Record<number, number>;
@@ -8540,7 +8653,8 @@ export class Game {
       coinsLog: number; at: number }
   >();
   private bubbleSprite: { key: string; c: HTMLCanvasElement } | null = null;
-  private bubbleCache: {
+    bubbleSearches = 0; // placement searches run (perf evidence)
+private bubbleCache: {
     key: string; bw: number; title: string[]; scope: string[];
     body: string[]; status: string[]; bh: number;
   } | null = null;
@@ -8898,13 +9012,17 @@ export class Game {
   // the written 枚/分 pays in full at game-time pace.
   private auto: AutoState | null = null;
 
-  beginAutoMeasure() {
+  beginAutoMeasure(stepPattern?: number | number[]) {
     this.benching = true; // mute saves, toasts, sounds, HUD
     this.started = true;
     this.paused = false;
     this.save.muted = true;
     const floors = new Map<number, AutoFloorData>();
     floors.set(1, { startT: 0, laps: 0, deaths: 0, purchases: [] });
+    const pattern = (Array.isArray(stepPattern)
+      ? stepPattern
+      : [stepPattern ?? 1 / 30])
+      .map((v) => Math.min(1 / 10, Math.max(1 / 120, v)));
     this.auto = {
       phase: "decide", phaseLabel: "1階で進め方を決めている",
       floor: 1, loc: "arrival",
@@ -8913,7 +9031,11 @@ export class Game {
       floors, events: [0], coinEvents: [0],
       wi: 0, rel: 0, held: false, dashed: false,
       nextWall: "east", sub: 0,
-      lapWaitFrames: 0, lapStartT: 0, lapWaitSec: 0,
+      stepPattern: pattern, stepIdx: 0,
+      stepDt: pattern[0] as number,
+      anchorX: this.px, anchorY: this.py, anchorT: 0,
+      hopT: 0, hops: 0, hopTx: 800, wiSeen: -1, wiT: 0,
+      lapWaitFrames: 0, lapStartT: 0, lapWaitSec: 0, lapWaitTotal: 0,
       clears0: this.save.stats.clears, lapDeaths: 0,
       natural: { ...AUTO_NATURAL_SEC },
       steps: [], stepT: 0, target: null, buyCount: 1,
@@ -9024,9 +9146,33 @@ export class Game {
     a.phaseT = 0;
     a.wi = 0; a.rel = 0; a.held = false;
     a.dashed = false; a.sub = 0; a.nextWall = "east";
+    a.anchorX = this.px; a.anchorY = this.py;
+    a.anchorT = a.gameT; a.hopT = 0; a.hops = 0;
+    a.wiSeen = -1; a.wiT = a.gameT;
   }
 
+  // cg-device-report-1222: one display frame of pilot
+  // time, split so the steering controller always samples
+  // at 60Hz. The measurement runs in batches decoupled
+  // from the display, so a 15fps device must not change
+  // how the pilot steers — frame drops slow the wall
+  // clock, never the climb. (At raw 15-25Hz sampling the
+  // glide/blocktop controllers looped; the no-progress
+  // and waypoint watchdogs below remain the guard if a
+  // climb ever stalls anyway.)
   private autoFrame() {
+    const a = this.auto as AutoState;
+    const total = a.stepPattern[a.stepIdx % a.stepPattern.length] as number;
+    a.stepIdx += 1;
+    const n = Math.max(1, Math.ceil(total / (1 / 60)));
+    for (let i = 0; i < n && !a.done; i++) {
+      a.stepDt = total / n;
+      this.autoFrameStep();
+    }
+    a.stepDt = total;
+  }
+
+  private autoFrameStep() {
     const a = this.auto as AutoState;
     if (a.gameT > 12 * 3600) {
       a.stuck = `${a.floor}階・${a.phaseLabel}・ゲーム内12時間を超えた`;
@@ -9038,14 +9184,65 @@ export class Game {
       return;
     }
     let inp: Partial<AutoInput> = {};
-    const limit =
-      a.phase === "lap" ? 150
-      : a.phase === "climb" ? 240
-      : a.phase === "travel" ? 120
-      : a.phase === "buy" ? 60
-      : 90;
+    const limit = AUTO_PHASE_LIMITS[a.phase] ?? 90;
     if (a.phaseT > limit) {
       this.autoStuck(limit);
+      return;
+    }
+    // cg-device-report-1222: no-progress watchdog. Six
+    // game-seconds without moving 28px in a climb or
+    // travel phase earns a recovery hop toward the
+    // waypoint; a second stall goes to the workshop
+    // recovery at once instead of waiting out the phase
+    // limit on a ledge (the 240s 4F lip stall).
+    if (a.phase === "climb" || a.phase === "travel") {
+      const moved = Math.hypot(
+        this.px - a.anchorX, this.py - a.anchorY);
+      if (moved > 28 || a.hopT > 0) {
+        if (moved > 28) {
+          a.anchorX = this.px;
+          a.anchorY = this.py;
+          a.anchorT = a.gameT;
+          a.hops = 0;
+        }
+      } else if (a.gameT - a.anchorT > 6) {
+        if (a.hops >= 2) {
+          this.autoStuck(6);
+          return;
+        }
+        a.hops += 1;
+        a.hopT = 0.55;
+        a.anchorT = a.gameT;
+        a.anchorX = this.px;
+        a.anchorY = this.py;
+      }
+    }
+    // cg-device-report-1222: a climb that loops (glide
+    // flare circling the landing at coarse input sampling)
+    // moves plenty but never advances a waypoint; 25
+    // game-seconds on one waypoint goes to recovery,
+    // which retries with the alternate glide bands below
+    if (a.phase === "climb") {
+      if (a.wi !== a.wiSeen) {
+        a.wiSeen = a.wi;
+        a.wiT = a.gameT;
+      } else if (a.gameT - a.wiT > 25) {
+        this.autoStuck(25);
+        return;
+      }
+    }
+    if (a.hopT > 0 && (a.phase === "climb" || a.phase === "travel")) {
+      a.hopT -= a.stepDt;
+      const cx = this.autoLocalX(a.floor);
+      const tx = a.phase === "travel" && a.steps[0]
+        ? a.steps[0].tx
+        : a.hopTx;
+      inp = {
+        jump: true,
+        right: tx >= cx,
+        left: tx < cx,
+      };
+      this.autoStep(inp);
       return;
     }
     if (a.phase === "lap") inp = this.autoLapInput();
@@ -9080,16 +9277,17 @@ export class Game {
     if (next.jump && !prev.jump) this.jumpPressed = true;
     if (next.dash && !prev.dash) this.dashPressed = true;
     if (next.down && !prev.down) this.downPressed = true;
-    a.clockMs += 1000 / 60;
+    const dt = a.stepDt;
+    a.clockMs += dt * 1000;
     this.tickGhosts(a.clockMs);
     const clearsBefore = this.save.stats.clears;
-    this.update(1 / 60);
+    this.update(dt);
     this.jumpPressed = false;
     this.dashPressed = false;
     this.downPressed = false;
     if (this.particles.length > 400) this.particles.length = 0;
-    a.gameT += 1 / 60;
-    a.phaseT += 1 / 60;
+    a.gameT += dt;
+    a.phaseT += dt;
     if (a.phase === "lap") {
       a.lapDeaths = Math.max(a.lapDeaths, this.deaths);
       if (this.save.stats.clears > clearsBefore) {
@@ -9097,7 +9295,7 @@ export class Game {
         d.laps += 1;
         d.deaths += a.lapDeaths;
         const dur = a.gameT - a.lapStartT;
-        const natural = dur - a.lapWaitSec;
+        const natural = dur - a.lapWaitTotal;
         if (a.lapDeaths === 0 && natural > 1)
           a.natural[a.floor] = natural;
         a.events.push(a.gameT);
@@ -9114,7 +9312,7 @@ export class Game {
     const where =
       `${a.floor}階・${a.phaseLabel}・横位置${Math.round(this.autoLocalX(a.floor))}` +
       `・高さ${Math.round(this.autoHeight(a.floor))}・${limit}秒進まなかった`;
-    if (a.recoveries >= 2) {
+    if (a.recoveries >= 5) {
       a.stuck = where;
       a.done = true;
       return;
@@ -9331,7 +9529,8 @@ export class Game {
     const waitSec = Math.max(
       0, (AUTO_LAP_SEC[a.floor] ?? 6.5) - natural - this.timer);
     a.lapWaitFrames = Math.round(waitSec * 60);
-    a.lapWaitSec = a.lapWaitFrames / 60;
+    a.lapWaitSec = waitSec;
+    a.lapWaitTotal = waitSec;
     a.lapStartT = a.gameT;
     a.lapDeaths = 0;
     a.clears0 = this.save.stats.clears;
@@ -9396,7 +9595,7 @@ export class Game {
       this.autoTravelDone();
       return {};
     }
-    a.stepT += 1 / 60;
+    a.stepT += a.stepDt;
     if (a.stepT > 45) {
       this.autoStuck(45);
       return {};
@@ -9528,15 +9727,28 @@ export class Game {
     const h = this.autoHeight(a.floor);
     while (a.wi < wps.length - 1) {
       const wp = wps[a.wi] as AutoWp;
-      if (this.grounded &&
-          Math.abs(cx - wp[0]) < advanceR &&
-          Math.abs(h - wp[1]) < 60) {
+      // cg-device-report-1222: overshooting a waypoint and
+      // landing past it (the glide flare setting down on
+      // the roof instead of the 920 landing) also advances;
+      // the old exact-spot rule left the pilot steering by
+      // the glide controller on the roof, walking into the
+      // pillar face until the phase limit
+      if ((this.grounded &&
+          ((Math.abs(cx - wp[0]) < advanceR &&
+            Math.abs(h - wp[1]) < 60) ||
+           (cx > wp[0] + 30 && h > wp[1] - 70))) ||
+          // a held jump bounces on the block top, so the
+          // grounded sample may never land; being centred
+          // at block-top height is arrival enough
+          (wp[2] === "blocktop" &&
+           Math.abs(cx - wp[0]) < 40 && h >= wp[1] - 15)) {
         a.wi += 1;
         a.dashed = false;
       } else break;
     }
     const wp = wps[Math.min(a.wi, wps.length - 1)] as AutoWp;
     const [tx, th, mode] = wp;
+    a.hopTx = tx;
     const dx = tx - cx;
     const dh = th - h;
     let jump = false;
@@ -9557,8 +9769,13 @@ export class Game {
           this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (a.held && !this.grounded && this.vy < -150) jump = true;
-      if (!this.grounded && (this.vy > 0 || cx > tx - 15)) {
-        left = false; right = false;
+      // cg-device-report-1222: centre over the block while
+      // airborne instead of cutting horizontal input east
+      // of tx-15, which drifted the fox off the block's
+      // east edge at coarse input sampling
+      if (!this.grounded) {
+        left = cx > tx + 10;
+        right = cx < tx - 10;
       }
     } else if (mode === "glide4") {
       // 4F climb: run east off the 960 shelf, spend the air
@@ -9574,12 +9791,17 @@ export class Game {
           this.airJumps >= this.airJumpMax && this.vy > 160) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (this.gliding) {
-        down = cx < 520 ? h > 845
+        // cg-device-report-1222: at 15-20fps input sampling
+        // the flare overshot into the lip underside pocket
+        // and looped; the target band sits west of the lip
+        // and a recovery retry flares earlier still
+        const alt = a.recoveries % 2 === 1;
+        down = cx < (alt ? 480 : 520) ? h > 845
           : (cx >= 610 && cx < 705 && h > 545);
         if (cx >= 430) {
-          jump = h < 935 && !down;
-          left = cx > 700;
-          right = cx < 640;
+          jump = h < (alt ? 905 : 925) && !down;
+          left = cx > (alt ? 640 : 665);
+          right = cx < (alt ? 575 : 605);
         }
       } else if (a.held && !this.grounded && this.vy < -200) jump = true;
     } else if (mode === "chimney5") {
@@ -9606,10 +9828,20 @@ export class Game {
         else { left = this.vx > -240; right = false; }
       }
     } else {
-      if (mode !== "spring" && this.grounded && dh > 45 &&
+      // cg-device-report-1222: a low step (the 4F lip top
+      // sits 30px under the roof) never met the dh>45
+      // jump rule, so the pilot walked into the roof face
+      // forever; stepup waypoints hop any rise over 10px
+      if (mode === "stepup" && this.grounded && dh > 10 &&
+          Math.abs(dx) < 420) jump = true;
+      else if (mode !== "spring" && this.grounded && dh > 45 &&
           dh <= 560 && Math.abs(dx) < 420) jump = true;
+      // cg-device-report-1222: on a big rise the air jump
+      // fires earlier (vy > -220), so coarse input sampling
+      // cannot miss the apex window and waste the jump
       else if (!this.grounded && !this.gliding && dh > dhAir &&
-          this.vy > -60 && this.airJumps < this.airJumpMax) {
+          this.vy > (dh > 180 ? -220 : -60) &&
+          this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (a.held && !this.grounded && this.vy < -150 && dh > 0)
         jump = true;
@@ -9621,8 +9853,8 @@ export class Game {
 
   private autoLapInput(): Partial<AutoInput> {
     const a = this.auto as AutoState;
-    if (a.lapWaitFrames > 0) {
-      a.lapWaitFrames -= 1;
+    if (a.lapWaitSec > 0) {
+      a.lapWaitSec -= a.stepDt;
       return {};
     }
     const f = a.floor;
@@ -9806,7 +10038,7 @@ export class Game {
       3: [[124, 620], [620, 620, "dash"], [620, 980],
         [800, 1062], [884, 1260], [1030, 1210], [1150, 1062]],
       4: [[74, 620], [74, 800], [49, 960], [668, 920, "glide4"],
-        [615, 920], [708, 1032, "blocktop"], [800, 1062],
+        [615, 920], [708, 1032, "blocktop"], [800, 1062, "stepup"],
         [884, 1260], [1030, 1210], [1150, 1062]],
       5: [[124, 620], [380, 620], [240, 1400, "chimney5"],
         [700, 1480], [884, 1540], [1030, 1210], [1150, 1062]],
@@ -9870,11 +10102,26 @@ export class Game {
         const workMs: number[] = [];
         const inputMs: number[] = [];
         let last = await raf();
-        const total = 92; // 20 warmup + 72 measured
-        for (let i = 0; i < total; i++) {
+        // cg-device-report-1222: warmup runs until the
+        // sprite/tile caches stop growing (the pretty-MAX
+        // workshop paid all its 4x card and tile painting
+        // inside the old fixed 20-frame warmup and reported
+        // 8fps for a scene that then ran at full speed),
+        // at least 24 and at most 60 frames, all excluded
+        // from the row; then 48 measured frames. The same
+        // resolution governor as real play runs throughout,
+        // fed with the real display interval.
+        let warmup = 0;
+        let stable = 0;
+        let cacheMark = -1;
+        let measured = 0;
+        for (let i = 0; measured < 48 && i < 240; i++) {
           const now = await raf();
-          const press = i >= 20 && (i - 20) % 24 === 0;
-          const jumpHeld = i >= 20 && (i - 20) % 24 < 10;
+          const interval = now - last;
+          const inWarmup = warmup < 24 ||
+            (warmup < 60 && stable < 8);
+          const press = !inWarmup && measured % 24 === 0;
+          const jumpHeld = !inWarmup && measured % 24 < 10;
           this.input = {
             ...AUTO_NO_INPUT, right: true, jump: jumpHeld,
           };
@@ -9884,10 +10131,26 @@ export class Game {
           this.jumpPressed = false;
           this.draw();
           const w1 = performance.now();
-          if (i >= 20) {
-            frameMs.push(now - last);
+          if (interval > 0 && interval < 1000) {
+            const rawDt = interval / 1000;
+            const k = rawDt > 0.033 ? 0.22 : 0.05;
+            this.frameEma = this.frameEma * (1 - k) + rawDt * k;
+            this.frameDt = Math.min(0.05, rawDt);
+            this.adaptWarmup = 0;
+            this.adaptResolution();
+          }
+          if (inWarmup) {
+            warmup += 1;
+            const mark = this.prettyTiles.size * 100000 +
+              this.blockCardSprites.size * 1000 +
+              this.tagSprites.size;
+            if (mark === cacheMark) stable += 1;
+            else { stable = 0; cacheMark = mark; }
+          } else {
+            frameMs.push(interval);
             workMs.push(w1 - w0);
             if (press) inputMs.push(w1 - now);
+            measured += 1;
           }
           last = now;
           if (this.particles.length > 400) this.particles.length = 0;
@@ -9897,11 +10160,18 @@ export class Game {
         const longest = sorted[sorted.length - 1] ?? 16.7;
         const avg = (xs: number[]) =>
           xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0;
+        const sum = summarizeFrameIntervals(frameMs);
         rows.push({
           screen: scene.name,
           qualityName: MEASUREMENT_QUALITY_NAMES[q],
           frames: frameMs.length,
+          warmupFrames: warmup,
           avgFps: measurementRound1(frameMs.length / (totalMs / 1000)),
+          p1Fps: sum.p1Fps,
+          over50: sum.over50,
+          over100: sum.over100,
+          longestMs: sum.longestMs,
+          longestAtSec: sum.longestAtSec,
           minFps: measurementRound1(1000 / longest),
           frameAvgMs: measurementRound1(avg(frameMs)),
           frameP95Ms: measurementRound1(
@@ -10568,6 +10838,131 @@ export class Game {
     };
   }
 
+  // cg-device-report-1222: the resolution governor, shared
+  // by the live loop and the measurement sample scenes.
+  // Samples used to draw at un-governed full resolution on
+  // a detached canvas, so the report measured a picture
+  // real play never shows; now both paths adapt the same
+  // way and the sample numbers describe the real game.
+  private adaptResolution() {
+if (
+  this.started && !this.paused && this.adaptWarmup === 0 &&
+  this.save.quality !== "pretty" // MAX never sheds pixels
+) {
+  this.adaptFrames += 1;
+  if (this.adaptCooldown > 0) this.adaptCooldown -= 1;
+  // cg-latency-0436: check twice as often; at 30fps
+  // the old 15-frame cadence took half a second per
+  // shed step, so a weak device sat under 30fps for
+  // seconds before the governor finished reacting
+  if (this.adaptFrames >= 8) {
+    this.adaptFrames = 0;
+    // Governor v2, driven by measured work (draw+update
+    // ms inside the frame) rather than frame interval:
+    // on a 60Hz display the interval is 16.7ms even when
+    // the work is 2ms, so interval alone can neither
+    // prove headroom nor measure overload. The step is
+    // proportional to the overload — a device at 30fps
+    // sheds pixels in two checks instead of ten — and
+    // the climb back is just as eager when work is
+    // light, so the picture is always as sharp as the
+    // device can honestly hold. Floors stay readable:
+    // パフォーマンス may fall to 40% (its text is drawn
+    // big), 軽量 to 52%, 自動 to 55%. きれいMAX never
+    // enters this governor at all.
+    // readable floors (user: 4K以外字が読めない):
+    // the governor may shed decoration and physics
+    // rate, but never resolution into mush
+    // floor must actually shed: auto/normal at 1.0
+    // meant the governor could never help a weak CPU
+    // (Intel N100 report: ラグが酷い). Text sprites
+    // stay readable at these floors.
+    // cg-latency-0436: floors lowered (brief: cut the
+    // resolution floor in 普通/軽量/パフォーマンス).
+    // DOM HUD text never scales with the canvas, and
+    // the climb-back restores sharpness with headroom;
+    // holding 30fps outranks the last pixels.
+    const floor = this.perf ? 0.5 : this.light ? 0.58
+      : this.normal ? 0.55 : 0.55;
+    const work = this.drawEma + this.updateEma;
+    // a missed 60fps frame is not a reason to blur
+    // the game: decoration sheds first (shed/fxLevel
+    // below), physics drops to 60Hz, and resolution
+    // only moves when frames pass ~24ms (under
+    // ~42fps) — a sharp, stable 30-45fps over a
+    // blurry, oscillating 50 (user: 中途半端にFPSも
+    // でない・ぼやけている)
+    const missing = this.frameEma > 0.026;
+    // 30fps floor guard: below 30fps is not allowed
+    // in any mode except きれいMAX. Shed pixels
+    // proportionally in one step (fill cost scales
+    // with scale^2), drop physics to 60Hz, and hold
+    // the climb-back for a long while so it cannot
+    // oscillate back under 30.
+    if (this.frameEma > 0.031 && this.autoScale > floor) {
+      const factor = Math.max(0.55,
+        Math.sqrt(0.027 / this.frameEma));
+      this.autoScale = Math.max(floor, this.autoScale * factor);
+      this.physics60 = true;
+      this.adaptCooldown = 300;
+    } else
+    // frame interval is the truth: GPU compositing time
+    // never shows in draw/update ms, so a GPU-bound
+    // device at 30fps used to keep full resolution
+    // forever because its JS work looked light
+    if (missing && this.autoScale > floor) {
+      const over = Math.min(2.4, this.frameEma / 0.022);
+      const step = 0.05 + 0.1 * (over - 1);
+      this.autoScale = Math.max(floor, this.autoScale - step);
+      this.adaptCooldown = 240; // climb back slowly: no oscillation
+    } else if (
+      !missing &&
+      this.frameEma < 0.0165 &&
+      // a coarse clock reports work in whole frame
+      // leaps, so work < 6ms can never hold there and
+      // shed resolution never climbed back; the
+      // frame interval itself is the honest signal
+      (work < 0.006 || this.clockCoarse) &&
+      this.adaptCooldown === 0 &&
+      this.autoScale < 1
+    ) {
+      this.autoScale = Math.min(1, this.autoScale + 0.04);
+      this.adaptCooldown = 180;
+    }
+  }
+}
+if (this.started && !this.paused && this.adaptWarmup === 0 &&
+    this.save.quality !== "pretty") {
+  if (this.budgetCooldown > 0) this.budgetCooldown -= 1;
+  if (this.frameEma > 0.026 && this.budgetScale > 0.32) {
+    // still missing after every cache: shed pixels
+    // proportionally (fill cost scales with area),
+    // targeting ~55fps, floor 32% of the budget
+    // (cg-latency-0436, was 45%): devices that pinned
+    // at the old floor around 29-30fps still had
+    // nothing left to shed; holding 30fps outranks
+    // the last pixels, and the climb-back below
+    // restores them with headroom
+    const f = Math.max(0.82, Math.sqrt(0.018 / this.frameEma));
+    this.budgetScale = Math.max(0.32, this.budgetScale * f);
+    this.budgetCooldown = 300;
+  } else if (this.frameEma < 0.0175 &&
+      this.budgetCooldown === 0 && this.budgetScale < 1) {
+    this.budgetScale = Math.min(1, this.budgetScale * 1.03);
+  }
+}
+// 自動・普通 on a weak device: drop physics to 60Hz
+// while frames miss (jump height is compensated,
+// gates unchanged), and restore 120Hz once there is
+// headroom again. 軽量/パフォーマンス are always
+// 60Hz; きれいMAX never drops.
+if ((this.save.quality === "auto" || this.normal) &&
+    this.started && !this.paused) {
+  if (this.frameEma > 0.0195) this.physics60 = true;
+  else if (this.frameEma < 0.0175) this.physics60 = false;
+}
+  }
+
   start() {
     this.last = performance.now();
     this.ghostClock = this.last;
@@ -10621,122 +11016,7 @@ export class Game {
       }
       if (this.started && !this.paused && this.adaptWarmup > 0)
         this.adaptWarmup -= 1;
-      if (
-        this.started && !this.paused && this.adaptWarmup === 0 &&
-        this.save.quality !== "pretty" // MAX never sheds pixels
-      ) {
-        this.adaptFrames += 1;
-        if (this.adaptCooldown > 0) this.adaptCooldown -= 1;
-        // cg-latency-0436: check twice as often; at 30fps
-        // the old 15-frame cadence took half a second per
-        // shed step, so a weak device sat under 30fps for
-        // seconds before the governor finished reacting
-        if (this.adaptFrames >= 8) {
-          this.adaptFrames = 0;
-          // Governor v2, driven by measured work (draw+update
-          // ms inside the frame) rather than frame interval:
-          // on a 60Hz display the interval is 16.7ms even when
-          // the work is 2ms, so interval alone can neither
-          // prove headroom nor measure overload. The step is
-          // proportional to the overload — a device at 30fps
-          // sheds pixels in two checks instead of ten — and
-          // the climb back is just as eager when work is
-          // light, so the picture is always as sharp as the
-          // device can honestly hold. Floors stay readable:
-          // パフォーマンス may fall to 40% (its text is drawn
-          // big), 軽量 to 52%, 自動 to 55%. きれいMAX never
-          // enters this governor at all.
-          // readable floors (user: 4K以外字が読めない):
-          // the governor may shed decoration and physics
-          // rate, but never resolution into mush
-          // floor must actually shed: auto/normal at 1.0
-          // meant the governor could never help a weak CPU
-          // (Intel N100 report: ラグが酷い). Text sprites
-          // stay readable at these floors.
-          // cg-latency-0436: floors lowered (brief: cut the
-          // resolution floor in 普通/軽量/パフォーマンス).
-          // DOM HUD text never scales with the canvas, and
-          // the climb-back restores sharpness with headroom;
-          // holding 30fps outranks the last pixels.
-          const floor = this.perf ? 0.5 : this.light ? 0.58
-            : this.normal ? 0.55 : 0.55;
-          const work = this.drawEma + this.updateEma;
-          // a missed 60fps frame is not a reason to blur
-          // the game: decoration sheds first (shed/fxLevel
-          // below), physics drops to 60Hz, and resolution
-          // only moves when frames pass ~24ms (under
-          // ~42fps) — a sharp, stable 30-45fps over a
-          // blurry, oscillating 50 (user: 中途半端にFPSも
-          // でない・ぼやけている)
-          const missing = this.frameEma > 0.026;
-          // 30fps floor guard: below 30fps is not allowed
-          // in any mode except きれいMAX. Shed pixels
-          // proportionally in one step (fill cost scales
-          // with scale^2), drop physics to 60Hz, and hold
-          // the climb-back for a long while so it cannot
-          // oscillate back under 30.
-          if (this.frameEma > 0.031 && this.autoScale > floor) {
-            const factor = Math.max(0.55,
-              Math.sqrt(0.027 / this.frameEma));
-            this.autoScale = Math.max(floor, this.autoScale * factor);
-            this.physics60 = true;
-            this.adaptCooldown = 300;
-          } else
-          // frame interval is the truth: GPU compositing time
-          // never shows in draw/update ms, so a GPU-bound
-          // device at 30fps used to keep full resolution
-          // forever because its JS work looked light
-          if (missing && this.autoScale > floor) {
-            const over = Math.min(2.4, this.frameEma / 0.022);
-            const step = 0.05 + 0.1 * (over - 1);
-            this.autoScale = Math.max(floor, this.autoScale - step);
-            this.adaptCooldown = 240; // climb back slowly: no oscillation
-          } else if (
-            !missing &&
-            this.frameEma < 0.0165 &&
-            // a coarse clock reports work in whole frame
-            // leaps, so work < 6ms can never hold there and
-            // shed resolution never climbed back; the
-            // frame interval itself is the honest signal
-            (work < 0.006 || this.clockCoarse) &&
-            this.adaptCooldown === 0 &&
-            this.autoScale < 1
-          ) {
-            this.autoScale = Math.min(1, this.autoScale + 0.04);
-            this.adaptCooldown = 180;
-          }
-        }
-      }
-      if (this.started && !this.paused && this.adaptWarmup === 0 &&
-          this.save.quality !== "pretty") {
-        if (this.budgetCooldown > 0) this.budgetCooldown -= 1;
-        if (this.frameEma > 0.026 && this.budgetScale > 0.32) {
-          // still missing after every cache: shed pixels
-          // proportionally (fill cost scales with area),
-          // targeting ~55fps, floor 32% of the budget
-          // (cg-latency-0436, was 45%): devices that pinned
-          // at the old floor around 29-30fps still had
-          // nothing left to shed; holding 30fps outranks
-          // the last pixels, and the climb-back below
-          // restores them with headroom
-          const f = Math.max(0.82, Math.sqrt(0.018 / this.frameEma));
-          this.budgetScale = Math.max(0.32, this.budgetScale * f);
-          this.budgetCooldown = 300;
-        } else if (this.frameEma < 0.0175 &&
-            this.budgetCooldown === 0 && this.budgetScale < 1) {
-          this.budgetScale = Math.min(1, this.budgetScale * 1.03);
-        }
-      }
-      // 自動・普通 on a weak device: drop physics to 60Hz
-      // while frames miss (jump height is compensated,
-      // gates unchanged), and restore 120Hz once there is
-      // headroom again. 軽量/パフォーマンス are always
-      // 60Hz; きれいMAX never drops.
-      if ((this.save.quality === "auto" || this.normal) &&
-          this.started && !this.paused) {
-        if (this.frameEma > 0.0195) this.physics60 = true;
-        else if (this.frameEma < 0.0175) this.physics60 = false;
-      }
+      this.adaptResolution();
       if (this.paused && this.pausedDrawn) {
         // the pause / settings sheet covers the canvas: painting
         // the frozen tower sixty times a second is pure waste.
@@ -15801,6 +16081,20 @@ export class Game {
     }
     return true;
   }
+  // splash line of sight, sampled finely: a blast on a
+  // wall face must not reach the fox hugging the far
+  // side, and losClear's 36px sampling can step clean
+  // over a 44px cover pillar
+  private splashClear(x0: number, y0: number, x1: number, y1: number): boolean {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (this.pointInSolid(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
+        return false;
+    }
+    return true;
+  }
   // Melee needs no aim: the swing goes the way the fox
   // faces (↓ tilts it down), with a gentle assist toward
   // the nearest enemy already in front of the fox — never
@@ -16228,24 +16522,37 @@ export class Game {
         Math.ceil((speed * dt) / 14)));
       const dtSub = dt / subs;
       let dead = false;
+      // a bullet that died on a wall must not be judged
+      // against a body box its impact point happens to
+      // overlap on the far side, and its splash does not
+      // cross the wall either (line of sight decides)
+      let deadByWall = false;
+      let prevX = p.x, prevY = p.y;
       for (let sub = 0; sub < subs && !dead; sub++) {
+        prevX = p.x; prevY = p.y;
         const stepLen = Math.hypot(p.vx, p.vy) * dtSub;
           p.x += p.vx * dtSub;
           p.y += p.vy * dtSub;
         p.travelled += stepLen;
           dead = p.travelled >= p.range;
-        if (!dead && this.pointInSolid(p.x, p.y)) dead = true;
+        if (!dead && this.pointInSolid(p.x, p.y)) {
+          dead = true;
+          deadByWall = true;
+        }
+        const splashX = deadByWall ? prevX : p.x;
+        const splashY = deadByWall ? prevY : p.y;
         // practice dummies: my shots land here, damage is
         // read off the popup, nothing is earned or spent
         if (this.inPractice && p.mine && (!dead || p.splash > 0)) {
           const def = weaponById(p.weapon);
           for (const t of this.practiceTargets) {
             if (this.time < t.downUntil) continue;
-            const direct =
+            const direct = !deadByWall &&
               p.x > t.x - 34 && p.x < t.x + 34 &&
               p.y > PRAC_Y - 58 && p.y < PRAC_Y + 8;
             const splashed = p.splash > 0 && dead &&
-              Math.hypot(p.x - t.x, p.y - (PRAC_Y - 22)) < p.splash + 25;
+              Math.hypot(splashX - t.x, splashY - (PRAC_Y - 22)) < p.splash + 25 &&
+              this.splashClear(splashX, splashY, t.x, PRAC_Y - 22);
             if (direct || splashed) {
               this.hitPracticeTarget(
                 t, weaponDamage(def, p.weaponLv ?? 0), def);
@@ -16270,11 +16577,13 @@ export class Game {
           // the blast edge: a shot that visibly grazes the
           // fox counts, on both sides of the fight
           const hitBox = (x: number, y: number, crouch = false) =>
-            (p.x > x - 14 && p.x < x + PW + 14 &&
+            (!deadByWall &&
+              p.x > x - 14 && p.x < x + PW + 14 &&
               p.y > y + (crouch ? 12 : -12) && p.y < y + PH + 8) ||
             (p.splash > 0 && dead &&
-              Math.hypot(p.x - (x + PW / 2), p.y - (y + PH / 2)) <
-                p.splash + 25);
+              Math.hypot(splashX - (x + PW / 2), splashY - (y + PH / 2)) <
+                p.splash + 25 &&
+              this.splashClear(splashX, splashY, x + PW / 2, y + PH / 2));
           if (p.mine) {
             for (let bi = 0; bi < this.bots.length; bi++) {
               const b = this.bots[bi] as (typeof this.bots)[number];
@@ -16322,13 +16631,14 @@ export class Game {
           // how far a running fox covers in that staleness
           // (capped, so dodging still dodges)
           const grace = Math.min(18, (p.spawnAge ?? 0) * 75);
-          const inBox =
+          const inBox = !deadByWall &&
             p.x > this.px - 14 - grace && p.x < this.px + PW + 14 + grace &&
             p.y > this.py + (this.crouching ? 12 : -12) - grace * 0.7 &&
             p.y < this.py + PH + 8 + grace * 0.7;
           const splashHit =
             p.splash > 0 && dead &&
-            Math.hypot(p.x - cx, p.y - cy) < p.splash + 25 + grace;
+            Math.hypot(splashX - cx, splashY - cy) < p.splash + 25 + grace &&
+            this.splashClear(splashX, splashY, cx, cy);
           if (inBox || splashHit) {
             const def = weaponById(p.weapon);
             this.hitQueue.push({ shotId: p.shotId, pellet: p.pellet });
@@ -22319,7 +22629,11 @@ export class Game {
     // smaller, and the velocity lead below still starts
     // the repaint before any edge can show, so nothing
     // pops in at the frame border.
-    const BG_MX = 112, BG_MY = 48, T_MX = 224, T_MY = 128;
+    // cg-device-report-1222: narrower margins — both layers
+    // composite over the whole screen every frame, so their
+    // margin area is a standing fill cost on a weak GPU;
+    // repaints come a little more often and stay smaller
+    const BG_MX = 88, BG_MY = 40, T_MX = 176, T_MY = 104;
     const sizeLayer = (
       c: HTMLCanvasElement, mx: number, my: number,
     ): boolean => {
@@ -22345,6 +22659,17 @@ export class Game {
       this.layerBgKey = "";
       this.layerTerrainKey = "";
     }
+    // cg-device-report-1222: パフォーマンス has no backdrop
+    // picture — one white fill. Compositing a separate
+    // full-screen white layer under the terrain layer was
+    // a whole extra screen of fill every frame; the white
+    // now paints into the terrain layer's repaint and the
+    // backdrop layer stays hidden in this mode.
+    const perfFlat = this.perf;
+    if (perfFlat && bg.style.display !== "none")
+      bg.style.display = "none";
+    if (!perfFlat && bg.style.display === "none")
+      bg.style.display = "";
     const snap = (v: number) => Math.round(v * dpr) / dpr;
     // --- backdrop layer (parallax 0.1 / 0.04) ---
     const blueA = this.blueWash > 0.004 ? this.blueWash : 0;
@@ -22369,15 +22694,15 @@ export class Game {
       Math.round(blueA * 8), Math.round(drift * 4),
       Math.round(washAlpha * 8),
     ].join("|");
-    let bgDx = -(this.camX - this.layerBgCamX) * 0.1;
+    let bgDx = perfFlat ? 0 : -(this.camX - this.layerBgCamX) * 0.1;
     let bgDy = -(this.camY - this.layerBgCamY) * 0.04;
     const bgLeadX = this.cullPredict
       ? Math.min(64, Math.abs(this.camVelX) * 0.1 * 0.15) : 0;
     const bgLeadY = this.cullPredict
       ? Math.min(32, Math.abs(this.camVelY) * 0.04 * 0.15) : 0;
-    if (bgKey !== this.layerBgKey ||
+    if (!perfFlat && (bgKey !== this.layerBgKey ||
         Math.abs(bgDx) > BG_MX - 16 - bgLeadX ||
-        Math.abs(bgDy) > BG_MY - 16 - bgLeadY) {
+        Math.abs(bgDy) > BG_MY - 16 - bgLeadY)) {
       const g = bg.getContext("2d");
       if (!g) return false;
       const realCtx = this.ctx;
@@ -22427,6 +22752,7 @@ export class Game {
     // --- terrain layer (world-locked) ---
     const terrainKey = [
       this.save.quality, Math.round(cssW), Math.round(cssH),
+      perfFlat ? Math.round(this.blueWash * 8) : 0,
       Math.round(dpr * 100), Math.round(scale * 1000),
       this.save.discovered.join(","), this.save.cleared.join(","),
       this.duelUnlocked() ? 1 : 0, this.save.crown ? 1 : 0,
@@ -22455,6 +22781,15 @@ export class Game {
       try {
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, terr.width, terr.height);
+        if (perfFlat) {
+          // the white backdrop, merged into this layer
+          // (cg-device-report-1222, see above)
+          g.fillStyle = this.blueWash > 0.004
+            ? blendHex("#ffffff", "#d7e6ff",
+              Math.min(0.6, this.blueWash * 2.4))
+            : "#ffffff";
+          g.fillRect(0, 0, terr.width, terr.height);
+        }
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.imageSmoothingEnabled = true;
         g.imageSmoothingQuality = "low";
@@ -27521,10 +27856,18 @@ export class Game {
     // one exists at any candidate width.
     if (performance.now() - this.hudAvoidAt > 200)
       this.refreshHudAvoid();
+    // cg-device-report-1222: the placement search (widths x
+    // candidate spots x avoid rects, plus per-character
+    // text wrapping) reran every 24px of camera travel —
+    // every few frames while running through the workshop,
+    // the pretty-MAX workshop's steady extra cost. The
+    // spot is screen-space and the avoid rects move with
+    // the camera, so a 96px quantum keeps the bubble clear
+    // of the fox and HUD while searching ~4x less often.
     const placeKey =
       `${b.kind}:${b.ref}:${b.floorY}:${cssW}x${cssH}:` +
-      `${Math.round(this.camX / 24)}:${Math.round(this.camY / 24)}:` +
-      `${Math.round(this.px / 24)}:${Math.round(this.py / 24)}:` +
+      `${Math.round(this.camX / 96)}:${Math.round(this.camY / 96)}:` +
+      `${Math.round(this.px / 96)}:${Math.round(this.py / 96)}:` +
       `${baseKey}|${this.hudAvoidSig}`;
     type Rect = {
       x: number; y: number; w: number; h: number;
@@ -27545,6 +27888,7 @@ export class Game {
       bx = this.bubblePlace.x;
       by = this.bubblePlace.y;
     } else {
+      this.bubbleSearches += 1;
       // rects match the DOM as laid out: on a phone the
       // facility row + objective panel take the top ~190px,
       // the bulk-buy panel sits just above the touch pads
@@ -28513,7 +28857,10 @@ export class Game {
       // that mode (78 teeth x 8 commands on 4F), and big
       // teeth read at least as clearly as small ones.
       // 軽量 keeps the 22px teeth and its current picture.
-      const toothW = this.perf ? 66 : 22;
+      // cg-device-report-1222: 普通 under load (shed) also
+      // widens its teeth — the 4F spike beds were ~340 of
+      // its ~720 canvas commands a frame at 22px teeth
+      const toothW = this.perf ? 66 : this.shed ? 44 : 22;
       ctx.fillStyle = "#455a64";
       for (const sp of spikeSeen)
         ctx.fillRect(sp.x - 3, sp.y + sp.h - 5, sp.w + 6, 9);
