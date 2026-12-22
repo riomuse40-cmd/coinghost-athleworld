@@ -1574,7 +1574,7 @@ export function App() {
   const raceOpenRef = useRef(false);
   // 遊び広場: seven coin-play games beside the race
   const [playOpen, setPlayOpen] = useState(false);
-  // true when entered from the HUD/title 対戦アリーナ button:
+  // true when entered from the HUD/title 勝負アリーナ button:
   // the plaza opens straight on the versus shelf
   const [playVersusFirst, setPlayVersusFirst] = useState(false);
   const [gambleOpen, setGambleOpen] = useState(false);
@@ -2759,9 +2759,8 @@ export function App() {
   };
 
   // developer cheats are authorized and applied on the
-  // server; this device only sends the code the developer
-  // typed (kept in localStorage after a successful check)
-  // and reloads so the granted save is what loads
+  // server; the granted save comes back and is merged into
+  // the live game in place — no reload, position kept
   const runDevCheat = async (
     kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "shards" | "seals",
   ) => {
@@ -2771,16 +2770,16 @@ export function App() {
     const res = await api.devCheat({
           code, kind, slot: slotRef.current,
           ownerSecret: secretRef.current,
-        }).catch(() => ({ ok: false }));
-    if (!res.ok) {
+        }).catch(() => ({ ok: false, data: "" }));
+    if (!res.ok || !res.data) {
       setDevError("チートに失敗した（コードを確認）");
       return;
     }
-    // block every autosave path so the old in-memory life
-    // cannot overwrite the granted save during reload
-    deletingRef.current = true;
-    saveGen.current += 1;
-    window.location.reload();
+    try {
+      gameRef.current?.applyCheatSave(JSON.parse(res.data) as unknown);
+    } catch {
+      setDevError("チートに失敗した（コードを確認）");
+    }
   };
 
   const unlockDev = () => {
@@ -4265,7 +4264,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="遊び広場（厳選9種類・ライバル対戦とレート・課金ショップ）へ行く"
+                aria-label="遊び広場（厳選9種類・ライバル勝負とレート・課金ショップ）へ行く"
                 className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#2e7d32]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={() => openPlay()}
               >
@@ -4273,11 +4272,11 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="対戦アリーナ（遊び広場の中・機械と直接対決するエアホッケー・バッティング・PK・ボクシング）へ直接行く"
+                aria-label="勝負アリーナ（遊び広場の中・機械と直接対決するエアホッケー・バッティング・PK・ボクシング）へ直接行く"
                 className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#ad1457]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#f8bbd0]/70 active:bg-[#880e4f]"
                 onClick={() => openPlay(true)}
               >
-                対戦
+                勝負
               </button>
               <button
                 type="button"
@@ -4831,13 +4830,13 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="遊び広場（厳選9種類・対戦レート・課金ショップ）へ行く"
+                  aria-label="遊び広場（厳選9種類・勝負レート・課金ショップ）へ行く"
                   onClick={() => openPlay()}
                   className="border border-[#a5d6a7]/80 bg-[#2e7d32]/90 px-1 py-3 text-[16px] font-black text-white active:scale-[0.97] sm:text-[17px]"
                 >
                   <span className="whitespace-nowrap">遊び広場</span>
                   <span className="block text-[11.5px] font-bold leading-snug text-white/85 sm:text-[12.5px]">
-                    9種類・対戦
+                    9種類・勝負
                   </span>
                 </button>
               </div>
@@ -4996,11 +4995,11 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="対戦アリーナ（遊び広場の中・機械と直接対決するエアホッケー・バッティング・PK・ボクシング）へ直接行く"
+                  aria-label="勝負アリーナ（遊び広場の中・機械と直接対決するエアホッケー・バッティング・PK・ボクシング）へ直接行く"
                   onClick={() => openPlay(true)}
                   className="shrink-0 border border-[#f8bbd0]/80 bg-[#ad1457]/90 px-4 py-2 text-[15px] font-black text-white active:scale-[0.98]"
                 >
-                  対戦アリーナ
+                  勝負アリーナ
                 </button>
                 <button
                   type="button"
@@ -5868,13 +5867,13 @@ export function App() {
                 ) : (
                   <>
                     <p className="mt-1 text-[14px] font-bold leading-relaxed text-white/65">
-                      チート有効中。押すとセーブに直接書き込んで再読み込みする
+                      チート有効中。押すとその場で反映する（再読み込みなし）
                     </p>
                     <div className="mt-2 grid grid-cols-2 gap-1.5">
                       {([
-                        { label: "コイン+100万枚", kind: "coins1m" },
-                        { label: "コイン+1億枚", kind: "coins100m" },
-                        { label: "コイン+100億枚", kind: "coins10b" },
+                        { label: "コイン+1億枚", kind: "coins1m" },
+                        { label: "コイン+100億枚", kind: "coins100m" },
+                        { label: "コイン+1兆枚", kind: "coins10b" },
                         { label: "全武器入手・全Lv+10", kind: "weapons" },
                         { label: "HP強化+10・ブーツ/羽根最大", kind: "hp" },
                         { label: "全ての技を習得", kind: "abilities" },
@@ -6875,13 +6874,13 @@ export function App() {
                 ) : (
                   <>
                     <p className="mt-1 text-[14px] font-bold leading-relaxed text-white/65">
-                      チート有効中。押すとセーブに直接書き込んで再読み込みする
+                      チート有効中。押すとその場で反映する（再読み込みなし）
                     </p>
                     <div className="mt-2 grid grid-cols-2 gap-1.5">
                       {([
-                        { label: "コイン+100万枚", kind: "coins1m" },
-                        { label: "コイン+1億枚", kind: "coins100m" },
-                        { label: "コイン+100億枚", kind: "coins10b" },
+                        { label: "コイン+1億枚", kind: "coins1m" },
+                        { label: "コイン+100億枚", kind: "coins100m" },
+                        { label: "コイン+1兆枚", kind: "coins10b" },
                         { label: "全武器入手・全Lv+10", kind: "weapons" },
                         { label: "HP強化+10・ブーツ/羽根最大", kind: "hp" },
                         { label: "全ての技を習得", kind: "abilities" },
@@ -7221,14 +7220,14 @@ export function App() {
                   </button>
                 </div>
                 <div
-                  className="cg-duel-tabs mt-3 grid grid-cols-4 gap-1.5"
+                  className={`cg-duel-tabs mt-3 grid gap-1.5 ${hud?.duelUnlocked ? "grid-cols-4" : "grid-cols-3"}`}
                   role="tablist"
                   aria-label="オンラインの画面"
                 >
                   {(
                     [
                       ["players", "みんな"],
-                      ["arena", "決闘"],
+                      ...(hud?.duelUnlocked ? [["arena", "決闘"]] as const : []),
                       ["ranking", "ランキング"],
                       ["chat", "チャット"],
                     ] as const
@@ -8734,7 +8733,7 @@ export function App() {
                       triple: "三段ジャンプ：空中で↑を2回。さらに高い場所へ届く。",
                       dash: "ダッシュ：Shift／ダッシュボタンで横へ飛び出す。空中では1回まで、滑空中は何度でも使える（短い間隔が空く）。岩の下の長いトゲ床は、跳んで空中ダッシュで平らに一気に渡ろう。",
                       glide: "滑空：落下が速くなってから↑を押すと翼が開く（二段・三段は頂点付近で押す）。滑空中に↓で急降下して速度をため、↑に切り替えると下降したぶんほぼ下降分だけ大きく上昇できる。滑空中はダッシュも何度でも使えて、急降下でためた勢いのぶん急上昇できる。滑空OFFでは翼が開かない。",
-                      wallkick: "壁キック：刻みのある壁のそばで↑。押し続けて壁へ寄せると登り続け、離れる向きを押しながら蹴ると大きく跳ぶ。壁に張り付いて落ちると、ゆっくり滑り降りる。各階の壁沿いの近道や、決闘場の刻みのある柱も蹴って登れる。",
+                      wallkick: "壁キック：刻みのある壁のそばで↑。押し続けて壁へ寄せると登り続け、離れる向きを押しながら蹴ると大きく跳ぶ。壁に張り付いて落ちると、ゆっくり滑り降りる。決闘場の刻みのある柱も蹴って登れる。",
                     };
                     const owned = (hud?.abilities ?? []).filter((a) => a.owned);
                     return owned.length === 0
@@ -8818,7 +8817,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する対戦アリーナ（エアホッケー・バッティング・PK対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「黄金パチンコ砲」は店でも取引でも手に入らず、出れば転生しても残る。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・PK対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。課金ショップの道具は転生しても残る。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「黄金パチンコ砲」は店でも取引でも手に入らず、出れば転生しても残る。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
