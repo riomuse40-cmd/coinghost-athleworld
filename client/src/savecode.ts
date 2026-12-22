@@ -38,6 +38,12 @@ const APP_MARKER = "coinghost-athleworld";
 // the server itself refuses save documents past 2MB
 const MAX_CODE_CHARS = 2_000_000;
 const MAX_JSON_BYTES = 4_000_000;
+// a code stays usable for 90 days from export: long
+// enough to move house, short enough that a code pasted
+// into an old chat log cannot quietly rewind a save
+// months later. Expired codes are refused before
+// anything is touched; re-exporting takes one tap.
+export const TRANSFER_TTL_MS = 90 * 86_400_000;
 
 function checksum(text: string): string {
   let h = 0x811c9dc5;
@@ -138,6 +144,7 @@ export async function encodeSaveCode(
 
 const BROKEN = "コードが壊れているか、途中までしか貼れていないよ。全部コピーし直してね。";
 const FOREIGN = "入力した文字列はコインゴーストの引き継ぎコードじゃないみたい。";
+const EXPIRED = "この引き継ぎコードは発行から90日を過ぎている。元の端末でコードを作り直してね。";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -185,6 +192,17 @@ export async function decodeSaveCode(code: string): Promise<DecodedTransfer> {
   if (!isRecord(parsed) || parsed.app !== APP_MARKER ||
       parsed.kind !== "save-transfer" || parsed.format !== 1)
     throw new Error(FOREIGN);
+  // expiry is checked before the save shape, so an old
+  // code is refused as expired (with the re-export hint)
+  // rather than half-read; a missing or future-dated
+  // stamp is not a code this build ever issued
+  const exportedAt = parsed.exportedAt;
+  if (typeof exportedAt !== "number" ||
+      !Number.isFinite(exportedAt) || exportedAt <= 0 ||
+      exportedAt > Date.now() + 86_400_000)
+    throw new Error(BROKEN);
+  if (Date.now() - exportedAt > TRANSFER_TTL_MS)
+    throw new Error(EXPIRED);
   const rawSave = parsed.save;
   // normalizeSave forgives almost anything, so the shape
   // that proves this is really one of our saves is checked
