@@ -5611,9 +5611,9 @@ export const ABILITIES: AbilityDef[] = [
   {
     id: "wallkick", name: "壁キック", short: "壁キック",
     cost: 10200000, soldAt: 5, requiredFor: 6,
-    desc: "刻みのある壁を蹴って登れる。壁沿いの近道も登れる",
+    desc: "刻みのある壁を蹴って登れる",
     how: "壁で↑（押し続けると蹴り続ける）",
-    where: "覚えると進むドアが開く。次の煙突と、各階の壁沿いの近道は壁キックで登る",
+    where: "覚えると進むドアが開く。次の煙突は壁キックで登る",
   },
 ];
 
@@ -6998,7 +6998,7 @@ function arenaMapGeometry(def: ArenaMapDef): {
   return {
     solids: def.solids.map(([x, yOff, w, h, kind, oneWay, icon]) => ({
       x, y: ARENA_Y + yOff, w, h, kind,
-      oneWay: oneWay ?? kind === "cloud",
+      oneWay: oneWay ?? (kind === "cloud" || kind === "platform"),
       // carved pillars and tower legs carry the wall-kick
       // icon, so a fighter who learned the kick can leave
       // a wall face upward — off the ground lane, over a
@@ -7704,34 +7704,6 @@ export function buildWorld(): Scene {
     // lands on the floor and tries again.
     const step = (x: number, off: number, w: number, kind: SolidKind = "platform") =>
       plat(x, F - off, w, kind, true);
-    // A carved wall-kick shaft at the course's east end:
-    // two kickable walls (110px apart, the chimney width
-    // the practice garden teaches) rising from past this
-    // floor's own technique gate to the goal bridge, so a
-    // fox that has learned the kick on floor 5 climbs
-    // straight up the wall instead of zigzagging the step
-    // shelves — the lap best, and with it the shadow
-    // foxes' pace, keeps a reason to improve. The west
-    // wall stops 200px over the entry shelf so the fox
-    // walks in under it; without the kick the shaft is a
-    // dead end on that shelf and the old route is
-    // untouched. Entry is always past the floor's gate,
-    // so no shaft ever bypasses the technique the floor
-    // itself teaches.
-    const kickShaft = (baseH: number, topH: number) => {
-      solids.push({
-        x: 1420, y: F - topH, w: 22, h: topH - baseH - 200,
-        kind: "brick", icon: "wallkick",
-      });
-      solids.push({
-        x: 1552, y: F - topH, w: 22, h: topH - baseH,
-        kind: "brick", icon: "wallkick",
-      });
-      solids.push({
-        x: 1574, y: F - topH, w: 42, h: topH - baseH, kind: "brick",
-      }); // filler to the enclosure wall: no squeeze gap
-      signs.push({ x: 1352, y: F - baseH - 110, icon: "wallkick" });
-    };
     if (c.id === 1) {
       // 翡翠の回廊 (no technique): run a long flat nave
       // into a spring, then wide marble steps zigzag up
@@ -11789,6 +11761,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       for (const sign of this.scene.signs) {
         if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
+        if (!this.iconVisible(sign.icon)) continue;
         if (Math.abs(sign.x - this.camX - this.viewW / 2) > this.viewW / 2 + 120) continue;
         if (Math.abs(sign.y - this.camY - this.viewH / 2) > this.viewH / 2 + 120) continue;
         const text = this.iconLabel(sign.icon);
@@ -14102,6 +14075,23 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.totalShards += 100;
     this.save.altarLv += 1;
     this.toast("[開発] 星の欠片+100・星屑の祭壇Lv+1");
+    this.sfx("buy");
+    this.dirty();
+    this.emitHud();
+  }
+  // developer grant applied in place: the server already
+  // wrote the granted save; copy its fields over the live
+  // save without touching position, floor or camera, so
+  // using a cheat never feels like a page reload
+  applyCheatSave(raw: unknown) {
+    const granted = normalizeSave(raw);
+    const keep = {
+      quality: this.save.quality,
+      techOff: this.save.techOff,
+    };
+    this.save = { ...granted, ...keep };
+    this.pvpHp = Math.min(this.pvpHp, this.myMaxHp());
+    this.toast("[開発] その場で反映した");
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -17309,11 +17299,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     // guns got faster and easier to land for everyone;
     // CPU aim error and pace ease back so the player's new
     // hit rate is not handed straight to the bots as well
-    const aimErr = this.skillLerp([0.185, 0.132, 0.076, 0.04]);
+    const aimErr = this.skillLerp([0.24, 0.19, 0.11, 0.055]);
     const react = this.skillLerp([0.58, 0.4, 0.27, 0.18]);
     const speedMul = this.skillLerp([0.84, 0.96, 1.12, 1.24]);
     const mistake = this.skillLerp([0.34, 0.22, 0.12, 0.05]);
-    const leadMul = this.skillLerp([0.15, 0.45, 0.75, 0.95]);
+    const leadMul = this.skillLerp([0.08, 0.28, 0.58, 0.85]);
     const dodgeChance = this.skillLerp([0.18, 0.38, 0.62, 0.85]);
     // player revival: I respawn on one side of a mirror
     // pair and the CPU who KO'd me re-places on the other
@@ -23541,6 +23531,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.duelFound() ? 1 : 0, this.rebirthUnlocked() ? 1 : 0,
       this.sealsFingerprint(),
       this.inArena ? 1 : 0, this.fontEpoch,
+      (this.save.upgrades.wallkick ?? 0) > 0 ? 1 : 0,
     ].join("|");
     let tDx = -(this.camX - this.layerTerrainCamX) * scale;
     let tDy = -(this.camY - this.layerTerrainCamY) * scale;
@@ -25527,7 +25518,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // no boundary wall or outline is drawn — only the
         // sign naming what opens the way stays
         this.drawTextSign(
-          s.icon ? this.iconLabel(s.icon) : "紋章",
+          s.icon && this.iconVisible(s.icon) ? this.iconLabel(s.icon) : "紋章",
           s.x + s.w / 2, Math.min(s.y + 40, s.y + s.h / 2),
         );
         continue;
@@ -25592,7 +25583,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillStyle = "rgba(0,0,0,0.45)";
         ctx.fillRect(s.x, s.y + s.h - 6, s.w, 6);
       }
-      if (s.icon) {
+      if (s.icon && this.iconVisible(s.icon)) {
         const gx = s.x + s.w / 2;
         const gy = s.h > 200 ? s.y + s.h - 72
           : s.h > 120 ? s.y + 58 : s.y + s.h / 2;
@@ -27716,7 +27707,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill();
         ctx.fillStyle = "rgba(255,255,255,0.45)";
         ctx.fillRect(s.x, s.y - 9, s.w, 3);
-        if (s.icon) {
+        if (s.icon && this.iconVisible(s.icon)) {
           // the technique that passes here, carved into the stone
           // (spelled out in パフォーマンス)
           const gx = s.x + s.w / 2;
@@ -29076,6 +29067,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.restore();
   }
 
+  // wall-kick signs/carvings stay hidden until the kick is
+  // learned: floors before it teach their own technique,
+  // and a shortcut sign for a move the fox does not have
+  // reads as a required route
+  private iconVisible(icon: string | undefined): boolean {
+    return icon !== "wallkick" || (this.save.upgrades.wallkick ?? 0) > 0;
+  }
+
   private iconLabel(icon: string): string {
     return icon === "triple" ? "三段ジャンプ"
       : icon === "double" ? "二段ジャンプ"
@@ -29516,6 +29515,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     for (let sgi = sga; sgi < sgb; sgi++) {
       const sign = this.idxSigns[sgi] as Scene["signs"][number];
       if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
+      if (!this.iconVisible(sign.icon)) continue;
       if (!this.hystPoint(sign, sign.x, sign.y, 140, 160)) continue;
       if (this.perf) {
         this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y);
