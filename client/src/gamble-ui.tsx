@@ -285,7 +285,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.chips <= 0) {
         window.setTimeout(cashOut, 900);
       } else if (s.auto && !doneRef.current) {
-        window.setTimeout(() => spinRef.current(), 70);
+        window.setTimeout(() => { if (s.auto && !doneRef.current) spinRef.current(); }, 70);
       }
     }, 32);
   };
@@ -691,7 +691,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current && s.autoLeft > 1) {
         s.autoLeft -= 1;
-        window.setTimeout(() => spinRef.current(), 450);
+        window.setTimeout(() => { if (s.auto && !doneRef.current) spinRef.current(); }, 450);
       } else if (s.auto) {
         // auto runs in bursts of 30: at a 0.5s cycle the
         // old endless auto compounded chips ~2x a minute
@@ -884,7 +884,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current && s.autoLeft > 1) {
         s.autoLeft -= 1;
-        window.setTimeout(() => raceRef.current(), 120);
+        window.setTimeout(() => { if (s.auto && !doneRef.current) raceRef.current(); }, 120);
       } else if (s.auto) {
         s.auto = false;
         setAuto(false);
@@ -1045,7 +1045,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
       else if (s.auto && !doneRef.current && s.autoLeft > 1) {
         s.autoLeft -= 1;
-        window.setTimeout(() => spinRef.current(), 80);
+        window.setTimeout(() => { if (s.auto && !doneRef.current) spinRef.current(); }, 80);
       } else if (s.auto) {
         s.auto = false;
         setAuto(false);
@@ -1451,7 +1451,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
         else if (s.auto && !doneRef.current && s.autoLeft > 1) {
           s.autoLeft -= 1;
-          window.setTimeout(() => buyRef.current(), 450);
+          window.setTimeout(() => { if (s.auto && !doneRef.current) buyRef.current(); }, 450);
         } else if (s.auto) {
           s.auto = false;
           setAuto(false);
@@ -1631,7 +1631,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
         else if (s.auto && !doneRef.current && s.autoLeft > 1) {
           s.autoLeft -= 1;
-          window.setTimeout(() => startRef.current(), 100);
+          window.setTimeout(() => { if (s.auto && !doneRef.current) startRef.current(); }, 100);
         } else if (s.auto) {
           s.auto = false;
           setAuto(false);
