@@ -289,6 +289,60 @@ export interface SkinDef {
 // Skins are bought with coins in the shop. Each one
 // carries its own physical skill, so the look you save up for is
 // also a little faster, springier or luckier than the last.
+// ---------- 期間限定品の季節 ----------
+// Seasonal goods (costumes, weapons, pets) are sold only
+// inside their season window, at a fixed tag price that
+// never moves with the purse or with income. Owned pieces
+// stay usable all year. The first season is Christmas
+// (user instruction 2026-12-23). Effects sit inside the
+// existing shop band, so a seasonal piece is an advantage,
+// never a near-certain win.
+export type SeasonId = "christmas" | "halloween" | "newyear" | "sakura";
+export const SEASON_LABEL: Record<SeasonId, string> = {
+  christmas: "聖夜の期間限定", halloween: "南瓜夜の期間限定",
+  newyear: "新春の期間限定", sakura: "桜の期間限定",
+};
+export function seasonOf(date: Date): SeasonId | null {
+  const m = date.getMonth() + 1, d = date.getDate();
+  if (m === 12 && d >= 20 && d <= 26) return "christmas";
+  if (m === 10 && d >= 25) return "halloween";
+  if (m === 1 && d <= 7) return "newyear";
+  if ((m === 3 && d >= 25) || (m === 4 && d <= 10)) return "sakura";
+  return null;
+}
+export function seasonalVisible(
+  def: { season?: SeasonId }, date: Date, owned: boolean,
+): boolean {
+  if (!def.season) return true;
+  return owned || seasonOf(date) === def.season;
+}
+export const seasonNow = (): SeasonId | null => seasonOf(new Date());
+
+// ---------- オンライン接続リトライ ----------
+// The public server sleeps when idle and takes about a
+// minute to wake; a heartbeat request can also hang on a
+// dropped link. One hung request must never block every
+// later retry (the old in-flight guard did exactly that,
+// which read as "cannot connect" forever): calls time
+// out, failures back off exponentially, and the status
+// line always matches the real state.
+export function onlineRetryDelay(failures: number): number {
+  const n = Math.max(0, Math.min(10, Math.floor(failures)));
+  return Math.min(30000, 1000 * 2 ** n);
+}
+export type OnlineStatus = "off" | "connecting" | "online" | "error";
+export function onlineStatusText(
+  status: OnlineStatus, onlineCount: number, retryInSec: number,
+): string {
+  if (status === "off") return "オンラインはオフ";
+  if (status === "connecting") return "サーバーへ接続中…";
+  if (status === "error")
+    return retryInSec > 0
+      ? `接続できない。${retryInSec}秒後に再接続する`
+      : "接続できない。再接続中…";
+  return `オンライン ${onlineCount}人`;
+}
+
 export const SKINS: SkinDef[] = [
   { id: "akagitsune", name: "あかぎつね", desc: "青いマフラーの旅狐", ear: "fox",
     body: "#f58a3c", dark: "#d96a1e", cream: "#fff3e0", accent: "#29b6f6",
@@ -805,6 +859,7 @@ export interface PetDef {
   desc: string;
   price: number;
   stats: GearStats;
+  season?: SeasonId; // 期間限定: sold only in its season
 }
 export const PETS: PetDef[] = [
   { id: "none", name: "なし", desc: "ひとりで走る", price: 0,
@@ -835,6 +890,21 @@ export const PETS: PetDef[] = [
     stats: { speed: 2, jump: 3, coin: 6 } },
   { id: "kageko", name: "ちび影狐", desc: "影から生まれた小さな狐", price: 2800000,
     stats: { speed: 6, jump: 2, coin: 8 } },
+  // 期間限定ペット: fixed tags in the mid-high band,
+  // effects inside the existing pet band
+  { id: "seiyakoji", name: "聖夜のこじか", desc: "鈴の首輪の小さな鹿", price: 7700000,
+    stats: { speed: 5, jump: 3, coin: 8 }, season: "christmas" },
+  { id: "kabocha-koumori", name: "南瓜夜のこうもり", desc: "南瓜色の羽の子こうもり", price: 7700000,
+    stats: { speed: 7, jump: 2, coin: 6 }, season: "halloween" },
+  { id: "kagamimochi-usagi", name: "鏡餅うさぎ", desc: "鏡餅みたいに丸い白うさぎ", price: 7700000,
+    stats: { speed: 3, jump: 4, coin: 9 }, season: "newyear" },
+  { id: "sakura-koneko", name: "桜色のこねこ", desc: "花びら模様の子猫", price: 7700000,
+    stats: { speed: 6, jump: 3, coin: 7 }, season: "sakura" },
+  // 上位ペット (インフレ追随): the purse now runs to
+  // billions, so the shelf needs a top rung; stats stay
+  // under the shared speed/jump caps
+  { id: "seiza-ryu", name: "星座のちび竜", desc: "背に星座を描いた小さな竜", price: 240000000,
+    stats: { speed: 8, jump: 4, coin: 14 } },
 ];
 const PETS_BY_ID = new Map(PETS.map((d) => [d.id, d]));
 export const petById = (id: string): PetDef =>
@@ -874,6 +944,8 @@ export const EFFECTS: EffectDef[] = [
   // major achievements are done (see secretProgress)
   { id: "crownlight", name: "星冠の残光", desc: "塔を制した者だけの軌跡",
     price: 777777777, stats: { speed: 6, jump: 6, coin: 25 }, secret: true },
+  { id: "ginga-ryusei", name: "銀河流星", desc: "銀河の星々が尾を引く", price: 150000000,
+    stats: { speed: 8, jump: 4, coin: 16 } },
 ];
 const EFFECTS_BY_ID = new Map(EFFECTS.map((d) => [d.id, d]));
 export const effectById = (id: string): EffectDef =>
@@ -893,6 +965,7 @@ export interface WardrobeDef {
   main: string;
   accent: string;
   stats: GearStats;
+  season?: SeasonId; // 期間限定: sold only in its season
 }
 export const HATS: WardrobeDef[] = [
   { id: "none", name: "なし", desc: "耳を隠さず見せる", price: 0,
@@ -917,6 +990,11 @@ export const HATS: WardrobeDef[] = [
     main: "#ffd93b", accent: "#e53935", stats: { speed: 3, jump: 3, coin: 14 } },
   { id: "halo", name: "星屑の輪", desc: "頭の上で静かに回る", price: 30000000,
     main: "#fff3c4", accent: "#ce93d8", stats: { speed: 5, jump: 5, coin: 20 } },
+  { id: "seiya-boshi", name: "聖夜の三角帽", desc: "星飾りの赤い三角帽", price: 6600000,
+    main: "#c62828", accent: "#fff8e1", stats: { speed: 3, jump: 3, coin: 10 },
+    season: "christmas" },
+  { id: "ginga-kanmuri", name: "銀河の冠", desc: "銀河の渦を戴く冠", price: 300000000,
+    main: "#311b4d", accent: "#ea80fc", stats: { speed: 6, jump: 5, coin: 22 } },
 ];
 const HATS_BY_ID = new Map(HATS.map((d) => [d.id, d]));
 export const hatById = (id: string): WardrobeDef =>
@@ -946,10 +1024,48 @@ export const OUTFITS: WardrobeDef[] = [
     main: "#14665e", accent: "#ffd93b", stats: { speed: 5, jump: 2, coin: 6 } },
   { id: "yozora", name: "夜空の礼装", desc: "裾に星座を縫い込んだ夜の礼装", price: 6500000,
     main: "#1b2a6b", accent: "#b3e5fc", stats: { speed: 3, jump: 4, coin: 16 } },
+  // 期間限定コスチューム: fixed tags, existing-band effects
+  { id: "seiya-seifuku", name: "聖夜の赤い式服", desc: "白い毛皮の縁取りの赤い式服", price: 8800000,
+    main: "#b71c1c", accent: "#fff8e1", stats: { speed: 4, jump: 3, coin: 14 },
+    season: "christmas" },
+  { id: "kabocha-yakaifuku", name: "南瓜の夜会服", desc: "南瓜色と黒の夜会服", price: 8800000,
+    main: "#e65100", accent: "#311b4d", stats: { speed: 6, jump: 2, coin: 12 },
+    season: "halloween" },
+  { id: "hatsuhinode-haregi", name: "初日の出の晴れ着", desc: "朝焼け色の晴れ着", price: 8800000,
+    main: "#f9a825", accent: "#c62828", stats: { speed: 3, jump: 4, coin: 15 },
+    season: "newyear" },
+  { id: "sakura-haregi", name: "桜吹雪の晴れ着", desc: "花びらが舞う桜色の晴れ着", price: 8800000,
+    main: "#f8bbd0", accent: "#c2185b", stats: { speed: 5, jump: 4, coin: 12 },
+    season: "sakura" },
+  { id: "seiza-seifuku", name: "星座の正装", desc: "十二星座を縫い込んだ正装", price: 180000000,
+    main: "#1a237e", accent: "#ffd54f", stats: { speed: 5, jump: 5, coin: 20 } },
 ];
 const OUTFITS_BY_ID = new Map(OUTFITS.map((d) => [d.id, d]));
 export const outfitById = (id: string): WardrobeDef =>
   OUTFITS_BY_ID.get(id) ?? (OUTFITS[0] as WardrobeDef);
+
+// ---------- 購入エモート (emote shop stock) ----------
+// Bought routines stock up in the save; the G-key wheel
+// lists only what is owned, and playing one is action
+// only — no bubble, no words. Each routine re-seeds the
+// pair's choreography, so every bought emote moves
+// differently from the greeting and from each other.
+export interface EmoteShopDef {
+  id: string; name: string; desc: string;
+  price: number; duration: number;
+}
+export const EMOTE_SHOP: EmoteShopDef[] = [
+  { id: "hoshi-jump", name: "星跳び", desc: "星の形に跳ね回る", price: 300000, duration: 2.6 },
+  { id: "kurukuru", name: "くるくる回転", desc: "その場で何度も回る", price: 800000, duration: 2.8 },
+  { id: "ojigi", name: "深いおじぎ", desc: "ゆっくり深く頭を下げる", price: 1500000, duration: 3.0 },
+  { id: "hanabi-dance", name: "花火踊り", desc: "花火みたいに弾けて跳ぶ", price: 3000000, duration: 3.0 },
+  { id: "tsuki-waltz", name: "月夜のワルツ", desc: "円を描いて優雅に回る", price: 6000000, duration: 3.4 },
+  { id: "ryusei-spin", name: "流星スピン", desc: "流星みたいに速く回って跳ぶ", price: 12000000, duration: 2.8 },
+  { id: "seiza-bow", name: "星座の礼", desc: "星座を描いて礼をする", price: 20000000, duration: 3.6 },
+  { id: "ginga-finale", name: "銀河フィナーレ", desc: "銀河の渦みたいに大きく舞う", price: 30000000, duration: 3.8 },
+];
+export const emoteShopById = (id: string): EmoteShopDef | undefined =>
+  EMOTE_SHOP.find((d) => d.id === id);
 
 // ---------- エモート (greeting choreography) ----------
 // 15 skins × 11 pets = 165 emotes, and no two of them move
@@ -1354,6 +1470,7 @@ const EMOTE_COUPLING: Record<string, [number, number]> = {
 // same frame, on every screen that draws the pair.
 export function emoteChoreography(
   skinId: string, petId: string, u: number, weaponId = "",
+  emoteId = "",
 ): EmoteFrame {
   const def = emoteFor(skinId, petId);
   const g = DANCE[skinId] ?? (DANCE.akagitsune as DanceGrammar);
@@ -1362,7 +1479,8 @@ export function emoteChoreography(
   // pair variation: mirror, amplitude, tempo, phase — the
   // same character beside a different pet is a visibly
   // different dance, not the same one re-labelled
-  const seed = def.seed;
+  const variant = EMOTE_SHOP.findIndex((d) => d.id === emoteId);
+  const seed = def.seed + (variant >= 0 ? (variant + 1) * 101 : 0);
   const mirror = seed % 2 === 0 ? 1 : -1;
   const amp = 0.85 + ((seed * 37) % 40) / 100; // 0.85..1.24
   const tempo = g.beats * (0.88 + ((seed * 53) % 25) / 100);
@@ -1809,6 +1927,7 @@ export interface WeaponDef {
   // GAMBLE_DUEL_DROPS). price is the nominal tier value
   // (motion tier + strengthening cost), not a price tag.
   gambleOnly?: "slot" | "pachinko";
+  season?: SeasonId; // 期間限定: sold only in its season
   // 探索武器: never sold, never traded; the pedestal in
   // the named exploration field is the only way in (see
   // EXPLORE_DROPS). price is the nominal tier value
@@ -1996,6 +2115,25 @@ export const WEAPONS: WeaponDef[] = [
     price: 800000, dmg: 9, cd: 0.16, pellets: 1, spread: 0, speed: 1520,
     range: 640, splash: 0, knock: 90, slow: 0, color: "#ffb300", glow: "#fff8e1",
     gambleOnly: "pachinko" },
+  // 期間限定武器: fixed tags in the 25,000,000 band,
+  // strength level with same-band shop weapons — an
+  // advantage, never a near-certain win
+  { id: "seiya-suzu", name: "聖夜の鈴砲", desc: "鈴の音と一緒に星弾が3発跳ねる",
+    price: 25000000, dmg: 13, cd: 0.82, pellets: 3, spread: 0.05, speed: 1150,
+    range: 720, splash: 46, knock: 260, slow: 0.4, color: "#c62828", glow: "#fff8e1",
+    season: "christmas" },
+  { id: "kabocha-tane", name: "南瓜の種砲", desc: "南瓜の種が爆ぜて広がる",
+    price: 25000000, dmg: 40, cd: 0.95, pellets: 1, spread: 0, speed: 1100,
+    range: 700, splash: 96, knock: 380, slow: 0, color: "#e65100", glow: "#ffe0b2",
+    season: "halloween" },
+  { id: "hamaya-yumi", name: "破魔矢の弓", desc: "まっすぐ速い破魔の矢",
+    price: 25000000, dmg: 30, cd: 0.62, pellets: 1, spread: 0, speed: 1750,
+    range: 980, splash: 0, knock: 220, slow: 0.5, color: "#f9a825", glow: "#fff8e1",
+    season: "newyear" },
+  { id: "hanafubuki-ougi", name: "花吹雪の扇砲", desc: "花びらの刃が扇状に舞う",
+    price: 25000000, dmg: 9, cd: 0.58, pellets: 5, spread: 0.08, speed: 1180,
+    range: 620, splash: 0, knock: 90, slow: 0.6, color: "#f48fb1", glow: "#fce4ec",
+    season: "sakura" },
 ];
 
 // ギャンブル限定武器の排出: one roll per main-slot spin
@@ -2096,6 +2234,10 @@ const WEAPON_MOTION_ROWS: Record<string, WeaponMotionRow> = {
   arashi: ["渦巻き構え", 0.22, 0.09, 3.8, 0.18, 0.32, 2.0, -0.16, 0.52, 0.38, 0.18, 0.35, 1.15, 0.2, 4, 1.1, 0.35, 1, 3, 2, 3],
   tokidokei: ["砂時計回し構え", -0.22, 0.04, 1.5, -0.18, -0.12, 2.5, -0.2, 0.56, 0.42, 0.38, 0.34, 0.95, 0.34, 2, 0.95, 0.47, 0, 3, 4, 4],
   ginga: ["銀河渦構え", 0.44, 0.1, 2.0, 0.3, 0.46, 1.35, -0.28, 0.66, 0.54, 0.4, 0.48, 1.55, 0.36, 3, 1.25, 0.45, 1, 3, 2, 2],
+  "seiya-suzu": ["鈴振り構え", 0.12, 0.06, 3.6, 0.12, 0.2, 2.1, -0.12, 0.4, 0.26, 0.08, 0.22, 0.95, 0.18, 4, 0.95, 0.19, 1, 0, 3, 1],
+  "kabocha-tane": ["南瓜担ぎ構え", 0.3, 0.08, 2.2, 0.22, 0.34, 1.6, -0.18, 0.52, 0.38, 0.14, 0.34, 1.3, 0.1, 2, 1.05, 0.29, 0, 3, 0, 2],
+  "hamaya-yumi": ["破魔矢引き構え", -0.1, 0.03, 1.9, -0.16, -0.12, 2.7, -0.18, 0.44, 0.3, 0.12, 0.3, 0.85, 0.24, 3, 0.9, 0.37, 1, 0, 1, 0],
+  "hanafubuki-ougi": ["花扇開き構え", -0.24, 0.055, 3.2, -0.2, -0.15, 2.5, -0.15, 0.46, 0.32, 0.16, 0.26, 0.8, 0.26, 4, 1.0, 0.11, 1, 0, 4, 3],
   shuuen: ["終焉静止構え", 0.02, 0.01, 0.9, 0.0, 0.02, 4.2, -0.3, 0.72, 0.6, 0.5, 0.55, 1.7, 0.44, 1, 0.65, 0.49, 0, 2, 4, 4],
   bokken: ["正眼の構え", 0.1, 0.04, 2.9, 0.08, 0.14, 2.3, -0.14, 0.34, 0.22, 0, 0.18, 0.6, 0, 3, 0.85, 0.01, 0, 0, 0, 0],
   tantou: ["逆手短剣構え", 0.3, 0.08, 5.8, 0.18, 0.34, 3.5, -0.09, 0.3, 0.16, 0, 0.12, 0.5, 0, 6, 0.95, 0.06, 1, 0, 5, 1],
@@ -2651,6 +2793,11 @@ export interface SaveData {
   ownedHats: string[];
   outfit: string; // equipped outfit id, or "none"
   ownedOutfits: string[];
+  // 購入エモートのストック: bought routines, kept through
+  // rebirth; equippedEmote is the last one picked on the
+  // G wheel ("" = the skin+pet greeting)
+  ownedEmotes: string[];
+  equippedEmote: string;
   // 星屑の祭壇: the endgame coin sink. Leftover coins are
   // offered up level by level (price ×7 each time, no
   // ceiling); every level decorates the tower further and
@@ -3189,6 +3336,8 @@ export function defaultSave(): SaveData {
     ownedHats: ["none"],
     outfit: "none",
     ownedOutfits: ["none"],
+    ownedEmotes: [],
+    equippedEmote: "",
     altarLv: 0,
     altarDonated: 0,
     summitClears: 0,
@@ -3994,6 +4143,11 @@ export function normalizeSave(raw: unknown): SaveData {
       ? (r.outfit as string)
       : "none",
     ownedOutfits,
+    ownedEmotes: ownedList(
+      r.ownedEmotes, (id) => EMOTE_SHOP.some((d) => d.id === id), [],
+    ),
+    equippedEmote: EMOTE_SHOP.some((d) => d.id === r.equippedEmote)
+      ? (r.equippedEmote as string) : "",
     // saves from before the permanent-unlock flag: anyone
     // who cleared floor 2, reached floor 3, or already owns
     // shop goods had the shop open — keep it open for them,
@@ -4547,6 +4701,8 @@ export interface HudState {
   ownedEffects: string[];
   ownedHats: string[];
   ownedOutfits: string[];
+  ownedEmotes: string[];
+  equippedEmote: string;
   raceKart: string;
   ownedRaceKarts: string[];
   raceTire: string;
@@ -5527,6 +5683,8 @@ interface Callbacks {
   onOpenPanel?: (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble" | "guide") => void;
   // the greeting pose was played; the app broadcasts it
   onEmote?: (text: string) => void;
+  // G key with bought emotes in stock: open the wheel
+  onOpenEmoteWheel?: () => void;
   // a shot was fired or a hit landed on me in an online
   // duel: the app flushes the sync at once instead of
   // waiting for the next heartbeat, so the bullet (and
@@ -6419,7 +6577,6 @@ interface Solid {
   starTo?: number; // area that route leads to (for its glow once found)
   theme?: Theme; // painted colours, resolved once at build time
   arena?: boolean; // duel-map geometry, swapped as one set
-  noKick?: boolean; // smooth technique-seal wall: the one face a wall kick cannot grip, so each floor's technique stays physically mandatory
   idx?: number; // original order, kept when the grid reorders candidates
   stamp?: number; // last candidate/draw sweep that collected this solid
 }
@@ -7158,9 +7315,8 @@ export function buildWorld(): Scene {
     x: number, y: number, w: number, kind: SolidKind = "platform",
     oneWay = kind === "cloud", climb = false,
   ) => solids.push({ x, y, w, h: 22, kind, oneWay, climb });
-  const wall = (x: number, floorY: number, h: number, icon?: string,
-    noKick = false) =>
-    solids.push({ x, y: floorY - h, w: 44, h, kind: "brick", icon, noKick });
+  const wall = (x: number, floorY: number, h: number, icon?: string) =>
+    solids.push({ x, y: floorY - h, w: 44, h, kind: "brick", icon });
   // staircase shift: everything authored for one floor is
   // built floor-local, then moved east by that floor's
   // offset. Door destinations shift by the destination
@@ -7284,8 +7440,6 @@ export function buildWorld(): Scene {
   // field floor to try again.
   const exploreWing = (F: number, id: number, base: number, S: number) => {
     const E = S + EXPLORE_W;
-    const name = id === 8 ? "頂上"
-      : id === 7 ? HIDDEN_COURSE.name : courseById(id).name;
     const drop = EXPLORE_DROPS.find((d) => d.floor === id);
     for (let x = S; x < E; x += 1300)
       ground(x, F, Math.min(1300, E - x));
@@ -7450,7 +7604,7 @@ export function buildWorld(): Scene {
       // plain jump (~187, ~202 at full jump gear) for
       // 二段 (~346), 450px past 二段 for 三段 (~505)
       const h = id === 1 ? 300 : 450;
-      wall(G, F, h, id === 1 ? "double" : "triple", true);
+      wall(G, F, h, id === 1 ? "double" : "triple");
       plat(G + 44, F - h, 160, "platform", true);
       plat(G + 300, F - Math.round(h * 0.6), 200, "cloud", true);
       signs.push({ x: G - 220, y: F - 90, icon: id === 1 ? "double" : "triple" });
@@ -7459,13 +7613,17 @@ export function buildWorld(): Scene {
       // wall overhead so the ceiling cannot be walked
       solids.push({
         x: G - 104, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 100,
-        kind: "brick", icon: "dash", noKick: true,
+        kind: "brick", icon: "dash",
       });
       solids.push({
         x: G - 60, y: F - 150, w: 380, h: 50, kind: "brick", icon: "dash",
       });
       spikes.push({ x: G, y: F - 26, w: 250, h: 26 });
       signs.push({ x: G - 240, y: F - 90, icon: "dash" });
+      // overhang lip: kicking up the entry wall bonks it,
+      // so the spike bed still takes the dash (shape, not
+      // an unkickeable face — every wall can be kicked)
+      solids.push({ x: G - 168, y: F - 420, w: 64, h: 22, kind: "brick", icon: "dash" });
     } else if (id === 4) {
       // 滑空: the course corridor's shape in the open
       // field — lift to a cloud, glide the descending
@@ -7493,8 +7651,8 @@ export function buildWorld(): Scene {
       plat(G - 80, F - 760, 220, "platform", false);
       solids.push({
         x: G - 80, y: F - 760, w: 24, h: 760, kind: "brick", icon: "glide",
-        noKick: true,
       });
+      spring(G + 320, F, 2200); // the way back west over the wall      solids.push({ x: G - 144, y: F - 520, w: 64, h: 22, kind: "brick", icon: "glide" });
       spring(G + 320, F, 2200); // the way back west over the wall
       signs.push({ x: G - 820, y: F - 90, icon: "glide" });
       pedX = G + 800;
@@ -7510,13 +7668,14 @@ export function buildWorld(): Scene {
       if (id === 6) {
         solids.push({
           x: G + 696, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 100,
-          kind: "brick", icon: "dash", noKick: true,
+          kind: "brick", icon: "dash",
         });
         solids.push({
           x: G + 740, y: F - 150, w: 380, h: 50, kind: "brick", icon: "dash",
         });
         spikes.push({ x: G + 800, y: F - 26, w: 250, h: 26 });
         signs.push({ x: G + 560, y: F - 90, icon: "dash" });
+        solids.push({ x: G + 632, y: F - 420, w: 64, h: 22, kind: "brick", icon: "dash" });
         pedX = G + 1500;
       }
     }
@@ -7752,7 +7911,7 @@ export function buildWorld(): Scene {
       // tops ~346). Flat runway to its foot, wide
       // one-way steps home. No pit, spikes or ferry before it.
       ground(0, F, EAST_X);
-      wall(1380, F, 300, "double", true);
+      wall(1380, F, 300, "double");
       step(1424, 300, 116);
       step(1100, 430, 300);
       step(1180, 560, 300);
@@ -7763,7 +7922,7 @@ export function buildWorld(): Scene {
       // before it, so nothing but the third jump clears it;
       // the ice steps home are wide and one-way home.
       ground(0, F, EAST_X);
-      wall(1380, F, 450, "triple", true);
+      wall(1380, F, 450, "triple");
       step(1424, 450, 116, "ice");
       step(1100, 570, 300, "ice");
       step(1180, 690, 300, "ice");
@@ -7851,10 +8010,17 @@ export function buildWorld(): Scene {
       // over, and the lowest brick hung 2px over the roof
       // slab, stopping that walk dead. The roof now walks
       // flat to the east wall like every other floor's.
+      // fin band 340..1040 (deepened 2026-12-23): the
+      // dive under 340 is deeper than a spent triple
+      // chain can repay to the 900 landing; only the
+      // banked glide dive pays for the flare. Overhang
+      // lips bonk alternating wall-kick climbs.
       solids.push({
         x: 1326, y: F - 1040, w: 22, h: 460, kind: "brick", icon: "glide",
-        noKick: true,
       });
+      solids.push({ x: 1262, y: F - 820, w: 64, h: 22, kind: "brick", icon: "glide" });
+      solids.push({ x: 1262, y: F - 700, w: 64, h: 22, kind: "brick", icon: "glide" });
+      solids.push({ x: 1348, y: F - 700, w: 64, h: 22, kind: "brick", icon: "glide" });
       // spiked shelf under the dive band, as on the
       // floor-4 climb: a miss lands on the spikes and
       // retries from the gate, never a soft-lock
@@ -7868,7 +8034,6 @@ export function buildWorld(): Scene {
       // under the lip, untouched.
       solids.push({
         x: 1540, y: F - 1032, w: 76, h: 22, kind: "brick", icon: "glide",
-        noKick: true,
       });
     } else if (c.id === 6) {
       // 星冠への階段: 壁キック mandatory — a chimney whose
@@ -7994,7 +8159,10 @@ export function buildWorld(): Scene {
         // carved kick wall) there is no way over, and the
         // ceiling top is spiked so it is not a floor. The
         // only way east is the flat dash under the ceiling.
-        solids.push({ x: 224, y: F - 1400, w: 22, h: 700, kind: "brick", noKick: true });
+        solids.push({ x: 224, y: F - 1400, w: 22, h: 700, kind: "brick" });
+        // overhang lip: kicking up this wall bonks it, so
+        // the tunnel still takes the dash by shape alone
+        solids.push({ x: 160, y: F - 1000, w: 64, h: 22, kind: "brick" });
         spikes.push({ x: 246, y: F - 748, w: 274, h: 26 });
         spikes.push({ x: 224, y: F - 1448, w: 22, h: 26 }); // wall top is not a floor
         // cg-gate-seal-1326: a spiked slab under the tunnel
@@ -8053,11 +8221,15 @@ export function buildWorld(): Scene {
           x: 124, y: F - 1040, w: 476, h: 22,
           kind: "brick", icon: "glide",
         });
-        solids.push({ x: 124, y: F - 1600, w: 22, h: 560, kind: "brick", noKick: true });
+        solids.push({ x: 124, y: F - 1600, w: 22, h: 560, kind: "brick" });
+        solids.push({ x: 60, y: F - 1300, w: 64, h: 22, kind: "brick" });
         spikes.push({ x: 124, y: F - 1648, w: 22, h: 26 }); // wall top is not a floor
         // fin x480, band 740..1040: the glide route dives
         // under 740 and flares onto the 920 landing.
-        solids.push({ x: 480, y: F - 1040, w: 22, h: 300, kind: "brick", noKick: true });
+        solids.push({ x: 480, y: F - 1040, w: 22, h: 300, kind: "brick" });
+        // overhang lip west of the fin: alternating kicks
+        // bonk it; the glide dive passes under 740
+        solids.push({ x: 416, y: F - 860, w: 64, h: 22, kind: "brick" });
         plat(124, F - 560, 476, "platform", false);
         spikes.push({ x: 124, y: F - 586, w: 476, h: 26 });
         // cg-gate-seal-1326: a lip over the seal wall's
@@ -8115,7 +8287,10 @@ export function buildWorld(): Scene {
         // past a triple jump at full gear (~545) and past
         // any glide, which cannot net height over its
         // launch — the graduation still takes the dash
-        solids.push({ x: 224, y: F - 1400, w: 22, h: 700, kind: "brick", noKick: true });
+        solids.push({ x: 224, y: F - 1400, w: 22, h: 700, kind: "brick" });
+        // overhang lip: kicking up this wall bonks it, so
+        // the tunnel still takes the dash by shape alone
+        solids.push({ x: 160, y: F - 1000, w: 64, h: 22, kind: "brick" });
         spikes.push({ x: 246, y: F - 748, w: 354, h: 26 });
         // lips on both walls at 800: wall-kicking up the
         // seal wall or the ceiling wall bonks the lip, so
@@ -8851,8 +9026,6 @@ export class Game {
   private idxFakeWallsX: number[] = [];
   private idxPedestals: Scene["pedestals"] = [];
   private idxPedestalsX: number[] = [];
-  private idxCheckpoints: Checkpoint[] = [];
-  private idxCheckpointsX: number[] = [];
   private idxGates: Gate[] = [];
   private idxGatesX: number[] = [];
   private cullChecks = 0;
@@ -8890,7 +9063,6 @@ export class Game {
   private reviveCharges = 0;
   private progressMax = 0;
   private respawn = { x: spawnXFor(1), y: HUB_Y - PH };
-  private checkpointHit = false; // mid-course respawn already claimed this lap
   private timerHold = false; // after a fall/spike respawn the lap clock waits for the first step
   private timerHoldReady = false; // respawn landing seen; next movement releases
   private recording: number[][] = [];
@@ -8929,6 +9101,7 @@ export class Game {
   // pairings travel, turn and jump differently, with the
   // pet dancing its own formation around the fox
   private emoteT = 99; // seconds since the routine started
+  private emoteVariant = ""; // bought routine id, "" = greeting
   private crouching = false;
   private crouchT = 0; // continuous crouch seconds (bond stages)
   private bondStage = 0;
@@ -12310,11 +12483,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       (id) => this.save.cleared.includes(id)).length;
     const buyable: [string[], { id: string }[]][] = [
       [this.save.ownedSkins, SKINS],
-      [this.save.ownedPets, PETS],
+      [this.save.ownedPets, PETS.filter((d) => !d.season)],
       [this.save.ownedEffects, EFFECTS.filter((e) => !e.secret)],
-      [this.save.ownedHats, HATS],
-      [this.save.ownedOutfits, OUTFITS],
-      [this.save.ownedWeapons, WEAPONS],
+      [this.save.ownedHats, HATS.filter((d) => !d.season)],
+      [this.save.ownedOutfits, OUTFITS.filter((d) => !d.season)],
+      [this.save.ownedWeapons, WEAPONS.filter((d) => !d.season)],
     ];
     let ownedCount = 0, totalCount = 0;
     for (const [owned, all] of buyable) {
@@ -12396,10 +12569,19 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.dirty();
     this.emitHud();
   }
+  // 期間限定品: outside its season an unowned piece is
+  // neither shown nor sold; owned pieces stay usable
+  private seasonClosed(def: { season?: SeasonId }): boolean {
+    return !!def.season && seasonNow() !== def.season;
+  }
   buyPet(id: string): boolean {
     if (this.shopLocked()) return false;
     const def = PETS.find((p) => p.id === id);
     if (!def) return false;
+    if (this.seasonClosed(def) && !this.save.ownedPets.includes(id)) {
+      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      return false;
+    }
     if (this.save.ownedPets.includes(id)) {
       this.setPet(id);
       return true;
@@ -12460,6 +12642,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.shopLocked()) return false;
     const def = HATS.find((h) => h.id === id);
     if (!def) return false;
+    if (this.seasonClosed(def) && !this.save.ownedHats.includes(id)) {
+      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      return false;
+    }
     if (this.save.ownedHats.includes(id)) { this.setHat(id); return true; }
     if (this.purse() < def.price) {
       this.toast(`コインが足りない（あと${fmtNum(def.price - this.purse())}枚）`);
@@ -12487,6 +12673,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.shopLocked()) return false;
     const def = OUTFITS.find((o) => o.id === id);
     if (!def) return false;
+    if (this.seasonClosed(def) && !this.save.ownedOutfits.includes(id)) {
+      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      return false;
+    }
     if (this.save.ownedOutfits.includes(id)) {
       this.setOutfit(id);
       return true;
@@ -12503,6 +12693,31 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.confetti(this.px + PW / 2, this.py, 50);
     this.dirty();
     this.emitHud();
+    return true;
+  }
+  // 購入エモート: bought once, stocked forever (rebirth
+  // included), picked on the G wheel. Re-buying an owned
+  // routine only equips it — never a second payment.
+  buyEmote(id: string): boolean {
+    if (this.shopLocked()) return false;
+    const def = emoteShopById(id);
+    if (!def) return false;
+    if (this.save.ownedEmotes.includes(id)) {
+      this.save.equippedEmote = id;
+      this.dirty(); this.emitHud();
+      return true;
+    }
+    if (this.purse() < def.price) {
+      this.toast(`コインが足りない（あと${fmtNum(def.price - this.purse())}枚）`);
+      return false;
+    }
+    this.spend(def.price);
+    this.save.ownedEmotes.push(id);
+    this.save.equippedEmote = id;
+    this.toast(`エモート「${def.name}」を買った。Gキーで選べる`);
+    this.sfx("buy");
+    this.confetti(this.px + PW / 2, this.py, 50);
+    this.dirty(); this.emitHud();
     return true;
   }
   // ----- 取引所 helpers: the purse side of the exchange.
@@ -13878,6 +14093,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.toast(`${def.name}は売り物ではない。${def.exploreOnly}で受け取る`);
       return false;
     }
+    if (this.seasonClosed(def)) {
+      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      return false;
+    }
     if (this.purse() < def.price) return false;
     this.spend(def.price);
     this.save.ownedWeapons.push(id);
@@ -14372,13 +14591,30 @@ if ((this.save.quality === "auto" || this.normal) &&
   // presence so other screens replay the same routine
   // from the pair's skin and pet.
   playEmote() {
+    const eq = this.save.equippedEmote;
+    if (eq && this.save.ownedEmotes.includes(eq)) {
+      this.playEmoteById(eq);
+      return;
+    }
+    this.startEmote("");
+  }
+  // a bought routine from the stock: unowned ids never play
+  playEmoteById(id: string): boolean {
+    if (!this.save.ownedEmotes.includes(id)) return false;
+    if (!this.started || this.paused || this.emoteT < 0.35) return false;
+    this.save.equippedEmote = id;
+    this.startEmote(id);
+    return true;
+  }
+  private startEmote(variant: string) {
     if (!this.started || this.paused || this.emoteT < 0.35) return;
     this.crouching = false;
     this.crouchT = 0;
     this.bondStage = 0;
+    this.emoteVariant = variant;
     const def = emoteFor(this.save.skin, this.save.pet);
     this.emoteT = 0;
-    this.emoteDur = def.duration;
+    this.emoteDur = emoteShopById(variant)?.duration ?? def.duration;
     this.emoteSeg = -1;
     this.emoteFxAcc = 0;
     // the pet glides from wherever it is into its formation
@@ -14391,7 +14627,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.petReactT = 0;
     this.ownEmote = "";
     this.ownEmoteUntil = 0;
-    this.cb.onEmote?.("\u0001");
+    // bare marker + routine id only: no bubble text ever
+    this.cb.onEmote?.(variant ? `\u0001${variant}` : "\u0001");
     this.emitHud();
   }
   get emoteActive(): boolean {
@@ -14407,7 +14644,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!this.emoteActive) return null;
     return emoteChoreography(
       this.save.skin, this.save.pet, this.emoteT / this.emoteDur,
-      this.heldWeaponId(),
+      this.heldWeaponId(), this.emoteVariant,
     );
   }
 
@@ -14927,8 +15164,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       sorted(this.scene.fakeWalls, (d) => d.x);
     [this.idxPedestals, this.idxPedestalsX] =
       sorted(this.scene.pedestals, (d) => d.x);
-    [this.idxCheckpoints, this.idxCheckpointsX] =
-      sorted(this.scene.checkpoints, (d) => d.x);
     [this.idxGates, this.idxGatesX] = sorted(this.scene.gates, (d) => d.x);
   }
   // swap the arena geometry for the chosen map's set. The
@@ -19741,7 +19976,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     else if ((k === "[" || k === "]") && this.inPractice && this.started && !this.paused)
       this.cycleTrialWeapon(k === "]" ? 1 : -1);
     else if (k === "e" && this.started && !this.paused) this.interact();
-    else if (k === "g" && this.started && !this.paused) this.playEmote();
+    else if (k === "g" && this.started && !this.paused) {
+      if (this.save.ownedEmotes.length > 0 && this.cb.onOpenEmoteWheel)
+        this.cb.onOpenEmoteWheel();
+      else this.playEmote();
+    }
     // V (the wings' shape): glide auto-open ON/OFF. It is
     // no movement key, so it never fights held-↑ bouncing
     // or the ↑/↓ pitch control once the wings are open
@@ -19814,7 +20053,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.reviveCharges = this.perk("starfeather");
     this.progressMax = 0;
     this.respawn = { x: cs.runX - PW / 2, y: cs.floorY - PH };
-    this.checkpointHit = false;
     this.timerHold = false;
     this.timerHoldReady = false;
     this.recording = [];
@@ -22050,7 +22288,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.vy = this.glideDash && this.glideDashDir === 1
         ? 1320 : 1020;
     }
-    // sense a kickable wall: carved chimney walls only,
+    // sense a kickable wall: every wall face,
     // within 12px of the body with real vertical overlap.
     // wallDir (set by collision) is the pressed-against
     // case; this adds the just-about-to-touch case and a
@@ -22064,7 +22302,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       for (const sol of this.nearSolids()) {
         // 壁キックはどこの壁でも: any solid wall face with
         // real height, not only carved chimney walls
-        if (sol.oneWay || sol.h < 44 || sol.noKick || sol.kind === "seal") continue;
+        if (sol.oneWay || sol.h < 44) continue;
         // one kick per wall face per airborne stretch:
         // re-gripping the same face would ladder up any
         // single wall and skip every technique gate;
@@ -22088,7 +22326,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const kickWallDir = this.wallNearDir !== 0
       ? this.wallNearDir
       : this.wallCoyote > 0 ? this.wallCoyoteDir : 0;
-    // wall slide: pressing into a carved wall (or simply
+    // wall slide: pressing into a wall (or simply
     // clinging to it) while falling scrapes down slowly,
     // so the chimney climbs at the player's own rhythm;
     // a light stick keeps contact instead of drifting off
@@ -22171,9 +22409,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.burst(this.px + PW / 2, this.py + PH, "#ffffff", 6, 120);
       } else if (
         this.has("wallkick") && kickWallDir !== 0 &&
-        // only the carved chimney walls can be kicked:
-        // kicking up a tunnel rock's face or the divider
-        // would skip technique gates. Nearness and the
+        // every wall face can be kicked; technique gates
+        // hold by their shape (overhang lips, ceilings,
+        // distance), never by an unkickeable face. Nearness and the
         // coyote grace count, not just overlap.
         // A fresh press always kicks; a held ↑ keeps
         // kicking once the rise has mostly spent itself,
@@ -23111,6 +23349,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       ownedEffects: [...this.save.ownedEffects],
       ownedHats: [...this.save.ownedHats],
       ownedOutfits: [...this.save.ownedOutfits],
+      ownedEmotes: [...this.save.ownedEmotes],
+      equippedEmote: this.save.equippedEmote,
       interact: this.nearDoor
         ? this.doorLocked(this.nearDoor)
           ? (this.nearDoor.lockedHint ?? this.nearDoor.prompt)
@@ -26938,12 +27178,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       // a remote fox mid-emote replays the same routine its
       // own screen is playing, pet and all — the pair's
       // skin+pet is all the choreography needs
-      const eDur = emoteFor(p.skin, p.pet).duration;
+      const remoteVariant = p.emote.startsWith("\u0001")
+        ? p.emote.slice(1) : "";
+      const eDur = emoteShopById(remoteVariant)?.duration ??
+        emoteFor(p.skin, p.pet).duration;
       const eT = p.emote && p.emoteStart > 0
         ? (now - p.emoteStart) / 1000
         : 99;
       const eframe = eT < eDur
-        ? emoteChoreography(p.skin, p.pet, eT / eDur)
+        ? emoteChoreography(p.skin, p.pet, eT / eDur, "", remoteVariant)
         : null;
       // a remote fox crouched with its pet replays the same
       // なれ合い from the stage in its pose string; the
@@ -27137,7 +27380,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           p.cy - 34,
           p.crown ? `${p.name} ★` : p.name,
           affil ? AFFIL_COLOR[affil] : "#69f0ae",
-          p.emote === "\u0001" ? "" : p.emote,
+          p.emote.startsWith("\u0001") ? "" : p.emote,
           affil,
         );
       if (affil && fighter && !fighter.dead) {
@@ -36345,6 +36588,73 @@ export function drawPet(
         circle(6 + side * 5, 13.6 - knead, 2.7, "#eceff1");
       }
     }
+  } else if (id === "seiyakoji" || id === "kabocha-koumori" ||
+      id === "kagamimochi-usagi" || id === "sakura-koneko" ||
+      id === "seiza-ryu") {
+    // 期間限定・上位ペット: round body, season colours,
+    // one clear accessory per companion
+    const coat = id === "seiyakoji" ? "#a1887f"
+      : id === "kabocha-koumori" ? "#4a3b63"
+      : id === "kagamimochi-usagi" ? "#ffffff"
+      : id === "sakura-koneko" ? "#f8bbd0" : "#3949ab";
+    const trim = id === "seiyakoji" ? "#c62828"
+      : id === "kabocha-koumori" ? "#e65100"
+      : id === "kagamimochi-usagi" ? "#f9a825"
+      : id === "sakura-koneko" ? "#c2185b" : "#ffd54f";
+    if (id === "kabocha-koumori" || id === "seiza-ryu") {
+      // little wings, flapping on the phase beat
+      const flap = Math.sin(phase * 2.2) * 5;
+      ctx.fillStyle = trim;
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(dir * 6, 0);
+        ctx.quadraticCurveTo(dir * 17, -8 - flap, dir * 18, 2 - flap);
+        ctx.quadraticCurveTo(dir * 12, 1, dir * 7, 6);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ell(0, 3, 10.5, 9.5, 0, coat);
+    ell(3.5, 6.5, 5.5, 5, 0, "#fff8e1");
+    if (id === "seiyakoji") {
+      // small antlers + bell collar
+      ctx.strokeStyle = "#6d4c41"; ctx.lineWidth = 2.2;
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(dir * 4, -6);
+        ctx.lineTo(dir * 7, -13);
+        ctx.moveTo(dir * 6, -10); ctx.lineTo(dir * 10, -11);
+        ctx.stroke();
+      }
+      circle(7, 9, 2.6, "#ffd93b");
+    } else if (id === "kagamimochi-usagi") {
+      // long ears + a tiny orange on top
+      for (const ex of [-4, 4]) ell(ex, -13, 3, 8, ex * 0.04, "#ffffff");
+      circle(0, -8, 3.4, "#fb8c00");
+    } else if (id === "sakura-koneko") {
+      for (const ex of [-6, 5]) {
+        ctx.fillStyle = coat;
+        ctx.beginPath();
+        ctx.moveTo(ex - 4.4, -4); ctx.lineTo(ex, -13);
+        ctx.lineTo(ex + 4.8, -3.6); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = trim;
+      star4(ctx, -3, -6, 3);
+    } else if (id === "seiza-ryu") {
+      ctx.fillStyle = "#ffd54f";
+      star4(ctx, -2, -4, 3.2); star4(ctx, 5, 2, 2.4);
+      star4(ctx, -6, 5, 2);
+    } else {
+      // bat ears
+      for (const ex of [-6, 5]) {
+        ctx.fillStyle = coat;
+        ctx.beginPath();
+        ctx.moveTo(ex - 4.4, -4); ctx.lineTo(ex, -13.5);
+        ctx.lineTo(ex + 4.8, -3.6); ctx.closePath(); ctx.fill();
+      }
+    }
+    eye(6, -0.5);
+    circle(10.6, 3.2, 1.8, "#263238");
+    cheek(2, 4);
   }
   if (pretty) {
     // finer markings per pet, over the unchanged body:

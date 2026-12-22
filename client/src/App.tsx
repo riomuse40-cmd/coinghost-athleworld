@@ -52,6 +52,12 @@ type WeaponRule,
 WEAPON_RULE_LABEL,
 ARENA_MAPS,
 PVP_SEND_MS,
+seasonalVisible,
+seasonNow,
+SEASON_LABEL,
+EMOTE_SHOP,
+onlineRetryDelay,
+onlineStatusText,
 } from "./game";
 import { RaceScreen } from "./race-ui";
 import { PlayScreen } from "./play-ui";
@@ -685,7 +691,7 @@ function WeaponShop({
 }) {
   return (
     <div className="grid gap-1.5">
-      {WEAPONS.map((w) => {
+      {WEAPONS.filter((w) => seasonalVisible(w, new Date(), hud?.ownedWeapons.includes(w.id) ?? false)).map((w) => {
         const owned = hud?.ownedWeapons.includes(w.id) ?? false;
         const lv = owned ? (hud?.weaponLv[w.id] ?? 0) : 0;
         const equipped = hud?.weapon === w.id;
@@ -1409,6 +1415,7 @@ export function App() {
           submitClearRef.current(courseId, time, rec),
         onOpenPanel: (kind) => panelActionRef.current(kind),
         onEmote: (text) => emoteActionRef.current(text),
+        onOpenEmoteWheel: () => setEmoteWheel(true),
         onPvpOutbox: () => void syncOnlineRef.current?.(),
         onOpenRebirth: () => {
           gameRef.current?.setPaused(true);
@@ -1571,8 +1578,9 @@ export function App() {
   const playPausedRef = useRef(false);
   const gamblePausedRef = useRef(false);
   const [shopTab, setShopTab] = useState<
-    "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit"
+    "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit" | "emote"
   >("weapon");
+  const [emoteWheel, setEmoteWheel] = useState(false);
   const lobbyPausedRef = useRef(false);
   type TradeState = ApiResponse<typeof api, "tradeSync">;
   const [trade, setTrade] = useState<TradeState | null>(null);
@@ -1606,6 +1614,10 @@ export function App() {
     "off" | "connecting" | "online" | "error"
   >("connecting");
   const [onlineCount, setOnlineCount] = useState(0);
+  const [onlineRetryIn, setOnlineRetryIn] = useState(0);
+  const onlineFailRef = useRef(0);
+  const onlineRetryAtRef = useRef(0);
+  const onlineRetryTimerRef = useRef<number | null>(null);
   // heartbeat round trip (ms, smoothed): shown next to FPS
   // so a laggy duel can be told apart from a laggy device
   const [pingMs, setPingMs] = useState(0);
@@ -2049,7 +2061,15 @@ export function App() {
       game.setPlayerId(playerId);
       const outbox = game.drainPvpOutbox();
       const syncStartedAt = performance.now();
-      const res = await api.onlineSync({
+      // a hung request (sleeping server, dropped link)
+      // must time out so the retry below can run at all
+      const withTimeout = <T,>(job: Promise<T>, ms: number): Promise<T> =>
+        Promise.race([
+          job,
+          new Promise<T>((_resolve, reject) =>
+            window.setTimeout(() => reject(new Error("timeout")), ms)),
+        ]);
+      const res = await withTimeout(api.onlineSync({
         secret: secretRef.current,
         me: {
           id: playerId,
@@ -2089,7 +2109,7 @@ export function App() {
         hits: outbox.hits,
         shotSince: shotSinceRef.current,
         eventSince: eventSinceRef.current,
-      });
+      }), 8000);
       if (!res.ok) {
         // this device's id was claimed with another secret
         // (storage partially cleared): take a fresh identity
@@ -2109,6 +2129,9 @@ export function App() {
         setPlayerId(fresh);
         return;
       }
+      onlineFailRef.current = 0;
+      onlineRetryAtRef.current = 0;
+      setOnlineRetryIn(0);
       setOnlineStatus("online");
       // smoothed round trip; the display updates at most
       // twice a second so the HUD never re-renders per beat
@@ -2206,6 +2229,16 @@ export function App() {
       }
     } catch {
       setOnlineStatus("error");
+      const delay = onlineRetryDelay(onlineFailRef.current);
+      onlineFailRef.current += 1;
+      onlineRetryAtRef.current = Date.now() + delay;
+      setOnlineRetryIn(Math.ceil(delay / 1000));
+      if (onlineRetryTimerRef.current)
+        window.clearTimeout(onlineRetryTimerRef.current);
+      onlineRetryTimerRef.current = window.setTimeout(() => {
+        setOnlineRetryIn(0);
+        void syncOnlineRef.current?.();
+      }, delay);
     } finally {
       syncInFlight.current = false;
       if (syncPending.current) {
@@ -2240,6 +2273,13 @@ export function App() {
     let raceBeatSkip = 0;
     const t = window.setInterval(() => {
       if (raceOpenRef.current && ++raceBeatSkip % 8 !== 0) return;
+      // during backoff the scheduled retry owns the next
+      // attempt; the 1s beat only refreshes the countdown
+      const wait = onlineRetryAtRef.current - Date.now();
+      if (wait > 0) {
+        setOnlineRetryIn(Math.ceil(wait / 1000));
+        return;
+      }
       void syncOnline();
     }, hud?.inArena ? PVP_SEND_MS : 1000);
     const onVis = () => {
@@ -4305,6 +4345,25 @@ export function App() {
                   {hud.fps} FPS{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ms（最大${hud.inputMaxMs}）` : ""}
                 </span>
               )}
+              {onlineEnabled && (
+                <span role="status"
+                  className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px]" : "text-[11.5px]"} ${onlineStatus === "online" ? "text-[#a5d6a7]/90" : onlineStatus === "error" ? "text-[#ef9a9a]" : "text-[#ffe082]/90"}`}>
+                  {onlineStatusText(onlineStatus, onlineCount, onlineRetryIn)}
+                </span>
+              )}
+              {onlineEnabled && onlineStatus === "error" && (
+                <button type="button" aria-label="今すぐ再接続"
+                  className="min-h-0 whitespace-nowrap rounded-full bg-[#c62828] px-2 py-0.5 text-[11.5px] font-black text-white active:scale-[0.97]"
+                  onClick={() => {
+                    onlineRetryAtRef.current = 0;
+                    setOnlineRetryIn(0);
+                    if (onlineRetryTimerRef.current)
+                      window.clearTimeout(onlineRetryTimerRef.current);
+                    void syncOnline();
+                  }}>
+                  今すぐ再接続
+                </button>
+              )}
               {onlineEnabled && pingMs > 0 && (
                 <span
                   className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px]" : "text-[11px]"} ${pingMs < 180 ? "text-[#a5d6a7]/80" : pingMs < 400 ? "text-[#ffe082]/85" : "text-[#ef9a9a]"}`}
@@ -4484,13 +4543,42 @@ export function App() {
             type="button"
             aria-label={`エモート「${hud?.emoteName ?? ""}」（Gキー）`}
             title={hud?.emoteName}
-            onClick={() => gameRef.current?.playEmote()}
+            onClick={() => (hud?.ownedEmotes.length ?? 0) > 0
+              ? setEmoteWheel(true)
+              : gameRef.current?.playEmote()}
             className={`cg-emote absolute ${bulk ? "hidden" : isMobileKeys ? "bottom-[11.75rem]" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
           >
             <span aria-hidden="true" className="text-lg leading-none text-[#ffd93b]">★</span>
             エモート
             <span className="rounded-md bg-white/20 px-1 py-px text-[12px]">G</span>
           </button>
+        )}
+
+        {emoteWheel && (
+          <div className="absolute inset-0 z-50 flex items-end justify-center bg-[#1d2b45]/45 p-4 pb-safe" role="dialog" aria-label="エモート選択盤">
+            <div className="w-full max-w-md rounded-[1.6rem] bg-white/97 p-4 shadow-2xl">
+              <div className="text-[17px] font-black text-[#1d2b45]">エモートを選ぶ</div>
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button type="button" aria-label="いつものあいさつを発動"
+                  className="rounded-2xl bg-[#eceff1] px-3 py-3 text-left text-[15.5px] font-black text-[#1d2b45] active:scale-[0.98]"
+                  onClick={() => { setEmoteWheel(false); gameRef.current?.playEmote(); }}>
+                  ★ いつものあいさつ
+                </button>
+                {EMOTE_SHOP.filter((d) => hud?.ownedEmotes.includes(d.id)).map((d) => (
+                  <button key={d.id} type="button" aria-label={`エモート「${d.name}」を発動`}
+                    className={`rounded-2xl px-3 py-3 text-left text-[15.5px] font-black active:scale-[0.98] ${hud?.equippedEmote === d.id ? "bg-[#00695c] text-white" : "bg-[#e0f2f1] text-[#1d2b45]"}`}
+                    onClick={() => { setEmoteWheel(false); gameRef.current?.playEmoteById(d.id); }}>
+                    ★ {d.name}
+                  </button>
+                ))}
+              </div>
+              <button type="button" aria-label="エモート選択盤を閉じる"
+                className="mt-3 w-full rounded-full bg-[#37474f] py-3 text-[15.5px] font-black text-white active:scale-[0.98]"
+                onClick={() => setEmoteWheel(false)}>
+                閉じる
+              </button>
+            </div>
+          </div>
         )}
 
         {/* bulk buying by the speech bubble: x10 / x100 /
@@ -8090,6 +8178,7 @@ export function App() {
                 {([
                   ["weapon", "武器"], ["skin", "キャラ"], ["pet", "ペット"],
                   ["effect", "エフェクト"], ["hat", "帽子"], ["outfit", "服装"],
+                  ["emote", "エモート"],
                 ] as const).map(([tab, label]) => (
                   <button
                     key={tab}
@@ -8106,6 +8195,11 @@ export function App() {
                   </button>
                 ))}
               </div>
+              {seasonNow() && (
+                <div className="mt-3 rounded-2xl bg-[#b71c1c] px-3.5 py-2.5 text-[15px] font-black text-white" role="status">
+                  {SEASON_LABEL[seasonNow() as keyof typeof SEASON_LABEL]}の品が並んでいる（服装・武器・ペットの棚）
+                </div>
+              )}
               <div className="mt-3 rounded-2xl bg-[#1d2b45] px-3.5 py-3 ring-1 ring-[#c9a227]/70">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-[16.5px] font-black text-[#e3c565]">
@@ -8204,7 +8298,7 @@ export function App() {
                 後ろをついてくる相棒。スキルはキャラと合算される。
               </p>
               <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="ペット">
-                {PETS.map((pet) => (
+                {PETS.filter((pet) => seasonalVisible(pet, new Date(), hud?.ownedPets.includes(pet.id) ?? false)).map((pet) => (
                   <GearCard
                     key={pet.id}
                     name={pet.name}
@@ -8279,7 +8373,7 @@ export function App() {
                 いまは{hatById(hud?.hat ?? "none").name}。
               </p>
               <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="帽子">
-                {HATS.map((hat) => (
+                {HATS.filter((hat) => seasonalVisible(hat, new Date(), hud?.ownedHats.includes(hat.id) ?? false)).map((hat) => (
                   <GearCard
                     key={hat.id}
                     name={hat.name}
@@ -8315,7 +8409,7 @@ export function App() {
                 いまは{outfitById(hud?.outfit ?? "none").name}。
               </p>
               <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="服装">
-                {OUTFITS.map((outfit) => (
+                {OUTFITS.filter((outfit) => seasonalVisible(outfit, new Date(), hud?.ownedOutfits.includes(outfit.id) ?? false)).map((outfit) => (
                   <GearCard
                     key={outfit.id}
                     name={outfit.name}
@@ -8340,6 +8434,32 @@ export function App() {
                     )}
                   </GearCard>
                 ))}
+              </div>
+              </>)}
+              {shopTab === "emote" && (<>
+              <div className="mt-5 text-[17px] font-black text-[#37474f]">エモート</div>
+              <p className="mt-0.5 text-[15px] font-bold text-[#78909c]">
+                買った動きはストックされ、Gキーの選択盤から選んで発動できる。吹き出しは出ず、動きだけ。
+                いまのストック {hud?.ownedEmotes.length ?? 0}種。
+              </p>
+              <div className="mt-2.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="購入エモート">
+                {EMOTE_SHOP.map((d) => {
+                  const owned = hud?.ownedEmotes.includes(d.id) ?? false;
+                  const equipped = hud?.equippedEmote === d.id;
+                  return (
+                    <button key={d.id} type="button" role="radio" aria-checked={equipped}
+                      aria-label={owned ? `エモート「${d.name}」を選ぶ` : `エモート「${d.name}」をコイン${fmtPrice(d.price)}枚で買う`}
+                      disabled={!owned && (hud?.coins ?? 0) < d.price}
+                      onClick={() => gameRef.current?.buyEmote(d.id)}
+                      className={`rounded-2xl px-3 py-3 text-left active:scale-[0.98] disabled:opacity-45 ${equipped ? "bg-[#00695c] text-white" : owned ? "bg-[#e0f2f1] text-[#1d2b45]" : "bg-[#eceff1] text-[#1d2b45]"}`}>
+                      <span className="block text-[16px] font-black">★ {d.name}</span>
+                      <span className={`mt-0.5 block text-[13.5px] font-bold ${equipped ? "text-white/85" : "text-[#607d8b]"}`}>{d.desc}</span>
+                      <span className="mt-1 block text-[14px] font-black tabular-nums">
+                        {equipped ? "選択中" : owned ? "ストック済み・選ぶ" : `${fmtCoins(d.price)}枚`}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
               </>)}
               <button

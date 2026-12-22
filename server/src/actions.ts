@@ -447,6 +447,11 @@ const PVP_WEAPONS: Record<
   enbu: { dmg: 62, cd: 0.42, pellets: 1, speed: 900, range: 118, melee: true },
   kyokusei: { dmg: 80, cd: 1.3, pellets: 1, speed: 1240, range: 860 },
   seikai: { dmg: 300, cd: 1.35, pellets: 1, speed: 900, range: 162, melee: true },
+  // 期間限定武器 (seasonal shop weapons, game.ts WEAPONS)
+  "seiya-suzu": { dmg: 13, cd: 0.82, pellets: 3, speed: 1150, range: 720 },
+  "kabocha-tane": { dmg: 40, cd: 0.95, pellets: 1, speed: 1100, range: 700 },
+  "hamaya-yumi": { dmg: 30, cd: 0.62, pellets: 1, speed: 1750, range: 980 },
+  "hanafubuki-ougi": { dmg: 9, cd: 0.58, pellets: 5, speed: 1180, range: 620 },
 };
 const pvpWeapon = (id: string) =>
   PVP_WEAPONS[id] ?? (PVP_WEAPONS.pachinko as (typeof PVP_WEAPONS)["pachinko"]);

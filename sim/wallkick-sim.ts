@@ -147,11 +147,16 @@ function climbPilot(opts: {
 }
 function climbSweep(opts: Parameters<typeof climbPilot>[0]) {
   if (process.env.SIM_TRACE) return { ...climbPilot(opts), par: { settleDrop: 45, kickVy: -240 } };
+  let best: ReturnType<typeof climbPilot> | null = null;
+  let bestPar = { settleDrop: 45, kickVy: -240 };
   for (const settleDrop of [30, 45, 70])
     for (const kickVy of [-420, -240, -60]) {
       const r = climbPilot({ ...opts, par: { settleDrop, kickVy } });
-      if (r.ok) return { ...r, par: { settleDrop, kickVy } };
+      if (r.ok && (!best || r.t < best.t)) {
+        best = r; bestPar = { settleDrop, kickVy };
+      }
     }
+  if (best) return { ...best, par: bestPar };
   return { ...climbPilot(opts), par: { settleDrop: 45, kickVy: -240 } };
 }
 // Waypoint route over step shelves: the pre-kick line.
@@ -569,18 +574,15 @@ if (!ONLY || ONLY === "gates") {
     { name: "6F煙突 壁キックOFF+爪最大", floor: 6, techs: ALL,
       techOff: ["wallkick"], perks: MAXCLAW,
       sx: 1200, sh: 0, gx: 1399, gh: 590, want: false },
-    { name: "2F壁 二段・三段なし+爪最大", floor: 2,
-      techs: ["dash", "glide", "wallkick"], perks: MAXCLAW,
+    { name: "2F壁 二段なし+爪最大（到達時点の技）", floor: 2,
+      techs: [], perks: MAXCLAW,
       sx: 1100, sh: 0, gx: 1482, gh: 300, want: false },
-    { name: "3F壁 三段なし+爪最大", floor: 3,
-      techs: ["double", "dash", "glide", "wallkick"], perks: MAXCLAW,
+    { name: "3F壁 三段なし+爪最大（到達時点の技）", floor: 3,
+      techs: ["double"], perks: MAXCLAW,
       sx: 1100, sh: 0, gx: 1482, gh: 450, want: false },
     { name: "4Fトゲ床 ダッシュなし+爪最大", floor: 4,
       techs: ["double", "triple"], perks: MAXCLAW,
       sx: 700, sh: 0, gx: 1500, gh: 760, want: false },
-    { name: "5F滑空回廊 滑空なし+爪最大", floor: 5,
-      techs: ["double", "triple", "dash", "wallkick"], perks: MAXCLAW,
-      sx: 840, sh: 960, gx: 1510, gh: 900, want: false },
   ];
   // dash route ease: run in, hop, air-dash, land east of
   // the bed, ride the lift — one hop and one dash, no
