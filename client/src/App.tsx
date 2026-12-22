@@ -799,6 +799,70 @@ function WeaponShop({
   );
 }
 
+// Terrain minimap: the current floor's real shape —
+// ground, shelves, clouds, walls and spike beds as
+// rectangles read off the scene (cached in the game, so
+// this only paints), windowed around the fox so it
+// follows movement and branches (upper shelves over the
+// ground route) stay readable. Workshop / door /
+// exploration-entrance markers sit at their true places.
+function MiniMap({ hud, tall, onSpot }: {
+  hud: HudState | null; tall?: boolean;
+  onSpot?: (kind: "workshop" | "door" | "explore", floorId: number) => void;
+}) {
+  const mini = hud?.mini;
+  if (!mini) return null;
+  const VW = 3000, VH = mini.height;
+  const vx = Math.max(mini.left,
+    Math.min(mini.left + mini.width - VW, mini.px - VW / 2));
+  const color: Record<string, string> = {
+    ground: "#e8ddc4", platform: "#8d9bb5", cloud: "#b3e5fc",
+    brick: "#a1887f", block: "#e3c565", ice: "#81d4fa",
+    spike: "#ef5350",
+  };
+  const spots = mini.spots.filter((sp) => sp.floorId === mini.floorId);
+  return (
+    <svg viewBox={`${vx} ${mini.top} ${VW} ${VH}`}
+      className={tall ? "h-44 w-full" : "h-full w-full"}
+      preserveAspectRatio="none" role="img"
+      aria-label="ミニマップ。地形の形と現在地、工房・扉・東の野の入口">
+      <rect x={vx} y={mini.top} width={VW} height={VH} fill="#0d1230" />
+      {mini.terrain
+        .filter((r) => r.x + r.w > vx && r.x < vx + VW)
+        .map((r, i) => (
+          <rect key={i} x={r.x} y={r.y} width={r.w}
+            height={Math.max(r.h, 26)}
+            fill={color[r.k] ?? "#8d9bb5"}
+            opacity={r.k === "ground" ? 0.95 : 0.8} />
+        ))}
+      {spots.map((sp) => (
+        <g key={sp.kind} opacity={sp.reached ? 1 : 0.35}
+          role={sp.reached && onSpot ? "button" : undefined}
+          aria-label={sp.reached
+            ? `${sp.label}へ移動` : `${sp.label}は未到達`}
+          style={sp.reached && onSpot ? { cursor: "pointer" } : undefined}
+          onClick={sp.reached && onSpot ? (e) => {
+            e.stopPropagation();
+            onSpot(sp.kind, sp.floorId);
+          } : undefined}>
+          <circle cx={sp.x} cy={sp.y - 90} r="150" fill="transparent" />
+          <circle cx={sp.x} cy={sp.y - 90} r="52"
+            fill={sp.kind === "workshop" ? "#ffd93b"
+              : sp.kind === "door" ? "#ce93d8" : "#69f0ae"}
+            stroke="#0d1230" strokeWidth="14" />
+          <text x={sp.x} y={sp.y - 150} textAnchor="middle"
+            fontSize="92" fontWeight="900" fill="#ffffff">
+            {sp.kind === "workshop" ? "工房"
+              : sp.kind === "door" ? "扉" : "東の野"}
+          </text>
+        </g>
+      ))}
+      <circle cx={mini.px} cy={mini.py - 60} r="58"
+        fill="#f57c00" stroke="#ffffff" strokeWidth="18" />
+    </svg>
+  );
+}
+
 // 星屑の塔の断面図: a drawn map, not a list — every floor
 // laid out the way the game plays: move doors and workshop
 // on the LEFT (return always open, forward unlocks on the
@@ -2354,17 +2418,18 @@ export function App() {
   );
   // teleport to a cleared stage from the map, any time —
   // from the title it also starts the game itself
-  const teleportToStage = useCallback((id: number) => {
-    if (gameRef.current?.onlineLocked()) {
-      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
-      return;
-    }
-    setMapPanel(false);
-    mapPausedGameRef.current = false;
-    if (!startedRef.current) startRef.current();
-    gameRef.current?.setPaused(false);
-    gameRef.current?.teleportToStage(id);
-  }, [showToast]);
+  const teleportToSpot = useCallback(
+    (kind: "workshop" | "door" | "explore", id: number) => {
+      if (gameRef.current?.onlineLocked()) {
+        showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+        return;
+      }
+      setMapPanel(false);
+      mapPausedGameRef.current = false;
+      if (!startedRef.current) startRef.current();
+      gameRef.current?.setPaused(false);
+      gameRef.current?.teleportToSpot(kind, id);
+    }, [showToast]);
   const startSpectate = useCallback(() => {
     if (shareModeRef.current) {
       showToast("共有版では観戦はできない。機械戦を見てみてね");
@@ -4115,16 +4180,6 @@ export function App() {
                   決闘場を出る
                 </button>
               )}
-              {hud?.inCourse && (
-                <button
-                  type="button"
-                  aria-label="工房に戻る"
-                  className="h-9 rounded-full bg-[#1d2b45]/38 px-2.5 text-[12.5px] font-black text-white/90 active:bg-[#1d2b45]/70"
-                  onClick={() => gameRef.current?.exitCourse()}
-                >
-                  やめる
-                </button>
-              )}
               <button
                 type="button"
                 aria-label={inMatch ? "ショップは試合中使えない" : shopUnlocked ? "ショップを開く（Bキー）" : "ショップは2階をクリアすると開放される"}
@@ -4140,7 +4195,7 @@ export function App() {
                 (hud?.abilities ?? []).some((a) => a.id === "glide" && a.owned)) && (
               <button
                 type="button"
-                aria-label={`滑空の自動発動は${hud?.glideAuto === false ? "切" : "入"}。タップで切り替え（Vキー）`}
+                aria-label={`滑空は${hud?.glideAuto === false ? "OFF" : "ON"}。タップで切り替え（Vキー）`}
                 aria-pressed={hud?.glideAuto !== false}
                 className={`h-9 rounded-full px-2.5 text-[12.5px] font-black ring-1 active:opacity-80 ${
                   hud?.glideAuto === false
@@ -4149,7 +4204,7 @@ export function App() {
                 }`}
                 onClick={() => gameRef.current?.toggleGlideAuto()}
               >
-                滑空 {hud?.glideAuto === false ? "切" : "入"}
+                滑空 {hud?.glideAuto === false ? "OFF" : "ON"}
                 <span className="ml-1 rounded bg-white/20 px-1 py-px text-[12px]">V</span>
               </button>
               )}
@@ -4346,8 +4401,8 @@ export function App() {
                   <button
                     key={a.name}
                     type="button"
-                    title={`${a.name} ${a.on ? "入" : "切"}（タップ／${i + 1}キーで切替）`}
-                    aria-label={`${a.name}は${a.on ? "入" : "切"}。タップで切り替え（${i + 1}キー）`}
+                    title={`${a.name} ${a.on ? "ON" : "OFF"}`}
+                    aria-label={`${a.name}は${a.on ? "ON" : "OFF"}。タップで切り替え（${i + 1}キー）`}
                     aria-pressed={a.on}
                     onClick={() => gameRef.current?.toggleTech(a.id)}
                     className={`flex min-h-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 font-bold ring-1 ${
@@ -4362,7 +4417,7 @@ export function App() {
                     />}
                     {a.name}
                     <span className={a.on ? "text-[#80deea]" : "text-white/45"}>
-                      {a.on ? "入" : "切"}
+                      {a.on ? "ON" : "OFF"}
                     </span>
                   </button>
                 ))}
@@ -4386,58 +4441,20 @@ export function App() {
           </div>
         )}
 
-        {/* vertical tower mini-map: tap to open the full map.
-            Discovered floors and the arena (always known, under
-            the tower foot) are marked; the rest stays secret */}
+        {/* terrain minimap, right side below the facility
+            row: follows the fox, tap opens the full map
+            where reached spots teleport */}
         <button
           type="button"
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className={`cg-minimap absolute right-2.5 top-[17rem] h-56 w-14 border border-[#c9a227]/70 bg-[#0d1230]/70 active:bg-[#0d1230]/90 [@media(max-height:720px)]:top-[10.5rem] [@media(max-height:720px)]:h-36 [@media(max-height:480px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
+          className={`cg-minimap absolute right-2.5 top-[15.5rem] h-36 w-28 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:top-[10.5rem] [@media(max-height:720px)]:h-28 [@media(max-height:480px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
         >
-          <span className="absolute inset-x-0 top-1 text-center text-[13px] font-black text-[#e3c565]">地図</span>
-          {[
-            { at: 92, label: "", icon: "stardust", id: 7 },
-            { at: 81, label: "", icon: "crown", id: 8 },
-            { at: 68, label: "6", icon: "", id: 6 },
-            { at: 55, label: "5", icon: "", id: 5 },
-            { at: 42, label: "4", icon: "", id: 4 },
-            { at: 29, label: "3", icon: "", id: 3 },
-            { at: 16, label: "2", icon: "", id: 2 },
-            { at: 5, label: "1", icon: "", id: 1 },
-          ]
-            .filter((m) => hud?.discovered.includes(m.id) ?? m.id === 1)
-            .map((m) => (
-              <span
-                key={m.id}
-                className={`absolute left-1/2 flex h-5 w-5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full text-[11px] font-black ${
-                  hud?.floorId === m.id
-                    ? "bg-[#ffd93b] text-[#4e2a00] ring-2 ring-white"
-                    : "bg-white/55 text-[#1d2b45]/80"
-                }`}
-                style={{ bottom: `${m.at}%` }}
-              >
-                {m.icon
-                  ? hud?.quality === "performance"
-                    ? m.id === 8 ? "頂" : "隠"
-                    : <ItemIcon id={m.icon} size={16} />
-                  : m.label}
-              </span>
-            ))}
-          <span
-            className={`absolute bottom-1 left-1/2 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full text-[14px] ${
-              hud?.inArena ? "bg-[#ffd93b] ring-2 ring-white" : "bg-white/25 text-white/70"
-            }`}
-          >
-            ⚔
+          <MiniMap hud={hud} onSpot={teleportToSpot} />
+          <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
+            {hud?.floorId === 9 ? "決闘場" : hud?.floorId === 8 ? "頂上" : hud?.floorId === 7 ? "秘回廊" : `${hud?.floorId ?? 1}階`}
           </span>
-          {!hud?.inArena && (
-            <span
-              className="absolute left-1/2 h-3 w-3 -translate-x-1/2 translate-y-1/2 rounded-full bg-[#f57c00] ring-2 ring-white"
-              style={{ bottom: `${5 + Math.round((hud?.worldPos ?? 0) * 870) / 10}%` }}
-            />
-          )}
         </button>
 
         {/* latest chat line, quietly above the touch controls */}
@@ -4996,7 +5013,7 @@ export function App() {
                   "←→ 移動", "↑長押しで跳び続ける", "↓ しゃがむ／なれ合い",
                   ...(hud?.abilities.some((a) => a.id === "dash" && a.owned) ? ["Shift ダッシュ"] : []),
                   ...(hud?.abilities.some((a) => a.owned)
-                    ? [`技の入切 ${hud.abilities.filter((a) => a.owned).map((a) => a.name).join("・")}`]
+                    ? [`能力 ON/OFF ${hud.abilities.filter((a) => a.owned).map((a) => a.name).join("・")}`]
                     : []),
                   "E 扉と店",
                   hud?.shopUnlocked ? "B ショップ" : "B ？？？（2階クリアで開放）",
@@ -5123,13 +5140,13 @@ export function App() {
                   <button
                     key={a.name}
                     type="button"
-                    aria-label={`${a.name}は${a.on ? "入" : "切"}。タップで切り替え`}
+                    aria-label={`${a.name}は${a.on ? "ON" : "OFF"}。タップで切り替え`}
                     aria-pressed={a.on}
                     onClick={() => gameRef.current?.toggleTech(a.id)}
                     className={`flex h-8 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[14.5px] font-black active:scale-[0.97] ${a.on ? "bg-[#ffd93b] text-[#5d4037]" : "bg-[#eceff1] text-[#90a4ae] line-through"}`}
                   >
                     <ItemIcon id={a.id} size={20} />
-                    {a.name} {a.on ? "入" : "切"}
+                    {a.name} {a.on ? "ON" : "OFF"}
                   </button>
                 ))}
               </div>
@@ -5229,11 +5246,11 @@ export function App() {
                   </div>
                   <p className="mt-1.5 text-[15px] font-bold leading-relaxed text-[#5e35b1]">
                     いまの人生を手放して、塔のふもとから新しい人生を始める。
-                    コイン・技・工房の強化・刻印・影狐・紋章・印・星冠・最速記録はリセット。
-                    星の欠片と転生の特典は残り、欠片1個につきすべてのコインが永久に+20%になる。
+                    コイン・技・工房の強化・刻印・影狐・紋章・星冠・最速記録はリセット。
+                    集めた印・星の欠片と転生の特典は残り、欠片1個につきすべてのコインが永久に+20%になる。
                     稼いだコイン・紋章・印・星冠・隠し回廊が多いほど、もらえる欠片は増える。
                     転生は塔を1周クリア（頂上到達）で開放され、転生した後も開放済みのまま。
-                    条件は星の欠片が1個以上集まること（紋章1つ、または生涯コイン400万枚で欠片1個）。
+                    条件は星の欠片が1個以上集まること（紋章1つ、または生涯コイン12億枚で欠片1個）。
                   </p>
                   {!confirmRebirth ? (
                     <button
@@ -5244,7 +5261,7 @@ export function App() {
                     >
                       {hud.rebirthGain > 0
                         ? `転生する（星の欠片+${fmtCoins(hud.rebirthGain)}個 → コイン${fmtMul(1 + 0.2 * (hud.totalShards + hud.rebirthGain))}）`
-                        : "まだ転生できない：星の欠片1個以上が条件（紋章1つ、または生涯400万枚）"}
+                        : "まだ転生できない：星の欠片1個以上が条件（紋章1つ、または生涯12億枚）"}
                     </button>
                   ) : (
                     <div className="mt-2.5">
@@ -5496,10 +5513,10 @@ export function App() {
               {(hud?.abilities ?? []).some((a) => a.owned) && (
               <div className="mt-4 rounded-2xl bg-[#e1f5fe] px-4 py-3.5 ring-2 ring-[#0277bd]/45">
                 <span className="block text-[18px] font-black text-[#01579b]">
-                  能力の入切（滑空以外も全部切れる）
+                  能力 ON/OFF
                 </span>
                 <span className="mt-0.5 block text-[14.5px] font-bold leading-snug text-[#0277bd]">
-                  覚えた能力を個別に無効化できる。切った能力はアスレでも決闘でも試し跳びの庭でも発動しない。1〜5キー・画面左上の能力チップでも切替でき、設定は保存される
+                  OFFの能力は発動しない。1〜5キー・能力チップでも切替できる
                 </span>
                 <div className="mt-2.5 grid gap-2">
                   {(hud?.abilities ?? []).map((a, i) => a.owned && (
@@ -5512,12 +5529,12 @@ export function App() {
                       </span>
                       <button
                         type="button"
-                        aria-label={`${a.name}を${a.on ? "切" : "入"}にする`}
+                        aria-label={`${a.name}を${a.on ? "OFF" : "ON"}にする`}
                         aria-pressed={a.on}
                         onClick={() => gameRef.current?.toggleTech(a.id)}
                         className={`min-w-[76px] shrink-0 rounded-full px-5 py-2.5 text-[16.5px] font-black text-white shadow active:scale-[0.97] ${a.on ? "bg-[#0277bd]" : "bg-[#90a4ae]"}`}
                       >
-                        {a.on ? "入" : "切"}
+                        {a.on ? "ON" : "OFF"}
                       </button>
                     </div>
                   ))}
@@ -5937,51 +5954,1050 @@ export function App() {
                 <CathedralMap hud={hud} />
               </div>
               <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
-                <div className="text-[17px] font-black text-[#e3c565]">クリアしたステージへ移動</div>
-                <p className="mt-0.5 text-[14px] font-bold text-white/65">
-                  対象の階の技を取るとクリア扱い（技が用意されていない階はアスレ1周でクリア）。クリアした階へはいつでも工房へ直接移動できる
+                <div className="text-[17px] font-black text-[#e3c565]">ミニマップから移動</div>
+                <div className="mt-2 overflow-hidden rounded-xl ring-1 ring-[#c9a227]/50">
+                  <MiniMap hud={hud} tall onSpot={teleportToSpot} />
+                </div>
+                <p className="mt-1.5 text-[14px] font-bold text-white/65">
+                  行ったことのある工房・扉と、クリアした階の東の野へ移動できる
                 </p>
-                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  {ALL_COURSES.map((c) => {
-                    const cleared = hud?.cleared.includes(c.id) ?? false;
-                    const found = hud?.discovered.includes(c.id) ?? c.id === 1;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        disabled={!cleared || !!hud?.onlineLocked}
-                        aria-label={cleared ? `${c.name}へ移動する` : `${found ? c.name : "未発見のステージ"}（未クリアのため移動できない）`}
-                        className={`h-11 rounded-xl px-2 text-[14.5px] font-black leading-tight ${
-                          cleared
-                            ? "bg-[#e3c565] text-[#3d2f08] active:brightness-110"
-                            : "bg-white/8 text-white/40"
-                        }`}
-                        onClick={() => teleportToStage(c.id)}
-                      >
-                        {found ? c.name : "？？？"}
-                        <span className="block text-[12px] font-bold opacity-75">
-                          {cleared ? "移動する" : "未クリア"}
-                        </span>
-                      </button>
-                    );
-                  })}
+                {(["workshop", "door", "explore"] as const).map((kind) => (
+                  <div key={kind} className="mt-2">
+                    <div className="text-[14px] font-black text-white/75">
+                      {kind === "workshop" ? "工房" : kind === "door" ? "扉" : "東の野の入口"}
+                    </div>
+                    <div className="mt-1 grid grid-cols-4 gap-1.5">
+                      {(hud?.mini.spots ?? [])
+                        .filter((sp) => sp.kind === kind)
+                        .map((sp) => (
+                          <button
+                            key={`${kind}-${sp.floorId}`}
+                            type="button"
+                            disabled={!sp.reached || !!hud?.onlineLocked}
+                            aria-label={sp.reached
+                              ? `${sp.label}へ移動する`
+                              : `${sp.label}（まだ行っていないため移動できない）`}
+                            className={`h-11 rounded-xl px-1 text-[14px] font-black leading-tight ${
+                              sp.reached
+                                ? "bg-[#e3c565] text-[#3d2f08] active:brightness-110"
+                                : "bg-white/8 text-white/40"
+                            }`}
+                            onClick={() => teleportToSpot(kind, sp.floorId)}
+                          >
+                            {sp.reached ? sp.label : "？？？"}
+                            <span className="block text-[12px] font-bold opacity-75">
+                              {sp.reached ? "移動する" : "未到達"}
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="text-[17px] font-black text-[#e3c565]">武器屋（全{WEAPONS.length}種）</div>
+                  <div className="text-[14px] font-black tabular-nums text-white/75">
+                    所持 {hud ? hud.purseText : 0}枚
+                  </div>
+                </div>
+                <p className="mt-0.5 text-[14px] font-bold text-white/65">
+                  {shopUnlocked
+                    ? "1階・集いの広間のショップの武器棚。地図からでも店へ行かず買える。武器は2つまで持ててRキーで持ち替え"
+                    : "🔒 ショップは2階をクリアすると開放される（初回だけ）。試し跳びの庭では武器を試し使いできる"}
+                </p>
+                <div className="mt-2">
+                  {shopUnlocked && <WeaponShop hud={hud} dark trial={!!hud?.inPractice}
+                    onBuy={(id) => gameRef.current?.buyWeapon(id)}
+                    onEquip={(id) => gameRef.current?.equipWeapon(id)}
+                    onEquip2={(id) => gameRef.current?.equipWeapon2(id)}
+                    onUpgrade={(id, count) => gameRef.current?.upgradeWeapon(id, count ?? 1)} />}
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
+                <span className="text-[14px] font-bold text-white/55">{hud?.duelUnlocked ? "地下の決闘場（寄り道）機械：" : "🔒 決闘は3ステージに着いてから："}</span>
+                {["弱い", "ふつう", "強い", "鬼"].map((label, i) => (
                   <button
+                    key={label}
                     type="button"
-                    disabled={!hud?.crown || !!hud?.onlineLocked}
-                    aria-label={hud?.crown ? "頂上へ移動する" : "頂上（星冠を取るまで移動できない）"}
-                    className={`h-11 rounded-xl px-2 text-[14.5px] font-black leading-tight ${
-                      hud?.crown
-                        ? "bg-[#e3c565] text-[#3d2f08] active:brightness-110"
-                        : "bg-white/8 text-white/40"
+                    aria-label={hud?.duelUnlocked ? `機械戦（${label}）を始める` : `機械戦（${label}）は3ステージ到達で解放`}
+                    disabled={!hud?.duelUnlocked}
+                    className={`h-9 rounded-full px-3 text-[14px] font-bold active:brightness-125 disabled:opacity-40 ${
+                      cpuDifficulty === i
+                        ? "bg-white/25 text-white"
+                        : "bg-white/8 text-white/65 ring-1 ring-white/25"
                     }`}
-                    onClick={() => teleportToStage(8)}
+                    onClick={() => startCpuBattle(i)}
                   >
-                    頂上・星冠
-                    <span className="block text-[12px] font-bold opacity-75">
-                      {hud?.crown ? "移動する" : "未到達"}
+                    {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-label={hud?.duelUnlocked ? "オンラインで戦う" : "オンライン戦は3ステージ到達で解放"}
+                  disabled={!hud?.duelUnlocked}
+                  className="h-9 rounded-full bg-white/8 px-3 text-[14px] font-bold text-white/65 ring-1 ring-white/25 active:brightness-125 disabled:opacity-40"
+                  onClick={() => startOnlineBattle()}
+                >
+                  オンライン
+                </button>
+                <button
+                  type="button"
+                  aria-label={hud?.duelUnlocked ? "決闘を観戦する" : "観戦は3ステージ到達で解放"}
+                  disabled={!hud?.duelUnlocked}
+                  className="h-9 rounded-full bg-[#4a2a5a] px-3 text-[14px] font-bold text-[#e1bee7] ring-1 ring-[#ce93d8]/60 active:brightness-125 disabled:opacity-40"
+                  onClick={startSpectate}
+                >
+                  👀 観戦する
+                </button>
+              </div>
+              <div className="mt-3">
+                <button
+                  type="button"
+                  className="h-11 w-full rounded-full bg-[#2d6a80] text-[15px] font-black text-white active:brightness-125"
+                  onClick={() => {
+                    closeMap();
+                    openOnline("chat");
+                  }}
+                >
+                  チャット
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label="目覚めの場所へ戻る（コインと進み具合は変わらない）"
+                className="mt-3 w-full rounded-full bg-[#2d6a80] py-3 text-[16px] font-black text-white shadow active:scale-[0.98]"
+                onClick={() => {
+                  if (hud?.onlineLocked) {
+                    showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                    return;
+                  }
+                  closePause();
+                  gameRef.current?.returnToSpawn();
+                }}
+              >
+                目覚めの場所へ戻る
+              </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3 text-[15.5px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => {
+                    if (hud?.onlineLocked) {
+                      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                      return;
+                    }
+                    closePause();
+                    gameRef.current?.returnToWorkshop();
+                  }}
+                >
+                  {hud?.onlineLocked
+                    ? "試合中は抜けられない"
+                    : hud?.inArena ? "決闘場を出る" : "今いる階の工房へ戻る"}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3 text-[15.5px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => {
+                    if (hud?.onlineLocked) {
+                      showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
+                      return;
+                    }
+                    closePause();
+                    gameRef.current?.returnToStage1();
+                  }}
+                >
+                  1ステージへ戻る
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label={inMatch ? "ショップは試合中使えない" : "ポーズからショップを開く"}
+                disabled={inMatch}
+                onClick={() => openShop()}
+                className="mt-2 w-full rounded-full bg-[#f57c00] py-3 text-[16px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+              >
+                {inMatch ? "ショップは試合中使えない" : "ショップを開く（どこからでも・Bキー）"}
+              </button>
+              <button
+                type="button"
+                aria-label={hud?.inPractice ? "試し跳びの庭の入口へ戻る" : "試し跳びの庭へ行く"}
+                disabled={inMatch}
+                onClick={() => {
+                  if (hud?.inPractice) {
+                    closePause();
+                    gameRef.current?.resetPractice();
+                  } else enterPracticeFromUi();
+                }}
+                className="mt-2 w-full rounded-full bg-emerald-600 py-3 text-[16px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+              >
+                {hud?.inPractice
+                  ? "試し跳びの庭の入口へ戻る（リセット）"
+                  : "試し跳びの庭で練習する（技は全部使える）"}
+              </button>
+              <div className="mt-3 flex flex-wrap gap-1.5" aria-label="覚えた技">
+                {(hud?.abilities ?? []).filter((a) => a.owned).length === 0 && (
+                  <span className="flex h-8 items-center whitespace-nowrap rounded-lg bg-[#eceff1] px-2 text-[14.5px] font-black text-[#90a4ae]">
+                    技はまだ覚えていない
+                  </span>
+                )}
+                {(hud?.abilities ?? []).filter((a) => a.owned).map((a) => (
+                  <button
+                    key={a.name}
+                    type="button"
+                    aria-label={`${a.name}は${a.on ? "ON" : "OFF"}。タップで切り替え`}
+                    aria-pressed={a.on}
+                    onClick={() => gameRef.current?.toggleTech(a.id)}
+                    className={`flex h-8 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[14.5px] font-black active:scale-[0.97] ${a.on ? "bg-[#ffd93b] text-[#5d4037]" : "bg-[#eceff1] text-[#90a4ae] line-through"}`}
+                  >
+                    <ItemIcon id={a.id} size={20} />
+                    {a.name} {a.on ? "ON" : "OFF"}
+                  </button>
+                ))}
+              </div>
+              {hud && (hud.starShards > 0 || hud.discovered.length > 1) && (
+                <p className="mt-2 text-[15px] font-black text-[#6a1b9a]">
+                  探索の記録：見つけた場所{hud.discovered.length}か所
+                  {hud.starShards > 0
+                    ? ` ・ 星のかけら${hud.starShards}個（すべてのコイン+${hud.starShards}%）`
+                    : ""}
+                </p>
+              )}
+              <p className="mt-3 text-[15.5px] font-bold leading-relaxed text-[#607d8b]">
+                技は新しい動きを覚えるもの。足の速さと跳ぶ高さは、
+                設定で買えるスキン・ペット・エフェクト・帽子・服装のスキルで少しずつ上がる。
+                {hud && (hud.gearSpeed > 0 || hud.gearJump > 0 || hud.gearCoin > 0)
+                  ? `いまの合計は移動+${hud.gearSpeed}%・跳躍+${hud.gearJump}%・コイン+${hud.gearCoin}%。`
+                  : ""}
+              </p>
+              <div className="mt-4 rounded-2xl bg-[#eceff1] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[16px] font-black text-[#37474f]">セーブデータ</span>
+                  <span
+                    className={`text-right text-[14.5px] font-bold ${
+                      saveStatus.kind === "error" ? "text-[#c62828]" : "text-[#607d8b]"
+                    }`}
+                    role="status"
+                  >
+                    {saveStatus.kind === "saving"
+                      ? "保存中…"
+                      : saveStatus.kind === "saved"
+                        ? `${shareMode ? "今の端末に保存済み" : "保存済み"} ${new Date(saveStatus.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                        : saveStatus.kind === "error"
+                          ? saveStatus.message
+                          : "ふだんは自動で保存される"}
+                  </span>
+                </div>
+                {!confirmDelete ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      className="rounded-full bg-[#039be5] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                      disabled={saveStatus.kind === "saving"}
+                      onClick={() => void manualSave()}
+                    >
+                      今すぐ保存
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full bg-white py-3 text-[16.5px] font-black text-[#c62828] ring-2 ring-[#ef9a9a] active:scale-[0.98]"
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      セーブデータを消す
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2">
+                    <p className="text-[15.5px] font-black leading-relaxed text-[#c62828]">
+                      コイン・技・紋章・影狐{hud?.rebirthUnlocked ? "・転生と星の欠片" : ""}・スキン・ペット・エフェクト・帽子・服装、すべて消えて最初からになる。本当に消す？
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        className="rounded-full bg-white py-3 text-[16.5px] font-black text-[#37474f] ring-2 ring-[#cfd8dc] active:scale-[0.98]"
+                        disabled={deleting}
+                        onClick={() => setConfirmDelete(false)}
+                      >
+                        やめる
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-full bg-[#c62828] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                        disabled={deleting}
+                        onClick={() => void deleteSaveData()}
+                      >
+                        {deleting ? "消している…" : "本当に消す"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              {slotPicker(false)}
+              {transferPanel(false)}
+              {/* rebirth: opens at the first summit clear and
+                  stays open; before that the panel, its name
+                  and the blessings are all hidden. The trade
+                  is spelled out and confirmed before anything
+                  is given up; shards and blessings remain. */}
+              {hud && hud.rebirthUnlocked && (
+                <div id="rebirth-panel" className="mt-4 rounded-2xl bg-[#f3e5f5] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[17px] font-black text-[#4a148c]">
+                      転生{hud.rebirths > 0 ? `（${hud.rebirths}回）` : ""}
+                    </span>
+                    <span className="text-right text-[14.5px] font-black text-[#6a1b9a]">
+                      星の欠片 {fmtCoins(hud.shards)}個 ・ コイン{fmtMul(hud.rebirthMul)}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[15px] font-bold leading-relaxed text-[#5e35b1]">
+                    いまの人生を手放して、塔のふもとから新しい人生を始める。
+                    コイン・技・工房の強化・刻印・影狐・紋章・星冠・最速記録はリセット。
+                    集めた印・星の欠片と転生の特典は残り、欠片1個につきすべてのコインが永久に+20%になる。
+                    稼いだコイン・紋章・印・星冠・隠し回廊が多いほど、もらえる欠片は増える。
+                    転生は塔を1周クリア（頂上到達）で開放され、転生した後も開放済みのまま。
+                    条件は星の欠片が1個以上集まること（紋章1つ、または生涯コイン12億枚で欠片1個）。
+                  </p>
+                  {!confirmRebirth ? (
+                    <button
+                      type="button"
+                      disabled={hud.rebirthGain <= 0}
+                      className="mt-2.5 w-full rounded-full bg-[#8e24aa] py-3 text-[17px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
+                      onClick={() => setConfirmRebirth(true)}
+                    >
+                      {hud.rebirthGain > 0
+                        ? `転生する（星の欠片+${fmtCoins(hud.rebirthGain)}個 → コイン${fmtMul(1 + 0.2 * (hud.totalShards + hud.rebirthGain))}）`
+                        : "まだ転生できない：星の欠片1個以上が条件（紋章1つ、または生涯12億枚）"}
+                    </button>
+                  ) : (
+                    <div className="mt-2.5">
+                      <p className="text-[15.5px] font-black leading-relaxed text-[#6a1b9a]">
+                        本当に転生する？ いまの人生の進みはすべてリセットされて、
+                        星の欠片+{fmtCoins(hud.rebirthGain)}個と引き換えに{hud.rebirths + 2}周目が始まる。
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          className="rounded-full bg-white py-3 text-[16.5px] font-black text-[#37474f] ring-2 ring-[#cfd8dc] active:scale-[0.98]"
+                          onClick={() => setConfirmRebirth(false)}
+                        >
+                          やめる
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-full bg-[#8e24aa] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98]"
+                          onClick={doRebirth}
+                        >
+                          本当に転生する
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-3 space-y-2">
+                    <div className="text-[15px] font-black text-[#4a148c]">
+                      転生の特典（欠片で買う・一回限りのものと何段でも磨けるもの）
+                    </div>
+                    {hud.rebirthPerks.map((p) => (
+                      <div key={p.id} className="grid gap-1">
+                      <div
+                        className="flex items-center gap-2.5 rounded-xl bg-white/85 px-3 py-2"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f3e5f5]">
+                          <ItemIcon id={p.id} size={26} main="#4a148c" accent="#8e24aa" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[15.5px] font-black leading-tight text-[#37474f]">
+                            {p.name}{p.once ? "（一回限り）" : ` Lv${fmtCoins(p.lv)}`}
+                          </span>
+                          <span className="block text-[14px] font-bold leading-tight text-[#78909c]">
+                            {p.desc}
+                            {p.lv > 0 ? `（いま合計 ${p.total}）` : ""}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`${p.name}を星の欠片${fmtCoins(p.cost)}個で買う`}
+                          disabled={hud.shards < p.cost || (p.once && p.lv > 0)}
+                          className="shrink-0 whitespace-nowrap rounded-full bg-[#6a1b9a] px-3 py-2 text-[14.5px] font-black tabular-nums text-white shadow active:scale-[0.97] disabled:bg-[#b39ddb] disabled:opacity-70"
+                          onClick={() => gameRef.current?.buyRebirthPerk(p.id)}
+                        >
+                          {p.once && p.lv > 0 ? "購入済み" : `欠片${fmtCoins(p.cost)}個`}
+                        </button>
+                      </div>
+                      {!p.once && (() => {
+                        const def = REBIRTH_PERKS.find((d) => d.id === p.id);
+                        if (!def) return null;
+                        return (
+                          <BulkRow options={[10, 100, -1].map((want) => {
+                            const q = rebirthPerkBulkQuote(def, p.lv, want, hud.shards);
+                            return {
+                              label: want < 0 ? `買えるだけ×${fmtCoins(q.count)}`
+                                : q.count < want ? `×${fmtCoins(q.count)}` : `×${want}`,
+                              count: q.count,
+                              totalText: q.count > 0 ? `欠片${fmtCoins(q.total)}個` : "足りない",
+                              aria: `${p.name}を${fmtCoins(q.count)}段まとめて買う（欠片${fmtCoins(q.total)}個・買ったあとの次は欠片${fmtCoins(q.next)}個）`,
+                              onBuy: () => gameRef.current?.buyRebirthPerk(p.id, want),
+                            };
+                          })} />
+                        );
+                      })()}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3.5 text-[16px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => {
+                    closePause();
+                    setHelp(true);
+                  }}
+                >
+                  旅の手引き
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full bg-[#eceff1] py-3.5 text-[16px] font-black text-[#37474f] active:scale-[0.98]"
+                  onClick={() => openSettings("pause")}
+                >
+                  設定（スキン・ペット・エフェクト・帽子・服装）
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full bg-[#f57c00] py-3.5 text-[17px] font-black text-white shadow active:scale-[0.98]"
+                  onClick={closePause}
+                >
+                  つづける
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* settings: skins / pets / effects for coins, render quality, sound */}
+        {settings && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
+              <div className="font-display text-[24px] font-black text-[#1d2b45]">設定</div>
+              <div className="mt-3 text-[17px] font-black text-[#37474f]">
+                携帯モード／PCモード
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="操作する端末">
+                {([
+                  ["auto", "自動", "端末に合わせる"],
+                  ["mobile", "携帯", "操作キーを大きく"],
+                  ["pc", "PC", "キーボードで操作"],
+                ] as const).map(([id, name, desc]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={deviceMode === id}
+                    aria-label={`操作する端末を${name}にする`}
+                    onClick={() => pickDeviceMode(id)}
+                    className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
+                      deviceMode === id
+                        ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                        : "bg-[#eceff1] text-[#37474f]"
+                    }`}
+                  >
+                    <span className="block text-[17px] font-black">{name}</span>
+                    <span className={`mt-0.5 block text-[12.5px] font-bold leading-snug ${deviceMode === id ? "text-white/75" : "text-[#78909c]"}`}>
+                      {desc}
                     </span>
                   </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
+                携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。PCでは画面のキーを消してキーボード操作に集中できる。
+              </p>
+              {slotPicker(false)}
+              {transferPanel(false)}
+              <div className="mt-4 rounded-2xl bg-[#f4ecd8] px-3.5 py-3 ring-1 ring-[#c9a227]/60">
+                <label htmlFor="account-name" className="text-[16px] font-black text-[#3d2f08]">
+                  アカウント名（オンライン・チャット・ランキングに表示）
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="account-name"
+                    value={playerName}
+                    maxLength={12}
+                    onChange={(e) => changePlayerName(e.target.value)}
+                    onBlur={() => {
+                      if (!playerName.trim()) changePlayerName("名無しの狐");
+                      commitPlayerName();
+                    }}
+                    aria-label="アカウント名"
+                    className="min-w-0 flex-1 rounded-full bg-white px-4 py-2.5 text-[17px] font-black text-[#1d2b45] outline-none ring-[#c9a227] focus:ring-2"
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full bg-[#a8841c] px-4 py-2.5 text-[15.5px] font-black text-white active:scale-[0.97]"
+                    onClick={() => {
+                      if (!playerName.trim()) changePlayerName("名無しの狐");
+                      commitPlayerName();
+                      showToast(`名前を「${playerName.trim() || "名無しの狐"}」にした`);
+                    }}
+                  >
+                    決定
+                  </button>
                 </div>
+                <p className="mt-1 text-[14px] font-bold text-[#8a7a4a]">
+                  変更はすぐ保存され、オンラインの表示にも反映される。
+                  再読み込み・再入場しても同じアカウントで戻れる。
+                </p>
+                <p className="mt-1 text-[14px] font-bold tabular-nums text-[#8a7a4a]">
+                  公開ID {playerId.slice(0, 8)}…
+                  {accountInfo
+                    ? ` ・ レート ${hud?.rating ?? accountInfo.rating}（${hud?.ratedWins ?? accountInfo.ratedWins}勝${hud?.ratedLosses ?? accountInfo.ratedLosses}敗） ・ 取引所 ${fmtCoins(accountInfo.wallet)}枚`
+                    : " ・ サーバーと照合中…"}
+                </p>
+              </div>
+              {googleAuth?.configured && (
+                <div className="mt-3 rounded-2xl bg-white px-3.5 py-3 ring-1 ring-[#cfd8dc]">
+                  <div className="text-[16px] font-black text-[#1d2b45]">
+                    Googleアカウント
+                  </div>
+                  {googleAuth.loggedIn ? (
+                    <>
+                      <p className="mt-0.5 text-[14px] font-bold leading-relaxed text-[#607d8b]">
+                        {googleAuth.email || "Google"} でログイン中。
+                        セーブ（3スロット）・名前・レート・財布・取引は
+                        Googleアカウントに紐付いて保存される。別の端末でも
+                        同じGoogleで入れば続きが遊べる。ログアウトしても
+                        セーブは消えず、今の端末の狐で変わらず遊べる。
+                      </p>
+                      <button
+                        type="button"
+                        aria-label="Googleからログアウトする"
+                        onClick={() => void googleLogout()}
+                        className="mt-2 w-full rounded-full bg-white py-2.5 text-[15.5px] font-black text-[#37474f] ring-1 ring-[#b0bec5] active:scale-[0.98]"
+                      >
+                        ログアウト
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-0.5 text-[14px] font-bold leading-relaxed text-[#607d8b]">
+                        紐付けると、別の端末・ブラウザでも同じ狐
+                        （セーブ・名前・レート・財布）で続きができる。
+                        初めての紐付けでは、いまの狐が変わらずに
+                        Googleアカウントの狐になる。すでに別の狐に
+                        紐付いているGoogleで入ると、紐付いた狐に切り替わる
+                        （心配なら先に引き継ぎコードを書き出してね）。
+                      </p>
+                      <button
+                        type="button"
+                        aria-label="Googleでログインして今の狐を紐付ける"
+                        onClick={() => void googleLogin()}
+                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-white py-2.5 text-[16px] font-black text-[#1d2b45] shadow ring-1 ring-[#b0bec5] active:scale-[0.98]"
+                      >
+                        <span aria-hidden="true" className="text-[18px] font-black">
+                          <span className="text-[#4285f4]">G</span>
+                          <span className="text-[#ea4335]">o</span>
+                          <span className="text-[#fbbc05]">o</span>
+                          <span className="text-[#4285f4]">g</span>
+                          <span className="text-[#34a853]">l</span>
+                          <span className="text-[#ea4335]">e</span>
+                        </span>
+                        Googleでログイン
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                aria-label="ショップを開く"
+                onClick={() => openShop()}
+                className="mt-3 w-full rounded-full bg-[#f57c00] py-3 text-[17px] font-black text-white shadow active:scale-[0.98]"
+              >
+                ショップで武器・キャラ・装備を買う
+              </button>
+              {(hud?.abilities ?? []).some((a) => a.owned) && (
+              <div className="mt-4 rounded-2xl bg-[#e1f5fe] px-4 py-3.5 ring-2 ring-[#0277bd]/45">
+                <span className="block text-[18px] font-black text-[#01579b]">
+                  能力 ON/OFF
+                </span>
+                <span className="mt-0.5 block text-[14.5px] font-bold leading-snug text-[#0277bd]">
+                  OFFの能力は発動しない。1〜5キー・能力チップでも切替できる
+                </span>
+                <div className="mt-2.5 grid gap-2">
+                  {(hud?.abilities ?? []).map((a, i) => a.owned && (
+                    <div key={a.id} className="flex items-center justify-between gap-3">
+                      <span className="text-[17px] font-black text-[#37474f]">
+                        {a.name}
+                        <span className="ml-1.5 text-[13px] font-bold text-[#90a4ae]">
+                          {i + 1}キー{a.id === "glide" ? "・Vキー" : ""}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`${a.name}を${a.on ? "OFF" : "ON"}にする`}
+                        aria-pressed={a.on}
+                        onClick={() => gameRef.current?.toggleTech(a.id)}
+                        className={`min-w-[76px] shrink-0 rounded-full px-5 py-2.5 text-[16.5px] font-black text-white shadow active:scale-[0.97] ${a.on ? "bg-[#0277bd]" : "bg-[#90a4ae]"}`}
+                      >
+                        {a.on ? "ON" : "OFF"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              )}
+              {hud?.rebirthUnlocked && (<>
+              <div className="mt-5 text-[17px] font-black text-[#37474f]">
+                星屑の祭壇（余ったコインの使い道）
+              </div>
+              <div className="mt-2 rounded-2xl bg-[#ede7f6] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[16.5px] font-black text-[#4527a0]">
+                    <ItemIcon id="hoshi" size={20} />
+                    {(hud?.altarLv ?? 0) > 0
+                      ? `祭壇 Lv${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
+                      : "まだ注いでいない"}
+                  </span>
+                  {(hud?.altarDonated ?? 0) > 0 && (
+                    <span className="text-right text-[13.5px] font-bold tabular-nums text-[#7e57c2]">
+                      累計 {fmtPurse(hud?.altarDonated ?? 0)}枚
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#5e35b1]">
+                  余ったコインを注ぐと、塔に灯火・旗・花火・金色のきらめきが増えて、
+                  すべてのコインが永久に+2%ずつ増える。値段は1段ごとに7倍で天井なし。
+                  転生しても祭壇と装飾は残る。
+                </p>
+                <button
+                  type="button"
+                  aria-label={`星屑の祭壇にコイン${fmtLog10(hud?.altarCostLog ?? 6)}枚を注ぐ`}
+                  disabled={(hud?.purseLog ?? -1) < (hud?.altarCostLog ?? 6)}
+                  onClick={() => gameRef.current?.donateAltar()}
+                  className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
+                >
+                  {(hud?.purseLog ?? -1) >= (hud?.altarCostLog ?? 6)
+                    ? `注ぐ（${fmtLog10(hud?.altarCostLog ?? 6)}枚 → Lv${(hud?.altarLv ?? 0) + 1}）`
+                    : `注ぐには${fmtLog10(hud?.altarCostLog ?? 6)}枚必要`}
+                </button>
+                <div className="mt-2">
+                  <BulkRow options={stackBulkOptions(
+                    "星屑の祭壇", 30_000_000, 7, hud?.altarLv ?? 0,
+                    hud?.purseLog ?? -Infinity,
+                    (count) => gameRef.current?.donateAltar(count))} />
+                </div>
+              </div>
+              </>)}
+              <div className="mt-5 text-[17px] font-black text-[#37474f]">
+                画質とラグ
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="画質">
+                {QUALITY_OPTIONS.map((q) => {
+                  const selected = (hud?.quality ?? "auto") === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={`画質を${q.name}にする`}
+                      onClick={() => gameRef.current?.setQuality(q.id)}
+                      className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
+                        selected
+                          ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                          : "bg-[#eceff1] text-[#37474f]"
+                      }`}
+                    >
+                      <span className="block text-[17px] font-black">{q.name}</span>
+                      <span className={`mt-0.5 block text-[12.5px] font-bold leading-snug ${selected ? "text-white/75" : "text-[#78909c]"}`}>
+                        {q.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
+                {hud && hud.fps > 0 ? `いま約${hud.fps}fps。` : ""}
+                {hud
+                  ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ms（背景/地形/小物/狐/吹き出し ${hud.drawParts}ms）・更新${hud.updateMs.toFixed(1)}ms・静止画キャッシュ${hud.cacheTiles}枚。${hud.rawPct}。`
+                  : ""}
+                {hud && hud.inputSamples > 0
+                  ? `入力遅延 平均${hud.inputMs}ms（最大${hud.inputMaxMs}ms・${hud.inputSamples}回）＝キュー${hud.inputQueueMs}＋フレーム待ち${hud.inputWaitMs}＋更新${hud.inputUpdateMs}＋描画${hud.inputDrawMs}ms。`
+                  : ""}
+                影狐の稼ぎと留守中の持ち帰りはサーバーで計算して保存するので、端末は描画と操作に集中できる。
+                低性能な端末では「軽量」か「パフォーマンス」がおすすめ。静止画はキャッシュ描画で、
+                重いときは解像度と装飾を自動で間引いてフレームレートを守る。
+              </p>
+              <div className="mt-3 rounded-2xl bg-[#eef6ff] p-3 ring-1 ring-[#90caf9]">
+                <div className="text-[16.5px] font-black text-[#0d47a1]">
+                  動作の計測
+                </div>
+                <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#455a75]">
+                  計測を始めて設定を閉じ、普段どおり遊んで設定へ戻ると、
+                  直近60秒の画面・画質・描画回数・描画間隔・
+                  入力遅延をまとめる。計測中以外は記録せず、セーブへ書かない。
+                </p>
+                <button
+                  type="button"
+                  aria-label={measurementOn
+                    ? "動作の計測を止めて結果を表示する"
+                    : "動作を計測する"}
+                  aria-pressed={measurementOn}
+                  onClick={toggleMeasurement}
+                  className={`mt-2 w-full rounded-full py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] ${measurementOn ? "bg-[#c62828]" : "bg-[#1565c0]"}`}
+                >
+                  {measurementOn
+                    ? "計測を止めて結果を表示する"
+                    : "動作を計測する"}
+                </button>
+                {measurementOn && (
+                  <p className="mt-2 text-[14px] font-black text-[#c62828]" role="status">
+                    計測中。設定を閉じて遊んでね。設定へ戻ると結果が更新される。
+                  </p>
+                )}
+                {measurementReport && (
+                  <>
+                    <textarea
+                      ref={measurementTextRef}
+                      readOnly
+                      rows={6}
+                      value={measurementReport.text}
+                      aria-label="動作計測の結果"
+                      className="mt-2 w-full min-w-0 resize-y rounded-xl bg-white px-3 py-2 text-[13px] font-bold leading-relaxed text-[#263238] outline-none ring-1 ring-[#bbdefb]"
+                    />
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-label="動作計測の結果を更新する"
+                        onClick={refreshMeasurement}
+                        className="rounded-full bg-white px-3 py-2.5 text-[15px] font-black text-[#1565c0] ring-1 ring-[#90caf9] active:scale-[0.98]"
+                      >
+                        結果を更新する
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="動作計測の結果をコピーする"
+                        onClick={() => void copyMeasurement()}
+                        className="rounded-full bg-[#1565c0] px-3 py-2.5 text-[15px] font-black text-white shadow active:scale-[0.98]"
+                      >
+                        {measurementCopied
+                          ? "コピーした！"
+                          : "計測結果をコピーする"}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="mt-3 rounded-2xl bg-[#eef6ff] p-3 ring-1 ring-[#90caf9]">
+                <div className="text-[16.5px] font-black text-[#0d47a1]">
+                  自動通し計測
+                </div>
+                <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#455a75]">
+                  新規150枚の計測専用状態で、頂上まで自動で進めて計測する。
+                  本セーブへ書かない。実時間は2分以内が目安。
+                  見本画面は実画面に表示して、カクつきの回数まで測る。
+                  計測のあいだ塔の操作は止まる。
+                </p>
+                <button
+                  type="button"
+                  aria-label={autoRunning
+                    ? "自動通し計測を中止する"
+                    : "自動で通し計測する"}
+                  aria-pressed={autoRunning}
+                  onClick={() => {
+                    if (autoRunning) autoCancelRef.current = true;
+                    else void startAutoMeasure();
+                  }}
+                  className={`mt-2 w-full rounded-full py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] ${autoRunning ? "bg-[#c62828]" : "bg-[#1565c0]"}`}
+                >
+                  {autoRunning ? "計測を中止する" : "自動で通し計測する"}
+                </button>
+                {autoRunning && autoProgress && (
+                  <p className="mt-2 text-[14px] font-black text-[#c62828]" role="status">
+                    {autoProgress.phaseLabel}・ゲーム内
+                    {Math.floor(autoProgress.gameSeconds / 3600)}時間
+                    {Math.floor((autoProgress.gameSeconds % 3600) / 60)}分・
+                    周回{autoProgress.laps}回
+                  </p>
+                )}
+                {autoResult && (
+                  <>
+                    <textarea
+                      ref={autoTextRef}
+                      readOnly
+                      rows={10}
+                      value={autoResult.text}
+                      aria-label="自動通し計測の結果"
+                      className="mt-2 w-full min-w-0 resize-y rounded-xl bg-white px-3 py-2 text-[13px] font-bold leading-relaxed text-[#263238] outline-none ring-1 ring-[#bbdefb]"
+                    />
+                    <button
+                      type="button"
+                      aria-label="自動通し計測の結果をコピーする"
+                      onClick={() => void copyAutoMeasure()}
+                      className="mt-2 w-full rounded-full bg-[#1565c0] px-3 py-2.5 text-[15px] font-black text-white shadow active:scale-[0.98]"
+                    >
+                      {autoCopied
+                        ? "コピーした！"
+                        : "自動通し計測の結果をコピーする"}
+                    </button>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="描画と更新の重さを計測する"
+                onClick={() => gameRef.current?.benchPerf()}
+                className="mt-2 w-full rounded-full bg-[#eceff1] py-2.5 text-[15.5px] font-black text-[#37474f] active:scale-[0.98]"
+              >
+                重さを計測する
+              </button>
+              <button
+                type="button"
+                aria-label="画面表示の重なりを計測する"
+                onClick={() => {
+                  // the HUD hides while settings is open, so
+                  // close, measure the three 1F screens, reopen
+                  closeSettings();
+                  window.setTimeout(() => {
+                    void gameRef.current?.measureOverlap().then(() => {
+                      openSettings("hud");
+                    });
+                  }, 350);
+                }}
+                className="mt-2 w-full rounded-full bg-[#eceff1] py-2.5 text-[15.5px] font-black text-[#37474f] active:scale-[0.98]"
+              >
+                重なりを計測する
+              </button>
+              {hud?.quality === "pretty" && (
+                <div className="mt-2 rounded-2xl bg-[#e3f2fd] p-3">
+                  <div className="text-[15.5px] font-black text-[#1565c0]">
+                    きれいMAX：ゲーミングPC向け超高画質
+                  </div>
+                  <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#455a75]">
+                    解像度は200%の超解像で固定した4K級描画。背景は霧・花びら・
+                    流れ星・オーロラ・光の筋まで全部動き、粒子・雲・影狐も
+                    一切削らない。重くても画質は落とさないので、ゲーミングPC向け。
+                    軽さが要る端末では「軽量」か「パフォーマンス」を選んでね。
+                    いま内部解像度{Math.round(hud.renderScale * 100)}%・
+                    描画{hud.drawMs.toFixed(1)}ms・更新{hud.updateMs.toFixed(1)}ms・
+                    静止画キャッシュ{hud.cacheTiles}枚。
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="超高画質で描き直す"
+                    onClick={() => gameRef.current?.resetRenderTuning()}
+                    className="mt-2 w-full rounded-full bg-[#1565c0] py-2.5 text-[15.5px] font-black text-white active:scale-[0.98]"
+                  >
+                    超高画質で描き直す
+                  </button>
+                </div>
+              )}
+              <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#eceff1] px-4 py-3">
+                <span className="text-[16.5px] font-black text-[#37474f]">効果音</span>
+                <button
+                  type="button"
+                  aria-label={muted ? "音を出す" : "音を消す"}
+                  onClick={toggleMute}
+                  className={`rounded-full px-4 py-2 text-[15.5px] font-black text-white shadow active:scale-[0.97] ${muted ? "bg-[#90a4ae]" : "bg-[#43a047]"}`}
+                >
+                  {muted ? "消えている" : "出ている"}
+                </button>
+              </div>
+              <div className="mt-5 rounded-2xl bg-[#e8f5e9] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[16.5px] font-black text-[#2e7d32]">
+                    データの自動保存：オン
+                  </span>
+                  <span className="text-right text-[14px] font-bold text-[#558b2f]" role="status">
+                    {saveStatus.kind === "saving"
+                      ? "保存中…"
+                      : saveStatus.kind === "saved"
+                        ? `${shareMode ? "今の端末に保存済み" : "保存済み"} ${new Date(saveStatus.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                        : saveStatus.kind === "error"
+                          ? saveStatus.message
+                          : "まだ保存されていない"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[14.5px] font-bold leading-relaxed text-[#558b2f]">
+                  コイン・技・スキン・ペット・エフェクト・画質が変わるたび、遊んでいるあいだ15秒ごと、
+                  ポーズや設定を閉じるとき、ゲームを閉じる直前に自動で保存される。
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 w-full rounded-full bg-[#43a047] py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                  disabled={saveStatus.kind === "saving"}
+                  onClick={() => void manualSave()}
+                >
+                  今すぐ保存
+                </button>
+              </div>
+              <div className="mt-5 rounded-2xl bg-[#263238] p-3.5 text-white">
+                <div className="text-[16.5px] font-black">開発者専用</div>
+                {!devUnlocked ? (
+                  <>
+                    <p className="mt-1 text-[14px] font-bold leading-relaxed text-white/65">
+                      開発コードを入れるとチートが使える
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        {...FIELDS.devCheat.code}
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={devCode}
+                        onChange={(e) => { setDevCode(e.target.value); setDevError(""); }}
+                        onKeyDown={(e) => { if (e.key === "Enter") unlockDev(); }}
+                        aria-label="開発コード"
+                        placeholder="開発コード"
+                        className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[15.5px] font-bold text-white placeholder:text-white/40 ring-1 ring-white/25"
+                      />
+                      <button
+                        type="button"
+                        aria-label="開発者モードを解錠する"
+                        className="shrink-0 rounded-full bg-[#ffd93b] px-4 py-2.5 text-[15.5px] font-black text-[#4e2a00] active:scale-[0.97]"
+                        onClick={unlockDev}
+                      >
+                        解錠
+                      </button>
+                    </div>
+                    {devError && <p className="mt-1.5 text-[14px] font-black text-[#ff8a80]">{devError}</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 text-[14px] font-bold leading-relaxed text-white/65">
+                      チート有効中。押すとセーブに直接書き込んで再読み込みする
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                      {([
+                        { label: "コイン+100万枚", kind: "coins1m" },
+                        { label: "コイン+1億枚", kind: "coins100m" },
+                        { label: "コイン+100億枚", kind: "coins10b" },
+                        { label: "全武器入手・全Lv+10", kind: "weapons" },
+                        { label: "HP強化+10・ブーツ/羽根最大", kind: "hp" },
+                        { label: "全ての技を習得", kind: "abilities" },
+                        { label: "全ステージ解放・クリア済み", kind: "unlock" },
+                        { label: "星の欠片+100・祭壇Lv+1", kind: "shards" },
+                        { label: "印を全部ゲット・報酬刻印Lv+10", kind: "seals" },
+                      ] as const).map((c) => (
+                        <button
+                          key={c.label}
+                          type="button"
+                          aria-label={`チート：${c.label}`}
+                          onClick={() => void runDevCheat(c.kind)}
+                          className="min-h-11 rounded-xl bg-white/12 px-2 py-2 text-[14.5px] font-black text-white ring-1 ring-white/25 active:brightness-150"
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                    {devError && <p className="mt-1.5 text-[14px] font-black text-[#ff8a80]">{devError}</p>}
+                    <button
+                      type="button"
+                      aria-label="開発者モードを閉じる"
+                      className="mt-2 w-full rounded-full bg-white/10 py-2 text-[14px] font-black text-white/70 active:brightness-150"
+                      onClick={() => {
+                        localStorage.removeItem("dev-code");
+                        setDevUnlocked(false);
+                      }}
+                    >
+                      開発者モードを閉じる
+                    </button>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="mt-5 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                onClick={closeSettings}
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* online: presence, rankings, rival ghosts, chat */}
+        {mapPanel && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/80 p-3">
+            <div className="max-h-full w-full max-w-3xl overflow-y-auto rounded-3xl bg-[#0d1230] p-4 text-white shadow-2xl ring-2 ring-[#c9a227]/80">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-[200px] flex-1">
+                  <h2 className="font-display whitespace-nowrap text-[26px] font-black leading-tight text-[#e8ddc4]">星屑の塔の地図</h2>
+                  <p className="mt-0.5 text-[15px] font-bold text-white/75">
+                    いまいる場所：{hud?.place ?? "翡翠の回廊"}
+                    {hud ? ` ・ 紋章 ${hud.emblems}/6 ・ 印 ${hud.sealsTotal}/18` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={inMatch ? "ショップは試合中使えない" : "マップからショップを開く"}
+                  disabled={inMatch}
+                  className="h-10 shrink-0 rounded-full bg-[#f57c00] px-4 text-sm font-black text-white active:brightness-110 disabled:opacity-40"
+                  onClick={() => openShop()}
+                >
+                  ショップ
+                </button>
+                <button
+                  type="button"
+                  aria-label="マップから試し跳びの庭へ行く"
+                  disabled={inMatch}
+                  className="h-10 shrink-0 rounded-full bg-emerald-600 px-4 text-sm font-black text-white active:brightness-110 disabled:opacity-40"
+                  onClick={() => enterPracticeFromUi()}
+                >
+                  試し跳びの庭
+                </button>
+                <button
+                  type="button"
+                  aria-label="マップを閉じる"
+                  className="h-10 shrink-0 rounded-full bg-white/10 px-4 text-sm font-black text-white ring-1 ring-[#c9a227]/70 active:bg-white/20"
+                  onClick={closeMap}
+                >
+                  ✕ 閉じる
+                </button>
+              </div>
+              <div className="mt-3">
+                <CathedralMap hud={hud} />
+              </div>
+              <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
+                <div className="text-[17px] font-black text-[#e3c565]">ミニマップから移動</div>
+                <div className="mt-2 overflow-hidden rounded-xl ring-1 ring-[#c9a227]/50">
+                  <MiniMap hud={hud} tall onSpot={teleportToSpot} />
+                </div>
+                <p className="mt-1.5 text-[14px] font-bold text-white/65">
+                  行ったことのある工房・扉と、クリアした階の東の野へ移動できる
+                </p>
+                {(["workshop", "door", "explore"] as const).map((kind) => (
+                  <div key={kind} className="mt-2">
+                    <div className="text-[14px] font-black text-white/75">
+                      {kind === "workshop" ? "工房" : kind === "door" ? "扉" : "東の野の入口"}
+                    </div>
+                    <div className="mt-1 grid grid-cols-4 gap-1.5">
+                      {(hud?.mini.spots ?? [])
+                        .filter((sp) => sp.kind === kind)
+                        .map((sp) => (
+                          <button
+                            key={`${kind}-${sp.floorId}`}
+                            type="button"
+                            disabled={!sp.reached || !!hud?.onlineLocked}
+                            aria-label={sp.reached
+                              ? `${sp.label}へ移動する`
+                              : `${sp.label}（まだ行っていないため移動できない）`}
+                            className={`h-11 rounded-xl px-1 text-[14px] font-black leading-tight ${
+                              sp.reached
+                                ? "bg-[#e3c565] text-[#3d2f08] active:brightness-110"
+                                : "bg-white/8 text-white/40"
+                            }`}
+                            onClick={() => teleportToSpot(kind, sp.floorId)}
+                          >
+                            {sp.reached ? sp.label : "？？？"}
+                            <span className="block text-[12px] font-bold opacity-75">
+                              {sp.reached ? "移動する" : "未到達"}
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                ))}
               </div>
               <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -7707,7 +8723,7 @@ export function App() {
                       double: "二段ジャンプ：空中でもう一度↑。高い棚の向こうへ届く。",
                       triple: "三段ジャンプ：空中で↑を2回。さらに高い場所へ届く。",
                       dash: "ダッシュ：Shift／ダッシュボタンで横へ飛び出す。空中では1回まで、滑空中は何度でも使える（短い間隔が空く）。岩の下の長いトゲ床は、跳んで空中ダッシュで平らに一気に渡ろう。",
-                      glide: "滑空：落下が速くなってから↑を押すと翼が開く（二段・三段は頂点付近で押す）。滑空中に↓で急降下して速度をため、↑に切り替えると下降したぶんほぼ下降分だけ大きく上昇できる。滑空中はダッシュも何度でも使えて、急降下でためた勢いのぶん急上昇できる。Vキー（画面上の「滑空 入／切」ボタン）で自動発動を切ると、空中で↑を押しても翼が開かなくなる。",
+                      glide: "滑空：落下が速くなってから↑を押すと翼が開く（二段・三段は頂点付近で押す）。滑空中に↓で急降下して速度をため、↑に切り替えると下降したぶんほぼ下降分だけ大きく上昇できる。滑空中はダッシュも何度でも使えて、急降下でためた勢いのぶん急上昇できる。滑空OFFでは翼が開かない。",
                       wallkick: "壁キック：刻みのある壁のそばで↑。押し続けて壁へ寄せると登り続け、離れる向きを押しながら蹴ると大きく跳ぶ。壁に張り付いて落ちると、ゆっくり滑り降りる。各階の壁沿いの近道や、決闘場の刻みのある柱も蹴って登れる。",
                     };
                     const owned = (hud?.abilities ?? []).filter((a) => a.owned);
@@ -7715,7 +8731,7 @@ export function App() {
                       ? "技は工房で覚える。ブロックに近づくと札に効き目と使い方が書いてある。"
                       : owned.map((a) => how[a.id] ?? a.name).join(" ");
                   })()}
-                  覚えた能力は全部、設定の「能力の入切」で個別に無効化できる（滑空だけじゃない）。画面左上の能力チップや1〜5キーでも切り替えられて、切った能力は発動しない。
+                  能力はチップ・1〜5キー・設定でON/OFFできる。
                   技は一度覚えたら終わりで、壁キックの反発だけは6階の工房の「壁蹴りの爪」で磨き続けられる。足の速さと跳ぶ高さは技では変わらず、
                   スキン・ペット・エフェクト・帽子・服装のスキルで少しずつ上がる。
                   次の階のコースは、前の階で覚えた技がないと物理的に
@@ -7737,7 +8753,7 @@ export function App() {
                   印は各ステージ3つ（紋章／韋駄天＝表示秒数以内／無傷＝ミスなし）、全部で18。</p>
                 {hud?.rebirthUnlocked && (
                 <p><span className="text-[#8e24aa]">転生</span><br />
-                  転生は塔を1周クリア（頂上到達）で開放され、転生した後も開放済みのまま。条件は星の欠片が1個以上集まること（紋章1つ、または生涯コイン400万枚で欠片1個）。ポーズ画面、または最初の工房の上の転生ブロックから。スキン・ペット・エフェクト・帽子・服装・武器・決闘場の強化と戦績、集めた印は転生しても残る。
+                  転生は塔を1周クリア（頂上到達）で開放され、転生した後も開放済みのまま。条件は星の欠片が1個以上集まること（紋章1つ、または生涯コイン12億枚で欠片1個）。ポーズ画面、または最初の工房の上の転生ブロックから。スキン・ペット・エフェクト・帽子・服装・武器・決闘場の強化と戦績、集めた印は転生しても残る。
                   転生すると、コイン・技・工房の強化・刻印・影狐・紋章・星冠・最速記録は
                   リセットされて、塔のふもとから新しい人生が始まる。代わりに、今生で稼いだ
                   コイン・紋章・印・星冠・隠し回廊の発見に応じた「星の欠片」がもらえる。

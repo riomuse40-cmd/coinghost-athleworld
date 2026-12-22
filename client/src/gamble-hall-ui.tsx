@@ -178,7 +178,7 @@ const SIDE_GAMES = [
   { id: "wheel", name: "ホイール", symbol: "✿", color: "#ab47bc",
     desc: "大きな円盤を回す", pay: "7倍マスあり・当たりは半分" },
   { id: "pusher", name: "コイン落とし", symbol: "◉", color: "#ffb300",
-    desc: "山を押して落とす", pay: "金のコイン220点" },
+    desc: "山を押して落とす", pay: "金のコイン450点" },
   { id: "scratch", name: "スクラッチ", symbol: "？", color: "#ec407a",
     desc: "9マス削ってそろえる", pay: "7がそろえば6.8倍" },
   { id: "bingo", name: "ビンゴ", symbol: "▦", color: "#26a69a",
@@ -211,11 +211,18 @@ type SideId = (typeof SIDE_GAMES)[number]["id"];
 // mean score (pachinko at its strongest launch setting,
 // the others under their hint/optimal play), so a good
 // session still profits and an average one does not.
+// Pachinko's divisor came down 5100 -> 4950 on
+// 2026-12-22 (sim/gamble-thin-win-share-sim.ts): a seat
+// already aggregates 150 balls, so its multiplier
+// barely swings and 100 seats at 1% profited only 0.2%
+// of the time at a 93.1% return; 4950 returns ~95.9%,
+// inside the 92-97% band and under the coin pusher,
+// and the 100-seat profit share is no longer thin.
 const SIDE_DIVISORS: Record<string, number> = {
   roulette: 1000, horserace: 1000,
   wheel: 1000, scratch: 1000, bingo: 1000,
   blackjack: 1000, crash: 1000,
-  pachinko: 5100, pusher: 7900, poker: 1290,
+  pachinko: 4950, pusher: 7900, poker: 1290,
   highlow: 1410, dice: 1770, minislot: 665,
 };
 

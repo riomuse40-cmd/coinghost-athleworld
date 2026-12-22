@@ -1096,23 +1096,41 @@ export function ghostDelta(s: RaceState): number | null {
   return ghostT - s.time;
 }
 
+// Standings follow the finish order first: a kart that
+// finished earlier never ranks below a later finisher
+// just because the later one kept driving and piled up
+// distance past the line (measured 2026-12-22,
+// sim/kart-finish-order-sim.ts — the ice course result
+// showed a 101.1s finisher above a 100.7s one). Karts
+// still running rank below every finisher, by distance.
 export function standings(s: RaceState): { look: number; dist: number; isPlayer: boolean }[] {
   const rows = [
-    { look: 0, dist: s.player.dist, isPlayer: true },
-    ...s.cpus.map((c) => ({ look: c.look, dist: c.dist, isPlayer: false })),
+    { look: 0, dist: s.player.dist, isPlayer: true, finishedAt: s.player.finishedAt },
+    ...s.cpus.map((c) => ({
+      look: c.look, dist: c.dist, isPlayer: false, finishedAt: c.finishedAt,
+    })),
   ];
   const gp = s.mode === "ta" ? ghostAt(s) : null;
   if (gp && s.looks.length > 1)
-    rows.push({ look: 1, dist: gp.dist, isPlayer: false });
-  rows.sort((a, b) => b.dist - a.dist);
-  return rows;
+    rows.push({ look: 1, dist: gp.dist, isPlayer: false, finishedAt: 0 });
+  rows.sort((a, b) => {
+    if (a.finishedAt > 0 && b.finishedAt > 0)
+      return a.finishedAt - b.finishedAt;
+    if (a.finishedAt > 0) return -1;
+    if (b.finishedAt > 0) return 1;
+    return b.dist - a.dist;
+  });
+  return rows.map(({ look, dist, isPlayer }) => ({ look, dist, isPlayer }));
 }
 export const playerPlace = (s: RaceState) => {
   if (s.mode === "ta") {
     const gp = ghostAt(s);
     return gp && gp.dist > s.player.dist ? 2 : 1;
   }
-  return 1 + s.cpus.filter((c) => c.dist > s.player.dist).length;
+  const p = s.player;
+  return 1 + s.cpus.filter((c) => p.finishedAt > 0
+    ? c.finishedAt > 0 && c.finishedAt < p.finishedAt
+    : c.finishedAt > 0 || c.dist > p.dist).length;
 };
 
 // One course's stored TA best: the time and the whole

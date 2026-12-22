@@ -551,7 +551,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>パチンコ{hud.fever ? " 大当たり中！" : ""}</span>
         <span>持ち玉 {hud.balls}発</span>
         <span>得点 {hud.score.toLocaleString("ja-JP")}</span>
-        <span>精算目安 ×{(hud.score / 5100).toFixed(2)}</span>
+        <span>精算目安 ×{(hud.score / 4950).toFixed(2)}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <canvas
@@ -1141,6 +1141,14 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
 }
 
 // ---------- 星屑コイン落とし ----------
+// Gold coins are rare and heavy (450 points at about
+// 3.5%): at the old 220 points / 7% a session's return
+// barely varied (sd 0.07 of the bet), so a hundred
+// sessions at a sustainable bet essentially never ended
+// in profit. The heavier gold coin keeps the same mean
+// score with real swing (measured 2026-12-22,
+// sim/gamble-late-session-sim: return 97.7%, 100-session
+// profit share 3.0% at a 1% bet).
 
 interface PCoin { x: number; y: number; vx: number; vy: number; gold: boolean }
 
@@ -1174,7 +1182,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
       s.pile.push({
         x: 120 + Math.random() * 430,
         y: H - 60 - Math.floor(i / 12) * 26 - Math.random() * 8,
-        vx: 0, vy: 0, gold: Math.random() < 0.08,
+        vx: 0, vy: 0, gold: Math.random() < 0.04,
       });
     let raf = 0;
     let last = performance.now();
@@ -1194,7 +1202,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
         s.coinsLeft -= 1;
         s.pile.push({
           x: s.dropX, y: 36, vx: 0, vy: 40,
-          gold: Math.random() < 0.07 + power * 0.006,
+          gold: Math.random() < 0.035 + power * 0.003,
         });
       }
       for (const c of s.pile) {
@@ -1232,9 +1240,9 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
       const fallen = s.pile.filter((c) => c.x > edgeX && c.y > floorY - 40);
       if (fallen.length > 0) {
         for (const c of fallen) {
-          const gain = c.gold ? 220 : 45;
+          const gain = c.gold ? 450 : 45;
           s.score += gain;
-          if (c.gold) setFlash("金のコインが落ちた！ +220点");
+          if (c.gold) setFlash("金のコインが落ちた！ +450点");
           else if (fallen.length >= 4)
             setFlash(`まとめて${fallen.length}枚落ちた！`);
         }
@@ -1297,7 +1305,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
     s.coinsLeft -= 1;
     s.pile.push({
       x: s.dropX, y: 36, vx: 0, vy: 40,
-      gold: Math.random() < 0.07 + power * 0.006,
+      gold: Math.random() < 0.035 + power * 0.003,
     });
     setHud({ coins: s.coinsLeft, score: s.score });
   };
@@ -1323,7 +1331,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
         aria-label="コイン落としの台。コインを落として山を押す"
         onPointerDown={drop}
       />
-      <Msg perf={perf}>{flash || "タップでも落とせる。金のコインは220点"}</Msg>
+      <Msg perf={perf}>{flash || "タップでも落とせる。金のコインは450点"}</Msg>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
         <button type="button" aria-label="コインを落とす" className={btnCls(perf)} onClick={drop}>
           コインを落とす

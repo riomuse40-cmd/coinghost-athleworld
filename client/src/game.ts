@@ -2594,6 +2594,11 @@ export interface SaveData {
   // by rebirth and save deletion, like discovery itself.
   caches: string[];
   starShards: string[];
+  // 探索の特殊報酬: permanent finds in each floor's
+  // eastern field (technique strengthening / permanent
+  // effects). Unlike caches and shards these survive
+  // rebirth; old saves without the key start empty.
+  exploreRewards: string[];
   // 星屑グランプリ garage: the equipped kart paint and
   // every kart bought with coins. Like shop purchases,
   // ownership survives rebirth.
@@ -3116,6 +3121,7 @@ export function defaultSave(): SaveData {
     pvpDeaths: 0,
     caches: [],
     starShards: [],
+    exploreRewards: [],
     raceKart: "standard",
     ownedRaceKarts: ["standard"],
     raceTire: "standard",
@@ -3961,6 +3967,11 @@ export function normalizeSave(raw: unknown): SaveData {
     starShards: Array.isArray(r.starShards)
       ? r.starShards.filter((x): x is string => typeof x === "string")
       : [],
+    exploreRewards: Array.isArray(r.exploreRewards)
+      ? r.exploreRewards.filter(
+          (x): x is string => typeof x === "string" &&
+            EXPLORE_REWARDS.some((d) => d.id === x))
+      : [],
     raceKart:
       typeof r.raceKart === "string" &&
       RACE_KARTS.some((k) => k.id === r.raceKart) &&
@@ -4400,6 +4411,21 @@ export interface HudState {
   abilities: { id: string; name: string; owned: boolean; on: boolean }[];
   worldPos: number; // 0 = foot of the tower, 1 = summit
   floorId: number; // 1..6 stages, 7 hidden, 8 summit, 9 arena
+  // terrain minimap: the current floor's static shape
+  // (cached per floor, so the HUD emit never rebuilds it),
+  // the fox's live position, and every teleport spot —
+  // workshop / door / exploration entrance per floor,
+  // each marked reached or not; unreached spots refuse
+  mini: {
+    px: number; py: number; floorId: number;
+    left: number; top: number; width: number; height: number;
+    terrain: { x: number; y: number; w: number; h: number; k: string }[];
+    spots: {
+      kind: "workshop" | "door" | "explore";
+      floorId: number; label: string;
+      x: number; y: number; reached: boolean;
+    }[];
+  };
   place: string;
   objective: string;
   emblems: number; // 0..6
@@ -4718,7 +4744,8 @@ export interface MeasurementRow {
   over50: number; // frames longer than 50ms (visible hitch)
   over100: number; // frames longer than 100ms (hard stall)
   longestMs: number;
-  longestAtSec: number; // when the longest frame began, row-relative
+  longestAtSec: number; // when the longest frame began, from warmup end
+  warmupFrames: number; // excluded leading frames (30 or 0)
   p50Ms: number;
   p95Ms: number;
   p99Ms: number;
@@ -4880,9 +4907,13 @@ export function summarizeMeasurement(
     .map((g) => {
       // cg-device-report-1222: drop the first 30 frames of
       // each screen row (cache warm-up right after entry)
-      // from every statistic, like the sample scenes do
-      const frameMs = g.frameMs.length > 60
-        ? g.frameMs.slice(30) : g.frameMs;
+      // from every statistic, like the sample scenes do.
+      // Rows with 60 or fewer frames drop nothing, and the
+      // report states the excluded count per row instead
+      // of claiming 30 for every screen
+      // (cg-duel-warmup-note-1222)
+      const warmupFrames = g.frameMs.length > 60 ? 30 : 0;
+      const frameMs = g.frameMs.slice(warmupFrames);
       const sorted = [...frameMs].sort((a, b) => a - b);
       const inputSorted = [...g.inputMs].sort((a, b) => a - b);
       const totalMs = frameMs.reduce((a, v) => a + v, 0);
@@ -4895,6 +4926,7 @@ export function summarizeMeasurement(
         qualityName: MEASUREMENT_QUALITY_NAMES[g.quality],
         seconds: measurementRound1(seconds),
         frames: frameMs.length,
+        warmupFrames,
         avgFps: measurementRound1(frameMs.length / seconds),
         minFps: measurementRound1(1000 / longest),
         p1Fps: sum.p1Fps,
@@ -4937,12 +4969,12 @@ export function summarizeMeasurement(
         `描画回数 平均毎秒${row.avgFps.toFixed(1)}回・1%低値毎秒${row.p1Fps.toFixed(1)}回・` +
         `最低毎秒${row.minFps.toFixed(1)}回・カクつき50ミリ秒超${row.over50}回・` +
         `100ミリ秒超${row.over100}回・最長停止${row.longestMs.toFixed(1)}ミリ秒` +
-        `（画面記録の先頭から${row.longestAtSec.toFixed(1)}秒）・` +
+        `（温め終了から${row.longestAtSec.toFixed(1)}秒）・` +
         `描画間隔 中央値${row.p50Ms.toFixed(1)}ミリ秒・95%値${row.p95Ms.toFixed(1)}ミリ秒・` +
-        `99%値${row.p99Ms.toFixed(1)}ミリ秒・${input}`,
+        `99%値${row.p99Ms.toFixed(1)}ミリ秒・除外した温め${row.warmupFrames}フレーム・${input}`,
       );
     }
-    lines.push("最低の描画回数は最も長い描画間隔1回から計算。各画面の先頭30フレームは温めとして除外。");
+    lines.push("最低の描画回数は最も長い描画間隔1回から計算。61フレーム以上記録した画面は先頭30フレームを温めとして除外し、除外数を各行に書く。見出しのフレーム数は除外分を含む。");
   }
   return {
     active,
@@ -4962,11 +4994,13 @@ export function summarizeMeasurement(
 // and doors, from floor 1 to the summit. The player's own
 // save is never touched — the measurement instance has
 // muted callbacks and is destroyed afterwards. Lap pace
-// is held to the ordinary model (about 6.5s a lap) by
-// waiting at the lap start, so the game-time total is
-// comparable with the ordinary-model estimate; floor 5
-// runs longer on its lift cycle and says so in the
-// report. Fast-forwarding is plain repeated update(1/60)
+// is held to the ordinary model (a 5.5s lap inside a 6.5s
+// cycle including the return) by waiting out the
+// difference, so the game-time total is comparable with
+// the ordinary-model estimate; floor 5 runs longer on its
+// lift cycle and says so in the report. Buying follows a
+// three-purchase lookahead on the shipped formulas.
+// Fast-forwarding is plain repeated update(1/60)
 // calls in time-boxed batches, so a multi-hour game-time
 // run finishes in minutes of wall time. Frame rate and
 // input latency come from separate real-time sample
@@ -4985,6 +5019,7 @@ export interface AutoMeasureSampleRow {
   qualityName: string;
   frames: number;
   warmupFrames: number; // excluded start-up frames
+  capped?: boolean; // stopped at the per-scene time cap
   avgFps: number;
   p1Fps: number;
   over50: number;
@@ -5033,9 +5068,20 @@ export interface AutoMeasureResult {
 export const AUTO_PHASE_LIMITS: Record<string, number> = {
   lap: 150, climb: 90, travel: 60, buy: 60, door: 90, summit: 90,
 };
+// Ordinary-model lap premise: a 5.5s lap (the recorded
+// best the speed bonus and the shadow foxes follow) inside
+// a 6.5s cycle including the return to the start. The
+// pilot's steering runs the course in about 3.4-5.4s, so
+// it waits out the difference: the return share before
+// the lap timer restarts, the rest inside the timer.
+// Waiting the whole cycle share at the start line (the old
+// shape) recorded a 6.03s best on floor 1, which cut the
+// speed bonus and slowed every shadow fox against the
+// premise the report claims (cg-main-pace-cause-1222).
 const AUTO_LAP_SEC: Record<number, number> = {
   1: 6.5, 2: 6.5, 3: 6.5, 4: 6.5, 5: 6.5, 6: 6.5,
 };
+const AUTO_TARGET_LAP_SEC = 5.5;
 const AUTO_NATURAL_SEC: Record<number, number> = {
   1: 3.7, 2: 4.1, 3: 3.5, 4: 4.7, 5: 5.5, 6: 3.0,
 };
@@ -5073,7 +5119,7 @@ function buildAutoMeasureText(
   lines.push(
     "計測専用状態：新規150枚から開始。本セーブへ書いていない。" +
     "実物理の操縦で周回・購入・技取得・階移動を行った。" +
-    "周回は普通モデルの速さ（1周約6.5秒）に合わせて間を置いた。");
+    "周回は普通モデルの速さ（1周約5.5秒・戻り込み約6.5秒）に合わせて間を置いた。");
   const diffMin = Math.round((r.gameSeconds - 4.31 * 3600) / 60);
   lines.push(
     `ゲーム内時間 合計${autoFmtDuration(r.gameSeconds)}` +
@@ -5112,10 +5158,11 @@ function buildAutoMeasureText(
         `${s.screen}／${s.qualityName}：描画回数 平均毎秒${s.avgFps.toFixed(1)}回・` +
         `1%低値毎秒${s.p1Fps.toFixed(1)}回・最低毎秒${s.minFps.toFixed(1)}回・` +
         `カクつき50ミリ秒超${s.over50}回・100ミリ秒超${s.over100}回・` +
-        `最長停止${s.longestMs.toFixed(1)}ミリ秒（見本開始から${s.longestAtSec.toFixed(1)}秒）・` +
+        `最長停止${s.longestMs.toFixed(1)}ミリ秒（温め終了から${s.longestAtSec.toFixed(1)}秒）・` +
         `描画間隔 平均${s.frameAvgMs.toFixed(1)}ミリ秒・` +
         `95%値${s.frameP95Ms.toFixed(1)}ミリ秒・更新と描画 平均${s.workAvgMs.toFixed(1)}ミリ秒・` +
-        `最大${s.workMaxMs.toFixed(1)}ミリ秒・除外した温め${s.warmupFrames}フレーム・${input}`);
+        `最大${s.workMaxMs.toFixed(1)}ミリ秒・除外した温め${s.warmupFrames}フレーム` +
+        `${s.capped ? "・時間上限で打ち切り" : ""}・${input}`);
     }
     lines.push(
       "自動入力の反映は、跳ぶ入力を出した描画の開始から描画完了までの時間。" +
@@ -5182,6 +5229,11 @@ interface AutoState {
   lapStartT: number;
   lapWaitSec: number;
   lapWaitTotal: number;
+  lapReturnWaitSec: number; // return share, before timer restart
+  lapReturnTotal: number; // return share as set at lap start
+  lapStage: string; // return | arm | wait | run
+  lapArmSec: number; // time spent arming the timer this lap
+  lapAdj: Record<number, number>; // wait correction per floor
   clears0: number;
   lapDeaths: number;
   natural: Record<number, number>;
@@ -5367,10 +5419,14 @@ export interface AbilityDef {
 // NOTE for patrols reading raw numbers: `cost` below is
 // written at price level 1. The tag a player actually pays
 // is cost x PRICE_LEVELS[discovered stage] (see price()),
-// so the five tags are 二段 90万 (90万x1), 三段 9,900万
-// (110万x90), ダッシュ 7億1,500万 (130万x550), 滑空 60億
-// (300万x2000), 壁キック 297億5,000万 (425万x7000) — the settled
-// hesitation-grade series. Raising the raw costs to those
+// so the five tags are 二段 90万 (90万x1), 三段 2億3,850万
+// (265万x90), ダッシュ 17億500万 (310万x550), 滑空 144億
+// (720万x2000), 壁キック 714億 (1020万x7000) — the settled
+// hesitation-grade series (2026-12-22: the four later tags
+// rose about x2.4 so a rational buying order lands the
+// summit in the roughly-five-hour band; 二段 is untouched,
+// keeping its roughly-thirty-minute arrival). Raising the
+// raw costs to those
 // tag values would multiply them by the price level again.
 export const ABILITIES: AbilityDef[] = [
   {
@@ -5382,28 +5438,28 @@ export const ABILITIES: AbilityDef[] = [
   },
   {
     id: "triple", name: "三段ジャンプ", short: "三段",
-    cost: 1100000, soldAt: 2, requiredFor: 3,
+    cost: 2650000, soldAt: 2, requiredFor: 3,
     desc: "空中で合計2回跳べる",
     how: "空中で↑を2回",
     where: "覚えると進むドアが開く。次の結晶の壁は三段で越える",
   },
   {
     id: "dash", name: "ダッシュ", short: "ダッシュ",
-    cost: 1300000, soldAt: 3, requiredFor: 4,
+    cost: 3100000, soldAt: 3, requiredFor: 4,
     desc: "横へ一気に飛び出す",
     how: "Shift／ダッシュボタン",
     where: "覚えると進むドアが開く。次の長いトゲ床はダッシュで渡る",
   },
   {
     id: "glide", name: "滑空", short: "滑空",
-    cost: 3000000, soldAt: 4, requiredFor: 5,
+    cost: 7200000, soldAt: 4, requiredFor: 5,
     desc: "翼で滑り、急降下を上昇に変える",
     how: "落下中に↑、↓で急降下、↑で上昇",
     where: "覚えると進むドアが開く。次のトゲの海を滑って渡る",
   },
   {
     id: "wallkick", name: "壁キック", short: "壁キック",
-    cost: 4250000, soldAt: 5, requiredFor: 6,
+    cost: 10200000, soldAt: 5, requiredFor: 6,
     desc: "刻みのある壁を蹴って登れる。壁沿いの近道も登れる",
     how: "壁で↑（押し続けると蹴り続ける）",
     where: "覚えると進むドアが開く。次の煙突と、各階の壁沿いの近道は壁キックで登る",
@@ -5511,11 +5567,11 @@ export const REBIRTH_PERKS: RebirthPerkDef[] = [
   { id: "mochikoshi", name: "持ち越しの袋", desc: "転生のとき持っているコインの5%を持ち越せる（1段ごと・100%を超えた分は上乗せ）", baseCost: 2, growth: 2.2 },
   { id: "kokuin", name: "刻印の記憶", desc: "全階の報酬刻印が1段つく（買った瞬間と転生直後、ステージで買った刻印に上乗せ）", baseCost: 3, growth: 2.6 },
   { id: "hajime", name: "はじまりの財布", desc: "一回限り。転生直後からコイン3万枚を持って始める", baseCost: 2, growth: 1, once: true },
-  { id: "waza-double", name: "二段の記憶", desc: "一回限り。転生直後から二段ジャンプを覚えている", baseCost: 3, growth: 1, once: true },
-  { id: "waza-triple", name: "三段の記憶", desc: "一回限り。転生直後から三段ジャンプを覚えている", baseCost: 6, growth: 1, once: true },
-  { id: "waza-dash", name: "ダッシュの記憶", desc: "一回限り。転生直後からダッシュを覚えている", baseCost: 10, growth: 1, once: true },
-  { id: "waza-glide", name: "滑空の記憶", desc: "一回限り。転生直後から滑空を覚えている", baseCost: 14, growth: 1, once: true },
-  { id: "waza-wallkick", name: "壁キックの記憶", desc: "一回限り。転生直後から壁キックを覚えている", baseCost: 18, growth: 1, once: true },
+  { id: "waza-double", name: "二段の記憶", desc: "一回限り。転生直後から二段ジャンプを覚えている", baseCost: 5, growth: 1, once: true },
+  { id: "waza-triple", name: "三段の記憶", desc: "一回限り。転生直後から三段ジャンプを覚えている", baseCost: 10, growth: 1, once: true },
+  { id: "waza-dash", name: "ダッシュの記憶", desc: "一回限り。転生直後からダッシュを覚えている", baseCost: 18, growth: 1, once: true },
+  { id: "waza-glide", name: "滑空の記憶", desc: "一回限り。転生直後から滑空を覚えている", baseCost: 28, growth: 1, once: true },
+  { id: "waza-wallkick", name: "壁キックの記憶", desc: "一回限り。転生直後から壁キックを覚えている", baseCost: 40, growth: 1, once: true },
 ];
 
 export const rebirthPerkCost = (def: RebirthPerkDef, lv: number) => {
@@ -5896,6 +5952,50 @@ const SPAWN_X = 356;
 const HALL_W = 1400;
 const spawnXFor = (id: number) =>
   SPAWN_X + (FLOOR_OFF[id] ?? 0) + (id === 1 ? HALL_W : 0);
+
+// 探索の特殊報酬: three permanent finds per eastern
+// field, better the deeper they sleep — a keepsake in
+// the hidden room (+2% all coins forever), a technique
+// strengthening on the upper route (dash speed +4%),
+// and a lookout treasure at the far east (+5% all coins
+// forever). Laps never drop these; coins in the field
+// stay a side dish (caches). All survive rebirth.
+export interface ExploreReward {
+  id: string; floor: number; tier: 1 | 2 | 3;
+  kind: "keepsake" | "technique" | "lookout";
+  name: string; desc: string;
+  x: number; y: number; // world position of the find
+}
+const EXPLORE_REWARD_NAMES: Record<number, [string, string, string]> = {
+  1: ["翡翠の小鈴", "若葉の羽根飾り", "翡翠の星冠飾り"],
+  2: ["三段の石笛", "雲渡りの羽根飾り", "蒼穹の星冠飾り"],
+  3: ["蒼氷の小鈴", "氷結の羽根飾り", "蒼氷の星冠飾り"],
+  4: ["深淵の小鈴", "泉渡りの羽根飾り", "深淵の星冠飾り"],
+  5: ["紫苑の小鈴", "回廊の羽根飾り", "紫苑の星冠飾り"],
+  6: ["星冠の小鈴", "階段の羽根飾り", "星冠の星冠飾り"],
+  7: ["秘回廊の小鈴", "星屑の羽根飾り", "秘回廊の星冠飾り"],
+  8: ["頂上の小鈴", "星冠の羽根飾り", "頂上の星冠飾り"],
+};
+export const EXPLORE_REWARDS: ExploreReward[] = (() => {
+  const out: ExploreReward[] = [];
+  for (let id = 1; id <= 8; id++) {
+    const S = id === 1 ? HALL_W + 1960 : floorOff(id) + FLOOR_W;
+    const F = HUB_Y - (id === 8 ? 6 : id === 7 ? 7 : id - 1) * FLOOR_H;
+    const names = EXPLORE_REWARD_NAMES[id] as [string, string, string];
+    out.push(
+      { id: `explore-r${id}-1`, floor: id, tier: 1, kind: "keepsake",
+        name: names[0], desc: "すべてのコイン +2%（転生しても残る）",
+        x: S + 9500, y: F - 40 },
+      { id: `explore-r${id}-2`, floor: id, tier: 2, kind: "technique",
+        name: names[1], desc: "ダッシュ速度 +4%（転生しても残る）",
+        x: S + 16050, y: F - 920 },
+      { id: `explore-r${id}-3`, floor: id, tier: 3, kind: "lookout",
+        name: names[2], desc: "すべてのコイン +5%（転生しても残る）",
+        x: S + 21580, y: F - 1120 },
+    );
+  }
+  return out;
+})();
 const DOOR_RETURN_X = 72; // far-left move door: back, always open
 // floor 3 only: the duel gate, in the door row east of the
 // return door. Its drawn gate is 88px wide (152..240) and
@@ -6085,8 +6185,8 @@ export const discountFactor = (perLevel: number, lv: number) =>
 // prices fall back to the foot of the tower. Item base costs
 // are written at price level 1; price() multiplies by the
 // current level, so a technique's tag is 90万 at stage 1,
-// 9,900万 at stage 2, 7億1,500万 at stage 3, 60億 at
-// stage 4 and 297億5,000万 at stage 5 — each one a sum worth
+// 2億3,850万 at stage 2, 17億500万 at stage 3, 144億 at
+// stage 4 and 714億 at stage 5 — each one a sum worth
 // hesitating over. The levels rose again in the
 // cg-econpace-1209 pass (was 1/40/200/600/1800/5400):
 // beam-search optimal buying still reached 壁キック in
@@ -6261,6 +6361,9 @@ interface Scene {
     id: string; weaponId: string; x: number; y: number;
     floorId: number;
   }[];
+  // 探索の特殊報酬: one-off permanent finds, deeper =
+  // better (see EXPLORE_REWARDS); touching grants once
+  rewards: { id: string; x: number; y: number }[];
 }
 
 // A door / stall the fox uses with the interact key: move
@@ -6831,6 +6934,7 @@ export function buildWorld(): Scene {
   const springs: SpringPad[] = [];
   const doors: DoorEnt[] = [];
   const pedestals: Scene["pedestals"] = [];
+  const rewards: Scene["rewards"] = [];
   const spring = (x: number, y: number, power = 1420, vx = 0) =>
     springs.push({ x, y, power, vx, squash: 0 });
   const patrol = (
@@ -6872,6 +6976,7 @@ export function buildWorld(): Scene {
     hints: hints.length, fakeWalls: fakeWalls.length,
     springs: springs.length,
     doors: doors.length, pedestals: pedestals.length,
+    rewards: rewards.length,
   });
   const shiftFrom = (m: ReturnType<typeof marks>, off: number) => {
     if (!off) {
@@ -6908,13 +7013,14 @@ export function buildWorld(): Scene {
         cs.goalMinX += off; cs.goalMaxX += off;
     }
     for (const arr of [signs, caches, shards, hints, fakeWalls,
-      springs, pedestals] as { x: number }[][]) {
+      springs, pedestals, rewards] as { x: number }[][]) {
       const from = arr === signs ? m.signs
         : arr === caches ? m.caches
         : arr === shards ? m.shards
         : arr === hints ? m.hints
         : arr === fakeWalls ? m.fakeWalls
         : arr === pedestals ? m.pedestals
+        : arr === rewards ? m.rewards
         : m.springs;
       for (let i = from; i < arr.length; i++)
         (arr[i] as { x: number }).x += off;
@@ -6996,16 +7102,16 @@ export function buildWorld(): Scene {
     hints.push({
       id: `explore-${id}`, x: S + 300, y: F,
       text: drop
-        ? `${name}・東の野。東へ進むと${drop.gate}、先の台座に${weaponById(drop.weaponId).name}。工房へ戻る扉がところどころに立つ`
-        : `${name}・東の野。隠しコインと星のかけらが眠る。工房へ戻る扉がところどころに立つ`,
+        ? `${name}・東の野。${drop.gate}の先に${weaponById(drop.weaponId).name}の台座`
+        : `${name}・東の野。隠し部屋と見晴らし台に宝物`,
     });
     hints.push({
       id: `explore-${id}-mid`, x: S + 10400, y: F,
-      text: `${name}・東の野の中ほど。隠しコインの山が東に続く`,
+      text: `${name}・東の野の中ほど。上の棚の道と下の道`,
     });
     hints.push({
       id: `explore-${id}-far`, x: S + 20800, y: F,
-      text: `${name}・東の野の奥。高い棚に星のかけら、東の端に隠しコインの山`,
+      text: `${name}・東の野の奥。見晴らし台に宝物`,
     });
     // return doors: never more than one old-floor width
     // from a way back to the workshop, facing right on
@@ -7047,6 +7153,49 @@ export function buildWorld(): Scene {
     plat(S + 16800, F - 560, 240, "cloud", true);
     shards.push({ id: `explore-s${id}`, x: S + 16920, y: F - 600, base });
     spring(S + 16920, F, 1900);
+    // branching structure (2026-12-22): an upper shelf
+    // route runs over the ground route in every segment
+    // east of the technique gate, with a connecting step
+    // down between segments, so the field reads as two
+    // routes that cross — stay high for the lookout
+    // line, drop to the ground for doors and caches.
+    // The gate segment (k=1) stays bare: no shelf may
+    // hop a technique gate.
+    for (let k = 2; k <= 8; k++) {
+      const uh = 760 + ((k * 137 + id * 61) % 260);
+      plat(S + 300 + k * 2600, F - uh, 560,
+        k % 2 ? "cloud" : "platform", true);
+      plat(S + 1020 + k * 2600, F - (uh - 210), 320, "cloud", true);
+      spring(S + 560 + k * 2600, F, 1750);
+    }
+    // a stair tower in the middle stretch: four shelves
+    // climbing to a lookout, the slow way up beside the
+    // springs; the drop back east is the fast way down
+    for (let i = 0; i < 4; i++)
+      plat(S + 13400 + i * 340, F - (300 + i * 220), 280,
+        i % 2 ? "platform" : "cloud", true);
+    // hidden room: fake walls both sides under a stone
+    // roof, a keepsake inside; the ground route walks
+    // straight through once the wall is suspected
+    fakeWalls.push({ x: S + 9200, y: F - 260, w: 44, h: 260 });
+    fakeWalls.push({ x: S + 9800, y: F - 260, w: 44, h: 260 });
+    plat(S + 9180, F - 282, 690, "platform");
+    // a patrol ferry on the upper route and a westward
+    // spring far east: the shortcut back over ground
+    // already walked, earned by reaching the deep field
+    patrol(S + 15400, F - 860, 900, -140, 190, 5.2, id * 0.7);
+    spring(S + 20500, F, 1900, -680);
+    // far lookout: the highest shelf in the field, a
+    // spring at its foot and the deepest reward on top
+    plat(S + 21400, F - 1080, 380, "cloud", true);
+    plat(S + 21060, F - 820, 280, "platform", true);
+    spring(S + 21580, F, 2250);
+    for (const r of EXPLORE_REWARDS.filter((d) => d.floor === id))
+      rewards.push({
+        id: r.id,
+        x: S + (r.tier === 1 ? 9500 : r.tier === 2 ? 16050 : 21580),
+        y: F - (r.tier === 1 ? 40 : r.tier === 2 ? 920 : 1120),
+      });
     if (id === 6) {
       // a tall carved chimney in the middle stretch: its
       // ledge (1180) sits past every spring-and-jump chain
@@ -7509,7 +7658,7 @@ export function buildWorld(): Scene {
       });
       plat(800, F - 960, 80, "cloud");
       signs.push({ x: 760, y: F - 90, icon: "glide" });
-      // fin x1286, band 560..1040: the glide route dives
+      // fin x1326, band 580..1040: the glide route dives
       // under 560 and flares onto the 900 landing. The
       // dive is deeper than a triple jump can repay
       // (air jumps alone climb ~312px from under the fin;
@@ -7523,7 +7672,7 @@ export function buildWorld(): Scene {
       // slab, stopping that walk dead. The roof now walks
       // flat to the east wall like every other floor's.
       solids.push({
-        x: 1286, y: F - 1040, w: 22, h: 480, kind: "brick", icon: "glide",
+        x: 1326, y: F - 1040, w: 22, h: 460, kind: "brick", icon: "glide",
       });
       // spiked shelf under the dive band, as on the
       // floor-4 climb: a miss lands on the spikes and
@@ -7549,19 +7698,20 @@ export function buildWorld(): Scene {
       // practice garden teaches; wide clouds step home.
       ground(0, F, EAST_X);
       // the chimney walls now run all the way to the goal
-      // ledge (860), past the rest cloud (590): the first
-      // climb is the gate, and every lap after it can keep
+      // ledge (900), past the rest cloud (590): the first
+      // climb after learning the kick is a long one, and
+      // every lap after it can keep
       // kicking straight to the goal instead of zigzagging
       // the clouds west and back east. The clouds stop at
       // the west wall instead of crossing it and stay as
       // the resting route.
-      wall(1300, F - 200, 660, "wallkick");
-      wall(1454, F, 860, "wallkick");
+      wall(1300, F - 200, 700, "wallkick");
+      wall(1454, F, 900, "wallkick");
       signs.push({ x: 1218, y: F - 130, icon: "wallkick" });
       plat(1344, F - 590, 110, "cloud");
       plat(1060, F - 680, 240, "cloud");
       plat(1180, F - 770, 120, "cloud");
-      plat(1400, F - 860, 216, "platform", true);
+      plat(1400, F - 900, 216, "platform", true);
       checkpoints.push({ courseId: 6, x: 1399, y: F - 590, rx: 1399, ry: F - 590 });
     } else {
       // 星屑の秘回廊: spring, spring, spring — wide
@@ -7868,7 +8018,7 @@ export function buildWorld(): Scene {
       courseId: c.id, floorY: F,
       gateX: 820, startX: 740, spawnX: SPAWN_X,
       goalX: c.id === 6 ? 1520 : c.id === 5 ? 1460 : 1440,
-      goalY: c.id === 6 ? F - 860 : c.id === 5 ? F - 900 : T,
+      goalY: c.id === 6 ? F - 900 : c.id === 5 ? F - 900 : T,
       // the authored goal ledge plat() for this floor
       goalMinX: c.id === 6 ? 1400 : c.id === 5 ? 1406 : 1330,
       goalMaxX: 1616,
@@ -8092,7 +8242,7 @@ export function buildWorld(): Scene {
   return {
     width: WORLD_W, solids, movers, spikes, gates,
     checkpoints, blocks, courseStarts, signs,
-    caches, shards, hints, fakeWalls, springs, doors, pedestals,
+    caches, shards, hints, fakeWalls, springs, doors, pedestals, rewards,
   };
 }
 
@@ -8271,6 +8421,7 @@ export class Game {
   // the dive that paid for it, short or long, and repeated
   // dive/flare cycles can never net height (see step)
   private glideEnergy = 0;
+  private glideEntryBanked = false; // entry-speed deposit: once per airborne spell
   // body pitch while gliding: nose-down in a dive, nose-up
   // through a flare climb, eased so the turn reads as one
   // smooth pull-up instead of a snap
@@ -9036,6 +9187,13 @@ private bubbleCache: {
       anchorX: this.px, anchorY: this.py, anchorT: 0,
       hopT: 0, hops: 0, hopTx: 800, wiSeen: -1, wiT: 0,
       lapWaitFrames: 0, lapStartT: 0, lapWaitSec: 0, lapWaitTotal: 0,
+      lapReturnWaitSec: 0, lapReturnTotal: 0, lapStage: "run", lapArmSec: 0,
+      // first-lap wait correction: the arm step east and
+      // the spawn fall shorten the timed run against the
+      // natural estimate, and a too-fast first lap would
+      // pin the recorded best (and every shadow fox) below
+      // the premise for the whole measurement
+      lapAdj: { 1: 0.58, 2: 0.6, 3: 0.6, 4: 0.22, 5: 0, 6: 0 },
       clears0: this.save.stats.clears, lapDeaths: 0,
       natural: { ...AUTO_NATURAL_SEC },
       steps: [], stepT: 0, target: null, buyCount: 1,
@@ -9296,8 +9454,16 @@ private bubbleCache: {
         d.deaths += a.lapDeaths;
         const dur = a.gameT - a.lapStartT;
         const natural = dur - a.lapWaitTotal;
-        if (a.lapDeaths === 0 && natural > 1)
+        if (a.lapDeaths === 0 && natural > 1) {
           a.natural[a.floor] = natural;
+          // feedback on the timed lap itself: shift wait
+          // between the return share and the inside share
+          // until the recorded lap sits on the premise
+          const lapTimer = dur - a.lapReturnTotal - a.lapArmSec;
+          const adj = (a.lapAdj[a.floor] ?? 0) +
+            (AUTO_TARGET_LAP_SEC - lapTimer);
+          a.lapAdj[a.floor] = Math.max(-0.5, Math.min(1.5, adj));
+        }
         a.events.push(a.gameT);
         a.coinEvents.push(a.gameT);
         this.ghostEcon.clear();
@@ -9379,13 +9545,17 @@ private bubbleCache: {
   }
   private autoIncomePerSec(floor: number): number {
     const c = courseById(floor);
-    const t = AUTO_LAP_SEC[floor] ?? 6.5;
+    // the speed bonus is figured on the lap time itself
+    // (the ordinary 5.5s premise), the payout lands once
+    // per 6.5s cycle; figuring the bonus on the cycle
+    // understated 韋駄天の褒美 and bent the buying order
+    const cycle = AUTO_LAP_SEC[floor] ?? 6.5;
     const base = this.clearBase(floor);
     const own = base * (1 +
-      this.speedBonusRate(t, c.par) *
+      this.speedBonusRate(AUTO_TARGET_LAP_SEC, c.par) *
         (1 + 0.15 * this.perk("timebonus")) +
       luckChance(this.perk("luck")) *
-        luckBonusRate(this.perk("luck"))) / t;
+        luckBonusRate(this.perk("luck"))) / cycle;
     return own + this.ghostRate() / 60;
   }
   private autoApply(b: BlockEnt, delta: number) {
@@ -9412,22 +9582,26 @@ private bubbleCache: {
     };
     return table[key] ?? 6;
   }
-  // One-step lookahead, the same shape as the ordinary
-  // model: buy the candidate whose (wait to afford it +
-  // wait for the technique afterwards) is shortest, and
-  // only when that beats saving straight for the technique.
-  private autoGreedyPick(
+  // Three-purchase lookahead buying (cg-main-pace-cause-1222).
+  // The old one-step pick — buy whatever shortens the wait
+  // for the technique most, judged one purchase at a time —
+  // reached 二段ジャンプ about 15 minutes later than the
+  // same formulas under a three-purchase search: it kept
+  // feeding 報酬の刻印 first because each stamp level pays
+  // back soonest alone, while まるもうけ袋 and 韋駄天の褒美
+  // only win as a sequence. The search below evaluates
+  // every sequence of up to three purchases (then saving
+  // straight for the technique) on the shipped price and
+  // income formulas, trips between shelves included, and
+  // buys the first step only when the sequence beats
+  // saving. Levels are applied and unapplied in place; the
+  // save itself is never written by the search.
+  private autoPlanPick(
     floor: number, purse: number, loc: string,
-  ): { block: BlockEnt; cost: number } | null {
+  ): { block: BlockEnt; cost: number; count: number } | null {
     const tech = abilitySoldAt(floor);
     if (!tech) return null;
-    const inc0 = this.autoIncomePerSec(floor);
-    if (inc0 <= 0) return null;
-    const techCost0 = this.price(tech.cost);
-    const tNone =
-      Math.max(0, (techCost0 - purse) / inc0) +
-      this.autoTripSec(loc, "upper");
-    let best: { block: BlockEnt; cost: number; t: number } | null = null;
+    if (this.autoIncomePerSec(floor) <= 0) return null;
     const cands: BlockEnt[] = [];
     for (const id of AUTO_CANDIDATE_PERKS[floor] ?? []) {
       const b = this.autoBlock("perk", id, floor);
@@ -9437,39 +9611,51 @@ private bubbleCache: {
       const b = this.autoBlock(kind, String(floor), floor);
       if (b) cands.push(b);
     }
-    for (const b of cands) {
-      const cost = this.autoCost(b);
-      const shelf = this.autoBlockShelf(b);
-      const wait = Math.max(0, (cost - purse) / inc0) +
-        this.autoTripSec(loc, shelf);
-      this.autoApply(b, 1);
-      const inc1 = this.autoIncomePerSec(floor);
-      const techCost1 = this.price(tech.cost);
-      this.autoApply(b, -1);
-      if (inc1 <= 0) continue;
-      const purseAfter = purse + inc0 * wait - cost;
-      const t = wait +
-        Math.max(0, (techCost1 - purseAfter) / inc1) +
-        this.autoTripSec(shelf, "course") +
-        this.autoTripSec("course", "upper");
-      if (!best || t < best.t) best = { block: b, cost, t };
-    }
-    if (best && best.t < tNone - 1e-9)
-      return { block: best.block, cost: best.cost };
-    return null;
+    const search = (
+      purseNow: number, locNow: string, depth: number,
+    ): { t: number; seq: BlockEnt[] } => {
+      const inc = this.autoIncomePerSec(floor);
+      let best = {
+        t: Math.max(0, (this.price(tech.cost) - purseNow) / inc) +
+          this.autoTripSec(locNow, "upper"),
+        seq: [] as BlockEnt[],
+      };
+      if (depth === 0) return best;
+      for (const b of cands) {
+        const cost = this.autoCost(b);
+        const shelf = this.autoBlockShelf(b);
+        const wait = Math.max(0, (cost - purseNow) / inc) +
+          this.autoTripSec(locNow, shelf);
+        const purseAfter = purseNow + inc * wait - cost;
+        this.autoApply(b, 1);
+        const sub = search(purseAfter, shelf, depth - 1);
+        this.autoApply(b, -1);
+        const t = wait + sub.t;
+        if (t < best.t - 1e-9) best = { t, seq: [b, ...sub.seq] };
+      }
+      return best;
+    };
+    const plan = search(purse, loc, 3);
+    const first = plan.seq[0];
+    if (!first) return null;
+    let count = 0;
+    while (plan.seq[count] === first) count += 1;
+    return { block: first, cost: this.autoCost(first), count };
   }
-  // How many of the same block to buy in one trip: keep
-  // simulating greedy picks at the shelf while the purse
-  // covers them and the pick stays on this block.
+  // How many of the same block to buy in one trip: the
+  // plan's consecutive run of this block, capped by what
+  // the purse at the shelf actually covers level by level.
   private autoBatchCount(b: BlockEnt): number {
     const a = this.auto as AutoState;
     const shelf = this.autoBlockShelf(b);
+    const plan = this.autoPlanPick(a.floor, this.purse(), shelf);
+    if (!plan || plan.block !== b) return 1;
     let purse = this.purse();
     let count = 0;
-    while (count < 100) {
-      const pick = this.autoGreedyPick(a.floor, purse, shelf);
-      if (!pick || pick.block !== b || purse < pick.cost) break;
-      purse -= pick.cost;
+    while (count < plan.count) {
+      const cost = this.autoCost(b);
+      if (purse < cost) break;
+      purse -= cost;
       this.autoApply(b, 1);
       count += 1;
     }
@@ -9503,7 +9689,7 @@ private bubbleCache: {
       this.autoTravelToBlock(b, `${f}階で${tech.name}を買いに向かっている`);
       return;
     }
-    const pick = this.autoGreedyPick(f, purse, a.loc);
+    const pick = this.autoPlanPick(f, purse, a.loc);
     if (pick && purse >= pick.cost) {
       a.target = pick.block;
       a.buyCount = 0; // counted at the shelf
@@ -9526,11 +9712,25 @@ private bubbleCache: {
       return;
     }
     const natural = a.natural[a.floor] ?? 6.5;
-    const waitSec = Math.max(
-      0, (AUTO_LAP_SEC[a.floor] ?? 6.5) - natural - this.timer);
-    a.lapWaitFrames = Math.round(waitSec * 60);
-    a.lapWaitSec = waitSec;
-    a.lapWaitTotal = waitSec;
+    // split the pacing wait (cg-main-pace-cause-1222): the
+    // share that brings the lap timer itself to the
+    // ordinary 5.5s premise waits inside the timer, the
+    // remaining return share waits before the timer
+    // restarts, so the recorded best, the speed bonus and
+    // the shadow-fox pace all follow the premise instead
+    // of the wait-inflated 6.03s the old shape recorded
+    const cycle = AUTO_LAP_SEC[a.floor] ?? 6.5;
+    const totalWait = Math.max(0, cycle - natural - this.timer);
+    const insideWait = Math.min(totalWait, Math.max(
+      0, AUTO_TARGET_LAP_SEC - natural - this.timer +
+        (a.lapAdj[a.floor] ?? 0)));
+    a.lapArmSec = 0;
+    a.lapWaitFrames = Math.round(totalWait * 60);
+    a.lapWaitSec = insideWait;
+    a.lapReturnWaitSec = totalWait - insideWait;
+    a.lapReturnTotal = a.lapReturnWaitSec;
+    a.lapWaitTotal = totalWait;
+    a.lapStage = a.lapReturnWaitSec > 0.01 ? "return" : "wait";
     a.lapStartT = a.gameT;
     a.lapDeaths = 0;
     a.clears0 = this.save.stats.clears;
@@ -9556,7 +9756,7 @@ private bubbleCache: {
     }
     if (shelf === "lower" && a.loc === "upper") {
       steps.push({ kind: "walk", tx: 372, th: 285 });
-      steps.push({ kind: "drop", tx: 0, th: 0 });
+      steps.push({ kind: "drop", tx: 372, th: 285 });
     }
     steps.push({
       kind: "walk", tx: cx, th: shelf === "upper" ? 285 : 0,
@@ -9596,19 +9796,35 @@ private bubbleCache: {
       return {};
     }
     a.stepT += a.stepDt;
-    if (a.stepT > 45) {
-      this.autoStuck(45);
+    // cg-main-perf-4f-1222: the longest honest walk step
+    // crosses the hall in about 5 game-seconds; 45s of
+    // no arrival is a stall the player watches happen
+    // (device report 3: 45s recovery on 1F). 14s still
+    // leaves triple headroom for jump steps at coarse
+    // input sampling.
+    if (a.stepT > 14) {
+      this.autoStuck(14);
       return {};
     }
     const cx = this.autoLocalX(a.floor);
     const h = this.autoHeight(a.floor);
     if (step.kind === "drop") {
-      if (a.stepT < 0.05) return { down: true };
       if (this.grounded && h < 30) {
         a.steps.shift();
         a.stepT = 0;
         a.loc = "lower";
+        return {};
       }
+      // the walk to the drop point can overshoot west off
+      // the balcony (airborne past the completion window);
+      // steer back to the drop point and press down again
+      // instead of standing on solid ground until the
+      // phase limit (cg-main-pace-cause-1222)
+      if (this.grounded && Math.abs(cx - step.tx) > 14)
+        return { left: cx > step.tx, right: cx < step.tx };
+      if (this.grounded)
+        return Math.floor(a.stepT * 30) % 2 === 0
+          ? { down: true } : {};
       return {};
     }
     if (step.kind === "course") {
@@ -9853,9 +10069,33 @@ private bubbleCache: {
 
   private autoLapInput(): Partial<AutoInput> {
     const a = this.auto as AutoState;
-    if (a.lapWaitSec > 0) {
-      a.lapWaitSec -= a.stepDt;
+    // pacing wait stages (cg-main-pace-cause-1222): the
+    // return share stands at the start line, then the lap
+    // re-arms (timer and recording reset, as after a goal)
+    // and a short step east starts the timer so the inside
+    // share counts toward the recorded lap time
+    if (a.lapStage === "return") {
+      a.lapReturnWaitSec -= a.stepDt;
+      if (a.lapReturnWaitSec <= 0) {
+        this.enterCourse(a.floor, true);
+        a.lapStage = "arm";
+      }
       return {};
+    }
+    if (a.lapStage === "arm") {
+      a.lapArmSec += a.stepDt;
+      if (this.timer >= 0.08) {
+        a.lapStage = "wait";
+        return {};
+      }
+      return { right: true };
+    }
+    if (a.lapStage === "wait") {
+      if (a.lapWaitSec > 0) {
+        a.lapWaitSec -= a.stepDt;
+        return {};
+      }
+      a.lapStage = "run";
     }
     const f = a.floor;
     if (f === 4) return this.autoLap4Input();
@@ -9990,7 +10230,7 @@ private bubbleCache: {
     let left = false;
     let right = false;
     if (a.rel > 0) a.rel -= 1;
-    if (h > 845) { left = cx > 1500; right = cx < 1470; }
+    if (h > 885) { left = cx > 1500; right = cx < 1470; }
     else if (this.grounded && h < 40) {
       right = cx < 1405; left = cx > 1425;
       if (cx > 1395) { jump = true; a.nextWall = "east"; }
@@ -10115,11 +10355,24 @@ private bubbleCache: {
         let stable = 0;
         let cacheMark = -1;
         let measured = 0;
+        // cg-main-perf-4f-1222: per-scene wall-clock cap.
+        // On a ~1fps device (きれいMAX on the N100) the old
+        // fixed frame counts stretched the whole report to
+        // minutes; each scene now stops at 6 seconds and
+        // the row says it was cut off, so the measurement
+        // itself stays short on weak hardware.
+        const sceneT0 = last;
+        let capped = false;
         for (let i = 0; measured < 48 && i < 240; i++) {
           const now = await raf();
+          if (now - sceneT0 > 6000) { capped = true; break; }
           const interval = now - last;
-          const inWarmup = warmup < 24 ||
-            (warmup < 60 && stable < 8);
+          // on a very slow device the warmup itself would
+          // eat the whole cap and leave no measured frame;
+          // past 2.5 seconds two warmup frames are enough
+          const inWarmup = (warmup < 24 ||
+            (warmup < 60 && stable < 8)) &&
+            !(now - sceneT0 > 2500 && warmup >= 2);
           const press = !inWarmup && measured % 24 === 0;
           const jumpHeld = !inWarmup && measured % 24 < 10;
           this.input = {
@@ -10166,7 +10419,10 @@ private bubbleCache: {
           qualityName: MEASUREMENT_QUALITY_NAMES[q],
           frames: frameMs.length,
           warmupFrames: warmup,
-          avgFps: measurementRound1(frameMs.length / (totalMs / 1000)),
+          capped,
+          avgFps: totalMs > 0
+            ? measurementRound1(frameMs.length / (totalMs / 1000))
+            : 0,
           p1Fps: sum.p1Fps,
           over50: sum.over50,
           over100: sum.over100,
@@ -10177,7 +10433,8 @@ private bubbleCache: {
           frameP95Ms: measurementRound1(
             measurementPercentile(sorted, 0.95)),
           workAvgMs: measurementRound1(avg(workMs)),
-          workMaxMs: measurementRound1(Math.max(...workMs)),
+          workMaxMs: measurementRound1(
+            workMs.length ? Math.max(...workMs) : 0),
           inputCount: inputMs.length,
           inputAvgMs: measurementRound1(avg(inputMs)),
           inputMaxMs: measurementRound1(
@@ -14124,6 +14381,126 @@ if ((this.save.quality === "auto" || this.normal) &&
     return true;
   }
 
+  // ---- terrain minimap + spot teleport ----
+  // The static shape of each floor is read off the scene
+  // once and cached: solids and spike beds inside the
+  // floor's band, simplified to rectangles with a kind
+  // code, so the minimap shows the terrain's shape, its
+  // heights and its branches (upper shelves over the
+  // ground route) without paying a rebuild per HUD emit.
+  private miniCache = new Map<number, HudState["mini"]["terrain"]>();
+  private floorYOf(id: number) {
+    return id === 8 ? TOP_Y : id === 7 ? HIDDEN_Y
+      : id === 9 ? ARENA_Y : courseById(id).floorY;
+  }
+  private exploreStartX(id: number) {
+    return id === 1 ? HALL_W + 1960 : floorOff(id) + FLOOR_W;
+  }
+  private spotReached(kind: string, id: number) {
+    if (kind === "explore")
+      return id === 8 ? this.save.crown
+        : this.save.cleared.includes(id);
+    return id === 8
+      ? this.save.crown || this.save.discovered.includes(8)
+      : id === 7
+        ? this.save.hiddenFound || this.save.discovered.includes(7)
+        : this.save.discovered.includes(id);
+  }
+  private miniSpots(): HudState["mini"]["spots"] {
+    const spots: HudState["mini"]["spots"] = [];
+    for (let id = 1; id <= 8; id++) {
+      const fy = this.floorYOf(id);
+      const name = id === 8 ? "頂上" : id === 7 ? "秘回廊" : `${id}階`;
+      spots.push({
+        kind: "workshop", floorId: id, label: `${name}の工房`,
+        x: spawnXFor(id), y: fy,
+        reached: this.spotReached("workshop", id),
+      });
+      const door = this.scene.doors
+        .filter((d) => d.kind === "move" &&
+          d.x >= floorOff(id) && d.x < this.exploreStartX(id) &&
+          Math.abs(d.y - fy) < 200)
+        .sort((a, b) => a.x - b.x)[0];
+      if (door) spots.push({
+        kind: "door", floorId: id, label: `${name}の扉`,
+        x: door.x, y: door.y,
+        reached: this.spotReached("door", id),
+      });
+      spots.push({
+        kind: "explore", floorId: id, label: `${name}の東の野`,
+        x: this.exploreStartX(id) + 240, y: fy,
+        reached: this.spotReached("explore", id),
+      });
+    }
+    return spots;
+  }
+  private miniMap(): HudState["mini"] {
+    const id = this.inArena ? 9
+      : this.inPractice ? 9 : this.districtId;
+    const fy = this.inPractice ? PRAC_Y : this.floorYOf(id);
+    const left = id === 9 ? 0 : floorOff(id);
+    const width = id === 9 ? PRAC_W
+      : this.exploreStartX(id) + EXPLORE_W - left;
+    let terrain = this.miniCache.get(id);
+    if (!terrain) {
+      terrain = [];
+      for (const sol of this.scene.solids) {
+        if (sol.arena !== (id === 9 && this.inArena) &&
+            id === 9) continue;
+        if (sol.x + sol.w < left || sol.x > left + width) continue;
+        if (sol.y > fy + 60 || sol.y + sol.h < fy - FLOOR_H) continue;
+        if (sol.kind === "barrier" || sol.kind === "seal") continue;
+        terrain.push({
+          x: sol.x, y: sol.y, w: sol.w,
+          h: Math.min(sol.h, 240), k: sol.kind,
+        });
+      }
+      for (const sp of this.scene.spikes) {
+        if (sp.x + sp.w < left || sp.x > left + width) continue;
+        if (sp.y > fy + 60 || sp.y + sp.h < fy - FLOOR_H) continue;
+        terrain.push({ x: sp.x, y: sp.y, w: sp.w, h: sp.h, k: "spike" });
+      }
+      this.miniCache.set(id, terrain);
+    }
+    return {
+      px: this.px + PW / 2, py: this.py + PH,
+      floorId: id, left, top: fy - FLOOR_H,
+      width, height: FLOOR_H,
+      terrain, spots: this.miniSpots(),
+    };
+  }
+  // Teleport to a spot picked on the minimap: a reached
+  // floor's workshop or door, or the exploration entrance
+  // of a cleared floor. Unreached spots refuse outright —
+  // the first trip anywhere is always on foot.
+  teleportToSpot(kind: "workshop" | "door" | "explore", id: number): boolean {
+    if (id < 1 || id > 8 || !this.spotReached(kind, id)) {
+      this.toast("まだ行ったことのない場所へは移動できない");
+      return false;
+    }
+    const spot = this.miniSpots().find(
+      (sp) => sp.kind === kind && sp.floorId === id);
+    if (!spot) return false;
+    this.abandonRatedCpu();
+    this.inArena = false;
+    this.inPractice = false;
+    this.bots = [];
+    this.pvpFighters.clear();
+    this.matchState = "";
+    this.projectiles = [];
+    this.swings = [];
+    this.activeCourseId = 0;
+    this.courseId = id <= 7 ? id : 0;
+    this.state = "play";
+    this.facing = 1;
+    this.moveTo(spot.x, spot.y);
+    this.banner = spot.label;
+    this.bannerUntil = this.time + 1.6;
+    this.sfx("ghost");
+    this.emitHud();
+    return true;
+  }
+
   // Straight back to stage 1's workshop at the foot of the
   // tower, from the pause screen — the guaranteed way out of
   // any stuck spot, however deep in the tower it happened.
@@ -17891,12 +18268,23 @@ if ((this.save.quality === "auto" || this.normal) &&
   // for the star crown, one per six seals, one for finding the
   // hidden course. Available from the first emblem on — or
   // whenever the purse has earned enough — and never forced.
+  // The divisor matches the current price column: a first
+  // clear earns roughly 9.7e10 coins over the life, so the
+  // income term pays about 8 shards and the whole first
+  // rebirth about 18 (x4.6 income) — the second life runs
+  // several times faster (fastest rational model 42.8
+  // minutes against 318), but the remembered techniques
+  // (51 shards for all five) stay a multi-life goal instead
+  // of starting life 2 with every technique already learned
+  // (measured 2026-12-22, sim/main-rebirth-second-loop-sim:
+  // the old 4,000,000 divisor paid 158 shards, x32.6, and a
+  // rational second life reached the summit in 0.7 minutes).
   rebirthGain() {
     // before the first summit clear there is nothing to
     // claim: the entrances are hidden and the gain reads 0
     if (!this.rebirthUnlocked()) return 0;
     return (
-      Math.floor(Math.sqrt(Math.max(0, this.save.lifeEarned) / 4000000)) +
+      Math.floor(Math.sqrt(Math.max(0, this.save.lifeEarned) / 1200000000)) +
       this.emblems() +
       (this.save.crown ? 3 : 0) +
       Math.floor(this.sealsTotal() / 6) +
@@ -17987,6 +18375,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ownedHats: this.save.ownedHats,
       outfit: this.save.outfit,
       ownedOutfits: this.save.ownedOutfits,
+      exploreRewards: this.save.exploreRewards,
       altarLv: this.save.altarLv,
       altarDonated: this.save.altarDonated,
       weapon: this.save.weapon,
@@ -18111,9 +18500,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     // overflow exponent included
     const startPurse = normalizeCoins(
       this.save.coins * 0.05 * (perks["mochikoshi"] ?? 0) +
-        (perks["hajime"]
-          ? 30000 / Math.pow(10, Math.min(this.save.coinExp ?? 0, 400))
-          : 0),
+        // the same 150-coin starting purse a fresh save
+        // gets, so the first stamp is buyable at once
+        (150 + (perks["hajime"] ? 30000 : 0)) /
+          Math.pow(10, Math.min(this.save.coinExp ?? 0, 400)),
       this.save.coinExp ?? 0,
     );
     const startCoins = startPurse.coins;
@@ -18419,16 +18809,44 @@ if ((this.save.quality === "auto" || this.normal) &&
       courseId === 7 ? 40000 + 30000 * this.emblems() : courseById(courseId).base;
     return clampCoin(base * unitMul(this.unitLv(courseId)));
   }
+  // 探索の特殊報酬の恒久効果: keepsakes and lookout
+  // treasures fatten every coin, technique strengthenings
+  // speed the dash; both survive rebirth with the finds
+  exploreRewardMul() {
+    let mul = 1;
+    for (const id of this.save.exploreRewards) {
+      const def = EXPLORE_REWARDS.find((d) => d.id === id);
+      if (def?.tier === 1) mul += 0.02;
+      else if (def?.tier === 3) mul += 0.05;
+    }
+    return mul;
+  }
+  exploreDashMul() {
+    return 1 + 0.04 * this.save.exploreRewards.filter(
+      (id) => EXPLORE_REWARDS.find((d) => d.id === id)?.tier === 2,
+    ).length;
+  }
+  // 星屑の祭壇 (+2%/Lv) と探索の特殊報酬 (+2%/+5% a find)
+  // は、どちらも「すべてのコイン +○%」の恒久上乗せ。
+  // 掛け合わせると5周目 (転生15.60倍) に祭壇Lv10と探索
+  // 全部を重ねた時点で頂上4.9分の即終了になったため、
+  // 上乗せ同士は足し合わせる (1 + 祭壇分 + 探索分)。
+  // 祭壇Lvと探索報酬そのものは取り上げない
+  // (main-altar-explore-stack-2026-12-22)。
+  permanentFindMul() {
+    return 1 + 0.02 * this.save.altarLv +
+      (this.exploreRewardMul() - 1);
+  }
   private coinMul() {
     return clampMul(
+      // 星屑の祭壇 + 探索の特殊報酬 (additive, see above)
+      this.permanentFindMul() *
       // stage coin refinements x 星の加護, both always apply
       this.coinPerkMul() *
       // rebirth: every shard ever earned
       this.rebirthMul() *
       // skin / pet / effect coin skill
       (1 + this.gearStats().coin / 100) *
-      // 星屑の祭壇 offerings: +2% a level, forever
-      (1 + 0.02 * this.save.altarLv) *
       // 星のかけら found exploring: +1% each, this life
       (1 + 0.01 * this.save.starShards.length)
     );
@@ -18452,7 +18870,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       log(1 + 0.15 * this.rebirthPerkLv("hoshi")) +
       log(1 + 0.2 * this.save.totalShards) +
       log(1 + this.gearStats().coin / 100) +
-      log(1 + 0.02 * this.save.altarLv) +
+      log(this.permanentFindMul()) +
       log(1 + 0.01 * this.save.starShards.length)
     );
   }
@@ -18618,9 +19036,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   // area above has actually been discovered.
   private objectiveText() {
     if (this.inPractice)
-      return `試し跳びの庭 ・ ${weaponById(this.trialWeapon).name}${this.save.ownedWeapons.includes(this.trialWeapon) ? "" : "（未所持・試し使い）"}。F攻撃・R持ち替え・[ ]武器切替・Bショップで全武器。東の的ダミーで間合い確認、戻る扉は西・中央・東`;
+      return `試し跳びの庭 ・ ${weaponById(this.trialWeapon).name}${this.save.ownedWeapons.includes(this.trialWeapon) ? "" : "（試し使い）"}`;
     if (this.spectating)
-      return "決闘場・観戦中 ・ ドラッグ／矢印でカメラ、Tabで追従、ホイールでズーム";
+      return "決闘場・観戦中";
     if (this.inArena) {
       const def = weaponById(this.save.weapon);
       const lv = this.save.weaponLv[def.id] ?? 0;
@@ -18645,7 +19063,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       const drop = EXPLORE_DROPS.find((d) => d.floor === district.stageId);
       if (drop && !this.save.ownedWeapons.includes(drop.weaponId))
         return `東の野の${drop.gate}の先の台座で${weaponById(drop.weaponId).name}を受け取る`;
-      return "東の野で隠しコインと星のかけらを探す。工房へ戻る扉がところどころに立つ";
+      return "東の野で隠しコインと星のかけらを探す";
     }
     if (district.stageId === 7)
       return "短い周回で星屑を集める";
@@ -20966,8 +21384,21 @@ if ((this.save.quality === "auto" || this.normal) &&
     const target = move * this.speed;
     if (this.dashTime > 0) {
       this.dashTime -= dt;
-      this.vx = this.facing * DASH_SPEED;
-      if (this.glideDash && this.glideDashDir === 1) {
+      // glide+dash bursts well past a plain dash, and the
+      // 探索の羽根飾り strengthenings ride on top
+      this.vx = this.facing * (this.glideDash ? 1180 : DASH_SPEED) *
+        this.exploreDashMul();
+      // live steering while the burst runs (2026-12-22):
+      // ↑/↓ held NOW steer the dash up or down, not only
+      // the direction held when it started — dashing and
+      // moving vertically at the same time is the move.
+      // With neither held, the start posture decides.
+      const dashDir = this.glideDash
+        ? this.input.down ? 1
+          : this.input.jump ? -1
+          : this.glideDashDir
+        : 0;
+      if (this.glideDash && dashDir === 1) {
         // ↓+dash mid-glide: a steep powered dive — fall
         // speed builds through the burst and the height
         // spent banks at the dive rate, exactly like a
@@ -20975,29 +21406,32 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cg-glide-dash-dir-1948: a dive dash falls
         // harder than the dive that fed it (820 cruise
         // dive -> 1320 burst), banking every px spent
-        this.vy = Math.min(1320, this.vy + 3400 * dt);
+        this.vy = Math.min(1400, this.vy + 3800 * dt);
         if (this.vy > 0)
           this.glideEnergy = Math.min(1500,
             this.glideEnergy + this.vy * dt * 1.0);
         this.glideSpeed = Math.min(1320, this.glideSpeed + 900 * dt);
         this.glidePitch = Math.min(1.05, this.glidePitch + 3.2 * dt);
-      } else if (this.glideDash && this.glideDashDir === -1) {
-        // ↑+dash mid-glide: a steep powered climb, paid
-        // from the dive bank as the height is gained.
-        // cg-gate-seal-1326: the acceleration itself is
-        // bank-paid — it used to keep accelerating to
-        // -1180 even after the bank hit zero, so repeated
-        // ↑ dashes climbed any wall forever (the F5
-        // chimney and every seal wall included), breaking
-        // the bank guarantee the glide is built on. With
-        // the bank spent the burst only holds its line.
+      } else if (this.glideDash && dashDir === -1) {
+        // ↑ while dashing: a steep powered climb. The
+        // height is paid from the dive bank 1:1 as it is
+        // gained; the bank is fed by dives and by the
+        // cruise sink, so steering up mid-dash answers
+        // clearly after any descent, yet repeated dash
+        // cycles can never net-climb a gate wall
+        // (cg-gate-seal-1326/1410 keep holding).
         if (this.glideEnergy > 0) {
-          this.vy = Math.max(-1260, this.vy - 2600 * dt);
+          this.vy = Math.max(-1100, this.vy - 5200 * dt);
           if (this.vy < 0)
             this.glideEnergy = Math.max(0,
               this.glideEnergy + this.vy * dt);
         } else {
-          this.vy *= Math.max(0, 1 - dt * 2.2);
+          // bank empty: no residual climb momentum. Letting
+          // vy decay bought height the bank never paid for
+          // and let glide+dash clear the 2F/3F jump walls
+          // with the jump techniques missing (full check
+          // 2026-12-22); the burst stays horizontal instead.
+          this.vy = Math.max(this.vy, 0);
         }
         this.glidePitch = Math.max(-0.5, this.glidePitch - 3.2 * dt);
       } else if (this.glideDash) {
@@ -21008,12 +21442,22 @@ if ((this.save.quality === "auto" || this.normal) &&
         // bank and climb, so a level dash never flew
         // level.)
         this.vy += Math.sign(-this.vy) *
-          Math.min(Math.abs(this.vy), 2600 * dt);
+          Math.min(Math.abs(this.vy), 3200 * dt);
         this.glidePitch += (0.42 - this.glidePitch) *
           Math.min(1, 7 * dt);
       } else {
         // a plain dash holds its height
         this.vy *= Math.max(0, 1 - dt * 7);
+      }
+      // A glide dash pays for every px it climbs, whatever
+      // direction is held now: steering up, then releasing
+      // to a level dash, used to keep the upward momentum
+      // for free and clear the 2F/3F jump walls with the
+      // jump techniques missing (full check 2026-12-22).
+      if (this.glideDash && dashDir !== -1 && this.vy < 0) {
+        this.glideEnergy = Math.max(-10,
+          this.glideEnergy + this.vy * dt);
+        if (this.glideEnergy <= -10) this.vy = Math.max(this.vy, 0);
       }
       if (Math.random() < 0.4)
         this.spawn({
@@ -21096,29 +21540,28 @@ if ((this.save.quality === "auto" || this.normal) &&
           // bank 1:1 as height is gained (see dashTime
           // handling); a plain glide dash converts at
           // 1.1x, still sharp, still under the bank.
-          // cg-gate-seal2-1410: the hop itself was still
-          // free — vy pinned to -240 every 0.9s with an
-          // empty bank gained ~76px a cycle, 925px in 12s
-          // of empty sky, enough to glide-dash up the
-          // floor-5 chimney with no wall kick. The hop is
-          // now bought from the bank like the acceleration
-          // after it; an empty bank hops nowhere.
+          // The hop's size is set by the bank, and the
+          // burst then drains the bank 1:1 as height is
+          // gained (dashTime handling, every direction
+          // held). Deducting the hop up front as well
+          // paid twice for the same climb and a dive
+          // could not return its height; with the drain
+          // alone an empty bank still hops nowhere,
+          // because the first climb step empties it and
+          // the residual momentum is cut.
           const spend = this.glideDashDir === -1
             ? Math.min(this.glideEnergy, 220) : 0;
           if (this.glideDashDir === -1) {
-            this.glideEnergy -= spend;
             // cg-glide-dash-dir-1953: the hop reverses a
             // dive outright instead of only capping a
-            // climb already under way; the spend above
-            // pays for it and the burst keeps draining
-            // the bank as height is gained, so the total
-            // rise stays inside the bank
+            // climb already under way
             this.vy = this.vy < 0
-              ? Math.min(this.vy, -spend * 1.45)
-              : -spend * 1.45;
+              ? Math.min(this.vy, -spend * 2.2)
+              : -spend * 2.2;
           } else {
-            // level dash: forward burst only, bank kept
-            this.glideSpeed = Math.max(this.glideSpeed, 640);
+            // level dash: forward burst only, bank kept;
+            // the exit glide speed carries the burst
+            this.glideSpeed = Math.max(this.glideSpeed, 800);
           }
           if (spend > 40)
             this.burst(
@@ -21174,6 +21617,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.glidePitch = 0.52;
       this.glideClimbSfx = false;
       this.glideEnergy = 0;
+      this.glideEntryBanked = false;
     }
     if (shouldOpenGlide({
       gliding: this.gliding,
@@ -21190,16 +21634,21 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.gliding = true;
       this.glideAt = this.time;
       this.glideSpeed = Math.max(415, Math.abs(this.vx));
-      // entry speed over cruise (a dash)
-      // banks a capped slice of climb; cg-gate-seal-1326
-      // capped it at 60 (180 let a flare clear landings
-      // the dive never paid for), cg-gate-seal2-1410
-      // raises it to 120 with the dive banking 1.0 and
-      // cruise 0.55: the floor-4 flare could not repay
-      // its dive at the old rates (return ~88%), so the
-      // climb the dive paid for now comes back ~96%
-      this.glideEnergy = Math.min(120,
-        Math.max(0, (this.glideSpeed - 415) * 0.45));
+      // Entry speed over cruise (a dash) banks a capped
+      // slice of climb, once per airborne spell. The cap
+      // is 60: at 120 a full-gear jump plus the deposit
+      // cleared the 300px 2F wall with no double jump,
+      // and re-opening the wings after a plain dash
+      // re-banked the deposit every cycle toward the
+      // 450px 3F wall (full check 2026-12-22). Dive and
+      // cruise deposits still repay their own height.
+      if (!this.glideEntryBanked) {
+        this.glideEnergy = this.glideEnergy < 0
+          ? this.glideEnergy
+          : Math.min(60,
+              Math.max(0, (this.glideSpeed - 415) * 0.45));
+        this.glideEntryBanked = true;
+      }
       this.glidePitch = 0.52;
       this.glideClimbSfx = false;
       this.jumpBuffer = 0;
@@ -21257,9 +21706,11 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.glideSpeed = Math.max(330,
             this.glideSpeed + vyTarget * 0.28 * dt);
         } else {
-          // bank empty: ↑ still holds height far better
-          // than cruise, at the cost of forward speed
-          vyTarget = 30 +
+          // bank empty: ↑ cannot hold height for free.
+          // It sinks at the cruise rate so a flare that
+          // spent its bank over a landing can still settle
+          // onto it instead of hovering over the shelf.
+          vyTarget = 110 +
             (this.glideSpeed < 300 ? (300 - this.glideSpeed) * 1.6 : 0);
           this.glideSpeed = Math.max(240, this.glideSpeed - 380 * dt);
         }
@@ -21268,7 +21719,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           Math.min(Math.abs(415 - this.glideSpeed), 300 * dt);
         if (this.vy > 0)
           this.glideEnergy = Math.min(1500,
-            this.glideEnergy + this.vy * dt * 0.55);
+            this.glideEnergy + this.vy * dt * 0.85);
       }
       // the pull-up answers at once: a flare reverses a
       // full dive's fall in about a quarter second, while
@@ -21284,8 +21735,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       // release was free — and tapping against the 6F
       // chimney wall porpoised up it with no wall kick
       // (beam search over real physics, 2026-12-21).
-      if (this.vy < 0)
-        this.glideEnergy = Math.max(0, this.glideEnergy + this.vy * dt);
+      if (this.vy < 0) {
+        // The bank pays for the climb, with a 10px
+        // overdraft so the top of a flare settles instead
+        // of stopping dead; past that, residual upward
+        // momentum is height nobody paid for.
+        this.glideEnergy = Math.max(-10,
+          this.glideEnergy + this.vy * dt);
+        if (this.glideEnergy <= -10) this.vy = Math.max(this.vy, 0);
+      }
       const glideTarget = glideDir * this.glideSpeed;
       this.vx += Math.sign(glideTarget - this.vx) *
         Math.min(Math.abs(glideTarget - this.vx), 1400 * dt);
@@ -22150,6 +22608,21 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.dirty();
       this.emitHud();
     }
+    for (const rw of this.scene.rewards) {
+      if (this.save.exploreRewards.includes(rw.id)) continue;
+      if (Math.abs(cx - rw.x) > 64 || Math.abs(cy - rw.y) > 96)
+        continue;
+      const def = EXPLORE_REWARDS.find((d) => d.id === rw.id);
+      if (!def) continue;
+      this.save.exploreRewards.push(rw.id);
+      this.popup(rw.x, rw.y - 70, `${def.name}を手に入れた`,
+        "#69f0ae", 26);
+      this.toast(`${def.name}：${def.desc}`);
+      this.confetti(rw.x, rw.y - 30, 60);
+      this.sfx("buy");
+      this.dirty();
+      this.emitHud();
+    }
     const [ha, hb] = this.win(this.idxHintsX, cx - 140, cx + 140);
     for (let hi = ha; hi < hb; hi++) {
       const hint = this.idxHints[hi] as Scene["hints"][number];
@@ -22227,6 +22700,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         Math.min(1, Math.max(0, (HUB_Y - (this.py + PH)) / (HUB_Y - HIDDEN_Y))) * 100,
       ) / 100,
       floorId: this.inArena ? 9 : this.districtId,
+      mini: this.miniMap(),
       place: this.placeName(),
       objective: this.objectiveText(),
       emblems: this.emblems(),
@@ -22633,12 +23107,28 @@ if ((this.save.quality === "auto" || this.normal) &&
     // composite over the whole screen every frame, so their
     // margin area is a standing fill cost on a weak GPU;
     // repaints come a little more often and stay smaller
-    const BG_MX = 88, BG_MY = 40, T_MX = 176, T_MY = 104;
+    // cg-main-perf-4f-1222: device report 3 showed work
+    // (update+draw) at 4-8ms while frames ran 25-49fps —
+    // compositing the layer stack dominates. At 1920x1080
+    // the stack was 3.14MP in 普通 and 1.01MP in
+    // パフォーマンス. Margins shrink again and the static
+    // layers paint at a slightly lower resolution than the
+    // dynamic canvas (they are still pictures moved by
+    // transform; the DOM HUD and dynamic lettering keep
+    // full resolution), bringing the stack to ~2.3MP /
+    // ~0.75MP. Repaints come a little more often and each
+    // covers less area.
+    const BG_MX = 48, BG_MY = 24, T_MX = 96, T_MY = 64;
+    // きれい（自動）・きれいMAX never shed layer
+    // resolution; only 普通・軽量・パフォーマンス do
+    const layerDpr = dpr * (this.perf ? 0.8
+      : this.normal || this.light ? 0.85 : 1);
     const sizeLayer = (
       c: HTMLCanvasElement, mx: number, my: number,
     ): boolean => {
       const w = Math.round(cssW + mx * 2), h = Math.round(cssH + my * 2);
-      const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+      const pw = Math.round(w * layerDpr),
+        ph = Math.round(h * layerDpr);
       if (c.width !== pw || c.height !== ph) {
         c.width = pw;
         c.height = ph;
@@ -22670,7 +23160,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       bg.style.display = "none";
     if (!perfFlat && bg.style.display === "none")
       bg.style.display = "";
-    const snap = (v: number) => Math.round(v * dpr) / dpr;
+    const snap = (v: number) =>
+      Math.round(v * layerDpr) / layerDpr;
     // --- backdrop layer (parallax 0.1 / 0.04) ---
     const blueA = this.blueWash > 0.004 ? this.blueWash : 0;
     const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
@@ -22689,7 +23180,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // crossfade/floor-change terms stay exact.
     const bgKey = [
       this.save.quality, Math.round(cssW), Math.round(cssH),
-      Math.round(dpr * 100), theme.motif, theme.skyTop,
+      Math.round(layerDpr * 100), theme.motif, theme.skyTop,
       this.bgPrevTheme?.motif ?? "", fadeQ,
       Math.round(blueA * 8), Math.round(drift * 4),
       Math.round(washAlpha * 8),
@@ -22708,7 +23199,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       const realCtx = this.ctx;
       this.ctx = g;
       try {
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.setTransform(layerDpr, 0, 0, layerDpr, 0, 0);
         g.imageSmoothingEnabled = true;
         g.imageSmoothingQuality = "low";
         g.translate(BG_MX, BG_MY);
@@ -22753,7 +23244,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const terrainKey = [
       this.save.quality, Math.round(cssW), Math.round(cssH),
       perfFlat ? Math.round(this.blueWash * 8) : 0,
-      Math.round(dpr * 100), Math.round(scale * 1000),
+      Math.round(layerDpr * 100), Math.round(scale * 1000),
       this.save.discovered.join(","), this.save.cleared.join(","),
       this.duelUnlocked() ? 1 : 0, this.save.crown ? 1 : 0,
       this.duelFound() ? 1 : 0, this.rebirthUnlocked() ? 1 : 0,
@@ -22763,9 +23254,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     let tDx = -(this.camX - this.layerTerrainCamX) * scale;
     let tDy = -(this.camY - this.layerTerrainCamY) * scale;
     const tLeadX = this.cullPredict
-      ? Math.min(160, Math.abs(this.camVelX) * scale * 0.15) : 0;
+      ? Math.min(56, Math.abs(this.camVelX) * scale * 0.15) : 0;
     const tLeadY = this.cullPredict
-      ? Math.min(96, Math.abs(this.camVelY) * scale * 0.15) : 0;
+      ? Math.min(32, Math.abs(this.camVelY) * scale * 0.15) : 0;
     if (terrainKey !== this.layerTerrainKey ||
         Math.abs(tDx) > T_MX - 24 - tLeadX ||
         Math.abs(tDy) > T_MY - 24 - tLeadY) {
@@ -22790,7 +23281,7 @@ if ((this.save.quality === "auto" || this.normal) &&
             : "#ffffff";
           g.fillRect(0, 0, terr.width, terr.height);
         }
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.setTransform(layerDpr, 0, 0, layerDpr, 0, 0);
         g.imageSmoothingEnabled = true;
         g.imageSmoothingQuality = "low";
         g.translate(T_MX, T_MY);
@@ -28558,6 +29049,21 @@ if ((this.save.quality === "auto" || this.normal) &&
       star4(ctx, shard.x + 16, shard.y - 18 + bob, 5);
       if (this.perf) this.drawTextSign("星のかけら", shard.x, shard.y - 48);
     }
+    // 探索の特殊報酬: a glowing keepsake with its name;
+    // taken ones leave the field for good
+    for (const rw of this.scene.rewards) {
+      if (this.save.exploreRewards.includes(rw.id)) continue;
+      if (rw.x < left - 180 || rw.x > right + 180) continue;
+      const def = EXPLORE_REWARDS.find((d) => d.id === rw.id);
+      if (!def) continue;
+      const bob = this.perf ? 0 : Math.sin(t * 2.4 + rw.x * 0.01) * 4;
+      ctx.fillStyle = def.tier === 3 ? "#ffd93b"
+        : def.tier === 2 ? "#80deea" : "#69f0ae";
+      star4(ctx, rw.x, rw.y + bob, def.tier === 3 ? 17 : 13);
+      ctx.fillStyle = "#ffffff";
+      star4(ctx, rw.x, rw.y + bob, 6);
+      this.drawTextSign(def.name, rw.x, rw.y - 44 + bob);
+    }
     // 探索武器の台座: a stone plinth, the weapon floating
     // over it in its floor colour, and a name plate that
     // says how it is taken (or that it is already held)
@@ -33898,21 +34404,28 @@ export const fmtShort = (n: number): string => {
     v /= 1e4;
     u += 1;
   }
-  // past 無量大数 (10^68) the top unit stacks twice, then
-  // switches to a power suffix so the tag stays short:
-  // 10^136 reads 1無量大数無量大数, 10^308 (near the coin
-  // cap) reads 1溝無量大数^4 instead of repeated units
-  if (u === units.length - 1 && v >= 1e68) {
-    const power = Math.floor(Math.log10(a) / 68);
-    const coeff = a / Math.pow(10, 68 * power);
-    const head = `${sign}${fmtShort(Math.round(coeff))}`;
-    return power <= 2
-      ? `${head}${"無量大数".repeat(power)}`
-      : `${head}無量大数^${power}`;
+  // past 無量大数 (10^68) the notation switches to a power
+  // of 無量大数 so the tag stays short at any size and its
+  // type never has to shrink: 10^136 reads 1.0無量大数^2.00,
+  // 10^6800 reads 無量大数^100. The exponent carries the
+  // size; the mantissa keeps two significant figures.
+  if (u === units.length - 1 && v >= 10000) {
+    const log = Math.log10(a);
+    const exp68 = log / 68;
+    if (exp68 >= 100)
+      return `${sign}無量大数^${Math.round(exp68)}`;
+    const mant = Math.pow(10, log - Math.floor(log));
+    return exp68 >= 10
+      ? `${sign}${trim(mant, 1)}無量大数^${exp68.toFixed(1)}`
+      : `${sign}${trim(mant, 1)}無量大数^${exp68.toFixed(2)}`;
   }
-  const body = v >= 10000 ? fmtShort(v)
+  // a four-digit body before a long unit reads as 千:
+  // 9,999恒河沙 (8 chars) becomes 9.9千恒河沙 (6)
+  const unit = units[u] as string;
+  const body = v >= 1000 && unit.length >= 2
+    ? `${trim(v / 1000, 1)}千`
     : v >= 100 ? fmtExact(v) : trim(v, v >= 10 ? 1 : 2);
-  return `${sign}${body}${units[u]}`;
+  return `${sign}${body}${unit}`;
 };
 const fmtNum = fmtShort;
 
@@ -33923,17 +34436,19 @@ export const fmtCoinsExp = (coins: number, coinExp: number): string => {
   if (!coinExp || coinExp <= 0 || !(coins > 0)) return fmtShort(coins);
   const log = Math.log10(coins) + coinExp;
   if (log < 308) return fmtShort(Math.pow(10, log));
-  const power = Math.floor(log / 68);
-  const coeff = Math.pow(10, log - 68 * power);
-  return `${fmtShort(Math.round(coeff))}無量大数^${power}`;
+  return fmtLog10(log);
 };
 // an amount given as log10, in the same notation
 export const fmtLog10 = (log: number): string => {
   if (!Number.isFinite(log) || log < 0) return "0";
   if (log < 308) return fmtShort(Math.pow(10, log));
-  const power = Math.floor(log / 68);
-  const coeff = Math.pow(10, log - 68 * power);
-  return `${fmtShort(Math.round(coeff))}無量大数^${power}`;
+  const exp68 = log / 68;
+  if (exp68 >= 100) return `無量大数^${Math.round(exp68)}`;
+  const mant = Math.pow(10, log - Math.floor(log));
+  const trim = (v: number) => v.toFixed(1).replace(/\.0$/, "");
+  return exp68 >= 10
+    ? `${trim(mant)}無量大数^${exp68.toFixed(1)}`
+    : `${trim(mant)}無量大数^${exp68.toFixed(2)}`;
 };
 
 // a multiplier (×1.35 while small, ×12.3万 once it is not)
