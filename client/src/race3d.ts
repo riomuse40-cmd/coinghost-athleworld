@@ -1936,6 +1936,21 @@ export class Race3D {
       this.camY,
       cf.z + cf.rz * s.cam.x * ROAD_HALF,
     ];
+    // minimum camera distance: where the course folds back
+    // on itself, the point 1220 behind can land on top of
+    // the kart (measured depth ~0 with the kart far
+    // offroad in a hairpin, sim/kart-camera-sim.ts) and the
+    // kart blows past the frame edge for a few frames.
+    // Normal depth is 27+, so an 18 floor never touches
+    // ordinary framing; when it collapses the camera sits
+    // 18 behind the kart along the track tangent, which
+    // keeps the kart centred (pushing along the away line
+    // instead swung it to the frame edge, measured).
+    if (Math.hypot(camPos[0] - kartPos[0],
+        camPos[2] - kartPos[2]) < 18) {
+      camPos[0] = kartPos[0] - pf.tx * 18;
+      camPos[2] = kartPos[2] - pf.tz * 18;
+    }
     // Aim the yaw just ahead of the kart (10 units, not
     // 38): aiming far up the tangent swung the kart to
     // the frame edge on every bend — measured centre
