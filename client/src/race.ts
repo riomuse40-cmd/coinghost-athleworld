@@ -1115,6 +1115,33 @@ export const playerPlace = (s: RaceState) => {
   return 1 + s.cpus.filter((c) => c.dist > s.player.dist).length;
 };
 
+// One course's stored TA best: the time and the whole
+// ghost recording of the run that set it. A finished run
+// replaces it only when it is strictly faster; a slower
+// run and a time-limit DNF never overwrite the ghost, and
+// a first-ever DNF creates no record at all (the limit
+// time is not a best time). The server ranking applies
+// the same rule to its copy (submitRaceTime).
+export interface TaBestRecord {
+  time: number;
+  bestLap: number;
+  lapTimes: number[];
+  samples: GhostSample[];
+  skin: string;
+  kart: string;
+  name: string;
+  at: number;
+}
+export function taBestUpdate(
+  prev: TaBestRecord | undefined,
+  run: TaBestRecord & { dnf: boolean },
+): { isBest: boolean; best: TaBestRecord | undefined } {
+  const isBest = !run.dnf && (!prev || run.time < prev.time);
+  if (!isBest) return { isBest, best: prev };
+  const { dnf: _dnf, ...best } = run;
+  return { isBest, best };
+}
+
 // coin reward by finishing place, scaled by how deep into
 // the tower the player has cleared so it stays a pleasant
 // side income and never rivals the athletic loop
@@ -4080,12 +4107,13 @@ export function drawRaceHud(
     ctx.fillStyle = p.boostT > 0 ? "#ffa726"
       : p.drifting ? (tier > 0 ? (TIER_COLORS[tier] as string) : ink)
       : perf ? "#455a64" : "rgba(255,255,255,0.8)";
-    const airHint = p.airT > 0
-      ? (p.trickDone
-        ? (p.trickQuality >= 0.72
-          ? "JA大成功！着地で大ブースト"
-          : "JA成功！着地でブースト")
-        : "JAは離れる瞬間！ドリフト／JAキー")
+    // cg-kart-hidden-1222: the air techniques are hidden
+    // — no name, no timing callout, no gauge. Only the
+    // payoff shows, after it has already happened.
+    const airHint = p.airT > 0 && p.trickDone
+      ? (p.trickQuality >= 0.72
+        ? "空中回転！着地で大ブースト"
+        : "空中回転！着地でブースト")
       : p.landT > 0.25 && p.boostT > 0 ? "着地ブースト！"
       : null;
     // no advance hint for shortcuts — they are hidden.
@@ -4105,7 +4133,7 @@ export function drawRaceHud(
         let ahead = ramp.seg * SEG_LEN - lapDist;
         if (ahead < -len / 2) ahead += len;
         if (ahead > 0 && ahead < 7500) {
-          rampHint = viewW < 640 ? "ジャンプ台！離れる瞬間にドリフト／JA" : "ジャンプ台！離れる瞬間にドリフトと同じキーでJA";
+          rampHint = "オレンジのジャンプ台が近い！";
           break;
         }
       }
@@ -4134,16 +4162,7 @@ export function drawRaceHud(
     ctx.fillStyle = perf ? "#cfd8dc" : "rgba(255,255,255,0.25)";
     rr(ctx, bx, by + 2, bw, 14, 7);
     ctx.fill();
-    if (p.airT > 0) {
-      // JA timing gauge: the gold zone is the lip itself
-      // (the left edge) — quality fades to the right
-      const phase = clamp(1 - p.airT / Math.max(0.01, p.airDur), 0, 1);
-      ctx.fillStyle = "rgba(255,213,79,0.55)";
-      rr(ctx, bx, by + 2, bw * 0.22, 14, 7);
-      ctx.fill();
-      ctx.fillStyle = p.trickDone ? "#a5d6a7" : "#ffffff";
-      ctx.fillRect(bx + bw * phase - 2, by - 1, 4, 20);
-    } else if (p.charge > 0) {
+    if (p.charge > 0) {
       ctx.fillStyle = tier > 0 ? (TIER_COLORS[tier] as string) : "#90caf9";
       rr(ctx, bx, by + 2, (bw * p.charge) / 3, 14, 7);
       ctx.fill();
@@ -4197,8 +4216,8 @@ export function drawRaceHud(
     ctx.font = `800 ${viewW < 560 ? 14 : 18}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "rgba(255,255,255,0.9)";
     ctx.fillText(viewW < 560
-      ? "◀▶ ハンドル ・ ドリフト／JAは同じボタン"
-      : "←→ ハンドル ・ Shift／↑ ドリフトとJA（同じキー）・ ↓ ブレーキ",
+      ? "◀▶ ハンドル ・ ドリフトボタンで溜める"
+      : "←→ ハンドル ・ Shift／↑ ドリフト ・ ↓ ブレーキ",
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 90);
   } else if (s.time < 0.8 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;
