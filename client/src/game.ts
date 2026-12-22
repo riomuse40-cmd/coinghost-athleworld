@@ -169,6 +169,88 @@ export const WEAPON_RULE_LABEL: Record<WeaponRule, string> = {
 // deliberate now.
 export const PRETTY_SCALE = 2;
 
+// Reward spectacle by quality (2026-12-22): purchases, lap
+// payouts, technique gains and slot wins erupt on the
+// high-quality side only — 普通・自動 (while it is not
+// shedding) and きれいMAX, plus any 4K-class display,
+// which is always shown beautifully. 軽量・
+// パフォーマンス and a shedding 自動 keep exactly the
+// spectacle they already had: the counts below are the
+// extra coins / rings / stars on top of the existing
+// burst, so zero means untouched. Everything dies within
+// about a second and never blocks input or the centre
+// of the view for long. Prices and payout rates are not
+// part of this table and do not move with it.
+export interface RewardSpectacle {
+  tier: number; // 0 light side .. 3 きれいMAX / 4K
+  coins: number; // extra coin fountain pieces
+  rings: number; // extra expanding light rings
+  stars: number; // extra star sparks
+  shake: number; // screen shake floor for the moment
+  life: number; // seconds the longest piece lives
+}
+export const isFourKDisplay = (
+  cssW: number, cssH: number, deviceDpr: number,
+): boolean =>
+  cssW * deviceDpr >= 3840 || cssH * deviceDpr >= 2160;
+export function rewardSpectacle(
+  quality: QualityMode,
+  opts: { shed?: boolean; fourK?: boolean } = {},
+): RewardSpectacle {
+  // a 4K display lifts the spectacle only when the
+  // quality setting is not itself the light side:
+  // 軽量・パフォーマンス never gain effects, even on
+  // 4K (their resolution still stays native there)
+  if (quality === "pretty" ||
+      (opts.fourK && quality !== "light" &&
+        quality !== "performance"))
+    return { tier: 3, coins: 26, rings: 3, stars: 30, shake: 5, life: 1.1 };
+  // 普通 is a fixed high-side choice and always erupts;
+  // 自動 erupts only while it has not fallen to the
+  // light side under load
+  if (quality === "normal" || (quality === "auto" && !opts.shed))
+    return { tier: 2, coins: 6, rings: 2, stars: 8, shake: 3.5, life: 0.9 };
+  return { tier: quality === "performance" ? 0 : 1,
+    coins: 0, rings: 0, stars: 0, shake: 2.5, life: 0.85 };
+}
+
+// Canvas resolution for a quality mode. A 4K-class
+// display is always shown at its native device pixels,
+// whatever the quality setting says — lightening happens
+// in decoration and physics there, never in resolution,
+// so lettering stays crisp. きれいMAX may still
+// supersample past native inside its pixel budget.
+// Below 4K the per-mode pixel budgets stand as before.
+export function renderDprFor(
+  quality: QualityMode, cssW: number, cssH: number,
+  deviceDpr: number, autoScale: number, budgetScale: number,
+  weakCpu: boolean,
+): number {
+  const dev = deviceDpr || 1;
+  const dprCap =
+    quality === "light" ? 1.1 : quality === "performance" ? 1
+    : quality === "normal" ? 1.25 : quality === "pretty" ? 4 : 1.5;
+  const rawDpr = quality === "pretty"
+    ? Math.min(dprCap, dev * PRETTY_SCALE)
+    : Math.min(dprCap, dev) * autoScale;
+  let dpr = Math.max(0.3, Math.round(rawDpr * 20) / 20);
+  if (quality !== "pretty") {
+    const budget = Math.sqrt(
+      (quality === "performance" ? 420_000
+        : quality === "light" ? (weakCpu ? 650_000 : 800_000)
+        : quality === "normal" ? (weakCpu ? 920_000 : 1_300_000)
+        : (weakCpu ? 1_000_000 : 1_550_000)) *
+        budgetScale / Math.max(1, cssW * cssH));
+    dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 20) / 20));
+  } else {
+    const budget = Math.sqrt(18_000_000 / Math.max(1, cssW * cssH));
+    dpr = Math.max(0.5, Math.min(dpr, Math.round(budget * 100) / 100));
+  }
+  if (isFourKDisplay(cssW, cssH, dev))
+    return quality === "pretty" ? Math.max(dev, dpr) : dev;
+  return dpr;
+}
+
 // A physical skill carried by a skin, a pet, a trail effect, a
 // hat or an outfit: percentages added on top of the base body.
 // Jump is a height bonus; the totals are capped (JUMP_CAP,
@@ -5248,6 +5330,72 @@ interface AutoState {
   afterBuy: string; // decide | climb
 }
 
+// Online duel netcode (2026-12-22): positions beat every
+// PVP_SEND_MS in the arena (was 90ms), each stamped with
+// the sender's server heartbeat time. The drawn opponent
+// is sampled from a timestamped snapshot buffer a short
+// delay behind the newest snapshot, interpolating
+// between the two snapshots that bracket the render
+// time and extrapolating only briefly past the newest —
+// so a late or jittered heartbeat bends the path
+// instead of teleporting the fox. Stale or duplicate
+// stamps are discarded, and a genuine teleport
+// (respawn, match start) snaps at once. Rating ±16,
+// one-time settlement and respawn placement are the
+// server's and do not move with this.
+export const PVP_SEND_MS = 60;
+export const PVP_INTERP_DELAY_MS = 90;
+export const PVP_EXTRAPOLATE_MS = 120;
+export interface RemoteSnapshot { t: number; x: number; y: number }
+export interface RemoteTrack {
+  snaps: RemoteSnapshot[];
+  lastT: number; // newest accepted stamp; older is stale
+}
+export const newRemoteTrack = (): RemoteTrack =>
+  ({ snaps: [], lastT: -Infinity });
+export function pushRemoteSnapshot(
+  track: RemoteTrack, snap: RemoteSnapshot,
+): boolean {
+  if (!Number.isFinite(snap.t) || snap.t <= track.lastT)
+    return false; // stale or duplicate: never rewind
+  const last = track.snaps[track.snaps.length - 1];
+  if (last && Math.hypot(snap.x - last.x, snap.y - last.y) > 420)
+    track.snaps = []; // respawn / teleport: snap, no streak
+  track.snaps.push({ t: snap.t, x: snap.x, y: snap.y });
+  if (track.snaps.length > 12)
+    track.snaps.splice(0, track.snaps.length - 12);
+  track.lastT = snap.t;
+  return true;
+}
+export function sampleRemoteTrack(
+  track: RemoteTrack, renderT: number,
+): { x: number; y: number } | null {
+  const snaps = track.snaps;
+  if (snaps.length === 0) return null;
+  const first = snaps[0] as RemoteSnapshot;
+  const last = snaps[snaps.length - 1] as RemoteSnapshot;
+  if (renderT <= first.t) return { x: first.x, y: first.y };
+  if (renderT >= last.t) {
+    // short extrapolation along the last segment's
+    // velocity, capped in both speed and duration
+    const prev = snaps[snaps.length - 2];
+    if (!prev || last.t <= prev.t) return { x: last.x, y: last.y };
+    const dt = (last.t - prev.t) / 1000;
+    const vx = Math.max(-900, Math.min(900, (last.x - prev.x) / dt));
+    const vy = Math.max(-1100, Math.min(1100, (last.y - prev.y) / dt));
+    const ahead = Math.min(PVP_EXTRAPOLATE_MS, renderT - last.t) / 1000;
+    return { x: last.x + vx * ahead, y: last.y + vy * ahead };
+  }
+  for (let i = 1; i < snaps.length; i++) {
+    const b = snaps[i] as RemoteSnapshot;
+    if (renderT > b.t) continue;
+    const a = snaps[i - 1] as RemoteSnapshot;
+    const u = b.t > a.t ? (renderT - a.t) / (b.t - a.t) : 1;
+    return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+  }
+  return { x: last.x, y: last.y };
+}
+
 // Another player in the tower right now, as the server last
 // reported them; the game smooths their fox between heartbeats.
 export interface OnlinePlayerView {
@@ -5266,6 +5414,9 @@ export interface OnlinePlayerView {
   emoteAt: number;
   emblems: number;
   crown: boolean;
+  // server time of this fox's last heartbeat: the
+  // snapshot stamp the interpolation buffer orders by
+  seenAt?: number;
 }
 
 // PvP arena state as the server referees it, delivered with
@@ -5996,6 +6147,25 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
   }
   return out;
 })();
+// Every floor's branch / shortcut / discovery line, named
+// once so the sim can count them against the built scene:
+// the eastern field's upper shelf road (with its own
+// hidden coins) over the ground road, the hidden room,
+// the westward spring back, and the far lookout. All of
+// it stands east of the floor's technique gate, so no
+// branch ever hops a gate the fox has not learned past.
+export const FLOOR_BRANCHES: {
+  floor: number; name: string; pastGate: boolean;
+}[] = [
+  { floor: 1, name: "翡翠の上の棚の道", pastGate: true },
+  { floor: 2, name: "黄昏の上の棚の道", pastGate: true },
+  { floor: 3, name: "蒼氷の上の棚の道", pastGate: true },
+  { floor: 4, name: "深淵の上の棚の道", pastGate: true },
+  { floor: 5, name: "紫苑の上の棚の道", pastGate: true },
+  { floor: 6, name: "星冠の上の棚の道", pastGate: true },
+  { floor: 7, name: "秘回廊の上の棚の道", pastGate: true },
+  { floor: 8, name: "頂上の上の棚の道", pastGate: true },
+];
 const DOOR_RETURN_X = 72; // far-left move door: back, always open
 // floor 3 only: the duel gate, in the door row east of the
 // return door. Its drawn gate is 88px wide (152..240) and
@@ -7107,7 +7277,7 @@ export function buildWorld(): Scene {
     });
     hints.push({
       id: `explore-${id}-mid`, x: S + 10400, y: F,
-      text: `${name}・東の野の中ほど。上の棚の道と下の道`,
+      text: `${name}・東の野の中ほど。上の棚の道に隠しコイン、下の道に帰り道の扉`,
     });
     hints.push({
       id: `explore-${id}-far`, x: S + 20800, y: F,
@@ -7168,6 +7338,19 @@ export function buildWorld(): Scene {
       plat(S + 1020 + k * 2600, F - (uh - 210), 320, "cloud", true);
       spring(S + 560 + k * 2600, F, 1750);
     }
+    // a find on the upper route itself (2026-12-22): the
+    // shelf road east of the technique gate carries its
+    // own hidden coins, so choosing the high branch over
+    // the ground road pays in discovery, not only in the
+    // view. Same size as the mid-field ground cache —
+    // the field's reward range does not move, and the
+    // spot sits far east of the gate, so no shelf here
+    // can hop a technique wall.
+    const upperUh = 760 + ((4 * 137 + id * 61) % 260);
+    caches.push({
+      id: `explore-upper${id}`, x: S + 10980, y: F - upperUh - 38,
+      base: base * 4,
+    });
     // a stair tower in the middle stretch: four shelves
     // climbing to a lookout, the slow way up beside the
     // springs; the drop back east is the fast way down
@@ -8495,6 +8678,7 @@ export class Game {
   private lastSafe = { x: spawnXFor(1), y: HUB_Y - PH };
 
   private camX = 0; // opening frame: workshop left, route stretching right
+  private seatBoostLatched = false; // gallery seat held through a jump
   private camY = 0;
   // spectate camera: frame everyone, follow one fighter, or
   // roam free (drag / arrow keys / wheel zoom). Purely a
@@ -11104,7 +11288,7 @@ private bubbleCache: {
   private adaptResolution() {
 if (
   this.started && !this.paused && this.adaptWarmup === 0 &&
-  this.save.quality !== "pretty" // MAX never sheds pixels
+  this.save.quality !== "pretty" && !this.fourK // MAX and 4K never shed pixels
 ) {
   this.adaptFrames += 1;
   if (this.adaptCooldown > 0) this.adaptCooldown -= 1;
@@ -11189,7 +11373,7 @@ if (
   }
 }
 if (this.started && !this.paused && this.adaptWarmup === 0 &&
-    this.save.quality !== "pretty") {
+    this.save.quality !== "pretty" && !this.fourK) {
   if (this.budgetCooldown > 0) this.budgetCooldown -= 1;
   if (this.frameEma > 0.026 && this.budgetScale > 0.32) {
     // still missing after every cache: shed pixels
@@ -13987,6 +14171,15 @@ if ((this.save.quality === "auto" || this.normal) &&
   private get pretty() {
     return this.save.quality === "pretty";
   }
+  // a 4K-class display is always shown beautifully:
+  // native resolution and the top spectacle tier,
+  // whatever the quality setting says
+  private get fourK() {
+    return isFourKDisplay(
+      this.cssW || window.innerWidth,
+      this.cssH || window.innerHeight,
+      window.devicePixelRatio || 1);
+  }
   // load shedding for weak devices: when frames still miss at
   // the resolution floor in 軽量/パフォーマンス (or 自動 is
   // struggling), dynamic decoration thins out — fewer wind
@@ -15796,6 +15989,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.pvpKills = state.kills;
       this.save.pvpDeaths = state.deaths;
       this.dirty(true);
+    }
+    // a fighter coming back from a KO respawns on the
+    // mirror side: clear its snapshot buffer so the
+    // drawn fox snaps to the respawn point instead of
+    // interpolating across the arena
+    for (const f of state.players) {
+      const was = this.pvpFighters.get(f.id);
+      if (was?.dead && !f.dead) {
+        const rt = this.onlineRt.get(f.id);
+        if (rt) rt.track = newRemoteTrack();
+      }
     }
     this.pvpFighters.clear();
     for (const f of state.players) this.pvpFighters.set(f.id, f);
@@ -19737,6 +19941,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         grav: 900, icon: "coin",
       });
     }
+    // the lump sum erupts on the high-quality side
+    // (rings and stars over the fountain); the light
+    // side keeps the fountain and popup it already had
+    this.rewardFx(this.px + PW / 2, this.py - 10, "#ffd93b");
     // the goal popup writes the payout breakdown itself —
     // base, speed, and the first-lap share when it applies
     // — so the displayed total is the amount that just
@@ -20098,6 +20306,49 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.emitHud();
   }
 
+  // the high-quality reward eruption: a coin fountain,
+  // expanding light rings and star sparks over the spot
+  // that just paid — a purchase, a lap payout, a technique
+  // learned. Counts come from rewardSpectacle, so 軽量・
+  // パフォーマンス and a shedding 自動 spawn nothing
+  // extra at all; きれいMAX and 4K displays erupt.
+  private rewardFx(x: number, y: number, color: string) {
+    const spec = rewardSpectacle(this.save.quality, {
+      shed: this.shed, fourK: this.fourK,
+    });
+    for (let i = 0; i < spec.coins; i++) {
+      this.spawn({
+        x: x + (Math.random() - 0.5) * 44, y,
+        vx: (Math.random() - 0.5) * 380,
+        vy: -420 - Math.random() * 320,
+        life: spec.life, max: spec.life, color: "#ffd93b",
+        size: 20 + Math.random() * 8, grav: 900, icon: "coin",
+      });
+    }
+    for (let i = 0; i < spec.rings; i++) {
+      this.spawn({
+        x, y: y + 10 + i * 14, vx: 0, vy: 10 + i * 16,
+        life: 0.5 + i * 0.14, max: 0.5 + i * 0.14,
+        color: i % 2 ? "#fff8e1" : color,
+        size: 10 + i * 5, grav: 0, shape: "ring",
+      });
+    }
+    for (let i = 0; i < spec.stars; i++) {
+      const a = (i / Math.max(1, spec.stars)) * Math.PI * 2 +
+        Math.random() * 0.3;
+      const s = 190 + Math.random() * 190;
+      this.spawn({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120,
+        life: 0.55 + Math.random() * 0.4, max: 0.95,
+        color: i % 3 ? "#ffd93b" : color,
+        size: 6 + Math.random() * 5, grav: 420,
+        shape: "star", rot: a,
+      });
+    }
+    if (spec.tier >= 2)
+      this.shake = Math.max(this.shake, spec.shake);
+  }
+
   private buyFx(b: BlockEnt, color: string) {
     b.bounce = 0.32;
     this.burst(b.x + BLOCK / 2, b.y + 4, color, 18, 240);
@@ -20111,6 +20362,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       });
     }
     this.shake = Math.max(this.shake, 2.5);
+    // purchases and technique gains erupt on the
+    // high-quality side; the light side is untouched
+    this.rewardFx(b.x + BLOCK / 2, b.y - 6, color);
   }
 
   private itemPop(b: BlockEnt, icon: string) {
@@ -23069,6 +23323,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!this.benching) this.cb.onHud(hud);
   }
 
+  // allocation-free seals fingerprint for the terrain
+  // layer key (was JSON.stringify every frame)
+  private sealsFingerprint(): number {
+    let sf = 0;
+    for (const k in this.save.seals)
+      sf = (sf * 31 + Number(k) * 8 +
+        (this.save.seals[k] as number)) | 0;
+    return sf;
+  }
+
   // cg-layercache-0836: paint/refresh the two static
   // cache layers and move them by transform. Returns
   // false when layers are unavailable or the quality is
@@ -23118,7 +23382,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     // full resolution), bringing the stack to ~2.3MP /
     // ~0.75MP. Repaints come a little more often and each
     // covers less area.
-    const BG_MX = 48, BG_MY = 24, T_MX = 96, T_MY = 64;
+    // cg-jump-shift-1222: margins shrink again — the two
+    // layers composite over the whole screen every frame
+    // and their margin area is standing fill on the N100
+    // (normal 23.7-31.2fps, update+draw 11-17ms). Lead
+    // caps below shrink with the margins so the repaint
+    // threshold stays positive and no edge can show.
+    const BG_MX = 40, BG_MY = 28, T_MX = 72, T_MY = 48;
     // きれい（自動）・きれいMAX never shed layer
     // resolution; only 普通・軽量・パフォーマンス do
     const layerDpr = dpr * (this.perf ? 0.8
@@ -23160,8 +23430,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       bg.style.display = "none";
     if (!perfFlat && bg.style.display === "none")
       bg.style.display = "";
+    // cg-jump-shift-1222: snap to the dynamic canvas's
+    // device-pixel grid (dpr), not the coarser layerDpr
+    // grid the layers paint at. Two grids made the baked
+    // terrain step against blocks and the fox during a
+    // jump (user 2026-12-22 22:08); one grid steps both
+    // pictures together. The layer picture itself stays
+    // at layerDpr resolution — only its placement locks.
     const snap = (v: number) =>
-      Math.round(v * layerDpr) / layerDpr;
+      Math.round(v * dpr) / dpr;
     // --- backdrop layer (parallax 0.1 / 0.04) ---
     const blueA = this.blueWash > 0.004 ? this.blueWash : 0;
     const drift = 0.5 + 0.5 * Math.sin(this.time * 0.07);
@@ -23188,9 +23465,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     let bgDx = perfFlat ? 0 : -(this.camX - this.layerBgCamX) * 0.1;
     let bgDy = -(this.camY - this.layerBgCamY) * 0.04;
     const bgLeadX = this.cullPredict
-      ? Math.min(64, Math.abs(this.camVelX) * 0.1 * 0.15) : 0;
+      ? Math.min(8, Math.abs(this.camVelX) * 0.1 * 0.15) : 0;
     const bgLeadY = this.cullPredict
-      ? Math.min(32, Math.abs(this.camVelY) * 0.04 * 0.15) : 0;
+      ? Math.min(4, Math.abs(this.camVelY) * 0.04 * 0.15) : 0;
     if (!perfFlat && (bgKey !== this.layerBgKey ||
         Math.abs(bgDx) > BG_MX - 16 - bgLeadX ||
         Math.abs(bgDy) > BG_MY - 16 - bgLeadY)) {
@@ -23248,15 +23525,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.discovered.join(","), this.save.cleared.join(","),
       this.duelUnlocked() ? 1 : 0, this.save.crown ? 1 : 0,
       this.duelFound() ? 1 : 0, this.rebirthUnlocked() ? 1 : 0,
-      JSON.stringify(this.save.seals),
+      this.sealsFingerprint(),
       this.inArena ? 1 : 0, this.fontEpoch,
     ].join("|");
     let tDx = -(this.camX - this.layerTerrainCamX) * scale;
     let tDy = -(this.camY - this.layerTerrainCamY) * scale;
     const tLeadX = this.cullPredict
-      ? Math.min(56, Math.abs(this.camVelX) * scale * 0.15) : 0;
+      ? Math.min(40, Math.abs(this.camVelX) * scale * 0.15) : 0;
     const tLeadY = this.cullPredict
-      ? Math.min(32, Math.abs(this.camVelY) * scale * 0.15) : 0;
+      ? Math.min(16, Math.abs(this.camVelY) * scale * 0.15) : 0;
     if (terrainKey !== this.layerTerrainKey ||
         Math.abs(tDx) > T_MX - 24 - tLeadX ||
         Math.abs(tDy) > T_MY - 24 - tLeadY) {
@@ -23346,36 +23623,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     // and the work-driven governor sheds scale the moment
     // the device cannot hold it. 軽量/パフォーマンス stay
     // at or below native: their promise is frame rate.
-    const dprCap =
-      q === "light" ? 1.1 : q === "performance" ? 1
-      : q === "normal" ? 1.25 : q === "pretty" ? 4 : 1.5;
-    const rawDpr = q === "pretty"
-      ? Math.min(dprCap, (window.devicePixelRatio || 1) * PRETTY_SCALE)
-      : Math.min(dprCap, window.devicePixelRatio || 1) * this.autoScale;
-    let dpr = Math.max(0.3, Math.round(rawDpr * 20) / 20);
-    if (q !== "pretty") {
-      // hard pixel budgets per mode: パフォーマンス
-      // ~0.4MP (flat shapes, big text), 軽量 ~0.6MP with
-      // its backdrop and sprites, 普通 ~1.3MP, 自動
-      // ~1.6MP. A big Linux window at native resolution
-      // was the single largest cost in 普通 — millions of
-      // pixels of backdrop blit and translucent wash a
-      // frame — and bilinear smoothing keeps the capped
-      // picture soft, never mosaic; the governor sheds
-      // further if frames actually miss.
-      const budget = Math.sqrt(
-        (q === "performance" ? 420_000
-          : q === "light" ? (this.weakCpu ? 650_000 : 800_000)
-          : q === "normal" ? (this.weakCpu ? 920_000 : 1_300_000)
-          : (this.weakCpu ? 1_000_000 : 1_550_000)) *
-          this.budgetScale /
-          Math.max(1, cssW * cssH));
-      dpr = Math.max(0.3, Math.min(dpr, Math.round(budget * 20) / 20));
-    }
-    if (q === "pretty") {
-      const budget = Math.sqrt(18_000_000 / Math.max(1, cssW * cssH));
-      dpr = Math.max(0.5, Math.min(dpr, Math.round(budget * 100) / 100));
-    }
+    // Hard pixel budgets per mode live in renderDprFor,
+    // with one override: a 4K-class display always renders
+    // at native device pixels, whatever the setting.
+    const dpr = renderDprFor(
+      q, cssW, cssH, window.devicePixelRatio || 1,
+      this.autoScale, this.budgetScale, this.weakCpu);
     this.lastDpr = dpr;
     const wpx = Math.round(cssW * dpr);
     const hpx = Math.round(cssH * dpr);
@@ -23517,8 +23770,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       const F = STAGE_Y[this.districtId] as number;
       const localX = this.px + PW / 2 - floorOff(this.districtId) -
         (this.districtId === 1 ? HALL_W : 0);
-      if (this.grounded && this.py + PH < F - 200 && localX < 1700)
+      // cg-jump-shift-1222: latch the gallery seat until
+      // landing. Requiring `grounded` dropped the seat the
+      // frame a jump left the ground (and again crossing
+      // F-200 mid-arc), so the camera target jumped and
+      // the whole structure appeared to move during the
+      // jump (user 2026-12-22 22:08).
+      if (this.grounded)
+        this.seatBoostLatched =
+          this.py + PH < F - 200 && localX < 1700;
+      if (localX >= 1700) this.seatBoostLatched = false;
+      if (this.seatBoostLatched)
         seat = Math.max(seat, 0.8);
+    } else {
+      this.seatBoostLatched = false;
     }
     const targetY = this.spectating
       ? focusY - viewH * 0.56
@@ -26245,22 +26510,36 @@ if ((this.save.quality === "auto" || this.normal) &&
     OnlinePlayerView & {
       cx: number; cy: number; seenAt: number;
       vx: number; vy: number; // heartbeat-estimated velocity
+      track: RemoteTrack; // timestamped snapshots (duel)
       emoteStart: number; // local clock when their routine was first seen
     }
   >();
+  // server clock estimate: last serverNow and the local
+  // performance.now() it arrived at, so snapshot stamps
+  // (server time) can be sampled on the render clock
+  private serverNowAt = 0;
+  private serverNowLocalAt = 0;
   private rivalGhost: RivalGhost | null = null;
   private ownEmote = "";
   private ownEmoteUntil = 0;
 
-  setOnlinePlayers(players: OnlinePlayerView[]) {
+  setOnlinePlayers(players: OnlinePlayerView[], serverNow = 0) {
     const now = performance.now();
+    if (serverNow > 0) {
+      this.serverNowAt = serverNow;
+      this.serverNowLocalAt = now;
+    }
     const alive = new Set<string>();
     for (const p of players) {
       alive.add(p.id);
       const cur = this.onlineRt.get(p.id);
       if (!cur) {
+        const track = newRemoteTrack();
+        pushRemoteSnapshot(track,
+          { t: p.seenAt ?? serverNow, x: p.x, y: p.y });
         this.onlineRt.set(p.id, {
           ...p, cx: p.x, cy: p.y, seenAt: now, vx: 0, vy: 0,
+          track,
           emoteStart: p.emote ? now : 0,
         });
       } else {
@@ -26279,6 +26558,14 @@ if ((this.save.quality === "auto" || this.normal) &&
         const emoteStart = p.emote && p.emoteAt !== cur.emoteAt
           ? now
           : cur.emoteStart;
+        // timestamped snapshot for the duel buffer; a
+        // stamp that is not newer than the last one is
+        // the same heartbeat seen again, or an old one
+        // arriving late — either way it must not rewind
+        // the drawn fox
+        if (!cur.track) cur.track = newRemoteTrack();
+        pushRemoteSnapshot(cur.track,
+          { t: p.seenAt ?? serverNow, x: p.x, y: p.y });
         Object.assign(cur, p, { seenAt: now, emoteStart });
         if (jump > 420) {
           cur.cx = p.x;
@@ -26561,13 +26848,32 @@ if ((this.save.quality === "auto" || this.normal) &&
         p.cy = p.y;
         continue;
       }
-      const ageSec = Math.max(0, (now - p.seenAt) / 1000);
-      const leadX = Math.min(0.34, 0.13 + ageSec);
-      const leadY = Math.min(0.22, 0.09 + ageSec * 0.7);
-      const tx = p.x + Math.max(-120, Math.min(120, p.vx * leadX));
-      const ty = p.y + Math.max(-95, Math.min(95, p.vy * leadY));
-      p.cx += (tx - p.cx) * k;
-      p.cy += (ty - p.cy) * k;
+      if (this.inArena && p.track && p.track.snaps.length > 0 &&
+          this.serverNowAt > 0) {
+        // duel: sample the timestamped buffer a short
+        // delay behind the estimated server clock.
+        // Interpolation between stamped snapshots (and a
+        // brief capped extrapolation past the newest)
+        // replaces the old exponential chase, whose
+        // target jumped a heartbeat's travel at once
+        // whenever a late packet landed.
+        const estServerNow = this.serverNowAt +
+          (now - this.serverNowLocalAt);
+        const drawnAt = sampleRemoteTrack(
+          p.track, estServerNow - PVP_INTERP_DELAY_MS);
+        if (drawnAt) {
+          p.cx = drawnAt.x;
+          p.cy = drawnAt.y;
+        }
+      } else {
+        const ageSec = Math.max(0, (now - p.seenAt) / 1000);
+        const leadX = Math.min(0.34, 0.13 + ageSec);
+        const leadY = Math.min(0.22, 0.09 + ageSec * 0.7);
+        const tx = p.x + Math.max(-120, Math.min(120, p.vx * leadX));
+        const ty = p.y + Math.max(-95, Math.min(95, p.vy * leadY));
+        p.cx += (tx - p.cx) * k;
+        p.cy += (ty - p.cy) * k;
+      }
       if (drawn >= maxDrawn) continue;
       if (!this.hystPoint(p, p.cx, p.cy, 110, 140)) continue;
       drawn += 1;
