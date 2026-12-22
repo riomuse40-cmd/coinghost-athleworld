@@ -571,7 +571,7 @@ export function GambleHall(props: GambleHallProps) {
         // full length so count-up and fanfare land
         const pause = tier >= 4 ? 4500 : tier === 3 ? 3800
           : tier === 2 ? 3000 : tier === 1 ? 1700 : 750;
-        window.setTimeout(() => spinRef.current(), pause);
+        window.setTimeout(() => { if (s.auto) spinRef.current(); }, pause);
       }
     }, durs[2]);
   };
@@ -617,6 +617,7 @@ export function GambleHall(props: GambleHallProps) {
     setFlash("");
   };
   const finishSide = (score: number, ratio: number, note: string) => {
+    if (sideFeeLog < 0) return; // no seated fee: nothing to settle twice
     // One settlement rule for every side cabinet: the
     // score divided by that cabinet's divisor (the
     // break-even printed at the seat) is the share of
