@@ -1158,13 +1158,13 @@ export const Actions = {
       slot: slotArg,
       ownerSecret: ownerSecretArg,
     }),
-    response: z.object({ ok: z.boolean() }),
+    response: z.object({ ok: z.boolean(), data: z.string() }),
     async handler(ctx, args) {
       const expected =
         "78ff1fb4a1429482194abd61e5d4b3a703da61ff895e8f7eba797a2076731c9b";
       if ((await sha256Hex(args.code.trim())) !== expected)
-        return { ok: false };
-      if (args.kind === "check") return { ok: true };
+        return { ok: false, data: "" };
+      if (args.kind === "check") return { ok: true, data: "" };
       const db = ctx.db<typeof schema>();
       const owner = await resolveSaveOwner(ctx, args.ownerSecret);
       const rows = await db
@@ -1176,7 +1176,7 @@ export const Actions = {
         .limit(1);
       const row = rows[0];
       const save = row ? parseSave(row.data) : null;
-      if (!row || !save) return { ok: false };
+      if (!row || !save) return { ok: false, data: "" };
       const rec = (key: string): SaveJson => {
         const v = save[key];
         const out =
@@ -1188,13 +1188,13 @@ export const Actions = {
       };
       switch (args.kind) {
         case "coins1m":
-          save.coins = clampCoin(num(save, "coins") + 1_000_000);
-          break;
-        case "coins100m":
           save.coins = clampCoin(num(save, "coins") + 100_000_000);
           break;
-        case "coins10b":
+        case "coins100m":
           save.coins = clampCoin(num(save, "coins") + 10_000_000_000);
+          break;
+        case "coins10b":
+          save.coins = clampCoin(num(save, "coins") + 1_000_000_000_000);
           break;
         case "weapons": {
           const ids = [
@@ -1255,7 +1255,7 @@ export const Actions = {
         .where(
           and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
         );
-      return { ok: true };
+      return { ok: true, data: JSON.stringify(save) };
     },
   }),
 
