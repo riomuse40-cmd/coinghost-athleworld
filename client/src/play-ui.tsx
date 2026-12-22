@@ -63,7 +63,7 @@ type PlayRivalLevelId,
 } from "./play";
 
 export interface PlayScreenProps {
-  // open straight on the 対戦アリーナ shelf (HUD/title button)
+  // open straight on the 勝負アリーナ shelf (HUD/title button)
   initialVersus?: boolean;
   coins: number;
   purseLog: number; // log10 of the whole purse, past any cap
@@ -707,13 +707,13 @@ export function PlayScreen(props: PlayScreenProps) {
               </button>
               <button
                 type="button"
-                aria-label="対戦アリーナ（機械と直接対決するエアホッケー・バッティング・PK・ボクシング）を見る"
+                aria-label="勝負アリーナ（機械と直接対決するエアホッケー・バッティング・PK・ボクシング）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white shadow-[0_10px_28px_rgba(173,20,87,0.45)]"
                 }`}
                 onClick={() => { setCategory("versus"); setTab("airhockey"); setResult(null); }}
               >
-                対戦アリーナ
+                勝負アリーナ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
                   エアホッケー・バッティング・PK・ボクシング（機械が本気で相手）
                 </span>
