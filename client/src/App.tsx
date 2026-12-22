@@ -135,6 +135,7 @@ function writeAccountLocal(a: AccountState) {
     window.localStorage.setItem("cg-player-secret", a.secret);
     window.localStorage.setItem("cg-player-name", a.name);
     window.localStorage.setItem("cg-online", a.online ? "on" : "off");
+    window.localStorage.setItem("cg-glide-auto", a.glideAuto ? "on" : "off");
     window.localStorage.setItem("cg-rating", String(a.rating));
   } catch {
     // storage unavailable: the account still applies this
@@ -182,9 +183,18 @@ function readAccountLocal(): AccountState {
       typeof blob?.online === "boolean"
         ? blob.online
         : legacy("cg-online") !== "off",
-    glideAuto: blob?.glideAuto !== false,
+    glideAuto:
+      typeof blob?.glideAuto === "boolean"
+        ? blob.glideAuto
+        : legacy("cg-glide-auto") !== "off",
     settingsAt: typeof blob?.settingsAt === "number" ? blob.settingsAt : 0,
-    rating: typeof blob?.rating === "number" ? blob.rating : 1500,
+    rating:
+      typeof blob?.rating === "number"
+        ? blob.rating
+        : Number.isFinite(Number(legacy("cg-rating")))
+          && legacy("cg-rating")
+          ? Number(legacy("cg-rating"))
+          : 1500,
     ratedWins: typeof blob?.ratedWins === "number" ? blob.ratedWins : 0,
     ratedLosses:
       typeof blob?.ratedLosses === "number" ? blob.ratedLosses : 0,
@@ -193,8 +203,15 @@ function readAccountLocal(): AccountState {
     ),
     viaGoogle: blob?.viaGoogle === true,
   };
-  if (!account.nameAt) account.nameAt = now;
-  if (!account.settingsAt) account.settingsAt = now;
+  // only a brand-new account stamps now: a restored copy
+  // with zero stamps (legacy keys only, or a Google
+  // adoption that deliberately left them zero) must let
+  // the server's newer name/settings win the next sync,
+  // never overwrite them with the stale local values
+  if (!account.restoredFromLocal) {
+    if (!account.nameAt) account.nameAt = now;
+    if (!account.settingsAt) account.settingsAt = now;
+  }
   // heal every copy from whichever survived
   writeAccountLocal(account);
   // ask the browser not to evict the account under storage
@@ -3043,7 +3060,7 @@ export function App() {
               ① コードを書き出す（いまのスロット{saveSlot}）
             </div>
             <p className={`mt-0.5 text-[14px] font-bold leading-relaxed ${sub}`}>
-              名前・レート・財布は移らないよ。
+              名前・レート・財布は移らないよ。コードは発行から90日まで使える。
             </p>
             <button
               type="button"
@@ -3383,7 +3400,29 @@ export function App() {
     gameRef.current?.setPaused(true);
     const w = window as unknown as { __coinGhost?: unknown };
     const prevCoinGhost = w.__coinGhost;
+    // cg-device-report-1222: the sample scenes draw on the
+    // real screen (a full-screen overlay shown only for
+    // that phase), so the frame intervals include the
+    // cache layers and compositing real play pays. The
+    // old detached canvas measured a picture nobody sees.
+    const overlay = document.createElement("div");
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:80;background:#0d1226;" +
+      "display:none;overflow:hidden";
+    const overlayLabel = document.createElement("div");
+    overlayLabel.textContent =
+      "見本画面を計測中。画面が切り替わるので、操作せずに待ってね";
+    overlayLabel.style.cssText =
+      "position:absolute;left:12px;top:12px;z-index:2;" +
+      "background:rgba(13,18,38,0.85);color:#fff;" +
+      "font:900 15px sans-serif;padding:8px 14px;" +
+      "border-radius:999px;pointer-events:none";
+    overlay.appendChild(overlayLabel);
     const canvas = document.createElement("canvas");
+    canvas.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%";
+    overlay.appendChild(canvas);
+    document.body.appendChild(overlay);
     const save = defaultSave();
     save.quality = hud?.quality ?? "auto";
     save.muted = true;
@@ -3397,7 +3436,13 @@ export function App() {
       let lastUi = 0;
       for (;;) {
         if (autoCancelRef.current) break;
-        const done = measure.autoMeasureAdvance(12);
+        // cg-device-report-1222: 48ms batches with a plain
+        // timer yield. The old 12ms batch + animation-frame
+        // yield idled half the wall time between batches,
+        // which is how the report reached 5m32s on the
+        // N100; progress and the stop button still answer
+        // between batches.
+        const done = measure.autoMeasureAdvance(48);
         const now = performance.now();
         if (done || now - lastUi > 250) {
           lastUi = now;
@@ -3405,19 +3450,22 @@ export function App() {
         }
         if (done) break;
         await new Promise<void>((r) =>
-          requestAnimationFrame(() => r()));
+          window.setTimeout(() => r(), 0));
       }
       if (!autoCancelRef.current) {
         const qualities: QualityMode[] = ["normal", "performance"];
         const current = hud?.quality ?? "auto";
         if (!qualities.includes(current)) qualities.push(current);
+        overlay.style.display = "block";
         const samples =
           await measure.runAutoMeasureSamples(qualities);
+        overlay.style.display = "none";
         setAutoResult(measure.autoMeasureResult(
           (Date.now() - t0) / 1000, samples));
         setAutoProgress(measure.autoMeasureProgress());
       }
     } finally {
+      overlay.remove();
       measure.destroy();
       w.__coinGhost = prevCoinGhost;
       setAutoRunning(false);
@@ -5624,7 +5672,8 @@ export function App() {
                 </div>
                 <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#455a75]">
                   新規150枚の計測専用状態で、頂上まで自動で進めて計測する。
-                  本セーブへ書かない。実時間で数分かかる。
+                  本セーブへ書かない。実時間は2分以内が目安。
+                  見本画面は実画面に表示して、カクつきの回数まで測る。
                   計測のあいだ塔の操作は止まる。
                 </p>
                 <button
