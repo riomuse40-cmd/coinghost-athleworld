@@ -431,6 +431,22 @@ const PVP_WEAPONS: Record<
   suiseikama: { dmg: 110, cd: 0.5, pellets: 1, speed: 900, range: 132, melee: true },
   gingatachi: { dmg: 180, cd: 0.95, pellets: 1, speed: 900, range: 150, melee: true },
   hajimari: { dmg: 260, cd: 1.2, pellets: 1, speed: 900, range: 156, melee: true },
+  // ギャンブル限定武器: main slot / pachinko drops only,
+  // never sold or traded (see GAMBLE_DUEL_DROPS in game.ts)
+  nanatsu: { dmg: 34, cd: 0.9, pellets: 1, speed: 1150, range: 700 },
+  ougonpachi: { dmg: 9, cd: 0.16, pellets: 1, speed: 1520, range: 640 },
+  // 探索武器: pedestals in each floor's exploration field
+  // only, never sold or traded (see EXPLORE_DROPS in game.ts)
+  hisuiyabuki: { dmg: 15, cd: 0.34, pellets: 1, speed: 1420, range: 740 },
+  tasogarehou: { dmg: 23, cd: 0.62, pellets: 1, speed: 1080, range: 640 },
+  souhyoujuu: { dmg: 21, cd: 0.48, pellets: 1, speed: 1680, range: 840 },
+  shinenhou: { dmg: 38, cd: 0.85, pellets: 1, speed: 1120, range: 720 },
+  shionhou: { dmg: 48, cd: 1.0, pellets: 1, speed: 1140, range: 760 },
+  oukanken: { dmg: 105, cd: 1.0, pellets: 1, speed: 900, range: 146, melee: true },
+  gekko: { dmg: 7, cd: 0.3, pellets: 2, speed: 1380, range: 700 },
+  enbu: { dmg: 62, cd: 0.42, pellets: 1, speed: 900, range: 118, melee: true },
+  kyokusei: { dmg: 80, cd: 1.3, pellets: 1, speed: 1240, range: 860 },
+  seikai: { dmg: 300, cd: 1.35, pellets: 1, speed: 900, range: 162, melee: true },
 };
 const pvpWeapon = (id: string) =>
   PVP_WEAPONS[id] ?? (PVP_WEAPONS.pachinko as (typeof PVP_WEAPONS)["pachinko"]);
@@ -439,19 +455,27 @@ const pvpDamage = (id: string, lv: number) =>
 
 // arena format strings: base ("duel" | "ffa" | "team1".."team4"
 // | "rated") plus an optional weapon rule ("-gun" 銃だけ /
-// "-sword" 剣だけ). Each full string is its own slot pool, so
-// a gun-only duel never meets a sword-only one.
+// "-sword" 剣だけ) plus an optional duel map ("-m1" / "-m2";
+// no suffix is the first map, matching older clients). Each
+// full string is its own slot pool, so a gun-only duel never
+// meets a sword-only one, and foxes who picked different
+// maps never meet at all — the map is fixed by the pool,
+// never negotiated mid-match. Anything unrecognised falls
+// back to the plain first-map duel.
 function parseArenaMode(raw: string | undefined): {
   mode: string; base: string; rule: string; teamSize: number;
+  map: number;
 } {
-  const m = /^(duel|ffa|team([1-4])|rated)(?:-(gun|sword))?$/
+  const m = /^(duel|ffa|team([1-4])|rated)(?:-(gun|sword))?(?:-m([12]))?$/
     .exec(raw ?? "");
-  if (!m) return { mode: "duel", base: "duel", rule: "all", teamSize: 1 };
+  if (!m)
+    return { mode: "duel", base: "duel", rule: "all", teamSize: 1, map: 0 };
   return {
     mode: m[0],
     base: m[2] ? `team${m[2]}` : (m[1] as string),
     rule: m[3] ?? "all",
     teamSize: m[2] ? Number(m[2]) : 1,
+    map: m[4] ? Number(m[4]) : 0,
   };
 }
 const weaponFitsRule = (id: string, rule: string) =>
@@ -2708,7 +2732,7 @@ export const Actions = {
         .where(eq(schema.onlinePlayers.id, args.playerId))
         .limit(1);
       const verdict = await secretVerdict(ctx, playerRows[0], args.playerId, args.secret);
-      if (verdict === "bad") return refuse("この名前では登録できない");
+      if (verdict === "bad") return refuse("入力した名前では登録できない");
       if (verdict === "new") {
         const t0 = Date.now();
         await db.insert(schema.onlinePlayers).values({
@@ -3153,7 +3177,7 @@ export const Actions = {
         .limit(1);
       const verdict = await secretVerdict(ctx, playerRows[0], args.playerId, args.secret);
       if (verdict === "bad")
-        return { ok: false, id: 0, reason: "この名前では送れない" };
+        return { ok: false, id: 0, reason: "入力した名前では送れない" };
       if (verdict === "new") {
         const t0 = Date.now();
         await db.insert(schema.onlinePlayers).values({
@@ -3204,7 +3228,7 @@ export const Actions = {
     response: tradeState,
     async handler(ctx, args) {
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
-      if (!me.ok) return tradeFail("この名前では取引できない");
+      if (!me.ok) return tradeFail("入力した名前では取引できない");
       return tradeStateOf(ctx, args.playerId);
     },
   }),
@@ -3241,7 +3265,7 @@ export const Actions = {
     response: tradeState,
     async handler(ctx, args) {
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
-      if (!me.ok) return tradeFail("この名前では取引できない");
+      if (!me.ok) return tradeFail("入力した名前では取引できない");
       const bal = await walletBalance(ctx, args.playerId);
       await walletSet(ctx, args.playerId, bal + coinAmt(args.amount));
       return tradeStateOf(ctx, args.playerId);
@@ -3255,7 +3279,7 @@ export const Actions = {
     response: tradeState,
     async handler(ctx, args) {
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
-      if (!me.ok) return tradeFail("この名前では取引できない");
+      if (!me.ok) return tradeFail("入力した名前では取引できない");
       const bal = await walletBalance(ctx, args.playerId);
       if (bal < coinAmt(args.amount)) return tradeFail("財布のコインが足りない");
       await walletSet(ctx, args.playerId, bal - coinAmt(args.amount));
@@ -3265,13 +3289,13 @@ export const Actions = {
 
   walletWithdrawAll: defineAction({
     description:
-      "取引所の財布の残高を全額引き出す。額はサーバーが残高そのものから決めるので、表示と残高がずれていても財布は空になる。クライアントは成功後に withdrawn の額を手持ちへ足す。財布が空なら withdrawn は0。",
+      "取引所の財布の残高を全額引き出す。額はサーバーが残高自体から決めるので、表示と残高がずれていても財布は空になる。クライアントは成功後に withdrawn の額を手持ちへ足す。財布が空なら withdrawn は0。",
     request: tradeAuth,
     response: tradeState.extend({ withdrawn: z.number() }),
     async handler(ctx, args) {
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
       if (!me.ok)
-        return { ...tradeFail("この名前では取引できない"), withdrawn: 0 };
+        return { ...tradeFail("入力した名前では取引できない"), withdrawn: 0 };
       const bal = await walletBalance(ctx, args.playerId);
       const withdrawn = clampCoin(Math.floor(bal));
       if (withdrawn > 0) await walletSet(ctx, args.playerId, 0);
@@ -3290,7 +3314,7 @@ export const Actions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
-      if (!me.ok) return tradeFail("この名前では取引できない");
+      if (!me.ok) return tradeFail("入力した名前では取引できない");
       if (args.toId === args.playerId)
         return tradeFail("自分には送れない");
       const bal = await walletBalance(ctx, args.playerId);
@@ -3328,7 +3352,7 @@ export const Actions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
-      if (!me.ok) return tradeFail("この名前では取引できない");
+      if (!me.ok) return tradeFail("入力した名前では取引できない");
       const mine = await db
         .select()
         .from(schema.tradeOffers)
@@ -3342,7 +3366,18 @@ export const Actions = {
       if (mine.length >= 8)
         return tradeFail("出品は8つまで。売れるか取り下げてから出してね");
       if (mine.some((o) => o.kind === args.kind && o.itemId === args.itemId))
-        return tradeFail("その品はすでに出品中");
+        return tradeFail("出品中の品は重ねて出せない");
+      // ギャンブル限定武器は取引に出せない: the machine
+      // drop is the only way any fox gets one
+      if (args.kind === "weapon" &&
+          (args.itemId === "nanatsu" || args.itemId === "ougonpachi"))
+        return tradeFail("ギャンブル限定武器は出品できない");
+      // 探索武器も出品できない: the pedestal is the only
+      // way any fox gets one
+      if (args.kind === "weapon" &&
+          ["hisuiyabuki", "tasogarehou", "souhyoujuu",
+           "shinenhou", "shionhou", "oukanken"].includes(args.itemId))
+        return tradeFail("探索武器は出品できない");
       await db.insert(schema.tradeOffers).values({
         sellerId: args.playerId,
         sellerName: me.name,
@@ -3370,7 +3405,7 @@ export const Actions = {
         ...tradeFail(reason), boughtKind: "", boughtItemId: "",
       });
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
-      if (!me.ok) return fail("この名前では取引できない");
+      if (!me.ok) return fail("入力した名前では取引できない");
       const rows = await db
         .select()
         .from(schema.tradeOffers)
@@ -3378,24 +3413,36 @@ export const Actions = {
         .limit(1);
       const offer = rows[0];
       if (!offer || offer.status !== "open")
-        return fail("その出品はもう終わっている");
+        return fail("選んだ出品はもう終わっている");
       if (offer.sellerId === args.playerId)
         return fail("自分の出品は買えない");
       const bal = await walletBalance(ctx, args.playerId);
       if (bal < offer.price)
         return fail("財布のコインが足りない。手持ちから預けてね");
-      await walletSet(ctx, args.playerId, bal - offer.price);
-      await walletSet(ctx, offer.sellerId,
-        (await walletBalance(ctx, offer.sellerId)) + offer.price,
-      );
-      await db
+      // claim the listing first, conditionally: if two
+      // buyers race the same offer, only the update that
+      // still sees status="open" lands, so the item can
+      // never be granted (or paid for) twice
+      const claimed = await db
         .update(schema.tradeOffers)
         .set({
           status: "sold",
           buyerId: args.playerId,
           closedAt: Date.now(),
         })
-        .where(eq(schema.tradeOffers.id, offer.id));
+        .where(
+          and(
+            eq(schema.tradeOffers.id, offer.id),
+            eq(schema.tradeOffers.status, "open"),
+          ),
+        )
+        .returning({ id: schema.tradeOffers.id });
+      if (claimed.length === 0)
+        return fail("選んだ出品はもう終わっている");
+      await walletSet(ctx, args.playerId, bal - offer.price);
+      await walletSet(ctx, offer.sellerId,
+        (await walletBalance(ctx, offer.sellerId)) + offer.price,
+      );
       const now = Date.now();
       await db.insert(schema.tradeEvents).values([
         {
@@ -3429,7 +3476,7 @@ export const Actions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await tradePlayer(ctx, args.playerId, args.secret, args.name);
-      if (!me.ok) return tradeFail("この名前では取引できない");
+      if (!me.ok) return tradeFail("入力した名前では取引できない");
       await db
         .update(schema.tradeOffers)
         .set({ status: "cancelled", closedAt: Date.now() })
@@ -3490,7 +3537,7 @@ export const Actions = {
         .limit(1);
       const verdict = await secretVerdict(
         ctx, playerRows[0], args.playerId, args.secret);
-      if (verdict === "bad") return refuse("この名前では登録できない");
+      if (verdict === "bad") return refuse("入力した名前では登録できない");
       if (verdict === "new") {
         const t0 = Date.now();
         await db.insert(schema.onlinePlayers).values({
@@ -3824,7 +3871,7 @@ export const Actions = {
         .limit(1);
       const verdict = await secretVerdict(
         ctx, playerRows[0], args.playerId, args.secret);
-      if (verdict === "bad") return refuse("この名前では登録できない");
+      if (verdict === "bad") return refuse("入力した名前では登録できない");
       const now = Date.now();
       if (verdict === "new") {
         await db.insert(schema.onlinePlayers).values({

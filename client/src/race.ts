@@ -139,7 +139,7 @@ export interface RaceState {
     speed: number;
     angle: number; // visual slip angle
     steerVis: number;
-    latVel: number; // lateral velocity: steering builds it, grip bleeds it
+    latVel: number; // lateral velocity: steering builds it, counter-steering stops it
     drifting: boolean;
     driftDir: number;
     charge: number; // 0..3
@@ -198,6 +198,10 @@ export interface RaceState {
     at: number; expires: number;
   }[];
   finishPlace: number; // 0 until the player finishes
+  // time limit ran out before the finish: no reward,
+  // no record (an idle kart auto-runs into the rail and
+  // used to crawl home eighth for the place reward)
+  dnf: boolean;
   seed: number;
 }
 
@@ -220,6 +224,29 @@ export const COIN_RESPAWN = 10;
 export const COIN_SPEED_PCT = 1;
 export const coinBoost = (coins: number) =>
   1 + (COIN_SPEED_PCT / 100) * clamp(coins, 0, COIN_MAX);
+// race time limit, as a minimum average speed over the
+// three laps: an idle kart (no steering at all) rides
+// the rail and grass home at 1680-2140 units/s and used
+// to collect the eighth-place reward on every course,
+// while a beginner holding a plain racing line averages
+// 3040-3160 and a drifting driver 3400+. 2350 sits
+// between the two with margin on both sides on all five
+// courses, so only a kart nobody is driving runs out of
+// time. Band measurement 2026-12-22 (sim/race-patrol-sim,
+// ten seeds per course): a beginner model (late steering,
+// brakes for strong curves, no drift) finishes at
+// 80-90% of the limit on the reference seed and never
+// past 90% on any seed at 2350 — at 2380 the ice course
+// sat at 90.1-90.9% on six of ten seeds, systematically
+// over the cap — while the idle kart (<=2140) still
+// times out on every course and seed. Ten-seed band
+// check 2026-12-22: stardust/emerald beginners sat under
+// 80% on 6/10 and 4/10 seeds, so those two limits trim
+// by limitMul (0.985 / 0.99) instead of moving the
+// shared speed and pushing ice over 90%.
+export const RACE_MIN_AVG_SPEED = 2350;
+export const raceTimeLimit = (track: TrackData) =>
+  ((track.len * RACE_LAPS) / RACE_MIN_AVG_SPEED) * track.limitMul;
 const CAMERA_HEIGHT = 1100;
 const CAMERA_DEPTH = 0.84;
 export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
@@ -333,6 +360,10 @@ export interface TrackData {
   coins: TrackCoin[];
   ramps: TrackRamp[];
   grip: number; // ice is slippery, valley is planted
+  // per-course time-limit trim (1 = the shared limit):
+  // the two gentlest circuits run a touch shorter so a
+  // beginner still finishes inside the 80-90% band
+  limitMul: number;
   theme: TrackTheme;
   // minimap outline, normalised 0..1, one point per segment
   map: { x: number; y: number }[];
@@ -351,6 +382,7 @@ interface TrackLayout {
   shape: { radii: number[]; rx: number; rz: number };
   glide: [number, number]; // fractions of the lap
   grip: number;
+  limitMul?: number;
   theme: TrackTheme;
 }
 
@@ -365,6 +397,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     glide: [0.52, 0.6],
     shape: { radii: [1, 1, 0.98, 0.82, 0.95, 1.12, 1.16, 0.94, 0.74, 0.9, 1.1, 1.14, 0.96, 0.8, 0.98, 1.12, 1.05, 0.88, 0.76, 0.95, 1.1, 1.02, 0.94, 1], rx: 300, rz: 220 },
     grip: 1,
+    limitMul: 0.985,
     theme: {
       sky: ["#141b3d", "#3a2a63", "#b5526b", "#f2a65a"], sun: "#ffcc80",
       mountainFar: "#2c2a55", mountainNear: "#1e2b45",
@@ -384,6 +417,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     glide: [0.4, 0.52],
     shape: { radii: [1, 0.92, 0.8, 0.96, 1.14, 1.02, 0.84, 0.96, 1.16, 1.06, 0.9, 0.76, 0.96, 1.12, 1.04, 0.9, 0.8, 0.98, 1.14, 1.0, 0.86, 0.94, 1.06, 0.98], rx: 290, rz: 230 },
     grip: 1.04,
+    limitMul: 0.99,
     theme: {
       sky: ["#1b4d6b", "#2e7d9b", "#7fc8a9", "#f7e3a1"], sun: "#fff3c4",
       mountainFar: "#1e5c46", mountainNear: "#14402f",
@@ -401,7 +435,12 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
       [14, 14, 14, 0, -8],
     ],
     glide: [0.62, 0.72],
-    shape: { radii: [1, 1, 0.86, 1.01, 0.85, 1.05, 0.9, 0.98, 1.07, 0.91, 1.01, 0.87, 1.03, 0.95, 1.06, 0.98, 0.89, 1.02, 0.92, 1.05, 0.96, 0.88, 1.01, 1], rx: 280, rz: 240 },
+    // silhouette softened toward the ellipse 2026-12-22
+    // (radii pulled 15% toward 1): the ten-seed band
+    // check had the drift advantage over 20% on 4/10
+    // seeds here — a braking beginner lost too much on
+    // the tightest bends while a drifting driver did not
+    shape: { radii: [1, 1, 0.881, 1.008, 0.873, 1.042, 0.915, 0.983, 1.06, 0.923, 1.008, 0.889, 1.026, 0.958, 1.051, 0.983, 0.906, 1.017, 0.932, 1.042, 0.966, 0.898, 1.008, 1], rx: 280, rz: 240 },
     grip: 0.86,
     theme: {
       sky: ["#16283f", "#2c4a6b", "#6b9bbd", "#dceef7"], sun: "#ffffff",
@@ -746,7 +785,8 @@ function buildTrack(id: string): TrackData {
   return {
     id, segs, len: segs.length * SEG_LEN, path,
     glideFrom, glideTo, shortcuts, coins, ramps,
-    grip: layout.grip, theme: layout.theme, map,
+    grip: layout.grip, limitMul: layout.limitMul ?? 1,
+    theme: layout.theme, map,
   };
 }
 
@@ -996,6 +1036,7 @@ export function createRace(
     coinTakenAt: track.coins.map(() => -999),
     droppedCoins: [],
     finishPlace: 0,
+    dnf: false,
     seed,
   };
 }
@@ -1417,11 +1458,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       if (tier > 0) {
         p.boostTier = tier;
         // blue is a snap, orange a real shove, purple a
-        // long burn: the tier you release is the reward
-        p.boostT = [0, 0.8, 1.3, 1.9][tier] as number;
+        // long burn: the tier you release is the reward.
+        // Durations/kick raised a touch 2026-12-22: the
+        // ten-seed band check had the drift advantage
+        // under 10% on 3/10 stardust seeds
+        p.boostT = [0, 0.85, 1.4, 2.0][tier] as number;
         p.speed = Math.min(
           MAX_SPEED * (1.24 + 0.09 * tier),
-          p.speed + 340 + p.charge * 210,
+          p.speed + 370 + p.charge * 230,
         );
         p.sjArmT = p.boostT + 0.3; // boost -> drift window
       }
@@ -1569,49 +1613,72 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   p.speed = Math.max(0, p.speed);
 
   // ----- lateral movement -----
-  // Tuned for the wider road (ROAD_HALF 30): steering
-  // still answers at once, but crossing the full width
-  // takes longer and the curve's outward throw is much
-  // gentler, so holding a line no longer means fighting
-  // to stay on the asphalt at all.
+  // No steering help of any kind (user 2026-12-20):
+  // nothing pulls the kart toward the road centre,
+  // nothing straightens it when the stick is released,
+  // and no state (drift, kite, air) quietly cancels
+  // the curve's outward throw. Lateral velocity is
+  // plain inertia — the stick accelerates it sideways,
+  // only counter-steering (or the wall, or slowing
+  // down) takes it away, and a heavier kart answers
+  // slower and carries its slide longer. Releasing
+  // the stick mid-swerve keeps the full sideways
+  // motion; the driver stops it, nobody else does.
   const handling = me.handling * (p.gliding ? s.kite.handling : grip);
-  // inertia: lateral velocity is a state, not a direct
-  // function of the stick. Steering accelerates the kart
-  // sideways, grip bleeds the slide off, and a heavier
-  // kart both answers slower and carries its slide
-  // longer — releasing the stick mid-swerve keeps some
-  // sideways motion instead of stopping dead.
-  const latTarget = p.drifting
-    ? (p.driftDir * 0.5 + steer * 0.32) *
-      Math.max(0.4, speedPct) * (0.85 + 0.15 * grip)
-    : steer * 1.42 * Math.max(0.25, speedPct) * handling *
-      (p.airT > 0 ? 0.55 : 1);
-  // lateral inertia: the slide builds and bleeds over
-  // ~0.35s instead of answering in a frame or two, and
-  // a heavy kart carries it noticeably longer
-  const latRate = (p.drifting ? 3.4 : 4.3) * grip /
-    Math.sqrt(me.weight) * (p.airT > 0 ? 0.4 : 1);
-  p.latVel += (latTarget - p.latVel) *
-    (1 - Math.exp(-latRate * dt));
-  p.x += p.latVel * dt;
+  const speedLat = 0.35 + 0.65 * Math.min(1, speedPct);
+  // sideways acceleration from the stick alone. While
+  // drifting the yawed kart also pulls toward the
+  // drift side for as long as the drift button is
+  // held, and counter-steering outweighs that pull,
+  // so the arc can be widened or reversed by hand.
+  const latAccel = p.drifting
+    ? (p.driftDir * 3.0 + steer * 4.2) * speedLat *
+      (0.85 + 0.15 * grip) / Math.sqrt(me.weight)
+    : steer * 6.4 * speedLat * handling /
+      Math.sqrt(me.weight) * (p.airT > 0 ? 0.5 : 1);
+  // the stick cannot push sideways speed past what
+  // the tires / kite can carry; inertia already past
+  // the cap (a boost fading, a bump) is left alone
+  const latCap = (p.drifting ? 1.2 : 1.55 * handling) *
+    Math.max(0.3, Math.min(1.15, speedPct));
+  const latNext = p.latVel + latAccel * dt;
+  p.latVel = latAccel > 0
+    ? Math.min(latNext, Math.max(p.latVel, latCap))
+    : latAccel < 0
+      ? Math.max(latNext, Math.min(p.latVel, -latCap))
+      : latNext;
   // the curve throws the kart outward into the same
-  // lateral velocity; drifting (or the kite, or sheer
-  // weight) is how you answer it
-  // centrifugal throw grows with speed squared and is
-  // answered by grip and drift, not by the stick alone
+  // lateral velocity, at the same strength drifting,
+  // gliding or airborne — answering it is the
+  // driver's job, with the stick or the drift
   p.latVel -= curve * speedPct * speedPct * dt *
-    (p.drifting ? 0.045 : p.gliding ? 0.1 : p.airT > 0 ? 0.04
-      : 0.3 / Math.sqrt(me.weight) / grip) * 3.2;
+    0.96 / Math.sqrt(me.weight) / grip;
+  // sideways motion is part of the kart's velocity:
+  // as forward speed falls (braking, grass, a stall)
+  // the sideways part falls with it, so a stopped
+  // kart does not keep sliding across the road
+  const velCap = 1.65 * Math.min(1.2, speedPct);
+  p.latVel = clamp(p.latVel, -velCap, velCap);
+  p.x += p.latVel * dt;
   if (Math.abs(p.x) > 1.5) {
-    // the guardrail: a scrape, not a wall
+    // the guardrail is a wall, not a guide: it stops
+    // the kart at the rail, kills the sideways motion
+    // into it and scrubs speed by the impact. It gives
+    // back no inward velocity — leaving the rail is
+    // the driver's own steering
+    const impact = Math.abs(p.latVel);
     p.x = Math.sign(p.x) * 1.5;
-    if (Math.sign(p.latVel) === Math.sign(p.x)) p.latVel *= 0.25;
-    p.speed *= 1 - 0.5 * dt;
+    if (Math.sign(p.latVel) === Math.sign(p.x)) {
+      p.latVel = 0;
+      p.speed *= 1 - Math.min(0.18, impact * 0.09);
+    }
   }
-  p.steerVis += (steer - p.steerVis) * Math.min(1, dt * 10);
+  // the wheel and the kart's nose show the raw input
+  // and the actual slide, unsmoothed and unstraightened
+  p.steerVis = steer;
   const angleTarget = p.drifting
     ? p.driftDir * 0.62
-    : steer * 0.16 * speedPct;
+    : clamp(p.latVel * 0.28 + steer * 0.05, -0.5, 0.5);
   p.angle += (angleTarget - p.angle) * Math.min(1, dt * (p.drifting ? 6.5 : 5) / Math.sqrt(me.weight));
 
   // on a shortcut the same speed covers more course:
@@ -1657,7 +1724,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // lags behind. The road moves; the kart and the
   // horizon stay put.
   const cam = s.cam;
-  cam.x += (p.x * 0.98 - cam.x) * Math.min(1, dt * 7);
+  // exact exponential follow (rate 10/s, 90% in ~230ms):
+  // the old dt*7 lerp took ~320ms to catch a lane change
+  // and its effective rate drifted with the step size
+  cam.x += (p.x * 0.98 - cam.x) * (1 - Math.exp(-dt * 10));
   cam.roll = 0;
   cam.fov = 1;
   const segHere = segAt(s.track, p.dist + PLAYER_Z);
@@ -1819,6 +1889,14 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       c.stallT -= dt;
       cTarget = 0;
     }
+    if (s.time > 6 && c.speed < MAX_SPEED * 0.08 && !c.finishedAt) {
+      c.x += clamp(0 - c.x, -dt * 0.8, dt * 0.8);
+      cTarget = Math.max(cTarget, MAX_SPEED * 0.55);
+    }
+    if (c.dist > s.track.len * (RACE_LAPS - 1)) {
+      if (gap < -2500) cTarget *= 1.018;
+      else if (gap > 2500) cTarget *= 0.992;
+    }
     // CPU mass and engine fade, same physics as the player
     const cMass = Math.max(0.72, Math.min(1.55, cLook.weight));
     const cGap = cTarget - c.speed;
@@ -1952,7 +2030,9 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         // A solid hit also knocks coins loose from both
         // karts — they scatter on the road behind.
         p.speed *= 1 - 0.16 / me.weight;
-        p.x += (p.x < c.x ? -1 : 1) * 0.08 / me.weight;
+        // the shove lands as sideways velocity the
+        // driver then has to catch, not as a teleport
+        p.latVel += (p.x < c.x ? -1 : 1) * 0.55 / me.weight;
         c.speed *= 1 - 0.06 * (me.weight / cLook.weight);
         c.x += (c.x < p.x ? -1 : 1) * 0.05 * (me.weight / cLook.weight);
         const lost = dropCoins(s, p, 3);
@@ -1990,6 +2070,15 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     s.finishPlace = s.mode === "ta" && s.ghost
       ? (s.time < s.ghost.time ? 1 : 2)
       : playerPlace(s);
+    s.phase = "finished";
+  } else if (s.time > raceTimeLimit(s.track)) {
+    // time limit: the race ends where the kart stands.
+    // Crossing the line in the same step counts (the
+    // finish branch above runs first); anything slower
+    // than the limit is a kart nobody drove, and pays
+    // nothing and records nothing.
+    s.dnf = true;
+    s.finishPlace = playerPlace(s);
     s.phase = "finished";
   }
 }
@@ -2910,7 +2999,10 @@ export function drawRace(
   const light = quality === "light";
   const pretty = quality === "pretty";
   const detail = perf ? 0 : light ? 1 : pretty ? 3 : 2;
-  const drawDist = perf ? 55 : light ? 78 : pretty ? 135 : 108;
+  // パフォーマンス: shorter view distance plus a bare
+  // road (below) — the kart screen issued ~5,300 canvas
+  // commands a frame, several times any tower screen
+  const drawDist = perf ? 44 : light ? 78 : pretty ? 135 : 108;
   const p = s.player;
   const theme = s.track.theme;
   const t = s.time + (s.phase === "countdown" ? 3.45 - s.countT : 0);
@@ -2936,10 +3028,15 @@ export function drawRace(
     sky.addColorStop(1, theme.sky[3]);
     ctx.fillStyle = sky;
     ctx.fillRect(-viewW * 0.08, -viewH * 0.08, viewW * 1.16, viewH * 1.16);
+    // bgOffset runs negative through left-hand bends;
+    // a raw % then parks stars/clouds off-screen and
+    // snaps the sun and tower across the sky at every
+    // wrap (the reported background bug on this painter)
+    const wrap01 = (v: number) => ((v % 1) + 1) % 1;
     // stars fading in overhead
     if (!light) {
       for (let i = 0; i < 70; i++) {
-        const sx = ((hash(i * 3 + 1) + s.bgOffset * 0.12) % 1) * viewW;
+        const sx = wrap01(hash(i * 3 + 1) + s.bgOffset * 0.12) * viewW;
         const sy = hash(i * 7 + 2) * horizon * 0.62;
         ctx.globalAlpha = 0.25 + hash(i * 11) * 0.6 * (1 - sy / horizon);
         ctx.fillStyle = "#ffffff";
@@ -2947,8 +3044,9 @@ export function drawRace(
       }
       ctx.globalAlpha = 1;
     }
-    // setting sun with a halo
-    const sunX = viewW * (0.72 - (s.bgOffset % 1) * 0.18);
+    // setting sun with a halo: drifts smoothly with the
+    // heading and never jumps at a wrap
+    const sunX = viewW * (0.63 - 0.09 * Math.sin(s.bgOffset * Math.PI * 2));
     const sunY = horizon * 0.82;
     if (!light) {
       const halo = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, viewH * 0.34);
@@ -2962,7 +3060,7 @@ export function drawRace(
     // clouds drifting past
     ctx.fillStyle = "rgba(255,205,210,0.5)";
     for (let i = 0; i < (light ? 3 : 6); i++) {
-      const cx = (((hash(i * 13 + 4) + t * 0.004 * (1 + i * 0.3) - s.bgOffset * 0.3) % 1.2) - 0.1) * viewW;
+      const cx = (wrap01((hash(i * 13 + 4) + t * 0.004 * (1 + i * 0.3) - s.bgOffset * 0.3) / 1.2) * 1.2 - 0.1) * viewW;
       const cy = horizon * (0.16 + hash(i * 17) * 0.4);
       const cw = viewW * (0.1 + hash(i * 19) * 0.12);
       ellipse(ctx, cx, cy, cw * 0.42, cw * 0.07, "rgba(255,205,210,0.22)");
@@ -2986,7 +3084,9 @@ export function drawRace(
     ridge(viewH * 0.13, theme.mountainNear, s.bgOffset * 1.1, 4.2);
     // the star tower silhouette on its hill: a round
     // observatory tower with a dome and lit round windows
-    const catX = viewW * (0.2 - ((s.bgOffset * 0.8) % 0.9));
+    // the tower crosses the whole sky and wraps only
+    // while fully off-screen on both sides
+    const catX = viewW * (1.2 - wrap01((s.bgOffset * 0.8) / 1.4) * 1.4);
     const catY = horizon + 2;
     const cs = viewH * 0.00115;
     ctx.fillStyle = "#141c33";
@@ -3127,8 +3227,13 @@ export function drawRace(
     }
     const r1 = p1.w / 7, r2 = p2.w / 7;
     // dirt shoulder outside the rumble strip (not on
-    // the glide bridge), the same brown band as 3D
-    if (!inGlide) {
+    // the glide bridge), the same brown band as 3D.
+    // パフォーマンス skips shoulder, rumble and lane
+    // dashes: ground + asphalt alone keep the road edge
+    // unmistakable, at four fewer quads per row. The
+    // shortcut spill and glide pad below still draw —
+    // those are gameplay cues, not decoration.
+    if (!inGlide && !perf) {
       const dCol = perf ? "#c9b096" : alt ? "#8d6e63" : "#7a5c4d";
       const dw1 = p1.w * 0.3, dw2 = p2.w * 0.3;
       quad(p1.x - p1.w - r1 - dw1, p1.y + b1, p1.x - p1.w - r1, p1.y + b1,
@@ -3140,8 +3245,10 @@ export function drawRace(
     const rumble = isStart
       ? (seg.index % 2 ? "#263238" : "#ffffff")
       : alt ? "#e53935" : "#f5f5f5";
-    quad(p1.x - p1.w - r1, p1.y + b1, p1.x - p1.w, p1.y + b1, p2.x - p2.w, p2.y + b2, p2.x - p2.w - r2, p2.y + b2, perf ? "#b0bec5" : inGlide ? "#42a5f5" : rumble);
-    quad(p1.x + p1.w + r1, p1.y - b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x + p2.w + r2, p2.y - b2, perf ? "#b0bec5" : inGlide ? "#42a5f5" : rumble);
+    if (!perf) {
+      quad(p1.x - p1.w - r1, p1.y + b1, p1.x - p1.w, p1.y + b1, p2.x - p2.w, p2.y + b2, p2.x - p2.w - r2, p2.y + b2, inGlide ? "#42a5f5" : rumble);
+      quad(p1.x + p1.w + r1, p1.y - b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x + p2.w + r2, p2.y - b2, inGlide ? "#42a5f5" : rumble);
+    }
     // asphalt with a dusk sheen (a bridge deck over the
     // glide zone, planks catching the light)
     quad(p1.x - p1.w, p1.y + b1, p1.x + p1.w, p1.y - b1, p2.x + p2.w, p2.y - b2, p2.x - p2.w, p2.y + b2,
@@ -3222,8 +3329,8 @@ export function drawRace(
         }
       }
     }
-    // lane dashes
-    if (alt && !isStart) {
+    // lane dashes (not in パフォーマンス: bare road)
+    if (alt && !isStart && !perf) {
       const l1 = p1.w * 0.014, l2 = p2.w * 0.014;
       for (const laneX of [-1 / 3, 1 / 3]) {
         quad(
@@ -4081,7 +4188,7 @@ export function drawRaceHud(
       : perf ? "#37474f" : "#ffe082";
     ctx.fillText(
       revState === "early" ? "早すぎ！一度離して、2で押し直して"
-      : revState === "perfect" ? "そのまま押しっぱなし！スタートダッシュ"
+      : revState === "perfect" ? "離さず押しっぱなし！スタートダッシュ"
       : revState === "late" ? "押しっぱなしで小さくダッシュ"
       : viewW < 560
         ? "2でドリフト押しっぱなし！"

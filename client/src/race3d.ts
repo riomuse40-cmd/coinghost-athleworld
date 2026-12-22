@@ -1928,15 +1928,30 @@ export class Race3D {
     else
       this.camY += (camYTarget - this.camY) *
         Math.min(1, dt * 1.9);
+    // cam.x already targets p.x * 0.98 in the physics;
+    // applying 0.98 again here left a permanent sideways
+    // offset at the road edge
     const camPos: V3 = [
-      cf.x + cf.rx * s.cam.x * ROAD_HALF * 0.98,
+      cf.x + cf.rx * s.cam.x * ROAD_HALF,
       this.camY,
-      cf.z + cf.rz * s.cam.x * ROAD_HALF * 0.98,
+      cf.z + cf.rz * s.cam.x * ROAD_HALF,
     ];
+    // Aim the yaw just ahead of the kart (10 units, not
+    // 38): aiming far up the tangent swung the kart to
+    // the frame edge on every bend — measured centre
+    // offset up to 206px on a 390px-wide screen (past
+    // the edge) with the far aim, ~90px with this one.
+    // The pitch stays at the old framing (tan 0.187
+    // below horizontal, plus the glide lift) so the
+    // horizon and the kart's height on screen do not
+    // move; only the yaw centres on the kart.
+    const lookX = pf.x + pf.tx * 10 + pf.rx * p.x * ROAD_HALF * 0.98;
+    const lookZ = pf.z + pf.tz * 10 + pf.rz * p.x * ROAD_HALF * 0.98;
+    const lookHd = Math.hypot(lookX - camPos[0], lookZ - camPos[2]);
     const lookPos: V3 = [
-      pf.x + pf.tx * 38 + pf.rx * p.x * ROAD_HALF * 0.98,
-      pf.y + 2.7 + lift * 0.55,
-      pf.z + pf.tz * 38 + pf.rz * p.x * ROAD_HALF * 0.98,
+      lookX,
+      this.camY - 0.187 * lookHd + p.height * 1.4,
+      lookZ,
     ];
     // horizon stays level: no camera roll, ever
     const up: V3 = [0, 1, 0];
