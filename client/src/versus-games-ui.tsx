@@ -1,4 +1,4 @@
-// 遊び広場 対戦アリーナ: eight head-to-head games against
+// 遊び広場 勝負アリーナ: eight head-to-head games against
 // a 機械 that actually plays — connect-four reads ahead,
 // the air-hockey keeper tracks the puck, the pitcher mixes
 // pitch types, the PK keeper learns your favourite side,
