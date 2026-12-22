@@ -378,7 +378,10 @@
      the bulk-buy bar drops with them instead of riding
      up into the HUD info column */
   .cg-touch { transform: scale(0.84); transform-origin: bottom center; }
-  .cg-bulk { bottom: 9.75rem; }
+  /* 10.75rem: the scaled touch container is ~171px tall
+     at 390 wide, so 9.75rem (156px) let the bar's bottom
+     edge ride over the attack key's top (sim/short590) */
+  .cg-bulk { bottom: 10.75rem; }
   /* cg-duel-play-0618: 390x590 duel lobby + play plaza.
      The duel sheet's fixed head (shop / name / tabs)
      compresses so the lobby's own controls start inside
