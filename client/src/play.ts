@@ -1535,20 +1535,36 @@ export const hockeyScoreDivisor = (
 ): number =>
   1 + 0.18 * Math.pow(Math.min(90, Math.max(0, upgradeLvTotal)) / 90, 1.3) +
   Math.max(0, gearPower) * 0.009;
+// A still mallet can fluke a 4-5 loss (deflections do
+// the scoring), and at full value that idle ceiling
+// settled above a weak player who actually played and
+// lost 2-5 (measured 2026-12-22: idle 0.523x vs bad
+// 0.130x). Goals alone cannot separate the two — four
+// fluked goals outscore two earned ones — so a loss or
+// draw is scaled by how much the mallet actually moved
+// (activity 0 = never moved, 1 = played the match):
+// a quarter value standing still, full value playing.
+// Wins are untouched: beating the opponent pays the
+// same however the mallet travelled.
+export const hockeyActivityFactor = (activity: number): number =>
+  0.25 + 0.75 * Math.max(0, Math.min(1, activity));
 export const hockeyRawScore = (
   me: number, cpu: number, tier: number, bankGoals = 0,
+  activity = 1,
 ): number => Math.round(
   (me * 170 + (me > cpu ? 450 : 0) +
     Math.max(0, 5 - cpu) * 40 + (me === cpu ? 150 : 0) +
     // 壁反射ゴール: the portrait rink's own shot pays
     // raw score on top of its shard bonus
     Math.min(3, Math.max(0, bankGoals)) * 35) *
-  hockeyScoreMul(tier));
+  hockeyScoreMul(tier) *
+  (me > cpu ? 1 : hockeyActivityFactor(activity)));
 export const hockeyConvertScore = (
   me: number, cpu: number, tier: number,
   upgradeLvTotal: number, gearPower: number, bankGoals = 0,
+  activity = 1,
 ): number => Math.round(
-  hockeyRawScore(me, cpu, tier, bankGoals) /
+  hockeyRawScore(me, cpu, tier, bankGoals, activity) /
   hockeyScoreDivisor(upgradeLvTotal, gearPower));
 // 勝ち抜き挑戦: one fee, from the chosen opponent up to
 // the eighth in a row, with a continue / cash-out choice
@@ -2463,7 +2479,12 @@ export const bossScore = (
 ): number => !moved ? 0 : Math.floor(
   (Math.max(0, Math.min(1, dealtFrac)) * 330 + counters * 8 +
     phaseBreaks * 25 +
-    (win ? 200 + Math.max(0, timeLeftSec) * 0.9 : 0)) *
+    // 撃破ボーナス260: at 200 the skilled line (top boss,
+    // 12 counters, 3 breaks, 90s left) won only 61.6% of
+    // sessions against the 900 rival, the lowest of the
+    // nine published kinds; 260 lifts it past 70% while
+    // idle stays exactly 0 (measured 2026-12-22)
+    (win ? 260 + Math.max(0, timeLeftSec) * 0.9 : 0)) *
   bossScoreMul(tier));
 // Score conversion (2026-12-21 settlement fix, same shape
 // as the slash arena): the raw score grows with the
