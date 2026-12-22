@@ -16,8 +16,12 @@
 // The other gambling games live here too, settled the
 // same way: fee in, chips out as coins.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { fmtLog10 } from "./game";
+import { fmtLog10, GAMBLE_DUEL_DROPS, weaponById, type GambleDuelSource } from "./game";
 import { ReelColumn } from "./reel";
+import {
+SLOT_POOL_RATE, SLOT_SYMBOLS, arrangeNearMiss, gridMultiplier,
+pickSlotSymbol, reachInfo, reelDurations, winTierFor,
+} from "./slot-logic";
 import { BlackjackGame } from "./cards-ui";
 import { HighLowGame, PokerGame, SlotGame } from "./more-games-ui";
 import { DiceGame } from "./extra-games-ui";
@@ -48,30 +52,21 @@ export interface GambleHallProps {
   onJackpot: (log: number) => void;
   onBuyUpgrade: (id: string, count: number) => number;
   onDrop: (outcome: "win" | "lose" | "draw", ratio: number) => string[];
+  // ギャンブル限定武器: pity counters + ownership for the
+  // rate/ceiling line, and the per-spin / per-session roll
+  duelPity: { slot: number; pachinko: number };
+  ownedWeapons: string[];
+  onDuelDrop: (source: GambleDuelSource) => string | null;
   onClose: () => void;
 }
 
-// Paytable (user's latest explicit spec 2026-12-20;
-// no upgrades / no incremental element):
-// 777 = 600x, ★★★ = 50x, ◆◆◆ = 10x, ●▲■✦ = 4x
-// (lowest 4x, next 10x, next 50x). Appearance rates:
-// 7 = 4%, every other symbol 16% each — rarity never
-// changes the rate among non-7 symbols. Per line EV
-// = .04^3*600 + .16^3*(50+10+4+4+4+4) = 0.3497, so
-// the five lines return about 174.8% of the bet
-// (about 176.8% counting the 2% jackpot pool);
-// 400k-spin simulation: RTP 174.2%, some line triples
-// on about 11.7% of spins. Pairs pay 0.
-const SYMBOLS = [
-  { mark: "7", color: "#e53935", pay: 600, weight: 4 },
-  { mark: "★", color: "#f9a825", pay: 50, weight: 16 },
-  { mark: "◆", color: "#8e24aa", pay: 10, weight: 16 },
-  { mark: "●", color: "#1e88e5", pay: 4, weight: 16 },
-  { mark: "▲", color: "#43a047", pay: 4, weight: 16 },
-  { mark: "■", color: "#fb8c00", pay: 4, weight: 16 },
-  { mark: "✦", color: "#00acc1", pay: 4, weight: 16 },
-] as const;
-const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]] as const;
+// Paytable, draw rates, line judging, reach and the
+// near-miss arrangement live in slot-logic.ts (pure, so
+// the rates are measured headlessly with the shipped
+// functions): 777=600x, ★★★50x, ◆◆◆10x, ●▲■✦4x,
+// 7 at 3.6%, other symbols 14.4% each, blank 10%,
+// no upgrades. Pairs pay 0 and never show as a win.
+const SYMBOLS = SLOT_SYMBOLS;
 
 const logAdd = (a: number, b: number): number => {
   if (a <= 0) return b;
@@ -79,35 +74,6 @@ const logAdd = (a: number, b: number): number => {
   const hi = Math.max(a, b);
   return hi + Math.log10(1 + Math.pow(10, Math.min(a, b) - hi));
 };
-
-// one machine's payout multiplier for a 3x3 grid
-function gridMultiplier(grid: number[]): { mul: number; label: string; jackpot: boolean; cells: number[] } {
-  let mul = 0;
-  let label = "";
-  let bestPay = -1;
-  const cells: number[] = [];
-  for (const line of LINES) {
-    const [a, b, c] = line.map((i) => grid[i] as number) as [number, number, number];
-    if (a === b && b === c) {
-      const sym = SYMBOLS[a] as typeof SYMBOLS[number];
-      mul += sym.pay;
-      cells.push(...line);
-      if (sym.pay > bestPay) { bestPay = sym.pay; label = `${sym.mark}${sym.mark}${sym.mark} ${sym.pay}倍`; }
-    }
-  }
-  // any 777 line takes the jackpot pool too — the seat
-  // text promises it for 777, and the old middle-line-only
-  // rule made four of the five 777s quietly skip the pool
-  const jackpot = LINES.some((line) =>
-    line.every((i) => grid[i] === 0));
-  // ONLY a real three-in-a-line pays. The old pair/scatter
-  // consolation paid on grids where nothing was aligned,
-  // so wins appeared from nowhere (user report:
-  // 揃ってなくても揃ったことになってる) and it pushed
-  // the return rate past 160%, making every other way
-  // to earn coins pointless.
-  return { mul, label, jackpot, cells: [...new Set(cells)] };
-}
 
 type BetChoice =
   | { kind: "fixed"; log: number; label: string }
@@ -124,25 +90,103 @@ const BETS: BetChoice[] = [
   { kind: "share", share: 1, label: "全ベット" },
 ];
 
+// Direct bet entry: a plain amount (12345), a unit amount
+// (3.5億, 12無量大数, 2無量大数^3, 1無量大数無量大数), or a
+// share of the purse (25%). Everything settles in log10,
+// so the parsed log IS the bet the seat charges and the
+// settlement base — display, charge and payout cannot
+// drift apart. Over-purse, under-one-coin and malformed
+// input are rejected with a reason, never clamped quietly.
+export const BET_UNITS: [string, number][] = [
+  ["無量大数", 68], ["不可思議", 64], ["那由他", 60],
+  ["阿僧祇", 56], ["恒河沙", 52], ["極", 48], ["載", 44],
+  ["正", 40], ["澗", 36], ["溝", 32], ["穣", 28],
+  ["𥝱", 24], ["秭", 24], ["垓", 20], ["京", 16],
+  ["兆", 12], ["億", 8], ["万", 4], ["千", 3], ["百", 2],
+];
+const coeffLog10 = (text: string): number | null => {
+  // log10 of a decimal string of any length, from its
+  // leading digits (a 200-digit plain amount stays exact
+  // in log space instead of overflowing Number)
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  const [intPart = "", fracPart = ""] = text.split(".");
+  const digits = (intPart + fracPart).replace(/^0+/, "");
+  if (!digits) return null;
+  const lead = digits.slice(0, 15);
+  const exponent = intPart.replace(/^0+/, "").length > 0
+    ? intPart.replace(/^0+/, "").length - 1
+    : -(fracPart.match(/^0*/)?.[0].length ?? 0) - 1;
+  return Math.log10(Number(lead) / Math.pow(10, lead.length - 1)) + exponent;
+};
+export type BetParse =
+  | { ok: true; log: number }
+  | { ok: false; error: string };
+export function parseBetInput(raw: string, purseLog: number): BetParse {
+  const text = raw
+    .replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10))
+    .replace(/．/g, ".").replace(/％/g, "%")
+    .replace(/[\s,，_]/g, "")
+    .replace(/枚$/, "");
+  if (!text) return { ok: false, error: "賭け金を入れてね" };
+  if (!Number.isFinite(purseLog))
+    return { ok: false, error: "コインが足りない" };
+  let log: number | null = null;
+  if (text.endsWith("%")) {
+    const v = Number(text.slice(0, -1));
+    if (!/^\d+(\.\d+)?%$/.test(text) || !(v > 0))
+      return { ok: false, error: "割合は数字と%で入れてね（例 25%）" };
+    if (v > 100) return { ok: false, error: "割合は100%までだよ" };
+    log = purseLog + Math.log10(v / 100);
+  } else {
+    const power = text.match(/^(\d+(?:\.\d+)?)無量大数\^(\d+)$/);
+    const stacked = text.match(/^(\d+(?:\.\d+)?)((?:無量大数)+)$/);
+    if (power) {
+      const c = coeffLog10(power[1] as string);
+      const n = Number(power[2]);
+      if (c === null || !Number.isInteger(n) || n < 1 || n > 10000)
+        return { ok: false, error: "数字と単位で入れてね（例 3.5億）" };
+      log = c + 68 * n;
+    } else if (stacked && (stacked[2] as string).length > 4) {
+      const c = coeffLog10(stacked[1] as string);
+      if (c === null)
+        return { ok: false, error: "数字と単位で入れてね（例 3.5億）" };
+      log = c + 68 * ((stacked[2] as string).length / 4);
+    } else {
+      const unit = BET_UNITS.find(([name]) => text.endsWith(name));
+      const coeff = unit ? text.slice(0, -unit[0].length) : text;
+      const c = coeffLog10(coeff);
+      if (c === null)
+        return { ok: false, error: "数字と単位で入れてね（例 12345・3.5億・25%）" };
+      log = c + (unit ? unit[1] : 0);
+    }
+  }
+  if (log === null || !Number.isFinite(log))
+    return { ok: false, error: "数字と単位で入れてね（例 12345・3.5億・25%）" };
+  if (log < 0) return { ok: false, error: "賭け金は1枚以上にしてね" };
+  if (log > purseLog + 1e-9)
+    return { ok: false, error: `所持金を超えている（所持 ${fmtLog10(purseLog)}枚）` };
+  return { ok: true, log };
+}
+
 const SIDE_GAMES = [
   { id: "pachinko", name: "パチンコ", symbol: "●", color: "#42a5f5",
     desc: "オート発射で大当たり抽選", pay: "大当たりで跳ねる" },
   { id: "roulette", name: "ルーレット", symbol: "◎", color: "#e53935",
-    desc: "赤黒・数字に賭ける", pay: "数字的中42倍・赤黒2.3倍" },
+    desc: "赤黒・数字に賭ける", pay: "数字的中34倍・赤黒1.9倍" },
   { id: "horserace", name: "競馬", symbol: "馬", color: "#66bb6a",
     desc: "6頭の狐レースに賭ける", pay: "人気薄ほど高配当" },
   { id: "wheel", name: "ホイール", symbol: "✿", color: "#ab47bc",
-    desc: "大きな円盤を回す", pay: "12倍マスあり・当たり約7割5分" },
+    desc: "大きな円盤を回す", pay: "7倍マスあり・当たりは半分" },
   { id: "pusher", name: "コイン落とし", symbol: "◉", color: "#ffb300",
     desc: "山を押して落とす", pay: "金のコイン220点" },
   { id: "scratch", name: "スクラッチ", symbol: "？", color: "#ec407a",
-    desc: "9マス削ってそろえる", pay: "7がそろえば15倍・当たり約8割" },
+    desc: "9マス削ってそろえる", pay: "7がそろえば6.8倍" },
   { id: "bingo", name: "ビンゴ", symbol: "▦", color: "#26a69a",
     desc: "数字をそろえて配当", pay: "全部そろえば大当たり" },
   { id: "blackjack", name: "ブラックジャック", symbol: "21", color: "#5c6bc0",
     desc: "21を目指すカード勝負", pay: "持ち点が配当" },
   { id: "poker", name: "ポーカー", symbol: "♠", color: "#8e24aa",
-    desc: "CPUと役勝負", pay: "強い役ほど高配当" },
+    desc: "機械と役勝負", pay: "強い役ほど高配当" },
   { id: "highlow", name: "ハイ＆ロー", symbol: "⇅", color: "#fb8c00",
     desc: "次のカードを当てる", pay: "連続で跳ね上がる" },
   { id: "dice", name: "ダイス", symbol: "⚄", color: "#26c6da",
@@ -150,18 +194,29 @@ const SIDE_GAMES = [
   { id: "minislot", name: "ミニスロット", symbol: "★", color: "#fdd835",
     desc: "リールを止める腕試し", pay: "星がそろえば大当たり" },
   { id: "crash", name: "星屑クラッシュ", symbol: "墜", color: "#26c6da",
-    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約112%" },
+    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約95%" },
 ] as const;
 type SideId = (typeof SIDE_GAMES)[number]["id"];
 
 // Settlement divisor per cabinet (see finishSide): the
 // score that returns exactly the bet. Shown at the seat
 // so the break-even point is never a mystery.
+// 2026-12-22 side-cabinet measurement (sim/gamble-
+// patrol-sim.ts, hall power 0): every cabinet's expected
+// return under its normal/auto strategy sits under the
+// fee, around the main slot's level. Chip cabinets
+// settle at 1000 chips = the bet; their per-round pays
+// carry the margin. Score cabinets' divisors sit above
+// a normal session's
+// mean score (pachinko at its strongest launch setting,
+// the others under their hint/optimal play), so a good
+// session still profits and an average one does not.
 const SIDE_DIVISORS: Record<string, number> = {
-  pachinko: 1400, roulette: 900, horserace: 900,
-  wheel: 900, pusher: 700, scratch: 900, bingo: 900,
-  blackjack: 900, poker: 700, highlow: 900,
-  dice: 950, minislot: 400, crash: 900,
+  roulette: 1000, horserace: 1000,
+  wheel: 1000, scratch: 1000, bingo: 1000,
+  blackjack: 1000, crash: 1000,
+  pachinko: 5100, pusher: 7900, poker: 1290,
+  highlow: 1410, dice: 1770, minislot: 665,
 };
 
 export function GambleHall(props: GambleHallProps) {
@@ -180,20 +235,32 @@ export function GambleHall(props: GambleHallProps) {
   // next bet leaves. Every other cabinet's auto runs
   // fast instead (see gamble-ui.tsx); only this one
   // is deliberately slow.
-  const spinSec = 1.6;
+  // reel stop times come from reelDurations() in
+  // slot-logic.ts: left 0.64s, middle 1.12s, right 1.6s,
+  // stretched by a reach (up to 3.4s for a 7 reach)
   // the floor first: pick a cabinet, then sit at it
   const [view, setView] = useState<"floor" | "slot" | SideId>("floor");
   const [leaveAsk, setLeaveAsk] = useState(false);
   const [betIdx, setBetIdx] = useState(4);
+  const [customLog, setCustomLog] = useState<number | null>(null);
+  const [betText, setBetText] = useState("");
+  const [betError, setBetError] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
   const [grid, setGrid] = useState<number[]>([0, 1, 2, 3, 4, 5, 0, 1, 2]);
   const [spinKey, setSpinKey] = useState(0);
-  const [reachSpin, setReachSpin] = useState(false);
+  const [durations, setDurations] = useState<[number, number, number]>([640, 1120, 1600]);
+  // reach staging level (the pair's pay), revealed only
+  // when the middle reel stops; 0 = no reach on show
+  const [reachGlow, setReachGlow] = useState(0);
+  // lever pull amount 0..1; drag, click, key and auto
+  // all drive the same knob
+  const [leverPull, setLeverPull] = useState(0);
+  const [leverDrag, setLeverDrag] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [auto, setAuto] = useState(false);
   const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState("");
-  const [winTier, setWinTier] = useState(0); // 0 none 1 small 2 big 3 huge
+  const [winTier, setWinTier] = useState(0); // 0 none 1 small 2=10x 3=50x 4=600x
   const [shownWinLog, setShownWinLog] = useState(-1);
   const [shownNetSign, setShownNetSign] = useState(0);
   const [winCells, setWinCells] = useState<number[]>([]);
@@ -211,11 +278,39 @@ export function GambleHall(props: GambleHallProps) {
   propsRef.current = props;
 
   const bet = BETS[betIdx] as BetChoice;
-  const betLog = bet.kind === "fixed"
+  const presetLog = bet.kind === "fixed"
     ? bet.log
     : props.purseLog + Math.log10(bet.share);
-  const isAll = bet.kind === "share" && bet.share === 1;
-  const canBet = Number.isFinite(props.purseLog) && betLog <= props.purseLog + 1e-9 && betLog > 0;
+  const betLog = customLog ?? presetLog;
+  const canBet = Number.isFinite(props.purseLog) &&
+    Number.isFinite(betLog) && betLog >= 0 &&
+    betLog <= props.purseLog + 1e-9;
+  // a custom amount equal to the whole purse is an
+  // all-bet too, with the same confirmation
+  const isAll = canBet && betLog >= props.purseLog - 1e-9;
+  const applyBetText = () => {
+    const parsed = parseBetInput(betText, props.purseLog);
+    if (!parsed.ok) { setBetError(parsed.error); return; }
+    setCustomLog(parsed.log);
+    setBetText(fmtLog10(parsed.log));
+    setBetError("");
+    setConfirmAll(false);
+  };
+  const scaleBet = (deltaLog: number) => {
+    const next = betLog + deltaLog;
+    if (!Number.isFinite(next) || next < 0) {
+      setBetError("賭け金は1枚以上にしてね");
+      return;
+    }
+    if (next > props.purseLog + 1e-9) {
+      setBetError(`所持金を超えている（所持 ${fmtLog10(props.purseLog)}枚）`);
+      return;
+    }
+    setCustomLog(next);
+    setBetText(fmtLog10(next));
+    setBetError("");
+    setConfirmAll(false);
+  };
 
   const beep = (freq: number, at: number, dur = 0.09) => {
     if (muted || perf) return;
@@ -234,21 +329,33 @@ export function GambleHall(props: GambleHallProps) {
     } catch { /* sound is decoration */ }
   };
   const fanfare = (tier: number) => {
-    const notes = tier >= 3
-      ? [523, 659, 784, 1047, 784, 1047, 1319]
+    // one stage per prize: 600x longest, then 50x, 10x
+    const notes = tier >= 4
+      ? [523, 659, 784, 1047, 784, 1047, 1319, 1568, 1319, 1568]
+      : tier === 3 ? [523, 659, 784, 1047, 784, 1047, 1319]
       : tier === 2 ? [523, 659, 784, 1047] : [659, 880];
     notes.forEach((n, i) => beep(n, i * 0.09, 0.16));
   };
 
-  // weighted draw, weights in percent (see SYMBOLS):
-  // 7 = 4%, ★◆●▲■✦ = 16% each
-  const pickSymbol = (): number => {
-    let roll = Math.random() * 100;
-    for (let i = 0; i < SYMBOLS.length; i++) {
-      roll -= (SYMBOLS[i] as typeof SYMBOLS[number]).weight;
-      if (roll < 0) return i;
-    }
-    return SYMBOLS.length - 1;
+  // Lever: pulling it (drag past the threshold, a plain
+  // click, Enter/Space/↓ on the focused lever, or the
+  // auto cycle) starts the spin; the knob springs back
+  // with a small overshoot. spin() itself animates the
+  // lever, so the 回す button and auto move it too.
+  const leverHeldRef = useRef(false);
+  const leverStartRef = useRef({ y: 0, fired: false });
+  const leverTimerRef = useRef(0);
+  const animateLever = () => {
+    if (leverHeldRef.current) return; // hand is on it
+    window.clearTimeout(leverTimerRef.current);
+    setLeverPull(1);
+    leverTimerRef.current = window.setTimeout(() => setLeverPull(0), 240);
+  };
+  const pullLever = () => {
+    if (spinning || auto) return;
+    if (!canBet) { setFlash("コインが足りない。ベットを下げよう"); return; }
+    if (isAll) { setConfirmAll(true); animateLever(); return; }
+    spinRef.current();
   };
 
   const spin = () => {
@@ -256,9 +363,10 @@ export function GambleHall(props: GambleHallProps) {
     const p = propsRef.current;
     if (s.spinning) return;
     const curBet = BETS[betIdxRef.current] as BetChoice;
-    const curBetLog = curBet.kind === "fixed"
-      ? curBet.log : p.purseLog + Math.log10(curBet.share);
-    if (!Number.isFinite(curBetLog) || curBetLog <= 0 || curBetLog > p.purseLog + 1e-9) {
+    const curBetLog = customLogRef.current ??
+      (curBet.kind === "fixed"
+        ? curBet.log : p.purseLog + Math.log10(curBet.share));
+    if (!Number.isFinite(curBetLog) || curBetLog < 0 || curBetLog > p.purseLog + 1e-9) {
       setFlash("コインが足りない。ベットを下げよう");
       setAuto(false);
       s.auto = false;
@@ -275,35 +383,56 @@ export function GambleHall(props: GambleHallProps) {
     setWinTier(0);
     setWinCells([]);
     setDrops([]);
-    beep(440, 0, 0.05);
+    setReachGlow(0);
+    setFlash("");
+    animateLever();
+    beep(440, 0, 0.05); beep(330, 0.07, 0.06);
     // jackpot pool grows from every bet
-    const poolRate = 0.02; // ジャックポット積立は固定率（強化なし）
+    const poolRate = SLOT_POOL_RATE; // ジャックポット積立は固定率（強化なし）
     let poolLog = logAdd(p.jackpotLog, curBetLog + Math.log10(poolRate));
     p.onJackpot(poolLog);
 
     const grids = Array.from({ length: machines }, () =>
-      Array.from({ length: 9 }, pickSymbol));
-    const main = grids[0] as number[];
-    const reach = main[3] === 0 && main[4] === 0;
+      Array.from({ length: 9 }, () => pickSlotSymbol()));
+    // losing grids may be rearranged into a near miss
+    // (same nine symbols, payout provably unchanged —
+    // see arrangeNearMiss); the displayed grid is the
+    // settled grid, so display and settlement agree
+    const main = arrangeNearMiss(grids[0] as number[]);
+    grids[0] = main;
+    const reach = reachInfo(main);
+    const durs = reelDurations(reach.pay);
     // the reels themselves carry the result: each column
-    // strip travels downward and settles on its final
-    // three symbols (left 0.64s, middle 1.12s, right 1.6s,
-    // reach stretches the right column to 2.4s)
+    // strip travels downward and decelerates onto its
+    // final three symbols, left -> middle -> right; a
+    // reach stretches only the right column
     setGrid(main);
-    setReachSpin(reach);
+    setDurations(durs);
     setSpinKey((k) => k + 1);
-    let ticks = 0;
-    const tickMs = (spinSec * 1000) / 10;
-    const iv = window.setInterval(() => {
-      ticks += 1;
-      if (ticks === 4 || ticks === 7 || ticks === 10) beep(660, 0, 0.05);
-      if (reach && ticks === 7) {
-        setFlash("リーチ！ 7があと1つ…");
-        beep(880, 0, 0.12); beep(880, 0.22, 0.12); beep(880, 0.44, 0.12);
+    // stop sounds land with each reel; the reach stage
+    // (light, flash text, sound) starts the moment the
+    // middle reel shows the pair, never before
+    window.setTimeout(() => beep(587, 0, 0.05), durs[0]);
+    window.setTimeout(() => {
+      beep(659, 0, 0.05);
+      if (reach.pay >= 10) {
+        setReachGlow(reach.pay);
+        setFlash(reach.pay >= 600
+          ? "リーチ！ 7があと1つ…！"
+          : reach.pay >= 50
+            ? `リーチ！ ${reach.mark}があと1つ…`
+            : "リーチ！");
+        const beeps = reach.pay >= 600 ? 5 : reach.pay >= 50 ? 4 : 3;
+        for (let i = 0; i < beeps; i++)
+          beep(880 + i * 110, i * 0.24, 0.12);
+      } else if (reach.pay > 0) {
+        setReachGlow(reach.pay);
+        beep(784, 0, 0.07);
       }
-      const doneAt = reach ? 15 : 10;
-      if (ticks < doneAt) return;
-      window.clearInterval(iv);
+    }, durs[1]);
+    window.setTimeout(() => {
+      beep(784, 0, 0.06);
+      setReachGlow(0);
       setGrid(main);
 
       let totalMul = 0;
@@ -330,8 +459,9 @@ export function GambleHall(props: GambleHallProps) {
       // win, however big the gross number looks (the other-AI
       // audit flagged "+16.5万枚" at 1.00x as the top ドパ killer)
       const profit = winLog > curBetLog;
-      const tier = effMul >= 50 || jackpotHit ? 3
-        : effMul >= 8 ? 2 : profit ? 1 : 0;
+      // staged by the best single line: 600x / 50x / 10x
+      // each get their own演出, count-up and pause
+      const tier = winTierFor(mainResult.bestPay, jackpotHit, profit);
       void inFever;
       setWinCells(gridMultiplier(main).cells);
       if (effMul > 0) p.onWin(winLog);
@@ -352,9 +482,21 @@ export function GambleHall(props: GambleHallProps) {
         setShownNetSign(1);
         const from = netLog - 1.2;
         const t0 = performance.now();
+        // cg-frame-1221: the count-up used to setState on
+        // every animation frame, re-rendering the whole
+        // hall (~580 nodes) at display rate for up to
+        // 1.7s — the hall's dominant per-frame JS cost.
+        // The displayed number only needs ~30 steps a
+        // second to read as a smooth count; the演出
+        // duration, easing and final value are unchanged.
+        let lastShownAt = 0;
         const count = () => {
-          const t = Math.min(1, (performance.now() - t0) / (tier >= 3 ? 1300 : tier === 2 ? 900 : 600));
-          setShownWinLog(from + (netLog - from) * (1 - Math.pow(1 - t, 3)));
+          const nowMs = performance.now();
+          const t = Math.min(1, (nowMs - t0) / (tier >= 4 ? 1700 : tier === 3 ? 1350 : tier === 2 ? 1000 : 600));
+          if (t >= 1 || nowMs - lastShownAt >= 33) {
+            lastShownAt = nowMs;
+            setShownWinLog(from + (netLog - from) * (1 - Math.pow(1 - t, 3)));
+          }
           if (t < 1) window.requestAnimationFrame(count);
         };
         window.requestAnimationFrame(count);
@@ -372,20 +514,28 @@ export function GambleHall(props: GambleHallProps) {
         beep(196, 0, 0.14);
       }
       setWinTier(tier);
-      if (tier >= 2) setBigWin({ mul: effMul, key: Date.now() });
+      // no full-screen overlay on the main slot: the
+      // count-up, stars and flash stay inside the cabinet
+      // so the centre of the screen is never blocked
       setFlash(
         jackpotHit ? "ジャックポット！！ 積立を全部もらった！"
-        : tier === 3 ? `超大当たり！ ${bestLabel}`
+        : tier >= 4 ? `超大当たり！ ${bestLabel}`
+        : tier === 3 ? `大当たり！ ${bestLabel}`
         : tier === 2 ? `大当たり！ ${bestLabel}`
         : tier === 1 ? `${bestLabel || "配当"} ${effMul.toFixed(2)}倍`
         : effMul > 0 ? `${bestLabel || "配当"} ${effMul.toFixed(2)}倍`
         : "はずれ… 次こそ！");
-      // session net in log space with a sign
+      // session net in log space with a sign, from the
+      // amount actually paid (winLog, jackpot pool
+      // included) — effMul alone undercounted a jackpot
       setSessionNetLog((prev) => {
-        const deltaLog = effMul > 1
-          ? curBetLog + Math.log10(effMul - 1)
-          : effMul < 1 ? curBetLog + Math.log10(1 - effMul) : -1;
-        const deltaSign = effMul > 1 ? 1 : effMul < 1 ? -1 : 0;
+        const deltaLog = winLog > curBetLog
+          ? winLog + Math.log10(1 - Math.pow(10, curBetLog - winLog))
+          : winLog >= 0 && winLog < curBetLog
+            ? curBetLog + Math.log10(1 - Math.pow(10, winLog - curBetLog))
+            : winLog < 0 ? curBetLog : -1;
+        const deltaSign = winLog > curBetLog ? 1
+          : winLog < curBetLog ? -1 : 0;
         if (deltaSign === 0) return prev;
         if (sessionSignRef.current === 0 || prev <= 0) {
           sessionSignRef.current = deltaSign;
@@ -403,28 +553,34 @@ export function GambleHall(props: GambleHallProps) {
       });
       // limited-item drops, boosted by the drop upgrade
       const dropRolls = 1;
+      const names: string[] = [];
       if (tier >= 1 && Math.random() < 0.5) {
-        const names: string[] = [];
         for (let i = 0; i < dropRolls; i++)
           names.push(...p.onDrop("win", Math.min(1, effMul / 20)));
-        if (names.length) setDrops(names.slice(0, 4));
       }
+      // ギャンブル限定武器: one roll every spin, win or
+      // lose; the pity ceiling is printed at the seat
+      const duelWeapon = p.onDuelDrop("slot");
+      if (duelWeapon) names.unshift(`決闘武器「${duelWeapon}」`);
+      if (names.length) setDrops(names.slice(0, 4));
       s.spinning = false;
       setSpinning(false);
       if (s.auto) {
         // auto is faster between spins, but the win
         //演出 itself is never cut: big/huge pauses stay
         // full length so count-up and fanfare land
-        const pause = tier >= 3 ? 4000 : tier === 2 ? 3200
-          : tier === 1 ? 1700 : 750;
+        const pause = tier >= 4 ? 4500 : tier === 3 ? 3800
+          : tier === 2 ? 3000 : tier === 1 ? 1700 : 750;
         window.setTimeout(() => spinRef.current(), pause);
       }
-    }, tickMs);
+    }, durs[2]);
   };
   const spinRef = useRef(spin);
   spinRef.current = spin;
   const betIdxRef = useRef(betIdx);
   betIdxRef.current = betIdx;
+  const customLogRef = useRef(customLog);
+  customLogRef.current = customLog;
   const sessionSignRef = useRef(0);
 
   const toggleAuto = () => {
@@ -452,7 +608,7 @@ export function GambleHall(props: GambleHallProps) {
     setDrops([]);
   };
   const leaveSeat = () => {
-    if (sideFeeLog > 0 && !leaveAsk) { setLeaveAsk(true); return; }
+    if (sideFeeLog >= 0 && !leaveAsk) { setLeaveAsk(true); return; }
     setLeaveAsk(false);
     setSideFeeLog(-1);
     stateRef.current.auto = false;
@@ -461,38 +617,26 @@ export function GambleHall(props: GambleHallProps) {
     setFlash("");
   };
   const finishSide = (score: number, ratio: number, note: string) => {
-    // Settlement divisor per cabinet, calibrated to what
-    // each game actually scores (2026-12-19 odds raise):
-    // chip games start at 1000 chips and settle 1000 =
-    // the bet exactly, amplifying only gains above it;
-    // score games
-    // (poker, high-low, mini slot...) never reach 1000 in
-    // a normal session, and the old flat /760 made them
-    // near-unwinnable (poker averaged ~0.3x). Each divisor
-    // sits below that game's typical score, so a normal
-    // session profits and a good one jumps.
-    // chip games start at 1000 chips: settling at or
-    // below 1000 returns exactly that share of the bet
-    // (no free profit for cashing out untouched), and
-    // only the part above 1000 is amplified by /900
-    const CHIP_GAMES = new Set([
-      "roulette", "horserace", "wheel", "scratch",
-      "bingo", "crash", "blackjack",
-    ]);
-    const chipsMul = CHIP_GAMES.has(view as string)
-      ? score <= 1000
-        ? Math.max(0, score) / 1000
-        : 1 + (score - 1000) / 900
-      : Math.max(0, score) / (SIDE_DIVISORS[view as string] ?? 900);
+    // One settlement rule for every side cabinet: the
+    // score divided by that cabinet's divisor (the
+    // break-even printed at the seat) is the share of
+    // the bet paid back. Chip cabinets start at 1000
+    // chips, so cashing out untouched returns the bet
+    // exactly.
+    const chipsMul = Math.max(0, score) /
+      (SIDE_DIVISORS[view as string] ?? 1000);
     // 連勝ボーナス: consecutive profitable finishes at the
-    // side cabinets pay +10% each, up to +50% — the other
+    // side cabinets pay +1% each, up to +5% — the other
     // machines get a hot streak like the main slot's 連チャン
     // streak bonus only on a genuinely profitable finish,
-    // so cashing out untouched chips cannot farm it
+    // so cashing out untouched chips cannot farm it. (Was
+    // +5% to +30%; measured 2026-12-20, the score cabinets
+    // profit on most sessions, so +30% was effectively
+    // permanent and pushed repeated sessions to ~1.5x.)
     const streakBonus = chipsMul > 1.05
-      ? 1 + Math.min(0.8, sideStreak * 0.1) : 1;
+      ? 1 + Math.min(0.05, sideStreak * 0.01) : 1;
     const effMul = chipsMul * payoutMul * streakBonus;
-    if (effMul > 0 && sideFeeLog > 0) {
+    if (effMul > 0 && sideFeeLog >= 0) {
       const winLog = sideFeeLog + Math.log10(effMul);
       props.onWin(winLog);
       const profit = effMul > 1;
@@ -506,16 +650,16 @@ export function GambleHall(props: GambleHallProps) {
       if (profit) fanfare(effMul >= 30 ? 3 : effMul >= 8 ? 2 : 1);
       if (effMul >= 8) setBigWin({ mul: effMul, key: Date.now() });
       setSideStreak(profit ? sideStreak + 1 : 0);
-      setFlash(`${effMul >= 30 ? "超大当たり！" : effMul >= 8 ? "大当たり！" : ""}${note} ${effMul.toFixed(2)}倍${sideStreak >= 1 && profit ? `・${sideStreak + 1}連勝ボーナス+${Math.min(80, sideStreak * 10)}%` : ""}`);
+      setFlash(`${effMul >= 30 ? "超大当たり！" : effMul >= 8 ? "大当たり！" : ""}${note} ${effMul.toFixed(2)}倍${sideStreak >= 1 && chipsMul > 1.05 ? `・${sideStreak + 1}連勝ボーナス+${Math.min(5, sideStreak)}%` : ""}`);
     } else {
       setSideStreak(0);
       setFlash(`${note} 配当なし…`);
       setWinTier(0);
-      setShownNetSign(sideFeeLog > 0 ? -1 : 0);
-      setShownWinLog(sideFeeLog > 0 ? sideFeeLog : -1);
+      setShownNetSign(sideFeeLog >= 0 ? -1 : 0);
+      setShownWinLog(sideFeeLog >= 0 ? sideFeeLog : -1);
     }
     // session net counts every cabinet, not just the slot
-    if (sideFeeLog > 0) {
+    if (sideFeeLog >= 0) {
       const feeLog = sideFeeLog;
       setSessionNetLog((prev) => {
         const deltaLog = effMul > 1
@@ -540,11 +684,17 @@ export function GambleHall(props: GambleHallProps) {
     }
     const names = props.onDrop(
       effMul >= 1 ? "win" : "lose", Math.min(1, ratio));
+    // ギャンブル限定武器: pachinko rolls once per finished
+    // session; no other side cabinet drops a duel weapon
+    if (view === "pachinko") {
+      const duelWeapon = props.onDuelDrop("pachinko");
+      if (duelWeapon) names.unshift(`決闘武器「${duelWeapon}」`);
+    }
     if (names.length) setDrops(names.slice(0, 4));
     setSideFeeLog(-1);
   };
 
-  const sideFee = sideFeeLog > 0
+  const sideFee = sideFeeLog >= 0
     ? Math.min(1e308, Math.pow(10, Math.min(308, sideFeeLog))) : 0;
   const sideProps = {
     light: perf, perf, power: 0,
@@ -614,7 +764,7 @@ export function GambleHall(props: GambleHallProps) {
         {name}
       </span>
       {/* screen */}
-      <span className={`relative mx-3 mt-2 flex h-24 items-center justify-center overflow-hidden rounded-2xl ${
+      <span className={`cg-cabinet-screen relative mx-3 mt-2 flex h-24 items-center justify-center overflow-hidden rounded-2xl ${
         perf ? "border-[3px] border-[#102027] bg-[#eceff1]"
           : "bg-[radial-gradient(circle_at_50%_35%,#263238,#050a14_75%)] ring-2 ring-black/60"
       }`}>
@@ -653,16 +803,61 @@ export function GambleHall(props: GambleHallProps) {
         <button
           key={b.label} type="button"
           aria-label={`ベット ${b.label}`}
-          aria-pressed={betIdx === i}
-          className={chip(betIdx === i)}
-          onClick={() => { setBetIdx(i); setConfirmAll(false); }}
+          aria-pressed={customLog === null && betIdx === i}
+          className={chip(customLog === null && betIdx === i)}
+          onClick={() => {
+            setBetIdx(i);
+            setCustomLog(null);
+            setBetError("");
+            setConfirmAll(false);
+          }}
         >
           {b.label}
         </button>
       ))}
-      <span className={`font-black tabular-nums text-[#f9a825] ${perf ? "text-[17px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`}>
+      <span className={`font-black tabular-nums text-[#f9a825] ${perf ? "text-[17px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`}
+        role="status" aria-label={`いまの賭け金 ${canBet ? fmtLog10(betLog) : "0"}枚`}>
         = {canBet ? `${fmtLog10(betLog)}枚` : "足りない"}
       </span>
+      <span className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label="賭け金を直接入力（数字・単位・割合。例 12345、3.5億、12無量大数、25%）"
+          placeholder="賭け金 例 3.5億・25%"
+          value={betText}
+          onChange={(e) => { setBetText(e.target.value); setBetError(""); }}
+          onKeyDown={(e) => { if (e.key === "Enter") applyBetText(); }}
+          className={`h-10 min-w-0 flex-1 rounded-full px-3.5 font-black tabular-nums outline-none ${
+            perf
+              ? "bg-[#eceff1] text-[17px] text-[#102027] ring-2 ring-[#102027]/30"
+              : "bg-black/45 text-[16px] text-white ring-1 ring-[#ffd54f]/50 placeholder:text-white/45"
+          }`}
+        />
+        <button type="button" aria-label="入力した賭け金を設定する"
+          aria-pressed={customLog !== null}
+          className={chip(customLog !== null)} onClick={applyBetText}>
+          設定
+        </button>
+        <button type="button" aria-label="賭け金を10倍にする"
+          className={chip(false)} onClick={() => scaleBet(1)}>
+          ×10
+        </button>
+        <button type="button" aria-label="賭け金を10分の1にする"
+          className={chip(false)} onClick={() => scaleBet(-1)}>
+          ÷10
+        </button>
+      </span>
+      {betError ? (
+        <span className={`w-full font-black text-[#ef9a9a] ${perf ? "text-[16px]" : "text-[14.5px]"}`}
+          role="alert">
+          {betError}
+        </span>
+      ) : (
+        <span className={`w-full font-bold ${perf ? "text-[15px]" : "text-[13px] text-white/65"}`}>
+          数字・単位（万・億・兆…無量大数）・割合（25%）で入力できる
+        </span>
+      )}
     </div>
   );
 
@@ -712,6 +907,24 @@ export function GambleHall(props: GambleHallProps) {
     </div>
   );
 
+  // ギャンブル限定武器の排出表示: the printed rate and
+  // ceiling are the same constants the roll reads
+  // (GAMBLE_DUEL_DROPS), with the live pity countdown.
+  const duelDropLine = (source: GambleDuelSource) => {
+    const def = GAMBLE_DUEL_DROPS.find((d) => d.source === source);
+    if (!def) return null;
+    const name = weaponById(def.weaponId).name;
+    const owned = props.ownedWeapons.includes(def.weaponId);
+    const unit = source === "slot" ? "回転" : "回";
+    return (
+      <p key={source} className={`font-bold tabular-nums ${perf ? "text-[15.5px]" : "text-[13.5px] text-white/85"}`} role="status">
+        {owned
+          ? `決闘武器「${name}」所持済み（${def.sourceLabel}限定・決闘で使える）`
+          : `決闘武器「${name}」は${def.sourceLabel}限定：1${unit}ごとに${(def.rate * 100).toFixed(def.rate < 0.01 ? 1 : 0)}%・${def.pity}${unit}で確定（あと${def.pity - props.duelPity[source]}${unit}）`}
+      </p>
+    );
+  };
+
   return (
     <div className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}>
       {!perf && (
@@ -732,7 +945,7 @@ export function GambleHall(props: GambleHallProps) {
               className={`whitespace-nowrap font-bold tabular-nums ${perf ? "text-[14px]" : "text-[11px] text-white/45"}`}
               aria-label={`フレームレート ${props.fps} FPS、入力遅延 平均${props.inputMs ?? 0}ミリ秒 最大${props.inputMaxMs ?? 0}ミリ秒`}
             >
-              {props.fps} FPS{(props.inputMs ?? 0) > 0 ? ` ・ 入力${props.inputMs}ms（最大${props.inputMaxMs ?? 0}）` : ""}
+              {props.fps} FPS{(props.inputMs ?? 0) > 0 ? <span className="hidden sm:inline"> ・ 入力{props.inputMs}ms（最大{props.inputMaxMs ?? 0}）</span> : ""}
             </span>
           )}
           <span className="flex-1" />
@@ -743,7 +956,7 @@ export function GambleHall(props: GambleHallProps) {
             className={chip(muted)}
             onClick={() => setMuted(!muted)}
           >
-            {muted ? "音OFF" : "音ON"}
+            {muted ? "音なし" : "音あり"}
           </button>
           <button
             type="button"
@@ -759,7 +972,7 @@ export function GambleHall(props: GambleHallProps) {
             so this summary folds away and the reels + lever
             fit one phone screen without scrolling */}
         {view !== "slot" && (
-        <div className={`mt-2 rounded-3xl px-4 py-3 ${panel}`} role="status">
+        <div className={`cg-gamble-summary mt-2 rounded-3xl px-4 py-3 ${panel}`} role="status">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums">
             <span className={`font-black ${perf ? "text-[24px]" : "text-[22px]"}`}>
               所持金 {props.purseText}枚
@@ -772,18 +985,19 @@ export function GambleHall(props: GambleHallProps) {
             <span>通算{props.spins.toLocaleString("ja-JP")}回転</span>
             <span>最高配当 {props.wonLog > 0 ? `${fmtLog10(props.wonLog)}枚` : "—"}</span>
             <span>限定アイテム {props.itemKinds}種所持</span>
-            {sessionSign !== 0 && sessionNetLog > 0 && (
-              <span className={sessionSign > 0 ? "text-[#66bb6a]" : "text-[#ef5350]"}>
-                今回 {sessionSign > 0 ? "+" : "-"}{fmtLog10(sessionNetLog)}枚
-              </span>
-            )}
+          </div>
+          <div className="mt-0.5">
+            {duelDropLine("slot")}
+            {duelDropLine("pachinko")}
+            {/* cg-no-earn-display: session net stays inside
+                the cabinet seat panel, not on the hall floor */}
           </div>
         </div>
         )}
 
         {view === "floor" && (
           <>
-            <p className={`mt-3 text-center font-black ${perf ? "text-[21px] text-[#102027]" : "text-[19px] text-white"}`} role="status">
+            <p className={`cg-gamble-prompt mt-3 text-center font-black ${perf ? "text-[21px] text-[#102027]" : "text-[19px] text-white"}`} role="status">
               {flash || "どの台に座る？ 台を選ぶだけではコインは減らないよ"}
             </p>
             {drops.length > 0 && (
@@ -795,7 +1009,7 @@ export function GambleHall(props: GambleHallProps) {
               {cabinet(
                 "★メインスロット", "777", "#e53935",
                 "オート回転・配当表どおり（強化なし）",
-                "777で600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍。3連は約12%で出る",
+                "777で600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍・77で9倍・斜め3連で2倍。横3列と斜め2列に配当",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
               )}
@@ -812,7 +1026,7 @@ export function GambleHall(props: GambleHallProps) {
           </>
         )}
 
-        {bigWin && !perf && (
+        {bigWin && !perf && view !== "slot" && (
           <div key={bigWin.key} aria-hidden
             className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
             {Array.from({ length: bigWin.mul >= 30 ? 44 : 28 }, (_, i) => (
@@ -838,7 +1052,7 @@ export function GambleHall(props: GambleHallProps) {
             {seatHeader("メインスロット", "777", "#e53935")}
             {betPanel}
           <div className={`relative mt-2 overflow-hidden rounded-3xl px-3 py-2 sm:py-3 ${panel}`}>
-            {!perf && winTier >= 1 && Array.from({ length: winTier >= 3 ? 40 : winTier === 2 ? 26 : 12 }, (_, i) => (
+            {!perf && winTier >= 1 && Array.from({ length: winTier >= 4 ? 48 : winTier === 3 ? 36 : winTier === 2 ? 24 : 12 }, (_, i) => (
               <span key={i} aria-hidden className="dopa-star"
                 style={{
                   left: `${(i * 37) % 100}%`,
@@ -876,7 +1090,7 @@ export function GambleHall(props: GambleHallProps) {
                 </div>
               ) : null}
               <p className={`font-black tabular-nums ${perf ? "text-[17px] sm:text-[19px]" : "text-[15px] sm:text-[16.5px]"}`}>
-                {flash || "そろった列だけ配当・777は積立全部も"}
+                {flash || "横3列は配当表どおり・77は9倍・斜め3連は2倍・777は積立全部も"}
               </p>
               {drops.length > 0 && (
                 <p className={`font-black text-[#ba68c8] ${perf ? "text-[18px]" : "text-[16px]"}`}>
@@ -884,11 +1098,18 @@ export function GambleHall(props: GambleHallProps) {
                 </p>
               )}
             </div>
+            <div className="mx-auto mt-1.5 flex max-w-[318px] items-stretch justify-center gap-2 sm:mt-2 sm:max-w-[386px]">
             <div
-              className={`mx-auto mt-1.5 grid max-w-[238px] grid-cols-3 gap-2 rounded-3xl p-2 sm:mt-2 sm:max-w-[302px] sm:p-2.5 ${
-                winTier >= 2 ? "bg-[#f9a825]" : perf ? "bg-[#eceff1]" : "bg-black/45"
-              } ${!perf && winTier >= 2 ? "cabinet-shake" : ""}`}
+              className={`grid w-[238px] shrink grid-cols-3 gap-2 rounded-3xl p-2 sm:w-[302px] sm:p-2.5 ${
+                winTier >= 2 ? "bg-[#f9a825]"
+                : reachGlow >= 600 ? "bg-[#c62828]"
+                : reachGlow >= 50 ? "bg-[#f9a825]"
+                : reachGlow >= 10 ? "bg-[#6a1b9a]"
+                : perf ? "bg-[#eceff1]" : "bg-black/45"
+              } ${!perf && winTier >= 2 ? "cabinet-shake" : ""} ${!perf && reachGlow >= 10 ? "reach-glow" : ""}`}
               role="img" aria-label="スロットの絵柄"
+              data-durations={durations.join(",")}
+              data-reach-glow={reachGlow}
             >
               {[0, 1, 2].map((col) => (
                 <ReelColumn
@@ -896,12 +1117,92 @@ export function GambleHall(props: GambleHallProps) {
                   symbols={SYMBOLS}
                   final={[grid[col] as number, grid[col + 3] as number, grid[col + 6] as number]}
                   spinKey={spinKey}
-                  durationMs={col === 0 ? 640 : col === 1 ? 1120 : reachSpin ? 2400 : 1600}
+                  durationMs={durations[col] as number}
                   perf={perf}
+                  pretty={pretty}
                   winRows={winCells.filter((i) => i % 3 === col).map((i) => Math.floor(i / 3))}
                   textClass={perf ? "text-[40px] sm:text-[48px]" : "text-[36px] sm:text-[44px]"}
                 />
               ))}
+            </div>
+            {/* the lever: drag it down, click it, or focus
+                it and press Enter/Space/↓. Auto pulls it
+                on every spin. It sits beside the reels so
+                the seat keeps one phone screen of height */}
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="レバーを引いて回す（下へドラッグ・クリック・エンターキー）"
+              aria-disabled={spinning || auto || !canBet}
+              data-lever-pull={leverPull.toFixed(2)}
+              className={`relative w-12 shrink-0 touch-none select-none rounded-3xl outline-none focus-visible:ring-4 focus-visible:ring-[#ffd54f] sm:w-14 ${
+                perf ? "bg-[#eceff1]" : "bg-black/45"
+              } ${spinning || auto || !canBet ? "opacity-50" : "cursor-grab active:cursor-grabbing"}`}
+              onPointerDown={(e) => {
+                if (spinning || auto) return;
+                (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                leverHeldRef.current = true;
+                leverStartRef.current = { y: e.clientY, fired: false };
+                setLeverDrag(true);
+              }}
+              onPointerMove={(e) => {
+                if (!leverHeldRef.current) return;
+                const dy = e.clientY - leverStartRef.current.y;
+                const pull = Math.max(0, Math.min(1, dy / 90));
+                setLeverPull(pull);
+                if (pull >= 0.85 && !leverStartRef.current.fired) {
+                  leverStartRef.current.fired = true;
+                  pullLever();
+                }
+              }}
+              onPointerUp={(e) => {
+                if (!leverHeldRef.current) return;
+                leverHeldRef.current = false;
+                setLeverDrag(false);
+                const dy = Math.abs(e.clientY - leverStartRef.current.y);
+                if (!leverStartRef.current.fired && dy < 8) pullLever();
+                else setLeverPull(0);
+              }}
+              onPointerCancel={() => {
+                leverHeldRef.current = false;
+                setLeverDrag(false);
+                setLeverPull(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  pullLever();
+                }
+              }}
+            >
+              <span aria-hidden className={`absolute left-1/2 top-3 bottom-3 w-2 -translate-x-1/2 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
+              <span
+                aria-hidden
+                className="absolute left-1/2 w-2 -translate-x-1/2 rounded-full"
+                style={{
+                  bottom: 10,
+                  height: `calc(${(1 - leverPull * 0.72) * 100}% - 34px)`,
+                  background: perf ? "#102027" : "#ffd54f",
+                  transition: leverDrag ? "none" : "height 0.34s cubic-bezier(0.2,1.4,0.4,1)",
+                }}
+              />
+              <span
+                aria-hidden
+                className="absolute left-1/2 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full font-black text-white"
+                style={{
+                  top: `calc(${leverPull * 72}% + 6px)`,
+                  background: perf ? "#c62828" : "radial-gradient(circle at 35% 30%, #ff8a80, #c62828 65%)",
+                  boxShadow: perf ? "none" : "0 4px 12px rgba(0,0,0,0.55), 0 0 14px rgba(229,57,53,0.65)",
+                  transition: leverDrag ? "none"
+                    : leverPull > 0 ? "top 0.15s ease-in"
+                    : "top 0.38s cubic-bezier(0.2,1.6,0.4,1)",
+                  fontSize: 15,
+                }}
+              >
+                引く
+              </span>
+              <span aria-hidden className={`absolute bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f]"}`} />
+            </div>
             </div>
           </div>
           {/* spin controls ride the bottom edge: at phone
@@ -958,8 +1259,9 @@ export function GambleHall(props: GambleHallProps) {
             )}
           </div>
             <p className={`mt-2 text-center font-bold ${perf ? "text-[14px] sm:text-[16px]" : "text-[12.5px] text-white/80 sm:text-[14.5px]"}`}>
-              配当表（そろった1ライン）：777=600倍 ★★★=50倍 ◆◆◆=10倍 ●▲■✦=4倍。図柄は7が4%・他は各16%。5ライン合計で、3連は約12%で出る。777は積立全部ももらえる
+              配当表（横にそろった1列）：777=600倍 ★★★=50倍 ◆◆◆=10倍 ●▲■✦=4倍、77の2連=9倍。斜めにそろった3連は図柄によらず2倍（空白は除く）。図柄は7が3.6%・他は各14.4%・空白10%。777は積立全部ももらえる
             </p>
+            <div className="mt-0.5 text-center">{duelDropLine("slot")}</div>
           </>
         )}
 
@@ -984,15 +1286,16 @@ export function GambleHall(props: GambleHallProps) {
                   限定アイテム入手：{drops.join("、")}
                 </p>
               )}
-              {sideFeeLog > 0 ? sideGame : (
+              {view === "pachinko" && (
+                <div className="text-center">{duelDropLine("pachinko")}</div>
+              )}
+              {sideFeeLog >= 0 ? sideGame : (
                 <div className="py-4 text-center">
                   <p className={`font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
                     {seatedGame.desc}。{seatedGame.pay}
                   </p>
                   <p className={`mt-1 font-bold ${perf ? "text-[17px]" : "text-[15.5px] opacity-85"}`}>
-                    {["roulette","horserace","wheel","scratch","bingo","crash","blackjack"].includes(seatedGame.id)
-                      ? "1000点でベットとトントン。超えた分は上乗せして精算されるよ"
-                      : `${(SIDE_DIVISORS[seatedGame.id] ?? 900).toLocaleString("ja-JP")}点でベットとトントン。それを超えた分が利益になるよ`}
+                    {`${(SIDE_DIVISORS[seatedGame.id] ?? 1000).toLocaleString("ja-JP")}点でベットとトントン。基準点を超えた分が利益になるよ`}
                   </p>
                   {confirmAll && isAll ? (
                     <div className="mt-3 flex flex-wrap justify-center gap-2">

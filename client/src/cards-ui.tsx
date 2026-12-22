@@ -1,11 +1,12 @@
 // 遊び広場 card & board games: スピード, 神経衰弱, 大富豪,
-// ブラックジャック and リバーシ, all against the CPU.
+// ブラックジャック and リバーシ, all against the 機械.
 // Same rules as the rest of the plaza — entry fee in,
 // prize by score out, gear bought with coins makes the
 // game a little kinder. Big cards, big text, flat shapes
 // in light qualities.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtShort } from "./game";
+import { speedPick } from "./ai";
 
 export interface CardGameProps {
   light: boolean;
@@ -130,7 +131,7 @@ export function SpeedGame({ perf, power, fee, onFinish }: CardGameProps) {
       ? 800 + Math.max(0, Math.round(300 - s.time * 3))
       : Math.min(500, s.played * 18);
     finishRef.current(score, score / 1050,
-      win ? `勝った！${Math.round(s.time)}秒で出し切った` : "CPUに出し切られた…");
+      win ? `勝った！${Math.round(s.time)}秒で出し切った` : "機械に出し切られた…");
   }, []);
 
   const playCard = useCallback((idx: number) => {
@@ -162,16 +163,23 @@ export function SpeedGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (s.done) return;
       s.time += 0.1;
       s.cpuT += 0.1;
-      const cpuInterval = 1.45 / (1 + power * 0.4);
+      const behind = s.cpuHand.length + s.cpuDeck.length >
+        s.myHand.length + s.myDeck.length;
+      const cpuInterval = (behind ? 1.18 : 1.5) / (1 + power * 0.32);
       let changed = false;
       if (s.cpuT >= cpuInterval) {
         s.cpuT = 0;
-        const idx = s.cpuHand.findIndex((c) =>
-          adjacent(c.rank, (s.piles[0] as Card).rank) ||
-          adjacent(c.rank, (s.piles[1] as Card).rank));
-        if (idx >= 0) {
+        const pick = speedPick({
+          hand: s.cpuHand.map((c) => c.rank),
+          piles: [(s.piles[0] as Card).rank, (s.piles[1] as Card).rank],
+          myRemaining: s.myHand.length + s.myDeck.length,
+          cpuRemaining: s.cpuHand.length + s.cpuDeck.length,
+          power, rand: Math.random,
+        });
+        if (pick) {
+          const idx = pick.handIdx;
           const card = s.cpuHand[idx] as Card;
-          const pileIdx = adjacent(card.rank, (s.piles[0] as Card).rank) ? 0 : 1;
+          const pileIdx = pick.pileIdx;
           s.piles[pileIdx] = card;
           s.cpuHand.splice(idx, 1);
           const draw = s.cpuDeck.shift();
@@ -219,17 +227,17 @@ export function SpeedGame({ perf, power, fee, onFinish }: CardGameProps) {
       <Hud perf={perf}>
         <span>スピード</span>
         <span>残り あなた{s.myHand.length + s.myDeck.length}枚</span>
-        <span>CPU{s.cpuHand.length + s.cpuDeck.length}枚</span>
+        <span>機械{s.cpuHand.length + s.cpuDeck.length}枚</span>
         <span>{Math.floor(s.time)}秒</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
         <div className={`font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
-          CPUの手札（山札{s.cpuDeck.length}枚）
+          機械の手札（山札{s.cpuDeck.length}枚）
         </div>
         <div className="mt-1.5 flex gap-1.5">
           {s.cpuHand.map((c) => (
-            <PlayingCard key={c.id} faceDown small perf={perf} label="CPUの手札" />
+            <PlayingCard key={c.id} faceDown small perf={perf} label="機械の手札" />
           ))}
         </div>
         <div className="mt-3 flex items-center justify-center gap-4">
@@ -307,7 +315,7 @@ export function MemoryGame({ perf, power, fee, onFinish }: CardGameProps) {
     finishRef.current(score, score / 950,
       win ? `${s.myPairs}ペア取って勝った！`
         : draw ? `${s.myPairs}ペアで引き分け`
-        : `${s.myPairs}ペア。CPUの勝ち…`);
+        : `${s.myPairs}ペア。機械の勝ち…`);
     return true;
   }, []);
 
@@ -318,8 +326,10 @@ export function MemoryGame({ perf, power, fee, onFinish }: CardGameProps) {
       .map((_c, i) => i)
       .filter((i) => !s.taken[i] && !s.open.includes(i));
     if (closed.length < 2) return;
-    // CPU remembers seen cards, worse with better gear
-    const rememberP = Math.max(0.05, 0.72 / (1 + power * 0.6));
+    // 機械 remembers seen cards, worse with better gear
+    const trailing = s.cpuPairs < s.myPairs;
+    const rememberP = Math.max(0.08,
+      (trailing ? 0.86 : 0.68) / (1 + power * 0.5));
     let first = -1;
     let second = -1;
     const known = closed.filter((i) => s.seen.has(i));
@@ -357,13 +367,13 @@ export function MemoryGame({ perf, power, fee, onFinish }: CardGameProps) {
           s.taken[first] = true;
           s.taken[second] = true;
           s.cpuPairs += 1;
-          s.msg = `CPUが${rankLabel(a.rank)}のペアを取った`;
+          s.msg = `機械が${rankLabel(a.rank)}のペアを取った`;
           setTick((v) => v + 1);
           if (!checkEnd()) later(cpuTurn, 650);
         } else {
           s.turn = "me";
           s.lock = false;
-          s.msg = "CPUは外した。あなたの番";
+          s.msg = "機械は外した。あなたの番";
           setTick((v) => v + 1);
         }
       }, 950);
@@ -398,7 +408,7 @@ export function MemoryGame({ perf, power, fee, onFinish }: CardGameProps) {
         checkEnd();
       } else {
         s.turn = "cpu";
-        s.msg = "外れた。CPUの番";
+        s.msg = "外れた。機械の番";
         setTick((v) => v + 1);
         later(cpuTurn, 600);
       }
@@ -411,7 +421,7 @@ export function MemoryGame({ perf, power, fee, onFinish }: CardGameProps) {
       <Hud perf={perf}>
         <span>神経衰弱</span>
         <span>あなた{s.myPairs}ペア</span>
-        <span>CPU{s.cpuPairs}ペア</span>
+        <span>機械{s.cpuPairs}ペア</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div className={`mt-3 grid grid-cols-4 justify-items-center gap-2 rounded-2xl p-3 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
@@ -518,7 +528,7 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
     const s = st.current;
     s.hands[player] = (s.hands[player] as Card[])
       .filter((c) => !cards.some((x) => x.id === c.id));
-    const who = player === 0 ? "あなた" : `CPU${player}`;
+    const who = player === 0 ? "あなた" : `機械${player}`;
     if (cards.length >= 4) {
       s.revolution = !s.revolution;
       s.msg = `${who}が${cards.length}枚出しで革命！強さが逆転した`;
@@ -561,7 +571,7 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const applyPass = useCallback((player: number) => {
     const s = st.current;
-    const who = player === 0 ? "あなた" : `CPU${player}`;
+    const who = player === 0 ? "あなた" : `機械${player}`;
     s.passes += 1;
     const others = activePlayers().filter((p) => p !== s.fieldBy).length;
     if (s.field.length > 0 && s.passes >= others) {
@@ -609,14 +619,33 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
         options.push(cards.slice(0, need));
       }
     }
-    options.sort((a, b) =>
-      daifugoStrength((a[0] as Card).rank, s.revolution) -
-      daifugoStrength((b[0] as Card).rank, s.revolution));
-    const choice = options[0];
-    // keep the 2s for later unless it finishes the hand
-    if (!choice ||
-        (need > 0 && (choice[0] as Card).rank === 2 &&
-         hand.length > need + 2 && Math.random() < 0.6)) {
+    // score every legal play: finishing first, then
+    // blocking a player about to go out, 8-cut to keep
+    // the lead, revolution only from a weak long hand,
+    // and saving 2s/8s while the hand is still long
+    const foeMin = Math.min(...[0, 1, 2]
+      .filter((p) => p !== player && !s.finished.includes(p))
+      .map((p) => (s.hands[p] as Card[]).length));
+    const weakHand = hand.filter((c) =>
+      daifugoStrength(c.rank, s.revolution) <= 7).length;
+    const scored = options.map((cards) => {
+      const rank = (cards[0] as Card).rank;
+      const str = daifugoStrength(rank, s.revolution);
+      let score = -str * 2 - cards.length;
+      if (cards.length === hand.length) score += 1000;
+      if (foeMin <= 2 && need > 0) score += str * 6;
+      if (rank === 8 && hand.length > 3) score -= 14;
+      if (rank === 8 && hand.length <= 3) score += 18;
+      if (cards.length >= 4)
+        score += weakHand >= hand.length * 0.6 ? 26 : -30;
+      if (rank === 2 && hand.length > need + 2) score -= 22;
+      if (need === 0 && cards.length >= 2) score += cards.length * 3;
+      score += Math.random() * 3;
+      return { cards, score };
+    }).sort((a, b) => b.score - a.score);
+    const choice = scored[0]?.cards;
+    const passValue = foeMin <= 2 ? -60 : need > 0 ? -18 : -999;
+    if (!choice || (scored[0] as { score: number }).score < passValue) {
       applyPass(player);
       return;
     }
@@ -660,13 +689,13 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
     <div className="mt-3">
       <Hud perf={perf}>
         <span>大富豪{s.revolution ? "（革命中）" : ""}</span>
-        <span>CPU1 {s.hands[1]?.length}枚</span>
-        <span>CPU2 {s.hands[2]?.length}枚</span>
+        <span>機械1 {s.hands[1]?.length}枚</span>
+        <span>機械2 {s.hands[2]?.length}枚</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
         <div className={`font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
-          場{s.fieldBy >= 0 ? `（${s.fieldBy === 0 ? "あなた" : `CPU${s.fieldBy}`}が出した）` : ""}
+          場{s.fieldBy >= 0 ? `（${s.fieldBy === 0 ? "あなた" : `機械${s.fieldBy}`}が出した）` : ""}
         </div>
         <div className="mt-1.5 flex min-h-20 flex-wrap items-center gap-1.5">
           {s.field.length === 0 ? (
@@ -755,6 +784,8 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
     msg: "1回戦。賭け点を選んでカードを配ろう",
   });
   const [, setTick] = useState(0);
+  const [betText, setBetText] = useState("");
+  const [betError, setBetError] = useState("");
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
   const timers = useRef<number[]>([]);
@@ -783,18 +814,22 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
     const mine = bjValue(s.mine);
     const dealer = bjValue(s.dealer);
     const bonus = 1 + power * 0.07;
+    // a plain win pays 1.9x gross (2026-12-22
+    // measurement: at 2.3x a basic-strategy round
+    // returned ~1.11x the stake; 1.9x lands near
+    // 0.95x, and the 3.2x blackjack stays)
     let gain = 0;
     let note = "";
     if (mine > 21) {
       note = `バースト！${mine}で負け`;
     } else if (dealer > 21) {
-      gain = Math.round(s.bet * 2.3 * bonus);
+      gain = Math.round(s.bet * 1.9 * bonus);
       note = `ディーラーがバースト（${dealer}）！勝ち`;
     } else if (mine === 21 && s.mine.length === 2 && dealer !== 21) {
       gain = Math.round(s.bet * 3.2 * bonus);
       note = "ブラックジャックで勝ち！";
     } else if (mine > dealer) {
-      gain = Math.round(s.bet * 2.3 * bonus);
+      gain = Math.round(s.bet * 1.9 * bonus);
       note = `${mine}対${dealer}で勝ち！`;
     } else if (mine === dealer) {
       gain = s.bet;
@@ -914,8 +949,46 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
         </div>
       </div>
       <Msg perf={perf}>{s.msg}</Msg>
+      <p className={`mb-2 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+        勝ちは賭け点の1.9倍、ブラックジャックは3.2倍、引き分けは賭け点が戻る
+      </p>
       {s.phase === "bet" && (
         <div className="flex flex-wrap gap-2">
+          <span className="flex w-full flex-wrap items-center gap-1.5">
+            <input
+              type="text" inputMode="numeric"
+              aria-label="賭け点を直接入力（1点以上、持ち点まで）"
+              placeholder="賭け点 例 37"
+              value={betText}
+              onChange={(e) => { setBetText(e.target.value); setBetError(""); }}
+              className={`h-11 min-w-0 flex-1 rounded-full px-3.5 font-black tabular-nums outline-none ${
+                perf
+                  ? "bg-[#eceff1] text-[17px] text-[#102027] ring-2 ring-[#102027]/30"
+                  : "bg-black/40 text-[16px] text-white ring-1 ring-white/35 placeholder:text-white/45"
+              }`}
+            />
+            <button
+              type="button"
+              aria-label="入力した賭け点で配る"
+              className={`rounded-2xl bg-[#6a1b9a] px-5 py-3 font-black text-white ${perf ? "text-[20px]" : "text-[18px]"}`}
+              onClick={() => {
+                const t = betText.replace(/[,，\s]/g, "");
+                const v = Number(t);
+                if (!/^\d+$/.test(t) || !(v >= 1))
+                  setBetError("賭け点は1点以上の数字で入れてね");
+                else if (v > s.points)
+                  setBetError(`持ち点を超えている（持ち点 ${s.points}点）`);
+                else { setBetError(""); deal(v); }
+              }}
+            >
+              賭けて配る
+            </button>
+            {betError && (
+              <span className="w-full font-black text-[#ef9a9a]" role="alert">
+                {betError}
+              </span>
+            )}
+          </span>
           {[50, 100, 200].map((b) => (
             <button
               key={b}
@@ -1053,15 +1126,15 @@ export function ReversiGame({ perf, power, fee, onFinish }: CardGameProps) {
       return;
     }
     if (nextLegal.length === 0) {
-      s.msg = next === 1 ? "置ける場所がないのでパス。CPUが続ける"
-        : "CPUは置けないのでパス。もう一度あなたの番";
+      s.msg = next === 1 ? "置ける場所がないのでパス。機械が続ける"
+        : "機械は置けないのでパス。もう一度あなたの番";
       s.turn = who;
       setTick((v) => v + 1);
       if (who === 2) later(cpuMove, 750);
       return;
     }
     s.turn = next;
-    s.msg = next === 1 ? "あなたの番" : "CPUの番";
+    s.msg = next === 1 ? "あなたの番" : "機械の番";
     setTick((v) => v + 1);
     if (next === 2) later(cpuMove, 750);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1077,21 +1150,33 @@ export function ReversiGame({ perf, power, fee, onFinish }: CardGameProps) {
     const corner = (i: number) =>
       i === 0 || i === REV_N - 1 ||
       i === REV_N * (REV_N - 1) || i === REV_N * REV_N - 1;
-    let choice = moves[0] as number;
-    if (power >= 2 && Math.random() < Math.min(0.95, 0.2 + power * 0.1)) {
-      choice = moves[Math.floor(Math.random() * moves.length)] as number;
-    } else {
-      let bestScore = -Infinity;
-      for (const m of moves) {
-        const flips = reversiFlips(s.board, m, 2).length;
-        const score = flips + (corner(m) ? (power >= 2 ? 2 : 9) : 0) +
-          Math.random() * (power >= 2 ? 4 : 1.2);
-        if (score > bestScore) {
-          bestScore = score;
-          choice = m;
-        }
-      }
-    }
+    const nearCorner = (i: number) => {
+      const x = i % REV_N; const y = Math.floor(i / REV_N);
+      return (x <= 1 || x >= REV_N - 2) && (y <= 1 || y >= REV_N - 2) &&
+        !corner(i);
+    };
+    const empties = s.board.filter((d) => d === 0).length;
+    const ranked = moves.map((m) => {
+      const flips = reversiFlips(s.board, m, 2);
+      const after = [...s.board];
+      after[m] = 2;
+      for (const f of flips) after[f] = 2;
+      const foeMoves = after.filter((_, i) =>
+        reversiFlips(after, i, 1).length > 0).length;
+      const myNext = after.filter((_, i) =>
+        reversiFlips(after, i, 2).length > 0).length;
+      const endgame = empties <= 10;
+      let score = (endgame ? flips.length * 3 : flips.length * 0.7) +
+        (corner(m) ? 26 : 0) -
+        (nearCorner(m) && !corner(m) ? 9 : 0) -
+        foeMoves * 1.6 + myNext * 0.5 +
+        Math.random() * (1 + power * 0.8);
+      if (foeMoves === 0) score += 14; // opponent passes
+      return { m, score };
+    }).sort((a, b) => b.score - a.score);
+    const mistake = Math.random() < Math.min(0.4, power * 0.05);
+    const choice = (mistake && ranked.length > 1
+      ? ranked[1] : ranked[0])?.m ?? (moves[0] as number);
     place(choice, 2);
   }, [place, power]);
 
@@ -1109,7 +1194,7 @@ export function ReversiGame({ perf, power, fee, onFinish }: CardGameProps) {
       <Hud perf={perf}>
         <span>リバーシ</span>
         <span>あなた ●{mine}</span>
-        <span>CPU ○{cpu}</span>
+        <span>機械 ○{cpu}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div
@@ -1127,7 +1212,7 @@ export function ReversiGame({ perf, power, fee, onFinish }: CardGameProps) {
               type="button"
               disabled={!can}
               aria-label={
-                d === 1 ? "あなたの石" : d === 2 ? "CPUの石"
+                d === 1 ? "あなたの石" : d === 2 ? "機械の石"
                 : can ? `${Math.floor(i / REV_N) + 1}行${(i % REV_N) + 1}列に置く`
                 : "空きマス"
               }

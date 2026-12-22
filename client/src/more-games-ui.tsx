@@ -38,7 +38,7 @@ function CardView(props: {
   const inner = faceDown || !card ? (
     <span className={small ? "text-[20px]" : "text-[26px]"}>★</span>
   ) : card.rank === 0 ? (
-    <span className={`font-black ${small ? "text-[15px]" : "text-[18px]"}`}>JOKER</span>
+    <span className={`font-black ${small ? "text-[15px]" : "text-[18px]"}`}>ジョーカー</span>
   ) : (
     <>
       <span className={`font-black leading-none ${small ? "text-[17px]" : "text-[21px]"}`}>
@@ -204,7 +204,7 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
         ? `${POKER_NAMES[myCat]}で勝ち！ +${gained}点`
         : cmp === 0
           ? `引き分け（${POKER_NAMES[myCat]}） +${gained}点`
-          : `CPUの${POKER_NAMES[pokerEval(cpuNew).cat]}に負け… +${gained}点`,
+          : `機械の${POKER_NAMES[pokerEval(cpuNew).cat]}に負け… +${gained}点`,
     );
   };
 
@@ -232,12 +232,12 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>得点 {score}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
-      <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>CPUの手札</p>
+      <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>機械の手札</p>
       <div className="mt-1 flex flex-wrap gap-2">
         {cpu.map((c) => (
           <CardView
             key={c.id} card={c} faceDown={phase === "pick"} perf={perf}
-            label={phase === "pick" ? "CPUの伏せカード" : `CPUの${SUITS[c.suit]}${rankLabel(c.rank)}`}
+            label={phase === "pick" ? "機械の伏せカード" : `機械の${SUITS[c.suit]}${rankLabel(c.rank)}`}
           />
         ))}
       </div>
@@ -307,7 +307,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [cpu, setCpu] = useState<Card[]>(init.current.cpu);
   const [pairs, setPairs] = useState(init.current.pairs);
   const [turn, setTurn] = useState<"me" | "cpu" | "done">("me");
-  const [msg, setMsg] = useState("CPUの手札から1枚引こう");
+  const [msg, setMsg] = useState("機械の手札から1枚引こう");
   const doneRef = useRef(false);
 
   const finish = useCallback((won: boolean, myPairs: number, cpuLeft: number) => {
@@ -339,7 +339,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
     }
     if (cpuNext.length === 0) {
       setTurn("done");
-      setMsg("CPUの手札がなくなった… 負け");
+      setMsg("機械の手札がなくなった… 負け");
       finish(false, pairs + res.pairs, 0);
       return;
     }
@@ -363,7 +363,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
       setCpu(res.hand);
       if (res.hand.length === 0) {
         setTurn("done");
-        setMsg("CPUの手札がなくなった… 負け");
+        setMsg("機械の手札がなくなった… 負け");
         finish(false, pairs, 0);
         return;
       }
@@ -374,8 +374,8 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
         return;
       }
       setMsg(taken.rank === 0
-        ? "CPUがジョーカーを引いた！"
-        : "CPUが1枚引いた。あなたの番");
+        ? "機械がジョーカーを引いた！"
+        : "機械が1枚引いた。あなたの番");
       setTurn("me");
     }, 750);
     return () => window.clearTimeout(t);
@@ -390,18 +390,18 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>捨てたペア {pairs}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
-      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`残り手札 あなた${mine.length}枚 CPU${cpu.length}枚`}>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`残り手札 あなた${mine.length}枚 機械${cpu.length}枚`}>
         <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.max(0, 100 - (mine.length + cpu.length) * 2)}%` }} />
       </div>
       <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>
-        CPUの手札 {cpu.length}枚（タップして引く）{mine.length <= 3 || cpu.length <= 3 ? "・終盤戦！" : ""}
+        機械の手札 {cpu.length}枚（タップして引く）{mine.length <= 3 || cpu.length <= 3 ? "・終盤戦！" : ""}
       </p>
       <div className="mt-1 flex flex-wrap gap-1.5">
         {cpu.map((c, i) => (
           <CardView
             key={c.id} faceDown small perf={perf}
             glow={power >= 3 && i === jokerIdx}
-            label={`CPUの手札 ${i + 1}枚目を引く`}
+            label={`機械の手札 ${i + 1}枚目を引く`}
             onClick={turn === "me" ? () => drawFromCpu(i) : undefined}
           />
         ))}
@@ -417,7 +417,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
           />
         ))}
       </div>
-      <Msg perf={perf}>{turn === "cpu" ? "CPUが引いている…" : msg}</Msg>
+      <Msg perf={perf}>{turn === "cpu" ? "機械が引いている…" : msg}</Msg>
     </div>
   );
 }
@@ -590,7 +590,7 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
       onFinish(score, Math.min(1, score / 1000),
         result === "win" ? "五目並べ勝利！"
         : result === "draw" ? "五目並べ引き分け"
-        : "CPUに5つ並べられた…");
+        : "機械に5つ並べられた…");
     }, 1100);
   }, [onFinish, power]);
 
@@ -612,7 +612,7 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
       finish("draw", b);
       return;
     }
-    setMsg("CPUが考えている…");
+    setMsg("機械が考えている…");
     setTurn("cpu");
   };
 
@@ -621,28 +621,25 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
     const t = window.setTimeout(() => {
       const b = [...board];
       const empties = b.map((s, i) => (s === 0 ? i : -1)).filter((i) => i >= 0);
-      let choice = empties[0] ?? 40;
-      const mistakeP = Math.min(0.95, 0.3 + power * 0.09);
-      if (Math.random() < mistakeP) {
-        choice = empties[Math.floor(Math.random() * empties.length)] ?? choice;
-      } else {
-        let bestValue = -1;
-        for (const i of empties) {
-          // attack slightly outweighs defence, so the CPU
-          // takes its own win before blocking yours
-          const value =
-            gomokuMoveScore(b, i, 2) * 1.05 +
-            gomokuMoveScore(b, i, 1) +
-            Math.random() * 8;
-          if (value > bestValue) { bestValue = value; choice = i; }
-        }
-      }
+      const ranked = empties.map((i) => ({
+        i,
+        value: gomokuMoveScore(b, i, 2) * 1.05 +
+          gomokuMoveScore(b, i, 1) +
+          Math.random() * (6 + power * 14),
+      })).sort((a, z) => z.value - a.value);
+      // a gear-bought mistake is the second-best move;
+      // an immediate win or block (value in the tens of
+      // thousands) is never thrown away at random
+      const mistake = Math.random() < Math.min(0.45, 0.08 + power * 0.06) &&
+        (ranked[0]?.value ?? 0) < 8000;
+      const choice = (mistake && ranked.length > 1
+        ? ranked[1] : ranked[0])?.i ?? empties[0] ?? 40;
       b[choice] = 2;
       setBoard(b);
       setLast(choice);
       if (gomokuWin(b, choice, 2)) {
         setTurn("done");
-        setMsg("CPUが5つ並べた… 負け");
+        setMsg("機械が5つ並べた… 負け");
         finish("lose", b);
         return;
       }
@@ -669,7 +666,7 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
   return (
     <div className="mt-3">
       <Hud perf={perf}>
-        <span>五目並べ（あなた黒・CPU白）</span>
+        <span>五目並べ（あなた黒・機械白）</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div
@@ -1227,7 +1224,7 @@ export function MergeGame({ perf, power, fee, onFinish }: CardGameProps) {
       </div>
       <BigButton
         perf={perf}
-        label={`ここで終了して報酬をもらう（${Math.min(3000, score)}点）`}
+        label={`現在の得点で終了して報酬をもらう（${Math.min(3000, score)}点）`}
         onClick={() => finish(score, `合体 最大${Math.max(...board)}・${Math.min(3000, score)}点`)}
       />
     </div>

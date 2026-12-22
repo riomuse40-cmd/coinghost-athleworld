@@ -9,7 +9,18 @@
 // keeps a plain background and big text.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtShort } from "./game";
+import { stageFinish } from "./mini-stage";
 import type { CardGameProps } from "./cards-ui";
+import {
+PONG_OPPONENTS, PONG_SHIN_SCORE_DIVISOR, PONG_SHIN_SHARD_MUL,
+PONG_UPGRADES, pongConvertScore, pongHarvestMul, pongReadSec,
+pongShardGain, pongSpeed, pongStreakScore, pongStreakShardBonus,
+pongUpgradeCost,
+pongUpgradeText, type PongOpponentDef,
+} from "./play";
+import {
+createPongMatch, stepPong, type PongShot, type PongState,
+} from "./pong-core";
 
 function Hud(props: { perf: boolean; children: ReactNode }) {
   return (
@@ -17,7 +28,7 @@ function Hud(props: { perf: boolean; children: ReactNode }) {
       className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-2 font-black tabular-nums ${
         props.perf
           ? "bg-[#eceff1] text-[20px] text-[#102027]"
-          : "bg-white/12 text-[18px] text-white"
+          : "mini-hud bg-white/12 text-[18px] text-white"
       }`}
       role="status"
     >
@@ -29,8 +40,9 @@ function Hud(props: { perf: boolean; children: ReactNode }) {
 function Msg(props: { perf: boolean; children: ReactNode }) {
   return (
     <p
+      key={String(props.children)}
       className={`mt-2 text-center font-black ${
-        props.perf ? "text-[20px] text-[#102027]" : "text-[18px] text-white"
+        props.perf ? "text-[20px] text-[#102027]" : "mini-msg text-[18px] text-white"
       }`}
       role="status"
     >
@@ -863,149 +875,681 @@ export function DartsGame({ perf, power, fee, onFinish }: CardGameProps) {
 }
 
 // ---------- 星屑卓球 ----------
+// A real rally on a table with a net: the ball arcs,
+// bounces on each side, and carries topspin, backspin
+// and side spin. Move the racket left and right, let
+// the ball bounce on your side, then swing a drive, a
+// cut, a smash or a block into the left or right
+// course. Eight named opponents climb in a ladder; each
+// has a habit and a weakness to read, and every win
+// teaches the beaten opponent. Matches carry home
+// 回転の星屑 for permanent upgrades that survive
+// rebirth. The match simulation itself lives in
+// pong-core.ts; every number shown comes from play.ts.
 
-export function PongGame({ perf, power, fee, onFinish }: CardGameProps) {
+interface PongProps extends CardGameProps {
+  muted: boolean;
+  pongShards: number;
+  pongUpgrades: Record<string, number>;
+  pongBestTier: number;
+  pongBestWinSec: number;
+  pongTierWins: Record<string, number>;
+  pongStreakBest: number;
+  pongShinBestTier: number;
+  onBuyPongUpgrade: (id: string) => boolean;
+  onPongRun: (
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ) => void;
+}
+
+type PongMode = "single" | "streak" | "shin";
+const PONG_MODES: {
+  id: PongMode; name: string; desc: string;
+}[] = [
+  { id: "single", name: "一騎打ち",
+    desc: "選んだ相手と先に7点勝負。勝てば次の相手と台が開く" },
+  { id: "streak", name: "勝ち抜き挑戦",
+    desc: "参加費1回で相手を連続対戦。勝つたび切り上げか続行かを選べる。連勝で回転の星屑が増え、倒した相手は全員学習する" },
+  { id: "shin", name: "真剣勝負",
+    desc: "撃破済みの相手限定。再戦学習が一段進んだ条件で戦い、回転の星屑は1.5倍。得点は正規化される" },
+];
+
+const PONG_SHOTS: { shot: PongShot; course: -1 | 0 | 1; label: string; hint: string }[] = [
+  { shot: "drive", course: -1, label: "左ドライブ", hint: "上回転で速く左へ" },
+  { shot: "drive", course: 1, label: "右ドライブ", hint: "上回転で速く右へ" },
+  { shot: "cut", course: -1, label: "左カット", hint: "下回転で低く左へ" },
+  { shot: "cut", course: 1, label: "右カット", hint: "下回転で低く右へ" },
+  { shot: "smash", course: 0, label: "スマッシュ", hint: "高い球を叩く" },
+  { shot: "block", course: 0, label: "ブロック", hint: "安全に返す" },
+];
+
+export function PongGame(props: PongProps) {
+  const { light, perf, power, fee, muted } = props;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [hud, setHud] = useState({ me: 0, cpu: 0, rally: 0 });
+  const [screen, setScreen] = useState<
+    "select" | "match" | "choice">("select");
+  const [mode, setMode] = useState<PongMode>("single");
+  const [curTier, setCurTier] = useState(1);
+  const [matchKey, setMatchKey] = useState(0);
+  const [choice, setChoice] = useState<{
+    wins: number; shards: number; nextName: string;
+  } | null>(null);
+  const runRef = useRef({
+    mode: "single" as PongMode, wins: 0,
+    beaten: [] as number[], scores: [] as number[],
+    shards: 0, bestWinSec: 0,
+  });
+  const [tier, setTier] = useState(() =>
+    Math.min(8, Math.max(1, props.pongBestTier + 1)));
+  const [musicOff, setMusicOff] = useState(false);
+  const musicOffRef = useRef(false);
+  const [msg, setMsg] = useState("相手を選んで試合を始めよう");
+  const [hud, setHud] = useState({ me: 0, cpu: 0, rally: 0, shards: 0, serve: "あなた" });
   const doneRef = useRef(false);
-  const stateRef = useRef({
-    myY: H / 2, cpuY: H / 2, ballX: W / 2, ballY: H / 2,
-    vx: 330, vy: 150, me: 0, cpu: 0, rally: 0, bestRally: 0,
-    keys: new Set<string>(), start: 0, pauseUntil: 0,
+  const onFinishRef = useRef(props.onFinish);
+  onFinishRef.current = props.onFinish;
+  const [spent, setSpent] = useState(0);
+  const [bought, setBought] = useState<Record<string, number>>({});
+  const baseShardsRef = useRef(props.pongShards);
+  const shards = Math.max(0, Math.min(
+    props.pongShards, baseShardsRef.current - spent));
+  const levels: Record<string, number> = {};
+  for (const def of PONG_UPGRADES)
+    levels[def.id] = Math.max(
+      props.pongUpgrades[def.id] ?? 0, bought[def.id] ?? 0);
+  const levelsRef = useRef(levels);
+  levelsRef.current = levels;
+  const unlockedTier = Math.min(8, props.pongBestTier + 1);
+  const selOpp = PONG_OPPONENTS[tier - 1] as PongOpponentDef;
+  const selWins = props.pongTierWins[String(tier)] ?? 0;
+  const selBeaten = tier <= props.pongBestTier;
+  const effMode: PongMode =
+    mode === "shin" && !selBeaten ? "single" : mode;
+  const inputRef = useRef<{ targetX: number; swing?: { shot: PongShot; course: -1 | 0 | 1 } }>(
+    { targetX: 0 });
+  const matchRef = useRef<PongState | null>(null);
+  const fxRef = useRef({
+    trail: [] as { x: number; y: number; z: number }[],
+    popups: [] as { text: string; color: string; life: number; size: number }[],
+    parts: [] as {
+      x: number; y: number; z: number;
+      vx: number; vy: number; vz: number; life: number; color: string;
+    }[],
+    rings: [] as {
+      x: number; y: number; z: number; life: number; color: string;
+    }[],
+    mySwingAt: -9, shake: 0,
   });
 
+  const startBout = (boutTier: number) => {
+    const up = levelsRef.current;
+    const opp = PONG_OPPONENTS[boutTier - 1] as PongOpponentDef;
+    const wins = props.pongTierWins[String(boutTier)] ?? 0;
+    matchRef.current = createPongMatch(opp, {
+      power,
+      upgrades: up,
+      rematchLv: wins + (runRef.current.mode === "shin" ? 1 : 0),
+      readSec: pongReadSec(up["read"] ?? 0),
+    });
+    fxRef.current.trail = [];
+    fxRef.current.popups = [];
+    fxRef.current.parts = [];
+    fxRef.current.rings = [];
+    inputRef.current = { targetX: 0 };
+    doneRef.current = false;
+    setCurTier(boutTier);
+    setMatchKey((k) => k + 1);
+    setHud({ me: 0, cpu: 0, rally: 0, shards: 0, serve: "あなた" });
+    setMsg(`${opp.title} ${opp.name} との試合。先に7点取ろう。サーブはトスの頂点で打つ`);
+    setScreen("match");
+  };
+
+  const startMatch = () => {
+    runRef.current = {
+      mode: effMode, wins: 0, beaten: [], scores: [],
+      shards: 0, bestWinSec: 0,
+    };
+    setChoice(null);
+    startBout(tier);
+  };
+
+  // 勝ち抜き挑戦の精算: 勝った試合の平均得点に連勝ボーナスを
+  // 足す。負けた試合は半分の重みで混ざるので、切り上げずに
+  // 負けると得点も下がる
+  const settleStreak = () => {
+    const run = runRef.current;
+    const shards = run.shards + pongStreakShardBonus(run.wins);
+    const won = run.scores.slice(0, run.wins);
+    const lost = run.scores.slice(run.wins);
+    const score = pongStreakScore(
+      won, lost.length ? (lost[0] as number) : null);
+    const top = run.beaten.length ? Math.max(...run.beaten) : 0;
+    props.onPongRun(shards, top, run.bestWinSec, {
+      beatenTiers: run.beaten, streakWins: run.wins,
+    });
+    onFinishRef.current(score, Math.min(1, score / 1100),
+      `卓球勝ち抜き挑戦 ${run.wins}連勝` +
+      `（回転の星屑+${shards}個） ${score}点`);
+  };
+
   useEffect(() => {
-    const s = stateRef.current;
-    s.start = performance.now();
-    const paddleH = Math.min(230, 96 + power * 13);
-    const cpuSpeed = Math.max(120, 330 - power * 22);
+    if (screen !== "match") return;
+    const s = matchRef.current;
+    if (!s) return;
+    const opp = s.opp;
+    const runMode = runRef.current.mode;
+    const upTotalNow = PONG_UPGRADES.reduce(
+      (a, def) => a + (levelsRef.current[def.id] ?? 0), 0);
+    const harvestMul = pongHarvestMul(levelsRef.current["harvest"] ?? 0);
+    const fx = fxRef.current;
+    (window as unknown as Record<string, unknown>).__pong = s;
+
+    let audio: AudioContext | null = null;
+    let noiseBuf: AudioBuffer | null = null;
+    const ensureAudio = (): AudioContext | null => {
+      if (perf || muted) return null;
+      try {
+        audio ??= new AudioContext();
+        if (audio.state === "suspended") void audio.resume();
+        return audio;
+      } catch { return null; }
+    };
+    const tone = (
+      freq: number, dur: number, gain: number,
+      type: OscillatorType = "triangle", slideTo = 0,
+    ) => {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, ctx.currentTime);
+        if (slideTo > 0)
+          o.frequency.exponentialRampToValueAtTime(
+            slideTo, ctx.currentTime + dur);
+        g.gain.setValueAtTime(gain, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        o.connect(g).connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + dur + 0.02);
+      } catch { /* sound is decoration */ }
+    };
+    const noise = (dur: number, gain: number, freq: number) => {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        if (!noiseBuf) {
+          noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+          const d = noiseBuf.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = "bandpass";
+        f.frequency.value = freq;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(gain, ctx.currentTime + dur * 0.25);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        src.connect(f).connect(g).connect(ctx.destination);
+        src.start(); src.stop(ctx.currentTime + dur + 0.02);
+      } catch { /* sound is decoration */ }
+    };
+    // generated BGM: a bright plucked groove that
+    // quickens with the opponent's tier and the rally.
+    // 軽量 keeps bass and kick only; パフォーマンス and
+    // the overall mute stay silent.
+    let bgmTimer: number | undefined;
+    const startBgm = () => {
+      if (bgmTimer !== undefined || perf || muted) return;
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      let stepIdx = 0;
+      let nextAt = ctx.currentTime + 0.08;
+      const bass = [98, 0, 98, 0, 110, 0, 98, 0,
+        87.3, 0, 87.3, 0, 130.8, 0, 110, 0];
+      const arp = [392, 493.9, 587.3, 784, 587.3, 493.9, 440, 587.3];
+      const note = (
+        freq: number, at: number, dur: number, gain: number,
+        type: OscillatorType,
+      ) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = type; o.frequency.value = freq;
+        g.gain.setValueAtTime(gain, at);
+        g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+        o.connect(g).connect(ctx.destination);
+        o.start(at); o.stop(at + dur + 0.02);
+      };
+      const tick = () => {
+        if (doneRef.current) return;
+        const bpm = 100 + opp.tier * 4 + Math.min(18, s.rally * 2);
+        const stepDur = 60 / bpm / 2;
+        while (nextAt < ctx.currentTime + 0.4) {
+          if (!musicOffRef.current) {
+            const i = stepIdx % 16;
+            const b = bass[i] as number;
+            if (b > 0) note(b, nextAt, stepDur * 0.92, 0.08, "triangle");
+            if (!light && i % 2 === 0)
+              note(arp[(stepIdx >> 1) % 8] as number,
+                nextAt, stepDur * 0.8, 0.018, "square");
+            if (i % 4 === 0) note(60, nextAt, 0.12, 0.08, "sine");
+            if (i % 2 === 1 && !light)
+              note(6500, nextAt, 0.03, 0.005, "square");
+          }
+          stepIdx += 1;
+          nextAt += stepDur;
+        }
+      };
+      bgmTimer = window.setInterval(tick, 160);
+      tick();
+    };
+    startBgm();
+
+    const shardsNow = (win: boolean) => Math.floor(
+      pongShardGain(opp.tier, win, s.me, s.bestRally,
+        s.smashWinners) * harvestMul *
+      (runMode === "shin" ? PONG_SHIN_SHARD_MUL : 1));
+    let finishAt = 0;
     const finish = () => {
       if (doneRef.current) return;
       doneRef.current = true;
-      const score = Math.max(0,
-        s.me * 120 + s.bestRally * 8 + (s.me > s.cpu ? 300 : 0) - s.cpu * 40);
-      onFinish(score, Math.min(1, score / 1100),
-        `卓球 ${s.me}-${s.cpu}で${s.me > s.cpu ? "勝ち" : s.me === s.cpu ? "引き分け" : "負け"}（${score}点）`);
+      const win = s.winner === "me";
+      let score = pongConvertScore(
+        s.me, s.cpu, opp.tier, s.bestRally, s.smashWinners,
+        upTotalNow, power);
+      if (runMode === "shin")
+        score = Math.round(score / PONG_SHIN_SCORE_DIVISOR);
+      const gain = shardsNow(win);
+      if (runMode === "streak") {
+        const run = runRef.current;
+        run.scores.push(score);
+        run.shards += gain;
+        if (win && (run.bestWinSec <= 0 ||
+          Math.round(s.time) < run.bestWinSec))
+          run.bestWinSec = Math.round(s.time);
+        if (win) {
+          run.wins += 1;
+          run.beaten.push(opp.tier);
+          if (opp.tier < 8) {
+            const next = PONG_OPPONENTS[opp.tier] as
+              PongOpponentDef;
+            setChoice({
+              wins: run.wins,
+              shards: run.shards + pongStreakShardBonus(run.wins),
+              nextName: `${next.title} ${next.name}`,
+            });
+            setScreen("choice");
+            return;
+          }
+        }
+        settleStreak();
+        return;
+      }
+      props.onPongRun(gain, win ? opp.tier : 0,
+        win ? Math.round(s.time) : 0,
+        runMode === "shin" && win
+          ? { shinTier: opp.tier } : undefined);
+      onFinishRef.current(score, Math.min(1, score / 1100),
+        `卓球 ${runMode === "shin" ? "真剣勝負 " : ""}${opp.title} ${opp.name} に ${s.me}-${s.cpu} で${win ? "勝ち" : "負け"}（最長ラリー${s.bestRally}・回転の星屑+${gain}個・${score}点）`);
     };
-    const serve = (toMe: boolean) => {
-      s.ballX = W / 2; s.ballY = H / 2;
-      s.vx = (toMe ? -1 : 1) * 330;
-      s.vy = (Math.random() * 2 - 1) * 190;
-      s.rally = 0;
-      s.pauseUntil = performance.now() + 650;
-    };
+
     let raf = 0;
     let last = performance.now();
     let lastHud = 0;
-    const step = () => { const now = performance.now();
+    const step = () => {
+      const now = performance.now();
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
       last = now;
-      if ((now - s.start) / 1000 >= 90) { finish(); return; }
-      if (s.keys.has("up")) s.myY -= 520 * dt;
-      if (s.keys.has("down")) s.myY += 520 * dt;
-      s.myY = Math.max(paddleH / 2, Math.min(H - paddleH / 2, s.myY));
-      const cpuTarget = s.vx > 0 ? s.ballY : H / 2;
-      const cpuMove = Math.max(-cpuSpeed * dt, Math.min(cpuSpeed * dt, cpuTarget - s.cpuY));
-      s.cpuY = Math.max(paddleH / 2, Math.min(H - paddleH / 2, s.cpuY + cpuMove));
-      if (now >= s.pauseUntil) {
-        s.ballX += s.vx * dt;
-        s.ballY += s.vy * dt;
-        if (s.ballY < 12) { s.ballY = 12; s.vy = Math.abs(s.vy); }
-        if (s.ballY > H - 12) { s.ballY = H - 12; s.vy = -Math.abs(s.vy); }
-        if (
-          s.vx < 0 && s.ballX < 52 && s.ballX > 24 &&
-          Math.abs(s.ballY - s.myY) < paddleH / 2 + 10
-        ) {
-          const off = (s.ballY - s.myY) / (paddleH / 2);
-          const sp = Math.min(720, Math.hypot(s.vx, s.vy) * 1.05);
-          s.vy = off * sp * 0.8;
-          s.vx = Math.sqrt(Math.max(200 * 200, sp * sp - s.vy * s.vy));
-          s.rally += 1;
-          s.bestRally = Math.max(s.bestRally, s.rally);
-        }
-        if (
-          s.vx > 0 && s.ballX > W - 52 && s.ballX < W - 24 &&
-          Math.abs(s.ballY - s.cpuY) < paddleH / 2 + 10
-        ) {
-          const off = (s.ballY - s.cpuY) / (paddleH / 2);
-          const sp = Math.min(720, Math.hypot(s.vx, s.vy) * 1.05);
-          s.vy = off * sp * 0.8 + (Math.random() * 2 - 1) * 40;
-          s.vx = -Math.sqrt(Math.max(200 * 200, sp * sp - s.vy * s.vy));
-          s.rally += 1;
-          s.bestRally = Math.max(s.bestRally, s.rally);
-        }
-        if (s.ballX < -16) {
-          s.cpu += 1;
-          if (s.cpu >= 7) { finish(); return; }
-          serve(true);
-        } else if (s.ballX > W + 16) {
-          s.me += 1;
-          if (s.me >= 7) { finish(); return; }
-          serve(false);
+      const input = inputRef.current;
+      const events = stepPong(s, dt, {
+        racketTargetX: input.targetX,
+        swing: input.swing,
+      });
+      input.swing = undefined;
+      for (const e of events) {
+        if (e.kind === "hit" || e.kind === "serve") {
+          if (e.who === "me") fx.mySwingAt = s.time;
+          if (!perf && !light) {
+            fx.rings.push({
+              x: s.ball.x, y: s.ball.y, z: s.ball.z, life: 0,
+              color: e.shot === "smash" ? "#ffd54f" :
+                e.shot === "cut" ? "#64b5f6" : "#fff8e1",
+            });
+            if (e.shot === "smash")
+              for (let i = 0; i < 10; i++)
+                fx.parts.push({
+                  x: s.ball.x, y: s.ball.y, z: s.ball.z,
+                  vx: (Math.random() - 0.5) * 1.6,
+                  vy: (Math.random() - 0.5) * 1.6,
+                  vz: Math.random() * 1.4,
+                  life: 0, color: "#ffd54f",
+                });
+          }
+          const base = e.shot === "smash" ? 220 :
+            e.shot === "drive" ? 520 :
+            e.shot === "cut" ? 340 : 430;
+          tone(base, 0.07, e.shot === "smash" ? 0.11 : 0.06,
+            "square", base * 0.6);
+          noise(0.04, 0.025, 2600);
+          if (e.text)
+            fx.popups.push({ text: e.text, color: "#ffd54f", life: 0, size: 34 });
+          if (e.kind === "hit" && s.rally >= 8 && s.rally % 4 === 0)
+            fx.popups.push({
+              text: `${s.rally}ラリー！`, color: "#80deea", life: 0, size: 30,
+            });
+        } else if (e.kind === "bounce") {
+          tone(1150, 0.035, 0.02, "sine");
+        } else if (e.kind === "net") {
+          tone(160, 0.16, 0.06, "sawtooth", 90);
+        } else if (e.kind === "whiff") {
+          fx.mySwingAt = s.time;
+          noise(0.09, 0.03, 900);
+          setMsg("空振り。球が自分の台で跳ねてから打とう");
+        } else if (e.kind === "let") {
+          setMsg("ネットイン。サーブを打ち直そう");
+        } else if (e.kind === "point") {
+          const mine = e.who === "me";
+          if (!perf && !light)
+            for (let i = 0; i < (mine ? 16 : 8); i++)
+              fx.parts.push({
+                x: s.ball.x, y: s.ball.y, z: Math.max(0.1, s.ball.z),
+                vx: (Math.random() - 0.5) * 2.2,
+                vy: (Math.random() - 0.5) * 2.2,
+                vz: 0.6 + Math.random() * 1.6,
+                life: 0,
+                color: mine ? "#a5d6a7" : "#ef9a9a",
+              });
+          fx.popups.push({
+            text: e.text ?? "", life: 0, size: 42,
+            color: mine ? "#a5d6a7" : "#ef9a9a",
+          });
+          if (!perf) fx.shake = mine ? 5 : 3;
+          if (mine) {
+            tone(659, 0.12, 0.07); tone(880, 0.16, 0.07);
+            noise(0.25, 0.03, 1800);
+          } else tone(330, 0.2, 0.06, "triangle", 220);
+          setMsg(`${e.text ?? ""} あなた ${s.me} - ${s.cpu} ${opp.name}`);
         }
       }
+      if (s.phase === "serveMe" && s.phaseT < dt * 2)
+        setMsg("サーブ。トスの頂点で打球ボタンを押そう");
+      if (s.phase === "done" && finishAt === 0)
+        finishAt = now + 1300;
+      if (finishAt > 0 && now >= finishAt) { finish(); return; }
       const ctx = canvasRef.current?.getContext("2d");
-      if (ctx) {
-        ctx.fillStyle = perf ? "#ffffff" : "#14406b";
-        ctx.fillRect(0, 0, W, H);
-        ctx.strokeStyle = perf ? "#90a4ae" : "rgba(255,255,255,0.5)";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 10]);
-        ctx.beginPath();
-        ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = perf ? "#102027" : "#ffd54f";
-        ctx.fillRect(34, s.myY - paddleH / 2, 16, paddleH);
-        ctx.fillStyle = perf ? "#c62828" : "#ef9a9a";
-        ctx.fillRect(W - 50, s.cpuY - paddleH / 2, 16, paddleH);
-        ctx.beginPath();
-        ctx.arc(s.ballX, s.ballY, 11, 0, Math.PI * 2);
-        ctx.fillStyle = perf ? "#e65100" : "#ffffff";
-        ctx.fill();
-        ctx.font = "900 44px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillStyle = perf ? "#102027" : "#ffffff";
-        ctx.fillText(String(s.me), W / 2 - 70, 56);
-        ctx.fillText(String(s.cpu), W / 2 + 70, 56);
-      }
-      if (now - lastHud > 200) {
+      if (ctx) drawPong(ctx, s, fx, perf, light);
+      if (now - lastHud > 180) {
         lastHud = now;
-        setHud({ me: s.me, cpu: s.cpu, rally: s.rally });
+        setHud({
+          me: s.me, cpu: s.cpu, rally: s.rally,
+          shards: shardsNow(s.me > s.cpu),
+          serve: s.server === "me" ? "あなた" : opp.name,
+        });
       }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     const down = (e: KeyboardEvent) => {
-      if (e.key === "ArrowUp") s.keys.add("up");
-      if (e.key === "ArrowDown") s.keys.add("down");
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.key === "ArrowUp") s.keys.delete("up");
-      if (e.key === "ArrowDown") s.keys.delete("down");
+      if (e.key === "ArrowLeft")
+        inputRef.current.swing = { shot: "drive", course: -1 };
+      else if (e.key === "ArrowRight")
+        inputRef.current.swing = { shot: "drive", course: 1 };
+      else if (e.key === "ArrowDown")
+        inputRef.current.swing = { shot: "cut", course: 0 };
+      else if (e.key === "ArrowUp")
+        inputRef.current.swing = { shot: "smash", course: 0 };
+      else if (e.key === " ")
+        inputRef.current.swing = { shot: "block", course: 0 };
+      else return;
+      e.preventDefault();
     };
     window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      if (bgmTimer !== undefined) window.clearInterval(bgmTimer);
+      const w = window as unknown as Record<string, unknown>;
+      if (w.__pong === s) delete w.__pong;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [screen, matchKey]);
 
-  const moveTo = (clientY: number) => {
+  const moveTo = (clientX: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
-    stateRef.current.myY = ((clientY - rect.top) / rect.height) * H;
+    const px = ((clientX - rect.left) / rect.width) * W;
+    inputRef.current.targetX =
+      Math.max(-1.25, Math.min(1.25, (px - W / 2) / 305));
   };
+
+  if (screen === "select") {
+    return (
+      <div className="mt-3 panel-in">
+        <Hud perf={perf}>
+          <span>星屑卓球</span>
+          <span>回転の星屑 {shards}個</span>
+          <span>参加費 {fmtShort(fee)}枚</span>
+        </Hud>
+        <p className={`mt-2 font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px] text-white"}`}>
+          相手を選ぼう。先に7点取れば勝ちで、次の相手と台が開く。
+          同じ相手は勝つたび足が速くなり、読みと狙いのずれが減って、弱点も覚えてくる
+          {props.pongBestTier > 0 &&
+            `（最高到達: ${PONG_OPPONENTS[props.pongBestTier - 1]?.name}撃破）`}
+          {props.pongBestWinSec > 0 &&
+            ` 最速勝利${Math.round(props.pongBestWinSec)}秒`}
+          {props.pongStreakBest > 0 &&
+            ` 勝ち抜き最高${props.pongStreakBest}連勝`}
+          {props.pongShinBestTier > 0 &&
+            ` 真剣勝負最高 ${PONG_OPPONENTS[props.pongShinBestTier - 1]?.name}撃破`}
+        </p>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="戦い方を選ぶ">
+          {PONG_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-label={`戦い方 ${m.name}`}
+              aria-pressed={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={`rounded-2xl px-2 py-2.5 font-black ${
+                perf
+                  ? mode === m.id
+                    ? "bg-[#102027] text-white"
+                    : "bg-[#eceff1] text-[#102027]"
+                  : mode === m.id
+                    ? "bg-[#f9a825] text-[#263238]"
+                    : "bg-white/12 text-white"
+              }`}
+            >
+              <span className="block text-[16.5px]">{m.name}</span>
+            </button>
+          ))}
+        </div>
+        <p className={`mt-1.5 text-[14px] font-bold ${perf ? "text-[#37474f]" : "text-white/85"}`}>
+          {(PONG_MODES.find((m) => m.id === mode) as
+            typeof PONG_MODES[number]).desc}
+          {mode === "shin" && !selBeaten &&
+            "。選んだ相手はまだ撃破していないので一騎打ちになる"}
+          {mode === "streak" &&
+            `。${selOpp.name}から始めて最後の相手まで進める`}
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {PONG_OPPONENTS.map((o) => {
+            const locked = o.tier > unlockedTier;
+            const beaten = o.tier <= props.pongBestTier;
+            const wins = props.pongTierWins[String(o.tier)] ?? 0;
+            return (
+              <button
+                key={o.tier}
+                type="button"
+                disabled={locked}
+                aria-label={locked
+                  ? `${o.title} ${o.name}（前の相手に勝つと開く）`
+                  : `${o.title} ${o.name} を選ぶ（${o.table}・足の速さ${Math.round(pongSpeed(o.speed, wins) * 100)}）`}
+                aria-pressed={tier === o.tier}
+                onClick={() => setTier(o.tier)}
+                className={`rounded-2xl px-3 py-2.5 text-left font-black ${
+                  perf
+                    ? tier === o.tier
+                      ? "bg-[#102027] text-white"
+                      : "bg-[#eceff1] text-[#102027]"
+                    : tier === o.tier
+                      ? "bg-[#f9a825] text-[#263238]"
+                      : "bg-white/12 text-white"
+                } ${locked ? "opacity-45" : ""}`}
+              >
+                <span className="block text-[16px]">
+                  {o.tier}. {o.title} {o.name}{beaten ? " ★" : ""}
+                </span>
+                <span className="block text-[13px] font-bold opacity-85">
+                  {locked ? "前の相手に勝つと開く"
+                    : `${o.table}・足の速さ${Math.round(pongSpeed(o.speed, wins) * 100)}`}
+                  {wins > 0 && `（再戦学習${wins}段）`}
+                </span>
+                <span className="block text-[13px] font-bold opacity-75">
+                  {o.trait}
+                </span>
+                <span className="block text-[13px] font-bold opacity-75">
+                  得意な球質: {o.signature}・{o.stance}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/8 text-white"}`}>
+          <p className="font-black">
+            回転の星屑で永続強化（転生しても残る） 残り{shards}個
+          </p>
+          <div className="mt-2 grid grid-cols-1 gap-1.5">
+            {PONG_UPGRADES.map((def) => {
+              const lv = levels[def.id] ?? 0;
+              const cost = pongUpgradeCost(def, lv);
+              const afford = shards >= cost;
+              return (
+                <button
+                  key={def.id}
+                  type="button"
+                  disabled={!afford}
+                  aria-label={`${def.name}を回転の星屑${cost}個で強化する`}
+                  onClick={() => {
+                    if (props.onBuyPongUpgrade(def.id)) {
+                      setSpent(spent + cost);
+                      setBought({ ...bought, [def.id]: lv + 1 });
+                    }
+                  }}
+                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left font-black ${
+                    perf ? "bg-white text-[#102027]" : "bg-white/10 text-white"
+                  } ${afford ? "" : "opacity-55"}`}
+                >
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[17px] text-white"
+                    style={{ background: def.color }}
+                  >{def.mark}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15.5px]">{def.name} {lv}段</span>
+                    <span className="block text-[13px] font-bold opacity-80">
+                      {pongUpgradeText(def.id, lv)} → {pongUpgradeText(def.id, lv + 1)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-[#f9a825] px-2 py-1 text-[14px] text-[#263238]">
+                    {cost}個
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[13.5px] font-bold opacity-80">
+            回転の星屑は試合で持ち帰る。勝つと{5 + 3 * tier}個以上、長いラリーとスマッシュの決め球でも増える。放置では1個も入らない。
+            永続強化と道具が強いほど広場の得点は割り引かれる。強化は勝ちやすさと回転の星屑に効く
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label="星屑卓球を始める"
+          onClick={startMatch}
+          className="mt-3 w-full rounded-2xl bg-[#c62828] px-4 py-3.5 text-[22px] font-black text-white active:scale-[0.98]"
+        >
+          {effMode === "streak"
+            ? `${selOpp.name}から勝ち抜き挑戦を始める（先に7点・${selOpp.table}から）`
+            : effMode === "shin"
+              ? `${selOpp.title} ${selOpp.name} と真剣勝負（先に7点・${selOpp.table}）`
+              : `${selOpp.title} ${selOpp.name} と戦う（先に7点・${selOpp.table}）`}
+          {selWins > 0 && ` 再戦学習${selWins}段`}
+        </button>
+        <Msg perf={perf}>
+          ラケットを左右に動かし、球が自分の台で跳ねたら打球ボタンで返す。台の外へ飛ぶ球は見送れば得点になる
+        </Msg>
+      </div>
+    );
+  }
+
+  if (screen === "choice" && choice) {
+    const nextTier = Math.min(8, curTier + 1);
+    const next = PONG_OPPONENTS[nextTier - 1] as PongOpponentDef;
+    const nextWins = props.pongTierWins[String(nextTier)] ?? 0;
+    return (
+      <div className="mt-3 panel-in">
+        <Hud perf={perf}>
+          <span>勝ち抜き挑戦</span>
+          <span>{choice.wins}連勝</span>
+          <span>回転の星屑 {choice.shards}個</span>
+        </Hud>
+        <p className={`mt-3 text-[19px] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
+          {choice.wins}連勝！ 次は{choice.nextName}
+          （{next.table}・足の速さ{Math.round(pongSpeed(next.speed, nextWins) * 100)}・
+          得意な球質: {next.signature}）。
+          負けると連勝はそこで終わり、得点も下がる
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-2">
+          <button
+            type="button"
+            aria-label="次の相手へ進む"
+            onClick={() => { setChoice(null); startBout(nextTier); }}
+            className="w-full rounded-2xl bg-[#c62828] px-4 py-3.5 text-[20px] font-black text-white active:scale-[0.98]"
+          >
+            次の相手へ進む（{choice.nextName}）
+          </button>
+          <button
+            type="button"
+            aria-label="ここで切り上げる"
+            onClick={() => settleStreak()}
+            className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
+              perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
+            }`}
+          >
+            ここで切り上げる（回転の星屑{choice.shards}個を持ち帰る）
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const curOpp = PONG_OPPONENTS[curTier - 1] as PongOpponentDef;
   return (
-    <div className="mt-3">
+    <div className="mt-3 panel-in">
       <Hud perf={perf}>
-        <span>卓球 あなた {hud.me} - {hud.cpu} CPU</span>
+        {runRef.current.mode === "streak" &&
+          <span>勝ち抜き {runRef.current.wins}連勝中</span>}
+        {runRef.current.mode === "shin" && <span>真剣勝負</span>}
+        <span>{curOpp.title} {curOpp.name}</span>
+        <span>あなた {hud.me} - {hud.cpu} 相手</span>
         <span>ラリー {hud.rally}</span>
-        <span>{hud.me === 6 || hud.cpu === 6 ? "マッチポイント！" : "先に7点"}</span>
-        <span>参加費 {fmtShort(fee)}枚</span>
+        <span>サーブ {hud.serve}</span>
+        <span>持ち帰り予定 回転の星屑{hud.shards}個</span>
+        <button
+          type="button"
+          aria-label={musicOff ? "音楽を出す" : "音楽を消す"}
+          className={`rounded-full px-3 py-1 font-black ${perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"}`}
+          onClick={() => {
+            setMusicOff(!musicOff);
+            musicOffRef.current = !musicOff;
+          }}
+        >音楽 {musicOff ? "消" : "出"}</button>
       </Hud>
       <canvas
         ref={canvasRef}
@@ -1013,23 +1557,599 @@ export function PongGame({ perf, power, fee, onFinish }: CardGameProps) {
         height={H}
         className="mt-2 w-full touch-none rounded-2xl"
         role="img"
-        aria-label="卓球の画面。指やマウスで左のラケットを上下に動かす"
-        onPointerDown={(e) => moveTo(e.clientY)}
-        onPointerMove={(e) => { if (e.buttons > 0) moveTo(e.clientY); }}
+        aria-label="卓球の画面。指やマウスでラケットを左右に動かし、打球ボタンで返す"
+        onPointerDown={(e) => moveTo(e.clientX)}
+        onPointerMove={(e) => moveTo(e.clientX)}
       />
-      <div className="mt-2 flex justify-center gap-3">
-        <button type="button" aria-label="ラケットを上へ" className={btnCls(perf)}
-          onPointerDown={() => stateRef.current.keys.add("up")}
-          onPointerUp={() => stateRef.current.keys.delete("up")}
-          onPointerLeave={() => stateRef.current.keys.delete("up")}>▲ 上</button>
-        <button type="button" aria-label="ラケットを下へ" className={btnCls(perf)}
-          onPointerDown={() => stateRef.current.keys.add("down")}
-          onPointerUp={() => stateRef.current.keys.delete("down")}
-          onPointerLeave={() => stateRef.current.keys.delete("down")}>▼ 下</button>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {PONG_SHOTS.map((b) => (
+          <button
+            key={b.label}
+            type="button"
+            aria-label={`${b.label}（${b.hint}）`}
+            className={btnCls(perf)}
+            onPointerDown={() => {
+              inputRef.current.swing = { shot: b.shot, course: b.course };
+            }}
+          >
+            {b.label}
+          </button>
+        ))}
       </div>
-      <Msg perf={perf}>ラケットの端で返すと鋭く曲がる。ラリーが続くほど球が速くなる</Msg>
+      <Msg perf={perf}>{msg}</Msg>
     </div>
   );
+}
+
+// Canvas drawing for the pong match: the opponent's
+// table colours and name, a dressed opponent across the
+// net, ball shadow and spin colour, the 読み landing
+// marker, and the player's racket in the foreground.
+// パフォーマンス is flat shapes on white with only the
+// necessary marks; 軽量 drops trail and shake.
+// The eight venues behind the table, one per opponent:
+// star field, moon and lanterns, rock peaks, waterfall,
+// wind streaks, sunset waves, a star ring, and crystals.
+// 軽量 keeps outlines only; パフォーマンス never calls
+// this (flat white). No image assets.
+function drawPongScenery(
+  ctx: CanvasRenderingContext2D, tier: number,
+  light: boolean, time: number,
+) {
+  ctx.save();
+  if (tier === 1) {
+    ctx.fillStyle = "rgba(255,213,79,0.9)";
+    ctx.font = "900 54px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("★", W / 2, 92);
+    if (!light) {
+      ctx.strokeStyle = "rgba(255,213,79,0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(W / 2, 72, 52, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (tier === 2) {
+    ctx.fillStyle = "#f4ecd8";
+    ctx.beginPath();
+    ctx.arc(W - 92, 58, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1a1033";
+    ctx.beginPath();
+    ctx.arc(W - 78, 50, 22, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const lx = 70 + i * 116;
+      ctx.strokeStyle = "rgba(255,248,225,0.5)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx, 34 + (i % 2) * 12);
+      ctx.stroke();
+      ctx.fillStyle = light ? "rgba(255,183,77,0.5)" : "#ffb74d";
+      ctx.beginPath();
+      ctx.ellipse(lx, 48 + (i % 2) * 12, 11, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (tier === 3) {
+    for (let i = 0; i < 4; i++) {
+      const px = 40 + i * 190;
+      const ph = 96 + (i % 2) * 44;
+      ctx.fillStyle = light ? "rgba(55,71,79,0.6)" : "#37474f";
+      ctx.beginPath();
+      ctx.moveTo(px, 150);
+      ctx.lineTo(px + 80, 150 - ph);
+      ctx.lineTo(px + 160, 150);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#eceff1";
+      ctx.beginPath();
+      ctx.moveTo(px + 62, 150 - ph + 24);
+      ctx.lineTo(px + 80, 150 - ph);
+      ctx.lineTo(px + 98, 150 - ph + 24);
+      ctx.lineTo(px + 86, 150 - ph + 16);
+      ctx.lineTo(px + 74, 150 - ph + 20);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (tier === 4) {
+    for (let i = 0; i < 7; i++) {
+      const fx2 = 56 + i * 102;
+      ctx.strokeStyle = light
+        ? "rgba(179,229,252,0.4)" : "rgba(179,229,252,0.75)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      const off = (time * 60 + i * 37) % 26;
+      for (let y = -26 + off; y < 140; y += 26) {
+        ctx.moveTo(fx2, y);
+        ctx.lineTo(fx2 + 4, y + 16);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(0,105,92,0.5)";
+    ctx.fillRect(0, 138, W, 12);
+  } else if (tier === 5) {
+    ctx.strokeStyle = light
+      ? "rgba(255,236,179,0.35)" : "rgba(255,236,179,0.7)";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 6; i++) {
+      const wy = 26 + i * 20;
+      const off = (time * (120 + i * 30) + i * 170) % (W + 220) - 110;
+      ctx.beginPath();
+      ctx.moveTo(off, wy);
+      ctx.quadraticCurveTo(off + 60, wy - 9, off + 130, wy);
+      ctx.stroke();
+    }
+  } else if (tier === 6) {
+    ctx.fillStyle = "#ff8a65";
+    ctx.beginPath();
+    ctx.arc(W / 2, 118, 40, Math.PI, 0);
+    ctx.fill();
+    ctx.strokeStyle = light
+      ? "rgba(128,222,234,0.4)" : "rgba(128,222,234,0.8)";
+    ctx.lineWidth = 3;
+    for (let r = 0; r < 3; r++) {
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 24) {
+        const y = 126 + r * 13 +
+          Math.sin(x / 46 + time * 2 + r) * 4;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } else if (tier === 7) {
+    ctx.strokeStyle = "rgba(255,213,79,0.75)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(W / 2, 66, 150, 34, -0.12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#ffd54f";
+    ctx.font = "900 30px sans-serif";
+    ctx.textAlign = "center";
+    for (let i = 0; i < 5; i++) {
+      const a = time * 0.5 + i * (Math.PI * 2 / 5);
+      ctx.fillText("★",
+        W / 2 + Math.cos(a) * 150, 74 + Math.sin(a) * 34);
+    }
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const cx = 70 + i * 118;
+      const ch = 52 + (i % 3) * 30;
+      ctx.fillStyle = light
+        ? "rgba(179,229,252,0.35)" : "rgba(179,229,252,0.8)";
+      ctx.beginPath();
+      ctx.moveTo(cx - 17, 150);
+      ctx.lineTo(cx, 150 - ch);
+      ctx.lineTo(cx + 17, 150);
+      ctx.closePath();
+      ctx.fill();
+      if (!light) {
+        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx, 150 - ch);
+        ctx.lineTo(cx, 150);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawPong(
+  ctx: CanvasRenderingContext2D,
+  s: PongState,
+  fx: {
+    trail: { x: number; y: number; z: number }[];
+    popups: { text: string; color: string; life: number; size: number }[];
+    parts: {
+      x: number; y: number; z: number;
+      vx: number; vy: number; vz: number; life: number; color: string;
+    }[];
+    rings: {
+      x: number; y: number; z: number; life: number; color: string;
+    }[];
+    mySwingAt: number; shake: number;
+  },
+  perf: boolean,
+  light: boolean,
+) {
+  const opp = s.opp;
+  const proj = (x: number, y: number, z: number) => {
+    const t = (y + 1) / 2;
+    const halfW = 305 - t * 118;
+    const scale = 1 - t * 0.45;
+    return {
+      sx: W / 2 + x * halfW,
+      sy: 368 - t * 248 - z * 150 * scale,
+      scale,
+    };
+  };
+  ctx.save();
+  if (fx.shake > 0 && !perf && !light) {
+    ctx.translate((Math.random() - 0.5) * fx.shake,
+      (Math.random() - 0.5) * fx.shake);
+    fx.shake *= 0.82;
+    if (fx.shake < 0.4) fx.shake = 0;
+  }
+  // backdrop
+  if (perf) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, opp.tableColors[0]);
+    g.addColorStop(1, "#0a0f24");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    if (!light) {
+      ctx.fillStyle = "rgba(255,248,225,0.8)";
+      for (let i = 0; i < 26; i++) {
+        const sx = (i * 173) % W;
+        const sy = (i * 67) % 110;
+        ctx.fillRect(sx, sy, 2.4, 2.4);
+      }
+    }
+    drawPongScenery(ctx, opp.tier, light, s.time);
+    ctx.font = "900 19px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.fillText(opp.table, 16, 30);
+    ctx.textAlign = "center";
+  }
+  // opponent character across the net: size, lean and
+  // ear shape follow the opponent's stance and look
+  const op = proj(s.oppX, 1.34, 0);
+  const bodyR = opp.look === 2 ? 40 : opp.look === 7 ? 37 : 33;
+  const lean = opp.look === 1 || opp.look === 4 ? -5 :
+    opp.look === 3 ? 5 : opp.look === 2 ? 3 : 0;
+  op.sy += lean;
+  ctx.fillStyle = perf ? "#eceff1" : "rgba(0,0,0,0.3)";
+  ctx.beginPath();
+  ctx.ellipse(op.sx, op.sy + 52, 44, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // tail swaying behind, then ears in the opponent's shape
+  if (!perf) {
+    const sway = Math.sin(s.time * 3 + opp.look) * 7;
+    ctx.strokeStyle = opp.body;
+    ctx.lineWidth = 13;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(op.sx - bodyR + 4, op.sy + 34);
+    ctx.quadraticCurveTo(
+      op.sx - bodyR - 26, op.sy + 30,
+      op.sx - bodyR - 30 + sway, op.sy - 2);
+    ctx.stroke();
+    ctx.lineCap = "butt";
+  }
+  ctx.fillStyle = perf ? "#102027" : opp.body;
+  for (const dir of [-1, 1]) {
+    const ear = opp.look % 4;
+    ctx.beginPath();
+    if (ear === 0) { // upright triangles
+      ctx.moveTo(op.sx + dir * 24, op.sy - 22);
+      ctx.lineTo(op.sx + dir * 38, op.sy - 52);
+      ctx.lineTo(op.sx + dir * 6, op.sy - 34);
+    } else if (ear === 1) { // long swept ears
+      ctx.moveTo(op.sx + dir * 20, op.sy - 26);
+      ctx.lineTo(op.sx + dir * 52, op.sy - 44);
+      ctx.lineTo(op.sx + dir * 10, op.sy - 36);
+    } else if (ear === 2) { // round ears
+      ctx.arc(op.sx + dir * 27, op.sy - 30, 13, 0, Math.PI * 2);
+    } else { // drooping ears
+      ctx.moveTo(op.sx + dir * 16, op.sy - 32);
+      ctx.lineTo(op.sx + dir * 44, op.sy - 18);
+      ctx.lineTo(op.sx + dir * 30, op.sy + 8);
+      ctx.lineTo(op.sx + dir * 14, op.sy - 8);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(op.sx, op.sy, bodyR, 0, Math.PI * 2);
+  ctx.fill();
+  if (!perf) {
+    ctx.fillStyle = "#fff8e1";
+    ctx.beginPath();
+    ctx.ellipse(op.sx, op.sy + 12, 19, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // eyes track the ball; cheeks, brows and mouth
+    // follow the score
+    const lookX = Math.max(-3, Math.min(3, (s.ball.x - s.oppX) * 4));
+    ctx.fillStyle = "#263238";
+    ctx.beginPath();
+    ctx.arc(op.sx - 11 + lookX, op.sy - 6, 3.4, 0, Math.PI * 2);
+    ctx.arc(op.sx + 11 + lookX, op.sy - 6, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(244,143,177,0.55)";
+    ctx.beginPath();
+    ctx.ellipse(op.sx - 20, op.sy + 6, 6, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(op.sx + 20, op.sy + 6, 6, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const ahead = s.cpu - s.me;
+    ctx.strokeStyle = "#263238";
+    ctx.lineWidth = 2.6;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(op.sx + dir * 5, op.sy - 15 - (ahead < 0 ? 2 : 0));
+      ctx.lineTo(op.sx + dir * 17, op.sy - 15 + (ahead > 0 ? 1 : -2));
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    if (ahead > 0)
+      ctx.arc(op.sx, op.sy + 12, 7, 0.15 * Math.PI, 0.85 * Math.PI);
+    else if (ahead < 0)
+      ctx.arc(op.sx, op.sy + 22, 7, 1.15 * Math.PI, 1.85 * Math.PI);
+    else {
+      ctx.moveTo(op.sx - 6, op.sy + 16);
+      ctx.lineTo(op.sx + 6, op.sy + 16);
+    }
+    ctx.stroke();
+    // accessory
+    ctx.fillStyle = opp.accent;
+    if (opp.accessory === "headband" || opp.accessory === "cap") {
+      ctx.fillRect(op.sx - 30, op.sy - 30, 60, 11);
+      if (opp.accessory === "cap")
+        ctx.fillRect(op.sx - 30, op.sy - 20, 66, 6);
+    } else if (opp.accessory === "ribbon") {
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(op.sx + dir * 17, op.sy - 34, 13, 8,
+          dir * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (opp.accessory === "belt" || opp.accessory === "scarf") {
+      ctx.fillRect(op.sx - 32, op.sy + 26, 64, 10);
+    } else if (opp.accessory === "mask") {
+      ctx.fillRect(op.sx - 26, op.sy - 13, 52, 13);
+    } else {
+      // crown / star crown
+      ctx.beginPath();
+      ctx.moveTo(op.sx - 22, op.sy - 28);
+      ctx.lineTo(op.sx - 22, op.sy - 46);
+      ctx.lineTo(op.sx - 8, op.sy - 34);
+      ctx.lineTo(op.sx, op.sy - 50);
+      ctx.lineTo(op.sx + 8, op.sy - 34);
+      ctx.lineTo(op.sx + 22, op.sy - 46);
+      ctx.lineTo(op.sx + 22, op.sy - 28);
+      ctx.closePath();
+      ctx.fill();
+      if (opp.accessory === "starcrown") {
+        ctx.font = "900 17px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("★", op.sx, op.sy - 52);
+      }
+    }
+  }
+  // opponent racket, swings on their hit
+  const oppSwing = Math.max(0, 1 - (s.time - s.oppSwingAt) / 0.3);
+  const orx = op.sx + 44 + oppSwing * 16;
+  const ory = op.sy + 16 - oppSwing * 26;
+  ctx.strokeStyle = perf ? "#102027" : "#6d4c41";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(op.sx + 26, op.sy + 30);
+  ctx.lineTo(orx, ory + 16);
+  ctx.stroke();
+  ctx.fillStyle = perf ? "#c62828" : opp.racket;
+  ctx.beginPath();
+  ctx.ellipse(orx, ory, 17, 20, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // table
+  const c1 = proj(-1, -1, 0), c2 = proj(1, -1, 0);
+  const c3 = proj(1, 1, 0), c4 = proj(-1, 1, 0);
+  ctx.fillStyle = perf ? "#eceff1" : opp.tableColors[1];
+  ctx.beginPath();
+  ctx.moveTo(c1.sx, c1.sy); ctx.lineTo(c2.sx, c2.sy);
+  ctx.lineTo(c3.sx, c3.sy); ctx.lineTo(c4.sx, c4.sy);
+  ctx.closePath();
+  ctx.fill();
+  if (!perf && !light) {
+    const g2 = ctx.createLinearGradient(0, c4.sy, 0, c1.sy);
+    g2.addColorStop(0, "rgba(255,255,255,0.16)");
+    g2.addColorStop(0.5, "rgba(255,255,255,0)");
+    g2.addColorStop(1, "rgba(0,0,0,0.22)");
+    ctx.fillStyle = g2;
+    ctx.fill();
+  }
+  ctx.strokeStyle = perf ? "#102027" : "#ffffff";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  if (!perf) {
+    // apron and legs so the table stands in the venue
+    ctx.fillStyle = "rgba(10,15,36,0.55)";
+    ctx.beginPath();
+    ctx.moveTo(c1.sx, c1.sy);
+    ctx.lineTo(c2.sx, c2.sy);
+    ctx.lineTo(c2.sx, c2.sy + 16);
+    ctx.lineTo(c1.sx, c1.sy + 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(c1.sx + 26, c1.sy + 14, 12, 34);
+    ctx.fillRect(c2.sx - 38, c2.sy + 14, 12, 34);
+  }
+  // centre line
+  const m1 = proj(0, -1, 0), m2 = proj(0, 1, 0);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(m1.sx, m1.sy); ctx.lineTo(m2.sx, m2.sy);
+  ctx.stroke();
+  // net
+  const nL = proj(-1.08, 0, 0), nR = proj(1.08, 0, 0);
+  const nLt = proj(-1.08, 0, 0.17), nRt = proj(1.08, 0, 0.17);
+  if (!perf) {
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i <= 14; i++) {
+      const x = -1.08 + (i / 14) * 2.16;
+      const a = proj(x, 0, 0), b = proj(x, 0, 0.17);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 3; i++) {
+      const a = proj(-1.08, 0, 0.17 * i / 4);
+      const b = proj(1.08, 0, 0.17 * i / 4);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+      ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = perf ? "#102027" : "#ffffff";
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(nLt.sx, nLt.sy); ctx.lineTo(nRt.sx, nRt.sy);
+  ctx.stroke();
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(nL.sx, nL.sy); ctx.lineTo(nLt.sx, nLt.sy);
+  ctx.moveTo(nR.sx, nR.sy); ctx.lineTo(nRt.sx, nRt.sy);
+  ctx.stroke();
+
+  const b = s.ball;
+  // 読み landing marker
+  if (s.landing && s.readSec > 0 && s.landing.t <= s.readSec) {
+    const lp = proj(s.landing.x, s.landing.y, 0);
+    ctx.strokeStyle = perf ? "#c62828" : "#ffd54f";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(lp.sx, lp.sy, 26 * lp.scale, 10 * lp.scale,
+      0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // trail
+  if (!perf && !light) {
+    fx.trail.push({ x: b.x, y: b.y, z: b.z });
+    if (fx.trail.length > 14) fx.trail.shift();
+    for (let i = 0; i < fx.trail.length; i++) {
+      const tp = fx.trail[i] as { x: number; y: number; z: number };
+      const pp = proj(tp.x, tp.y, tp.z);
+      ctx.globalAlpha = (i / fx.trail.length) * 0.35;
+      ctx.fillStyle = "#fff8e1";
+      ctx.beginPath();
+      ctx.arc(pp.sx, pp.sy, 9 * pp.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // ball shadow and ball; spin shows as colour
+  const sh = proj(b.x, b.y, 0);
+  ctx.fillStyle = perf ? "rgba(16,32,39,0.25)" : "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(sh.sx, sh.sy, 13 * sh.scale, 5 * sh.scale,
+    0, 0, Math.PI * 2);
+  ctx.fill();
+  const bp = proj(b.x, b.y, b.z);
+  const spinColor = Math.abs(b.spinSide) > 0.45 ? "#ba68c8" :
+    b.spinTop < -0.65 ? "#64b5f6" :
+    b.spinTop > 0.85 ? "#ffb74d" : "#ffffff";
+  ctx.fillStyle = perf ? "#e65100" : spinColor;
+  ctx.beginPath();
+  ctx.arc(bp.sx, bp.sy, 12 * bp.scale, 0, Math.PI * 2);
+  ctx.fill();
+  if (!perf) {
+    ctx.strokeStyle = "rgba(38,50,56,0.5)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath();
+    ctx.arc(bp.sx - 4 * bp.scale, bp.sy - 4 * bp.scale,
+      3.4 * bp.scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // spin shows as turning arcs on the ball
+  if (!perf && Math.abs(b.spinTop) > 0.4) {
+    ctx.strokeStyle = b.spinTop > 0
+      ? "rgba(230,81,0,0.8)" : "rgba(21,101,192,0.8)";
+    ctx.lineWidth = 2.2;
+    const rot = s.time * (b.spinTop > 0 ? 14 : -14);
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath();
+      ctx.arc(bp.sx, bp.sy, 8.5 * bp.scale,
+        rot + i * Math.PI, rot + i * Math.PI + 1.9);
+      ctx.stroke();
+    }
+  }
+  // hit rings and point particles
+  if (!perf && !light) {
+    for (let i = fx.rings.length - 1; i >= 0; i--) {
+      const r = fx.rings[i] as typeof fx.rings[number];
+      r.life += 1 / 60;
+      if (r.life > 0.32) { fx.rings.splice(i, 1); continue; }
+      const rp2 = proj(r.x, r.y, r.z);
+      ctx.globalAlpha = 1 - r.life / 0.32;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rp2.sx, rp2.sy,
+        (10 + r.life * 130) * rp2.scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = fx.parts.length - 1; i >= 0; i--) {
+      const pt = fx.parts[i] as typeof fx.parts[number];
+      pt.life += 1 / 60;
+      if (pt.life > 0.7) { fx.parts.splice(i, 1); continue; }
+      pt.x += pt.vx / 60; pt.y += pt.vy / 60;
+      pt.z += pt.vz / 60; pt.vz -= 3.2 / 60;
+      const pp = proj(pt.x, pt.y, Math.max(-0.4, pt.z));
+      ctx.globalAlpha = 1 - pt.life / 0.7;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pp.sx, pp.sy, 3.6 * pp.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // player racket in the foreground
+  const mySwing = Math.max(0, 1 - (s.time - fx.mySwingAt) / 0.3);
+  const rp = proj(s.racketX, -1.22, 0.1);
+  const rx = rp.sx + mySwing * 26;
+  const ry = rp.sy - mySwing * 34;
+  ctx.strokeStyle = perf ? "#102027" : "#6d4c41";
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.moveTo(rx, ry + 34);
+  ctx.lineTo(rx - 6, ry + 78);
+  ctx.stroke();
+  ctx.fillStyle = perf ? "#102027" : "#c62828";
+  ctx.beginPath();
+  ctx.ellipse(rx, ry, 40, 46, -0.25 - mySwing * 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  if (!perf) {
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.beginPath();
+    ctx.ellipse(rx - 10, ry - 14, 15, 20, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // spin label and popups
+  ctx.textAlign = "center";
+  if (s.spinLabel && s.time - s.spinLabelAt < 0.9) {
+    ctx.font = "900 32px sans-serif";
+    ctx.fillStyle = perf ? "#c62828" : "#ffd54f";
+    ctx.fillText(s.spinLabel, W / 2, 84);
+  }
+  for (let i = fx.popups.length - 1; i >= 0; i--) {
+    const p = fx.popups[i] as { text: string; color: string; life: number; size: number };
+    p.life += 1 / 60;
+    if (p.life > 1.15) { fx.popups.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.max(0, 1 - p.life / 1.15);
+    ctx.font = `900 ${p.size}px sans-serif`;
+    ctx.fillStyle = perf ? "#102027" : p.color;
+    ctx.fillText(p.text, W / 2, 150 - p.life * 26);
+  }
+  ctx.globalAlpha = 1;
+  // score watermark
+  ctx.font = "900 44px sans-serif";
+  ctx.fillStyle = perf ? "#102027" : "rgba(255,255,255,0.9)";
+  ctx.fillText(`${s.me} - ${s.cpu}`, W / 2, 44);
+  if (s.phase === "serveMe") {
+    ctx.font = "900 26px sans-serif";
+    ctx.fillStyle = perf ? "#c62828" : "#ffd54f";
+    ctx.fillText("トスの頂点で打とう", W / 2, 396);
+  }
+  stageFinish(ctx, W, H, perf, light, "#ffd54f", performance.now());
+  ctx.restore();
 }
 
 // ---------- 星屑シューティング ----------
@@ -1330,7 +2450,7 @@ export function MathGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>残り{Math.ceil(timeLeft)}秒</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
-      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`この問題の残り${Math.ceil(timeLeft)}秒`}>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`出題中の問題の残り${Math.ceil(timeLeft)}秒`}>
         <div className={`h-full rounded-full ${timeLeft < 3 ? "bg-red-500" : "bg-emerald-400"}`} style={{ width: `${Math.max(0, (timeLeft / perQ) * 100)}%` }} />
       </div>
       <div
@@ -1477,7 +2597,7 @@ export function DiceGame({ perf, power, fee, onFinish }: CardGameProps) {
           }`}
           onClick={confirm}
         >
-          この役で確定
+          表示中の役で確定
         </button>
       </div>
     </div>

@@ -66,6 +66,21 @@ function BetPicker(props: {
   perf: boolean; bet: number | "all"; chips: number;
   onBet: (bet: number | "all") => void;
 }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const apply = () => {
+    const v = Number(text.replace(/[,，\s]/g, ""));
+    if (!/^\d+$/.test(text.replace(/[,，\s]/g, "")) || !(v >= 1)) {
+      setError("賭け点は1点以上の数字で入れてね");
+      return;
+    }
+    if (v > props.chips) {
+      setError(`持ち点を超えている（持ち点 ${props.chips}点）`);
+      return;
+    }
+    setError("");
+    props.onBet(v);
+  };
   return (
     <div className="mt-2 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="賭け点">
       <span className={`font-black ${props.perf ? "text-[19px]" : "text-[17px]"}`}>賭け点</span>
@@ -90,6 +105,34 @@ function BetPicker(props: {
       >
         全ベット
       </button>
+      <span className="flex w-full flex-wrap items-center justify-center gap-1.5">
+        <input
+          type="text" inputMode="numeric"
+          aria-label="賭け点を直接入力（1点以上、持ち点まで）"
+          placeholder="賭け点 例 37"
+          value={text}
+          onChange={(e) => { setText(e.target.value); setError(""); }}
+          onKeyDown={(e) => { if (e.key === "Enter") apply(); }}
+          className={`h-10 w-36 rounded-full px-3.5 font-black tabular-nums outline-none ${
+            props.perf
+              ? "bg-[#eceff1] text-[17px] text-[#102027] ring-2 ring-[#102027]/30"
+              : "bg-black/40 text-[16px] text-white ring-1 ring-white/35 placeholder:text-white/45"
+          }`}
+        />
+        <button type="button" aria-label="入力した賭け点を設定する"
+          className={chipBtn(props.perf, false)} onClick={apply}>
+          設定
+        </button>
+        <span className={`font-black tabular-nums ${props.perf ? "text-[17px]" : "text-[15px] text-[#ffd54f]"}`}
+          role="status">
+          いま {props.bet === "all" ? props.chips : Math.min(props.bet, props.chips)}点
+        </span>
+      </span>
+      {error && (
+        <span className="w-full text-center font-black text-[#ef9a9a]" role="alert">
+          {error}
+        </span>
+      )}
     </div>
   );
 }
@@ -345,7 +388,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
     if (doneRef.current) return;
     doneRef.current = true;
     const s = stateRef.current;
-    onFinish(s.score, Math.min(1, s.score / 4800),
+    onFinish(s.score, Math.min(1, s.score / 6000),
       `パチンコ ${s.score.toLocaleString("ja-JP")}点（大当たり${s.jackpots}回）`);
   };
   const cashOutRef = useRef(cashOut);
@@ -372,7 +415,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
         lastLaunch = now;
         s.balls -= 1;
         s.launched += 1;
-        const baseVx = [175, 305, 435][s.strength] as number;
+        const baseVx = [250, 305, 360][s.strength] as number;
         s.inFlight.push({
           x: 60, y: 40,
           vx: baseVx + (Math.random() * 2 - 1) * 55,
@@ -409,8 +452,11 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
         // pocket during fever): the old +5/+3 return made
         // the tray grow forever, so an idle auto-launch
         // never ended and scored 100k+ (114x in the hall).
-        // A session is the tray you brought: ~45 seconds,
-        // average score ~1700, fever is where it jumps.
+        // A session is the tray you brought: ~21 seconds,
+        // average score ~4400 at mid strength (simulated
+        // 2026-12-20; weak ~3900, strong ~4800 — the old
+        // 175/435 strengths spread 3400-5800, so strong
+        // was simply always correct). Fever is the jump.
         const centerHalf = fever ? 74 : 46;
         if (Math.abs(b.x - W / 2) < centerHalf) {
           const gain = fever ? 100 : 40;
@@ -505,7 +551,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>パチンコ{hud.fever ? " 大当たり中！" : ""}</span>
         <span>持ち玉 {hud.balls}発</span>
         <span>得点 {hud.score.toLocaleString("ja-JP")}</span>
-        <span>精算目安 ×{(hud.score / 1400).toFixed(2)}</span>
+        <span>精算目安 ×{(hud.score / 5100).toFixed(2)}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <canvas
@@ -562,14 +608,19 @@ const RED_NUMBERS = new Set([
   1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36,
 ]);
 type RouletteBet = "red" | "black" | "even" | "odd" | "low" | "high" | "number";
+// pays return a little under the stake in expectation:
+// a half pays 1.9x (95%), a number 34x (34/36 = 94%).
+// The old 2.2x/40x returned 110%/111% a spin, so a long
+// or all-in session grew without bound (2026-12-22
+// measurement, sim/gamble-patrol-sim.ts).
 const ROULETTE_BETS: { id: RouletteBet; name: string; pay: number }[] = [
-  { id: "red", name: "赤", pay: 2.3 },
-  { id: "black", name: "黒", pay: 2.3 },
-  { id: "even", name: "偶数", pay: 2.3 },
-  { id: "odd", name: "奇数", pay: 2.3 },
-  { id: "low", name: "1〜18", pay: 2.3 },
-  { id: "high", name: "19〜36", pay: 2.3 },
-  { id: "number", name: "数字指定", pay: 42 },
+  { id: "red", name: "赤", pay: 1.9 },
+  { id: "black", name: "黒", pay: 1.9 },
+  { id: "even", name: "偶数", pay: 1.9 },
+  { id: "odd", name: "奇数", pay: 1.9 },
+  { id: "low", name: "1〜18", pay: 1.9 },
+  { id: "high", name: "19〜36", pay: 1.9 },
+  { id: "number", name: "数字指定", pay: 34 },
 ];
 
 export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
@@ -583,7 +634,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [flash, setFlash] = useState("");
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
-  const stateRef = useRef({ chips: 1000, spinning: false, auto: false });
+  const stateRef = useRef({ chips: 1000, spinning: false, auto: false, autoLeft: 0 });
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -638,8 +689,19 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
         setFlash(`${result}番 はずれ…`);
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
-      else if (s.auto && !doneRef.current)
-        window.setTimeout(() => spinRef.current(), 80);
+      else if (s.auto && !doneRef.current && s.autoLeft > 1) {
+        s.autoLeft -= 1;
+        window.setTimeout(() => spinRef.current(), 450);
+      } else if (s.auto) {
+        // auto runs in bursts of 30: at a 0.5s cycle the
+        // old endless auto compounded chips ~2x a minute
+        // unattended (measured 2026-12-20), dwarfing the
+        // main slot. The result still sits a beat (450ms)
+        // before the next spin — presentation is not cut.
+        s.auto = false;
+        setAuto(false);
+        setFlash((f) => `${f}（オート30回終わり。精算するか、もう一度オートを押そう）`);
+      }
     }, 38);
   };
   const spinRef = useRef(spin);
@@ -649,7 +711,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
     const next = !auto;
     setAuto(next);
     stateRef.current.auto = next;
-    if (next) spinRef.current();
+    if (next) { stateRef.current.autoLeft = 30; spinRef.current(); }
   };
   const shownColor = RED_NUMBERS.has(shown) ? "#c62828" : "#263238";
   return (
@@ -676,7 +738,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "賭け方を選んで回そう。数字指定は42倍、赤黒は2.3倍"}</Msg>
+        <Msg perf={perf}>{flash || "賭け方を選んで回そう。数字指定は34倍、赤黒は1.9倍"}</Msg>
       )}
       <div className="mt-2 flex flex-wrap justify-center gap-2" role="group" aria-label="賭け方">
         {ROULETTE_BETS.map((b) => (
@@ -745,8 +807,12 @@ const RACERS = [
   { name: "ヨルギツネ", color: "#263238", weight: 5 },
 ] as const;
 const RACE_TOTAL = RACERS.reduce((a, r) => a + r.weight, 0);
+// odds carry a small house margin: every fox returns
+// about 95% of the stake in expectation (2026-12-22
+// measurement; the old 1.08 factor paid out more than
+// was staked on every pick)
 const raceOdds = (i: number) =>
-  Math.round((1.12 / ((RACERS[i] as typeof RACERS[number]).weight / RACE_TOTAL)) * 10) / 10;
+  Math.round((0.95 / ((RACERS[i] as typeof RACERS[number]).weight / RACE_TOTAL)) * 10) / 10;
 
 export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [chips, setChips] = useState(1000);
@@ -758,7 +824,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [flash, setFlash] = useState("");
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
-  const stateRef = useRef({ chips: 1000, racing: false, auto: false });
+  const stateRef = useRef({ chips: 1000, racing: false, auto: false, autoLeft: 0 });
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -816,8 +882,14 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
         setFlash(`勝ったのは${winnerName}。はずれ…`);
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
-      else if (s.auto && !doneRef.current)
+      else if (s.auto && !doneRef.current && s.autoLeft > 1) {
+        s.autoLeft -= 1;
         window.setTimeout(() => raceRef.current(), 120);
+      } else if (s.auto) {
+        s.auto = false;
+        setAuto(false);
+        setFlash((f) => `${f}（オート30回終わり。精算するか、もう一度オートを押そう）`);
+      }
     }, 60);
   };
   const raceRef = useRef(race);
@@ -827,7 +899,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
     const next = !auto;
     setAuto(next);
     stateRef.current.auto = next;
-    if (next) raceRef.current();
+    if (next) { stateRef.current.autoLeft = 30; raceRef.current(); }
   };
   return (
     <div className="mt-3">
@@ -871,7 +943,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "勝つ狐を選んで賭けよう。大穴は20倍"}</Msg>
+        <Msg perf={perf}>{flash || `勝つ狐を選んで賭けよう。大穴は${raceOdds(5)}倍`}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -905,9 +977,11 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
 
 // ---------- 星屑ラッキーホイール ----------
 
-// EV ~2.4x (was 6.25x with a 50x segment at 1/12 odds,
-// which dwarfed every other cabinet; other-AI audit)
-const WHEEL_SEGMENTS = [0, 1, 2, 0, 2, 1, 3, 0, 2, 5, 1, 12] as const;
+// EV 11.5/12 = ~0.96x a spin (2026-12-22 measurement:
+// the 2x segment became 0.5x so the wheel returns a
+// little under the stake, like the main slot; the 7x
+// headline segment and the paying half are unchanged).
+const WHEEL_SEGMENTS = [0, 0, 1, 0, 1, 0, 0.5, 0, 1, 0, 1, 7] as const;
 const WHEEL_COLORS = [
   "#37474f", "#43a047", "#1e88e5", "#37474f", "#8e24aa", "#43a047",
   "#fb8c00", "#37474f", "#1e88e5", "#e53935", "#43a047", "#f9a825",
@@ -922,7 +996,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [flash, setFlash] = useState("");
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
-  const stateRef = useRef({ chips: 1000, spinning: false, auto: false, angle: 0 });
+  const stateRef = useRef({ chips: 1000, spinning: false, auto: false, autoLeft: 0, angle: 0 });
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -960,7 +1034,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
       s.spinning = false;
       setChips(s.chips);
       setSpinning(false);
-      if (mul >= 10) {
+      if (mul >= 7) {
         setBig(true);
         setFlash(`大当たり！ ${mul}倍 +${payout.toLocaleString("ja-JP")}点`);
       } else if (payout > 0) {
@@ -969,8 +1043,14 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
         setFlash("0倍… はずれ");
       }
       if (s.chips <= 0) window.setTimeout(cashOut, 900);
-      else if (s.auto && !doneRef.current)
+      else if (s.auto && !doneRef.current && s.autoLeft > 1) {
+        s.autoLeft -= 1;
         window.setTimeout(() => spinRef.current(), 80);
+      } else if (s.auto) {
+        s.auto = false;
+        setAuto(false);
+        setFlash((f) => `${f}（オート30回終わり。精算するか、もう一度オートを押そう）`);
+      }
     }, perf ? 450 : 1150);
   };
   const spinRef = useRef(spin);
@@ -979,7 +1059,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
     const next = !auto;
     setAuto(next);
     stateRef.current.auto = next;
-    if (next) spinRef.current();
+    if (next) { stateRef.current.autoLeft = 30; spinRef.current(); }
   };
   const segAngle = 360 / WHEEL_SEGMENTS.length;
   return (
@@ -1028,7 +1108,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "上の▼に止まったマスが配当。12倍を狙え"}</Msg>
+        <Msg perf={perf}>{flash || "上の▼に止まったマスが配当。7倍を狙え"}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -1081,7 +1161,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
     if (doneRef.current) return;
     doneRef.current = true;
     const s = stateRef.current;
-    onFinish(s.score, Math.min(1, s.score / 1500),
+    onFinish(s.score, Math.min(1, s.score / 9000),
       `コイン落とし ${s.score.toLocaleString("ja-JP")}点`);
   };
   const cashOutRef = useRef(cashOut);
@@ -1283,13 +1363,19 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
 // symbol pays, extra copies add half each, and the
 // table simulates at ~2.0x with a profit on ~84% of
 // cards: still generous, in line with the other seats.
+// EV ~0.96x a ticket (2026-12-22 measurement: the
+// non-7 pays came down a step so a card returns a
+// little under its price; the 7's 6.8x headline and
+// the weights are unchanged, rarer marks still pay
+// more, and a fourth or fifth of a mark still adds
+// half again each).
 const SCRATCH_SYMBOLS = [
-  { mark: "7", color: "#e53935", pay: 15, weight: 1 },
-  { mark: "★", color: "#f9a825", pay: 6, weight: 2 },
-  { mark: "◆", color: "#8e24aa", pay: 3, weight: 3 },
-  { mark: "♥", color: "#ec407a", pay: 1.8, weight: 4 },
-  { mark: "●", color: "#1e88e5", pay: 1.2, weight: 5 },
-  { mark: "■", color: "#fb8c00", pay: 0.8, weight: 6 },
+  { mark: "7", color: "#e53935", pay: 6.8, weight: 1 },
+  { mark: "★", color: "#f9a825", pay: 2.7, weight: 2 },
+  { mark: "◆", color: "#8e24aa", pay: 1.4, weight: 3 },
+  { mark: "♥", color: "#ec407a", pay: 0.78, weight: 4 },
+  { mark: "●", color: "#1e88e5", pay: 0.55, weight: 5 },
+  { mark: "■", color: "#fb8c00", pay: 0.42, weight: 6 },
 ] as const;
 
 export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
@@ -1301,7 +1387,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [flash, setFlash] = useState("");
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
-  const stateRef = useRef({ chips: 1000, auto: false, busy: false });
+  const stateRef = useRef({ chips: 1000, auto: false, autoLeft: 0, busy: false });
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1363,8 +1449,14 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
           setFlash("はずれ… 次のくじへ");
         }
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
-        else if (s.auto && !doneRef.current)
-          window.setTimeout(() => buyRef.current(), 80);
+        else if (s.auto && !doneRef.current && s.autoLeft > 1) {
+          s.autoLeft -= 1;
+          window.setTimeout(() => buyRef.current(), 450);
+        } else if (s.auto) {
+          s.auto = false;
+          setAuto(false);
+          setFlash((f) => `${f}（オート30回終わり。精算するか、もう一度オートを押そう）`);
+        }
       }, 55 * (i + 1));
     });
   };
@@ -1374,7 +1466,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
     const next = !auto;
     setAuto(next);
     stateRef.current.auto = next;
-    if (next) buyRef.current();
+    if (next) { stateRef.current.autoLeft = 30; buyRef.current(); }
   };
   return (
     <div className="mt-3">
@@ -1410,7 +1502,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "同じ絵柄3つで配当（いちばん高い絵柄だけ）。7は15倍、4つ以上で上乗せ"}</Msg>
+        <Msg perf={perf}>{flash || "同じ絵柄3つで配当（いちばん高い絵柄だけ）。7は6.8倍、4つ以上で上乗せ"}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -1455,7 +1547,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({
-    chips: 1000, auto: false, playing: false,
+    chips: 1000, auto: false, autoLeft: 0, playing: false,
     card: [] as number[], drawn: new Set<number>(),
     linesPaid: new Set<string>(), stake: 0,
   });
@@ -1511,7 +1603,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
         if (s.linesPaid.has(key)) return;
         if (line.every((i) => s.drawn.has(s.card[i] as number))) {
           s.linesPaid.add(key);
-          payout += s.stake * 2.2;
+          payout += s.stake * 2.0;
         }
       });
       const allMarked = s.card.every((n) => s.drawn.has(n));
@@ -1527,14 +1619,24 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
           setFlash(`ビンゴ！ +${payout.toLocaleString("ja-JP")}点`);
         }
       }
-      if (allMarked || ballIdx >= 40) {
+      // 38 balls a card (2026-12-22 measurement: at 40
+      // balls the 2x lines returned ~1.21x the stake;
+      // 38 brings a card to ~0.95x with the printed
+      // 2x/30x pays untouched)
+      if (allMarked || ballIdx >= 38) {
         window.clearInterval(iv);
         s.playing = false;
         if (!allMarked && s.linesPaid.size === 0)
           setFlash("そろわなかった… 次のカードへ");
         if (s.chips <= 0) window.setTimeout(cashOut, 900);
-        else if (s.auto && !doneRef.current)
+        else if (s.auto && !doneRef.current && s.autoLeft > 1) {
+          s.autoLeft -= 1;
           window.setTimeout(() => startRef.current(), 100);
+        } else if (s.auto) {
+          s.auto = false;
+          setAuto(false);
+          setFlash((f) => `${f}（オート30回終わり。精算するか、もう一度オートを押そう）`);
+        }
       }
     }, Math.max(45, 130 - power * 10));
   };
@@ -1544,7 +1646,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
     const next = !auto;
     setAuto(next);
     stateRef.current.auto = next;
-    if (next) startRef.current();
+    if (next) { stateRef.current.autoLeft = 30; startRef.current(); }
   };
   const markedLines = new Set<number>();
   LINES.forEach((line) => {
@@ -1585,7 +1687,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || "1列そろうごとに賭け点の2.2倍、全部で30倍"}</Msg>
+        <Msg perf={perf}>{flash || "1列そろうごとに賭け点の2倍、全部で30倍"}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
