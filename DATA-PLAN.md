@@ -9197,3 +9197,11 @@ sim/duel-patrol-sim.ts を拡張し、出荷52種（遠距離37・近接15）す
 
 検証: `bun sim/main-cheat-sim.ts` 全項目PASS・終了コード0。核心回帰PASS。`run-checks.py core --category main` 全PASS。
 未確認: 公開版での実入力（再計測用push後の実物確認で扱う）、手触り、ドパ、390x590実寸、実2台オンライン。
+
+## 2026-12-22 再計測用公開push（スライス1〜3完了後）
+
+3スライス完了・型チェック（ビルド成功）・`run-checks.py quick` 全PASS・core（main/kart）全PASS・核心回帰全PASSを確認してから、riomuse40-cmd/coinghost-athleworld の main へ My Dev Tools 経由で変更10ファイルを分割コミットでpushした（app.db・deploy/.env は含まない）。push後、リポジトリ全75ファイルのblob SHAがローカルと一致することを照合した。
+
+公開版実物確認（https://coinghost-athleworld.onrender.com）: 配信JSが index-7y79e61f.js から切り替わり（途中コミットの index-atbsqpq5.js を経て最終 index-002epy8d.js）、/healthz 200、トップ200。配信JS内に「動作を計測する」「自動で通し計測する」「1%低値」「カクつき50ミリ秒超」「最長停止」「見本画面を計測中」「画面記録の先頭から」を確認した。
+
+未確認: Intel N100再計測数値（普通30FPS以上・パフォーマンス60FPS・きれいMAX工房・自動通しの実時間と頂上到達）、手触り、ドパ、390x590実寸、実2台オンライン。
