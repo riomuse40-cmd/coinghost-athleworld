@@ -137,7 +137,7 @@ export async function encodeSaveCode(
 }
 
 const BROKEN = "コードが壊れているか、途中までしか貼れていないよ。全部コピーし直してね。";
-const FOREIGN = "これはコインゴーストの引き継ぎコードじゃないみたい。";
+const FOREIGN = "入力した文字列はコインゴーストの引き継ぎコードじゃないみたい。";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -164,7 +164,7 @@ export async function decodeSaveCode(code: string): Promise<DecodedTransfer> {
       const gunzip = streamCtor("DecompressionStream");
       if (!gunzip)
         throw new Error(
-          "このブラウザではこのコードを開けない。新しいブラウザで開いてね。",
+          "使用中のブラウザでは引き継ぎコードを開けない。新しいブラウザで開いてね。",
         );
       jsonBytes = await pipeThrough(raw, new gunzip("gzip"));
     } else {

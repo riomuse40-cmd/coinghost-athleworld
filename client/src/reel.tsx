@@ -21,6 +21,11 @@ export function ReelColumn(props: {
   spinKey: number;
   durationMs: number;
   perf: boolean;
+  /** きれいMAX only: keep the motion-blur filter.
+      Below that the blur repainted the whole strip
+      every frame (cg-frame-1221); the strip travel
+      alone carries the speed. */
+  pretty?: boolean;
   /** rows (0-2) that are part of a winning line */
   winRows?: number[];
   textClass: string;
@@ -41,7 +46,7 @@ export function ReelColumn(props: {
     <div className="relative aspect-[1/3] overflow-hidden rounded-2xl bg-white">
       <div
         key={spinKey}
-        className={spinKey === 0 ? "" : perf ? "reel-drop-flat" : "reel-drop"}
+        className={spinKey === 0 ? "" : perf || !props.pretty ? "reel-drop-flat" : "reel-drop"}
         style={{
           "--reel-from": from,
           "--reel-ms": `${durationMs}ms`,

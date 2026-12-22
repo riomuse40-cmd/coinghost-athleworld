@@ -31,6 +31,7 @@
 @source "./versus-games-ui.tsx";
 @source "./new-games-ui.tsx";
 @source "./reel.tsx";
+@source "./delivery-ui.tsx";
 @source "./main.tsx";
 
 @theme {
@@ -404,4 +405,126 @@
   .cg-play-cats { margin-top: 8px; gap: 5px; }
   .cg-play-cats > button { padding: 4px 10px; font-size: 14px; }
   .cg-play-kinds { gap: 5px; }
+  /* cg-short590-1027: measured at 390x590. The hall
+     objective ran to seven lines (info bottom 284px),
+     leaving no clear band for the workshop bubble
+     between the HUD and the bulk-buy panel; three
+     lines keep the guidance and free the band. The
+     course timer wraps onto a second line the same
+     way, so it stays on one line with a shorter bar. */
+  .cg-hud-objective {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    /* cg-garden590: the practice-garden sign objective ran
+       five lines over the sign and weapon bubble at
+       390x590 (measured panel 203x336px, bottom 462px,
+       covering the fox at spawn); smaller type plus a
+       hard height cap keep three lines honest even where
+       line-clamp alone does not bite, and compact tech
+       chips wrap two to a row instead of five rows. */
+    font-size: 14px;
+    max-height: 4.15em;
+  }
+  .cg-tech-chips { gap: 3px; }
+  .cg-tech-chips > button {
+    padding: 2px 7px;
+    font-size: 12px;
+  }
+  .cg-hud-timer { white-space: nowrap; }
+  .cg-hud-timerbar { width: 2.5rem; }
+  .cg-hud-facility button { height: 2rem; }
+  .cg-title-entries > button > span { white-space: nowrap; }
+  /* duel lobby: the fixed head (note, shop, name, tabs)
+     plus the close bar left only ~180px of scroll at
+     590px, so the weapon-rule row sat under the close
+     bar's fold; compress the head and close bar only */
+  .cg-duel-head .font-display { font-size: 20px; }
+  .cg-duel-note {
+    margin-top: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .cg-duel-close { padding: 0 14px 10px; }
+  .cg-duel-close > button { padding-top: 8px; padding-bottom: 8px; }
+  .cg-duel-name input, .cg-duel-name button { height: 2.25rem; }
+  .cg-duel-tabs > button { height: 2rem; }
+  .cg-duel-lobby { padding: 10px 12px; }
+  .cg-duel-weaponbox { margin-top: 8px; padding: 8px; }
+  .cg-duel-weaponrule { margin-top: 6px; }
+  .cg-duel-weaponrule > button { padding-top: 6px; padding-bottom: 6px; }
+  /* gamble floor: the main cabinet filled the screen
+     and the next row's names barely peeked out;
+     shorter screens/summary bring the next cabinets'
+     names and screens into view without shrinking text */
+  .cg-gamble-summary { padding-top: 8px; padding-bottom: 8px; }
+  .cg-gamble-prompt { margin-top: 8px; font-size: 17px; }
+  .cg-cabinet-screen { height: 4.5rem; }
+}
+
+/* Main slot reach staging: the reel frame breathes
+   while the deciding right reel slows. perf-light
+   disables animations wholesale; the frame colour and
+   flash text still carry the stage there. */
+@keyframes reach-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(255, 213, 79, 0.55), 0 0 18px rgba(255, 213, 79, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 213, 79, 0.95), 0 0 38px rgba(255, 213, 79, 0.85); }
+}
+.reach-glow { animation: reach-pulse 0.55s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .reach-glow { animation: none; }
+}
+
+/* cg-mini-stage-1221: shared dressing for the eleven
+   published plaza games. The HUD strip gets a lit
+   gradient with an inset top highlight and a soft
+   shadow, the message line pops when its text changes
+   (keyed remount in each game), canvases sit in a
+   shadowed frame, and the settlement panel reads as a
+   result stage: warm gradient, gold frame, rays on a
+   win. perf-light disables animations/shadows wholesale
+   and the パフォーマンス renderers never add the win
+   rays, so light settings stay light. */
+.mini-hud {
+  background: linear-gradient(180deg, rgba(255,248,225,0.20), rgba(255,255,255,0.08) 55%, rgba(4,8,20,0.18));
+  box-shadow: inset 0 1px 0 rgba(255,248,225,0.35), 0 6px 18px rgba(4,8,20,0.35);
+}
+@keyframes mini-msg-pop {
+  0% { transform: scale(0.94); opacity: 0.4; }
+  55% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.mini-msg { animation: mini-msg-pop 0.24s ease-out; }
+.mini-canvas-frame canvas {
+  box-shadow: 0 14px 34px rgba(4,8,20,0.45), 0 0 0 1px rgba(255,213,79,0.25);
+}
+.mini-result {
+  background: linear-gradient(180deg, #fffdf4 0%, #fff3d6 58%, #ffe3ae 100%);
+  box-shadow: inset 0 0 0 2px rgba(168,132,28,0.55), inset 0 2px 0 rgba(255,255,255,0.9), 0 16px 38px rgba(4,8,20,0.45);
+}
+.mini-result-win {
+  background:
+    radial-gradient(ellipse at 50% -12%, rgba(255,213,79,0.55), transparent 58%),
+    repeating-conic-gradient(from -90deg at 50% -24%,
+      rgba(255,193,7,0.10) 0deg 7deg, transparent 7deg 16deg),
+    linear-gradient(180deg, #fffdf4 0%, #ffefc4 58%, #ffd98a 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-msg { animation: none; }
+}
+
+/* Short windows (390x590 class, and the 390x758 probe):
+   the race dialog is absolutely positioned inside the
+   844px-tall game frame, so its garage title row was
+   clipped above the viewport and could not be scrolled
+   back. Pin it to the viewport instead; the canvas
+   ResizeObserver follows the new size. Tall windows
+   keep the framed layout untouched. */
+@media (max-height: 860px) {
+  .cg-race-dialog {
+    position: fixed;
+    inset: 0;
+  }
 }
