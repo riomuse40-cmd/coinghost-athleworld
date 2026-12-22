@@ -560,7 +560,7 @@ export function AirHockeyGame(props: HockeyProps) {
     aimX: W / 2, aimY: H, fakeX: W / 2, fakeY: H,
     aimSpeedMul: 1, aimChosen: false, feintUntil: 0,
     lastTouch: "" as "" | "me" | "cpu",
-    wallAfterTouch: false, bankGoals: 0,
+    wallAfterTouch: false, bankGoals: 0, malletTravel: 0,
     meFlashAt: -9999, cpuFlashAt: -9999,
     saveAt: -9999, saveX: 0, saveY: 0, saveMine: false,
     goalAt: -9999, goalMine: false, hitAt: -9999,
@@ -587,6 +587,7 @@ export function AirHockeyGame(props: HockeyProps) {
     s.me = 0;
     s.cpu = 0;
     s.bankGoals = 0;
+    s.malletTravel = 0;
     s.habit = 0;
     s.read = hockeyReadFresh();
     s.mood = "calm";
@@ -856,8 +857,13 @@ export function AirHockeyGame(props: HockeyProps) {
       if (doneRef.current) return;
       doneRef.current = true;
       const win = s.me > s.cpu;
+      // how much the mallet actually travelled: a still
+      // mallet's fluked goals settle at a quarter value
+      // in a loss, a played match at full value
+      const activity = Math.min(1, s.malletTravel / 2400);
       let score = hockeyConvertScore(
-        s.me, s.cpu, opp.tier, upTotalNow, power, s.bankGoals);
+        s.me, s.cpu, opp.tier, upTotalNow, power, s.bankGoals,
+        activity);
       if (runMode === "shin")
         score = Math.round(score / HOCKEY_SHIN_SCORE_DIVISOR);
       const shards = shardsNow(win);
@@ -1034,6 +1040,11 @@ export function AirHockeyGame(props: HockeyProps) {
         // a one-frame jump across the rink cannot impart a
         // phantom 10000px/s shove (the puck cap hid the
         // size, not the direction distortion)
+        // mallet travel for the settlement activity
+        // factor, capped per frame so one pointer jump
+        // cannot fake a played match
+        s.malletTravel += Math.min(40,
+          Math.hypot(s.meX - s.mePX, s.meY - s.mePY));
         let meVX = dt > 0 ? (s.meX - s.mePX) / dt : 0;
         let meVY = dt > 0 ? (s.meY - s.mePY) / dt : 0;
         const meSp = Math.hypot(meVX, meVY);
