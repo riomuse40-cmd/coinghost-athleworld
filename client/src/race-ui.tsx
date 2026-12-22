@@ -15,6 +15,7 @@ createRace,
 drawRace,
 drawRaceHud,
 raceReward,
+raceTimeLimit,
 standings,
 stepRace,
 trackById,
@@ -363,6 +364,7 @@ export function RaceScreen(props: {
     ghostName: string;
     ghostTime: number;
     onlineText: string;
+    dnf: boolean;
   } | null>(null);
   const [mode, setMode] = useState<"gp" | "ta">("gp");
   const [weightFilter, setWeightFilter] =
@@ -625,12 +627,18 @@ export function RaceScreen(props: {
     let headroomT = 0;
     let slowT = 0;
     let preloadedTrack = "";
+    // the scale the canvas was actually sized with; the
+    // 2D fallback must draw with this, not renderScale,
+    // or a budget-capped canvas crops the scene's
+    // right and bottom edges after a resize
+    let effScaleCur = 1;
     const resize = () => {
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
       const h = parent?.clientHeight ?? window.innerHeight;
       const budgetScale = Math.sqrt(pixelBudget / Math.max(1, w * h));
       const effScale = Math.min(renderScale, budgetScale);
+      effScaleCur = effScale;
       canvas.width = Math.max(2, Math.round(w * effScale));
       canvas.height = Math.max(2, Math.round(h * effScale));
       canvas.style.width = `${w}px`;
@@ -754,7 +762,7 @@ export function RaceScreen(props: {
       } else if (fallbackCtx) {
         const w = canvas.parentElement?.clientWidth ?? window.innerWidth;
         const h = canvas.parentElement?.clientHeight ?? window.innerHeight;
-        fallbackCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        fallbackCtx.setTransform(effScaleCur, 0, 0, effScaleCur, 0, 0);
         drawRace(fallbackCtx, w, h, s, quality, dt);
       }
       if (s.phase === "finished" && !claimedRef.current) {
@@ -767,7 +775,9 @@ export function RaceScreen(props: {
           // (bigger for a new best / beating the ghost)
           const trackId = s.trackId;
           const prevBest = taBestsRef.current[trackId];
-          const isBest = !prevBest || s.time < prevBest.time;
+          // a time-limit DNF records nothing and pays
+          // nothing: no best, no ghost, no online entry
+          const isBest = !s.dnf && (!prevBest || s.time < prevBest.time);
           const bestLap = s.lapTimes.length ? Math.min(...s.lapTimes) : s.time / RACE_LAPS;
           if (isBest) {
             const nextMap: TaBestMap = {
@@ -782,9 +792,11 @@ export function RaceScreen(props: {
             saveTaBests(nextMap);
             setTaBests(nextMap);
           }
-          const beatGhost = !!s.ghost && s.time < s.ghost.time;
-          const reward = raceReward(beatGhost || isBest ? 3 : 5, pr.clearedCount);
-          pr.onReward(reward, place);
+          const beatGhost = !s.dnf && !!s.ghost && s.time < s.ghost.time;
+          const reward = s.dnf
+            ? 0
+            : raceReward(beatGhost || isBest ? 3 : 5, pr.clearedCount);
+          if (!s.dnf) pr.onReward(reward, place);
           const ghostName = s.ghost?.name ?? "";
           const ghostTime = s.ghost?.time ?? 0;
           const lapTimes = [...s.lapTimes];
@@ -794,13 +806,15 @@ export function RaceScreen(props: {
             setResult({
               mode: "ta", place, time: finishTime, reward,
               rows: [], bestLap, isBest, lapTimes,
-              ghostName, ghostTime,
-              onlineText: pr.onlineEnabled
-                ? "オンラインに登録中…"
-                : "オフライン（今の端末にベストとゴーストを保存した）",
+              ghostName, ghostTime, dnf: s.dnf,
+              onlineText: s.dnf
+                ? "時間切れ。記録と報酬はない"
+                : pr.onlineEnabled
+                  ? "オンラインに登録中…"
+                  : "オフライン（今の端末にベストとゴーストを保存した）",
             });
           }, 1200);
-          if (pr.onlineEnabled) {
+          if (pr.onlineEnabled && !s.dnf) {
             void (async () => {
               let text: string;
               try {
@@ -829,27 +843,36 @@ export function RaceScreen(props: {
             })();
           }
         } else {
-          const reward = raceReward(place, pr.clearedCount);
-          pr.onReward(reward, place);
+          // time-limit DNF: no reward, and the best
+          // record keeps its time, place and wins (the
+          // race itself still counts as a race run)
+          const reward = s.dnf ? 0 : raceReward(place, pr.clearedCount);
+          if (!s.dnf) pr.onReward(reward, place);
           const prev = loadBest();
-          const isBest = !prev || s.time < prev.time;
-          const next: BestRecord = {
-            time: isBest ? s.time : (prev?.time ?? s.time),
-            place: Math.min(prev?.place ?? place, place),
-            wins: (prev?.wins ?? 0) + (place === 1 ? 1 : 0),
-            races: (prev?.races ?? 0) + 1,
-          };
-          try {
-            localStorage.setItem("coinghost-race-best", JSON.stringify(next));
-          } catch {
-            // private mode: the record simply does not persist
+          const isBest = !s.dnf && (!prev || s.time < prev.time);
+          // a first-ever DNF creates no best record at
+          // all: the limit time is not a best time
+          if (!s.dnf || prev) {
+            const next: BestRecord = {
+              time: isBest ? s.time : (prev?.time ?? s.time),
+              place: s.dnf
+                ? (prev?.place ?? place)
+                : Math.min(prev?.place ?? place, place),
+              wins: (prev?.wins ?? 0) + (!s.dnf && place === 1 ? 1 : 0),
+              races: (prev?.races ?? 0) + 1,
+            };
+            try {
+              localStorage.setItem("coinghost-race-best", JSON.stringify(next));
+            } catch {
+              // private mode: the record simply does not persist
+            }
+            setBest(next);
           }
-          setBest(next);
           const total = s.track.len * RACE_LAPS;
           const rows = standings(s).map((r) => {
             const look = s.looks[r.look] as RacerLook;
             let gap: string;
-            if (r.isPlayer) gap = fmtTime(s.time);
+            if (r.isPlayer) gap = s.dnf ? "時間切れ" : fmtTime(s.time);
             else if (r.dist >= total) gap = "ゴール済み";
             else {
               const cpu = s.cpus.find((c) => c.look === r.look);
@@ -865,7 +888,7 @@ export function RaceScreen(props: {
               mode: "gp", place, time: s.time, reward, rows,
               bestLap: s.lapTimes.length ? Math.min(...s.lapTimes) : null,
               isBest, lapTimes: [...s.lapTimes],
-              ghostName: "", ghostTime: 0, onlineText: "",
+              ghostName: "", ghostTime: 0, onlineText: "", dnf: s.dnf,
             });
           }, 1400);
         }
@@ -1004,7 +1027,7 @@ export function RaceScreen(props: {
     "flex items-center justify-center rounded-full border-2 font-black text-white select-none touch-none active:scale-95";
 
   return (
-    <div className="absolute inset-0 z-40 bg-[#141b3d]" role="dialog" aria-label="星屑グランプリ">
+    <div className="cg-race-dialog absolute inset-0 z-40 bg-[#141b3d]" role="dialog" aria-label="星屑グランプリ">
       <canvas ref={canvasRef} className="absolute inset-0" aria-label="レース画面" />
       <canvas
         ref={hudCanvasRef}
@@ -1067,7 +1090,7 @@ export function RaceScreen(props: {
             </p>
             <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
               ガレージ：下のステージ・キャラクター・カート・タイヤ・カイトは全部コインで買える。
-              値札の「◯枚で買う」を押すとその場で購入して装備する。買った物は転生しても消えない。
+              値札の「◯枚で買う」を押すとすぐに購入して装備する。買った物は転生しても消えない。
             </p>
             {notice && (
               <div
@@ -1154,7 +1177,7 @@ export function RaceScreen(props: {
               </div>
               {rankingState === "off" && (
                 <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/75">
-                  オンラインがオフ。TAのベストとゴーストはこの端末に保存される。オンラインをオンにするとランキング登録とライバルゴーストが使える。
+                  オンラインがオフ。TAのベストとゴーストは使用中の端末に保存される。オンラインをオンにするとランキング登録とライバルゴーストが使える。
                 </p>
               )}
               {rankingState === "loading" && (
@@ -1162,12 +1185,12 @@ export function RaceScreen(props: {
               )}
               {rankingState === "error" && (
                 <p className="mt-3 rounded-xl bg-[#c62828]/25 px-3 py-2.5 text-[14.5px] font-bold text-[#ffcdd2]">
-                  ランキングを取得できなかった。「更新」を押すか、そのままTAは走れる。
+                  ランキングを取得できなかった。「更新」を押すか、記録なしでTAは走れる。
                 </p>
               )}
               {rankingState === "ok" && ranking && ranking.entries.length === 0 && (
                 <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/80">
-                  このコースはまだ誰もTA記録を登録していない。最初の1位になろう。
+                  選んだコースはまだ誰もTA記録を登録していない。最初の1位になろう。
                 </p>
               )}
               {ranking && ranking.entries.length > 0 && (
@@ -1210,6 +1233,10 @@ export function RaceScreen(props: {
                 参加費なし ・ 報酬 1位{fmtShort(raceReward(1, props.clearedCount))}枚
                 〜8位{fmtShort(raceReward(8, props.clearedCount))}枚
                 {mode === "ta" ? "（TAはベスト更新で3位ぶん）" : ""}
+                <span className="block">
+                  制限時間 {fmtTime(raceTimeLimit(trackById(props.raceTrack)))}
+                  。過ぎると時間切れで報酬と記録はない
+                </span>
               </p>
               <button
                 type="button"
@@ -1654,7 +1681,7 @@ export function RaceScreen(props: {
               {result.mode === "ta" ? (
                 <>
                   <div className="mt-1 text-[52px] font-black leading-none tabular-nums">
-                    {fmtTime(result.time)}
+                    {result.dnf ? "時間切れ" : fmtTime(result.time)}
                   </div>
                   <div className="mt-2 text-[17px] font-bold text-white/90">
                     {result.isBest
@@ -1692,15 +1719,16 @@ export function RaceScreen(props: {
                     <span className="text-[22px] text-white/70"> / 8人</span>
                   </div>
                   <div className="mt-2 text-[18px] font-bold text-white/90">
-                    タイム {fmtTime(result.time)}
-                    {result.bestLap !== null && <> ・ ベストラップ {fmtTime(result.bestLap)}</>}
+                    {result.dnf
+                      ? "時間切れ。報酬と記録はない"
+                      : <>タイム {fmtTime(result.time)}</>}
+                    {!result.dnf && result.bestLap !== null && <> ・ ベストラップ {fmtTime(result.bestLap)}</>}
                     {result.isBest && <span className="text-[#ffd54f]"> ・ 自己ベスト！</span>}
                   </div>
                 </>
               )}
-              <div className="mt-3 rounded-2xl bg-[#f57c00] px-4 py-2.5 text-[21px] font-black">
-                報酬 +{fmtShort(result.reward)} 枚
-              </div>
+              {/* cg-no-earn-display: reward amount lives in
+                  the top-left purse total only */}
             </div>
             {result.mode === "gp" && (
             <ol className="mt-4 space-y-1">

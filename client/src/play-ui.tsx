@@ -1,4 +1,4 @@
-// 遊び広場 screen: thirty-eight coin games beside the kart
+// 遊び広場 screen: nine published coin games beside the kart
 // race — fishing, archery, putting, bowling, crane,
 // stacking and the maze, all behind the one stall door.
 // Coins buy the gear, pay the entry fee and come back as
@@ -6,7 +6,7 @@
 // in every quality; 軽量/パフォーマンス drops gradients
 // and decoration so the games stay light on weak devices.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fmtLog10, fmtShort, type QualityMode } from "./game";
+import { WEAPONS, fmtLog10, fmtShort, weaponById, type QualityMode } from "./game";
 import { api } from "./api";
 import {
 BlackjackGame, DaifugoGame, MemoryGame, ReversiGame, SpeedGame,
@@ -31,15 +31,34 @@ AirHockeyGame, BaseballGame, BilliardsGame, BoxingGame,
 Connect4Game, HitBlowGame, SkiGame, SoccerPkGame,
 } from "./versus-games-ui";
 import { CrashGame, TightropeGame } from "./new-games-ui";
+import { stageFinish } from "./mini-stage";
+import {
+puttCondChips, puttCondForHole, puttCondText, puttStanceMods, PUTT_COND_CALM,
+PUTT_STANCE_NAME, type PuttCond, type PuttStance,
+} from "./adapt-core";
+import { rivalScore } from "./ai";
 import {
 PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_PUBLISHED, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
 PLAY_RIVAL_TARGET, gambleItemBonus, gambleItemValueLog, gearEffectText,
-playCollectionBonus, playRewardMult, playFeaturedKind,
+playCollectionBonus, playMatchRewardMult, playFeaturedKind,
+playRivalRatingFactor,
 PLAY_FEATURED_BONUS,
 playGearById, playGearRewardBonus,
-playLeague, type PlayCategoryId, type PlayKind,
+playLeague, PUTT_TOURS, PUTT_UPGRADES, puttCalmMul, puttChargeMul,
+FISH_DEFS, FISH_SPOTS, FISH_UPGRADES, FISH_PATTERN_NAME, FISH_RARITY_NAME,
+fishCatchPts, fishConvertScore, fishFightStart, fishFightStep,
+fishHarvestMul, fishOfTier, fishParams, fishPatternAt, fishPick,
+fishShardGain, fishSpotTarget, fishStreakScore, fishStreakShardBonus,
+fishUpgradeCost, FISH_SHIN_SCORE_DIVISOR, FISH_SHIN_SHARD_MUL,
+fishUpgradeText, type FishDef, type FishFight, type FishSpotDef,
+puttCondMul, puttCupBonus, puttCupMul, puttGuideSec, puttHarvestMul,
+puttParTotal, puttShardGain, puttSpinMul, puttTargetStrokes,
+puttUpgradeCost, puttUpgradeText, puttConvertScore,
+puttStreakScore, puttStreakShardBonus,
+PUTT_SHIN_SCORE_DIVISOR, PUTT_SHIN_SHARD_MUL,
+type PlayCategoryId, type PlayKind,
 type PlayRivalLevelId,
 } from "./play";
 
@@ -70,6 +89,144 @@ export interface PlayScreenProps {
   gambleItems: Record<string, number>;
   ownedWeapons: string[];
   weaponLv: Record<string, number>;
+  equippedWeapon: string;
+  equippedWeapon2: string;
+  muted: boolean;
+  defenseShards: number;
+  defenseUpgrades: Record<string, number>;
+  defenseBestWave: number;
+  onBuyDefenseUpgrade: (id: string) => boolean;
+  onDefenseRun: (shards: number, wavesCleared: number) => void;
+  boxingShards: number;
+  boxingUpgrades: Record<string, number>;
+  boxingBestTier: number;
+  boxingChampWins: number;
+  boxingBestKoSec: number;
+  boxingTierWins: Record<string, number>;
+  boxingStreakBest: number;
+  boxingShinBestTier: number;
+  onBuyBoxingUpgrade: (id: string) => boolean;
+  onBoxingRun: (
+    shards: number, tierBeaten: number, champWin: boolean, koSec: number,
+    extra?: { beatenTiers?: number[]; streakWins?: number; shinTier?: number },
+  ) => void;
+  battingShards: number;
+  battingUpgrades: Record<string, number>;
+  battingBestTier: number;
+  battingBestDist: number;
+  battingTierWins: Record<string, number>;
+  battingStreakBest: number;
+  battingShinBestTier: number;
+  onBuyBattingUpgrade: (id: string) => boolean;
+  onBattingRun: (
+    shards: number, tierBeaten: number, bestDist: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ) => void;
+  pkShards: number;
+  pkUpgrades: Record<string, number>;
+  pkBestTier: number;
+  pkBestGoals: number;
+  pkTierWins: Record<string, number>;
+  pkStreakBest: number;
+  pkShinBestTier: number;
+  onBuyPkUpgrade: (id: string) => boolean;
+  onPkRun: (
+    shards: number, tierBeaten: number, goals: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ) => void;
+  hockeyShards: number;
+  hockeyUpgrades: Record<string, number>;
+  hockeyBestTier: number;
+  hockeyBestWinSec: number;
+  hockeyTierWins: Record<string, number>;
+  hockeyStreakBest: number;
+  hockeyShinBestTier: number;
+  onBuyHockeyUpgrade: (id: string) => boolean;
+  onHockeyRun: (
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ) => void;
+  pongShards: number;
+  pongUpgrades: Record<string, number>;
+  pongBestTier: number;
+  pongBestWinSec: number;
+  pongTierWins: Record<string, number>;
+  pongStreakBest: number;
+  pongShinBestTier: number;
+  onBuyPongUpgrade: (id: string) => boolean;
+  onPongRun: (
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ) => void;
+  ropeShards: number;
+  ropeUpgrades: Record<string, number>;
+  ropeBestTier: number;
+  ropeBestClearSec: number;
+  ropeTierWins: Record<string, number>;
+  ropeStreakBest: number;
+  ropeShinBestTier: number;
+  onBuyRopeUpgrade: (id: string) => boolean;
+  onRopeRun: (shards: number, tierCleared: number, clearSec: number,
+    extra?: { clearedTiers?: number[]; streakWins?: number;
+      shinTier?: number }) => void;
+  slashShards: number;
+  slashUpgrades: Record<string, number>;
+  slashBestTier: number;
+  slashBestWinSec: number;
+  slashTierWins: Record<string, number>;
+  slashStreakBest: number;
+  slashShinBestTier: number;
+  onBuySlashUpgrade: (id: string) => boolean;
+  onSlashRun: (
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: { beatenTiers?: number[]; streakWins?: number; shinTier?: number },
+  ) => void;
+  bossShards: number;
+  bossUpgrades: Record<string, number>;
+  bossBestTier: number;
+  bossBestWinSec: number;
+  bossTierWins: Record<string, number>;
+  bossStreakBest: number;
+  bossShinBestTier: number;
+  onBuyBossUpgrade: (id: string) => boolean;
+  onBossRun: (
+    shards: number, tierBeaten: number, winSec: number,
+    extra?: { beatenTiers?: number[]; streakWins?: number; shinTier?: number },
+  ) => void;
+  puttShards: number;
+  puttUpgrades: Record<string, number>;
+  puttBestTier: number;
+  puttBestStrokes: number;
+  puttTierWins: Record<string, number>;
+  puttStreakBest: number;
+  puttShinBestTier: number;
+  onBuyPuttUpgrade: (id: string) => boolean;
+  onPuttRun: (
+    shards: number, tierBeaten: number, totalStrokes: number,
+    extra?: { beatenTiers?: number[]; streakWins?: number; shinTier?: number },
+  ) => void;
+  fishShards: number;
+  fishUpgrades: Record<string, number>;
+  fishBestTier: number;
+  fishTierWins: Record<string, number>;
+  fishDex: Record<string, number>;
+  fishStreakBest: number;
+  fishShinBestTier: number;
+  onBuyFishUpgrade: (id: string) => boolean;
+  onFishRun: (
+    shards: number, tierBeaten: number, caughtIds: string[],
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ) => void;
   onBuyGear: (id: string) => boolean;
   onBuyGearAll: (kind: PlayKind) => number;
   onGambleDrop: (
@@ -126,25 +283,6 @@ const KIND_SYMBOL: Record<string, string> = {
   pong: "跳", shooting: "撃", math: "算", dice: "⚄",
 };
 
-// reward count-up: the prize number visibly jumps instead
-// of appearing finished (log-space so huge fees count too)
-function CountUpCoins(props: { valueLog: number; perf: boolean }) {
-  const [shownLog, setShownLog] = useState(-1);
-  useEffect(() => {
-    const t0 = performance.now();
-    let raf = 0;
-    const tick = () => {
-      const t = Math.min(1, (performance.now() - t0) / 800);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setShownLog(props.valueLog < 0 ? -1 : props.valueLog * eased);
-      if (t < 1) raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
-  }, [props.valueLog]);
-  return <>{shownLog < 0 ? "0" : fmtLog10(shownLog)}</>;
-}
-
 let playAudio: AudioContext | null = null;
 function playBeep(freq: number, at: number, dur = 0.1) {
   try {
@@ -184,6 +322,7 @@ export function PlayScreen(props: PlayScreenProps) {
   // readable at a glance (sign + log10 magnitude)
   const [sessionNet, setSessionNet] = useState<
     { sign: number; log: number } | null>(null);
+  void sessionNet; // cg-no-earn-display: tracked, not shown
   const [quitAsk, setQuitAsk] = useState(false);
   const [ranking, setRanking] = useState<{
     kind: PlayKind;
@@ -224,16 +363,21 @@ export function PlayScreen(props: PlayScreenProps) {
   const gearId = props.playGear[tab] ?? "";
   const gear = playGearById(gearId);
 
-  const start = () => {
+  const start = (feeOverrideLog?: number) => {
     // quality gate: unpublished games cannot start, even
     // if some stale tab state points at one
     if (!PLAY_PUBLISHED.has(tab)) return;
-    if (fee === "all" && !allInAsk) {
+    if (feeOverrideLog === undefined && fee === "all" && !allInAsk) {
       setAllInAsk(true);
       return;
     }
-    const paidLog = props.onPayFee(
-      tab, fee === "all" ? props.purseLog : fee, fee === "all");
+    // もう1回 stakes exactly the fee the result panel
+    // showed, even when that fee was an all-in amount
+    // outside the listed stakes
+    const paidLog = feeOverrideLog !== undefined
+      ? props.onPayFee(tab, feeOverrideLog, true)
+      : props.onPayFee(
+        tab, fee === "all" ? props.purseLog : fee, fee === "all");
     if (paidLog < 0) return;
     // the rival: the online fox whose best is closest to
     // yours (a fair match), else a CPU rival holding the
@@ -262,11 +406,15 @@ export function PlayScreen(props: PlayScreenProps) {
           rating: Math.max(1200, Math.min(2300,
             Math.round(1300 + 400 * (foe.score / target)))),
           online: true,
-          winMul: 1.2,
+          winMul: 1.12,
         }
       : {
-          name: `CPUライバル（${level.name}）`,
-          score: Math.round(target * level.targetMul),
+          name: `機械ライバル（${level.name}）`,
+          score: rivalScore(
+            target,
+            level.targetMul *
+              playRivalRatingFactor(props.playRating),
+            Math.random),
           rating: level.rating,
           online: false,
           winMul: level.winMul,
@@ -291,12 +439,13 @@ export function PlayScreen(props: PlayScreenProps) {
         : score < rival.score ? "lose" : "draw";
       const gearPower = playGearById(
         propsRef.current.playGear[kind] ?? "").power;
-      const baseMult = playRewardMult(
-        Math.min(1, ratio * playGearRewardBonus(gearPower)));
+      void ratio; // per-game ratio no longer settles pay
+      const baseMult = playMatchRewardMult(
+        score, rival?.score ?? 0);
       const streakAfter = outcome === "win"
         ? propsRef.current.playStreak + 1 : 0;
       const streakBonus = outcome === "win"
-        ? Math.min(0.4, Math.max(0, streakAfter - 1) * 0.08) : 0;
+        ? Math.min(0.16, Math.max(0, streakAfter - 1) * 0.04) : 0;
       const collectionBonus = playCollectionBonus(
         propsRef.current.ownedPlayCollection.length) *
         gambleItemBonus(
@@ -304,11 +453,24 @@ export function PlayScreen(props: PlayScreenProps) {
       const drops = PLAY_GAMBLE_KINDS.includes(kind)
         ? propsRef.current.onGambleDrop(outcome, ratio) : [];
       const featured = kind === playFeaturedKind();
-      const rewardMult = baseMult *
-        (outcome === "win" ? (rival?.winMul ?? 1.2)
-          : outcome === "draw" ? 1.05 : 1) *
-        (1 + streakBonus) * collectionBonus *
+      // Bonus stack cap (2026-12-20): gear, streak,
+      // collection, gamble items and the featured bonus
+      // together may tilt a session but never erase
+      // losing — the whole product caps at 1.18x (or the
+      // rival win multiplier itself when that is larger,
+      // so beating a stronger rival still pays its rate).
+      const winMul = outcome === "win" ? (rival?.winMul ?? 1.15)
+        : outcome === "draw" ? 1.05 : 1;
+      const bonusRaw = winMul * (1 + streakBonus) *
+        collectionBonus * playGearRewardBonus(gearPower) *
         (featured ? PLAY_FEATURED_BONUS : 1);
+      const bonusCap = Math.max(1.18, winMul);
+      // a loss or draw never returns the fee or more,
+      // however much gear/collection bonus is stacked
+      const outcomeCap = outcome === "win" ? PLAY_MAX_MULT
+        : outcome === "draw" ? 0.98 : 0.92;
+      const rewardMult = Math.min(
+        outcomeCap, baseMult * Math.min(bonusCap, bonusRaw));
       const rewardLog = rewardMult > 0
         ? sessionFeeLog + Math.log10(rewardMult) : -1;
       const best = score > (propsRef.current.playBest[kind] ?? 0) && score > 0;
@@ -316,11 +478,12 @@ export function PlayScreen(props: PlayScreenProps) {
         outcome, rivalRating: rival?.rating ?? 1500,
       });
       const bonusText = [
-        gearPower > 0 ? `道具ボーナス+${(gearPower * 4).toFixed(1)}%` : "",
+        gearPower > 0 ? `道具ボーナス+${(gearPower * 1).toFixed(0)}%` : "",
         streakBonus > 0 ? `連勝ボーナス+${Math.round(streakBonus * 100)}%` : "",
         collectionBonus > 1
           ? `コレクション+${Math.round((collectionBonus - 1) * 100)}%` : "",
-        featured ? "今日のおすすめ報酬1.5倍" : "",
+        featured ? "今日のおすすめ報酬1.25倍" : "",
+        bonusRaw > bonusCap ? "ボーナス合計は上限まで" : "",
       ].filter(Boolean).join("・");
       const dropText = drops.length > 0
         ? ` ギャンブル限定アイテム入手：${drops.join("・")}` : "";
@@ -387,9 +550,9 @@ export function PlayScreen(props: PlayScreenProps) {
 
   return (
     <div
-      className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "bg-[#0d2b26] text-white"}`}
+      className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "mini-canvas-frame bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（厳選40種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（厳選9種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="cg-short-inner mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -399,14 +562,8 @@ export function PlayScreen(props: PlayScreenProps) {
           <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#102027] text-[20px] text-white" : "bg-white/15 text-[18px]"}`}>
             コイン {props.purseText}枚
           </span>
-          {sessionNet && (
-            <span className={`rounded-full px-3 py-1 font-black tabular-nums ${
-              sessionNet.sign > 0
-                ? "bg-[#2e7d32] text-white" : "bg-[#c62828] text-white"
-            } ${perf ? "text-[18px]" : "text-[16px]"}`}>
-              今回 {sessionNet.sign > 0 ? "+" : "-"}{fmtLog10(sessionNet.log)}枚
-            </span>
-          )}
+          {/* cg-no-earn-display: plaza header shows the
+              purse total only, no session earned amount */}
           <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#f9a825] text-[18px] text-[#263238]" : "bg-[#f9a825] text-[16px] text-[#263238]"}`}>
             レート {props.playRating}（{playLeague(props.playRating)}）
             ・{props.playWins}勝{props.playLosses}敗{props.playDraws}分
@@ -460,7 +617,7 @@ export function PlayScreen(props: PlayScreenProps) {
           <>
             {result && result.kind === tab && (
               <div
-                className={`mt-3 rounded-2xl p-4 text-center ${perf ? "bg-[#fff8e1] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#fff8e1] text-[#263238]"}`}
+                className={`mt-3 rounded-2xl p-4 text-center ${perf ? "bg-[#fff8e1] text-[#102027] ring-2 ring-[#f9a825]" : `mini-result text-[#263238] ${result.rewardLog > result.feeLog ? "mini-result-win" : ""}`}`}
                 role="status"
               >
                 <div className="text-[20px] font-black">
@@ -469,7 +626,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 <div className="mt-1 text-[18px] font-bold tabular-nums">
                   得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtLog10(result.feeLog)}枚
                 </div>
-                <div className={`relative text-[42px] font-black tabular-nums leading-tight ${
+                <div className={`relative text-[30px] font-black leading-tight ${
                   result.rewardLog > result.feeLog
                     ? "dopa-pop text-[#e65100]" : "text-[#607d8b]"
                 }`}>
@@ -484,20 +641,19 @@ export function PlayScreen(props: PlayScreenProps) {
                         }}>★</span>
                     ))}
                   {result.rewardLog > result.feeLog
-                    ? <>差し引き +<CountUpCoins valueLog={result.rewardLog + Math.log10(1 - Math.pow(10, result.feeLog - result.rewardLog))} perf={perf} />枚</>
-                    : result.rewardLog === result.feeLog
-                      ? "差し引き ±0枚"
-                      : `差し引き -${result.rewardLog < 0 ? fmtLog10(result.feeLog) : fmtLog10(result.feeLog + Math.log10(1 - Math.pow(10, result.rewardLog - result.feeLog)))}枚`}
+                    ? "参加費より多く戻った"
+                    : result.rewardLog < 0
+                      ? "戻ったコインはなかった"
+                      : result.rewardLog === result.feeLog
+                        ? "参加費がそのまま戻った"
+                        : "参加費の一部が戻った"}
+                </div>
+                <div className="text-[22px] font-black tabular-nums">
+                  戻ったコイン {result.rewardLog < 0
+                    ? "0" : fmtLog10(result.rewardLog)}枚
                 </div>
                 <div className="text-[16px] font-bold tabular-nums opacity-75">
-                  報酬 {result.rewardLog < 0 ? "0" : fmtLog10(result.rewardLog)}枚
-                  {result.rewardLog > result.feeLog && (
-                    <span className={`ml-2 inline-block rounded-full bg-[#c62828] px-3 py-0.5 font-black text-white ${perf ? "text-[20px]" : "dopa-pop text-[19px]"}`}>
-                      参加費の{Math.pow(10, result.rewardLog - result.feeLog).toFixed(1)}倍！
-                    </span>
-                  )}
-                  ・参加費 {fmtLog10(result.feeLog)}枚
-                  ・いま {props.purseText}枚
+                  コイン合計 {props.purseText}枚
                 </div>
                 {result.matchText && (
                   <div className="text-[19px] font-black text-[#2e7d32]">{result.matchText}</div>
@@ -514,7 +670,7 @@ export function PlayScreen(props: PlayScreenProps) {
                     if ((PLAY_FEES_LOG as number[]).includes(result.feeLog))
                       setFee(result.feeLog);
                     setResult(null);
-                    window.setTimeout(() => startRef.current(), 30);
+                    window.setTimeout(() => startRef.current(result.feeLog), 30);
                   }}
                 >
                   もう1回！（{fmtLog10(result.feeLog)}枚）
@@ -533,25 +689,25 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 ギャンブルホールへ
                 <span className={`block font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
-                  遊び広場とは別に独立。メインスロットは777で600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍（3連は約12%）。他の台も連勝ボーナスで跳ねる
+                  遊び広場とは別に独立。メインスロットは777で600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍・77で9倍・斜め3連で2倍。他の台も連勝ボーナスで跳ねる
                 </span>
               </button>
               <button
                 type="button"
-                aria-label="PVE（武器で戦う防衛戦・ボス討伐・弾幕）を見る"
+                aria-label="討伐戦（武器で戦う防衛戦・ボス討伐・剣戟アリーナ）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#4a148c] text-[21px] text-white" : "bg-[#6a1b9a] text-[19px] text-white"
                 }`}
                 onClick={() => { setCategory("pve"); setTab("defense"); setResult(null); }}
               >
-                PVE（武器で戦う）
+                討伐戦（武器で戦う）
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  防衛戦・ボス討伐・弾幕サバイバル（持っている武器が使える）
+                  防衛戦・ボス討伐・剣戟アリーナ（持っている武器が使える）
                 </span>
               </button>
               <button
                 type="button"
-                aria-label="対戦アリーナ（CPUと直接対決するエアホッケー・ビリヤード・バッティング・PK・卓球）を見る"
+                aria-label="対戦アリーナ（機械と直接対決するエアホッケー・バッティング・PK・ボクシング）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white shadow-[0_10px_28px_rgba(173,20,87,0.45)]"
                 }`}
@@ -559,7 +715,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 対戦アリーナ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  エアホッケー・ビリヤード・バッティング・PK・卓球（CPUが本気で相手）
+                  エアホッケー・バッティング・PK・ボクシング（機械が本気で相手）
                 </span>
               </button>
               <button
@@ -592,7 +748,9 @@ export function PlayScreen(props: PlayScreenProps) {
               </button>
             </div>
             <div className="cg-play-cats mt-3 flex flex-wrap gap-2" role="group" aria-label="遊びのカテゴリ">
-              {PLAY_CATEGORIES.map((c) => (
+              {PLAY_CATEGORIES.filter((c) => c.id === "all" ||
+                PLAY_KINDS.some((k) => PLAY_PUBLISHED.has(k.kind) &&
+                  PLAY_CATEGORY[k.kind] === c.id)).map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -620,7 +778,7 @@ export function PlayScreen(props: PlayScreenProps) {
                   type="button"
                   role="tab"
                   aria-selected={tab === k.kind}
-                  aria-label={`${k.name}（${k.tagline}${k.kind === playFeaturedKind() ? "・今日のおすすめ報酬1.5倍" : ""}）`}
+                  aria-label={`${k.name}（${k.tagline}${k.kind === playFeaturedKind() ? "・今日のおすすめ報酬1.25倍" : ""}）`}
                   className={`rounded-2xl px-2 py-3 text-center font-black leading-tight ${
                     tab === k.kind
                       ? "bg-[#f9a825] text-[#263238]"
@@ -647,7 +805,7 @@ export function PlayScreen(props: PlayScreenProps) {
                   </span>
                   {k.kind === playFeaturedKind() && (
                     <span className="mt-0.5 block rounded-full bg-[#c62828] px-1 py-px text-[12px] font-black text-white">
-                      今日のおすすめ 報酬1.5倍
+                      今日のおすすめ 報酬1.25倍
                     </span>
                   )}
                 </button>
@@ -657,28 +815,41 @@ export function PlayScreen(props: PlayScreenProps) {
             <p id="play-detail" className={`mt-3 scroll-mt-3 font-bold leading-snug ${perf ? "text-[19px]" : "text-[17px]"}`}>
               {def.how}
             </p>
+            {["defense", "boss", "danmaku", "sniper", "slash"].includes(tab) && (
+              <div
+                className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}
+                role="status"
+              >
+                武器は決闘と共通。手に持つ {weaponById(props.equippedWeapon).name}
+                {props.equippedWeapon2
+                  ? ` ・ 背負う ${weaponById(props.equippedWeapon2).name}`
+                  : " ・ 背負う武器なし"}
+                （所持 {props.ownedWeapons.length}/{WEAPONS.length}種）。
+                開始前に2つまで選べて、戦いの途中で持ち替えられる。
+                未所持の武器は討伐戦では使えない。試し跳びの庭では全武器を試し使いできる
+              </div>
+            )}
             <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>
               ベスト {((props.playBest[tab] ?? 0)).toLocaleString("ja-JP")}点 ・
               遊んだ回数 {props.playPlays[tab] ?? 0}回 ・
               報酬は得点次第で最大 参加費×{PLAY_MAX_MULT}
             </p>
             <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>
-              広場の記録：合計 {totalPlays}回 ・ 報酬合計 {fmtShort(props.playEarned)}枚 ・
-              称号「{playTitle}」
+              広場の記録：合計 {totalPlays}回 ・ 称号「{playTitle}」
             </p>
             <div className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}>
               対戦：ライバルより高得点で勝ち。勝てば報酬アップ＆レート上昇、
-              連勝でさらにボーナス（最大+40%）、負ければレート下降。
+              連勝でさらにボーナス（最大+16%）、負ければレート下降。
               いまのレート {props.playRating}（{playLeague(props.playRating)}）
               {props.playStreak >= 1 ? `・${props.playStreak}連勝中` : ""}
               {props.playBestStreak >= 2 ? `（最高${props.playBestStreak}連勝）` : ""}
-              <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="CPUライバルの強さ">
+              <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="機械ライバルの強さ">
                 <span>ライバルの強さ：</span>
                 {PLAY_RIVAL_LEVELS.map((l) => (
                   <button
                     key={l.id}
                     type="button"
-                    aria-label={`ライバル ${l.name}（目標${Math.round(PLAY_RIVAL_TARGET[tab] * l.targetMul).toLocaleString("ja-JP")}点・勝てば報酬${l.winMul}倍）`}
+                    aria-label={`ライバル ${l.name}（目標約${Math.round(PLAY_RIVAL_TARGET[tab] * l.targetMul * playRivalRatingFactor(props.playRating)).toLocaleString("ja-JP")}点・勝てば報酬${l.winMul}倍）`}
                     aria-pressed={rivalLevel === l.id}
                     className={`rounded-full px-4 py-2 font-black tabular-nums ${
                       rivalLevel === l.id
@@ -687,13 +858,13 @@ export function PlayScreen(props: PlayScreenProps) {
                     } ${perf ? "text-[19px]" : "text-[16.5px]"}`}
                     onClick={() => setRivalLevel(l.id)}
                   >
-                    {l.name} {Math.round(PLAY_RIVAL_TARGET[tab] * l.targetMul).toLocaleString("ja-JP")}点
+                    {l.name} 約{Math.round(PLAY_RIVAL_TARGET[tab] * l.targetMul * playRivalRatingFactor(props.playRating)).toLocaleString("ja-JP")}点
                   </button>
                 ))}
               </div>
               <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
-                普通はオンラインの狐のベスト記録が相手（いなければCPU普通）。
-                強い・最強のCPUに勝つと報酬1.7倍・2.2倍とレートも大きく上がる
+                普通はオンラインの狐のベスト記録が相手（いなければ機械・普通）。
+                強い・最強の機械に勝つと報酬1.2倍・1.3倍とレートも大きく上がる。機械の調子で目標は毎回少しぶれる
               </p>
             </div>
             <div className="mt-3">
@@ -749,7 +920,7 @@ export function PlayScreen(props: PlayScreenProps) {
                       type="button"
                       aria-label={`本当に全ベットで${def.name}を始める`}
                       className={`flex-1 rounded-2xl bg-[#c62828] py-4 font-black text-white ${perf ? "text-[24px]" : "text-[21px]"}`}
-                      onClick={start}
+                      onClick={() => start()}
                     >
                       本当に全ベットする
                     </button>
@@ -777,7 +948,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         ? "bg-[#c62828] text-white active:scale-[0.99]"
                         : "bg-[#f57c00] text-white active:scale-[0.99]"
                   } ${perf ? "text-[26px]" : "text-[23px]"}`}
-                  onClick={start}
+                  onClick={() => start()}
                 >
                   {fee === "all"
                     ? props.purseLog < 0
@@ -869,8 +1040,8 @@ export function PlayScreen(props: PlayScreenProps) {
               })()}
               <p className={`mt-1 font-bold leading-snug ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
                 いまの効果：{gearEffectText(tab, gear.power)}
-                ・報酬+{(gear.power * 4).toFixed(1)}%
-                （道具の強さ1ごとに報酬+4%）
+                ・報酬+{(gear.power * 1).toFixed(0)}%
+                （道具の強さ1ごとに報酬+1%、ボーナス合計は上限1.3倍）
               </p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {PLAY_GEAR.filter((g) => g.kind === tab).map((g) => {
@@ -1043,6 +1214,16 @@ export function PlayScreen(props: PlayScreenProps) {
         {session?.kind === "fishing" && (
           <FishingGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            fishShards={props.fishShards}
+            fishUpgrades={props.fishUpgrades}
+            fishBestTier={props.fishBestTier}
+            fishTierWins={props.fishTierWins}
+            fishDex={props.fishDex}
+            fishStreakBest={props.fishStreakBest}
+            fishShinBestTier={props.fishShinBestTier}
+            onBuyFishUpgrade={props.onBuyFishUpgrade}
+            onFishRun={props.onFishRun}
             onFinish={(score, ratio, note) => finish("fishing", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1055,6 +1236,16 @@ export function PlayScreen(props: PlayScreenProps) {
         {session?.kind === "golf" && (
           <GolfGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            puttShards={props.puttShards}
+            puttUpgrades={props.puttUpgrades}
+            puttBestTier={props.puttBestTier}
+            puttBestStrokes={props.puttBestStrokes}
+            puttTierWins={props.puttTierWins}
+            puttStreakBest={props.puttStreakBest}
+            puttShinBestTier={props.puttShinBestTier}
+            onBuyPuttUpgrade={props.onBuyPuttUpgrade}
+            onPuttRun={props.onPuttRun}
             onFinish={(score, ratio, note) => finish("golf", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1199,6 +1390,16 @@ export function PlayScreen(props: PlayScreenProps) {
         {session?.kind === "pong" && (
           <PongGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            pongShards={props.pongShards}
+            pongUpgrades={props.pongUpgrades}
+            pongBestTier={props.pongBestTier}
+            pongBestWinSec={props.pongBestWinSec}
+            pongTierWins={props.pongTierWins}
+            pongStreakBest={props.pongStreakBest}
+            pongShinBestTier={props.pongShinBestTier}
+            onBuyPongUpgrade={props.onBuyPongUpgrade}
+            onPongRun={props.onPongRun}
             onFinish={(score, ratio, note) => finish("pong", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1272,6 +1473,13 @@ export function PlayScreen(props: PlayScreenProps) {
           <DefenseGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
+            equippedWeapon={props.equippedWeapon} equippedWeapon2={props.equippedWeapon2}
+            muted={props.muted}
+            defenseShards={props.defenseShards}
+            defenseUpgrades={props.defenseUpgrades}
+            defenseBestWave={props.defenseBestWave}
+            onBuyDefenseUpgrade={props.onBuyDefenseUpgrade}
+            onDefenseRun={props.onDefenseRun}
             onFinish={(score, ratio, note) => finish("defense", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1279,6 +1487,17 @@ export function PlayScreen(props: PlayScreenProps) {
           <BossGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
+            equippedWeapon={props.equippedWeapon} equippedWeapon2={props.equippedWeapon2}
+            muted={props.muted}
+            bossShards={props.bossShards}
+            bossUpgrades={props.bossUpgrades}
+            bossBestTier={props.bossBestTier}
+            bossBestWinSec={props.bossBestWinSec}
+            bossTierWins={props.bossTierWins}
+            bossStreakBest={props.bossStreakBest}
+            bossShinBestTier={props.bossShinBestTier}
+            onBuyBossUpgrade={props.onBuyBossUpgrade}
+            onBossRun={props.onBossRun}
             onFinish={(score, ratio, note) => finish("boss", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1286,6 +1505,7 @@ export function PlayScreen(props: PlayScreenProps) {
           <DanmakuGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
+            equippedWeapon={props.equippedWeapon} equippedWeapon2={props.equippedWeapon2}
             onFinish={(score, ratio, note) => finish("danmaku", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1293,6 +1513,7 @@ export function PlayScreen(props: PlayScreenProps) {
           <SniperGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
+            equippedWeapon={props.equippedWeapon} equippedWeapon2={props.equippedWeapon2}
             onFinish={(score, ratio, note) => finish("sniper", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1300,6 +1521,17 @@ export function PlayScreen(props: PlayScreenProps) {
           <SlashGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
+            equippedWeapon={props.equippedWeapon} equippedWeapon2={props.equippedWeapon2}
+            muted={props.muted}
+            slashShards={props.slashShards}
+            slashUpgrades={props.slashUpgrades}
+            slashBestTier={props.slashBestTier}
+            slashBestWinSec={props.slashBestWinSec}
+            slashTierWins={props.slashTierWins}
+            slashStreakBest={props.slashStreakBest}
+            slashShinBestTier={props.slashShinBestTier}
+            onBuySlashUpgrade={props.onBuySlashUpgrade}
+            onSlashRun={props.onSlashRun}
             onFinish={(score, ratio, note) => finish("slash", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1312,24 +1544,65 @@ export function PlayScreen(props: PlayScreenProps) {
         {session?.kind === "airhockey" && (
           <AirHockeyGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            hockeyShards={props.hockeyShards}
+            hockeyUpgrades={props.hockeyUpgrades}
+            hockeyBestTier={props.hockeyBestTier}
+            hockeyBestWinSec={props.hockeyBestWinSec}
+            hockeyTierWins={props.hockeyTierWins}
+            hockeyStreakBest={props.hockeyStreakBest}
+            hockeyShinBestTier={props.hockeyShinBestTier}
+            onBuyHockeyUpgrade={props.onBuyHockeyUpgrade}
+            onHockeyRun={props.onHockeyRun}
             onFinish={(score, ratio, note) => finish("airhockey", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "baseball" && (
           <BaseballGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            battingShards={props.battingShards}
+            battingUpgrades={props.battingUpgrades}
+            battingBestTier={props.battingBestTier}
+            battingBestDist={props.battingBestDist}
+            battingTierWins={props.battingTierWins}
+            battingStreakBest={props.battingStreakBest}
+            battingShinBestTier={props.battingShinBestTier}
+            onBuyBattingUpgrade={props.onBuyBattingUpgrade}
+            onBattingRun={props.onBattingRun}
             onFinish={(score, ratio, note) => finish("baseball", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "soccerpk" && (
           <SoccerPkGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            pkShards={props.pkShards}
+            pkUpgrades={props.pkUpgrades}
+            pkBestTier={props.pkBestTier}
+            pkBestGoals={props.pkBestGoals}
+            pkTierWins={props.pkTierWins}
+            pkStreakBest={props.pkStreakBest}
+            pkShinBestTier={props.pkShinBestTier}
+            onBuyPkUpgrade={props.onBuyPkUpgrade}
+            onPkRun={props.onPkRun}
             onFinish={(score, ratio, note) => finish("soccerpk", session.feeLog, score, ratio, note)}
           />
         )}
         {session?.kind === "boxing" && (
           <BoxingGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            boxingShards={props.boxingShards}
+            boxingUpgrades={props.boxingUpgrades}
+            boxingBestTier={props.boxingBestTier}
+            boxingChampWins={props.boxingChampWins}
+            boxingBestKoSec={props.boxingBestKoSec}
+            boxingTierWins={props.boxingTierWins}
+            boxingStreakBest={props.boxingStreakBest}
+            boxingShinBestTier={props.boxingShinBestTier}
+            onBuyBoxingUpgrade={props.onBuyBoxingUpgrade}
+            onBoxingRun={props.onBoxingRun}
             onFinish={(score, ratio, note) => finish("boxing", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1360,6 +1633,16 @@ export function PlayScreen(props: PlayScreenProps) {
         {session?.kind === "tightrope" && (
           <TightropeGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
+            muted={props.muted}
+            ropeShards={props.ropeShards}
+            ropeUpgrades={props.ropeUpgrades}
+            ropeBestTier={props.ropeBestTier}
+            ropeBestClearSec={props.ropeBestClearSec}
+            ropeTierWins={props.ropeTierWins}
+            ropeStreakBest={props.ropeStreakBest}
+            ropeShinBestTier={props.ropeShinBestTier}
+            onBuyRopeUpgrade={props.onBuyRopeUpgrade}
+            onRopeRun={props.onRopeRun}
             onFinish={(score, ratio, note) => finish("tightrope", session.feeLog, score, ratio, note)}
           />
         )}
@@ -1396,183 +1679,392 @@ interface GameProps {
 }
 
 // ---------- 星屑釣り ----------
+// Six spots in a ladder, thirty species. Cast, wait out
+// the nibble feints, strike when the bobber sinks, then
+// hold/release against the fish's own habit (surge and
+// jump are telegraphed: release in time). The fight step
+// itself lives in play.ts so the win-rate sim drives the
+// exact code the screen runs.
 
-type FishPhase = "ready" | "waiting" | "bite" | "reel" | "caught" | "escaped";
+type FishPhase =
+  | "select" | "ready" | "waiting" | "bite" | "reel"
+  | "caught" | "escaped" | "choice";
 
-const FISH_KINDS = [
-  { name: "星屑フナ", pts: 100, color: "#90caf9", size: 34 },
-  { name: "銀鱗アユ", pts: 180, color: "#eceff1", size: 42 },
-  { name: "虹鱗ニジマス", pts: 240, color: "#f48fb1", size: 46 },
-  { name: "金鱗コイ", pts: 300, color: "#ffd54f", size: 52 },
-  { name: "深海アンコウ", pts: 420, color: "#4db6ac", size: 58 },
-  { name: "星冠マグロ", pts: 500, color: "#ba68c8", size: 64 },
-] as const;
+type FishMode = "single" | "streak" | "shin";
+const FISH_MODES: {
+  id: FishMode; name: string; desc: string;
+}[] = [
+  { id: "single", name: "一釣り",
+    desc: "選んだ釣り場で5匹。目標点で次の釣り場が開く" },
+  { id: "streak", name: "連釣挑戦",
+    desc: "参加費1回で釣り場を連続挑戦。達成のたび切り上げか続行かを選べる。連勝で潮の星屑が増え、達成した釣り場は全て学習する" },
+  { id: "shin", name: "真剣釣り",
+    desc: "達成済みの釣り場限定。再戦学習が一段進んだ条件で釣り、潮の星屑は1.5倍。得点は正規化される" },
+];
 
-// three fishing spots, picked per round: the pond is
-// gentle, the river bites fast, the sea hides the big
-// ones but the strike window is tight
-const FISH_SPOTS = [
-  { name: "星屑の池", sky: "#0b3550", water: "#1565c0", windowMul: 1.15,
-    table: [52, 30, 10, 6, 0, 2] },
-  { name: "月影の川", sky: "#123524", water: "#1b7a6b", windowMul: 0.85,
-    table: [34, 30, 20, 10, 2, 4] },
-  { name: "星冠の海", sky: "#1a2340", water: "#0d47a1", windowMul: 0.72,
-    table: [22, 24, 18, 18, 12, 6] },
-] as const;
+interface FishingProps extends GameProps {
+  muted: boolean;
+  fishShards: number;
+  fishUpgrades: Record<string, number>;
+  fishBestTier: number;
+  fishTierWins: Record<string, number>;
+  fishDex: Record<string, number>;
+  fishStreakBest: number;
+  fishShinBestTier: number;
+  onBuyFishUpgrade: (id: string) => boolean;
+  onFishRun: (
+    shards: number, tierBeaten: number, caughtIds: string[],
+    extra?: {
+      beatenTiers?: number[]; streakWins?: number; shinTier?: number;
+    },
+  ) => void;
+}
 
-function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
-  const spotRef = useRef(
-    FISH_SPOTS[Math.floor(Math.random() * FISH_SPOTS.length)] ?? FISH_SPOTS[0],
-  );
-  const spot = spotRef.current;
+function FishingGame(props: FishingProps) {
+  const { light, perf, power, fee, onFinish } = props;
+  const up = props.fishUpgrades;
+  const [spotTier, setSpotTier] = useState(
+    Math.min(6, Math.max(1, props.fishBestTier + 1)));
+  const [mode, setMode] = useState<FishMode>("single");
+  const spot = FISH_SPOTS[spotTier - 1] ?? (FISH_SPOTS[0] as FishSpotDef);
+  const selBeaten = spotTier <= props.fishBestTier;
+  const effMode: FishMode =
+    mode === "shin" && !selBeaten ? "single" : mode;
+  const rematchLv = (props.fishTierWins[String(spotTier)] ?? 0) +
+    (effMode === "shin" ? 1 : 0);
+  const par = fishParams(power, up, spot, rematchLv);
+  const effTarget = fishSpotTarget(spot, rematchLv);
+  const runState = useRef({
+    mode: "single" as FishMode, wins: 0,
+    beaten: [] as number[], scores: [] as number[],
+    shards: 0, caughtIds: [] as string[],
+  });
   const st = useRef({
-    phase: "ready" as FishPhase,
-    fishIndex: 0,
+    phase: "select" as FishPhase,
+    castIndex: 0,
     score: 0,
-    caught: [] as string[],
+    caughtIds: [] as string[],
+    caughtNames: [] as string[],
+    rareCaught: 0,
+    fish: null as FishDef | null,
+    fight: fishFightStart(0),
     biteAt: 0,
+    nibbles: [] as number[],
     biteStart: 0,
-    window: 0.6,
     reaction: 0,
-    fish: 0,
-    progress: 0,
-    tension: 30,
-    overT: 0,
-    reelT: 0,
-    goodT: 0,
     holding: false,
     phaseT: 0,
+    timeLeft: 150,
     done: false,
-    msg: `${spot.name}。投げて、浮きが沈むのを待とう`,
+    musicOn: true,
+    warn: "" as "" | "surge" | "jump",
+    warnActive: false,
+    parts: [] as { x: number; y: number; vx: number; vy: number; t: number }[],
+    msg: "釣り場を選んで始める",
   });
   const [, setTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  // the finish callback arrives as a fresh inline arrow on
-  // every HUD render; keeping it in a ref stops the frame
-  // loop effect from restarting (and starving) each render
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
+  const runRef = useRef(props.onFishRun);
+  runRef.current = props.onFishRun;
+  const parRef = useRef(par);
+  parRef.current = par;
+  const spotRef = useRef(spot);
+  spotRef.current = spot;
   const hudKey = useRef("");
+  const audio = useRef<{ ctx: AudioContext; gain: GainNode; timer: number } | null>(null);
 
-  const nextFish = useCallback(() => {
+  const tone = useCallback((freq: number, dur: number, vol: number,
+    type: OscillatorType = "sine", slide = 0, delay = 0) => {
+    const a = audio.current;
+    if (!a) return;
+    const t0 = a.ctx.currentTime + delay;
+    const osc = a.ctx.createOscillator();
+    const g = a.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(
+      Math.max(40, freq + slide), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(a.gain);
+    osc.start(t0);
+    osc.stop(t0 + dur);
+  }, []);
+  const noise = useCallback((dur: number, vol: number, freq: number) => {
+    const a = audio.current;
+    if (!a) return;
+    const t0 = a.ctx.currentTime;
+    const len = Math.max(1, Math.floor(a.ctx.sampleRate * dur));
+    const buf = a.ctx.createBuffer(1, len, a.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = a.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = a.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = freq;
+    const g = a.ctx.createGain();
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(filter).connect(g).connect(a.gain);
+    src.start(t0);
+  }, []);
+  const ensureAudio = useCallback(() => {
+    if (perf || props.muted || audio.current) return;
+    try {
+      const ctx = new AudioContext();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.5;
+      gain.connect(ctx.destination);
+      const scale = [392, 440, 523.25, 587.33, 659.25, 783.99];
+      let step = 0;
+      const timer = window.setInterval(() => {
+        if (!st.current.musicOn || st.current.phase === "select") return;
+        const note = scale[(step * 3 + Math.floor(step / 3)) % scale.length] ?? 392;
+        step += 1;
+        const t0 = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = note;
+        g.gain.setValueAtTime(light ? 0.03 : 0.05, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.1);
+        osc.connect(g).connect(gain);
+        osc.start(t0);
+        osc.stop(t0 + 1.15);
+        if (!light && step % 4 === 0) {
+          const bass = ctx.createOscillator();
+          const bg = ctx.createGain();
+          bass.type = "sine";
+          bass.frequency.value = 98;
+          bg.gain.setValueAtTime(0.045, t0);
+          bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.8);
+          bass.connect(bg).connect(gain);
+          bass.start(t0);
+          bass.stop(t0 + 1.85);
+        }
+      }, light ? 1300 : 900);
+      audio.current = { ctx, gain, timer };
+    } catch { /* audio is decoration */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [perf, props.muted, light]);
+  useEffect(() => () => {
+    if (audio.current) {
+      window.clearInterval(audio.current.timer);
+      void audio.current.ctx.close().catch(() => undefined);
+      audio.current = null;
+    }
+  }, []);
+
+  const splash = useCallback((x: number, y: number, n: number) => {
+    if (light) return;
     const s = st.current;
-    s.fishIndex += 1;
-    if (s.fishIndex >= 3) {
-      if (!s.done) {
-        s.done = true;
-        const note = s.caught.length
-          ? `${s.caught.join("・")}を釣り上げた！`
-          : "一匹も釣れなかった…";
-        finishRef.current(s.score, s.score / 1050, note);
+    for (let i = 0; i < n; i++)
+      s.parts.push({
+        x, y, vx: (Math.random() - 0.5) * 190,
+        vy: -60 - Math.random() * 150, t: 0,
+      });
+  }, [light]);
+
+  const finishRound = useCallback(() => {
+    const s = st.current;
+    if (s.done) return;
+    const sp = spotRef.current;
+    const run = runState.current;
+    const lv = (props.fishTierWins[String(sp.tier)] ?? 0) +
+      (run.mode === "shin" ? 1 : 0);
+    const target = fishSpotTarget(sp, lv);
+    const win = s.score >= target;
+    const upTotal = FISH_UPGRADES.reduce(
+      (a, def) => a + (up[def.id] ?? 0), 0);
+    let plazaScore = fishConvertScore(s.score, sp.tier, upTotal, power);
+    if (run.mode === "shin")
+      plazaScore = Math.round(plazaScore / FISH_SHIN_SCORE_DIVISOR);
+    const shards = Math.round(fishShardGain(
+      sp.tier, win, s.caughtIds.length, s.rareCaught) *
+      fishHarvestMul(up.harvest ?? 0) *
+      (run.mode === "shin" ? FISH_SHIN_SHARD_MUL : 1));
+    if (win) { tone(659.25, 0.3, 0.12, "triangle"); tone(987.77, 0.45, 0.12, "triangle", 0, 0.12); }
+    if (run.mode === "streak") {
+      run.scores.push(plazaScore);
+      run.shards += shards;
+      run.caughtIds.push(...s.caughtIds);
+      if (win) {
+        run.wins += 1;
+        run.beaten.push(sp.tier);
+        if (sp.tier < 6) {
+          s.phase = "choice";
+          s.msg = `${sp.name}達成！ ${run.wins}連勝`;
+          setTick((v) => v + 1);
+          return;
+        }
       }
+      s.done = true;
+      const totalShards = run.shards + fishStreakShardBonus(run.wins);
+      const won = run.scores.slice(0, run.wins);
+      const lost = run.scores.slice(run.wins);
+      const score = fishStreakScore(
+        won, lost.length ? (lost[0] as number) : null);
+      const top = run.beaten.length ? Math.max(...run.beaten) : 0;
+      const note = `連釣挑戦 ${run.wins}連勝（潮の星屑+${totalShards}個） ${score}点`;
+      s.msg = note;
+      runRef.current(totalShards, top, [...run.caughtIds], {
+        beatenTiers: run.beaten, streakWins: run.wins,
+      });
+      window.setTimeout(() => finishRef.current(score, score / 900, note), 1100);
       return;
     }
+    s.done = true;
+    const note = s.caughtIds.length === 0
+      ? `${sp.name} 一匹も釣れなかった（潮の星屑+0個）`
+      : `${sp.name} ${run.mode === "shin" ? "真剣釣り " : ""}${s.caughtNames.join("・")} ${s.score}点（目標${target}点）で${win ? "釣り場達成" : "目標に届かず"}・潮の星屑+${shards}個・広場の得点${plazaScore}点`;
+    s.msg = note;
+    runRef.current(shards, win ? sp.tier : 0, [...s.caughtIds],
+      run.mode === "shin" && win ? { shinTier: sp.tier } : undefined);
+    window.setTimeout(
+      () => finishRef.current(plazaScore, plazaScore / 900, note), 1100);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tone, up, power, props.fishTierWins]);
+
+  const nextCast = useCallback(() => {
+    const s = st.current;
+    s.castIndex += 1;
+    s.fish = null;
+    s.holding = false;
+    s.warn = "";
+    if (s.castIndex >= 5) { finishRound(); return; }
     s.phase = "ready";
-    s.msg = `${s.fishIndex + 1}匹目。投げよう`;
-  }, []);
+    s.msg = `${s.castIndex + 1}匹目。投げよう`;
+  }, [finishRound]);
+
+  const escape = useCallback((msg: string, now: number) => {
+    const s = st.current;
+    s.phase = "escaped";
+    s.phaseT = now;
+    s.holding = false;
+    s.warn = "";
+    s.msg = msg;
+    tone(240, 0.3, 0.09, "triangle", -110);
+  }, [tone]);
 
   const press = useCallback(() => {
     const s = st.current;
     const now = performance.now() / 1000;
+    ensureAudio();
     if (s.phase === "ready") {
+      const fish = fishPick(spotRef.current, parRef.current.tilt, Math.random);
+      s.fish = fish;
       s.phase = "waiting";
-      s.biteAt = now + 0.9 + Math.random() * 1.8;
-      s.msg = "浮きを見て…沈んだらすぐ合わせる";
+      s.biteAt = now + 1.2 + Math.random() * 2.2;
+      const count = fish.feint > 0
+        ? Math.floor(Math.random() * (fish.feint + 1)) : 0;
+      s.nibbles = [];
+      for (let i = 0; i < count; i++)
+        s.nibbles.push(now + 0.5 + Math.random() *
+          Math.max(0.3, s.biteAt - now - 0.9));
+      s.msg = "浮きを見て…小さく沈む前アタリに惑わされず、大きく沈んだら合わせる";
+      noise(0.22, 0.1, 900);
+      splash(470, 205, 8);
     } else if (s.phase === "waiting") {
-      s.phase = "escaped";
-      s.phaseT = now;
-      s.msg = "早合わせ！逃げられた";
-    } else if (s.phase === "bite") {
+      const nibbling = s.nibbles.some((t) => now >= t && now <= t + 0.3);
+      escape(nibbling
+        ? "前アタリに合わせた！逃げられた"
+        : "早合わせ！逃げられた", now);
+    } else if (s.phase === "bite" && s.fish) {
       s.reaction = now - s.biteStart;
-      // the spot's table, tilted toward the big fish by
-      // better gear
-      const weights = spot.table.map((w, i) =>
-        w > 0 ? w * (1 + power * 0.3 * i) : 0);
-      const total = weights.reduce((a, b) => a + b, 0);
-      let roll = Math.random() * total;
-      s.fish = 0;
-      for (let i = 0; i < weights.length; i++) {
-        roll -= weights[i] as number;
-        if (roll <= 0) { s.fish = i; break; }
-      }
       s.phase = "reel";
-      s.progress = 0;
-      s.tension = 35;
-      s.overT = 0;
-      s.reelT = 0;
-      s.goodT = 0;
-      s.msg = "かかった！長押しで巻いて、張りすぎたら離す";
+      s.fight = fishFightStart(Math.random() * 3);
+      s.msg = `かかった！${FISH_PATTERN_NAME[s.fish.pattern]}の魚だ。長押しで巻いて、張りすぎたら離す`;
+      noise(0.16, 0.12, 1600);
+      splash(470, 215, 12);
     }
-  }, [power, spot]);
+  }, [ensureAudio, escape, noise, splash]);
 
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      // one clock for press and frame alike: mixing the rAF
-      // timestamp with performance.now() froze the bite
-      // timer in environments where their origins differ
       const nowMs = performance.now();
       const dt = Math.max(0, Math.min(0.05, (nowMs - last) / 1000));
       last = nowMs;
       const s = st.current;
       const now = nowMs / 1000;
-      if (s.phase === "waiting" && now >= s.biteAt) {
-        s.phase = "bite";
-        s.biteStart = now;
-        s.window = (0.55 + power * 0.16) * spot.windowMul;
-        s.msg = "いまだ！合わせろ！";
-      } else if (s.phase === "bite" && now - s.biteStart > s.window) {
-        s.phase = "escaped";
-        s.phaseT = now;
-        s.msg = "合わせが遅れた…逃げられた";
-      } else if (s.phase === "reel") {
-        s.reelT += dt;
-        const pull = 0.55 + 0.45 * Math.sin(s.reelT * 2.6 + s.fishIndex * 2);
-        const surge = Math.sin(s.reelT * 0.9 + 1.3) > 0.82 ? 0.7 : 0;
-        if (s.holding) {
-          s.progress += (22 + power * 4.5) * dt * (s.tension > 88 ? 0.35 : 1);
-          s.tension += (24 + (pull + surge) * 20 - power * 5) * dt;
-        } else {
-          s.tension -= 52 * dt;
-          s.progress = Math.max(0, s.progress - 2.6 * dt);
+      if (s.phase !== "select" && s.phase !== "choice" && !s.done) {
+        s.timeLeft -= dt;
+        if (s.timeLeft <= 0) {
+          s.timeLeft = 0;
+          s.msg = "時間切れ";
+          finishRound();
         }
-        s.tension = Math.max(0, Math.min(100, s.tension));
-        if (s.tension >= 35 && s.tension <= 82) s.goodT += dt;
-        if (s.tension >= 100) {
-          s.overT += dt;
-          if (s.overT > 0.4) {
-            s.phase = "escaped";
-            s.phaseT = now;
-            s.msg = "糸が切れた！張りすぎだ";
-          }
-        } else s.overT = Math.max(0, s.overT - dt * 2);
-        if (s.phase === "reel" && s.progress >= 100) {
-          const kind = FISH_KINDS[s.fish] ?? FISH_KINDS[0];
-          const reactionBonus = Math.round(50 * Math.max(0, 1 - s.reaction / s.window));
-          const controlBonus = Math.round(50 * Math.min(1, s.goodT / Math.max(1, s.reelT)));
-          const pts = kind.pts + reactionBonus + controlBonus;
+      }
+      if (s.phase === "waiting") {
+        for (const t of s.nibbles)
+          if (now >= t && now - dt < t) { tone(720, 0.07, 0.05); splash(470, 208, 3); }
+        if (now >= s.biteAt) {
+          s.phase = "bite";
+          s.biteStart = now;
+          s.msg = "いまだ！合わせろ！";
+          tone(1180, 0.1, 0.11, "square");
+          tone(1180, 0.1, 0.11, "square", 0, 0.13);
+          splash(470, 218, 10);
+        }
+      } else if (s.phase === "bite" && now - s.biteStart > parRef.current.windowSec) {
+        escape("合わせが遅れた…逃げられた", now);
+      } else if (s.phase === "reel" && s.fish) {
+        const pat = fishPatternAt(s.fish, s.fight.reelT, s.fight.seed);
+        s.warn = pat.warn;
+        s.warnActive = pat.active;
+        const ev = fishFightStep(s.fight, s.fish, parRef.current, s.holding, dt);
+        if (ev === "caught") {
+          const fish = s.fish;
+          const pts = fishCatchPts(fish, s.reaction,
+            parRef.current.windowSec, s.fight.goodT, s.fight.reelT);
           s.score += pts;
-          s.caught.push(kind.name);
+          s.caughtIds.push(fish.id);
+          s.caughtNames.push(fish.name);
+          if (fish.rarity >= 2) s.rareCaught += 1;
           s.phase = "caught";
           s.phaseT = now;
-          s.msg = `${kind.name}を釣り上げた！ +${pts}点`;
-        } else if (s.phase === "reel" && s.reelT > 16) {
-          s.phase = "escaped";
-          s.phaseT = now;
-          s.msg = "粘り負け…逃げられた";
+          s.holding = false;
+          s.warn = "";
+          const isNew = !(props.fishDex[fish.id] ?? 0) &&
+            s.caughtIds.filter((id) => id === fish.id).length === 1;
+          s.msg = `${fish.name}（${FISH_RARITY_NAME[fish.rarity]}）を釣り上げた！ +${pts}点${isNew ? " 図鑑に新しい魚！" : ""}`;
+          const base = 523.25 * Math.pow(1.12, fish.rarity);
+          tone(base, 0.22, 0.12, "triangle");
+          tone(base * 1.25, 0.22, 0.12, "triangle", 0, 0.1);
+          tone(base * 1.5, 0.34, 0.12, "triangle", 0, 0.2);
+          splash(320, 240, 16 + fish.rarity * 5);
+        } else if (ev === "snap") {
+          noise(0.2, 0.16, 2600);
+          escape("糸が切れた！張りすぎだ", now);
+        } else if (ev === "slip") {
+          escape("針が外れた…緩めすぎだ", now);
+        } else if (ev === "timeout") {
+          escape("粘り負け…逃げられた", now);
         }
-      } else if ((s.phase === "caught" || s.phase === "escaped") && now - s.phaseT > 1.6) {
-        nextFish();
+      } else if ((s.phase === "caught" || s.phase === "escaped") &&
+        now - s.phaseT > 1.5 && !s.done) {
+        nextCast();
       }
-      drawFishing(canvasRef.current, s, light, now, spot);
-      const key = `${s.phase}|${s.msg}|${s.score}|${s.fishIndex}|${Math.round(s.progress)}|${Math.round(s.tension)}`;
+      for (const pt of s.parts) {
+        pt.t += dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 520 * dt;
+      }
+      s.parts = s.parts.filter((pt) => pt.t < 0.7);
+      drawFishing(canvasRef.current, s, light, perf, now, spotRef.current);
+      const key = `${s.phase}|${s.msg}|${s.score}|${s.castIndex}|${Math.round(s.fight.progress)}|${Math.round(s.fight.tension)}|${s.warn}${s.warnActive ? 1 : 0}|${Math.ceil(s.timeLeft)}`;
       if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [light, power, nextFish, spot]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [escape, finishRound, light, nextCast, noise, perf, splash, tone]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -1581,46 +2073,292 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
       if (!e.repeat) press();
       st.current.holding = true;
     };
-    const up = (e: KeyboardEvent) => {
+    const upKey = (e: KeyboardEvent) => {
       if (e.code === "Space") st.current.holding = false;
     };
     window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    window.addEventListener("keyup", upKey);
     return () => {
       window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      window.removeEventListener("keyup", upKey);
     };
   }, [press]);
 
   const s = st.current;
+  const startRound = (tier: number) => {
+    ensureAudio();
+    setSpotTier(tier);
+    const sp = FISH_SPOTS[tier - 1] as FishSpotDef;
+    s.phase = "ready";
+    s.castIndex = 0;
+    s.score = 0;
+    s.caughtIds = [];
+    s.caughtNames = [];
+    s.rareCaught = 0;
+    s.timeLeft = 150;
+    s.done = false;
+    s.fish = null;
+    s.holding = false;
+    s.warn = "";
+    s.msg = `${sp.name}。投げて、浮きが沈むのを待とう`;
+    setTick((v) => v + 1);
+  };
+  const dexKinds = FISH_DEFS.filter((f) => (props.fishDex[f.id] ?? 0) > 0).length;
+  const dexTotal = Object.values(props.fishDex).reduce((a, b) => a + b, 0);
+
+  if (s.phase === "select") {
+    return (
+      <div className="mt-3">
+        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+          <span>星屑釣り</span>
+          <span>潮の星屑 {props.fishShards}個</span>
+          <span>参加費 {fmtShort(fee)}枚</span>
+          <span>魚図鑑 {dexKinds}/{FISH_DEFS.length}種・合計{dexTotal}匹</span>
+          {props.fishStreakBest > 0 &&
+            <span>連釣最高{props.fishStreakBest}連勝</span>}
+          {props.fishShinBestTier > 0 &&
+            <span>真剣釣り最高 {FISH_SPOTS[props.fishShinBestTier - 1]?.name}達成</span>}
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="戦い方を選ぶ">
+          {FISH_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-label={`戦い方 ${m.name}`}
+              aria-pressed={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={`rounded-2xl px-2 py-2.5 font-black ${
+                perf
+                  ? mode === m.id
+                    ? "bg-[#102027] text-white"
+                    : "bg-[#eceff1] text-[#102027]"
+                  : mode === m.id
+                    ? "bg-[#f9a825] text-[#263238]"
+                    : "bg-white/12 text-white"
+              }`}
+            >
+              <span className="block text-[16.5px]">{m.name}</span>
+            </button>
+          ))}
+        </div>
+        <p className={`mt-1.5 text-[14px] font-bold ${perf ? "text-[#37474f]" : "text-white/85"}`}>
+          {(FISH_MODES.find((m) => m.id === mode) as
+            typeof FISH_MODES[number]).desc}
+          {mode === "shin" && !selBeaten &&
+            "。選んだ釣り場はまだ達成していないので一釣りになる"}
+          {mode === "streak" &&
+            `。${spot.name}から始めて最後の釣り場まで進める`}
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {FISH_SPOTS.map((sp) => {
+            const locked = sp.tier > props.fishBestTier + 1;
+            const lv = props.fishTierWins[String(sp.tier)] ?? 0;
+            return (
+              <button
+                key={sp.tier}
+                type="button"
+                disabled={locked}
+                aria-label={locked ? `${sp.name}はまだ開いていない` : `${sp.name}を選ぶ`}
+                onClick={() => setSpotTier(sp.tier)}
+                className={`rounded-2xl px-3 py-3 text-left font-black ${
+                  locked ? "bg-[#455a64] text-white/50"
+                    : sp.tier === spotTier ? "bg-[#0277bd] text-white"
+                    : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/15 text-white"
+                } ${perf ? "text-[19px]" : "text-[17px]"}`}
+              >
+                {locked ? "？？？" : sp.name}
+                <span className="block text-[14px] font-bold opacity-85">
+                  {locked ? "前の釣り場で目標を達成すると開く"
+                    : `目標${fishSpotTarget(sp, lv)}点・5匹${lv > 0 ? `・再戦学習${lv}段` : ""}`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
+          {spot.desc}。魚は{fishOfTier(spot.tier).map((f) => f.name).join("・")}。
+          5匹の合計{effTarget}点で釣り場達成、潮の星屑を持ち帰る
+          {rematchLv > 0 ? `。再戦学習${rematchLv}段で合わせの猶予が狭く、魚の引きが強く、目標も上がる` : ""}
+          。永続強化と道具が強いほど広場の得点は割り引かれる。強化は達成しやすさと潮の星屑に効く
+        </p>
+        <div className="mt-2 grid gap-1.5">
+          {FISH_UPGRADES.map((def) => {
+            const lv = up[def.id] ?? 0;
+            const cost = fishUpgradeCost(def, lv);
+            return (
+              <div key={def.id} className={`flex items-center gap-2 rounded-xl px-3 py-2 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-black text-white"
+                  style={{ background: def.color }}
+                >{def.mark}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-black">{def.name} {lv}段</span>
+                  <span className="block text-[13.5px] font-bold opacity-85">
+                    {fishUpgradeText(def.id, lv)} → {fishUpgradeText(def.id, lv + 1)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`${def.name}を潮の星屑${cost}個で買う`}
+                  disabled={props.fishShards < cost}
+                  onClick={() => props.onBuyFishUpgrade(def.id)}
+                  className={`shrink-0 rounded-xl px-3 py-2 font-black text-white ${
+                    props.fishShards < cost ? "bg-[#78909c]" : "bg-[#f57c00]"
+                  }`}
+                >{cost}個</button>
+              </div>
+            );
+          })}
+        </div>
+        <details className={`mt-2 rounded-2xl px-3 py-2 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
+          <summary className="cursor-pointer font-black" aria-label="魚図鑑を開く">
+            魚図鑑 {dexKinds}/{FISH_DEFS.length}種（合計{dexTotal}匹）
+          </summary>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {FISH_DEFS.map((f) => {
+              const count = props.fishDex[f.id] ?? 0;
+              return (
+                <div key={f.id} className={`rounded-xl px-2 py-1.5 text-[13.5px] font-bold ${count > 0 ? (perf ? "bg-white" : "bg-white/15") : "opacity-45"}`}>
+                  <span className="font-black" style={{ color: count > 0 ? f.color : undefined }}>
+                    {count > 0 ? f.name : "？？？"}
+                  </span>
+                  <span className="block opacity-85">
+                    {count > 0
+                      ? `${FISH_RARITY_NAME[f.rarity]}・${FISH_PATTERN_NAME[f.pattern]}・${count}匹`
+                      : `${FISH_SPOTS[f.tier - 1]?.name ?? ""}にいる`}
+                  </span>
+                  {count > 0 && <span className="block opacity-75">{f.desc}</span>}
+                </div>
+              );
+            })}
+          </div>
+        </details>
+        <button
+          type="button"
+          aria-label={`${spot.name}で釣りを始める`}
+          onClick={() => {
+            runState.current = {
+              mode: effMode, wins: 0, beaten: [], scores: [],
+              shards: 0, caughtIds: [],
+            };
+            startRound(spotTier);
+          }}
+          className={`mt-3 w-full rounded-2xl bg-[#0277bd] py-5 font-black text-white ${perf ? "text-[28px]" : "text-[24px]"}`}
+        >{effMode === "streak"
+          ? `${spot.name}から連釣挑戦を始める`
+          : effMode === "shin"
+            ? `${spot.name}で真剣釣り`
+            : `${spot.name}で釣る`}</button>
+        <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+          投げて待ち、大きく沈んだら合わせ、長押しと離しで糸の張りを保つ。突進と跳躍の予告が出たら緩める。制限150秒
+        </p>
+      </div>
+    );
+  }
+
+  if (s.phase === "choice") {
+    const nextTier = Math.min(6, spotTier + 1);
+    const next = FISH_SPOTS[nextTier - 1] as FishSpotDef;
+    const nextLv = props.fishTierWins[String(nextTier)] ?? 0;
+    const run = runState.current;
+    const carry = run.shards + fishStreakShardBonus(run.wins);
+    return (
+      <div className="mt-3">
+        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+          <span>連釣挑戦</span>
+          <span>{run.wins}連勝</span>
+          <span>潮の星屑 {carry}個</span>
+        </div>
+        <p className={`mt-3 text-[19px] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
+          {run.wins}連勝！ 次は{next.name}
+          （目標{fishSpotTarget(next, nextLv)}点・{next.desc}）。
+          目標に届かないと連勝はそこで終わり、得点も下がる
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-2">
+          <button
+            type="button"
+            aria-label="次の釣り場へ進む"
+            onClick={() => startRound(nextTier)}
+            className="w-full rounded-2xl bg-[#0277bd] px-4 py-3.5 text-[20px] font-black text-white active:scale-[0.98]"
+          >
+            次の釣り場へ進む（{next.name}）
+          </button>
+          <button
+            type="button"
+            aria-label="ここで切り上げる"
+            onClick={() => {
+              const totalShards = carry;
+              const score = fishStreakScore(run.scores, null);
+              const top = run.beaten.length ? Math.max(...run.beaten) : 0;
+              const note = `連釣挑戦 ${run.wins}連勝で切り上げ（潮の星屑+${totalShards}個） ${score}点`;
+              s.done = true;
+              s.msg = note;
+              runRef.current(totalShards, top, [...run.caughtIds], {
+                beatenTiers: run.beaten, streakWins: run.wins,
+              });
+              finishRef.current(score, score / 900, note);
+            }}
+            className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
+              perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
+            }`}
+          >
+            ここで切り上げる（潮の星屑{carry}個を持ち帰る）
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const btnLabel =
     s.phase === "ready" ? "投げる"
     : s.phase === "waiting" ? "待つ…（押すと早合わせ）"
     : s.phase === "bite" ? "合わせる！"
     : s.phase === "reel" ? "長押しで巻く（離すと緩む）"
     : "…";
+  const warnText = s.phase === "reel" && s.warn
+    ? s.warn === "surge"
+      ? (s.warnActive ? "突進中！緩めろ！" : "突進が来る…緩める準備")
+      : (s.warnActive ? "跳ねている！緩めろ！" : "跳ねる…緩める準備")
+    : "";
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
-        <span>星屑釣り（{spot.name}）{Math.min(3, s.fishIndex + 1)}匹目 / 3匹</span>
-        <span>得点 {s.score}</span>
+      <div className={`flex flex-wrap items-center gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        {runState.current.mode === "streak" &&
+          <span>連釣 {runState.current.wins}連勝中</span>}
+        {runState.current.mode === "shin" && <span>真剣釣り</span>}
+        <span>{spot.name} {Math.min(5, s.castIndex + 1)}匹目 / 5匹</span>
+        <span>得点 {s.score} / 目標{effTarget}</span>
+        <span>残り{Math.ceil(s.timeLeft)}秒</span>
         <span>参加費 {fmtShort(fee)}枚</span>
+        {!perf && !props.muted && (
+          <button
+            type="button"
+            aria-label={s.musicOn ? "音楽を消す" : "音楽を出す"}
+            onClick={() => { s.musicOn = !s.musicOn; setTick((v) => v + 1); }}
+            className="rounded-xl bg-white/15 px-3 py-1 font-black text-white"
+          >音楽{s.musicOn ? "出" : "消"}</button>
+        )}
       </div>
       <canvas
         ref={canvasRef} width={W} height={H}
         className="mt-2 w-full rounded-2xl"
-        aria-label="釣り場の絵。浮きが沈んだら合わせ、長押しと離しで糸の張りを保ちながら巻き取る"
+        aria-label="釣り場の絵。浮きが大きく沈んだら合わせ、長押しと離しで糸の張りを保ちながら巻き取る"
       />
-      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
-        {s.msg}
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"} ${warnText ? "text-[#ff5252]" : ""}`} role="status">
+        {warnText || s.msg}
       </p>
       {s.phase === "reel" && (
         <div className="grid gap-1.5">
-          <Bar label="巻き取り" value={s.progress} color="#66bb6a" perf={perf} />
+          <Bar label="巻き取り" value={s.fight.progress} color="#66bb6a" perf={perf} />
           <Bar
-            label="糸の張り" value={s.tension} perf={perf}
-            color={s.tension > 88 ? "#e53935" : s.tension >= 35 ? "#ffb300" : "#90caf9"}
+            label="糸の張り" value={s.fight.tension} perf={perf}
+            color={s.fight.tension > 88 ? "#e53935"
+              : s.fight.tension >= par.sweetLo && s.fight.tension <= par.sweetHi
+                ? "#ffb300" : "#90caf9"}
           />
+          <p className={`font-bold ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
+            張りは{Math.round(par.sweetLo)}〜{Math.round(par.sweetHi)}が適正。満タンが続くと糸が切れ、緩み続けると針が外れる
+          </p>
         </div>
       )}
       <button
@@ -1637,7 +2375,7 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
         {btnLabel}
       </button>
       <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
-        スペースキーでも同じ操作。張りが赤いまま続けると糸が切れる
+        スペースキーでも同じ操作
       </p>
     </div>
   );
@@ -1645,56 +2383,152 @@ function FishingGame({ light, perf, power, fee, onFinish }: GameProps) {
 
 function drawFishing(
   cv: HTMLCanvasElement | null,
-  s: { phase: FishPhase; fish: number; progress: number; tension: number },
-  light: boolean, t: number,
-  spot: (typeof FISH_SPOTS)[number],
+  s: {
+    phase: FishPhase; fish: FishDef | null; fight: FishFight;
+    nibbles: number[]; holding: boolean;
+    parts: { x: number; y: number; t: number }[];
+  },
+  light: boolean, perf: boolean, t: number,
+  spot: FishSpotDef,
 ) {
   const ctx = cv?.getContext("2d");
   if (!ctx) return;
-  ctx.fillStyle = light ? "#e3f2fd" : spot.sky;
-  ctx.fillRect(0, 0, W, H);
-  if (!light) {
+  const now = performance.now() / 1000;
+  // sky
+  if (perf) { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H); }
+  else if (light) { ctx.fillStyle = "#e3f2fd"; ctx.fillRect(0, 0, W, H); }
+  else {
+    const g = ctx.createLinearGradient(0, 0, 0, 210);
+    g.addColorStop(0, spot.sky[0]);
+    g.addColorStop(1, spot.sky[1]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    // stars, denser in deeper spots
+    ctx.fillStyle = "#fff8e1";
+    const stars = 24 + spot.tier * 14;
+    for (let i = 0; i < stars; i++) {
+      const x = (i * 173 + 41) % W;
+      const y = (i * 97 + 23) % 175;
+      const r = 1 + (i % 3) * 0.7;
+      ctx.globalAlpha = 0.45 + 0.4 * Math.sin(t * 2 + i * 1.7) ** 2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // moon
+    ctx.fillStyle = "#fff8e1";
+    ctx.beginPath(); ctx.arc(628, 58, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = spot.sky[0];
+    ctx.beginPath(); ctx.arc(640, 50, 22, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#fff8e1";
     ctx.font = "900 26px sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText(spot.name, W - 18, 40);
+    ctx.textAlign = "left";
+    ctx.fillText(spot.name, 18, 40);
+  }
+  // backdrop per scene
+  if (!perf) {
+    ctx.fillStyle = light ? "#a5d6a7" : "rgba(6,20,32,0.55)";
+    if (spot.scene === "pond" || spot.scene === "lake") {
+      for (let i = 0; i < 5; i++) {
+        const x = 250 + i * 105;
+        ctx.beginPath();
+        ctx.moveTo(x, 196); ctx.lineTo(x + 34, 118 - (i % 2) * 22);
+        ctx.lineTo(x + 68, 196); ctx.closePath(); ctx.fill();
+      }
+    } else if (spot.scene === "river") {
+      ctx.beginPath();
+      ctx.moveTo(190, 196); ctx.lineTo(330, 92); ctx.lineTo(450, 196);
+      ctx.lineTo(560, 116); ctx.lineTo(720, 196); ctx.closePath(); ctx.fill();
+    } else if (spot.scene === "cove" || spot.scene === "sea") {
+      ctx.beginPath();
+      ctx.moveTo(560, 196); ctx.lineTo(640, 128); ctx.lineTo(720, 196);
+      ctx.closePath(); ctx.fill();
+      if (!light) { // lighthouse beam post
+        ctx.fillStyle = "#eceff1";
+        ctx.fillRect(626, 84, 16, 52);
+        ctx.fillStyle = "#e53935";
+        ctx.fillRect(626, 96, 16, 10);
+        ctx.fillStyle = "#fff59d";
+        ctx.beginPath(); ctx.arc(634, 80, 7, 0, Math.PI * 2); ctx.fill();
+      }
+    } else { // abyss crystals
+      ctx.fillStyle = light ? "#b39ddb" : "rgba(126,87,194,0.5)";
+      for (let i = 0; i < 4; i++) {
+        const x = 300 + i * 115;
+        ctx.beginPath();
+        ctx.moveTo(x, 196); ctx.lineTo(x + 16, 118 - (i % 2) * 26);
+        ctx.lineTo(x + 34, 196); ctx.closePath(); ctx.fill();
+      }
+    }
+    if (spot.scene === "lake" && !light) { // fireflies
+      ctx.fillStyle = "#fff59d";
+      for (let i = 0; i < 16; i++) {
+        const x = 220 + ((i * 131 + Math.sin(t + i) * 18) % 470);
+        const y = 120 + ((i * 53) % 70) + Math.cos(t * 1.3 + i) * 6;
+        ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 3 + i * 2.1) ** 2;
+        ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
   // water
-  ctx.fillStyle = light ? "#90caf9" : spot.water;
-  ctx.fillRect(0, 190, W, H - 190);
-  if (!light) {
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  if (perf) { ctx.fillStyle = "#bbdefb"; ctx.fillRect(0, 196, W, H - 196); }
+  else if (light) { ctx.fillStyle = "#90caf9"; ctx.fillRect(0, 196, W, H - 196); }
+  else {
+    const g = ctx.createLinearGradient(0, 196, 0, H);
+    g.addColorStop(0, spot.water);
+    g.addColorStop(1, spot.deep);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 196, W, H - 196);
+    ctx.strokeStyle = "rgba(255,255,255,0.32)";
     ctx.lineWidth = 3;
     for (let i = 0; i < 5; i++) {
       ctx.beginPath();
-      const y = 230 + i * 38;
+      const y = 232 + i * 38;
       for (let x = 0; x <= W; x += 24)
         ctx.lineTo(x, y + Math.sin(x / 46 + t * 2 + i) * 4);
       ctx.stroke();
     }
   }
-  // dock + fox silhouette spot
-  ctx.fillStyle = "#6d4c41";
-  ctx.fillRect(0, 168, 190, 22);
-  ctx.fillRect(24, 190, 16, 70);
-  ctx.fillRect(140, 190, 16, 70);
-  // rod
+  // dock + fox
+  ctx.fillStyle = perf ? "#8d6e63" : "#6d4c41";
+  ctx.fillRect(0, 176, 200, 20);
+  ctx.fillRect(26, 196, 16, 72);
+  ctx.fillRect(148, 196, 16, 72);
+  if (!perf) {
+    // sitting fox silhouette with ears and tail
+    ctx.fillStyle = light ? "#ef6c00" : "#e65100";
+    ctx.beginPath(); ctx.ellipse(96, 150, 30, 27, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(112, 116, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(98, 104); ctx.lineTo(94, 84); ctx.lineTo(110, 98); ctx.closePath();
+    ctx.moveTo(118, 100); ctx.lineTo(124, 82); ctx.lineTo(130, 102); ctx.closePath();
+    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(62, 164, 26, 12, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff3e0";
+    ctx.beginPath(); ctx.ellipse(120, 122, 10, 8, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // rod, bending with tension
+  const bend = s.phase === "reel" ? s.fight.tension / 100 : 0;
+  const tipX = 438 - bend * 34;
+  const tipY = 96 + bend * 30;
   ctx.strokeStyle = "#4e342e";
   ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(120, 150);
-  ctx.quadraticCurveTo(260, 60, 430, 92);
+  ctx.moveTo(118, 142);
+  ctx.quadraticCurveTo(270, 52 + bend * 16, tipX, tipY);
   ctx.stroke();
-  const bobX = 470;
-  const bobY = s.phase === "bite" ? 232 : 206 + Math.sin(t * 3) * 3;
-  if (s.phase !== "ready") {
-    ctx.strokeStyle = light ? "#37474f" : "#eceff1";
+  const nibbling = s.phase === "waiting" &&
+    s.nibbles.some((nt) => now >= nt && now <= nt + 0.3);
+  const bobX = 478;
+  const bobY = s.phase === "bite" ? 234
+    : nibbling ? 216 : 207 + Math.sin(t * 3) * 3;
+  if (s.phase === "waiting" || s.phase === "bite") {
+    ctx.strokeStyle = light || perf ? "#37474f" : "#eceff1";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(430, 92);
+    ctx.moveTo(tipX, tipY);
     ctx.lineTo(bobX, bobY);
     ctx.stroke();
-    // bobber
     ctx.fillStyle = "#e53935";
     ctx.beginPath(); ctx.arc(bobX, bobY, 13, Math.PI, 0); ctx.fill();
     ctx.fillStyle = "#ffffff";
@@ -1703,35 +2537,204 @@ function drawFishing(
       ctx.fillStyle = "#e53935";
       ctx.font = "900 64px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("！", bobX, bobY - 42);
+      ctx.fillText("！", bobX, bobY - 44);
+    } else if (nibbling && !perf) {
+      // 前アタリ: small ripples and a quiet label, so the
+      // feint reads differently from the real bite
+      ctx.strokeStyle = "rgba(255,255,255,0.7)";
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 2; i++) {
+        ctx.globalAlpha = 0.75 - i * 0.3;
+        ctx.beginPath();
+        ctx.ellipse(bobX, bobY + 8, 18 + i * 14 +
+          Math.sin(t * 9) * 3, 5 + i * 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      if (!light) {
+        ctx.fillStyle = "rgba(255,248,225,0.9)";
+        ctx.font = "900 19px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("前アタリ…", bobX, bobY - 30);
+      }
     }
   }
   // fish
-  if (s.phase === "reel" || s.phase === "caught") {
-    const kind = FISH_KINDS[s.fish] ?? FISH_KINDS[0];
-    const fx = 560 - s.progress * 2.6;
-    const fy = 320 - s.progress * 0.9 + Math.sin(t * 9) * 7;
-    ctx.fillStyle = kind.color;
-    ctx.beginPath();
-    ctx.ellipse(fx, fy, kind.size, kind.size * 0.42, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(fx + kind.size * 0.85, fy);
-    ctx.lineTo(fx + kind.size * 1.45, fy - kind.size * 0.5);
-    ctx.lineTo(fx + kind.size * 1.45, fy + kind.size * 0.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#102027";
-    ctx.beginPath();
-    ctx.arc(fx - kind.size * 0.55, fy - 4, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = light ? "#37474f" : "#eceff1";
+  if ((s.phase === "reel" || s.phase === "caught") && s.fish) {
+    const fish = s.fish;
+    const pat = fishPatternAt(fish, s.fight.reelT, s.fight.seed);
+    let fx = 592 - s.fight.progress * 2.75;
+    let fy = 336 - s.fight.progress * 0.95 + Math.sin(t * 9) * 6;
+    if (fish.pattern === "runner") fx += Math.sin(t * 4.6) * 34;
+    if (fish.pattern === "diver") fy += Math.max(0, pat.mul - 0.95) * 44;
+    if (fish.pattern === "surge" && pat.active) fx += 42;
+    if (fish.pattern === "jumper" && pat.active) fy -= 74;
+    if (s.phase === "caught") { fx = 330; fy = 232; }
+    drawFishShape(ctx, fish, fx, fy, t, light || perf);
+    ctx.strokeStyle = light || perf ? "#37474f" : "#eceff1";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(430, 92);
-    ctx.lineTo(fx - kind.size * 0.8, fy);
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(fx - fish.size * 0.8, fy);
     ctx.stroke();
+    if (!perf && (pat.warn && s.phase === "reel")) {
+      // telegraph ring closes in before the surge/jump
+      if (!light) {
+        ctx.strokeStyle = pat.active ? "#ff5252" : "#ffd54f";
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.ellipse(fx, fy,
+          fish.size * (pat.active ? 1.5 : 1.9 - (t % 0.5)),
+          fish.size * 0.62, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = pat.active ? "#ff5252" : "#ffd54f";
+      ctx.font = "900 30px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(pat.warn === "surge" ? "突進！" : "跳躍！", fx, fy - fish.size - 16);
+    }
+    if (!perf && !light && s.phase === "caught") {
+      ctx.fillStyle = "#ffd54f";
+      ctx.font = "900 26px sans-serif";
+      ctx.textAlign = "center";
+      for (let i = 0; i < 5; i++) {
+        const a = t * 2.4 + i * (Math.PI * 2 / 5);
+        ctx.fillText("★", fx + Math.cos(a) * (fish.size + 26),
+          fy + Math.sin(a) * (fish.size * 0.6 + 14));
+      }
+    }
   }
+  if (!perf && s.phase === "escaped" && s.fish) {
+    // the fish that got away, swimming off to the right
+    ctx.globalAlpha = 0.55;
+    drawFishShape(ctx, s.fish, 620 + Math.sin(t * 3) * 8,
+      330 + Math.sin(t * 6) * 5, t, light);
+    ctx.globalAlpha = 1;
+    if (!light) {
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(560, 322, 34 + Math.sin(t * 7) * 5, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  // splash particles
+  if (!light && !perf) {
+    ctx.fillStyle = "#e1f5fe";
+    for (const pt of s.parts) {
+      ctx.globalAlpha = Math.max(0, 1 - pt.t / 0.7);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  stageFinish(ctx, W, H, perf, light, "#29b6f6", performance.now());
+}
+
+// One drawn body per species shape: round, long, flat,
+// eel, angler (with lure light), tuna (forked tail and
+// fin), whale. Colour and accent come from the species.
+function drawFishShape(
+  ctx: CanvasRenderingContext2D, fish: FishDef,
+  fx: number, fy: number, t: number, flat: boolean,
+) {
+  const size = fish.size;
+  const wag = Math.sin(t * 10) * 0.14;
+  ctx.save();
+  ctx.translate(fx, fy);
+  ctx.rotate(-0.18 + wag * 0.4);
+  ctx.fillStyle = fish.color;
+  const bodyH = fish.shape === "flat" ? 0.3
+    : fish.shape === "eel" ? 0.26
+    : fish.shape === "whale" ? 0.52
+    : fish.shape === "round" ? 0.5 : 0.4;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, size, size * bodyH, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // tail
+  ctx.beginPath();
+  if (fish.shape === "tuna" || fish.shape === "whale") {
+    ctx.moveTo(size * 0.85, 0);
+    ctx.lineTo(size * 1.5, -size * 0.55);
+    ctx.lineTo(size * 1.28, 0);
+    ctx.lineTo(size * 1.5, size * 0.55);
+  } else if (fish.shape === "eel") {
+    ctx.moveTo(size * 0.8, -size * 0.16);
+    ctx.lineTo(size * 1.55, Math.sin(t * 8) * 8);
+    ctx.lineTo(size * 0.8, size * 0.16);
+  } else {
+    ctx.moveTo(size * 0.85, 0);
+    ctx.lineTo(size * 1.45, -size * 0.5);
+    ctx.lineTo(size * 1.45, size * 0.5);
+  }
+  ctx.closePath();
+  ctx.fill();
+  // dorsal fin
+  ctx.fillStyle = fish.accent;
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.15, -size * bodyH * 0.85);
+  ctx.lineTo(size * 0.18, -size * (bodyH + 0.34));
+  ctx.lineTo(size * 0.42, -size * bodyH * 0.8);
+  ctx.closePath();
+  ctx.fill();
+  if (!flat) {
+    // stripes / spots by rarity
+    ctx.fillStyle = fish.accent;
+    ctx.globalAlpha = 0.75;
+    for (let i = 0; i <= fish.rarity; i++) {
+      ctx.beginPath();
+      ctx.ellipse(-size * 0.35 + i * size * 0.26, 0,
+        size * 0.07, size * bodyH * 0.8, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (fish.shape === "angler") {
+      ctx.strokeStyle = fish.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.4, -size * bodyH * 0.8);
+      ctx.quadraticCurveTo(-size * 0.75, -size * 0.95, -size * 0.95, -size * 0.55);
+      ctx.stroke();
+      ctx.fillStyle = "#fff59d";
+      ctx.beginPath(); ctx.arc(-size * 0.95, -size * 0.5, 7, 0, Math.PI * 2); ctx.fill();
+    }
+    if (fish.rarity >= 4) { // legendary star mark
+      ctx.fillStyle = "#fff8e1";
+      ctx.font = `900 ${Math.round(size * 0.55)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText("★", 0, size * 0.2);
+    }
+  }
+  if (!flat) {
+    // pale belly and gill curve, so species read as
+    // bodies rather than flat ellipses
+    ctx.fillStyle = fish.accent;
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.08, size * bodyH * 0.42,
+      size * 0.72, size * bodyH * 0.52, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = fish.accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(-size * 0.34, 0, size * bodyH * 0.78,
+      -1.1, 1.1);
+    ctx.stroke();
+    // pectoral fin, flapping
+    ctx.fillStyle = fish.accent;
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.18, size * bodyH * 0.55,
+      size * 0.24, size * 0.11, 0.7 + wag, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // eye
+  ctx.fillStyle = "#102027";
+  ctx.beginPath();
+  ctx.arc(-size * 0.58, -size * 0.1, Math.max(3.5, size * 0.09), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 // ---------- 星的当て ----------
@@ -1980,8 +2983,16 @@ function drawArchery(
 }
 
 // ---------- 星屑パット ----------
+// 18 courses in 6 tours of 3 holes. The roll is one
+// consistent physics: charge sets launch speed, spin
+// bends the friction curve, slope and grain accelerate
+// the ball sideways, rough/sand multiply friction, a
+// pond costs a penalty stroke, and the cup only takes
+// the ball at a readable entry speed (fast off-centre
+// entries lip out). Preview dots simulate the same
+// physics, so a good read is rewarded exactly.
 
-const GOLF_COURSES = [
+export const GOLF_COURSES = [
   {
     name: "星屑グリーン",
     ball: [86, 332], hole: [624, 92],
@@ -2104,37 +3115,510 @@ const GOLF_COURSES = [
   },
 ] as const;
 
-function GolfGame({ light, perf, power, fee, onFinish }: GameProps) {
-  const courseRef = useRef(
-    GOLF_COURSES[Math.floor(Math.random() * GOLF_COURSES.length)] ?? GOLF_COURSES[0],
-  );
-  const course = courseRef.current;
+// slope (downhill direction deg, accel), grain （芝の目）
+// direction/accel, and surface zones per course.
+type PuttZone = { kind: "rough" | "sand" | "pond"; x: number; y: number; rx: number; ry: number };
+export const GOLF_EXTRAS: {
+  slopeDeg: number; slopeAcc: number; grainDeg: number; grainAcc: number;
+  zones: PuttZone[];
+}[] = [
+  { slopeDeg: 200, slopeAcc: 26, grainDeg: 90, grainAcc: 8, zones: [{ kind: "rough", x: 430, y: 210, rx: 90, ry: 55 }] },
+  { slopeDeg: 20, slopeAcc: 30, grainDeg: 160, grainAcc: 12, zones: [{ kind: "sand", x: 430, y: 180, rx: 70, ry: 45 }] },
+  { slopeDeg: 90, slopeAcc: 34, grainDeg: 0, grainAcc: 8, zones: [{ kind: "rough", x: 180, y: 210, rx: 80, ry: 50 }, { kind: "rough", x: 540, y: 210, rx: 80, ry: 50 }] },
+  { slopeDeg: 90, slopeAcc: 30, grainDeg: 200, grainAcc: 10, zones: [{ kind: "sand", x: 430, y: 210, rx: 65, ry: 42 }] },
+  { slopeDeg: 270, slopeAcc: 28, grainDeg: 90, grainAcc: 10, zones: [{ kind: "pond", x: 360, y: 210, rx: 52, ry: 34 }] },
+  { slopeDeg: 0, slopeAcc: 26, grainDeg: 90, grainAcc: 12, zones: [{ kind: "rough", x: 360, y: 180, rx: 110, ry: 36 }] },
+  { slopeDeg: 180, slopeAcc: 24, grainDeg: 270, grainAcc: 8, zones: [{ kind: "pond", x: 360, y: 210, rx: 58, ry: 40 }] },
+  { slopeDeg: 45, slopeAcc: 34, grainDeg: 180, grainAcc: 12, zones: [{ kind: "sand", x: 300, y: 300, rx: 70, ry: 44 }] },
+  { slopeDeg: 90, slopeAcc: 30, grainDeg: 0, grainAcc: 10, zones: [{ kind: "rough", x: 360, y: 210, rx: 86, ry: 52 }] },
+  { slopeDeg: 270, slopeAcc: 36, grainDeg: 90, grainAcc: 14, zones: [{ kind: "pond", x: 200, y: 210, rx: 54, ry: 36 }, { kind: "sand", x: 520, y: 210, rx: 60, ry: 40 }] },
+  { slopeDeg: 90, slopeAcc: 38, grainDeg: 180, grainAcc: 12, zones: [{ kind: "rough", x: 360, y: 260, rx: 100, ry: 40 }] },
+  { slopeDeg: 200, slopeAcc: 30, grainDeg: 45, grainAcc: 10, zones: [{ kind: "sand", x: 360, y: 300, rx: 66, ry: 42 }] },
+  { slopeDeg: 0, slopeAcc: 30, grainDeg: 270, grainAcc: 14, zones: [{ kind: "pond", x: 410, y: 260, rx: 56, ry: 38 }] },
+  { slopeDeg: 270, slopeAcc: 34, grainDeg: 90, grainAcc: 10, zones: [{ kind: "rough", x: 360, y: 210, rx: 70, ry: 60 }] },
+  { slopeDeg: 135, slopeAcc: 32, grainDeg: 0, grainAcc: 12, zones: [{ kind: "sand", x: 360, y: 210, rx: 64, ry: 44 }] },
+  { slopeDeg: 90, slopeAcc: 40, grainDeg: 200, grainAcc: 14, zones: [{ kind: "pond", x: 280, y: 210, rx: 54, ry: 36 }, { kind: "rough", x: 520, y: 140, rx: 80, ry: 44 }] },
+  { slopeDeg: 180, slopeAcc: 30, grainDeg: 90, grainAcc: 12, zones: [{ kind: "sand", x: 360, y: 240, rx: 70, ry: 46 }] },
+  { slopeDeg: 270, slopeAcc: 44, grainDeg: 180, grainAcc: 16, zones: [{ kind: "pond", x: 360, y: 110, rx: 58, ry: 36 }, { kind: "sand", x: 360, y: 320, rx: 64, ry: 42 }] },
+];
+
+export interface PuttBall {
+  x: number; y: number; vx: number; vy: number;
+  spin: number; spinT: number; lipWarned: boolean;
+}
+export interface PuttEnv {
+  courseIdx?: number;
+  course: (typeof GOLF_COURSES)[number];
+  extras: (typeof GOLF_EXTRAS)[number];
+  condMul: number; calmMul: number; spinMul: number;
+  baseFriction: number; cupR: number; captureSpeed: number;
+  // hole conditions (adapt-core): wind push while rolling
+  windAccX?: number; windAccY?: number;
+}
+const PUTT_BALL_R = 11;
+function puttSurfaceMul(env: PuttEnv, x: number, y: number): number {
+  let mul = 1;
+  for (const z of env.extras.zones) {
+    const d = ((x - z.x) / z.rx) ** 2 + ((y - z.y) / z.ry) ** 2;
+    if (d < 1) mul = Math.max(mul, z.kind === "sand" ? 3.2 : z.kind === "rough" ? 1.9 : 1);
+  }
+  return mul;
+}
+function puttInPond(env: PuttEnv, x: number, y: number): boolean {
+  return env.extras.zones.some((z) => z.kind === "pond" &&
+    ((x - z.x) / (z.rx - 6)) ** 2 + ((y - z.y) / (z.ry - 6)) ** 2 < 1);
+}
+// one physics step; returns "sunk" | "pond" | "lip" | ""
+export function puttStep(env: PuttEnv, b: PuttBall, dt: number): string {
+  const slopeA = (env.extras.slopeDeg * Math.PI) / 180;
+  const grainA = (env.extras.grainDeg * Math.PI) / 180;
+  const accX = Math.cos(slopeA) * env.extras.slopeAcc * env.condMul +
+    Math.cos(grainA) * env.extras.grainAcc * env.condMul * env.calmMul;
+  const accY = Math.sin(slopeA) * env.extras.slopeAcc * env.condMul +
+    Math.sin(grainA) * env.extras.grainAcc * env.condMul * env.calmMul;
+  const windX = env.windAccX ?? 0;
+  const windY = env.windAccY ?? 0;
+  // static friction: a dying ball settles on the slope
+  // instead of creeping forever, unless the slope is
+  // steep enough to beat the green's grip outright
+  const grip = env.baseFriction * puttSurfaceMul(env, b.x, b.y) * 0.85;
+  if (Math.hypot(b.vx, b.vy) >= 14 || Math.hypot(accX, accY) >= grip) {
+    b.vx += (accX + windX) * dt;
+    b.vy += (accY + windY) * dt;
+  }
+  // cup pull at dying speed, so a ball that reaches the
+  // edge slowly drops instead of hanging on the lip
+  const hx = env.course.hole[0];
+  const hy = env.course.hole[1];
+  const hd = Math.hypot(b.x - hx, b.y - hy);
+  const sp0 = Math.hypot(b.vx, b.vy);
+  if (hd < env.cupR * 1.9 && hd > 0.01 && sp0 < 210) {
+    b.vx += ((hx - b.x) / hd) * 300 * dt;
+    b.vy += ((hy - b.y) / hd) * 300 * dt;
+  }
+  b.spinT += dt;
+  const spinFade = Math.max(0, 1 - b.spinT / 1.3);
+  // topspin (+1) lowers friction so the ball runs out,
+  // backspin (-1) raises it so the ball checks and stops
+  const spinFriction = 1 - b.spin * 0.34 * env.spinMul * spinFade;
+  const sp = Math.hypot(b.vx, b.vy);
+  if (sp > 0) {
+    const decel = env.baseFriction * puttSurfaceMul(env, b.x, b.y) *
+      Math.max(0.45, spinFriction) + 0.00035 * sp * sp;
+    const ns = Math.max(0, sp - decel * dt);
+    b.vx *= ns / sp;
+    b.vy *= ns / sp;
+  }
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  const R = PUTT_BALL_R;
+  const bounce = (nx: number, ny: number) => {
+    const dot = b.vx * nx + b.vy * ny;
+    if (dot < 0) {
+      b.vx -= 1.68 * dot * nx;
+      b.vy -= 1.68 * dot * ny;
+      b.vx *= 0.94;
+      b.vy *= 0.94;
+    }
+  };
+  if (b.x < R) { b.x = R; bounce(1, 0); }
+  if (b.x > W - R) { b.x = W - R; bounce(-1, 0); }
+  if (b.y < R) { b.y = R; bounce(0, 1); }
+  if (b.y > H - R) { b.y = H - R; bounce(0, -1); }
+  for (const [wx, wy, ww, wh] of env.course.walls) {
+    const cx = Math.max(wx, Math.min(wx + ww, b.x));
+    const cy = Math.max(wy, Math.min(wy + wh, b.y));
+    const d = Math.hypot(b.x - cx, b.y - cy);
+    if (d < R && d > 0.01) {
+      const nx = (b.x - cx) / d;
+      const ny = (b.y - cy) / d;
+      b.x = cx + nx * R;
+      b.y = cy + ny * R;
+      bounce(nx, ny);
+    }
+  }
+  for (const [cx, cy, cr] of env.course.circles) {
+    const d = Math.hypot(b.x - cx, b.y - cy);
+    if (d < cr + R && d > 0.01) {
+      const nx = (b.x - cx) / d;
+      const ny = (b.y - cy) / d;
+      b.x = cx + nx * (cr + R);
+      b.y = cy + ny * (cr + R);
+      bounce(nx, ny);
+    }
+  }
+  if (puttInPond(env, b.x, b.y)) return "pond";
+  const hd2 = Math.hypot(b.x - hx, b.y - hy);
+  const speedNow = Math.hypot(b.vx, b.vy);
+  const backspinCheck = b.spin < 0 ? 55 * env.spinMul * spinFade : 0;
+  if (hd2 < env.cupR &&
+      (speedNow < env.captureSpeed + backspinCheck ||
+        (hd2 < env.cupR * 0.45 && speedNow < env.captureSpeed + 150))) {
+    b.x = hx;
+    b.y = hy;
+    b.vx = 0;
+    b.vy = 0;
+    return "sunk";
+  }
+  if (hd2 < env.cupR && !b.lipWarned) {
+    b.lipWarned = true;
+    return "lip";
+  }
+  return "";
+}
+
+interface GolfProps extends GameProps {
+  muted: boolean;
+  puttShards: number;
+  puttUpgrades: Record<string, number>;
+  puttBestTier: number;
+  puttBestStrokes: number;
+  puttTierWins: Record<string, number>;
+  puttStreakBest: number;
+  puttShinBestTier: number;
+  onBuyPuttUpgrade: (id: string) => boolean;
+  onPuttRun: (
+    shards: number, tierBeaten: number, totalStrokes: number,
+    extra?: { beatenTiers?: number[]; streakWins?: number; shinTier?: number },
+  ) => void;
+}
+
+type PuttMode = "single" | "streak" | "shin";
+const PUTT_MODES: { id: PuttMode; name: string; desc: string }[] = [
+  { id: "single", name: "一巡り",
+    desc: "選んだ巡りと3ホール。目標打数以内で巡り達成" },
+  { id: "streak", name: "連巡り挑戦",
+    desc: "参加費1回で巡りを連続。勝つたび次の巡りへ進むか、芝の星屑を持ち帰って切り上げるか選べる。連勝ボーナス付き、倒した巡りは全て再戦学習する" },
+  { id: "shin", name: "真剣巡り",
+    desc: "達成済みの巡り限定。再戦学習を一段締めた条件で、芝の星屑1.5倍、得点は割り引かれる" },
+];
+
+function GolfGame(props: GolfProps) {
+  const { light, perf, power, fee, onFinish } = props;
+  const up = props.puttUpgrades;
+  const [tourTier, setTourTier] = useState(
+    Math.min(6, Math.max(1, props.puttBestTier + 1)));
+  const [mode, setMode] = useState<PuttMode>("single");
+  const tour = PUTT_TOURS[tourTier - 1] ?? PUTT_TOURS[0]!;
+  const rematchLv = props.puttTierWins[String(tourTier)] ?? 0;
+  // 真剣巡り is only for tours already cleared; picking
+  // an uncleared tour falls back to 一巡り, said on screen
+  const effMode: PuttMode =
+    mode === "shin" && tourTier > props.puttBestTier ? "single" : mode;
+  const rematchEff = rematchLv + (effMode === "shin" ? 1 : 0);
+  const target = puttTargetStrokes(tour, rematchEff);
+  const upTotal = PUTT_UPGRADES.reduce(
+    (a, d) => a + (up[d.id] ?? 0), 0);
+  const [showCondDetail, setShowCondDetail] = useState(false);
+  const streakRun = useRef({
+    wins: 0, beaten: [] as number[], wonScores: [] as number[],
+    lostScore: null as number | null, shards: 0,
+    bestStrokes: 0, strokesAll: 0,
+  });
   const st = useRef({
-    x: course.ball[0] as number, y: course.ball[1] as number, vx: 0, vy: 0,
-    angle: Math.atan2(course.hole[1] - course.ball[1], course.hole[0] - course.ball[0]),
-    charging: false, charge: 0, chargeDir: 1,
-    strokes: 0, rolling: false, sunk: false, done: false,
-    msg: "角度を決めて、長押しで強さを溜めて離す",
+    phase: "select" as "select" | "play" | "choice",
+    holeIdx: 0, strokes: 0, total: 0, sunkHoles: 0, score: 0,
+    ball: { x: 0, y: 0, vx: 0, vy: 0, spin: 0, spinT: 0, lipWarned: false } as PuttBall,
+    shotStart: { x: 0, y: 0 },
+    angle: 0, spinSel: 0, charging: false, charge: 0, chargeDir: 1,
+    rolling: false, holeDone: false, done: false, timeLeft: 150,
+    msg: "巡りを選んで始める", trail: [] as [number, number][],
+    cond: PUTT_COND_CALM as PuttCond,
+    stance: "normal" as PuttStance,
+    lastStance: "normal" as PuttStance,
+    parts: [] as { x: number; y: number; vx: number; vy: number; t: number; c: string }[],
+    roll: 0, musicOn: true, nextHoleAt: 0,
   });
   const [, setTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const keys = useRef<Set<string>>(new Set());
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
+  const runRef = useRef(props.onPuttRun);
+  runRef.current = props.onPuttRun;
   const hudKey = useRef("");
+  const audio = useRef<{ ctx: AudioContext; gain: GainNode; timer: number } | null>(null);
+  const tourRef = useRef(tour);
+  tourRef.current = tour;
+  const rematchRef = useRef(rematchEff);
+  rematchRef.current = rematchEff;
+  const modeRef = useRef(effMode);
+  modeRef.current = effMode;
+
+  const envFor = useCallback((holeIdx: number): PuttEnv => {
+    const t = tourRef.current;
+    const ci = t.courses[holeIdx] ?? 0;
+    const lv = rematchRef.current;
+    const cond = st.current.cond;
+    const base = GOLF_EXTRAS[ci] ?? GOLF_EXTRAS[0]!;
+    const windA = (cond.windDeg * Math.PI) / 180;
+    return {
+      courseIdx: ci,
+      course: GOLF_COURSES[ci] ?? GOLF_COURSES[0],
+      extras: {
+        ...base,
+        slopeDeg: base.slopeDeg + cond.slopeTurn,
+        slopeAcc: base.slopeAcc * cond.slopeMul,
+        grainDeg: base.grainDeg + cond.grainTurn,
+        grainAcc: base.grainAcc * cond.grainMul,
+      },
+      condMul: puttCondMul(lv),
+      calmMul: puttCalmMul(up.calm ?? 0),
+      spinMul: puttSpinMul(up.spin ?? 0),
+      baseFriction: Math.max(96, 150 - power * 6) * cond.greenMul,
+      cupR: (13 + power * 2.2 + puttCupBonus(up.cup ?? 0)) * puttCupMul(lv),
+      captureSpeed: 245 + power * 9 +
+        puttStanceMods(st.current.stance).captureAdd,
+      windAccX: Math.cos(windA) * cond.windAcc,
+      windAccY: Math.sin(windA) * cond.windAcc,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [power, up.calm, up.spin, up.cup]);
+
+  const tone = useCallback((freq: number, dur: number, vol: number,
+    type: OscillatorType = "sine", slide = 0) => {
+    const a = audio.current;
+    if (!a) return;
+    const t0 = a.ctx.currentTime;
+    const osc = a.ctx.createOscillator();
+    const g = a.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(
+      Math.max(40, freq + slide), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(a.gain);
+    osc.start(t0);
+    osc.stop(t0 + dur);
+  }, []);
+  const noise = useCallback((dur: number, vol: number, freq: number) => {
+    const a = audio.current;
+    if (!a) return;
+    const t0 = a.ctx.currentTime;
+    const len = Math.max(1, Math.floor(a.ctx.sampleRate * dur));
+    const buf = a.ctx.createBuffer(1, len, a.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = a.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = a.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = freq;
+    const g = a.ctx.createGain();
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(filter).connect(g).connect(a.gain);
+    src.start(t0);
+  }, []);
+  const ensureAudio = useCallback(() => {
+    if (perf || props.muted || audio.current) return;
+    try {
+      const ctx = new AudioContext();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.5;
+      gain.connect(ctx.destination);
+      const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+      let step = 0;
+      const timer = window.setInterval(() => {
+        if (!st.current.musicOn || st.current.phase !== "play") return;
+        const note = scale[(step * 2 + Math.floor(step / 4)) % scale.length] ?? 523.25;
+        step += 1;
+        const t0 = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = note;
+        g.gain.setValueAtTime(light ? 0.035 : 0.06, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+        osc.connect(g).connect(gain);
+        osc.start(t0);
+        osc.stop(t0 + 0.95);
+        if (!light && step % 4 === 0) {
+          const bass = ctx.createOscillator();
+          const bg = ctx.createGain();
+          bass.type = "sine";
+          bass.frequency.value = 130.81;
+          bg.gain.setValueAtTime(0.05, t0);
+          bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.6);
+          bass.connect(bg).connect(gain);
+          bass.start(t0);
+          bass.stop(t0 + 1.65);
+        }
+      }, light ? 1100 : 720);
+      audio.current = { ctx, gain, timer };
+    } catch { /* audio is decoration */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [perf, props.muted, light]);
+  useEffect(() => () => {
+    if (audio.current) {
+      window.clearInterval(audio.current.timer);
+      void audio.current.ctx.close().catch(() => undefined);
+      audio.current = null;
+    }
+  }, []);
+
+  const setupHole = useCallback((holeIdx: number) => {
+    const s = st.current;
+    s.cond = puttCondForHole(Math.random);
+    s.stance = "normal";
+    s.lastStance = "normal";
+    const env = envFor(holeIdx);
+    s.holeIdx = holeIdx;
+    s.strokes = 0;
+    s.ball = {
+      x: env.course.ball[0], y: env.course.ball[1], vx: 0, vy: 0,
+      spin: 0, spinT: 0, lipWarned: false,
+    };
+    s.angle = Math.atan2(env.course.hole[1] - s.ball.y,
+      env.course.hole[0] - s.ball.x);
+    s.rolling = false;
+    s.holeDone = false;
+    s.trail = [];
+    const cupDist = Math.round(Math.hypot(
+      env.course.hole[0] - s.ball.x, env.course.hole[1] - s.ball.y));
+    s.msg = `${env.course.name}。カップまで${cupDist}`;
+  }, [envFor]);
+
+  const settleStreak = useCallback(() => {
+    const run = streakRun.current;
+    const bonus = puttStreakShardBonus(run.wins);
+    const shards = run.shards + bonus;
+    const score = puttStreakScore(run.wonScores, run.lostScore);
+    const top = run.beaten.length
+      ? Math.max(...run.beaten) : 0;
+    const note =
+      `連巡り挑戦 ${run.wins}連勝（合計${run.strokesAll}打・` +
+      `芝の星屑+${shards}個${bonus > 0 ? `、連勝ボーナス${bonus}個込み` : ""}）`;
+    runRef.current(shards, top, run.bestStrokes, {
+      beatenTiers: run.beaten, streakWins: run.wins,
+    });
+    window.setTimeout(
+      () => finishRef.current(score, score / 600, note), 900);
+  }, []);
+
+  const finishTour = useCallback(() => {
+    const s = st.current;
+    if (s.done) return;
+    s.done = true;
+    const t = tourRef.current;
+    const tgt = puttTargetStrokes(t, rematchRef.current);
+    const win = s.total > 0 && s.total <= tgt;
+    const margin = tgt - s.total;
+    const shin = modeRef.current === "shin";
+    const shards = Math.round(puttShardGain(
+      t.tier, win, margin, s.sunkHoles, s.total) *
+      puttHarvestMul(up.harvest ?? 0) *
+      (shin ? PUTT_SHIN_SHARD_MUL : 1));
+    const converted = s.total <= 0 ? 0 : puttConvertScore(
+      s.score, t, upTotal, power);
+    const score = shin
+      ? Math.round(converted / PUTT_SHIN_SCORE_DIVISOR) : converted;
+    if (win) { tone(784, 0.35, 0.12, "triangle"); tone(1046.5, 0.5, 0.12, "triangle"); }
+    if (modeRef.current === "streak") {
+      const run = streakRun.current;
+      run.shards += shards;
+      run.strokesAll += s.total;
+      if (s.total > 0 && (run.bestStrokes <= 0 ||
+          s.total < run.bestStrokes))
+        run.bestStrokes = s.total;
+      if (win) {
+        run.wins += 1;
+        run.beaten.push(t.tier);
+        run.wonScores.push(score);
+        s.msg = `${t.name} ${s.total}打で巡り達成。${run.wins}連勝`;
+        if (t.tier >= 6) {
+          s.msg = `${t.name} ${s.total}打で巡り達成。全巡り制覇`;
+          settleStreak();
+        } else {
+          window.setTimeout(() => {
+            s.phase = "choice";
+            s.done = false;
+            setTick((v) => v + 1);
+          }, 1100);
+        }
+      } else {
+        run.lostScore = score;
+        s.msg = s.total <= 0
+          ? `${t.name} 打たずに時間切れ`
+          : `${t.name} ${s.total}打（目標${tgt}打）で目標に届かず`;
+        settleStreak();
+      }
+      return;
+    }
+    const label = shin ? "真剣巡り " : "";
+    const note = s.total <= 0
+      ? `${label}${t.name} 打たずに時間切れ（芝の星屑+0個）`
+      : `${label}${t.name} ${s.total}打（目標${tgt}打）で${win ? "巡り達成" : "目標に届かず"}・芝の星屑+${shards}個`;
+    s.msg = note;
+    runRef.current(shards, win ? t.tier : 0, s.total,
+      shin && win ? { shinTier: t.tier } : undefined);
+    window.setTimeout(() => finishRef.current(score, score / 600, note), 1100);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tone, up.harvest, upTotal, power, settleStreak]);
+
+  const endHole = useCallback((sunk: boolean) => {
+    const s = st.current;
+    const t = tourRef.current;
+    const par = t.pars[s.holeIdx] ?? 3;
+    const env = envFor(s.holeIdx);
+    if (sunk) {
+      s.sunkHoles += 1;
+      const bold = s.strokes <= par
+        ? puttStanceMods(s.lastStance).boldBonus : 0;
+      s.score += Math.max(45, 170 - (s.strokes - par) * 50 +
+        (s.strokes === 1 ? 40 : 0)) + bold;
+      s.msg = s.strokes === 1
+        ? "ホールインワン！"
+        : `${s.strokes}打でカップイン${bold > 0 ? `。一気に狙って決めたので得点+${bold}` : ""}`;
+      noise(0.16, 0.16, 2600);
+      tone(659.25, 0.22, 0.11, "triangle");
+      tone(987.77, 0.34, 0.11, "triangle");
+      if (!perf && !light) {
+        for (let i = 0; i < 26; i++) {
+          const a = (i / 26) * Math.PI * 2;
+          s.parts.push({
+            x: env.course.hole[0], y: env.course.hole[1],
+            vx: Math.cos(a) * (60 + (i % 5) * 26),
+            vy: Math.sin(a) * (60 + (i % 5) * 26) - 40,
+            t: 0, c: ["#ffd54f", "#fff8e1", "#81c784"][i % 3]!,
+          });
+        }
+      }
+    } else {
+      const dist = Math.hypot(s.ball.x - env.course.hole[0],
+        s.ball.y - env.course.hole[1]);
+      s.score += Math.max(0, Math.round(110 - dist * 0.32));
+      s.msg = "カップインならず";
+    }
+    s.holeDone = true;
+    s.rolling = false;
+    s.nextHoleAt = performance.now() + 1150;
+  }, [envFor, light, noise, perf, tone]);
 
   const releaseShot = useCallback(() => {
     const s = st.current;
-    if (!s.charging || s.rolling || s.done) return;
+    if (!s.charging || s.rolling || s.done || s.holeDone ||
+        s.phase !== "play") return;
     s.charging = false;
-    const speed = 130 + s.charge * 5.4;
-    s.vx = Math.cos(s.angle) * speed;
-    s.vy = Math.sin(s.angle) * speed;
+    s.lastStance = s.stance;
+    const speed = (120 + s.charge * 5.6) * (s.spinSel > 0 ? 1.04 : 1) *
+      puttStanceMods(s.stance).speedMul;
+    s.shotStart = { x: s.ball.x, y: s.ball.y };
+    s.ball.vx = Math.cos(s.angle) * speed;
+    s.ball.vy = Math.sin(s.angle) * speed;
+    s.ball.spin = s.spinSel;
+    s.ball.spinT = 0;
+    s.ball.lipWarned = false;
     s.strokes += 1;
+    s.total += 1;
     s.rolling = true;
+    s.trail = [];
     s.msg = `${s.strokes}打目…`;
+    noise(0.07, 0.10 + s.charge * 0.0012, 1800);
+    tone(210 + s.charge * 2.2, 0.09, 0.10, "sine", -90);
     s.charge = 0;
-  }, []);
+  }, [noise, tone]);
 
   useEffect(() => {
     let raf = 0;
@@ -2145,99 +3629,100 @@ function GolfGame({ light, perf, power, fee, onFinish }: GameProps) {
       const dt = Math.max(0, Math.min(0.033, (nowMs - last) / 1000));
       last = nowMs;
       const s = st.current;
-      if (!s.rolling && !s.done) {
-        if (keys.current.has("ArrowLeft")) s.angle -= 1.5 * dt;
-        if (keys.current.has("ArrowRight")) s.angle += 1.5 * dt;
+      if (s.phase === "play" && !s.done) {
+        s.timeLeft -= dt;
+        if (s.timeLeft <= 0) {
+          s.timeLeft = 0;
+          if (!s.holeDone) {
+            const env = envFor(s.holeIdx);
+            const dist = Math.hypot(s.ball.x - env.course.hole[0],
+              s.ball.y - env.course.hole[1]);
+            if (s.total > 0) s.score += Math.max(0, Math.round(110 - dist * 0.32));
+          }
+          finishTour();
+        }
+      }
+      if (s.phase === "play" && !s.rolling && !s.done && !s.holeDone) {
+        if (keys.current.has("ArrowLeft")) s.angle -= 1.35 * dt;
+        if (keys.current.has("ArrowRight")) s.angle += 1.35 * dt;
         if (s.charging) {
-          s.charge += s.chargeDir * 95 * dt;
-          if (s.charge >= 100) { s.charge = 100; s.chargeDir = -1; }
+          const mods = puttStanceMods(s.stance);
+          s.charge += s.chargeDir * 88 * puttChargeMul(up.putter ?? 0) *
+            mods.chargeMul * dt;
+          if (s.charge >= mods.chargeCap) {
+            s.charge = mods.chargeCap; s.chargeDir = -1;
+          }
           if (s.charge <= 0) { s.charge = 0; s.chargeDir = 1; }
         }
       }
       if (s.rolling) {
-        const steps = 4;
+        const env = envFor(s.holeIdx);
+        const steps = 8;
         const sdt = dt / steps;
-        const friction = Math.max(60, 148 - power * 7);
+        let event = "";
         for (let i = 0; i < steps; i++) {
-          s.x += s.vx * sdt;
-          s.y += s.vy * sdt;
-          const sp = Math.hypot(s.vx, s.vy);
-          if (sp > 0) {
-            const ns = Math.max(0, sp - friction * sdt);
-            s.vx *= ns / sp;
-            s.vy *= ns / sp;
-          }
-          const R = 11;
-          if (s.x < R) { s.x = R; s.vx = Math.abs(s.vx) * 0.72; }
-          if (s.x > W - R) { s.x = W - R; s.vx = -Math.abs(s.vx) * 0.72; }
-          if (s.y < R) { s.y = R; s.vy = Math.abs(s.vy) * 0.72; }
-          if (s.y > H - R) { s.y = H - R; s.vy = -Math.abs(s.vy) * 0.72; }
-          for (const [wx, wy, ww, wh] of course.walls) {
-            const cx = Math.max(wx, Math.min(wx + ww, s.x));
-            const cy = Math.max(wy, Math.min(wy + wh, s.y));
-            const d = Math.hypot(s.x - cx, s.y - cy);
-            if (d < R && d > 0.01) {
-              const nx = (s.x - cx) / d;
-              const ny = (s.y - cy) / d;
-              s.x = cx + nx * R;
-              s.y = cy + ny * R;
-              const dot = s.vx * nx + s.vy * ny;
-              if (dot < 0) {
-                s.vx -= 1.72 * dot * nx;
-                s.vy -= 1.72 * dot * ny;
-              }
-            }
-          }
-          for (const [cx, cy, cr] of course.circles) {
-            const d = Math.hypot(s.x - cx, s.y - cy);
-            if (d < cr + R && d > 0.01) {
-              const nx = (s.x - cx) / d;
-              const ny = (s.y - cy) / d;
-              s.x = cx + nx * (cr + R);
-              s.y = cy + ny * (cr + R);
-              const dot = s.vx * nx + s.vy * ny;
-              if (dot < 0) {
-                s.vx -= 1.72 * dot * nx;
-                s.vy -= 1.72 * dot * ny;
-              }
-            }
-          }
-          const hd = Math.hypot(s.x - course.hole[0], s.y - course.hole[1]);
-          const speedNow = Math.hypot(s.vx, s.vy);
-          if (hd < 13 + power * 5 && (speedNow < 270 || hd < 6)) {
-            s.sunk = true;
-            s.rolling = false;
-            s.x = course.hole[0];
-            s.y = course.hole[1];
-            break;
-          }
+          event = puttStep(env, s.ball, sdt);
+          if (event === "sunk" || event === "pond") break;
+          if (event === "lip") s.msg = "カップの縁をかすめた。速すぎた";
         }
-        if (s.rolling && Math.hypot(s.vx, s.vy) < 9) {
+        s.roll += Math.hypot(s.ball.vx, s.ball.vy) * dt / PUTT_BALL_R;
+        if (!perf) {
+          s.trail.push([s.ball.x, s.ball.y]);
+          if (s.trail.length > (light ? 14 : 34)) s.trail.shift();
+        }
+        if (event === "sunk") {
+          endHole(true);
+        } else if (event === "pond") {
+          s.strokes += 1;
+          s.total += 1;
+          s.ball.x = s.shotStart.x;
+          s.ball.y = s.shotStart.y;
+          s.ball.vx = 0;
+          s.ball.vy = 0;
           s.rolling = false;
-          s.vx = 0; s.vy = 0;
-          s.angle = Math.atan2(course.hole[1] - s.y, course.hole[0] - s.x);
-          if (s.strokes < 5) s.msg = `止まった。あと${5 - s.strokes}打`;
-        }
-        if (!s.rolling && !s.done && (s.sunk || s.strokes >= 5)) {
-          s.done = true;
-          const dist = Math.hypot(s.x - course.hole[0], s.y - course.hole[1]);
-          const score = s.sunk
-            ? [0, 1000, 800, 600, 450, 320][s.strokes] ?? 320
-            : Math.max(0, Math.round((320 - dist) * 0.6));
-          const note = s.sunk
-            ? s.strokes === 1 ? "ホールインワン！" : `${s.strokes}打でカップイン！`
-            : "カップインならず…";
-          window.setTimeout(() => finishRef.current(score, score / 850, note), 900);
-          s.msg = note;
+          s.msg = "池に入った。罰打で打ち直し";
+          noise(0.3, 0.14, 700);
+          tone(320, 0.3, 0.08, "sine", -180);
+          if (s.strokes >= 6) endHole(false);
+        } else if (Math.hypot(s.ball.vx, s.ball.vy) < 8) {
+          s.ball.vx = 0;
+          s.ball.vy = 0;
+          s.rolling = false;
+          const env2 = envFor(s.holeIdx);
+          s.angle = Math.atan2(env2.course.hole[1] - s.ball.y,
+            env2.course.hole[0] - s.ball.x);
+          if (s.strokes >= 6) endHole(false);
+          else {
+            const d = Math.round(Math.hypot(s.ball.x - env2.course.hole[0],
+              s.ball.y - env2.course.hole[1]));
+            s.msg = `止まった。カップまで${d}。あと${6 - s.strokes}打`;
+          }
         }
       }
-      drawGolf(canvasRef.current, course, s, light, power);
-      const key = `${s.strokes}|${Math.round(s.charge)}|${s.msg}|${s.rolling}|${s.done}`;
+      if (s.holeDone && !s.done && nowMs >= s.nextHoleAt) {
+        if (s.holeIdx >= 2) finishTour();
+        else setupHole(s.holeIdx + 1);
+      }
+      for (const p of s.parts) {
+        p.t += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 260 * dt;
+      }
+      s.parts = s.parts.filter((p) => p.t < 0.9);
+      if (s.phase === "play") {
+        const gMods = puttStanceMods(s.stance);
+        drawPutt(canvasRef.current, envFor(s.holeIdx), s, light, perf,
+          Math.max(0.18, puttGuideSec(up.read ?? 0) * gMods.guideMul +
+            gMods.guideAdd), nowMs / 1000);
+      }
+      const key = `${s.phase}|${s.holeIdx}|${s.strokes}|${s.total}|${Math.round(s.charge)}|${s.msg}|${s.rolling}|${s.done}|${Math.ceil(s.timeLeft)}|${s.spinSel}|${s.musicOn}|${s.stance}`;
       if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [course, light, power]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [envFor, endHole, finishTour, light, noise, perf, setupHole, tone, up.putter, up.read]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -2245,88 +3730,342 @@ function GolfGame({ light, perf, power, fee, onFinish }: GameProps) {
         e.preventDefault();
         keys.current.add(e.code);
       }
+      if (e.code === "Digit1") st.current.stance = "layup";
+      if (e.code === "Digit2") st.current.stance = "normal";
+      if (e.code === "Digit3") st.current.stance = "attack";
+      if (e.code === "ArrowUp") { e.preventDefault(); st.current.spinSel = 1; }
+      if (e.code === "ArrowDown") { e.preventDefault(); st.current.spinSel = -1; }
       if (e.code === "Space") {
         e.preventDefault();
+        ensureAudio();
         const s = st.current;
-        if (!s.rolling && !s.done && !s.charging) {
+        if (s.phase === "play" && !s.rolling && !s.done && !s.holeDone && !s.charging) {
           s.charging = true;
           s.charge = 0;
           s.chargeDir = 1;
         }
       }
     };
-    const up = (e: KeyboardEvent) => {
+    const upKey = (e: KeyboardEvent) => {
       keys.current.delete(e.code);
       if (e.code === "Space") releaseShot();
     };
     window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    window.addEventListener("keyup", upKey);
     return () => {
       window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      window.removeEventListener("keyup", upKey);
     };
-  }, [releaseShot]);
+  }, [ensureAudio, releaseShot]);
 
   const s = st.current;
+  const startTour = (tier: number) => {
+    ensureAudio();
+    const t = PUTT_TOURS[tier - 1] ?? PUTT_TOURS[0]!;
+    tourRef.current = t;
+    rematchRef.current =
+      (props.puttTierWins[String(tier)] ?? 0) +
+      (effMode === "shin" ? 1 : 0);
+    setTourTier(tier);
+    s.phase = "play";
+    s.total = 0;
+    s.sunkHoles = 0;
+    s.score = 0;
+    s.timeLeft = 150;
+    s.done = false;
+    s.charging = false;
+    s.charge = 0;
+    setupHole(0);
+    setTick((v) => v + 1);
+  };
+  if (s.phase === "choice") {
+    const run = streakRun.current;
+    const nextTier = Math.min(6, tourTier + 1);
+    const next = PUTT_TOURS[nextTier - 1] ?? PUTT_TOURS[0]!;
+    const nextLv = props.puttTierWins[String(nextTier)] ?? 0;
+    const carry = run.shards + puttStreakShardBonus(run.wins);
+    return (
+      <div className="mt-3">
+        <div className={`font-black tabular-nums ${perf ? "text-[22px]" : "text-[20px]"}`}>
+          連巡り挑戦 {run.wins}連勝中
+        </div>
+        <p className={`mt-2 font-bold ${perf ? "text-[18px]" : "text-[16px]"} opacity-90`}>
+          {s.msg}。ここで切り上げると芝の星屑{carry}個を持ち帰る。
+          次は{next.name}（目標{puttTargetStrokes(next, nextLv)}打・
+          {next.courses.map((ci) => GOLF_COURSES[ci]?.name).join("、")}）。
+          負けると連勝ボーナスは増えず、得点は負けた巡りの分だけ下がる
+        </p>
+        <button
+          type="button"
+          aria-label={`次の巡り${next.name}へ進む`}
+          onClick={() => startTour(nextTier)}
+          className={`mt-3 w-full rounded-2xl bg-[#2e7d32] py-5 font-black text-white ${perf ? "text-[26px]" : "text-[23px]"}`}
+        >次の巡りへ進む（{next.name}）</button>
+        <button
+          type="button"
+          aria-label={`ここで切り上げて芝の星屑${carry}個を持ち帰る`}
+          onClick={() => { s.done = true; settleStreak(); }}
+          className={`mt-2 w-full rounded-2xl bg-[#f57c00] py-5 font-black text-white ${perf ? "text-[26px]" : "text-[23px]"}`}
+        >ここで切り上げる（芝の星屑{carry}個）</button>
+      </div>
+    );
+  }
+  if (s.phase === "select") {
+    return (
+      <div className="mt-3">
+        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+          <span>星屑パット</span>
+          <span>芝の星屑 {props.puttShards}個</span>
+          <span>参加費 {fmtShort(fee)}枚</span>
+          {props.puttBestStrokes > 0 && <span>最少 {props.puttBestStrokes}打</span>}
+          {props.puttStreakBest > 0 &&
+            <span>連巡り最高 {props.puttStreakBest}連勝</span>}
+          {props.puttShinBestTier > 0 &&
+            <span>真剣巡り最高 {props.puttShinBestTier}巡り目</span>}
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="戦い方">
+          {PUTT_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-label={`戦い方 ${m.name}`}
+              aria-pressed={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={`rounded-2xl px-2 py-3 font-black ${
+                mode === m.id ? "bg-[#f57c00] text-white"
+                  : "bg-white/15 text-white"
+              } ${perf ? "text-[19px]" : "text-[17px]"}`}
+            >{m.name}</button>
+          ))}
+        </div>
+        <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
+          {PUTT_MODES.find((m) => m.id === mode)?.desc}
+          {mode === "shin" && tourTier > props.puttBestTier
+            ? "。選んだ巡りはまだ達成していないので一巡りになる" : ""}
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {PUTT_TOURS.map((t) => {
+            const locked = t.tier > props.puttBestTier + 1;
+            const lv = props.puttTierWins[String(t.tier)] ?? 0;
+            return (
+              <button
+                key={t.tier}
+                type="button"
+                disabled={locked}
+                aria-label={locked ? `${t.name}はまだ開いていない` : `${t.name}を選ぶ`}
+                onClick={() => setTourTier(t.tier)}
+                className={`rounded-2xl px-3 py-3 text-left font-black ${
+                  locked ? "bg-[#455a64] text-white/50"
+                    : t.tier === tourTier ? "bg-[#2e7d32] text-white"
+                    : "bg-white/15 text-white"
+                } ${perf ? "text-[19px]" : "text-[17px]"}`}
+              >
+                {locked ? "？？？" : t.name}
+                <span className="block text-[14px] font-bold opacity-85">
+                  {locked ? "前の巡りを達成すると開く"
+                    : `目標${puttTargetStrokes(t, lv + (effMode === "shin" ? 1 : 0))}打・基準${puttParTotal(t)}打${lv > 0 ? `・再戦学習${lv}段` : ""}`}
+                </span>
+                <span className="block text-[13px] font-bold opacity-75">
+                  {locked ? "？？？"
+                    : t.courses.map((ci) => GOLF_COURSES[ci]?.name).join("・")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
+          {tour.desc}。3ホール合計{target}打以内で巡り達成、芝の星屑を持ち帰る
+          {rematchEff > 0 ? `。再戦学習${rematchEff}段で傾斜と芝の目が強く、カップが小さい` : ""}
+          {effMode === "streak" ? "。勝てば次の巡りへ進むか切り上げるか選べる" : ""}
+          {effMode === "shin" ? "。真剣巡りは芝の星屑1.5倍、得点は割り引かれる" : ""}
+        </p>
+        <p className={`mt-1 font-bold ${perf ? "text-[15px]" : "text-[14px]"} opacity-80`}>
+          永続強化と道具が強いほど広場の得点は割り引かれる。強化は巡りの達成と芝の星屑に効く
+        </p>
+        <div className="mt-2 grid gap-1.5">
+          {PUTT_UPGRADES.map((def) => {
+            const lv = up[def.id] ?? 0;
+            const cost = puttUpgradeCost(def, lv);
+            return (
+              <div key={def.id} className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-black text-white"
+                  style={{ background: def.color }}
+                >{def.mark}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-black">{def.name} Lv{lv}</span>
+                  <span className="block text-[13.5px] font-bold opacity-85">
+                    {puttUpgradeText(def.id, lv)} → {puttUpgradeText(def.id, lv + 1)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`${def.name}を芝の星屑${cost}個で買う`}
+                  disabled={props.puttShards < cost}
+                  onClick={() => props.onBuyPuttUpgrade(def.id)}
+                  className={`shrink-0 rounded-xl px-3 py-2 font-black text-white ${
+                    props.puttShards < cost ? "bg-[#78909c]" : "bg-[#f57c00]"
+                  }`}
+                >{cost}個</button>
+              </div>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          aria-label={`${tour.name}を始める`}
+          onClick={() => {
+            streakRun.current = {
+              wins: 0, beaten: [], wonScores: [], lostScore: null,
+              shards: 0, bestStrokes: 0, strokesAll: 0,
+            };
+            startTour(tourTier);
+          }}
+          className={`mt-3 w-full rounded-2xl bg-[#2e7d32] py-5 font-black text-white ${perf ? "text-[28px]" : "text-[24px]"}`}
+        >{effMode === "streak" ? `${tour.name}から連巡り挑戦`
+          : effMode === "shin" ? `${tour.name}で真剣巡り`
+          : `${tour.name}を始める`}</button>
+        <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+          方向を決めて長押しで溜め、離して打つ。風・芝・傾斜・芝の目はホールごとに変わる。制限150秒
+        </p>
+      </div>
+    );
+  }
+  const env = envFor(s.holeIdx);
   const aimFromPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (s.rolling || s.charging) return;
+    if (s.rolling || s.charging || s.holeDone) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * W;
     const py = ((e.clientY - rect.top) / rect.height) * H;
-    s.angle = Math.atan2(py - s.y, px - s.x);
+    if (Math.hypot(px - s.ball.x, py - s.ball.y) < 28) return;
+    s.angle = Math.atan2(py - s.ball.y, px - s.ball.x);
   };
+  const baseExtras = GOLF_EXTRAS[env.courseIdx ?? 0] ?? GOLF_EXTRAS[0]!;
+  const condChips = puttCondChips(s.cond, baseExtras.slopeDeg, baseExtras.grainDeg);
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
-        <span>星屑パット（{course.name}）</span>
-        <span>{s.strokes}打 / 5打</span>
-        <span>参加費 {fmtShort(fee)}枚</span>
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-black tabular-nums ${perf ? "text-[18px]" : "text-[16px]"}`}>
+        {effMode === "streak" &&
+          <span>連巡り{streakRun.current.wins}連勝中</span>}
+        {effMode === "shin" && <span>真剣巡り</span>}
+        <span>{s.holeIdx + 1}/3ホール {env.course.name} 基準{tour.pars[s.holeIdx]}打</span>
+        <span>合計{s.total}打/目標{target}打</span>
+        <span>残り{Math.ceil(s.timeLeft)}秒</span>
+        {!perf && !props.muted && (
+          <button
+            type="button"
+            aria-label={s.musicOn ? "音楽を消す" : "音楽を出す"}
+            onClick={() => { s.musicOn = !s.musicOn; setTick((v) => v + 1); }}
+            className="rounded-xl bg-white/15 px-3 py-1 font-black text-white"
+          >音楽{s.musicOn ? "出" : "消"}</button>
+        )}
       </div>
       <canvas
         ref={canvasRef} width={W} height={H}
         className="mt-2 w-full touch-none rounded-2xl"
-        aria-label="パットのコース。タップした方向に角度が向き、長押しで強さを溜めて離すと打つ。矢印キーでも角度を変えられる"
+        aria-label="パットのコース。なぞった方向に矢印が向き、長押しで強さを溜めて離すと打つ。傾斜の矢印と芝の目で曲がる"
         onPointerDown={aimFromPointer}
         onPointerMove={(e) => { if (e.buttons > 0) aimFromPointer(e); }}
       />
-      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+      <p className={`mt-1.5 min-h-[1.4em] font-black ${perf ? "text-[20px]" : "text-[18px]"}`} role="status">
         {s.msg}
       </p>
-      <div className="flex items-center gap-2">
+      {/* pre-putt conditions at a glance: four chips, the
+          full reading only opens on demand */}
+      <div className="mt-1 flex items-stretch gap-1.5" role="group" aria-label="ホールの条件">
+        {condChips.map((chip) => (
+          <div
+            key={chip.label}
+            className={`min-w-0 flex-1 rounded-xl px-1 py-1 text-center leading-tight ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"}`}
+          >
+            <span className="block text-[11px] font-bold opacity-75">{chip.label}</span>
+            <span className="block whitespace-nowrap text-[15px] font-black">{chip.value}</span>
+          </div>
+        ))}
         <button
           type="button"
-          aria-label="角度を左へ"
-          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          aria-expanded={showCondDetail}
+          aria-label={showCondDetail ? "条件の詳しい説明を閉じる" : "条件の詳しい説明を開く"}
+          onClick={() => setShowCondDetail((v) => !v)}
+          className={`shrink-0 rounded-xl px-2.5 font-black ${perf ? "bg-[#37474f] text-[15px] text-white" : "bg-white/15 text-[14px] text-white"}`}
+        >{showCondDetail ? "閉じる" : "詳しく"}</button>
+      </div>
+      {showCondDetail && (
+        <p className={`mt-1.5 font-bold leading-snug ${perf ? "text-[15px]" : "text-[14px]"} opacity-90`}>
+          条件は{puttCondText(s.cond, baseExtras.slopeDeg, baseExtras.grainDeg)}。
+          {GOLF_SCENES[env.courseIdx ?? 0]?.hint ?? "傾斜と芝の目を読んで打つ"}。
+          刻むは予測が長く安全、一気に狙うは予測が短いが基準打数以内で入れば得点+20。
+          順回転は伸び、逆回転は止まり際で噛む。速すぎるとカップの縁をかすめて跳び越える。
+          方向はコースをなぞるか左右の矢印、打ち方は数字キーでも替えられる
+        </p>
+      )}
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          aria-label="方向を左へ"
+          className={`rounded-2xl px-5 py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
           onPointerDown={() => { keys.current.add("ArrowLeft"); }}
           onPointerUp={() => keys.current.delete("ArrowLeft")}
           onPointerLeave={() => keys.current.delete("ArrowLeft")}
-        >
-          ←
-        </button>
+        >←</button>
         <button
           type="button"
-          aria-label="角度を右へ"
-          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          aria-label="方向を右へ"
+          className={`rounded-2xl px-5 py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
           onPointerDown={() => { keys.current.add("ArrowRight"); }}
           onPointerUp={() => keys.current.delete("ArrowRight")}
           onPointerLeave={() => keys.current.delete("ArrowRight")}
-        >
-          →
-        </button>
+        >→</button>
         <div className="flex-1">
           <Bar label="強さ" value={s.charge} color="#f57c00" perf={perf} />
         </div>
       </div>
+      <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="打ち方">
+        {([["layup", "安全に寄せる"], ["normal", "標準"], ["attack", "入れば得点+20"]] as const).map(([v, sub]) => (
+          <button
+            key={v}
+            type="button"
+            aria-label={`打ち方を${PUTT_STANCE_NAME[v]}にする`}
+            aria-pressed={s.stance === v}
+            disabled={s.rolling || s.charging}
+            onClick={() => { s.stance = v; setTick((n) => n + 1); }}
+            className={`rounded-2xl py-2 font-black leading-tight text-white ${
+              s.stance === v ? "bg-[#ef6c00]" : "bg-white/15"
+            } ${perf ? "text-[19px]" : "text-[17px]"}`}
+          >
+            {PUTT_STANCE_NAME[v]}
+            <span className="block text-[11.5px] font-bold opacity-85">{sub}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="回転">
+        {([[-1, "逆回転", "止まり際で噛む"], [0, "無回転", "そのまま"], [1, "順回転", "伸びる"]] as const).map(([v, label, sub]) => (
+          <button
+            key={label}
+            type="button"
+            aria-label={`回転を${label}にする`}
+            aria-pressed={s.spinSel === v}
+            onClick={() => { s.spinSel = v; setTick((n) => n + 1); }}
+            className={`rounded-2xl py-2 font-black leading-tight text-white ${
+              s.spinSel === v ? "bg-[#6a1b9a]" : "bg-white/15"
+            } ${perf ? "text-[19px]" : "text-[17px]"}`}
+          >
+            {label}
+            <span className="block text-[11.5px] font-bold opacity-85">{sub}</span>
+          </button>
+        ))}
+      </div>
       <button
         type="button"
         aria-label="長押しで強さを溜めて、離して打つ"
-        disabled={s.rolling || s.done}
-        className={`mt-3 w-full touch-none select-none rounded-2xl py-5 font-black text-white ${
-          s.rolling || s.done ? "bg-[#90a4ae]" : "bg-[#2e7d32]"
-        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        disabled={s.rolling || s.done || s.holeDone}
+        className={`mt-2.5 w-full touch-none select-none rounded-2xl py-4 font-black tabular-nums text-white ${
+          s.rolling || s.done || s.holeDone ? "bg-[#90a4ae]" : "bg-[#2e7d32]"
+        } ${perf ? "text-[26px]" : "text-[22px]"}`}
         onPointerDown={(e) => {
           e.preventDefault();
-          if (!s.rolling && !s.done) {
+          ensureAudio();
+          if (!s.rolling && !s.done && !s.holeDone) {
             s.charging = true;
             s.charge = 0;
             s.chargeDir = 1;
@@ -2336,70 +4075,718 @@ function GolfGame({ light, perf, power, fee, onFinish }: GameProps) {
         onPointerLeave={releaseShot}
         onPointerCancel={releaseShot}
       >
-        {s.rolling ? "転がっている…" : "長押しで溜めて、離して打つ"}
+        {s.rolling ? "転がっている…"
+          : s.charging ? `離して打つ（強さ${Math.round(s.charge)}）`
+          : "長押しで溜めて、離して打つ"}
       </button>
-      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
-        コースをタップするとその方向を向く。速すぎるとカップを跳び越える
-      </p>
     </div>
   );
 }
 
-function drawGolf(
+// Per-course scenery for 星屑パット: every one of the 18
+// greens has its own turf palette, mowing pattern, flag
+// colour, edge dressing and a one-line reading hint, so a
+// course is recognisable before the first stroke. Pure
+// canvas shapes, no images. 軽量 keeps palette + pattern
+// only; パフォーマンス keeps flat silhouettes + labels.
+interface PuttScene {
+  base: string; alt: string; fringe: string; flag: string;
+  pattern: "stripes" | "bands" | "diag" | "checker" | "rings" |
+    "waves" | "stars" | "cross";
+  decor: "stars" | "moon" | "crown" | "spiral" | "stones" |
+    "reeds" | "lanterns" | "flowers" | "pines" | "shells" |
+    "galaxy" | "hedge" | "bridge";
+  hint: string;
+}
+const GOLF_SCENES: PuttScene[] = [
+  { base: "#2e7d32", alt: "#35853a", fringe: "#1b5e20", flag: "#ffd54f",
+    pattern: "stripes", decor: "stars",
+    hint: "柵の隙間を抜けて右上のカップへ。深芝は転がりが鈍る" },
+  { base: "#1f6f5b", alt: "#27806a", fringe: "#144d3f", flag: "#eceff1",
+    pattern: "diag", decor: "moon",
+    hint: "芝の目が強く曲がる。バンカーの手前で止めない" },
+  { base: "#2f8f4e", alt: "#37a057", fringe: "#1e6335", flag: "#ffd54f",
+    pattern: "checker", decor: "crown",
+    hint: "真ん中の岩を避けてまっすぐ。傾斜は手前へ戻す向き" },
+  { base: "#33691e", alt: "#3d7a24", fringe: "#22450f", flag: "#ff8a65",
+    pattern: "rings", decor: "spiral",
+    hint: "渦の壁に沿って回り込む。バンカーは近道の罠" },
+  { base: "#4a7c59", alt: "#558a66", fringe: "#33573f", flag: "#fff8e1",
+    pattern: "bands", decor: "stones",
+    hint: "双子岩の間が通り道。真ん中の池に落とさない" },
+  { base: "#2e7d32", alt: "#43a047", fringe: "#1b5e20", flag: "#ef5350",
+    pattern: "diag", decor: "pines",
+    hint: "ジグザグの壁を折り返す。深芝の帯で勢いが死ぬ" },
+  { base: "#1b7a6e", alt: "#228a7c", fringe: "#11544c", flag: "#4fc3f7",
+    pattern: "waves", decor: "reeds",
+    hint: "真ん中の池を避けて柵の隙間へ。池は罰打で打ち直し" },
+  { base: "#558b2f", alt: "#639c38", fringe: "#3a621e", flag: "#ffee58",
+    pattern: "cross", decor: "lanterns",
+    hint: "十字の壁は四つの部屋。バンカーのある部屋は遠回り" },
+  { base: "#2c6e49", alt: "#357d55", fringe: "#1d4d32", flag: "#ffd54f",
+    pattern: "checker", decor: "crown",
+    hint: "王冠の真ん中がカップ。深芝に乗せると届かない" },
+  { base: "#14586e", alt: "#1b6a82", fringe: "#0d3d4d", flag: "#fff9c4",
+    pattern: "waves", decor: "moon",
+    hint: "池とバンカーに挟まれた細い道。傾斜が強い" },
+  { base: "#43a047", alt: "#4caf50", fringe: "#2e7d32", flag: "#ff7043",
+    pattern: "bands", decor: "pines",
+    hint: "階段の壁を一段ずつ。深芝の段で止まりやすい" },
+  { base: "#2e7d5b", alt: "#37906b", fringe: "#1f5a41", flag: "#ffd54f",
+    pattern: "stars", decor: "stars",
+    hint: "星型に岩が並ぶ。バンカーを越える強さが要る" },
+  { base: "#1b5e20", alt: "#256b29", fringe: "#123f16", flag: "#a5d6a7",
+    pattern: "stripes", decor: "hedge",
+    hint: "迷路の壁は跳ね返りで抜ける。池の位置を覚える" },
+  { base: "#3d8b5f", alt: "#469c6c", fringe: "#2a6443", flag: "#8d6e63",
+    pattern: "bands", decor: "bridge",
+    hint: "橋の隙間だけが通り道。深芝の上で止めない" },
+  { base: "#66bb6a", alt: "#74c478", fringe: "#43a047", flag: "#ec407a",
+    pattern: "checker", decor: "flowers",
+    hint: "四隅の岩と真ん中のバンカー。斜めの読みが決め手" },
+  { base: "#1e88a8", alt: "#2798b8", fringe: "#14637a", flag: "#e1f5fe",
+    pattern: "waves", decor: "reeds",
+    hint: "波の傾斜が強い。池と深芝を避けて波に乗せる" },
+  { base: "#7cb342", alt: "#8bc34a", fringe: "#558b2f", flag: "#ffb300",
+    pattern: "diag", decor: "shells",
+    hint: "宝島の囲いの中がカップ。バンカーが門番" },
+  { base: "#1a3c5e", alt: "#224a73", fringe: "#10283f", flag: "#ffd54f",
+    pattern: "stars", decor: "galaxy",
+    hint: "銀河の傾斜と芝の目が最強。池とバンカーの間を抜く" },
+];
+
+function puttStar(
+  ctx: CanvasRenderingContext2D, x: number, y: number,
+  r: number, color: string,
+) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 === 0 ? r : r * 0.45;
+    const px = x + Math.cos(a) * rr;
+    const py = y + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+// edge dressing: trees, lanterns, flowers and the like
+// along the fringe, seeded by course so it never moves
+function drawPuttDecor(
+  ctx: CanvasRenderingContext2D, scene: PuttScene,
+  seedIdx: number, nowSec: number,
+) {
+  let seed = 1234 + seedIdx * 777;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  const spots: [number, number][] = [];
+  for (let x = 34; x < W; x += 86) spots.push([x + rnd() * 30, 16]);
+  for (let x = 34; x < W; x += 86) spots.push([x + rnd() * 30, H - 16]);
+  for (let y = 70; y < H - 40; y += 92) {
+    spots.push([16, y + rnd() * 26]);
+    spots.push([W - 16, y + rnd() * 26]);
+  }
+  for (const [x, y] of spots) {
+    const k = rnd();
+    if (scene.decor === "pines" || scene.decor === "hedge") {
+      ctx.fillStyle = "#5d4037";
+      ctx.fillRect(x - 2, y + 4, 4, 8);
+      ctx.fillStyle = scene.decor === "hedge" ? "#1b5e20" : "#2e7d32";
+      ctx.beginPath();
+      ctx.moveTo(x, y - 16);
+      ctx.lineTo(x + 11, y + 6);
+      ctx.lineTo(x - 11, y + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.beginPath();
+      ctx.moveTo(x, y - 16);
+      ctx.lineTo(x + 5, y - 2);
+      ctx.lineTo(x - 5, y - 2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (scene.decor === "lanterns") {
+      ctx.fillStyle = "#78909c";
+      ctx.fillRect(x - 3, y - 4, 6, 14);
+      ctx.fillStyle = "#37474f";
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y - 4);
+      ctx.lineTo(x, y - 13);
+      ctx.lineTo(x + 8, y - 4);
+      ctx.closePath();
+      ctx.fill();
+      const glow = 0.55 + Math.sin(nowSec * 3 + x) * 0.2;
+      ctx.fillStyle = `rgba(255,213,79,${glow})`;
+      ctx.beginPath();
+      ctx.arc(x, y + 1, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (scene.decor === "flowers") {
+      for (let i = 0; i < 5; i++) {
+        const fx = x + (rnd() - 0.5) * 26;
+        const fy = y + (rnd() - 0.5) * 14;
+        ctx.fillStyle = ["#ec407a", "#ffee58", "#ab47bc", "#ffffff"][i % 4]!;
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(fx + Math.cos(a) * 3.4, fy + Math.sin(a) * 3.4,
+            2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#f9a825";
+        ctx.beginPath();
+        ctx.arc(fx, fy, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (scene.decor === "stones" || scene.decor === "shells") {
+      ctx.fillStyle = scene.decor === "shells" ? "#ffe0b2" : "#90a4ae";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 10 + k * 6, 7 + k * 4, k, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.35)";
+      ctx.beginPath();
+      ctx.ellipse(x - 3, y - 3, 5, 3, k, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (scene.decor === "reeds") {
+      ctx.strokeStyle = "#2e7d32";
+      ctx.lineWidth = 2.4;
+      for (let i = -2; i <= 2; i++) {
+        const sway = Math.sin(nowSec * 2 + x + i) * 2;
+        ctx.beginPath();
+        ctx.moveTo(x + i * 4, y + 8);
+        ctx.quadraticCurveTo(x + i * 4 + sway, y - 4,
+          x + i * 5 + sway * 1.6, y - 13 - Math.abs(i) * -2);
+        ctx.stroke();
+      }
+    } else if (scene.decor === "moon" || scene.decor === "galaxy" ||
+        scene.decor === "stars" || scene.decor === "crown") {
+      const tw = 0.5 + Math.sin(nowSec * 2.4 + x * 1.7 + y) * 0.35;
+      puttStar(ctx, x, y, 5 + k * 4,
+        `rgba(255,236,179,${Math.max(0.15, tw)})`);
+    } else {
+      ctx.fillStyle = "rgba(255,248,225,0.5)";
+      ctx.beginPath();
+      ctx.arc(x, y, 3 + k * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (scene.decor === "moon") {
+    ctx.fillStyle = "#fff9c4";
+    ctx.beginPath();
+    ctx.arc(W - 52, 44, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = scene.base;
+    ctx.beginPath();
+    ctx.arc(W - 40, 36, 17, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (scene.decor === "crown") {
+    ctx.fillStyle = "rgba(255,213,79,0.85)";
+    const cx = W / 2, cy = 20;
+    ctx.beginPath();
+    ctx.moveTo(cx - 22, cy + 8);
+    ctx.lineTo(cx - 22, cy - 8);
+    ctx.lineTo(cx - 11, cy + 1);
+    ctx.lineTo(cx, cy - 13);
+    ctx.lineTo(cx + 11, cy + 1);
+    ctx.lineTo(cx + 22, cy - 8);
+    ctx.lineTo(cx + 22, cy + 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (scene.decor === "galaxy") {
+    for (let i = 0; i < 26; i++) {
+      const a = i * 0.55 + nowSec * 0.05;
+      const r = 6 + i * 2.6;
+      puttStar(ctx, 64 + Math.cos(a) * r, 52 + Math.sin(a) * r * 0.55,
+        2.6, "rgba(179,157,219,0.8)");
+    }
+  }
+  if (scene.decor === "bridge") {
+    // planks across the middle gap of the bridge green
+    ctx.fillStyle = "#8d6e63";
+    for (let i = 0; i < 5; i++)
+      ctx.fillRect(304 + i * 23, 196, 19, 28);
+    ctx.fillStyle = "rgba(62,39,35,0.55)";
+    for (let i = 0; i < 5; i++)
+      ctx.fillRect(304 + i * 23, 196, 19, 4);
+  }
+}
+
+function drawPutt(
   cv: HTMLCanvasElement | null,
-  course: (typeof GOLF_COURSES)[number],
-  s: { x: number; y: number; angle: number; rolling: boolean; sunk: boolean; charge: number },
-  light: boolean, power: number,
+  env: PuttEnv,
+  s: {
+    ball: PuttBall; angle: number; spinSel: number; charge: number;
+    charging: boolean; rolling: boolean; holeDone: boolean;
+    trail: [number, number][];
+    parts: { x: number; y: number; t: number; c: string }[];
+    roll: number; stance?: PuttStance; cond?: PuttCond;
+  },
+  light: boolean, perf: boolean, guideSec: number, nowSec: number,
 ) {
   const ctx = cv?.getContext("2d");
   if (!ctx) return;
-  ctx.fillStyle = light ? "#c8e6c9" : "#2e7d32";
+  const { course, extras } = env;
+  const scene = GOLF_SCENES[env.courseIdx ?? 0] ?? GOLF_SCENES[0]!;
+  ctx.fillStyle = perf ? "#ffffff" : scene.base;
   ctx.fillRect(0, 0, W, H);
-  if (!light) {
-    ctx.fillStyle = "rgba(255,255,255,0.07)";
-    for (let i = 0; i < 6; i++) ctx.fillRect(i * 120, 0, 60, H);
+  if (!perf) {
+    // mowing pattern, different on every green
+    ctx.fillStyle = scene.alt;
+    if (scene.pattern === "stripes") {
+      for (let i = 0; i < 6; i++) ctx.fillRect(i * 120, 0, 60, H);
+    } else if (scene.pattern === "bands") {
+      for (let i = 0; i < 4; i++) ctx.fillRect(0, i * 105, W, 52);
+    } else if (scene.pattern === "diag") {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+      for (let i = -4; i < 10; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 120, H);
+        ctx.lineTo(i * 120 + 60, H);
+        ctx.lineTo(i * 120 + 60 + H * 0.5, 0);
+        ctx.lineTo(i * 120 + H * 0.5, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (scene.pattern === "checker") {
+      for (let ix = 0; ix < 8; ix++)
+        for (let iy = 0; iy < 5; iy++)
+          if ((ix + iy) % 2 === 0)
+            ctx.fillRect(ix * 90, iy * 84, 90, 84);
+    } else if (scene.pattern === "rings") {
+      for (let r = 420; r > 40; r -= 76) {
+        ctx.beginPath();
+        ctx.ellipse(360, 210, r, r * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = scene.base;
+        ctx.beginPath();
+        ctx.ellipse(360, 210, r - 38, (r - 38) * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = scene.alt;
+      }
+    } else if (scene.pattern === "waves") {
+      ctx.strokeStyle = scene.alt;
+      ctx.lineWidth = 26;
+      for (let row = 0; row < 5; row++) {
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 24) {
+          const y = 42 + row * 84 + Math.sin(x / 90 + row) * 16;
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    } else if (scene.pattern === "stars") {
+      for (let ix = 0; ix < 7; ix++)
+        for (let iy = 0; iy < 4; iy++)
+          puttStar(ctx, 60 + ix * 104 + (iy % 2) * 40, 56 + iy * 104,
+            13, "rgba(255,248,225,0.10)");
+    } else if (scene.pattern === "cross") {
+      ctx.fillRect(330, 0, 60, H);
+      ctx.fillRect(0, 180, W, 60);
+    }
+    if (!light) {
+      const grad = ctx.createRadialGradient(360, 210, 120, 360, 210, 520);
+      grad.addColorStop(0, "rgba(255,248,225,0.10)");
+      grad.addColorStop(1, "rgba(0,0,0,0.18)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+      drawPuttDecor(ctx, scene, env.courseIdx ?? 0, nowSec);
+    }
+    // fringe frame so the green reads as a kept course
+    ctx.strokeStyle = scene.fringe;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.strokeStyle = "rgba(255,248,225,0.35)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 12, W - 24, H - 24);
   }
-  ctx.fillStyle = light ? "#8d6e63" : "#5d4037";
-  for (const [x, y, w, h] of course.walls) ctx.fillRect(x, y, w, h);
-  for (const [x, y, r] of course.circles) {
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
-  // hole + flag
-  const [hx, hy] = course.hole;
-  ctx.fillStyle = "#102027";
-  ctx.beginPath(); ctx.arc(hx, hy, 13 + power * 5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "#eceff1";
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy - 62); ctx.stroke();
-  ctx.fillStyle = "#e53935";
-  ctx.beginPath();
-  ctx.moveTo(hx, hy - 62);
-  ctx.lineTo(hx + 34, hy - 50);
-  ctx.lineTo(hx, hy - 38);
-  ctx.closePath();
-  ctx.fill();
-  // aim guide
-  if (!s.rolling && !s.sunk) {
-    ctx.strokeStyle = light ? "#263238" : "#ffe082";
-    ctx.lineWidth = 4;
-    ctx.setLineDash([10, 9]);
+  // zones: deep rough, raked sand, pond — each with its
+  // own lip and texture so the surface reads at a glance
+  for (const z of extras.zones) {
+    if (!perf && !light) {
+      ctx.beginPath();
+      ctx.ellipse(z.x, z.y + 5, z.rx + 3, z.ry + 3, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fill();
+    }
     ctx.beginPath();
-    ctx.moveTo(s.x, s.y);
-    ctx.lineTo(s.x + Math.cos(s.angle) * (90 + s.charge * 1.6),
-      s.y + Math.sin(s.angle) * (90 + s.charge * 1.6));
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.ellipse(z.x, z.y, z.rx, z.ry, 0, 0, Math.PI * 2);
+    if (!perf && z.kind === "pond" && !light) {
+      const pg = ctx.createRadialGradient(
+        z.x - z.rx * 0.3, z.y - z.ry * 0.3, 6, z.x, z.y, z.rx);
+      pg.addColorStop(0, "#42a5f5");
+      pg.addColorStop(0.6, "#1565c0");
+      pg.addColorStop(1, "#0d47a1");
+      ctx.fillStyle = pg;
+    } else {
+      ctx.fillStyle = perf
+        ? z.kind === "pond" ? "#90caf9" : z.kind === "sand" ? "#ffe082" : "#c8e6c9"
+        : z.kind === "pond" ? "#1565c0" : z.kind === "sand" ? "#e6cf9a" : "#1b5e20";
+    }
+    ctx.fill();
+    if (!perf && !light && z.kind === "pond") {
+      // lily pads and reeds on the rim
+      ctx.fillStyle = "#2e7d32";
+      for (let i = 0; i < 3; i++) {
+        const lx = z.x + Math.cos(i * 2.2 + 0.6) * z.rx * 0.55;
+        const ly = z.y + Math.sin(i * 2.2 + 0.6) * z.ry * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 11, 7, i, 0.4, Math.PI * 2 - 0.4);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#f8bbd0";
+      ctx.beginPath();
+      ctx.arc(z.x + z.rx * 0.4, z.y - z.ry * 0.35, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#1b5e20";
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + 0.3;
+        const rx0 = z.x + Math.cos(a) * z.rx * 0.97;
+        const ry0 = z.y + Math.sin(a) * z.ry * 0.97;
+        const sway = Math.sin(nowSec * 2 + i * 1.3) * 2;
+        ctx.beginPath();
+        ctx.moveTo(rx0, ry0 + 4);
+        ctx.quadraticCurveTo(rx0 + sway, ry0 - 8, rx0 + sway * 1.7, ry0 - 16);
+        ctx.stroke();
+      }
+    }
+    if (!perf && !light && z.kind === "sand") {
+      // rake arcs in the bunker
+      ctx.strokeStyle = "rgba(141,110,99,0.45)";
+      ctx.lineWidth = 2;
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(z.x, z.y, z.rx * (0.35 + i * 0.2),
+          z.ry * (0.35 + i * 0.2), 0, 0.3, Math.PI * 1.7);
+        ctx.stroke();
+      }
+    }
+    if (!perf && !light && z.kind === "rough") {
+      // grass tufts standing in the deep rough
+      ctx.strokeStyle = "rgba(165,214,167,0.75)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.39996;
+        const r = Math.sqrt((i + 0.5) / 26);
+        const tx = z.x + Math.cos(a) * z.rx * r * 0.9;
+        const ty = z.y + Math.sin(a) * z.ry * r * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty + 3);
+        ctx.lineTo(tx - 3, ty - 5);
+        ctx.moveTo(tx, ty + 3);
+        ctx.lineTo(tx + 1, ty - 7);
+        ctx.moveTo(tx, ty + 3);
+        ctx.lineTo(tx + 4, ty - 4);
+        ctx.stroke();
+      }
+    }
+    if (!perf && z.kind === "pond" && !light) {
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const rr = 0.35 + i * 0.22 + Math.sin(nowSec * 2 + i) * 0.03;
+        ctx.beginPath();
+        ctx.ellipse(z.x, z.y, z.rx * rr, z.ry * rr, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    if (!perf && z.kind !== "pond") {
+      ctx.fillStyle = z.kind === "sand" ? "rgba(141,110,99,0.5)" : "rgba(129,199,132,0.55)";
+      const n = light ? 14 : 34;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.39996;
+        const r = Math.sqrt((i + 0.5) / n);
+        ctx.fillRect(z.x + Math.cos(a) * z.rx * r * 0.92,
+          z.y + Math.sin(a) * z.ry * r * 0.92, 3, 3);
+      }
+    }
+    if (perf) {
+      ctx.fillStyle = "#263238";
+      ctx.font = "900 17px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(z.kind === "pond" ? "池" : z.kind === "sand" ? "砂" : "深芝",
+        z.x, z.y + 6);
+    }
   }
-  // ball
-  if (!s.sunk) {
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.arc(s.x, s.y, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#90a4ae";
+  // slope chevrons: downhill direction, bigger and
+  // brighter where the slope (with rematch learning) is
+  // steep; grain shows as small flowing dots instead, so
+  // the two bends never read as the same thing
+  if (!perf) {
+    const a = (extras.slopeDeg * Math.PI) / 180;
+    const steep = Math.min(1.6,
+      (extras.slopeAcc * env.condMul) / 34);
+    ctx.strokeStyle = light ? "rgba(38,50,56,0.35)"
+      : `rgba(255,248,225,${0.2 + steep * 0.16})`;
+    ctx.lineWidth = 2.4 + steep * 1.4;
+    ctx.lineCap = "round";
+    for (let gx = 60; gx < W; gx += 120) {
+      for (let gy = 52; gy < H; gy += 104) {
+        const ox = Math.cos(a) * (9 + steep * 6);
+        const oy = Math.sin(a) * (9 + steep * 6);
+        const px = -Math.sin(a) * (6 + steep * 4);
+        const py = Math.cos(a) * (6 + steep * 4);
+        ctx.beginPath();
+        ctx.moveTo(gx - ox + px, gy - oy + py);
+        ctx.lineTo(gx + ox, gy + oy);
+        ctx.lineTo(gx - ox - px, gy - oy - py);
+        ctx.stroke();
+      }
+    }
+    if (!light) {
+      const ga = (extras.grainDeg * Math.PI) / 180;
+      ctx.fillStyle = "rgba(255,236,179,0.55)";
+      for (let gx = 36; gx < W; gx += 72) {
+        for (let gy = 30; gy < H; gy += 64) {
+          const flow = ((nowSec * 14 + gx + gy) % 18) - 9;
+          ctx.beginPath();
+          ctx.arc(gx + Math.cos(ga) * flow, gy + Math.sin(ga) * flow,
+            2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+  // walls as wooden rails, circles as mossy rocks
+  for (const [x, y, w, h] of course.walls) {
+    if (!perf && !light) {
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
+      ctx.fillRect(x + 4, y + 6, w, h);
+    }
+    ctx.fillStyle = perf ? "#37474f" : "#5d4037";
+    ctx.fillRect(x, y, w, h);
+    if (!perf) {
+      ctx.fillStyle = "#8d6e63";
+      if (w >= h) ctx.fillRect(x, y, w, Math.min(7, h));
+      else ctx.fillRect(x, y, Math.min(7, w), h);
+      ctx.fillStyle = "#3e2723";
+      const posts = Math.max(2, Math.floor(Math.max(w, h) / 64));
+      for (let i = 0; i <= posts; i++) {
+        const px = w >= h ? x + (w / posts) * i - 4 : x + w / 2 - 4;
+        const py = w >= h ? y + h / 2 - 4 : y + (h / posts) * i - 4;
+        ctx.fillRect(px, py, 8, 8);
+      }
+    }
+  }
+  for (const [x, y, r] of course.circles) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = perf ? "#78909c" : "#607d8b";
+    ctx.fill();
+    if (!perf) {
+      ctx.beginPath();
+      ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.20)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + r * 0.25, y + r * 0.3, r * 0.4, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(56,142,60,0.45)";
+      ctx.fill();
+      if (!light) {
+        // cracks and a moss cap on the rock
+        ctx.strokeStyle = "rgba(38,50,56,0.5)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - r * 0.5, y - r * 0.1);
+        ctx.lineTo(x - r * 0.1, y + r * 0.2);
+        ctx.lineTo(x + r * 0.3, y + r * 0.05);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(102,187,106,0.8)";
+        ctx.beginPath();
+        ctx.ellipse(x - r * 0.15, y - r * 0.72, r * 0.42, r * 0.18,
+          -0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  // cup + flag: mown collar, dark cup with an inner
+  // shadow, and the course's own flag colour and emblem
+  const [hx, hy] = course.hole;
+  ctx.beginPath();
+  ctx.arc(hx, hy, env.cupR + 9, 0, Math.PI * 2);
+  ctx.fillStyle = perf ? "#eceff1" : "rgba(255,248,225,0.30)";
+  ctx.fill();
+  if (!perf && !light) {
+    ctx.beginPath();
+    ctx.arc(hx, hy, env.cupR + 9, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,248,225,0.5)";
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = "#f9a825";
-    ctx.beginPath(); ctx.arc(s.x - 3, s.y - 3, 3, 0, Math.PI * 2); ctx.fill();
   }
+  ctx.beginPath();
+  ctx.arc(hx, hy, env.cupR, 0, Math.PI * 2);
+  if (!perf && !light) {
+    const cg = ctx.createRadialGradient(
+      hx - env.cupR * 0.3, hy - env.cupR * 0.3, 2, hx, hy, env.cupR);
+    cg.addColorStop(0, "#37474f");
+    cg.addColorStop(1, "#050d12");
+    ctx.fillStyle = cg;
+  } else {
+    ctx.fillStyle = "#102027";
+  }
+  ctx.fill();
+  ctx.strokeStyle = perf ? "#263238" : "#eceff1";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(hx, hy, env.cupR, 0, Math.PI * 2);
+  ctx.stroke();
+  if (!perf && !light) {
+    ctx.strokeStyle = "rgba(0,0,0,0.25)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(hx + 3, hy + 2);
+    ctx.lineTo(hx + 26, hy + 16);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = perf ? "#263238" : "#eceff1";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(hx, hy);
+  ctx.lineTo(hx, hy - 62);
+  ctx.stroke();
+  const wave = perf || light ? 0 : Math.sin(nowSec * 5) * 4;
+  ctx.fillStyle = perf ? "#e53935" : scene.flag;
+  ctx.beginPath();
+  ctx.moveTo(hx, hy - 62);
+  ctx.quadraticCurveTo(hx + 18, hy - 58 + wave, hx + 36, hy - 50 + wave);
+  ctx.quadraticCurveTo(hx + 18, hy - 44 + wave, hx, hy - 38);
+  ctx.closePath();
+  ctx.fill();
+  if (!perf && !light)
+    puttStar(ctx, hx + 13, hy - 50 + wave * 0.6, 5.5,
+      "rgba(38,50,56,0.55)");
+  // wind arrow: direction and strength readable at a
+  // glance, in every quality (flat arrow + label)
+  if (s.cond && s.cond.windLv > 0) {
+    const wa = (s.cond.windDeg * Math.PI) / 180;
+    const wx = 52, wy = 44, wl = 16 + s.cond.windLv * 9;
+    ctx.strokeStyle = perf ? "#263238" : "#fff8e1";
+    ctx.fillStyle = perf ? "#263238" : "#fff8e1";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(wx - Math.cos(wa) * wl, wy - Math.sin(wa) * wl);
+    ctx.lineTo(wx + Math.cos(wa) * wl, wy + Math.sin(wa) * wl);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(wx + Math.cos(wa) * (wl + 10), wy + Math.sin(wa) * (wl + 10));
+    ctx.lineTo(wx + Math.cos(wa + 2.6) * 13, wy + Math.sin(wa + 2.6) * 13);
+    ctx.lineTo(wx + Math.cos(wa - 2.6) * 13, wy + Math.sin(wa - 2.6) * 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = "900 16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("風", wx, wy + 34);
+  }
+  // preview dots from the same physics, with a bold aim
+  // arrow at the ball so direction reads before charging
+  if (!s.rolling && !s.holeDone) {
+    const ax = s.ball.x + Math.cos(s.angle) * 52;
+    const ay = s.ball.y + Math.sin(s.angle) * 52;
+    ctx.strokeStyle = perf ? "#102027" : "#ffd54f";
+    ctx.fillStyle = perf ? "#102027" : "#ffd54f";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(s.ball.x + Math.cos(s.angle) * 16,
+      s.ball.y + Math.sin(s.angle) * 16);
+    ctx.lineTo(ax, ay);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ax + Math.cos(s.angle) * 16, ay + Math.sin(s.angle) * 16);
+    ctx.lineTo(ax + Math.cos(s.angle + 2.65) * 15,
+      ay + Math.sin(s.angle + 2.65) * 15);
+    ctx.lineTo(ax + Math.cos(s.angle - 2.65) * 15,
+      ay + Math.sin(s.angle - 2.65) * 15);
+    ctx.closePath();
+    ctx.fill();
+    const charge = s.charging ? s.charge : 42;
+    const speed = (120 + charge * 5.6) * (s.spinSel > 0 ? 1.04 : 1) *
+      puttStanceMods(s.stance ?? "normal").speedMul;
+    const ghost: PuttBall = {
+      x: s.ball.x, y: s.ball.y,
+      vx: Math.cos(s.angle) * speed, vy: Math.sin(s.angle) * speed,
+      spin: s.spinSel, spinT: 0, lipWarned: true,
+    };
+    const steps = Math.floor(guideSec / 0.045);
+    for (let i = 0; i < steps; i++) {
+      puttStep(env, ghost, 0.045);
+      if (i % 2 === 0) {
+        ctx.beginPath();
+        ctx.arc(ghost.x, ghost.y, Math.max(2.5, 5 - i * 0.12), 0, Math.PI * 2);
+        ctx.fillStyle = perf ? "#263238"
+          : `rgba(255,224,130,${Math.max(0.25, 0.95 - i * 0.045)})`;
+        ctx.fill();
+      }
+      if (Math.hypot(ghost.vx, ghost.vy) < 8) break;
+    }
+    if (s.charging) {
+      ctx.beginPath();
+      ctx.arc(s.ball.x, s.ball.y, 20, -Math.PI / 2,
+        -Math.PI / 2 + (s.charge / 100) * Math.PI * 2);
+      ctx.strokeStyle = s.charge > 82 ? "#e53935" : "#f9a825";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+  }
+  // trail
+  if (!perf && s.trail.length > 1) {
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(s.trail[0]![0], s.trail[0]![1]);
+    for (const [tx, ty] of s.trail) ctx.lineTo(tx, ty);
+    ctx.stroke();
+  }
+  // ball with shadow and rolling stripe
+  if (!s.holeDone || Math.hypot(s.ball.x - hx, s.ball.y - hy) > 1) {
+    if (!perf) {
+      ctx.beginPath();
+      ctx.ellipse(s.ball.x + 4, s.ball.y + 7, 10, 5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(s.ball.x, s.ball.y, PUTT_BALL_R, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = perf ? "#263238" : "#90a4ae";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const sa = s.roll;
+    ctx.strokeStyle = "#f9a825";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(s.ball.x + Math.cos(sa) * 8, s.ball.y + Math.sin(sa) * 8);
+    ctx.lineTo(s.ball.x - Math.cos(sa) * 8, s.ball.y - Math.sin(sa) * 8);
+    ctx.stroke();
+    if (!perf) {
+      ctx.fillStyle = "rgba(144,164,174,0.7)";
+      for (let i = 0; i < 4; i++) {
+        const a = sa + (i * Math.PI) / 2 + 0.7;
+        ctx.beginPath();
+        ctx.arc(s.ball.x + Math.cos(a) * 5.5, s.ball.y + Math.sin(a) * 5.5,
+          1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  for (const p of s.parts) {
+    ctx.globalAlpha = Math.max(0, 1 - p.t / 0.9);
+    ctx.fillStyle = p.c;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  stageFinish(ctx, W, H, perf, light, "#ffd54f", nowSec * 1000);
 }
 
 // ---------- 星屑ボウリング ----------
