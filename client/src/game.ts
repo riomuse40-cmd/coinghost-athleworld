@@ -3280,7 +3280,7 @@ export const GAMBLE_UPGRADES: GambleUpgradeDef[] = [
       const sec = 0.7 * Math.pow(0.88, lv);
       return sec >= 0.1 ? `1回転 ${sec.toFixed(2)}秒`
         : sec >= 0.01 ? `1回転 ${sec.toFixed(3)}秒`
-        : `1回転 ${(sec * 1000).toFixed(1)}ms`;
+        : `1回転 ${(sec * 1000).toFixed(1)}ミリ秒`;
     } },
   { id: "machines", name: "同時台数アップ", base: 20000, growth: 4.2,
     desc: "スロットを同時に何台も回す",
@@ -12764,18 +12764,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     const f2 = (v: number | undefined) =>
       v === undefined ? "-" : v.toFixed(3);
     this.benchText =
-      `一括計測（合計÷回数） 描画静止${f2(out.drawStill)}ms/回（${out.drawStillN ?? 0}回・表示要素平均${out.drawnAvg ?? 0}件/最大${out.drawnMax ?? 0}件）` +
-      `・描画移動${f2(out.drawMove)}ms/回（${out.drawMoveN ?? 0}回・表示要素平均${out.drawnMoveAvg ?? 0}件/最大${out.drawnMoveMax ?? 0}件）` +
-      `・層再描画${f2(out.drawLayer)}ms/回（${out.drawLayerN ?? 0}回）` +
-      `・更新待機${f2(out.updateIdle)}ms/回（${out.updateIdleN ?? 0}回）` +
-      `・更新移動${f2(out.updateMove)}ms/回（${out.updateMoveN ?? 0}回）` +
-      `・物理1段${f2(out.step)}ms/回（${out.stepN ?? 0}回）` +
-      `・画面情報${f2(out.hud)}ms/回（${out.hudN ?? 0}回）` +
-      `・入力処理${f2(out.inputPress)}ms/回（${out.inputPressN ?? 0}回）` +
+      `一括計測（合計÷回数） 描画静止${f2(out.drawStill)}ミリ秒/回（${out.drawStillN ?? 0}回・表示要素平均${out.drawnAvg ?? 0}件/最大${out.drawnMax ?? 0}件）` +
+      `・描画移動${f2(out.drawMove)}ミリ秒/回（${out.drawMoveN ?? 0}回・表示要素平均${out.drawnMoveAvg ?? 0}件/最大${out.drawnMoveMax ?? 0}件）` +
+      `・層再描画${f2(out.drawLayer)}ミリ秒/回（${out.drawLayerN ?? 0}回）` +
+      `・更新待機${f2(out.updateIdle)}ミリ秒/回（${out.updateIdleN ?? 0}回）` +
+      `・更新移動${f2(out.updateMove)}ミリ秒/回（${out.updateMoveN ?? 0}回）` +
+      `・物理1段${f2(out.step)}ミリ秒/回（${out.stepN ?? 0}回）` +
+      `・画面情報${f2(out.hud)}ミリ秒/回（${out.hudN ?? 0}回）` +
+      `・入力処理${f2(out.inputPress)}ミリ秒/回（${out.inputPressN ?? 0}回）` +
       (out.bonk !== undefined
-        ? `・頭突き処理${f2(out.bonk)}ms/回（${out.bonkN ?? 0}回）` : "") +
+        ? `・頭突き処理${f2(out.bonk)}ミリ秒/回（${out.bonkN ?? 0}回）` : "") +
       (out.headbuttSteps !== undefined
-        ? `・頭突き到達${out.headbuttSteps}物理段（約${out.headbuttMs60}ms）` : "") +
+        ? `・頭突き到達${out.headbuttSteps}物理段（約${out.headbuttMs60}ミリ秒）` : "") +
       `・画布${out.canvasW ?? 0}x${out.canvasH ?? 0}`;
     this.lastHudAt = 0;
     this.emitHud();
@@ -14663,7 +14663,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.spend(cost);
       this.save.weaponLv[id] = lv + 1;
       this.toast(
-        `${def.name}を強化した（Lv${lv + 1}・威力${weaponDamage(def, lv + 1)}）`,
+        `${def.name}を強化した（段階${lv + 1}・威力${weaponDamage(def, lv + 1)}）`,
       );
     } else {
       const q = stackBulkQuote(
@@ -14672,7 +14672,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.spendLog(q.totalLog);
       this.save.weaponLv[id] = lv + q.count;
       this.toast(
-        `${def.name}を${fmtNum(q.count)}段まとめて強化した（Lv${fmtNum(lv + q.count)}・威力${fmtNum(weaponDamage(def, lv + q.count))}・合計${fmtLog10(q.totalLog)}枚）`,
+        `${def.name}を${fmtNum(q.count)}段まとめて強化した（段階${fmtNum(lv + q.count)}・威力${fmtNum(weaponDamage(def, lv + q.count))}・合計${fmtLog10(q.totalLog)}枚）`,
       );
     }
     this.sfx("buy");
@@ -14693,7 +14693,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (q.count < 1) return false;
       this.spendLog(q.totalLog);
       this.save.hpLv += q.count;
-      this.toast(`体力を${fmtNum(q.count)}段まとめて強化した（Lv${fmtNum(this.save.hpLv)}・決闘場の体力の上限 ${fmtNum(this.myMaxHp())}・合計${fmtLog10(q.totalLog)}枚）`);
+      this.toast(`体力を${fmtNum(q.count)}段まとめて強化した（段階${fmtNum(this.save.hpLv)}・決闘場の体力の上限 ${fmtNum(this.myMaxHp())}・合計${fmtLog10(q.totalLog)}枚）`);
     }
     this.sfx("buy");
     this.dirty();
@@ -14708,13 +14708,13 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.purse() < cost) return false;
       this.spend(cost);
       this.save.bootsLv = lv + 1;
-      this.toast(`俊足ブーツ Lv${fmtNum(lv + 1)}（決闘場の移動速度 +${fmtNum((lv + 1) * 5)}%）`);
+      this.toast(`俊足ブーツ 段階${fmtNum(lv + 1)}（決闘場の移動速度 +${fmtNum((lv + 1) * 5)}%）`);
     } else {
       const q = stackBulkQuote(15000, 2.8, lv, count, this.purseLog10());
       if (q.count < 1) return false;
       this.spendLog(q.totalLog);
       this.save.bootsLv = lv + q.count;
-      this.toast(`俊足ブーツを${fmtNum(q.count)}段まとめて買った（Lv${fmtNum(lv + q.count)}・決闘場の移動速度 +${fmtNum((lv + q.count) * 5)}%・合計${fmtLog10(q.totalLog)}枚）`);
+      this.toast(`俊足ブーツを${fmtNum(q.count)}段まとめて買った（段階${fmtNum(lv + q.count)}・決闘場の移動速度 +${fmtNum((lv + q.count) * 5)}%・合計${fmtLog10(q.totalLog)}枚）`);
     }
     this.sfx("buy");
     this.dirty();
@@ -14729,13 +14729,13 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.purse() < cost) return false;
       this.spend(cost);
       this.save.featherLv = lv + 1;
-      this.toast(`跳躍の羽根 Lv${fmtNum(lv + 1)}（決闘場で空中ジャンプ +${fmtNum(lv + 1)}回）`);
+      this.toast(`跳躍の羽根 段階${fmtNum(lv + 1)}（決闘場で空中ジャンプ +${fmtNum(lv + 1)}回）`);
     } else {
       const q = stackBulkQuote(100000, 4.5, lv, count, this.purseLog10());
       if (q.count < 1) return false;
       this.spendLog(q.totalLog);
       this.save.featherLv = lv + q.count;
-      this.toast(`跳躍の羽根を${fmtNum(q.count)}段まとめて買った（Lv${fmtNum(lv + q.count)}・決闘場で空中ジャンプ +${fmtNum(lv + q.count)}回・合計${fmtLog10(q.totalLog)}枚）`);
+      this.toast(`跳躍の羽根を${fmtNum(q.count)}段まとめて買った（段階${fmtNum(lv + q.count)}・決闘場で空中ジャンプ +${fmtNum(lv + q.count)}回・合計${fmtLog10(q.totalLog)}枚）`);
     }
     this.sfx("buy");
     this.dirty();
@@ -24375,17 +24375,17 @@ if ((this.save.quality === "auto" || this.normal) &&
           const ring = this.inputKindRaw.get(kind);
           if (!ring || !ring.ms.length) return "";
           const m = this.pct(ring.ms), fr = this.pct(ring.frames);
-          return `・${label} 平均${m.avg}/95%${m.p95}/最大${m.max}ms・${fr.avg}フレーム（最大${fr.max}・${m.n}回）`;
+          return `・${label} 平均${m.avg}/95%${m.p95}/最大${m.max}ミリ秒・${fr.avg}フレーム（最大${fr.max}・${m.n}回）`;
         };
         const hb = this.pct(this.headbuttMsRaw);
         const hbf = this.pct(this.headbuttFramesRaw);
         const hbText = hb.n
-          ? `・頭突き 平均${hb.avg}/95%${hb.p95}/最大${hb.max}ms・${hbf.avg}フレーム（最大${hbf.max}・${hb.n}回）`
+          ? `・頭突き 平均${hb.avg}/95%${hb.p95}/最大${hb.max}ミリ秒・${hbf.avg}フレーム（最大${hbf.max}・${hb.n}回）`
           : "";
         const coarseNote = d.n > 60 && f.n > 60 && d.avg > f.avg * 1.5
-          ? "。時計の刻みが粗い端末では描画・更新・入力のms生値が実時間より大きく出る。フレーム数と一括計測が実時間に近い"
+          ? "。時計の刻みが粗い端末では描画・更新・入力のミリ秒の生値が実時間より大きく出る。フレーム数と一括計測が実時間に近い"
           : "";
-        return `生値 フレーム 平均${f.avg}/95%${f.p95}/最大${f.max}ms（33ms超${over33}/${f.n}）・描画 平均${d.avg}/中央${d.p50}/95%${d.p95}/最大${d.max}ms（${d.n}）・更新 平均${u.avg}/中央${u.p50}/95%${u.p95}/最大${u.max}ms${kindText("move", "移動入力")}${kindText("jump", "跳ぶ入力")}${hbText}・表示要素 平均${Math.round(this.cullDrawnEma)}件/描画（最大${this.cullDrawnMax}件）・先読み余白 左${Math.round(this.cullLeadL)}/右${Math.round(this.cullLeadR)}/上${Math.round(this.cullLeadT)}/下${Math.round(this.cullLeadB)}${this.benchText ? `。${this.benchText}` : ""}${this.overlapText ? `。${this.overlapText}` : ""}${coarseNote}`;
+        return `生値 フレーム 平均${f.avg}/95%${f.p95}/最大${f.max}ミリ秒（33ミリ秒超${over33}/${f.n}）・描画 平均${d.avg}/中央${d.p50}/95%${d.p95}/最大${d.max}ミリ秒（${d.n}）・更新 平均${u.avg}/中央${u.p50}/95%${u.p95}/最大${u.max}ミリ秒${kindText("move", "移動入力")}${kindText("jump", "跳ぶ入力")}${hbText}・表示要素 平均${Math.round(this.cullDrawnEma)}件/描画（最大${this.cullDrawnMax}件）・先読み余白 左${Math.round(this.cullLeadL)}/右${Math.round(this.cullLeadR)}/上${Math.round(this.cullLeadT)}/下${Math.round(this.cullLeadB)}${this.benchText ? `。${this.benchText}` : ""}${this.overlapText ? `。${this.overlapText}` : ""}${coarseNote}`;
       })(),
       bulk: this.bulkInfo(),
       // cg-bubblezero-1833: the mini-map steps aside for the
@@ -25617,7 +25617,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // discovery banners are long; shrink to fit a phone width
       const rawW = ctx.measureText(this.banner).width;
       if (rawW + 56 > cssW - 24)
-        ctx.font = `900 ${Math.max(20, Math.floor((bannerPx * (cssW - 80)) / rawW))}px ${FONT_DISPLAY}`;
+        ctx.font = `900 ${Math.max(15, Math.floor((bannerPx * (cssW - 80)) / rawW))}px ${FONT_DISPLAY}`;
       const tw = ctx.measureText(this.banner).width + 56;
       // anchored to the left edge under the top-left HUD column
       // (taller in a course, with its timer), so written things
