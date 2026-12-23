@@ -1051,7 +1051,7 @@ export function RaceScreen(props: {
           onClick={() => void startRace("ta")}
           className="absolute left-3 top-[296px] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[16px] font-black text-white active:scale-95"
         >
-          TAリスタート
+          最初からやり直す
         </button>
       )}
       {/* the best/wins pill used to float here and cover
@@ -1088,7 +1088,7 @@ export function RaceScreen(props: {
               ぶつかったり草地に出たりするとコインを落とす。
               オレンジのジャンプ台を速く踏むと大きく跳ぶ。
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
-              TA（タイムアタック）はひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
+              タイムアタックはひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
             </p>
             <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
               ガレージ：下のステージ・キャラクター・カート・タイヤ・カイトは全部コインで買える。
@@ -1127,7 +1127,7 @@ export function RaceScreen(props: {
                   mode === "ta" ? "border-[#4fc3f7] bg-[#4fc3f7]/20" : "border-white/25 bg-white/5"
                 }`}
               >
-                <span className="block text-[19px] font-black text-white">TA タイムアタック</span>
+                <span className="block text-[19px] font-black text-white">タイムアタック</span>
                 <span className="block text-[13.5px] font-bold text-white/75">ひとりで3周。ゴーストと競ってオンライン登録</span>
               </button>
             </div>
@@ -1135,7 +1135,7 @@ export function RaceScreen(props: {
             <div className="mt-3 rounded-3xl border-2 border-[#4fc3f7]/60 bg-[#10233d] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[19px] font-black text-[#81d4fa]">
-                  TA・オンラインランキング
+                  タイムアタック・オンラインランキング
                 </h3>
                 <button
                   type="button"
@@ -1150,11 +1150,11 @@ export function RaceScreen(props: {
                 {raceTrackById(props.raceTrack).name} ・ あなたは「{props.playerName || "名無しの狐"}」
                 {taBests[props.raceTrack]
                   ? <> ・ 自分のベスト <span className="text-[#ffd54f]">{fmtTime(taBests[props.raceTrack]?.time ?? 0)}</span></>
-                  : " ・ まだTA記録なし"}
+                  : " ・ まだ記録なし"}
                 {ranking && ranking.myRank > 0
                   ? <> ・ オンライン <span className="text-[#81d4fa]">{ranking.myRank}位／{ranking.total}人</span></>
                   : ""}
-                。TAを完走するとタイムとゴーストがオンラインに登録される。
+                。タイムアタックを完走するとタイムとゴーストがオンラインに登録される。
                 名前・レート・設定はアカウントに保存されたまま使われる。
               </p>
               <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="ゴーストの相手">
@@ -1179,7 +1179,7 @@ export function RaceScreen(props: {
               </div>
               {rankingState === "off" && (
                 <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/75">
-                  オンラインがオフ。TAのベストとゴーストは使用中の端末に保存される。オンラインをオンにするとランキング登録とライバルゴーストが使える。
+                  オンラインがオフ。タイムアタックのベストとゴーストは使用中の端末に保存される。オンラインをオンにするとランキング登録とライバルゴーストが使える。
                 </p>
               )}
               {rankingState === "loading" && (
@@ -1187,12 +1187,12 @@ export function RaceScreen(props: {
               )}
               {rankingState === "error" && (
                 <p className="mt-3 rounded-xl bg-[#c62828]/25 px-3 py-2.5 text-[14.5px] font-bold text-[#ffcdd2]">
-                  ランキングを取得できなかった。「更新」を押すか、記録なしでTAは走れる。
+                  ランキングを取得できなかった。「更新」を押すか、記録なしでタイムアタックは走れる。
                 </p>
               )}
               {rankingState === "ok" && ranking && ranking.entries.length === 0 && (
                 <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/80">
-                  選んだコースはまだ誰もTA記録を登録していない。最初の1位になろう。
+                  選んだコースはまだ誰もタイムアタックの記録を登録していない。最初の1位になろう。
                 </p>
               )}
               {ranking && ranking.entries.length > 0 && (
@@ -1215,12 +1215,12 @@ export function RaceScreen(props: {
                       {!e.isMe && (
                         <button
                           type="button"
-                          aria-label={`${e.name}のゴーストとTAで競う`}
+                          aria-label={`${e.name}のゴーストとタイムアタックで競う`}
                           onClick={() => {
                             setRivalTarget({ id: e.playerId, name: e.name });
                             setGhostChoice("rival");
                             setMode("ta");
-                            setNotice(`${e.name}のゴースト（${fmtTime(e.time)}）と競う。TAスタートを押してね`);
+                            setNotice(`${e.name}のゴースト（${fmtTime(e.time)}）と競う。タイムアタックのスタートを押してね`);
                           }}
                           className="shrink-0 rounded-full bg-[#0277bd] px-3 py-1.5 text-[13.5px] font-black text-white active:scale-95"
                         >
@@ -1234,7 +1234,7 @@ export function RaceScreen(props: {
               <p className="mt-3 text-center text-[15px] font-black tabular-nums text-[#ffe082]">
                 参加費なし ・ 報酬 1位{fmtShort(raceReward(1, props.clearedCount))}枚
                 〜8位{fmtShort(raceReward(8, props.clearedCount))}枚
-                {mode === "ta" ? "（TAはベスト更新で3位ぶん）" : ""}
+                {mode === "ta" ? "（タイムアタックはベスト更新で3位ぶん）" : ""}
                 <span className="block">
                   制限時間 {fmtTime(raceTimeLimit(trackById(props.raceTrack)))}
                   。過ぎると時間切れで報酬と記録はない
@@ -1252,7 +1252,7 @@ export function RaceScreen(props: {
                 {starting
                   ? "ゴーストを読み込み中…"
                   : mode === "ta"
-                    ? `${raceTrackById(props.raceTrack).name} TAスタート！`
+                    ? `${raceTrackById(props.raceTrack).name} タイムアタックスタート！`
                     : `${raceTrackById(props.raceTrack).name} スタート！`}
               </button>
             </div>
@@ -1372,7 +1372,7 @@ export function RaceScreen(props: {
                     </span>
                     {taBests[tr.id] && (
                       <span className="block text-[13px] font-black text-[#81d4fa]">
-                        TAベスト {fmtTime(taBests[tr.id]?.time ?? 0)}
+                        ベスト {fmtTime(taBests[tr.id]?.time ?? 0)}
                       </span>
                     )}
                   </button>
@@ -1383,7 +1383,7 @@ export function RaceScreen(props: {
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">キャラクター（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               全員に得意と苦手がある（最高速・加速・曲がり・重さ・ダート・滑空）。
-              買えるキャラは少し強いくらい。無料のあかぎつねは弱点なしの万能型で十分勝てる。
+              買えるキャラは少し強いくらい。無料のきつねは弱点なしの万能型で十分勝てる。
               買ったキャラは塔でも使えて、{props.rebirthUnlocked ? "転生しても消えない" : "消えない"}。選ぶと上の3Dモデルに反映される。
             </p>
             <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="重量クラスで絞り込む">
@@ -1600,7 +1600,7 @@ export function RaceScreen(props: {
               {starting
                 ? "ゴーストを読み込み中…"
                 : mode === "ta"
-                  ? `${raceTrackById(props.raceTrack).name} TAスタート！`
+                  ? `${raceTrackById(props.raceTrack).name} タイムアタックスタート！`
                   : `${raceTrackById(props.raceTrack).name} スタート！`}
             </button>
             <button
@@ -1674,7 +1674,7 @@ export function RaceScreen(props: {
             <div className="text-center">
               <div className="text-[17px] font-black tracking-wide text-[#ffd54f]">
                 {result.mode === "ta"
-                  ? `${raceTrackById(props.raceTrack).name} TA 結果`
+                  ? `${raceTrackById(props.raceTrack).name} タイムアタック結果`
                   : "星屑グランプリ 結果"}
               </div>
               {result.mode === "ta" ? (
@@ -1759,7 +1759,7 @@ export function RaceScreen(props: {
                 onClick={() => void startRace(result.mode)}
                 className="flex-1 rounded-2xl bg-[#2e7d32] py-3.5 text-[19px] font-black active:scale-[0.98]"
               >
-                {result.mode === "ta" ? "もう一度TA" : "もう一度"}
+                {result.mode === "ta" ? "もう一度" : "もう一度"}
               </button>
               <button
                 type="button"

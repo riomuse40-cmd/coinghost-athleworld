@@ -488,7 +488,7 @@ export const SKINS: SkinDef[] = [
     duel: { hp: 10, atk: 14, def: 0 } },
   // the kart grand prix's own racer, visiting the tower:
   // checkered scarf and goggles (drawn in drawCharacter)
-  { id: "racerfox", name: "きつね", desc: "星屑カートグランプリのレーサー", ear: "fox",
+  { id: "racerfox", name: "きつね", desc: "星屑グランプリの選手", ear: "fox",
     body: "#ef5350", dark: "#c62828", cream: "#fff8e1", accent: "#263238",
     outline: "#5f1212", cheek: "#ffb59d", price: 48000,
     stats: { speed: 8, jump: 2, coin: 2 },
@@ -748,17 +748,17 @@ export interface RaceKartDef {
   style: "standard" | "wing" | "royal" | "heavy";
 }
 export const RACE_KARTS: RaceKartDef[] = [
-  { id: "standard", name: "星屑カート", desc: "広間の展示カートと同じ赤", price: 0, kart: "#ef5350", kartDark: "#b71c1c", style: "standard" },
-  { id: "emerald", name: "翡翠カート", desc: "翡翠の回廊の緑", price: 50000, kart: "#26a69a", kartDark: "#00695c", style: "standard" },
-  { id: "sapphire", name: "蒼氷カート", desc: "蒼氷の聖堂の青・大きなリアウイング", price: 300000, kart: "#29b6f6", kartDark: "#01579b", style: "wing" },
-  { id: "amethyst", name: "紫苑カート", desc: "紫苑の回廊の紫・大きなリアウイング", price: 1500000, kart: "#ab47bc", kartDark: "#6a1b9a", style: "wing" },
-  { id: "obsidian", name: "黒曜カート", desc: "夜の塔の黒・どっしり重厚ボディ", price: 3000000, kart: "#37474f", kartDark: "#10181f", style: "heavy" },
-  { id: "gold", name: "黄金カート", desc: "金棚のきらめき・王冠スポイラー", price: 8000000, kart: "#ffb300", kartDark: "#e65100", style: "royal" },
-  { id: "crown", name: "星冠カート", desc: "星冠の白と金・王冠スポイラー", price: 40000000, kart: "#f5f0dc", kartDark: "#c9a227", style: "royal" },
+  { id: "standard", name: "赤いカート", desc: "広間の展示カートと同じ赤い色", price: 0, kart: "#ef5350", kartDark: "#b71c1c", style: "standard" },
+  { id: "emerald", name: "緑のカート", desc: "緑色のボディ", price: 50000, kart: "#26a69a", kartDark: "#00695c", style: "standard" },
+  { id: "sapphire", name: "青いカート", desc: "青色のボディ・大きな後ろの翼", price: 300000, kart: "#29b6f6", kartDark: "#01579b", style: "wing" },
+  { id: "amethyst", name: "紫のカート", desc: "紫色のボディ・大きな後ろの翼", price: 1500000, kart: "#ab47bc", kartDark: "#6a1b9a", style: "wing" },
+  { id: "obsidian", name: "黒いカート", desc: "黒色・どっしり重いボディ", price: 3000000, kart: "#37474f", kartDark: "#10181f", style: "heavy" },
+  { id: "gold", name: "金色カート", desc: "金色に光る・王冠の形の後ろの翼", price: 8000000, kart: "#ffb300", kartDark: "#e65100", style: "royal" },
+  { id: "crown", name: "白と金のカート", desc: "白と金色・王冠の形の後ろの翼", price: 40000000, kart: "#f5f0dc", kartDark: "#c9a227", style: "royal" },
   { id: "sakura", name: "桜カート", desc: "桜色の花びらボディ", price: 180000, kart: "#f48fb1", kartDark: "#c2185b", style: "standard" },
-  { id: "mint", name: "ミントカート", desc: "爽やかミント・大きなリアウイング", price: 900000, kart: "#4db6ac", kartDark: "#00695c", style: "wing" },
-  { id: "crimson", name: "真紅カート", desc: "燃える真紅・どっしり重厚ボディ", price: 6000000, kart: "#c62828", kartDark: "#5f0f0f", style: "heavy" },
-  { id: "rainbow", name: "虹星カート", desc: "虹色に輝く伝説の王冠スポイラー", price: 90000000, kart: "#ba68c8", kartDark: "#4a148c", style: "royal" },
+  { id: "mint", name: "青緑カート", desc: "青緑色のボディ・大きな後ろの翼", price: 900000, kart: "#4db6ac", kartDark: "#00695c", style: "wing" },
+  { id: "crimson", name: "濃い赤カート", desc: "濃い赤色・どっしり重いボディ", price: 6000000, kart: "#c62828", kartDark: "#5f0f0f", style: "heavy" },
+  { id: "rainbow", name: "虹色カート", desc: "虹色に光る・王冠の形の後ろの翼", price: 90000000, kart: "#ba68c8", kartDark: "#4a148c", style: "royal" },
 ];
 
 // タイヤ: bought with coins, kept through rebirth.
@@ -772,7 +772,7 @@ export interface RaceTireDef {
   grip: number; top: number; accel: number; offroad: number;
 }
 export const RACE_TIRES: RaceTireDef[] = [
-  { id: "standard", name: "星屑タイヤ", desc: "標準タイヤ。バランス型", price: 0,
+  { id: "standard", name: "ふつうのタイヤ", desc: "標準のタイヤ。バランス型", price: 0,
     stripe: "#eceff1", hub: "#eceff1", width: 1, tread: 1, grip: 1, top: 1, accel: 1, offroad: 1 },
   { id: "grip", name: "グリップタイヤ", desc: "青ライン。曲がりやすくドリフトが溜まる", price: 80000,
     stripe: "#42a5f5", hub: "#bbdefb", width: 1.05, tread: 2, grip: 1.18, top: 0.995, accel: 1.02, offroad: 1 },
@@ -782,7 +782,7 @@ export const RACE_TIRES: RaceTireDef[] = [
     stripe: "#ef5350", hub: "#ffcdd2", width: 0.92, tread: 1, grip: 0.94, top: 1.025, accel: 0.98, offroad: 0.9 },
   { id: "drift", name: "ドリフトタイヤ", desc: "紫ライン。ドリフト充電が速い", price: 1200000,
     stripe: "#ba68c8", hub: "#e1bee7", width: 1.1, tread: 2, grip: 1.3, top: 1.005, accel: 1.04, offroad: 1.05 },
-  { id: "crown", name: "星冠タイヤ", desc: "金ライン。全性能が高い伝説のタイヤ", price: 6000000,
+  { id: "crown", name: "金色タイヤ", desc: "金色の線。性能が全部高い", price: 6000000,
     stripe: "#ffd93b", hub: "#fff3c4", width: 1.12, tread: 3, grip: 1.16, top: 1.035, accel: 1.06, offroad: 1.3 },
 ];
 const RACE_TIRES_BY_ID = new Map(RACE_TIRES.map((d) => [d.id, d]));
@@ -805,17 +805,17 @@ export interface RaceKiteDef {
   lift: number; speed: number; handling: number;
 }
 export const RACE_KITES: RaceKiteDef[] = [
-  { id: "standard", name: "星屑カイト", desc: "標準の滑空カイト", price: 0,
+  { id: "standard", name: "ふつうのカイト", desc: "標準の滑空カイト", price: 0,
     color: "#ef5350", color2: "#ffffff", shape: "wing", lift: 1, speed: 1.04, handling: 1 },
   { id: "swallow", name: "つばめカイト", desc: "青いつばめ型。空中でよく曲がる", price: 150000,
     color: "#42a5f5", color2: "#e3f2fd", shape: "swallow", lift: 1.05, speed: 1.06, handling: 1.28 },
-  { id: "dragon", name: "りゅう", desc: "緑の龍型。高く速く滑空する", price: 900000,
+  { id: "dragon", name: "りゅうのカイト", desc: "緑色のりゅうの形。高く速く滑空する", price: 900000,
     color: "#26a69a", color2: "#ffd93b", shape: "dragon", lift: 1.22, speed: 1.1, handling: 1.05 },
-  { id: "phoenix", name: "不死鳥カイト", desc: "炎の翼。滑空速度が高い", price: 3000000,
+  { id: "phoenix", name: "火の鳥カイト", desc: "炎の翼。滑空速度が高い", price: 3000000,
     color: "#fb8c00", color2: "#e53935", shape: "phoenix", lift: 1.15, speed: 1.14, handling: 1.16 },
-  { id: "shell", name: "甲羅カイト", desc: "巨大な甲羅型。ふわりと長く浮く", price: 5000000,
+  { id: "shell", name: "かめの甲羅カイト", desc: "大きな甲羅の形。ふわりと長く浮く", price: 5000000,
     color: "#2f6f5e", color2: "#ffb300", shape: "shell", lift: 1.45, speed: 1.11, handling: 0.95 },
-  { id: "crown", name: "星冠カイト", desc: "白と金の星冠型。全性能が高い", price: 12000000,
+  { id: "crown", name: "白と金のカイト", desc: "白と金色の王冠の形。性能が全部高い", price: 12000000,
     color: "#f5f0dc", color2: "#c9a227", shape: "crown", lift: 1.32, speed: 1.18, handling: 1.32 },
 ];
 const RACE_KITES_BY_ID = new Map(RACE_KITES.map((d) => [d.id, d]));
@@ -27173,7 +27173,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#f4ecd8";
-    ctx.fillText("星屑カートグランプリ", (bx0 + bx1) / 2, by + 3);
+    ctx.fillText("星屑グランプリ", (bx0 + bx1) / 2, by + 3);
     }
     if (part === "banner") { ctx.restore(); return; }
     // pedestal with a checkered front
