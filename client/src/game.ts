@@ -368,7 +368,7 @@ export interface SkinDef {
 // never a near-certain win.
 export type SeasonId = "christmas" | "halloween" | "newyear" | "sakura";
 export const SEASON_LABEL: Record<SeasonId, string> = {
-  christmas: "聖夜の期間限定", halloween: "南瓜夜の期間限定",
+  christmas: "クリスマスの期間限定", halloween: "南瓜夜の期間限定",
   newyear: "新春の期間限定", sakura: "桜の期間限定",
 };
 export function seasonOf(date: Date): SeasonId | null {
@@ -961,7 +961,7 @@ export const PETS: PetDef[] = [
     stats: { speed: 6, jump: 2, coin: 8 } },
   // 期間限定ペット: fixed tags in the mid-high band,
   // effects inside the existing pet band
-  { id: "seiyakoji", name: "聖夜のこじか", desc: "鈴の首輪の小さな鹿", price: 7700000,
+  { id: "seiyakoji", name: "クリスマスのこじか", desc: "鈴の首輪の小さな鹿", price: 7700000,
     stats: { speed: 5, jump: 3, coin: 8 }, season: "christmas" },
   { id: "kabocha-koumori", name: "南瓜夜のこうもり", desc: "南瓜色の羽の子こうもり", price: 7700000,
     stats: { speed: 7, jump: 2, coin: 6 }, season: "halloween" },
@@ -1059,7 +1059,7 @@ export const HATS: WardrobeDef[] = [
     main: "#ffd93b", accent: "#e53935", stats: { speed: 3, jump: 3, coin: 14 } },
   { id: "halo", name: "星屑の輪", desc: "頭の上で静かに回る", price: 30000000,
     main: "#fff3c4", accent: "#ce93d8", stats: { speed: 5, jump: 5, coin: 20 } },
-  { id: "seiya-boshi", name: "聖夜の三角帽", desc: "星飾りの赤い三角帽", price: 6600000,
+  { id: "seiya-boshi", name: "クリスマスの三角帽", desc: "星飾りの赤い三角帽", price: 6600000,
     main: "#c62828", accent: "#fff8e1", stats: { speed: 3, jump: 3, coin: 10 },
     season: "christmas" },
   { id: "ginga-kanmuri", name: "銀河の冠", desc: "銀河の渦を戴く冠", price: 300000000,
@@ -1094,7 +1094,7 @@ export const OUTFITS: WardrobeDef[] = [
   { id: "yozora", name: "夜空の礼装", desc: "裾に星座を縫い込んだ夜の礼装", price: 6500000,
     main: "#1b2a6b", accent: "#b3e5fc", stats: { speed: 3, jump: 4, coin: 16 } },
   // 期間限定コスチューム: fixed tags, existing-band effects
-  { id: "seiya-seifuku", name: "聖夜の赤い式服", desc: "白い毛皮の縁取りの赤い式服", price: 8800000,
+  { id: "seiya-seifuku", name: "クリスマスの赤い式服", desc: "白い毛皮の縁取りの赤い式服", price: 8800000,
     main: "#b71c1c", accent: "#fff8e1", stats: { speed: 4, jump: 3, coin: 14 },
     season: "christmas" },
   { id: "kabocha-yakaifuku", name: "南瓜の夜会服", desc: "南瓜色と黒の夜会服", price: 8800000,
@@ -2187,7 +2187,7 @@ export const WEAPONS: WeaponDef[] = [
   // 期間限定武器: fixed tags in the 25,000,000 band,
   // strength level with same-band shop weapons — an
   // advantage, never a near-certain win
-  { id: "seiya-suzu", name: "聖夜の鈴砲", desc: "鈴の音と一緒に星弾が3発跳ねる",
+  { id: "seiya-suzu", name: "クリスマスの鈴砲", desc: "鈴の音と一緒に星弾が3発跳ねる",
     price: 25000000, dmg: 13, cd: 0.82, pellets: 3, spread: 0.05, speed: 1150,
     range: 720, splash: 46, knock: 260, slow: 0.4, color: "#c62828", glow: "#fff8e1",
     season: "christmas" },
@@ -10682,7 +10682,7 @@ private bubbleCache: {
       if (a.nextWall === "east" && h > 940 && cx < 950) {
         a.wi++; a.nextWall = "west";
       }
-      const attempt = (a.wi + 5) % 6;
+      const attempt = a.wi % 6;
       right = true;
       if (this.grounded && h > 930 && cx > 855 + attempt * 12) jump = true;
       else if (!this.grounded && !this.gliding &&
