@@ -184,7 +184,7 @@ const SIDE_GAMES = [
   { id: "roulette", name: "ルーレット", symbol: "◎", color: "#e53935",
     desc: "赤黒・数字に賭ける", pay: "数字的中34倍・赤黒1.9倍" },
   { id: "horserace", name: "競馬", symbol: "馬", color: "#66bb6a",
-    desc: "6頭の狐レースに賭ける", pay: "人気薄ほど高配当" },
+    desc: "6頭の動物レースに賭ける", pay: "人気薄ほど高配当" },
   { id: "wheel", name: "ホイール", symbol: "✿", color: "#ab47bc",
     desc: "大きな円盤を回す", pay: "7倍マスあり・当たりは半分" },
   { id: "pusher", name: "コイン落とし", symbol: "◉", color: "#ffb300",

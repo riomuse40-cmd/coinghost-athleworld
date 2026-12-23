@@ -217,7 +217,7 @@ export const PLAY_KINDS: {
   },
   {
     kind: "soccerpk",
-    name: "星屑PK対決",
+    name: "星屑キック対決",
     tagline: "10本・キーパー8人と読み合い",
     how: "キーパーは8人。勝つと次のキーパーと球場が開く。狙いを決め、フェイントで重心を見てからパワーを止めて蹴る。隅ほど高得点だが外しやすく、強く蹴るほどキーパーは届かないが狙いが散る。キーパーは直前の蹴り方向を強く覚え、同じ方向を繰り返すほど読みが寄って止められやすい。左右へ散らすと読みは薄れる。パワーの最中に蹴る直前で狙い方向を変えると、キーパーを反対へ振れることがある。ただし狙いが大きく散って枠外の危険が増える。10本で目標点を超えれば勝ち。戦い方は一騎打ち・勝ち抜き挑戦・真剣勝負の3種。持ち帰る蹴の星屑で永続強化",
   },
@@ -373,7 +373,7 @@ export const PLAY_KINDS: {
   },
   {
     kind: "breakout",
-    name: "星屑ブロック崩し",
+    name: "銀のブロック崩し",
     tagline: "60秒で全部崩せ",
     how: "バーを左右に動かしてボールを跳ね返し、上のブロックを崩す。バーの端で返すと角度が変わる。全部崩すと次の面",
   },
@@ -385,7 +385,7 @@ export const PLAY_KINDS: {
   },
   {
     kind: "blocks",
-    name: "星屑ブロック落とし",
+    name: "銀のブロック落とし",
     tagline: "横一列そろえて消す",
     how: "落ちてくるブロックを左右・回転・落下で積み、横一列をそろえて消す。まとめて消すほど高得点",
   },
@@ -423,7 +423,7 @@ export const PLAY_KINDS: {
     kind: "crash",
     name: "星屑クラッシュ",
     tagline: "墜落前に降りろ",
-    how: "参加費が持ち点1000点になる。賭け点を決めて星のロケットを打ち上げると倍率が跳ね上がる。墜落する前に降りれば倍率ぶん増え、墜落すれば賭け点は消える。自動で降りる倍率も決められる。還元率は約95%。精算したときの持ち点が得点",
+    how: "参加費が持ち点1000点になる。賭け点を決めて星のロケットを打ち上げると倍率が跳ね上がる。墜落する前に降りれば倍率ぶん増え、墜落すれば賭け点は消える。自動で降りる倍率も決められる。精算したときの持ち点が得点",
   },
   {
     kind: "tightrope",
@@ -443,85 +443,85 @@ export const PLAY_GEAR: PlayGearDef[] = [
   // fishing rods: wider strike window, steadier reel
   { id: "rod-wood", kind: "fishing", name: "木の釣り竿", desc: "広間の貸し竿", price: 0, power: 0 },
   { id: "rod-bamboo", kind: "fishing", name: "竹の釣り竿", desc: "合わせが少し楽になる", price: 2000, power: 1 },
-  { id: "rod-star", kind: "fishing", name: "星屑の釣り竿", desc: "糸が切れにくく、大きい魚が寄る", price: 30000, power: 2 },
-  { id: "rod-moon", kind: "fishing", name: "月影の釣り竿", desc: "巻き取りが速く、合わせも広い", price: 400000, power: 3 },
-  { id: "rod-crown", kind: "fishing", name: "星冠の釣り竿", desc: "大物がよくかかる最高の竿", price: 5000000, power: 4 },
+  { id: "rod-star", kind: "fishing", name: "銀の釣り竿", desc: "糸が切れにくく、大きい魚が寄る", price: 30000, power: 2 },
+  { id: "rod-moon", kind: "fishing", name: "金の釣り竿", desc: "巻き取りが速く、合わせも広い", price: 400000, power: 3 },
+  { id: "rod-crown", kind: "fishing", name: "ダイヤの釣り竿", desc: "大物がよくかかる最高の竿", price: 5000000, power: 4 },
   // bows: bigger hit judgement, score bonus
   { id: "bow-wood", kind: "archery", name: "木の弓", desc: "広間の貸し弓", price: 0, power: 0 },
   { id: "bow-bamboo", kind: "archery", name: "竹の弓", desc: "当たり判定が少し広い", price: 2000, power: 1 },
-  { id: "bow-star", kind: "archery", name: "星屑の弓", desc: "得点が少し増える", price: 30000, power: 2 },
-  { id: "bow-moon", kind: "archery", name: "月影の弓", desc: "当たり判定が広く得点も増える", price: 400000, power: 3 },
-  { id: "bow-crown", kind: "archery", name: "星冠の弓", desc: "真ん中を射抜く最高の弓", price: 5000000, power: 4 },
+  { id: "bow-star", kind: "archery", name: "銀の弓", desc: "得点が少し増える", price: 30000, power: 2 },
+  { id: "bow-moon", kind: "archery", name: "金の弓", desc: "当たり判定が広く得点も増える", price: 400000, power: 3 },
+  { id: "bow-crown", kind: "archery", name: "ダイヤの弓", desc: "真ん中を射抜く最高の弓", price: 5000000, power: 4 },
   // balls: wider cup capture, calmer roll
   { id: "ball-plain", kind: "golf", name: "白いボール", desc: "広間の貸しボール", price: 0, power: 0 },
   { id: "ball-striped", kind: "golf", name: "縞のボール", desc: "カップに少し入りやすい", price: 2000, power: 1 },
-  { id: "ball-star", kind: "golf", name: "星屑ボール", desc: "転がりが安定する", price: 30000, power: 2 },
-  { id: "ball-moon", kind: "golf", name: "月影ボール", desc: "カップにかなり入りやすい", price: 400000, power: 3 },
-  { id: "ball-crown", kind: "golf", name: "星冠ボール", desc: "吸い込まれるように入る", price: 5000000, power: 4 },
+  { id: "ball-star", kind: "golf", name: "銀のボール", desc: "転がりが安定する", price: 30000, power: 2 },
+  { id: "ball-moon", kind: "golf", name: "金のボール", desc: "カップにかなり入りやすい", price: 400000, power: 3 },
+  { id: "ball-crown", kind: "golf", name: "ダイヤのボール", desc: "吸い込まれるように入る", price: 5000000, power: 4 },
   // bowling balls: heavier, wider pin chain
   { id: "bowl-plain", kind: "bowling", name: "木のボール", desc: "広間の貸しボール", price: 0, power: 0 },
   { id: "bowl-striped", kind: "bowling", name: "縞の重球", desc: "ピンが少し連鎖しやすい", price: 2000, power: 1 },
-  { id: "bowl-star", kind: "bowling", name: "星屑の重球", desc: "連鎖が広がる", price: 30000, power: 2 },
-  { id: "bowl-moon", kind: "bowling", name: "月影の重球", desc: "重くて真っすぐ転がる", price: 400000, power: 3 },
-  { id: "bowl-crown", kind: "bowling", name: "星冠の重球", desc: "当たれば根こそぎ倒れる", price: 5000000, power: 4 },
+  { id: "bowl-star", kind: "bowling", name: "銀の重球", desc: "連鎖が広がる", price: 30000, power: 2 },
+  { id: "bowl-moon", kind: "bowling", name: "金の重球", desc: "重くて真っすぐ転がる", price: 400000, power: 3 },
+  { id: "bowl-crown", kind: "bowling", name: "ダイヤの重球", desc: "当たれば根こそぎ倒れる", price: 5000000, power: 4 },
   // crane claws: wider grab, surer grip
   { id: "claw-plain", kind: "crane", name: "鉄のアーム", desc: "広間のアーム", price: 0, power: 0 },
   { id: "claw-rubber", kind: "crane", name: "ゴム付きアーム", desc: "少し落としにくい", price: 2000, power: 1 },
-  { id: "claw-star", kind: "crane", name: "星屑アーム", desc: "掴める幅が広い", price: 30000, power: 2 },
-  { id: "claw-moon", kind: "crane", name: "月影アーム", desc: "重い景品も持ち上げる", price: 400000, power: 3 },
-  { id: "claw-crown", kind: "crane", name: "星冠アーム", desc: "ほぼ落とさない最高のアーム", price: 5000000, power: 4 },
+  { id: "claw-star", kind: "crane", name: "銀のアーム", desc: "掴める幅が広い", price: 30000, power: 2 },
+  { id: "claw-moon", kind: "crane", name: "金のアーム", desc: "重い景品も持ち上げる", price: 400000, power: 3 },
+  { id: "claw-crown", kind: "crane", name: "ダイヤのアーム", desc: "ほぼ落とさない最高のアーム", price: 5000000, power: 4 },
   // stacking blocks: wider start, slower slide
   { id: "block-wood", kind: "stack", name: "木のブロック", desc: "広間のブロック", price: 0, power: 0 },
   { id: "block-bamboo", kind: "stack", name: "竹のブロック", desc: "動きが少しゆっくり", price: 2000, power: 1 },
-  { id: "block-star", kind: "stack", name: "星屑ブロック", desc: "最初から少し幅広い", price: 30000, power: 2 },
-  { id: "block-moon", kind: "stack", name: "月影ブロック", desc: "ゆっくり幅広い", price: 400000, power: 3 },
-  { id: "block-crown", kind: "stack", name: "星冠ブロック", desc: "ぴったりが決まりやすい", price: 5000000, power: 4 },
+  { id: "block-star", kind: "stack", name: "銀のブロック", desc: "最初から少し幅広い", price: 30000, power: 2 },
+  { id: "block-moon", kind: "stack", name: "金のブロック", desc: "ゆっくり幅広い", price: 400000, power: 3 },
+  { id: "block-crown", kind: "stack", name: "ダイヤのブロック", desc: "ぴったりが決まりやすい", price: 5000000, power: 4 },
   // maze balls: faster roll, more time
   { id: "maze-plain", kind: "maze", name: "木の玉", desc: "広間の貸し玉", price: 0, power: 0 },
   { id: "maze-striped", kind: "maze", name: "縞の玉", desc: "少し速く転がる", price: 2000, power: 1 },
-  { id: "maze-star", kind: "maze", name: "星屑の玉", desc: "制限時間が少し長い", price: 30000, power: 2 },
-  { id: "maze-moon", kind: "maze", name: "月影の玉", desc: "速くて時間も長い", price: 400000, power: 3 },
-  { id: "maze-crown", kind: "maze", name: "星冠の玉", desc: "星を引き寄せる最高の玉", price: 5000000, power: 4 },
+  { id: "maze-star", kind: "maze", name: "銀の玉", desc: "制限時間が少し長い", price: 30000, power: 2 },
+  { id: "maze-moon", kind: "maze", name: "金の玉", desc: "速くて時間も長い", price: 400000, power: 3 },
+  { id: "maze-crown", kind: "maze", name: "ダイヤの玉", desc: "一番よく転がる玉", price: 5000000, power: 4 },
   // card decks: the better the deck, the kinder the game
   { id: "deck-speed-plain", kind: "speed", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
   { id: "deck-speed-striped", kind: "speed", name: "縞のトランプ", desc: "機械が少しゆっくり", price: 2000, power: 1 },
-  { id: "deck-speed-star", kind: "speed", name: "星屑トランプ", desc: "出せるカードが光る", price: 30000, power: 2 },
-  { id: "deck-speed-moon", kind: "speed", name: "月影トランプ", desc: "機械がかなりゆっくり", price: 400000, power: 3 },
-  { id: "deck-speed-crown", kind: "speed", name: "星冠トランプ", desc: "手が勝手に速くなる", price: 5000000, power: 4 },
+  { id: "deck-speed-star", kind: "speed", name: "銀のトランプ", desc: "出せるカードが光る", price: 30000, power: 2 },
+  { id: "deck-speed-moon", kind: "speed", name: "金のトランプ", desc: "機械がかなりゆっくり", price: 400000, power: 3 },
+  { id: "deck-speed-crown", kind: "speed", name: "ダイヤのトランプ", desc: "手が勝手に速くなる", price: 5000000, power: 4 },
   { id: "deck-memory-plain", kind: "memory", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
   { id: "deck-memory-striped", kind: "memory", name: "縞のトランプ", desc: "機械が少し忘れっぽい", price: 2000, power: 1 },
-  { id: "deck-memory-star", kind: "memory", name: "星屑トランプ", desc: "機械がよく忘れる", price: 30000, power: 2 },
-  { id: "deck-memory-moon", kind: "memory", name: "月影トランプ", desc: "めくったカードが長く見える", price: 400000, power: 3 },
-  { id: "deck-memory-crown", kind: "memory", name: "星冠トランプ", desc: "ペアがうっすら光る", price: 5000000, power: 4 },
+  { id: "deck-memory-star", kind: "memory", name: "銀のトランプ", desc: "機械がよく忘れる", price: 30000, power: 2 },
+  { id: "deck-memory-moon", kind: "memory", name: "金のトランプ", desc: "めくったカードが長く見える", price: 400000, power: 3 },
+  { id: "deck-memory-crown", kind: "memory", name: "ダイヤのトランプ", desc: "ペアがうっすら光る", price: 5000000, power: 4 },
   { id: "deck-daifugo-plain", kind: "daifugo", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
   { id: "deck-daifugo-striped", kind: "daifugo", name: "縞のトランプ", desc: "少し強い手札が来やすい", price: 2000, power: 1 },
-  { id: "deck-daifugo-star", kind: "daifugo", name: "星屑トランプ", desc: "強い手札が来やすい", price: 30000, power: 2 },
-  { id: "deck-daifugo-moon", kind: "daifugo", name: "月影トランプ", desc: "かなり強い手札が来やすい", price: 400000, power: 3 },
-  { id: "deck-daifugo-crown", kind: "daifugo", name: "星冠トランプ", desc: "大富豪の手札が来る", price: 5000000, power: 4 },
+  { id: "deck-daifugo-star", kind: "daifugo", name: "銀のトランプ", desc: "強い手札が来やすい", price: 30000, power: 2 },
+  { id: "deck-daifugo-moon", kind: "daifugo", name: "金のトランプ", desc: "かなり強い手札が来やすい", price: 400000, power: 3 },
+  { id: "deck-daifugo-crown", kind: "daifugo", name: "ダイヤのトランプ", desc: "大富豪の手札が来る", price: 5000000, power: 4 },
   { id: "deck-blackjack-plain", kind: "blackjack", name: "普通のトランプ", desc: "広間の貸しカード", price: 0, power: 0 },
   { id: "deck-blackjack-striped", kind: "blackjack", name: "縞のトランプ", desc: "バースト確率が見える", price: 2000, power: 1 },
-  { id: "deck-blackjack-star", kind: "blackjack", name: "星屑トランプ", desc: "おすすめ行動が見える", price: 30000, power: 2 },
-  { id: "deck-blackjack-moon", kind: "blackjack", name: "月影トランプ", desc: "勝ち点が少し増える", price: 400000, power: 3 },
-  { id: "deck-blackjack-crown", kind: "blackjack", name: "星冠トランプ", desc: "21がよく来る", price: 5000000, power: 4 },
+  { id: "deck-blackjack-star", kind: "blackjack", name: "銀のトランプ", desc: "おすすめ行動が見える", price: 30000, power: 2 },
+  { id: "deck-blackjack-moon", kind: "blackjack", name: "金のトランプ", desc: "勝ち点が少し増える", price: 400000, power: 3 },
+  { id: "deck-blackjack-crown", kind: "blackjack", name: "ダイヤのトランプ", desc: "21がよく来る", price: 5000000, power: 4 },
   { id: "board-reversi-plain", kind: "reversi", name: "木の盤", desc: "広間の貸し盤", price: 0, power: 0 },
   { id: "board-reversi-striped", kind: "reversi", name: "縞の盤", desc: "一番多く返せる場所が光る", price: 2000, power: 1 },
-  { id: "board-reversi-star", kind: "reversi", name: "星屑の盤", desc: "機械が少し弱い", price: 30000, power: 2 },
-  { id: "board-reversi-moon", kind: "reversi", name: "月影の盤", desc: "機械がかなり弱い", price: 400000, power: 3 },
-  { id: "board-reversi-crown", kind: "reversi", name: "星冠の盤", desc: "盤が勝ち筋を教えてくれる", price: 5000000, power: 4 },
+  { id: "board-reversi-star", kind: "reversi", name: "銀の盤", desc: "機械が少し弱い", price: 30000, power: 2 },
+  { id: "board-reversi-moon", kind: "reversi", name: "金の盤", desc: "機械がかなり弱い", price: 400000, power: 3 },
+  { id: "board-reversi-crown", kind: "reversi", name: "ダイヤの盤", desc: "盤が勝ち筋を教えてくれる", price: 5000000, power: 4 },
   // the top shelf, one per game: a real coin sink for
   // foxes whose purse has outgrown the crown tier
-  { id: "rod-god", kind: "fishing", name: "星神の釣り竿", desc: "大物しかかからない伝説の竿", price: 60000000, power: 5 },
-  { id: "bow-god", kind: "archery", name: "星神の弓", desc: "矢が的へ吸い寄せられる", price: 60000000, power: 5 },
-  { id: "ball-god", kind: "golf", name: "星神ボール", desc: "カップが呼んでいる", price: 60000000, power: 5 },
-  { id: "bowl-god", kind: "bowling", name: "星神の重球", desc: "ピンが恐れて倒れる", price: 60000000, power: 5 },
-  { id: "claw-god", kind: "crane", name: "星神アーム", desc: "掴んだら絶対に離さない", price: 60000000, power: 5 },
-  { id: "block-god", kind: "stack", name: "星神ブロック", desc: "塔が自分で整う", price: 60000000, power: 5 },
-  { id: "maze-god", kind: "maze", name: "星神の玉", desc: "迷路が道を開ける", price: 60000000, power: 5 },
-  { id: "deck-speed-god", kind: "speed", name: "星神トランプ", desc: "機械が置いていかれる", price: 60000000, power: 5 },
-  { id: "deck-memory-god", kind: "memory", name: "星神トランプ", desc: "全部のペアが見える気がする", price: 60000000, power: 5 },
-  { id: "deck-daifugo-god", kind: "daifugo", name: "星神トランプ", desc: "最初から大富豪", price: 60000000, power: 5 },
-  { id: "deck-blackjack-god", kind: "blackjack", name: "星神トランプ", desc: "ディーラーが震える", price: 60000000, power: 5 },
-  { id: "board-reversi-god", kind: "reversi", name: "星神の盤", desc: "全ての石が味方に見える", price: 60000000, power: 5 },
+  { id: "rod-god", kind: "fishing", name: "最高の釣り竿", desc: "大物しかかからない一番良い竿", price: 60000000, power: 5 },
+  { id: "bow-god", kind: "archery", name: "最高の弓", desc: "矢が的へ吸い寄せられる", price: 60000000, power: 5 },
+  { id: "ball-god", kind: "golf", name: "最高のボール", desc: "カップが呼んでいる", price: 60000000, power: 5 },
+  { id: "bowl-god", kind: "bowling", name: "最高の重球", desc: "ピンが恐れて倒れる", price: 60000000, power: 5 },
+  { id: "claw-god", kind: "crane", name: "最高のアーム", desc: "掴んだら絶対に離さない", price: 60000000, power: 5 },
+  { id: "block-god", kind: "stack", name: "最高のブロック", desc: "塔が自分で整う", price: 60000000, power: 5 },
+  { id: "maze-god", kind: "maze", name: "最高の玉", desc: "迷路が道を開ける", price: 60000000, power: 5 },
+  { id: "deck-speed-god", kind: "speed", name: "最高のトランプ", desc: "機械が置いていかれる", price: 60000000, power: 5 },
+  { id: "deck-memory-god", kind: "memory", name: "最高のトランプ", desc: "全部のペアが見える気がする", price: 60000000, power: 5 },
+  { id: "deck-daifugo-god", kind: "daifugo", name: "最高のトランプ", desc: "最初から大富豪", price: 60000000, power: 5 },
+  { id: "deck-blackjack-god", kind: "blackjack", name: "最高のトランプ", desc: "ディーラーが震える", price: 60000000, power: 5 },
+  { id: "board-reversi-god", kind: "reversi", name: "最高の盤", desc: "全ての石が味方に見える", price: 60000000, power: 5 },
 ];
 
 // gear for the newer games, same six shelves as the rest:
@@ -529,10 +529,10 @@ export const PLAY_GEAR: PlayGearDef[] = [
 const GEAR_TIERS = [
   { suffix: "plain", prefix: "", price: 0 },
   { suffix: "striped", prefix: "縞の", price: 2000 },
-  { suffix: "star", prefix: "星屑", price: 30000 },
-  { suffix: "moon", prefix: "月影", price: 400000 },
-  { suffix: "crown", prefix: "星冠", price: 5000000 },
-  { suffix: "god", prefix: "星神", price: 60000000 },
+  { suffix: "star", prefix: "銀の", price: 30000 },
+  { suffix: "moon", prefix: "金の", price: 400000 },
+  { suffix: "crown", prefix: "ダイヤの", price: 5000000 },
+  { suffix: "god", prefix: "最高の", price: 60000000 },
 ] as const;
 const NEW_GEAR_BASE: { kind: PlayKind; item: string; loaner: string; helps: string }[] = [
   { kind: "poker", item: "トランプ", loaner: "広間の貸しカード", helps: "残すべきカードが光り、勝ち点も増える" },
@@ -540,17 +540,17 @@ const NEW_GEAR_BASE: { kind: PlayKind; item: string; loaner: string; helps: stri
   { kind: "highlow", item: "トランプ", loaner: "広間の貸しカード", helps: "当たる確率が見え、連続得点も増える" },
   { kind: "gomoku", item: "碁盤", loaner: "広間の貸し盤", helps: "良い手が光り、機械も少し弱くなる" },
   { kind: "slot", item: "スロット台", loaner: "広間の台", helps: "リールがゆっくり回り、止めやすくなる" },
-  { kind: "whack", item: "星ハンマー", loaner: "広間のハンマー", helps: "時間が長くなり、金の星も増える" },
-  { kind: "rhythm", item: "星太鼓", loaner: "広間の太鼓", helps: "判定が甘くなり、得点も増える" },
+  { kind: "whack", item: "ハンマー", loaner: "広間のハンマー", helps: "時間が長くなり、金の星も増える" },
+  { kind: "rhythm", item: "太鼓", loaner: "広間の太鼓", helps: "判定が甘くなり、得点も増える" },
   { kind: "merge", item: "合体ボード", loaner: "広間のボード", helps: "大きいタイルが出やすく、得点も増える" },
   { kind: "mines", item: "探知機", loaner: "広間の探知機", helps: "地雷が減り、安全なマスも教えてくれる" },
   { kind: "breakout", item: "バー", loaner: "広間のバー", helps: "バーが長くなり、ボールも少しゆっくり" },
-  { kind: "snake", item: "星ヘビ", loaner: "広間のヘビ", helps: "星が増え、得点も少し増える" },
+  { kind: "snake", item: "ヘビ", loaner: "広間のヘビ", helps: "星が増え、得点も少し増える" },
   { kind: "blocks", item: "落下ボード", loaner: "広間のボード", helps: "落下がゆっくりになり、消した得点も増える" },
   { kind: "match3", item: "宝石盤", loaner: "広間の宝石盤", helps: "時間が長くなり、連鎖の得点も増える" },
   { kind: "darts", item: "ダーツ", loaner: "広間のダーツ", helps: "照準の動きがゆっくりになり、真ん中の得点も増える" },
   { kind: "pong", item: "ラケット", loaner: "広間のラケット", helps: "ラケットの届く幅が広がり、相手の足が少し遅くなる" },
-  { kind: "shooting", item: "星戦闘機", loaner: "広間の戦闘機", helps: "弾が増え、ライフも少し増える" },
+  { kind: "shooting", item: "戦闘機", loaner: "広間の戦闘機", helps: "弾が増え、ライフも少し増える" },
   { kind: "math", item: "計算ドリル", loaner: "広間のドリル", helps: "考える時間が長くなり、得点も増える" },
   { kind: "dice", item: "サイコロ", loaner: "広間のサイコロ", helps: "振り直しが増え、役の得点も増える" },
   { kind: "autoslot", item: "スロット台", loaner: "広間の台", helps: "配当が増え、大当たりも出やすくなる" },
@@ -565,7 +565,7 @@ const NEW_GEAR_BASE: { kind: PlayKind; item: string; loaner: string; helps: stri
   { kind: "boss", item: "討伐装備", loaner: "広間の装備", helps: "武器の威力と自分の体力が上がる" },
   { kind: "danmaku", item: "弾幕装備", loaner: "広間の装備", helps: "武器の威力とライフが上がる" },
   { kind: "sniper", item: "狙撃スコープ", loaner: "広間のスコープ", helps: "得点が増える" },
-  { kind: "slash", item: "星屑の剣", loaner: "広間の剣", helps: "剣の威力が上がり、相手の構えが少し長く見える" },
+  { kind: "slash", item: "剣", loaner: "広間の剣", helps: "剣の威力が上がり、相手の構えが少し長く見える" },
   { kind: "connect4", item: "四目盤", loaner: "広間の盤", helps: "良い列が光り、機械が迷いやすくなる" },
   { kind: "airhockey", item: "マレット", loaner: "広間のマレット", helps: "マレットが大きくなり、機械が少し遅くなる" },
   { kind: "baseball", item: "バット", loaner: "広間のバット", helps: "芯が広くなり、球種も見分けやすくなる" },
@@ -574,7 +574,7 @@ const NEW_GEAR_BASE: { kind: PlayKind; item: string; loaner: string; helps: stri
   { kind: "billiards", item: "キュー", loaner: "広間のキュー", helps: "狙いの線が長くなり、ポケットも広くなる" },
   { kind: "ski", item: "スキー板", loaner: "広間の板", helps: "曲がりやすくなり、門も少し広くなる" },
   { kind: "hitblow", item: "推理ノート", loaner: "広間のノート", helps: "機械が迷いやすくなり、ヒントも出る" },
-  { kind: "crash", item: "星ロケット", loaner: "広間のロケット", helps: "墜落点が少し先へずれる" },
+  { kind: "crash", item: "ロケット", loaner: "広間のロケット", helps: "墜落点が少し先へずれる" },
   { kind: "tightrope", item: "バランス棒", loaner: "広間の棒", helps: "体の揺れが少し収まりやすくなる" },
 ];
 for (const base of NEW_GEAR_BASE) {
@@ -609,8 +609,8 @@ for (const def of PLAY_KINDS) {
     PLAY_GEAR.push({
       id: `${def.kind}-${tier.suffix}`,
       kind: def.kind,
-      name: `${tier.label}・${def.name}の道具`,
-      desc: `${def.name}がもっと有利になる最高級の道具`,
+      name: `${tier.label}・${def.name.replace("星屑", "")}の道具`,
+      desc: `${def.name.replace("星屑", "")}がもっと有利になる最高級の道具`,
       price: tier.price,
       power: 6 + i,
     });
@@ -666,23 +666,23 @@ export interface PlayCollectionDef {
   price: number;
 }
 export const PLAY_COLLECTION: PlayCollectionDef[] = [
-  { id: "col-muryo", name: "無量大数の星杯", desc: "広場の報酬 +3%（ずっと）", price: 1e68 },
-  { id: "col-muryo2", name: "無量大数^2の星冠", desc: "広場の報酬 +3%（ずっと）", price: 1e136 },
-  { id: "col-muryo3", name: "無量大数^3の星玉座", desc: "広場の報酬 +3%（ずっと）", price: 1e204 },
-  { id: "col-muryo4", name: "無量大数^4の星の塔", desc: "広場の報酬 +3%（ずっと）", price: 1e272 },
-  { id: "col-muryo4x8", name: "星屑宇宙自体", desc: "広場の報酬 +3%（ずっと）", price: 8e272 },
+  { id: "col-muryo", name: "無量大数の金の杯", desc: "広場の報酬 +3%（ずっと）", price: 1e68 },
+  { id: "col-muryo2", name: "無量大数^2のダイヤの冠", desc: "広場の報酬 +3%（ずっと）", price: 1e136 },
+  { id: "col-muryo3", name: "無量大数^3の金の玉座", desc: "広場の報酬 +3%（ずっと）", price: 1e204 },
+  { id: "col-muryo4", name: "無量大数^4の高い塔", desc: "広場の報酬 +3%（ずっと）", price: 1e272 },
+  { id: "col-muryo4x8", name: "宇宙そのもの", desc: "広場の報酬 +3%（ずっと）", price: 8e272 },
 ];
 export const playCollectionBonus = (ownedCount: number): number =>
   1 + 0.03 * Math.max(0, Math.min(PLAY_COLLECTION.length, ownedCount));
 
 export const playLeague = (rating: number): string =>
-  rating >= 2200 ? "レジェンド"
-  : rating >= 2000 ? "マスター"
+  rating >= 2200 ? "伝説"
+  : rating >= 2000 ? "名人"
   : rating >= 1850 ? "ダイヤ"
-  : rating >= 1700 ? "プラチナ"
-  : rating >= 1600 ? "ゴールド"
-  : rating >= 1500 ? "シルバー"
-  : "ブロンズ";
+  : rating >= 1700 ? "白金"
+  : rating >= 1600 ? "金"
+  : rating >= 1500 ? "銀"
+  : "銅";
 
 // Elo-style swing from one match: beating a stronger
 // rival (higher target relative to yours) pays more.
@@ -790,12 +790,12 @@ export interface DefenseUpgradeDef {
   baseCost: number;
 }
 export const DEFENSE_UPGRADES: DefenseUpgradeDef[] = [
-  { id: "wall", name: "城壁の星屑積み", mark: "壁", color: "#00838f", baseCost: 8 },
-  { id: "support", name: "援護砲の星屑", mark: "援", color: "#43a047", baseCost: 10 },
-  { id: "power", name: "星弾の研磨", mark: "威", color: "#c62828", baseCost: 10 },
-  { id: "frost", name: "凍結の星屑", mark: "凍", color: "#29b6f6", baseCost: 9 },
-  { id: "repair", name: "修復隊の星屑", mark: "修", color: "#7e57c2", baseCost: 9 },
-  { id: "harvest", name: "収穫の星屑", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "wall", name: "城壁の積み", mark: "壁", color: "#00838f", baseCost: 8 },
+  { id: "support", name: "援護砲の強化", mark: "援", color: "#43a047", baseCost: 10 },
+  { id: "power", name: "弾の研磨", mark: "威", color: "#c62828", baseCost: 10 },
+  { id: "frost", name: "凍結の強化", mark: "凍", color: "#29b6f6", baseCost: 9 },
+  { id: "repair", name: "修復隊の強化", mark: "修", color: "#7e57c2", baseCost: 9 },
+  { id: "harvest", name: "収穫の強化", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const defenseUpgradeCost = (def: DefenseUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -876,50 +876,50 @@ export interface BoxingOpponentDef {
   accessory: "headband" | "ribbon" | "belt" | "shield" | "mask" | "scarf" | "crown" | "starcrown";
 }
 export const BOXING_OPPONENTS: BoxingOpponentDef[] = [
-  { tier: 1, name: "ポン太", title: "駆け出し", trait: "素直な拳。まず読み方を覚えよう",
-    venue: "星屑横丁の小さなリング", move: "まっすぐ拳",
+  { tier: 1, name: "ねこ", title: "駆け出し", trait: "素直な拳。まず読み方を覚えよう",
+    venue: "横丁の小さなリング", move: "まっすぐ拳",
     readStyle: "読みは浅い。同じ反撃でも何度か通る", readSkill: 0.15,
     hp: 160, dmg: 14, telegraphSec: 0.62, idleSec: 0.62, guardChip: 2,
     counterGuard: 0.08, feint: 0, double: 0.18, body: "#8d6e63", glove: "#e53935",
     accent: "#ffd54f", size: 0.94, accessory: "headband" },
-  { tier: 2, name: "ミミ", title: "速足", trait: "予告が短く手数が多い。軽い拳",
+  { tier: 2, name: "うさぎ", title: "速足", trait: "予告が短く手数が多い。軽い拳",
     venue: "夕焼け埠頭のリング", move: "速足の二連打",
     readStyle: "よける方向の癖をすぐ覚える", readSkill: 0.35,
     hp: 140, dmg: 11, telegraphSec: 0.48, idleSec: 0.5, guardChip: 2,
     counterGuard: 0.05, feint: 0.05, double: 0.25, body: "#f48fb1", glove: "#8e24aa",
     accent: "#ffffff", size: 0.88, accessory: "ribbon" },
-  { tier: 3, name: "ゴロー", title: "重拳", trait: "遅いが一発が重い。ガードも崩れる",
+  { tier: 3, name: "くま", title: "重拳", trait: "遅いが一発が重い。ガードも崩れる",
     venue: "石切り場の特設リング", move: "岩砕きの重拳",
     readStyle: "ガード越しの攻めを嫌い、重拳で答える", readSkill: 0.3,
     hp: 175, dmg: 15, telegraphSec: 0.72, idleSec: 0.95, guardChip: 2,
     counterGuard: 0.1, feint: 0, double: 0.05, body: "#5d4037", glove: "#263238",
     accent: "#ff8a65", size: 1.14, accessory: "belt" },
-  { tier: 4, name: "タテオ", title: "鉄壁", trait: "ガードが硬く、カウンターも受け止める",
+  { tier: 4, name: "かめ", title: "鉄壁", trait: "ガードが硬く、カウンターも受け止める",
     venue: "城門前の石畳リング", move: "鉄壁の受け止め",
     readStyle: "同じ反撃は受け止める。散らすと通る", readSkill: 0.55,
     hp: 160, dmg: 11, telegraphSec: 0.6, idleSec: 0.8, guardChip: 1,
     counterGuard: 0.4, feint: 0.05, double: 0.1, body: "#546e7a", glove: "#00838f",
     accent: "#b0bec5", size: 1.05, accessory: "shield" },
-  { tier: 5, name: "シノ", title: "フェイント", trait: "光る拳が途中で入れ替わる",
+  { tier: 5, name: "りす", title: "フェイント", trait: "光る拳が途中で入れ替わる",
     venue: "霧の橋の上のリング", move: "霧隠れの入れ替え拳",
     readStyle: "フェイントの読み合いが得意。肩の動きを見る", readSkill: 0.65,
     hp: 155, dmg: 12, telegraphSec: 0.55, idleSec: 0.72, guardChip: 2,
     counterGuard: 0.15, feint: 0.38, double: 0.15, body: "#3949ab", glove: "#00acc1",
     accent: "#80deea", size: 0.96, accessory: "mask" },
-  { tier: 6, name: "ラッシュ", title: "連打", trait: "よけた直後に二発目が来る",
+  { tier: 6, name: "はやぶさ", title: "連打", trait: "よけた直後に二発目が来る",
     venue: "祭り広場の仮設リング", move: "祭り太鼓の連打",
     readStyle: "反撃のあとの二発目まで読んで連打する", readSkill: 0.6,
     hp: 175, dmg: 12, telegraphSec: 0.52, idleSec: 0.6, guardChip: 2,
     counterGuard: 0.15, feint: 0.1, double: 0.48, body: "#c62828", glove: "#f9a825",
     accent: "#ffecb3", size: 1.0, accessory: "scarf" },
-  { tier: 7, name: "ホシオウ", title: "星冠の王者", trait: "速く重く、フェイントと連打も混ざる",
-    venue: "星冠城の大広間リング", move: "星冠の三連撃",
+  { tier: 7, name: "おおかみ", title: "王者", trait: "速く重く、フェイントと連打も混ざる",
+    venue: "大きな城の大広間リング", move: "強い三連撃",
     readStyle: "攻撃も防御も癖を覚える王者の読み", readSkill: 0.8,
     hp: 240, dmg: 19, telegraphSec: 0.5, idleSec: 0.66, guardChip: 1,
     counterGuard: 0.25, feint: 0.22, double: 0.3, body: "#4527a0", glove: "#ffd54f",
     accent: "#ffe082", size: 1.1, accessory: "crown" },
-  { tier: 8, name: "星拳王", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに強くなる",
-    venue: "星の終わりの天空リング", move: "伝説の星拳",
+  { tier: 8, name: "らいおん", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに強くなる",
+    venue: "空の上のリング", move: "伝説の拳",
     readStyle: "全ての癖を読む伝説。同じ手は二度通らない", readSkill: 0.95,
     hp: 350, dmg: 26, telegraphSec: 0.44, idleSec: 0.52, guardChip: 1,
     counterGuard: 0.42, feint: 0.34, double: 0.45, body: "#212121", glove: "#e3c565",
@@ -1008,12 +1008,12 @@ export interface BoxingUpgradeDef {
   baseCost: number;
 }
 export const BOXING_UPGRADES: BoxingUpgradeDef[] = [
-  { id: "fist", name: "拳の星屑研ぎ", mark: "拳", color: "#c62828", baseCost: 10 },
-  { id: "chin", name: "顎の星屑鍛え", mark: "顎", color: "#5d4037", baseCost: 9 },
-  { id: "foot", name: "足さばきの星屑", mark: "足", color: "#00838f", baseCost: 9 },
-  { id: "lung", name: "肺活量の星屑", mark: "肺", color: "#43a047", baseCost: 10 },
-  { id: "recover", name: "回復の星屑水", mark: "回", color: "#7e57c2", baseCost: 8 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "fist", name: "拳の研ぎ", mark: "拳", color: "#c62828", baseCost: 10 },
+  { id: "chin", name: "顎の鍛え", mark: "顎", color: "#5d4037", baseCost: 9 },
+  { id: "foot", name: "足さばきの強化", mark: "足", color: "#00838f", baseCost: 9 },
+  { id: "lung", name: "肺活量の強化", mark: "肺", color: "#43a047", baseCost: 10 },
+  { id: "recover", name: "回復の水", mark: "回", color: "#7e57c2", baseCost: 8 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const boxingUpgradeCost = (def: BoxingUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -1068,51 +1068,51 @@ export interface BattingPitcherDef {
   size: number;
 }
 export const BATTING_PITCHERS: BattingPitcherDef[] = [
-  { tier: 1, name: "タマオ", title: "駆け出し", trait: "素直な直球が中心。まず芯で捉えよう",
+  { tier: 1, name: "ねこ", title: "駆け出し", trait: "素直な直球が中心。まず芯で捉えよう",
     signature: "まっすぐ直球", habit: "大きく振りかぶる",
-    stadium: "星屑ドーム", durMul: 1.05, ballRate: 0.08, target: 1300,
+    stadium: "大きなドーム", durMul: 1.05, ballRate: 0.08, target: 1300,
     mix: { straight: 6, slow: 2, curve: 2 },
     body: "#8d6e63", cap: "#e53935", accent: "#ffd54f",
     sky: ["#0d2137", "#1b4f72"], size: 0.94 },
-  { tier: 2, name: "クルミ", title: "変化球", trait: "大きく曲がる球で狙いを外してくる",
+  { tier: 2, name: "りす", title: "変化球", trait: "大きく曲がる球で狙いを外してくる",
     signature: "大きく曲がる変化球", habit: "横からしなる腕",
     stadium: "曲線スタジアム", durMul: 1.0, ballRate: 0.12, target: 1550,
     mix: { straight: 3, curve: 5, slow: 2 },
     body: "#f48fb1", cap: "#8e24aa", accent: "#ffffff",
     sky: ["#1a1033", "#4a148c"], size: 0.88 },
-  { tier: 3, name: "ゴウ", title: "豪速球", trait: "速い直球と緩い球の緩急",
+  { tier: 3, name: "うま", title: "速い球", trait: "速い直球と緩い球の緩急",
     signature: "うなる豪速球", habit: "高く上げる足",
     stadium: "疾風ドーム", durMul: 0.88, ballRate: 0.1, target: 1750,
     mix: { fast: 5, straight: 3, slow: 2 },
     body: "#5d4037", cap: "#263238", accent: "#ff8a65",
     sky: ["#102027", "#37474f"], size: 1.14 },
-  { tier: 4, name: "オチル", title: "落ちる球", trait: "手元で落ちる球に手を出させる",
+  { tier: 4, name: "ふくろう", title: "落ちる球", trait: "手元で落ちる球に手を出させる",
     signature: "手元で落ちる球", habit: "低く沈む構え",
     stadium: "滝の球場", durMul: 0.95, ballRate: 0.14, target: 1900,
     mix: { fork: 5, straight: 3, curve: 2 },
     body: "#546e7a", cap: "#00838f", accent: "#b0bec5",
     sky: ["#0a2e3a", "#00695c"], size: 1.05 },
-  { tier: 5, name: "ユルミ", title: "緩急", trait: "緩い球と速球を行き来する読み合い",
+  { tier: 5, name: "しか", title: "緩急", trait: "緩い球と速球を行き来する読み合い",
     signature: "緩急の切り替え", habit: "ゆったりした間合い",
     stadium: "夕凪スタジアム", durMul: 0.93, ballRate: 0.16, target: 2050,
     mix: { slow: 4, fast: 3, curve: 3 },
     body: "#3949ab", cap: "#00acc1", accent: "#80deea",
     sky: ["#2e1a47", "#ad1457"], size: 0.96 },
-  { tier: 6, name: "ワザオ", title: "技巧派", trait: "球種が多く、ボール球も混ぜてくる",
+  { tier: 6, name: "きつね", title: "上手", trait: "球種が多く、ボール球も混ぜてくる",
     signature: "球種の使い分け", habit: "指先を見せない握り",
     stadium: "匠のドーム", durMul: 0.88, ballRate: 0.18, target: 2200,
     mix: { curve: 3, fork: 3, fast: 2, slow: 2 },
     body: "#c62828", cap: "#f9a825", accent: "#ffecb3",
     sky: ["#1b0f2e", "#6a1b9a"], size: 1.0 },
-  { tier: 7, name: "ホシエース", title: "星冠のエース", trait: "速く、落ちて、曲がる。見極めが要る",
-    signature: "星冠の速球", habit: "星の冠と静かな構え",
-    stadium: "星冠スタジアム", durMul: 0.82, ballRate: 0.2, target: 2350,
+  { tier: 7, name: "はやぶさ", title: "一番の投手", trait: "速く、落ちて、曲がる。見極めが要る",
+    signature: "一番速い球", habit: "静かな構え",
+    stadium: "大きな球場", durMul: 0.82, ballRate: 0.2, target: 2350,
     mix: { fast: 4, fork: 3, curve: 3 },
     body: "#4527a0", cap: "#ffd54f", accent: "#ffe082",
     sky: ["#0b1030", "#283593"], size: 1.1 },
-  { tier: 8, name: "マキュウ", title: "伝説の魔球使い", trait: "全ての球種を持つ伝説。再戦でさらに読んでくる",
-    signature: "伝説の魔球", habit: "影に溶ける構え",
-    stadium: "魔球ドーム", durMul: 0.76, ballRate: 0.22, target: 2500,
+  { tier: 8, name: "わし", title: "伝説の投手", trait: "全ての球種を持つ伝説。再戦でさらに読んでくる",
+    signature: "伝説の変化球", habit: "影に溶ける構え",
+    stadium: "変化球ドーム", durMul: 0.76, ballRate: 0.22, target: 2500,
     mix: { fast: 3, fork: 3, curve: 2, slow: 2 },
     body: "#212121", cap: "#e3c565", accent: "#fff8e1",
     sky: ["#050510", "#311b92"], size: 1.16 },
@@ -1171,12 +1171,12 @@ export interface BattingUpgradeDef {
   baseCost: number;
 }
 export const BATTING_UPGRADES: BattingUpgradeDef[] = [
-  { id: "core", name: "芯の星屑", mark: "芯", color: "#c62828", baseCost: 10 },
-  { id: "eye", name: "目の星屑", mark: "目", color: "#00838f", baseCost: 9 },
-  { id: "arm", name: "腕の星屑", mark: "腕", color: "#5d4037", baseCost: 10 },
-  { id: "focus", name: "集中の星屑", mark: "集", color: "#43a047", baseCost: 8 },
-  { id: "step", name: "踏み込みの星屑", mark: "踏", color: "#7e57c2", baseCost: 9 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "core", name: "芯の強化", mark: "芯", color: "#c62828", baseCost: 10 },
+  { id: "eye", name: "目の強化", mark: "目", color: "#00838f", baseCost: 9 },
+  { id: "arm", name: "腕の強化", mark: "腕", color: "#5d4037", baseCost: 10 },
+  { id: "focus", name: "集中の強化", mark: "集", color: "#43a047", baseCost: 8 },
+  { id: "step", name: "踏み込みの強化", mark: "踏", color: "#7e57c2", baseCost: 9 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const battingUpgradeCost = (def: BattingUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -1207,7 +1207,7 @@ export function battingUpgradeText(id: string, lv: number): string {
 }
 
 
-// 星屑PK対決: eight keepers on a ladder, ten kicks each.
+// 星屑キック対決: eight keepers on a ladder, ten kicks each.
 // The keeper reads the kicker's side/height habits and has
 // a personal tendency (leans left, stays centre, reacts
 // late...); a feint shows the keeper's lean before the
@@ -1241,51 +1241,51 @@ export interface PkKeeperDef {
   size: number;
 }
 export const PK_KEEPERS: PkKeeperDef[] = [
-  { tier: 1, name: "ポチ", title: "駆け出し", trait: "左へ跳びがち。重心も素直",
+  { tier: 1, name: "いぬ", title: "駆け出し", trait: "左へ跳びがち。重心も素直",
     signature: "左へ跳びつく読み", habit: "大きく広げた両手", look: 0,
-    stadium: "星屑スタジアム", reach: 96, read: 0.7, feintWeak: 0.55,
+    stadium: "大きな球場", reach: 96, read: 0.7, feintWeak: 0.55,
     bias: [1.5, 0.5, 0.8], react: 0.12, target: 1200,
     body: "#8d6e63", cap: "#e53935", accent: "#ffd54f",
     sky: ["#0d2137", "#1b4f72"], size: 0.94 },
-  { tier: 2, name: "ミケ", title: "真ん中残り", trait: "真ん中に残って様子を見る",
+  { tier: 2, name: "ねこ", title: "真ん中残り", trait: "真ん中に残って様子を見る",
     signature: "真ん中残りの我慢", habit: "低く構えた両手", look: 1,
     stadium: "月見スタジアム", reach: 100, read: 0.85, feintWeak: 0.5,
     bias: [0.7, 1.6, 0.7], react: 0.15, target: 1550,
     body: "#f48fb1", cap: "#8e24aa", accent: "#ffffff",
     sky: ["#1a1033", "#4a148c"], size: 0.9 },
-  { tier: 3, name: "ゴロ", title: "巨漢", trait: "体が大きく届く範囲が広い",
+  { tier: 3, name: "くま", title: "巨漢", trait: "体が大きく届く範囲が広い",
     signature: "大きな体での範囲", habit: "肩を張った構え", look: 2,
     stadium: "岩山ドーム", reach: 110, read: 0.8, feintWeak: 0.45,
     bias: [1.0, 0.6, 1.2], react: 0.16, target: 1700,
     body: "#5d4037", cap: "#263238", accent: "#ff8a65",
     sky: ["#102027", "#37474f"], size: 1.16 },
-  { tier: 4, name: "ハヤテ", title: "反応", trait: "蹴ってから伸びてくる反応の速さ",
+  { tier: 4, name: "はやぶさ", title: "反応", trait: "蹴ってから伸びてくる反応の速さ",
     signature: "蹴ってからの伸び", habit: "つま先立ちの構え", look: 3,
     stadium: "疾風スタジアム", reach: 106, read: 1.05, feintWeak: 0.35,
     bias: [1.1, 0.5, 1.1], react: 0.22, target: 1825,
     body: "#546e7a", cap: "#00838f", accent: "#b0bec5",
     sky: ["#0a2e3a", "#00695c"], size: 1.0 },
-  { tier: 5, name: "ヨミ", title: "読み", trait: "蹴る癖を覚えて先に跳ぶ",
+  { tier: 5, name: "ふくろう", title: "読み", trait: "蹴る癖を覚えて先に跳ぶ",
     signature: "蹴る癖の読み", habit: "片手を前に出した構え", look: 4,
     stadium: "夕凪スタジアム", reach: 108, read: 1.3, feintWeak: 0.3,
     bias: [1.0, 0.7, 1.0], react: 0.24, target: 1950,
     body: "#3949ab", cap: "#00acc1", accent: "#80deea",
     sky: ["#2e1a47", "#ad1457"], size: 0.98 },
-  { tier: 6, name: "シズク", title: "冷静", trait: "フェイントにほとんど乗らない",
+  { tier: 6, name: "かめ", title: "冷静", trait: "フェイントにほとんど乗らない",
     signature: "フェイントへの冷静さ", habit: "静かに構えた両手", look: 5,
     stadium: "霧のスタジアム", reach: 114, read: 1.2, feintWeak: 0.18,
     bias: [0.9, 0.8, 1.1], react: 0.26, target: 2075,
     body: "#c62828", cap: "#f9a825", accent: "#ffecb3",
     sky: ["#1b0f2e", "#6a1b9a"], size: 1.02 },
-  { tier: 7, name: "ホシオ", title: "星冠の守護", trait: "読みも反応も届く範囲も一級",
-    signature: "読みと反応の両立", habit: "星冠を戴いた構え", look: 6,
-    stadium: "星冠スタジアム", reach: 120, read: 1.4, feintWeak: 0.22,
+  { tier: 7, name: "おおかみ", title: "一番の守り手", trait: "読みも反応も届く範囲も一級",
+    signature: "読みと反応の両立", habit: "静かな構え", look: 6,
+    stadium: "大きな球場", reach: 120, read: 1.4, feintWeak: 0.22,
     bias: [1.05, 0.6, 1.05], react: 0.3, target: 2200,
     body: "#4527a0", cap: "#ffd54f", accent: "#ffe082",
     sky: ["#0b1030", "#283593"], size: 1.1 },
-  { tier: 8, name: "マモル", title: "伝説の守護神", trait: "全てを読む伝説。再戦でさらに読んでくる",
+  { tier: 8, name: "ぞう", title: "伝説の守り手", trait: "全てを読む伝説。再戦でさらに読んでくる",
     signature: "全てを読む守り", habit: "影に溶ける構え", look: 7,
-    stadium: "守護神ドーム", reach: 128, read: 1.55, feintWeak: 0.12,
+    stadium: "守りのドーム", reach: 128, read: 1.55, feintWeak: 0.12,
     bias: [1.0, 0.7, 1.0], react: 0.34, target: 2325,
     body: "#212121", cap: "#e3c565", accent: "#fff8e1",
     sky: ["#050510", "#311b92"], size: 1.14 },
@@ -1371,12 +1371,12 @@ export interface PkUpgradeDef {
   baseCost: number;
 }
 export const PK_UPGRADES: PkUpgradeDef[] = [
-  { id: "accuracy", name: "精度の星屑", mark: "精", color: "#c62828", baseCost: 10 },
-  { id: "power", name: "威力の星屑", mark: "威", color: "#5d4037", baseCost: 10 },
-  { id: "read", name: "読みの星屑", mark: "読", color: "#00838f", baseCost: 9 },
-  { id: "feint", name: "フェイントの星屑", mark: "誘", color: "#7e57c2", baseCost: 9 },
-  { id: "focus", name: "集中の星屑", mark: "集", color: "#43a047", baseCost: 8 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "accuracy", name: "精度の強化", mark: "精", color: "#c62828", baseCost: 10 },
+  { id: "power", name: "威力の強化", mark: "威", color: "#5d4037", baseCost: 10 },
+  { id: "read", name: "読みの強化", mark: "読", color: "#00838f", baseCost: 9 },
+  { id: "feint", name: "フェイントの強化", mark: "誘", color: "#7e57c2", baseCost: 9 },
+  { id: "focus", name: "集中の強化", mark: "集", color: "#43a047", baseCost: 8 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const pkUpgradeCost = (def: PkUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -1455,58 +1455,58 @@ export interface HockeyOpponentDef {
   accessory: "headband" | "ribbon" | "belt" | "shield" | "mask" | "scarf" | "crown" | "starcrown";
 }
 export const HOCKEY_OPPONENTS: HockeyOpponentDef[] = [
-  { tier: 1, name: "コロ", title: "駆け出し", trait: "素直に真ん中を守る。速い球と隅狙いに追いつけない",
+  { tier: 1, name: "ぺんぎん", title: "駆け出し", trait: "素直に真ん中を守る。速い球と隅狙いに追いつけない",
     signature: "真ん中を守る素直さ", stance: "低く構えた両手", readStyle: "読みは浅い。同じ狙いでも何度か通る", readSkill: 0.15, look: 0,
-    table: "星屑リンク", speed: 252, err: 96, aimErr: 95, reactSec: 0.34,
+    table: "氷のリンク", speed: 252, err: 96, aimErr: 95, reactSec: 0.34,
     guardY: 88, press: 0.85, feint: 0, wall: 0, slow: 0.1, read: 0.2,
     malletR: 27, goalHalf: 114, shotMul: 0.85,
     body: "#8d6e63", mallet: "#e53935", accent: "#ffd54f",
     tableColors: ["#0d2b4c", "#14508c"], accessory: "headband" },
-  { tier: 2, name: "ミズキ", title: "速足", trait: "左右へよく動く。動きすぎて真ん中が空く",
+  { tier: 2, name: "うさぎ", title: "速足", trait: "左右へよく動く。動きすぎて真ん中が空く",
     signature: "左右の往復", stance: "つま先立ちの構え", readStyle: "左右の偏りを覚える", readSkill: 0.3, look: 1,
     table: "月見リンク", speed: 282, err: 86, aimErr: 80, reactSec: 0.33,
     guardY: 80, press: 0.98, feint: 0.04, wall: 0.05, slow: 0.12, read: 0.35,
     malletR: 28, goalHalf: 110, shotMul: 0.92,
     body: "#f48fb1", mallet: "#8e24aa", accent: "#ffffff",
     tableColors: ["#1a1033", "#4a148c"], accessory: "ribbon" },
-  { tier: 3, name: "ゴン太", title: "重い一打", trait: "守りは遅いが一打が重く、まっすぐ押し込んでくる",
+  { tier: 3, name: "くま", title: "重い一打", trait: "守りは遅いが一打が重く、まっすぐ押し込んでくる",
     signature: "重い押し込み", stance: "肩を張った構え", readStyle: "真ん中狙いと緩い球を読む", readSkill: 0.38, look: 2,
     table: "岩山リンク", speed: 318, err: 72, aimErr: 62, reactSec: 0.29,
     guardY: 94, press: 1.08, feint: 0.03, wall: 0.08, slow: 0.05, read: 0.4,
     malletR: 33, goalHalf: 108, shotMul: 1.18,
     body: "#5d4037", mallet: "#263238", accent: "#ff8a65",
     tableColors: ["#102027", "#37474f"], accessory: "belt" },
-  { tier: 4, name: "タテハ", title: "鉄壁", trait: "ゴール前に深く構え、壁際の球も拾う。隅の読みが要る",
+  { tier: 4, name: "かめ", title: "鉄壁", trait: "ゴール前に深く構え、壁際の球も拾う。隅の読みが要る",
     signature: "壁際の拾い", stance: "盾を前に出した構え", readStyle: "壁反射の先で待つ読み", readSkill: 0.5, look: 3,
     table: "滝のリンク", speed: 355, err: 58, aimErr: 58, reactSec: 0.25,
     guardY: 64, press: 0.92, feint: 0.06, wall: 0.12, slow: 0.18, read: 0.55,
     malletR: 31, goalHalf: 104, shotMul: 1.0,
     body: "#546e7a", mallet: "#00838f", accent: "#b0bec5",
     tableColors: ["#0a2e3a", "#00695c"], accessory: "shield" },
-  { tier: 5, name: "シノン", title: "フェイント", trait: "打つ直前に狙いを変える。マレットの傾きを見よう",
+  { tier: 5, name: "りす", title: "フェイント", trait: "打つ直前に狙いを変える。マレットの傾きを見よう",
     signature: "打つ直前の狙い替え", stance: "面で顔を隠した構え", readStyle: "フェイントの肩を読む", readSkill: 0.65, look: 4,
     table: "夕凪リンク", speed: 392, err: 52, aimErr: 48, reactSec: 0.23,
     guardY: 82, press: 1.14, feint: 0.34, wall: 0.16, slow: 0.22, read: 0.7,
     malletR: 29, goalHalf: 102, shotMul: 1.06,
     body: "#3949ab", mallet: "#00acc1", accent: "#80deea",
     tableColors: ["#2e1a47", "#ad1457"], accessory: "mask" },
-  { tier: 6, name: "ハヤブサ", title: "壁反射", trait: "壁に当てて角度を変えてくる。反射の先を守ろう",
+  { tier: 6, name: "はやぶさ", title: "壁反射", trait: "壁に当てて角度を変えてくる。反射の先を守ろう",
     signature: "壁反射の角度", stance: "襟巻をなびかせた構え", readStyle: "壁反射と左右を両方読む", readSkill: 0.75, look: 5,
     table: "疾風リンク", speed: 428, err: 46, aimErr: 40, reactSec: 0.21,
     guardY: 78, press: 1.22, feint: 0.14, wall: 0.42, slow: 0.16, read: 0.8,
     malletR: 29, goalHalf: 100, shotMul: 1.12,
     body: "#c62828", mallet: "#f9a825", accent: "#ffecb3",
     tableColors: ["#1b0f2e", "#6a1b9a"], accessory: "scarf" },
-  { tier: 7, name: "ユキオ", title: "星冠の守護", trait: "速く正確で、緩い球と速い球を使い分ける",
-    signature: "緩急の使い分け", stance: "星冠を戴いた静かな構え", readStyle: "緩急と守りの癖まで読む", readSkill: 0.88, look: 6,
-    table: "星冠リンク", speed: 462, err: 43, aimErr: 34, reactSec: 0.2,
+  { tier: 7, name: "おおかみ", title: "一番の守り手", trait: "速く正確で、緩い球と速い球を使い分ける",
+    signature: "緩急の使い分け", stance: "静かな構え", readStyle: "緩急と守りの癖まで読む", readSkill: 0.88, look: 6,
+    table: "大きなリンク", speed: 462, err: 43, aimErr: 34, reactSec: 0.2,
     guardY: 74, press: 1.28, feint: 0.26, wall: 0.3, slow: 0.26, read: 0.95,
     malletR: 30, goalHalf: 96, shotMul: 1.18,
     body: "#4527a0", mallet: "#ffd54f", accent: "#ffe082",
     tableColors: ["#0b1030", "#283593"], accessory: "crown" },
-  { tier: 8, name: "星氷王", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに読んでくる",
+  { tier: 8, name: "しろくま", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに読んでくる",
     signature: "全ての技の読み", stance: "影に溶ける構え", readStyle: "全ての癖を読む伝説。同じ狙いは二度通らない", readSkill: 0.98, look: 7,
-    table: "氷王リンク", speed: 495, err: 40, aimErr: 32, reactSec: 0.185,
+    table: "一番大きなリンク", speed: 495, err: 40, aimErr: 32, reactSec: 0.185,
     guardY: 72, press: 1.35, feint: 0.36, wall: 0.4, slow: 0.3, read: 1.1,
     malletR: 31, goalHalf: 92, shotMul: 1.25,
     body: "#212121", mallet: "#e3c565", accent: "#fff8e1",
@@ -1624,12 +1624,12 @@ export interface HockeyUpgradeDef {
   baseCost: number;
 }
 export const HOCKEY_UPGRADES: HockeyUpgradeDef[] = [
-  { id: "size", name: "大きさの星屑", mark: "大", color: "#c62828", baseCost: 10 },
-  { id: "shot", name: "速射の星屑", mark: "速", color: "#5d4037", baseCost: 10 },
-  { id: "guard", name: "守りの星屑", mark: "守", color: "#00838f", baseCost: 9 },
-  { id: "read", name: "読みの星屑", mark: "読", color: "#3949ab", baseCost: 9 },
-  { id: "calm", name: "静けさの星屑", mark: "静", color: "#43a047", baseCost: 8 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "size", name: "大きさの強化", mark: "大", color: "#c62828", baseCost: 10 },
+  { id: "shot", name: "速射の強化", mark: "速", color: "#5d4037", baseCost: 10 },
+  { id: "guard", name: "守りの強化", mark: "守", color: "#00838f", baseCost: 9 },
+  { id: "read", name: "読みの強化", mark: "読", color: "#3949ab", baseCost: 9 },
+  { id: "calm", name: "静けさの強化", mark: "静", color: "#43a047", baseCost: 8 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const hockeyUpgradeCost = (def: HockeyUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -1709,56 +1709,56 @@ export interface PongOpponentDef {
   accessory: "headband" | "ribbon" | "belt" | "scarf" | "cap" | "mask" | "crown" | "starcrown";
 }
 export const PONG_OPPONENTS: PongOpponentDef[] = [
-  { tier: 1, name: "ポポ", title: "駆け出し", trait: "素直に真ん中へ返す。左右の隅を突くと追いつけない",
+  { tier: 1, name: "ねこ", title: "駆け出し", trait: "素直に真ん中へ返す。左右の隅を突くと追いつけない",
     signature: "真ん中へ素直に返す球", stance: "ラケットを体の前で構える", look: 0,
     table: "星屑台", speed: 1.20, reach: 0.35, react: 0.28, err: 0.11,
     shotErr: 0.15, pace: 1.08, spin: 0.5, serveSpin: 0.4, sideSpin: 0,
     smash: 0.05, chop: 0.1, drive: 0.25, weak: "wide", weakAmt: 0.35,
     read: 0.2, depth: 1.0, aim: 0.52, body: "#8d6e63", racket: "#c62828", accent: "#ffd54f",
     tableColors: ["#14406b", "#1b5e20"], accessory: "headband" },
-  { tier: 2, name: "ミント", title: "速足", trait: "足は速いが下回転に弱い。カットを混ぜるとネットに引っかかる",
+  { tier: 2, name: "りす", title: "速足", trait: "足は速いが下回転に弱い。カットを混ぜるとネットに引っかかる",
     signature: "足で拾って速く弾く球", stance: "つま先立ちで前へ構える", look: 1,
     table: "月見台", speed: 1.16, reach: 0.36, react: 0.28, err: 0.16,
     shotErr: 0.22, pace: 1.12, spin: 0.7, serveSpin: 0.7, sideSpin: 0.1,
     smash: 0.12, chop: 0.15, drive: 0.4, weak: "back", weakAmt: 0.35,
     read: 0.35, depth: 0.95, aim: 0.45, body: "#f48fb1", racket: "#00838f", accent: "#ffffff",
     tableColors: ["#1a1033", "#283593"], accessory: "ribbon" },
-  { tier: 3, name: "ゴンゾウ", title: "重打", trait: "一打が重く速い。足は遅いので左右へ振り回そう",
+  { tier: 3, name: "くま", title: "重打", trait: "一打が重く速い。足は遅いので左右へ振り回そう",
     signature: "重く速い一打", stance: "肩を張って後ろへ構える", look: 2,
     table: "岩山台", speed: 1.46, reach: 0.40, react: 0.22, err: 0.08,
     shotErr: 0.145, pace: 0.98, spin: 1.0, serveSpin: 0.8, sideSpin: 0.1,
     smash: 0.3, chop: 0.05, drive: 0.65, weak: "wide", weakAmt: 0.22,
     read: 0.4, depth: 1.1, aim: 0.58, body: "#5d4037", racket: "#263238", accent: "#ff8a65",
     tableColors: ["#102027", "#37474f"], accessory: "belt" },
-  { tier: 4, name: "シズク", title: "カットマン", trait: "重い下回転で粘る。ドライブを続けると押し切れる",
+  { tier: 4, name: "かめ", title: "下回転", trait: "重い下回転で粘る。ドライブを続けると押し切れる",
     signature: "重い下回転の粘り", stance: "台から離れて低く構える", look: 3,
     table: "滝の台", speed: 1.34, reach: 0.40, react: 0.18, err: 0.10,
     shotErr: 0.14, pace: 1.06, spin: 1.15, serveSpin: 1.2, sideSpin: 0.2,
     smash: 0.08, chop: 0.55, drive: 0.2, weak: "top", weakAmt: 0.28,
     read: 0.55, depth: 1.18, aim: 0.56, body: "#546e7a", racket: "#1565c0", accent: "#b3e5fc",
     tableColors: ["#0a2e3a", "#00695c"], accessory: "scarf" },
-  { tier: 5, name: "ハヤテ", title: "前陣速攻", trait: "台の近くで速く弾く。深い下回転で間合いを崩そう",
+  { tier: 5, name: "はやぶさ", title: "速攻", trait: "台の近くで速く弾く。深い下回転で間合いを崩そう",
     signature: "台の近くで弾く速攻", stance: "台に張り付いて前で構える", look: 4,
     table: "疾風台", speed: 1.20, reach: 0.40, react: 0.18, err: 0.14,
     shotErr: 0.16, pace: 1.06, spin: 0.8, serveSpin: 0.8, sideSpin: 0.25,
     smash: 0.35, chop: 0.05, drive: 0.55, weak: "back", weakAmt: 0.3,
     read: 0.65, depth: 0.78, aim: 0.54, body: "#c62828", racket: "#f9a825", accent: "#ffecb3",
     tableColors: ["#1b0f2e", "#6a1b9a"], accessory: "cap" },
-  { tier: 6, name: "ツバキ", title: "回転の魔術師", trait: "横回転で球が曲がる。曲がる向きを読んで早めに構えよう",
+  { tier: 6, name: "しか", title: "回転が上手", trait: "横回転で球が曲がる。曲がる向きを読んで早めに構えよう",
     signature: "横回転で曲がる球", stance: "面で顔を隠して構える", look: 5,
     table: "夕凪台", speed: 1.31, reach: 0.41, react: 0.16, err: 0.125,
     shotErr: 0.145, pace: 1.04, spin: 1.2, serveSpin: 1.35, sideSpin: 0.55,
     smash: 0.3, chop: 0.35, drive: 0.4, weak: "none", weakAmt: 0,
     read: 0.8, depth: 1.05, aim: 0.60, body: "#3949ab", racket: "#ad1457", accent: "#80deea",
     tableColors: ["#2e1a47", "#ad1457"], accessory: "mask" },
-  { tier: 7, name: "ライガ", title: "スマッシュ王", trait: "高い球は容赦なく叩く。低く鋭いカットで浮かせない",
+  { tier: 7, name: "おおかみ", title: "強い打ち手", trait: "高い球は容赦なく叩く。低く鋭いカットで浮かせない",
     signature: "高い球を叩く一打", stance: "襟巻をなびかせて構える", look: 6,
     table: "星冠台", speed: 1.40, reach: 0.42, react: 0.13, err: 0.08,
     shotErr: 0.12, pace: 1.05, spin: 1.0, serveSpin: 1.0, sideSpin: 0.3,
     smash: 0.5, chop: 0.05, drive: 0.6, weak: "back", weakAmt: 0.18,
     read: 0.9, depth: 1.0, aim: 0.60, body: "#4527a0", racket: "#ffd54f", accent: "#ffe082",
     tableColors: ["#0b1030", "#283593"], accessory: "crown" },
-  { tier: 8, name: "星球王", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに読んでくる",
+  { tier: 8, name: "とら", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに読んでくる",
     signature: "全ての技の読みと球質", stance: "影に溶ける静かな構え", look: 7,
     table: "星球台", speed: 1.44, reach: 0.44, react: 0.10, err: 0.095,
     shotErr: 0.12, pace: 0.97, spin: 1.35, serveSpin: 1.4, sideSpin: 0.4,
@@ -1868,12 +1868,12 @@ export interface PongUpgradeDef {
   baseCost: number;
 }
 export const PONG_UPGRADES: PongUpgradeDef[] = [
-  { id: "reach", name: "幅の星屑", mark: "幅", color: "#c62828", baseCost: 10 },
-  { id: "drive", name: "威力の星屑", mark: "威", color: "#5d4037", baseCost: 10 },
-  { id: "spin", name: "回転の星屑玉", mark: "回", color: "#1565c0", baseCost: 9 },
-  { id: "foot", name: "足回りの星屑", mark: "足", color: "#00838f", baseCost: 9 },
-  { id: "read", name: "読みの星屑", mark: "読", color: "#3949ab", baseCost: 8 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "reach", name: "幅の強化", mark: "幅", color: "#c62828", baseCost: 10 },
+  { id: "drive", name: "威力の強化", mark: "威", color: "#5d4037", baseCost: 10 },
+  { id: "spin", name: "回転の玉", mark: "回", color: "#1565c0", baseCost: 9 },
+  { id: "foot", name: "足回りの強化", mark: "足", color: "#00838f", baseCost: 9 },
+  { id: "read", name: "読みの強化", mark: "読", color: "#3949ab", baseCost: 8 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const pongUpgradeCost = (def: PongUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -1938,7 +1938,7 @@ export interface RopeCourseDef {
   accent: string;
 }
 export const ROPE_COURSES: RopeCourseDef[] = [
-  { tier: 1, name: "星屑の綱", title: "入門", trait: "風は穏やか。進むと止まるの判断を覚えよう",
+  { tier: 1, name: "星空の綱", title: "入門", trait: "風は穏やか。進むと止まるの判断を覚えよう",
     length: 60, timeLimit: 75, wind: 0.15, gust: 0.4, gustEvery: 11,
     sway: 0.7, shakeZones: 0, birds: 0, rain: 0, stars: 6,
     sky: ["#1a2a6e", "#7e6bb8"], accent: "#ffd54f" },
@@ -1962,7 +1962,7 @@ export const ROPE_COURSES: RopeCourseDef[] = [
     length: 130, timeLimit: 120, wind: 0.8, gust: 1.45, gustEvery: 6.5,
     sway: 1.45, shakeZones: 3, birds: 5, rain: 0, stars: 9,
     sky: ["#2e1a47", "#ad1457"], accent: "#80deea" },
-  { tier: 7, name: "星冠の綱", title: "雨の綱", trait: "雨で綱が滑り、押し戻しが弱くなる",
+  { tier: 7, name: "雨の綱", title: "雨の綱", trait: "雨で綱が滑り、押し戻しが弱くなる",
     length: 145, timeLimit: 130, wind: 0.85, gust: 1.4, gustEvery: 6,
     sway: 1.4, shakeZones: 3, birds: 3, rain: 0.55, stars: 10,
     sky: ["#0b1030", "#283593"], accent: "#ffe082" },
@@ -2049,12 +2049,12 @@ export interface RopeUpgradeDef {
   baseCost: number;
 }
 export const ROPE_UPGRADES: RopeUpgradeDef[] = [
-  { id: "pole", name: "棒の星屑", mark: "棒", color: "#c62828", baseCost: 10 },
-  { id: "grip", name: "足裏の星屑", mark: "足", color: "#5d4037", baseCost: 10 },
-  { id: "read", name: "風読みの星屑", mark: "読", color: "#3949ab", baseCost: 8 },
-  { id: "pace", name: "速足の星屑", mark: "速", color: "#00838f", baseCost: 9 },
-  { id: "crouch", name: "しゃがみの星屑", mark: "屈", color: "#1565c0", baseCost: 9 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "pole", name: "棒の強化", mark: "棒", color: "#c62828", baseCost: 10 },
+  { id: "grip", name: "足裏の強化", mark: "足", color: "#5d4037", baseCost: 10 },
+  { id: "read", name: "風読みの強化", mark: "読", color: "#3949ab", baseCost: 8 },
+  { id: "pace", name: "速足の強化", mark: "速", color: "#00838f", baseCost: 9 },
+  { id: "crouch", name: "しゃがみの強化", mark: "屈", color: "#1565c0", baseCost: 9 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const ropeUpgradeCost = (def: RopeUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -2128,49 +2128,49 @@ export interface SlashOpponentDef {
   accessory: "headband" | "ribbon" | "belt" | "shield" | "mask" | "scarf" | "crown" | "starcrown";
 }
 export const SLASH_OPPONENTS: SlashOpponentDef[] = [
-  { tier: 1, name: "ハジメ", title: "駆け出し", trait: "素直な構え。まず間合いと反撃を覚えよう",
-    stage: "星屑道場", specialName: "踏み込み突き", special: "thrust",
+  { tier: 1, name: "ねこ", title: "駆け出し", trait: "素直な構え。まず間合いと反撃を覚えよう",
+    stage: "道場", specialName: "踏み込み突き", special: "thrust",
     hp: 390, dmg: 9, telegraphSec: 0.62, aggression: 0.46,
     guardP: 0.16, feintP: 0, counterP: 0.25, speed: 150,
     reach: 104, prefRange: 128, body: "#8d6e63", robe: "#5d4037",
     accent: "#ffd54f", sky: ["#1b2a4a", "#3d5a80"], size: 0.95, accessory: "headband" },
-  { tier: 2, name: "ツバサ", title: "速剣", trait: "構えが短く、二連斬で追ってくる",
+  { tier: 2, name: "とり", title: "速剣", trait: "構えが短く、二連斬で追ってくる",
     stage: "竹林の舞台", specialName: "二連斬", special: "double",
     hp: 370, dmg: 11, telegraphSec: 0.5, aggression: 0.68,
     guardP: 0.18, feintP: 0.06, counterP: 0.28, speed: 185,
     reach: 100, prefRange: 116, body: "#f48fb1", robe: "#6a1b9a",
     accent: "#ffffff", sky: ["#0d2b26", "#1b5e4b"], size: 0.9, accessory: "ribbon" },
-  { tier: 3, name: "ゴウテツ", title: "重剣", trait: "遅いが一太刀が重い。ガードも崩れる",
+  { tier: 3, name: "くま", title: "重剣", trait: "遅いが一太刀が重い。ガードも崩れる",
     stage: "石庭の舞台", specialName: "重斬", special: "heavy",
     hp: 495, dmg: 17, telegraphSec: 0.72, aggression: 0.52,
     guardP: 0.3, feintP: 0, counterP: 0.32, speed: 118,
     reach: 112, prefRange: 136, body: "#5d4037", robe: "#263238",
     accent: "#ff8a65", sky: ["#263238", "#546e7a"], size: 1.14, accessory: "belt" },
-  { tier: 4, name: "タテハ", title: "鉄壁", trait: "受けが硬く、斬撃を受け止めて返してくる",
+  { tier: 4, name: "かめ", title: "鉄壁", trait: "受けが硬く、斬撃を受け止めて返してくる",
     stage: "城門前の舞台", specialName: "払い斬", special: "sweep",
     hp: 470, dmg: 15, telegraphSec: 0.6, aggression: 0.55,
     guardP: 0.55, feintP: 0.05, counterP: 0.5, speed: 140,
     reach: 106, prefRange: 124, body: "#546e7a", robe: "#00838f",
     accent: "#b0bec5", sky: ["#102a43", "#335c81"], size: 1.05, accessory: "shield" },
-  { tier: 5, name: "カゲロウ", title: "幻惑", trait: "構えが影に化ける。早い回避を読まれる",
+  { tier: 5, name: "こうもり", title: "見せかけ", trait: "構えが影に化ける。早い回避を読まれる",
     stage: "霧の橋", specialName: "影分身", special: "shadow",
     hp: 440, dmg: 15, telegraphSec: 0.55, aggression: 0.62,
     guardP: 0.3, feintP: 0.38, counterP: 0.38, speed: 165,
     reach: 104, prefRange: 132, body: "#3949ab", robe: "#1a237e",
     accent: "#80deea", sky: ["#141b3d", "#37474f"], size: 0.97, accessory: "mask" },
-  { tier: 6, name: "ライカ", title: "連斬", trait: "よけた直後に二太刀目が来る",
+  { tier: 6, name: "はやぶさ", title: "連斬", trait: "よけた直後に二太刀目が来る",
     stage: "夕焼けの丘", specialName: "二連斬", special: "double",
     hp: 470, dmg: 15, telegraphSec: 0.52, aggression: 0.72,
     guardP: 0.28, feintP: 0.1, counterP: 0.4, speed: 180,
     reach: 106, prefRange: 118, body: "#c62828", robe: "#7f1d1d",
     accent: "#ffecb3", sky: ["#3d1d4e", "#ad1457"], size: 1.0, accessory: "scarf" },
-  { tier: 7, name: "ホシカゲ", title: "星冠の剣士", trait: "速く重く、居合の一太刀が待つ",
-    stage: "星屑神社", specialName: "居合", special: "iaido",
+  { tier: 7, name: "おおかみ", title: "一番の剣士", trait: "速く重く、居合の一太刀が待つ",
+    stage: "神社", specialName: "居合", special: "iaido",
     hp: 600, dmg: 22, telegraphSec: 0.5, aggression: 0.72,
     guardP: 0.4, feintP: 0.22, counterP: 0.46, speed: 174,
     reach: 112, prefRange: 130, body: "#4527a0", robe: "#311b92",
     accent: "#ffe082", sky: ["#0b1030", "#283593"], size: 1.08, accessory: "crown" },
-  { tier: 8, name: "星剣王", title: "伝説", trait: "剣気波と居合を持つ伝説。再戦でさらに読んでくる",
+  { tier: 8, name: "とら", title: "伝説", trait: "剣気波と居合を持つ伝説。再戦でさらに読んでくる",
     stage: "月夜の天守", specialName: "剣気波", special: "wave",
     hp: 800, dmg: 30, telegraphSec: 0.44, aggression: 0.76,
     guardP: 0.55, feintP: 0.34, counterP: 0.55, speed: 185,
@@ -2268,12 +2268,12 @@ export interface SlashUpgradeDef {
   baseCost: number;
 }
 export const SLASH_UPGRADES: SlashUpgradeDef[] = [
-  { id: "blade", name: "刃の星屑研ぎ", mark: "刃", color: "#c62828", baseCost: 10 },
-  { id: "body", name: "体の星屑鍛え", mark: "体", color: "#5d4037", baseCost: 9 },
-  { id: "foot", name: "足さばきの星屑", mark: "足", color: "#00838f", baseCost: 9 },
-  { id: "guard", name: "守りの星屑", mark: "守", color: "#546e7a", baseCost: 9 },
-  { id: "mind", name: "心の星屑", mark: "心", color: "#43a047", baseCost: 10 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "blade", name: "刃の研ぎ", mark: "刃", color: "#c62828", baseCost: 10 },
+  { id: "body", name: "体の鍛え", mark: "体", color: "#5d4037", baseCost: 9 },
+  { id: "foot", name: "足さばきの強化", mark: "足", color: "#00838f", baseCost: 9 },
+  { id: "guard", name: "守りの強化", mark: "守", color: "#546e7a", baseCost: 9 },
+  { id: "mind", name: "心の強化", mark: "心", color: "#43a047", baseCost: 10 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const slashUpgradeCost = (def: SlashUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -2322,8 +2322,8 @@ export function slashUpgradeText(id: string, lv: number): string {
 // slingshot's output before threat scaling (pve-ui).
 export type BossPattern = "fan" | "aim" | "beam" | "wave" | "rain" | "charge";
 export const BOSS_PATTERN_NAME: Record<BossPattern, string> = {
-  fan: "扇弾", aim: "狙撃弾", beam: "星光柱",
-  wave: "衝撃波", rain: "星降り", charge: "突進",
+  fan: "扇弾", aim: "狙撃弾", beam: "光の柱",
+  wave: "衝撃波", rain: "星の雨", charge: "突進",
 };
 export interface BossDef {
   tier: number;
@@ -2351,39 +2351,39 @@ export interface BossDef {
     "jelly" | "dragon" | "crown" | "star";
 }
 export const BOSS_OPPONENTS: BossDef[] = [
-  { tier: 1, name: "ゴレム・ポン", title: "岩の番人", trait: "扇弾と衝撃波。予告を見て横へ逃げ、隙に撃ち込もう",
-    stage: "星屑の採石場", hpSec: 108, dmg: 8, telegraphSec: 0.7,
+  { tier: 1, name: "くま", title: "岩の番人", trait: "扇弾と衝撃波。予告を見て横へ逃げ、隙に撃ち込もう",
+    stage: "採石場", hpSec: 108, dmg: 8, telegraphSec: 0.7,
     recoverSec: 2.2, idleSec: 0.71, patterns: ["fan", "wave"],
     phase2: "aim", phase3: "fan",
     weak: "wave", weakText: "衝撃波のあとは跳ね上がって隙が長い",
     combo: ["wave", "fan"],
     body: "#8d6e63", dark: "#4e342e", accent: "#ffd54f",
     sky: ["#1b2a4a", "#3d5a80"], size: 1.0, shape: "golem" },
-  { tier: 2, name: "ルナモス", title: "月夜の蛾", trait: "狙撃弾を重ねてくる。動き続けると狙いがずれる",
+  { tier: 2, name: "が", title: "夜の蛾", trait: "狙撃弾を重ねてくる。動き続けると狙いがずれる",
     stage: "月明かりの森", hpSec: 112, dmg: 9, telegraphSec: 0.65,
     recoverSec: 2.05, idleSec: 0.67, patterns: ["aim", "fan"],
     phase2: "rain", phase3: "aim",
-    weak: "rain", weakText: "星降りのあとは翅を休めて隙が長い",
+    weak: "rain", weakText: "星の雨のあとは翅を休めて隙が長い",
     combo: ["aim", "rain"],
     body: "#b39ddb", dark: "#4527a0", accent: "#fff9c4",
     sky: ["#141b3d", "#37474f"], size: 0.94, shape: "moth" },
-  { tier: 3, name: "ウミヘビ・ナギ", title: "潮の主", trait: "星降りと突進。光る柱の間へ逃げよう",
-    stage: "星屑の入り江", hpSec: 128, dmg: 12, telegraphSec: 0.61,
+  { tier: 3, name: "へび", title: "海の主", trait: "星の雨と突進。光る柱の間へ逃げよう",
+    stage: "入り江", hpSec: 128, dmg: 12, telegraphSec: 0.61,
     recoverSec: 1.95, idleSec: 0.63, patterns: ["rain", "charge"],
     phase2: "wave", phase3: "rain",
     weak: "charge", weakText: "突進のあとは体が伸び切って隙が長い",
     combo: ["rain", "charge"],
     body: "#26a69a", dark: "#004d40", accent: "#b2dfdb",
     sky: ["#0a2e3a", "#00695c"], size: 1.04, shape: "serpent" },
-  { tier: 4, name: "タテガミ騎士", title: "鉄壁の騎士", trait: "星光柱と突進。柱の予告が消える前に横へ",
+  { tier: 4, name: "しか", title: "鉄壁", trait: "光の柱と突進。柱の予告が消える前に横へ",
     stage: "城門前の広場", hpSec: 130, dmg: 14, telegraphSec: 0.58,
     recoverSec: 1.85, idleSec: 0.60, patterns: ["beam", "charge"],
     phase2: "fan", phase3: "beam",
-    weak: "beam", weakText: "星光柱のあとは剣を支えに隙が長い",
+    weak: "beam", weakText: "光の柱のあとは剣を支えに隙が長い",
     combo: ["beam", "charge"],
     body: "#78909c", dark: "#263238", accent: "#ffcc80",
     sky: ["#102a43", "#335c81"], size: 1.06, shape: "knight" },
-  { tier: 5, name: "クラゲ姫", title: "深海の姫", trait: "星降りと扇弾が重なる。ガードも混ぜよう",
+  { tier: 5, name: "くらげ", title: "深い海の姫", trait: "星の雨と扇弾が重なる。ガードも混ぜよう",
     stage: "深海の宮殿", hpSec: 130, dmg: 16, telegraphSec: 0.55,
     recoverSec: 1.75, idleSec: 0.57, patterns: ["rain", "fan"],
     phase2: "aim", phase3: "rain",
@@ -2391,7 +2391,7 @@ export const BOSS_OPPONENTS: BossDef[] = [
     combo: ["rain", "fan"],
     body: "#f48fb1", dark: "#880e4f", accent: "#fce4ec",
     sky: ["#0d1b3e", "#4a148c"], size: 0.98, shape: "jelly" },
-  { tier: 6, name: "ホムラ竜", title: "炎の竜", trait: "突進のあと衝撃波。回避の無敵で抜けよう",
+  { tier: 6, name: "りゅう", title: "炎の竜", trait: "突進のあと衝撃波。回避の無敵で抜けよう",
     stage: "溶岩の火口", hpSec: 128, dmg: 18, telegraphSec: 0.52,
     recoverSec: 1.65, idleSec: 0.54, patterns: ["charge", "wave"],
     phase2: "fan", phase3: "charge",
@@ -2399,16 +2399,16 @@ export const BOSS_OPPONENTS: BossDef[] = [
     combo: ["charge", "wave"],
     body: "#e64a19", dark: "#7f1d1d", accent: "#ffecb3",
     sky: ["#3d1d4e", "#ad1457"], size: 1.1, shape: "dragon" },
-  { tier: 7, name: "ホシカン王", title: "星冠の王", trait: "星光柱と狙撃弾。予告が短い分、隙は確実に",
-    stage: "星屑の玉座", hpSec: 130, dmg: 20, telegraphSec: 0.49,
+  { tier: 7, name: "おおかみ", title: "一番強い王", trait: "光の柱と狙撃弾。予告が短い分、隙は確実に",
+    stage: "銀の玉座", hpSec: 130, dmg: 20, telegraphSec: 0.49,
     recoverSec: 1.55, idleSec: 0.52, patterns: ["beam", "aim"],
     phase2: "rain", phase3: "beam",
     weak: "aim", weakText: "狙撃弾のあとは玉座へ戻るまで隙が長い",
     combo: ["beam", "aim"],
     body: "#5e35b1", dark: "#311b92", accent: "#ffe082",
     sky: ["#0b1030", "#283593"], size: 1.08, shape: "crown" },
-  { tier: 8, name: "星喰らい", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに読んでくる",
-    stage: "星の終わりの空", hpSec: 125, dmg: 22, telegraphSec: 0.46,
+  { tier: 8, name: "くじら", title: "伝説", trait: "全ての技を持つ伝説。再戦でさらに読んでくる",
+    stage: "空の上", hpSec: 125, dmg: 22, telegraphSec: 0.46,
     recoverSec: 1.45, idleSec: 0.49, patterns: ["fan", "beam", "charge"],
     phase2: "rain", phase3: "aim",
     weak: "charge", weakText: "突進のあとは核がむき出しで隙が長い",
@@ -2540,12 +2540,12 @@ export interface BossUpgradeDef {
   baseCost: number;
 }
 export const BOSS_UPGRADES: BossUpgradeDef[] = [
-  { id: "fang", name: "牙の星屑研ぎ", mark: "牙", color: "#c62828", baseCost: 10 },
-  { id: "body", name: "体の星屑鍛え", mark: "体", color: "#5d4037", baseCost: 9 },
-  { id: "foot", name: "足さばきの星屑", mark: "足", color: "#00838f", baseCost: 9 },
-  { id: "guard", name: "守りの星屑", mark: "守", color: "#546e7a", baseCost: 9 },
-  { id: "core", name: "核を穿つ星屑", mark: "核", color: "#f9a825", baseCost: 10 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#43a047", baseCost: 12 },
+  { id: "fang", name: "牙の研ぎ", mark: "牙", color: "#c62828", baseCost: 10 },
+  { id: "body", name: "体の鍛え", mark: "体", color: "#5d4037", baseCost: 9 },
+  { id: "foot", name: "足さばきの強化", mark: "足", color: "#00838f", baseCost: 9 },
+  { id: "guard", name: "守りの強化", mark: "守", color: "#546e7a", baseCost: 9 },
+  { id: "core", name: "核を穿つ力", mark: "核", color: "#f9a825", baseCost: 10 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#43a047", baseCost: 12 },
 ];
 export const bossUpgradeCost = (def: BossUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -2590,9 +2590,9 @@ export interface PuttTourDef {
   target: number; // total strokes to win, before rematch
 }
 export const PUTT_TOURS: PuttTourDef[] = [
-  { tier: 1, name: "星屑の巡り", desc: "素直な芝と緩い傾斜。読みの基本を覚える巡り",
+  { tier: 1, name: "星空の巡り", desc: "素直な芝と緩い傾斜。読みの基本を覚える巡り",
     courses: [0, 2, 11], pars: [3, 3, 3], target: 8 },
-  { tier: 2, name: "月影の巡り", desc: "芝の目が強く、真っすぐ打っても曲がる巡り",
+  { tier: 2, name: "月明かりの巡り", desc: "芝の目が強く、真っすぐ打っても曲がる巡り",
     courses: [1, 9, 14], pars: [3, 3, 3], target: 8 },
   { tier: 3, name: "岩と橋の巡り", desc: "岩と壁の跳ね返りを読む巡り",
     courses: [4, 13, 8], pars: [3, 3, 3], target: 9 },
@@ -2629,12 +2629,12 @@ export interface PuttUpgradeDef {
   baseCost: number;
 }
 export const PUTT_UPGRADES: PuttUpgradeDef[] = [
-  { id: "putter", name: "パターの星屑", mark: "打", color: "#2e7d32", baseCost: 10 },
-  { id: "read", name: "芝読みの星屑", mark: "読", color: "#00838f", baseCost: 9 },
-  { id: "spin", name: "回転の星屑", mark: "回", color: "#6a1b9a", baseCost: 9 },
-  { id: "cup", name: "カップの星屑", mark: "穴", color: "#c62828", baseCost: 10 },
-  { id: "calm", name: "静かな星屑", mark: "静", color: "#546e7a", baseCost: 9 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "putter", name: "パターの強化", mark: "打", color: "#2e7d32", baseCost: 10 },
+  { id: "read", name: "芝読みの強化", mark: "読", color: "#00838f", baseCost: 9 },
+  { id: "spin", name: "回転の強化", mark: "回", color: "#6a1b9a", baseCost: 9 },
+  { id: "cup", name: "カップの強化", mark: "穴", color: "#c62828", baseCost: 10 },
+  { id: "calm", name: "静かな構え", mark: "静", color: "#546e7a", baseCost: 9 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const puttUpgradeCost = (def: PuttUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -2708,7 +2708,7 @@ export function puttUpgradeText(id: string, lv: number): string {
     case "putter": return `強さの溜まる速さ -${Math.round((1 - puttChargeMul(lv)) * 100)}%`;
     case "read": return `転がり予測の点 ${puttGuideSec(lv).toFixed(2)}秒分`;
     case "spin": return `回転の効き +${Math.round((puttSpinMul(lv) - 1) * 100)}%`;
-    case "cup": return `カップ判定の半径 +${puttCupBonus(lv).toFixed(1)}px`;
+    case "cup": return `カップ判定の大きさ +${puttCupBonus(lv).toFixed(1)}`;
     case "calm": return `芝の目の影響 -${Math.round((1 - puttCalmMul(lv)) * 100)}%`;
     case "harvest": return `持ち帰る芝の星屑 +${lv * 10}%`;
     default: return "";
@@ -2754,15 +2754,15 @@ export interface FishDef {
   desc: string;
 }
 export const FISH_DEFS: FishDef[] = [
-  // 星屑の池
-  { id: "funa", name: "星屑フナ", tier: 1, rarity: 0, pts: 95, pull: 0.72, stamina: 0.8, pattern: "steady", feint: 0, color: "#90caf9", accent: "#e3f2fd", shape: "round", size: 34, desc: "池の主役。素直に引く" },
+  // 星空の池
+  { id: "funa", name: "池のフナ", tier: 1, rarity: 0, pts: 95, pull: 0.72, stamina: 0.8, pattern: "steady", feint: 0, color: "#90caf9", accent: "#e3f2fd", shape: "round", size: 34, desc: "池の主役。素直に引く" },
   { id: "dojo", name: "泥星ドジョウ", tier: 1, rarity: 0, pts: 95, pull: 0.78, stamina: 0.85, pattern: "diver", feint: 1, color: "#a1887f", accent: "#d7ccc8", shape: "eel", size: 38, desc: "底へ潜って粘る" },
   { id: "ayu", name: "銀鱗アユ", tier: 1, rarity: 1, pts: 140, pull: 0.95, stamina: 0.95, pattern: "runner", feint: 1, color: "#eceff1", accent: "#80cbc4", shape: "long", size: 42, desc: "左右へ走り回る" },
   { id: "nijimasu", name: "虹鱗ニジマス", tier: 1, rarity: 2, pts: 200, pull: 1.18, stamina: 1.12, pattern: "jumper", feint: 1, color: "#f48fb1", accent: "#fff59d", shape: "long", size: 46, desc: "跳ねて糸を緩めに来る" },
   { id: "koi", name: "金鱗コイ", tier: 1, rarity: 3, pts: 280, pull: 1.42, stamina: 1.38, pattern: "stubborn", feint: 2, color: "#ffd54f", accent: "#ff8f00", shape: "round", size: 54, desc: "池の大物。重くて粘る" },
-  // 月影の川
+  // 月明かりの川
   { id: "haya", name: "苔星ハヤ", tier: 2, rarity: 0, pts: 95, pull: 0.8, stamina: 0.84, pattern: "runner", feint: 0, color: "#a5d6a7", accent: "#33691e", shape: "long", size: 36, desc: "流れに乗って走る" },
-  { id: "tsukiayu", name: "月影アユ", tier: 2, rarity: 1, pts: 145, pull: 1.0, stamina: 0.98, pattern: "runner", feint: 1, color: "#b0bec5", accent: "#eceff1", shape: "long", size: 44, desc: "月明かりに銀色に光る" },
+  { id: "tsukiayu", name: "月明かりのアユ", tier: 2, rarity: 1, pts: 145, pull: 1.0, stamina: 0.98, pattern: "runner", feint: 1, color: "#b0bec5", accent: "#eceff1", shape: "long", size: 44, desc: "月明かりに銀色に光る" },
   { id: "iwana", name: "渓流イワナ", tier: 2, rarity: 1, pts: 145, pull: 1.04, stamina: 1.02, pattern: "steady", feint: 1, color: "#8d6e63", accent: "#ffecb3", shape: "long", size: 46, desc: "岩陰から力強く引く" },
   { id: "yamame", name: "銀河ヤマメ", tier: 2, rarity: 2, pts: 205, pull: 1.26, stamina: 1.16, pattern: "jumper", feint: 2, color: "#7986cb", accent: "#e8eaf6", shape: "long", size: 48, desc: "星空の斑点で跳ねる" },
   { id: "takikoi", name: "滝登りコイ", tier: 2, rarity: 3, pts: 285, pull: 1.52, stamina: 1.42, pattern: "surge", feint: 1, color: "#ef9a9a", accent: "#ffffff", shape: "round", size: 56, desc: "滝を登る勢いで突進する" },
@@ -2778,17 +2778,17 @@ export const FISH_DEFS: FishDef[] = [
   { id: "tai", name: "潮騒タイ", tier: 4, rarity: 2, pts: 210, pull: 1.42, stamina: 1.24, pattern: "steady", feint: 1, color: "#ef5350", accent: "#ffcdd2", shape: "round", size: 54, desc: "入り江の王様。力強い" },
   { id: "hirame", name: "紅星ヒラメ", tier: 4, rarity: 2, pts: 210, pull: 1.46, stamina: 1.28, pattern: "diver", feint: 2, color: "#ec407a", accent: "#fce4ec", shape: "flat", size: 56, desc: "底から急に浮き上がる" },
   { id: "buri", name: "渦巻ブリ", tier: 4, rarity: 3, pts: 295, pull: 1.66, stamina: 1.5, pattern: "surge", feint: 1, color: "#26a69a", accent: "#e0f2f1", shape: "tuna", size: 62, desc: "渦を巻いて突進する" },
-  // 星冠の海
+  // 大物の海
   { id: "saba", name: "青星サバ", tier: 5, rarity: 0, pts: 105, pull: 1.03, stamina: 1.01, pattern: "runner", feint: 1, color: "#42a5f5", accent: "#bbdefb", shape: "long", size: 44, desc: "青い背で走り続ける" },
   { id: "sanma", name: "銀波サンマ", tier: 5, rarity: 1, pts: 150, pull: 1.25, stamina: 1.13, pattern: "jumper", feint: 1, color: "#cfd8dc", accent: "#78909c", shape: "long", size: 50, desc: "波間を跳ねて逃げる" },
-  { id: "katsuo", name: "星屑カツオ", tier: 5, rarity: 2, pts: 215, pull: 1.55, stamina: 1.35, pattern: "surge", feint: 1, color: "#5c6bc0", accent: "#e8eaf6", shape: "tuna", size: 58, desc: "止まらず突進し続ける" },
+  { id: "katsuo", name: "海のカツオ", tier: 5, rarity: 2, pts: 215, pull: 1.55, stamina: 1.35, pattern: "surge", feint: 1, color: "#5c6bc0", accent: "#e8eaf6", shape: "tuna", size: 58, desc: "止まらず突進し続ける" },
   { id: "ankou", name: "深海アンコウ", tier: 5, rarity: 3, pts: 300, pull: 1.77, stamina: 1.60, pattern: "diver", feint: 2, color: "#4db6ac", accent: "#fff59d", shape: "angler", size: 60, desc: "提灯の光で誘って潜る" },
-  { id: "maguro", name: "星冠マグロ", tier: 5, rarity: 4, pts: 420, pull: 1.97, stamina: 1.77, pattern: "surge", feint: 1, color: "#ba68c8", accent: "#f3e5f5", shape: "tuna", size: 68, desc: "星冠の海の伝説" },
-  // 深淵の星海
+  { id: "maguro", name: "大きなマグロ", tier: 5, rarity: 4, pts: 420, pull: 1.97, stamina: 1.77, pattern: "surge", feint: 1, color: "#ba68c8", accent: "#f3e5f5", shape: "tuna", size: 68, desc: "大物の海の伝説" },
+  // 深い海
   { id: "mebaru", name: "闇星メバル", tier: 6, rarity: 1, pts: 155, pull: 1.33, stamina: 1.19, pattern: "steady", feint: 1, color: "#7e57c2", accent: "#d1c4e9", shape: "round", size: 50, desc: "闇の中で目だけ光る" },
   { id: "kurageuo", name: "幽光クラゲ魚", tier: 6, rarity: 2, pts: 220, pull: 1.61, stamina: 1.39, pattern: "diver", feint: 2, color: "#80deea", accent: "#e0f7fa", shape: "angler", size: 56, desc: "幽かに光って潜る" },
-  { id: "shinenankou", name: "深淵アンコウ", tier: 6, rarity: 3, pts: 310, pull: 1.87, stamina: 1.67, pattern: "diver", feint: 2, color: "#26c6da", accent: "#fff59d", shape: "angler", size: 64, desc: "深淵の提灯。重く潜る" },
-  { id: "kajiki", name: "星喰いカジキ", tier: 6, rarity: 4, pts: 430, pull: 2.07, stamina: 1.85, pattern: "surge", feint: 2, color: "#283593", accent: "#e3c565", shape: "tuna", size: 72, desc: "星を喰らう剣の魚" },
+  { id: "shinenankou", name: "深い海のアンコウ", tier: 6, rarity: 3, pts: 310, pull: 1.87, stamina: 1.67, pattern: "diver", feint: 2, color: "#26c6da", accent: "#fff59d", shape: "angler", size: 64, desc: "深い海の提灯。重く潜る" },
+  { id: "kajiki", name: "大きなカジキ", tier: 6, rarity: 4, pts: 430, pull: 2.07, stamina: 1.85, pattern: "surge", feint: 2, color: "#283593", accent: "#e3c565", shape: "tuna", size: 72, desc: "剣のような鼻の魚" },
   { id: "kujirauo", name: "銀河クジラ魚", tier: 6, rarity: 4, pts: 430, pull: 2.00, stamina: 2.00, pattern: "stubborn", feint: 1, color: "#1565c0", accent: "#bbdefb", shape: "whale", size: 78, desc: "銀河を泳ぐ最大の魚" },
 ];
 export const FISH_RARITY_NAME = ["よく見る", "珍しい", "貴重", "大物", "伝説"] as const;
@@ -2806,10 +2806,10 @@ export interface FishSpotDef {
   scene: "pond" | "river" | "lake" | "cove" | "sea" | "abyss";
 }
 export const FISH_SPOTS: FishSpotDef[] = [
-  { tier: 1, name: "星屑の池", desc: "穏やかな池。合わせも引きも優しい入門の釣り場",
+  { tier: 1, name: "星空の池", desc: "穏やかな池。合わせも引きも優しい入門の釣り場",
     sky: ["#0b3550", "#1565c0"], water: "#1e88e5", deep: "#0d47a1",
     windowMul: 1.15, target: 640, weights: [34, 26, 22, 13, 5], scene: "pond" },
-  { tier: 2, name: "月影の川", desc: "流れが速く、魚が左右へ走る川",
+  { tier: 2, name: "月明かりの川", desc: "流れが速く、魚が左右へ走る川",
     sky: ["#123524", "#1b5e20"], water: "#1b7a6b", deep: "#004d40",
     windowMul: 1.05, target: 710, weights: [30, 26, 22, 15, 7], scene: "river" },
   { tier: 3, name: "蛍火の湖", desc: "蛍の光る湖。底へ潜る魚が多い",
@@ -2818,10 +2818,10 @@ export const FISH_SPOTS: FishSpotDef[] = [
   { tier: 4, name: "潮騒の入り江", desc: "潮の満ち引きで魚の引きが重くなる入り江",
     sky: ["#263238", "#00695c"], water: "#00838f", deep: "#004d5a",
     windowMul: 0.94, target: 660, weights: [30, 27, 21, 15, 7], scene: "cove" },
-  { tier: 5, name: "星冠の海", desc: "大物が集まる海。合わせは一瞬、引きは重い",
+  { tier: 5, name: "大物の海", desc: "大物が集まる海。合わせは一瞬、引きは重い",
     sky: ["#0d1b3e", "#1565c0"], water: "#0d47a1", deep: "#06265c",
     windowMul: 0.86, target: 760, weights: [30, 28, 22, 14, 6], scene: "sea" },
-  { tier: 6, name: "深淵の星海", desc: "星明かりの届かない深淵。伝説の魚が眠る",
+  { tier: 6, name: "深い海", desc: "星明かりの届かない深い海。伝説の魚が眠る",
     sky: ["#050510", "#1a1040"], water: "#311b92", deep: "#0a0620",
     windowMul: 0.78, target: 800, weights: [26, 28, 24, 14, 8], scene: "abyss" },
 ];
@@ -2852,12 +2852,12 @@ export interface FishUpgradeDef {
   baseCost: number;
 }
 export const FISH_UPGRADES: FishUpgradeDef[] = [
-  { id: "hook", name: "合わせの星屑", mark: "合", color: "#c62828", baseCost: 9 },
-  { id: "line", name: "糸の星屑", mark: "糸", color: "#00838f", baseCost: 10 },
-  { id: "reel", name: "リールの星屑", mark: "巻", color: "#2e7d32", baseCost: 9 },
-  { id: "bait", name: "餌の星屑", mark: "餌", color: "#ef6c00", baseCost: 10 },
-  { id: "net", name: "網の星屑", mark: "網", color: "#6a1b9a", baseCost: 9 },
-  { id: "harvest", name: "収穫の星屑袋", mark: "収", color: "#f9a825", baseCost: 12 },
+  { id: "hook", name: "合わせの強化", mark: "合", color: "#c62828", baseCost: 9 },
+  { id: "line", name: "糸の強化", mark: "糸", color: "#00838f", baseCost: 10 },
+  { id: "reel", name: "リールの強化", mark: "巻", color: "#2e7d32", baseCost: 9 },
+  { id: "bait", name: "餌の強化", mark: "餌", color: "#ef6c00", baseCost: 10 },
+  { id: "net", name: "網の強化", mark: "網", color: "#6a1b9a", baseCost: 9 },
+  { id: "harvest", name: "収穫の袋", mark: "収", color: "#f9a825", baseCost: 12 },
 ];
 export const fishUpgradeCost = (def: FishUpgradeDef, lv: number): number =>
   Math.round(def.baseCost * Math.pow(1.6, Math.max(0, lv)));
@@ -3099,17 +3099,17 @@ export function gearEffectText(kind: PlayKind, power: number): string {
       return `合わせの猶予+${(e * 0.05).toFixed(2)}秒・巻き取り+${Math.round(e * 2)}%・糸の張り-${Math.round(e * 2)}%・珍しい魚+${Math.round(e * 4)}%（竿の効きは強さ5まで）`;
     }
     case "archery":
-      return `当たり判定+${p * 6}px・得点+${p * 9}%`;
+      return `当たり判定+${p * 6}・得点+${p * 9}%`;
     case "golf":
-      return `カップ判定の半径${(13 + p * 2.2).toFixed(1)}px・転がりの減速が安定`;
+      return `カップ判定の大きさ${(13 + p * 2.2).toFixed(1)}・転がりの減速が安定`;
     case "bowling":
-      return `ピンの連鎖範囲+${p * 10}px・連鎖確率+${p * 10}%`;
+      return `ピンの連鎖範囲+${p * 10}・連鎖確率+${p * 10}%`;
     case "crane":
-      return `掴める幅${40 + p * 11}px・落とす確率-${p * 16}%`;
+      return `掴める幅${40 + p * 11}・落とす確率-${p * 16}%`;
     case "stack":
-      return `最初の幅${230 + p * 26}px・ぴったり判定+${p * 5}px・動きが遅い`;
+      return `最初の幅${230 + p * 26}・ぴったり判定+${p * 5}・動きが遅い`;
     case "maze":
-      return `制限時間${40 + p * 6}秒・玉の速さ+${p * 11}%・星の判定+${p * 6}px`;
+      return `制限時間${40 + p * 6}秒・玉の速さ+${p * 11}%・星の判定+${p * 6}`;
     case "speed":
       return `機械が出す間隔${(1.45 / (1 + p * 0.4)).toFixed(2)}秒${p >= 2 ? "・出せるカードが光る" : ""}`;
     case "memory":
@@ -3141,7 +3141,7 @@ export function gearEffectText(kind: PlayKind, power: number): string {
     case "mines":
       return `地雷${Math.max(2, 10 - Math.floor(p * 0.9))}個${p >= 2 ? "・安全なマスが光る" : ""}`;
     case "breakout":
-      return `バーの長さ${Math.min(300, 104 + p * 18)}px・ボールの速さ-${p * 5}%`;
+      return `バーの長さ${Math.min(300, 104 + p * 18)}・ボールの速さ-${p * 5}%`;
     case "snake":
       return `星1個+${p * 8}点・金の星の確率${(16 + p * 2.5).toFixed(1)}%${p >= 3 ? "・星が2個出る" : ""}`;
     case "blocks":
@@ -3187,21 +3187,21 @@ export function gearEffectText(kind: PlayKind, power: number): string {
     case "connect4":
       return `機械が迷う確率${Math.round(Math.min(0.6, p * 0.045) * 100)}%・勝つと+${p * 30}点${p >= 2 ? "・良い列が光る" : ""}`;
     case "airhockey":
-      return `マレットの半径${30 + Math.min(11, p)}・相手の速さ-${Math.round(Math.min(0.18, p * 0.016) * 100)}%`;
+      return `マレットの大きさ${30 + Math.min(11, p)}・相手の速さ-${Math.round(Math.min(0.18, p * 0.016) * 100)}%`;
     case "baseball":
       return `芯の猶予±${(0.09 + p * 0.012).toFixed(3)}秒・球が遅い${p >= 2 ? "・球種が見える" : ""}`;
     case "soccerpk":
-      return `キーパーの届く半径-${Math.min(40, p * 3)}px・ゴールごとに+${p * 8}点`;
+      return `キーパーの届く範囲-${Math.min(40, p * 3)}・ゴールごとに+${p * 8}点`;
     case "boxing":
       return `予告時間が${(p * 0.03).toFixed(2)}秒長く・パンチの威力+${(p * 0.35).toFixed(1)}`;
     case "billiards":
-      return `狙いの線+${p * 30}px・ポケット半径${22 + Math.min(14, p * 1.5)}px`;
+      return `狙いの線+${p * 30}・ポケットの大きさ${22 + Math.min(14, p * 1.5)}`;
     case "ski":
-      return `曲がる速さ+${p * 4}%・門の半分の幅+${Math.min(44, p * 4)}px`;
+      return `曲がる速さ+${p * 4}%・門の半分の幅+${Math.min(44, p * 4)}`;
     case "hitblow":
       return `機械が迷う確率+${Math.min(42, p * 6)}%${p >= 3 ? "・3回目でヒント" : ""}`;
     case "crash":
-      return `墜落点+${(Math.min(10, p) * 0.15).toFixed(2)}%（還元率が少し上がる）`;
+      return `墜落点+${(Math.min(10, p) * 0.15).toFixed(2)}%（少し有利になる）`;
     case "tightrope":
       return `揺れの増え方-${Math.min(4, p) * 6}%・星の得点は変わらない`;
   }
@@ -3213,23 +3213,23 @@ export function gearEffectText(kind: PlayKind, power: number): string {
 // every plaza prize, forever, through rebirth. Winning
 // and high scores roll more drops at better odds.
 export const GAMBLE_RARITIES = [
-  "ノーマル", "レア", "スーパーレア", "ウルトラレア",
-  "レジェンド", "ミシック",
+  "普通", "珍しい", "とても珍しい", "すごく珍しい",
+  "伝説級", "最高級",
 ] as const;
 const GAMBLE_ITEM_NAMES: string[][] = [
-  ["星屑チップ", "銅のサイコロ", "幸運の羽根", "赤いルーレット玉",
-   "銀の蹄鉄", "星のトランプ", "小さな金貨袋", "光るビンゴ玉"],
-  ["金のサイコロ", "月影チップ", "幸運の四つ葉", "銀のダーツ",
-   "星屑の蹄鉄", "金のビンゴ玉", "虹色スクラッチ", "狐の金貨"],
-  ["星冠チップ", "ダイヤのサイコロ", "黄金の蹄鉄", "星屑ルーレット盤",
-   "月影の金貨袋", "虹のトランプ", "星のジャックポット玉", "金のパチンコ玉"],
-  ["銀河チップ", "星神のサイコロ", "無量大数の小判", "宇宙ルーレット盤",
-   "星屑の大金貨袋", "幻のスクラッチ", "黄金のパチンコ台の鍵", "星冠の蹄鉄"],
-  ["無量大数チップ", "星神の王冠", "銀河のジャックポット", "宇宙の金貨山",
-   "星屑宇宙の鍵", "幻影の大当たり札", "無量大数の蹄鉄", "星神のルーレット盤"],
-  ["無量大数^4の王冠", "星屑宇宙の証", "大当たりの神像",
-   "無限ジャックポットの心臓", "星神の大金貨", "宇宙一の幸運",
-   "無量大数^4チップ", "ギャンブルの神のサイコロ"],
+  ["銀のチップ", "銅のサイコロ", "幸運の羽根", "赤いルーレット玉",
+   "小さな蹄鉄", "星柄のトランプ", "小さな金貨袋", "光るビンゴ玉"],
+  ["金のサイコロ", "金のチップ", "幸運の四つ葉", "銀のダーツ",
+   "銀の蹄鉄", "金のビンゴ玉", "虹色スクラッチ", "狐の金貨"],
+  ["ダイヤのチップ", "ダイヤのサイコロ", "黄金の蹄鉄", "銀のルーレット盤",
+   "金の金貨袋", "虹のトランプ", "ジャックポット玉", "金のパチンコ玉"],
+  ["大きなチップ", "最高のサイコロ", "無量大数の小判", "大きなルーレット盤",
+   "銀の大金貨袋", "金のスクラッチ", "黄金のパチンコ台の鍵", "ダイヤの蹄鉄"],
+  ["無量大数チップ", "最高の王冠", "大きなジャックポット", "大きな金貨山",
+   "宇宙の鍵", "金の大当たり札", "無量大数の蹄鉄", "最高のルーレット盤"],
+  ["無量大数^4の王冠", "宇宙の証", "大当たりの置物",
+   "一番大きなジャックポット玉", "最高の大金貨", "一番の幸運",
+   "無量大数^4チップ", "一番のサイコロ"],
 ];
 export interface GambleItemDef {
   id: string;

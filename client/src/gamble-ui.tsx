@@ -799,12 +799,12 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
 // ---------- 星屑競馬 ----------
 
 const RACERS = [
-  { name: "アカギツネ", color: "#e65100", weight: 30 },
-  { name: "ユキギツネ", color: "#90a4ae", weight: 24 },
-  { name: "ホシギツネ", color: "#f9a825", weight: 19 },
-  { name: "ツキギツネ", color: "#5e35b1", weight: 13 },
-  { name: "カゼギツネ", color: "#00897b", weight: 9 },
-  { name: "ヨルギツネ", color: "#263238", weight: 5 },
+  { name: "きつね", color: "#e65100", weight: 30 },
+  { name: "うさぎ", color: "#90a4ae", weight: 24 },
+  { name: "たぬき", color: "#f9a825", weight: 19 },
+  { name: "りす", color: "#5e35b1", weight: 13 },
+  { name: "しか", color: "#00897b", weight: 9 },
+  { name: "うま", color: "#263238", weight: 5 },
 ] as const;
 const RACE_TOTAL = RACERS.reduce((a, r) => a + r.weight, 0);
 // odds carry a small house margin: every fox returns

@@ -709,7 +709,7 @@ export function PlayScreen(props: PlayScreenProps) {
               </button>
               <button
                 type="button"
-                aria-label="勝負アリーナ（機械と直接対決するエアホッケー・バッティング・PK・ボクシング）を見る"
+                aria-label="勝負アリーナ（機械と直接対決するエアホッケー・バッティング・キック対決・ボクシング）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white"
                 }`}
@@ -717,7 +717,7 @@ export function PlayScreen(props: PlayScreenProps) {
               >
                 勝負アリーナ
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
-                  エアホッケー・バッティング・PK・ボクシング（機械が本気で相手）
+                  エアホッケー・バッティング・キック対決・ボクシング（機械が本気で相手）
                 </span>
               </button>
               <button
@@ -1079,13 +1079,13 @@ export function PlayScreen(props: PlayScreenProps) {
                       </span>
                       <span className={`mt-1 block font-black leading-snug ${perf ? "text-[16.5px]" : "text-[15px]"}`}>
                         強さ{g.power}・効果：{gearEffectText(g.kind, g.power)}
-                        ・報酬+{(g.power * 4).toFixed(1)}%
+                        ・報酬+{(g.power * 1).toFixed(0)}%
                         {equipped
                           ? "（いまの効果）"
                           : g.power > gear.power
-                            ? `（いまより報酬+${((g.power - gear.power) * 4).toFixed(1)}%）`
+                            ? `（いまより報酬+${((g.power - gear.power) * 1).toFixed(0)}%）`
                             : g.power < gear.power
-                              ? `（いまより報酬-${((gear.power - g.power) * 4).toFixed(1)}%）`
+                              ? `（いまより報酬-${((gear.power - g.power) * 1).toFixed(0)}%）`
                               : ""}
                       </span>
                       <span className={`mt-1 inline-block rounded-full px-3 py-1 font-black tabular-nums ${
@@ -2996,19 +2996,19 @@ function drawArchery(
 
 export const GOLF_COURSES = [
   {
-    name: "星屑グリーン",
+    name: "星空グリーン",
     ball: [86, 332], hole: [624, 92],
     walls: [[300, 60, 26, 190], [470, 220, 26, 150]] as [number, number, number, number][],
     circles: [[392, 322, 34]] as [number, number, number][],
   },
   {
-    name: "月影グリーン",
+    name: "月明かりグリーン",
     ball: [86, 92], hole: [628, 330],
     walls: [[250, 170, 190, 26], [520, 40, 26, 170]] as [number, number, number, number][],
     circles: [[356, 316, 36]] as [number, number, number][],
   },
   {
-    name: "星冠グリーン",
+    name: "大きなグリーン",
     ball: [360, 356], hole: [360, 66],
     walls: [[120, 190, 180, 26], [420, 190, 180, 26]] as [number, number, number, number][],
     circles: [[360, 210, 30]] as [number, number, number][],
@@ -5081,10 +5081,10 @@ function drawBowling(
 // ---------- 星屑クレーン ----------
 
 const PRIZE_KINDS = [
-  { name: "星屑キャンディ", pts: 80, weight: 0.4, color: "#f48fb1", r: 20 },
+  { name: "星柄キャンディ", pts: 80, weight: 0.4, color: "#f48fb1", r: 20 },
   { name: "星のぬいぐるみ", pts: 150, weight: 0.8, color: "#90caf9", r: 26 },
   { name: "金の星", pts: 260, weight: 1.3, color: "#ffd54f", r: 24 },
-  { name: "星冠", pts: 450, weight: 1.9, color: "#ba68c8", r: 28 },
+  { name: "王冠", pts: 450, weight: 1.9, color: "#ba68c8", r: 28 },
 ] as const;
 
 interface Prize { x: number; y: number; hx: number; hy: number; kind: number; taken: boolean }
@@ -5298,7 +5298,7 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
         {s.phase === "move" ? "落として掴む" : "アームが動いている…"}
       </button>
       <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
-        金の星と星冠は重い。中心を掴まないと持ち上げ途中で落ちる
+        金の星と王冠は重い。中心を掴まないと持ち上げ途中で落ちる
       </p>
     </div>
   );

@@ -31,7 +31,7 @@ export interface DeliveryProps {
 type Route = DeliveryRoute;
 const LEGS = DELIVERY_LEGS;
 const TURN_SEC = 12;
-const PLACES = ["星屑郵便局", "翡翠の茶屋", "黄昏の工房", "蒼氷の蔵", "星冠の門前"];
+const PLACES = ["大きな郵便局", "緑の茶屋", "夕方の工房", "氷の蔵", "城の門前"];
 const scoreOf = deliveryScore;
 const runLeg = (c: Courier, route: Route, muddy: boolean) =>
   runDeliveryLeg(c, route, muddy, Math.random);

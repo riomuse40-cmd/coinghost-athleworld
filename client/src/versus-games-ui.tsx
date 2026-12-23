@@ -3986,7 +3986,7 @@ export function SoccerPkGame(props: PkProps) {
       beatenTiers: run.beaten, streakWins: run.wins,
     });
     onFinishRef.current(score, Math.min(1, score / 1500),
-      `PK勝ち抜き挑戦 ${run.wins}連勝` +
+      `キック勝ち抜き挑戦 ${run.wins}連勝` +
       `（ゴール${run.goals}本・蹴の星屑+${shards}個） ${score}点`);
   };
 
@@ -4156,7 +4156,7 @@ export function SoccerPkGame(props: PkProps) {
       props.onPkRun(shards, win ? keeper.tier : 0, s.goals,
         runMode === "shin" && win ? { shinTier: keeper.tier } : undefined);
       onFinishRef.current(score, Math.min(1, score / 1500),
-        `PK対決${runMode === "shin" ? "真剣勝負" : ""} ` +
+        `キック対決${runMode === "shin" ? "真剣勝負" : ""} ` +
         `${keeper.title} ${keeper.name} に${win ? "勝ち" : "負け"}` +
         `（${Math.round(s.raw)}/${target}点・${s.goals}/${PK_KICKS}ゴール` +
         `・蹴の星屑+${shards}個） ${score}点`);
