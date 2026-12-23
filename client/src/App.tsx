@@ -546,9 +546,9 @@ function BulkRow({ options, dark }: {
 }) {
   return (
     <div className="flex flex-wrap gap-1" role="group" aria-label="まとめ買い">
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
-          key={o.label}
+          key={i}
           type="button"
           aria-label={o.aria}
           disabled={o.count < 1}
@@ -568,7 +568,7 @@ function stackBulkOptions(
   return [10, 100, -1].map((want) => {
     const q = stackBulkQuote(base, growth, lv, want, purseLog);
     const label = want < 0 ? `買えるだけ×${fmtCoins(q.count)}`
-      : q.count < want ? `×${fmtCoins(q.count)}` : `×${want}`;
+      : q.count < want ? `×${want}→${fmtCoins(q.count)}段` : `×${want}`;
     return {
       label, count: q.count,
       totalText: q.count > 0 ? `${fmtLog10(q.totalLog)}枚` : "足りない",
@@ -5286,11 +5286,11 @@ export function App() {
                   is given up; shards and blessings remain. */}
               {hud && hud.rebirthUnlocked && (
                 <div id="rebirth-panel" className="mt-4 rounded-2xl bg-[#f3e5f5] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[17px] font-black text-[#4a148c]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span className="min-w-0 text-[17px] font-black text-[#4a148c]">
                       転生{hud.rebirths > 0 ? `（${hud.rebirths}回）` : ""}
                     </span>
-                    <span className="text-right text-[14.5px] font-black text-[#6a1b9a]">
+                    <span className="min-w-0 text-right text-[14.5px] font-black text-[#6a1b9a]">
                       星の欠片 {fmtCoins(hud.shards)}個 ・ コイン{fmtMul(hud.rebirthMul)}
                     </span>
                   </div>
@@ -5362,7 +5362,7 @@ export function App() {
                           type="button"
                           aria-label={`${p.name}を星の欠片${fmtCoins(p.cost)}個で買う`}
                           disabled={hud.shards < p.cost || (p.once && p.lv > 0)}
-                          className="shrink-0 whitespace-nowrap rounded-full bg-[#6a1b9a] px-3 py-2 text-[14.5px] font-black tabular-nums text-white active:scale-[0.97] disabled:bg-[#b39ddb] disabled:opacity-70"
+                          className="min-w-0 shrink rounded-full bg-[#6a1b9a] px-3 py-2 text-[14.5px] font-black tabular-nums text-white active:scale-[0.97] disabled:bg-[#b39ddb] disabled:opacity-70"
                           onClick={() => gameRef.current?.buyRebirthPerk(p.id)}
                         >
                           {p.once && p.lv > 0 ? "購入済み" : `欠片${fmtCoins(p.cost)}個`}
@@ -5376,7 +5376,7 @@ export function App() {
                             const q = rebirthPerkBulkQuote(def, p.lv, want, hud.shards);
                             return {
                               label: want < 0 ? `買えるだけ×${fmtCoins(q.count)}`
-                                : q.count < want ? `×${fmtCoins(q.count)}` : `×${want}`,
+                                : q.count < want ? `×${want}→${fmtCoins(q.count)}段` : `×${want}`,
                               count: q.count,
                               totalText: q.count > 0 ? `欠片${fmtCoins(q.total)}個` : "足りない",
                               aria: `${p.name}を${fmtCoins(q.count)}段まとめて買う（欠片${fmtCoins(q.total)}個・買ったあとの次は欠片${fmtCoins(q.next)}個）`,
@@ -5606,15 +5606,15 @@ export function App() {
                 星屑の祭壇（余ったコインの使い道）
               </div>
               <div className="mt-2 rounded-2xl bg-[#ede7f6] p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-[16.5px] font-black text-[#4527a0]">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[16.5px] font-black text-[#4527a0]">
                     <ItemIcon id="hoshi" size={20} />
                     {(hud?.altarLv ?? 0) > 0
                       ? `祭壇 段階${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
                       : "まだ注いでいない"}
                   </span>
                   {(hud?.altarDonated ?? 0) > 0 && (
-                    <span className="text-right text-[13.5px] font-bold tabular-nums text-[#7e57c2]">
+                    <span className="min-w-0 text-right text-[13.5px] font-bold tabular-nums text-[#7e57c2]">
                       累計 {fmtPurse(hud?.altarDonated ?? 0)}枚
                     </span>
                   )}
@@ -7991,7 +7991,7 @@ export function App() {
                     const totalLog = n > 0 ? rateLog + Math.log10(n) : -1;
                     return {
                       label: want < 0 ? `買えるだけ×${fmtCoins(n)}`
-                        : n < want ? `×${fmtCoins(n)}` : `×${want}`,
+                        : n < want ? `×${want}→${fmtCoins(n)}個` : `×${want}`,
                       count: n,
                       totalText: n > 0 ? `${fmtLog10(totalLog)}枚` : "足りない",
                       aria: `星の欠片を${fmtCoins(n)}個まとめて買う（合計${fmtLog10(totalLog)}枚）`,
@@ -8005,7 +8005,7 @@ export function App() {
                       ? Math.log10(Game.SHARD_SELL) + Math.log10(n) : -1;
                     return {
                       label: want < 0 ? `全部売る×${fmtCoins(n)}`
-                        : n < want ? `×${fmtCoins(n)}` : `×${want}`,
+                        : n < want ? `×${want}→${fmtCoins(n)}個` : `×${want}`,
                       count: n,
                       totalText: n > 0 ? `${fmtLog10(totalLog)}枚` : "なし",
                       aria: `星の欠片を${fmtCoins(n)}個まとめて売る（合計${fmtLog10(totalLog)}枚）`,
@@ -8246,7 +8246,7 @@ export function App() {
                 <p><span className="text-[#f57c00]">操作</span><br />
                   ←→/A・D 移動、上キー／Wキーとスペースは跳ぶキー。↑を押し続けると、着地するたびに
                   跳び直して永遠に跳び続ける（ブロックの下なら買い続ける）。短く押すと低く跳んで、
-                  ↑長押しでは滑空は開かず跳び続ける。滑空は落下が速くなってから↑を押し直したとき開き、滑空中の↓で急降下して速度をため、↓から↑で勢いよく大きく上昇できる（下降したぶんほぼ同じ高さまで登り返せる）。滑空中のダッシュでも、ためた勢いを使って急上昇できる。Vキーか画面上の「滑空 入／切」ボタンで自動発動を切ると、空中で↑を押しても翼が開かず、二段・三段や上長押しの跳び直しだけになる。二段・三段ジャンプは跳びの頂点付近でもう一度押したとき出る。
+                  ↑長押しでは滑空は開かず跳び続ける。滑空は落下が速くなってから↑を押し直したとき開き、滑空中の↓で急降下して速度をため、↓から↑で勢いよく大きく上昇できる（下降したぶんほぼ同じ高さまで登り返せる）。滑空中のダッシュでも、ためた勢いを使って急上昇できる。Vキーか画面上の「滑空 ON/OFF」ボタンで自動発動を切ると、空中で↑を押しても翼が開かず、二段・三段や上長押しの跳び直しだけになる。二段・三段ジャンプは跳びの頂点付近でもう一度押したとき出る。
                   Shiftキー ダッシュ、↓/S しゃがむ（地面で押し続けるとペットとなれ合いが深まる。ペットなしでも伸び・ほりほり・眠るなど。空中では早落下、水色の薄いガラス棚では一瞬押すと下へ抜ける。厚い石の床は抜けられない）、E 入口と店、B ショップ、G エモート、
                   {hud?.duelFound ? "決闘中はF／左クリックで攻撃、Rで武器持ち替え、決闘以外のRはコースのやり直し、" : "Rはコースのやり直し、"}Esc／P ポーズ。スマホは画面の「↑ 跳ぶ」ボタンの長押しでも跳び続ける。
                   進みは自動で保存される。コインや設定が変わるたび、遊んでいるあいだ15秒ごと、
