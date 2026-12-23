@@ -129,6 +129,9 @@ GAMBLE_ITEMS, gambleItemValueLog, PLAY_COLLECTION, PLAY_FEES_LOG, PLAY_GEAR, PLA
 defaultPlayGear, gearEffectText, playGearById, playRatingDelta,
 type PlayKind,
 } from "./play";
+import {
+  settleGhostIncome, settleOfflineGhostIncomeAsync,
+} from "./ghost-settle";
 
 export interface BestRecord {
   time: number;
@@ -3268,6 +3271,18 @@ export const clampMul = (n: number): number =>
   Number.isNaN(n) || n <= 0 ? 1 : Math.min(1e290, n);
 
 // --- purse overflow (coins × 10^coinExp) ---
+// Representation decision (packet
+// main-huge-number-compat-2026-12-23, SPEC-2026-12-23.2):
+// this is already the break_infinity family (mantissa x
+// 10^exponent, prices/rewards in log10), just with the
+// mantissa normalised into [1e290, 1e300) instead of
+// [1, 10). sim/main-huge-number-sim.ts proves add /
+// subtract / compare / display / save round-trip agree
+// with a [1,10)-mantissa reference at 10^100, 10^1000
+// and 10^5000, and that pre-coinExp saves read back
+// unchanged. Migrating the mantissa range would change
+// the save form for no arithmetic gain, so it is not
+// done; do not re-propose it without a failing case.
 // Invariant after normalising: coinExp = 0 with
 // coins < 1e300, or coinExp > 0 with coins in
 // [1e290, 1e300). Pure, so the arithmetic is checkable.
@@ -10422,6 +10437,15 @@ private bubbleCache: {
         return {};
       }
       return {}; // wait for the near-block scan
+    }
+    if (b.kind === "upgrade") {
+      const def = abilityById(b.ref);
+      if (this.purse() < this.price(def.cost, def.soldAt)) {
+        a.target = null;
+        this.autoSetPhase(
+          "decide", `${a.floor}階で進め方を決めている`);
+        return {};
+      }
     }
     // single purchase: head-butt from under the block
     const cx = this.autoLocalX(a.floor);
@@ -19853,20 +19877,29 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (elapsed < 60) return;
     const rateLog = this.ghostRateLog10();
     if (rateLog < 0) return;
-    const amountLog = rateLog - Math.log10(60) +
-      Math.log10(elapsed * 0.75 * (1 + 0.25 * this.perk("moonseal")));
-    if (amountLog > 290) {
-      this.earnCoinsLog10(amountLog);
-      window.setTimeout(() => this.cb.onOffline(COIN_CAP, amountLog), 700);
-      this.dirty();
-      return;
-    }
-    const amount = Math.floor(Math.pow(10, amountLog));
-    if (amount > 0) {
-      this.earnCoins(amount);
-      window.setTimeout(() => this.cb.onOffline(amount, amountLog), 700);
-      this.dirty();
-    }
+    // Worker split trial: the away settlement runs on a
+    // worker thread where one can start, and on the
+    // identical main-thread calculation where it cannot
+    // (ghost-settle.ts; equality proven in
+    // sim/main-worker-split-sim.ts). The amount is the
+    // same either way, so applying it when the answer
+    // lands changes nothing the player can see.
+    void settleOfflineGhostIncomeAsync(
+      rateLog, elapsed, this.perk("moonseal"),
+    ).then(({ result }) => {
+      const { amount, amountLog } = result;
+      if (amountLog > 290) {
+        this.earnCoinsLog10(amountLog);
+        window.setTimeout(() => this.cb.onOffline(COIN_CAP, amountLog), 700);
+        this.dirty();
+        return;
+      }
+      if (amount > 0) {
+        this.earnCoins(amount);
+        window.setTimeout(() => this.cb.onOffline(amount, amountLog), 700);
+        this.dirty();
+      }
+    });
   }
 
   // soft=true is for shadow-fox income alone: the purse moved but
@@ -20490,6 +20523,13 @@ if ((this.save.quality === "auto" || this.normal) &&
 
   // ----- workshop blocks: every purchase is a head-butt -----
   private bonk(b: BlockEnt) {
+    // automatic measurement: only the buy phase buys.
+    // Travel steering jumps under the workshop shelves,
+    // and a head-butt there used to spend the technique
+    // money on a stamp the buying plan never chose,
+    // leaving the pilot bonking an unaffordable tag
+    // until the phase limit (5F wallkick, 2026-12-23).
+    if (this.auto && this.auto.phase !== "buy") return;
     if (this.lastJumpAt > 0 && !this.benching) {
       const ms = performance.now() - this.lastJumpAt;
       if (ms >= 0 && ms < 2500) {
@@ -21788,12 +21828,33 @@ if ((this.save.quality === "auto" || this.normal) &&
       elapsed <= 2
         ? elapsed
         : 2 + (elapsed - 2) * 0.75 * (1 + 0.25 * this.perk("moonseal"));
-    // past the double ceiling the drip itself moves in
-    // log space at exactly the written rate
+    // The settlement arithmetic itself is the pure
+    // calculation in ghost-settle.ts (Worker split
+    // trial): past the double ceiling the drip moves in
+    // log space at exactly the written rate, below it
+    // each course banks fractional coins and pays whole
+    // ones. This thread only applies the result — the
+    // pending drip, the lap burst, the HUD refresh.
     const rateLog = this.ghostRateLog10();
+    const settled = settleGhostIncome({
+      rows: this.ghostsRt.map((gh) => {
+        const econ = this.ghostEconFor(gh.courseId);
+        return {
+          courseId: gh.courseId,
+          count: this.save.ghosts[String(gh.courseId)] ?? 0,
+          lap: econ.lap,
+          payout: econ.payout,
+          credit: gh.credit,
+          bank: gh.bank,
+          popupAcc: gh.popupAcc,
+        };
+      }),
+      effectiveSec: effective,
+      rateLogPerMin: rateLog,
+      pendingLog: this.ghostPendingLog,
+    });
     if (rateLog > 290) {
-      const amountLog = rateLog - Math.log10(60) + Math.log10(effective);
-      this.ghostPendingLog = logAddAmount(this.ghostPendingLog, amountLog);
+      this.ghostPendingLog = settled.pendingLog;
       // cg-no-earn-display: shadow-fox income shows only
       // in the top-left purse total, never as a popup
       void this.ghostPopupAt;
@@ -21803,45 +21864,30 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       return;
     }
-    let paidTotal = 0;
-    for (const gh of this.ghostsRt) {
-      const count = this.save.ghosts[String(gh.courseId)] ?? 0;
-      if (count <= 0) continue;
-      const econ = this.ghostEconFor(gh.courseId);
-      const laps = (count * effective) / econ.lap;
-      gh.credit += laps;
-      gh.bank += laps * econ.payout;
-      // epsilon: summing per-frame fractions lands a hair
-      // under the whole coin at exactly 60s (119 paid
-      // against the written 120枚/分 at 20/60fps in sim);
-      // the bank is mathematically whole there, so the
-      // written rate pays in full at the minute mark
-      const pay = Math.floor(gh.bank + 1e-9);
-      if (pay > 0) {
-        gh.bank -= pay;
-        gh.popupAcc += pay;
-        paidTotal += pay;
-        this.ghostPending += pay;
-      }
-      // one popup per completed lap's worth, as before — the
-      // coins themselves have already been dripping in
-      if (gh.credit >= 1) {
-        gh.credit -= Math.floor(gh.credit);
-        const amount = gh.popupAcc;
-        gh.popupAcc = 0;
-        const cs = this.courseStart(gh.courseId);
-        if (
-          amount > 0 &&
-          this.started &&
-          !this.paused &&
-          Math.abs(cs.goalX - (this.camX + this.viewW / 2)) < this.viewW * 0.75 &&
-          Math.abs(cs.goalY - (this.camY + this.viewH / 2)) < this.viewH * 0.85
-        ) {
-          // cg-no-earn-display: burst + sound only; the
-          // amount itself lives in the top-left total
-          this.burst(cs.goalX, cs.goalY - 70, "#6ee7ff", 12, 180);
-          this.sfx("payout");
-        }
+    const paidTotal = settled.paidTotal;
+    this.ghostPending += paidTotal;
+    for (const row of settled.rows) {
+      const gh = this.ghostsRt.find((g) => g.courseId === row.courseId);
+      if (!gh) continue;
+      gh.credit = row.credit;
+      gh.bank = row.bank;
+      gh.popupAcc = row.popupAcc;
+    }
+    // one burst per completed lap's worth, as before —
+    // the coins themselves have already been dripping in
+    for (const done of settled.lapDone) {
+      const cs = this.courseStart(done.courseId);
+      if (
+        done.amount > 0 &&
+        this.started &&
+        !this.paused &&
+        Math.abs(cs.goalX - (this.camX + this.viewW / 2)) < this.viewW * 0.75 &&
+        Math.abs(cs.goalY - (this.camY + this.viewH / 2)) < this.viewH * 0.85
+      ) {
+        // cg-no-earn-display: burst + sound only; the
+        // amount itself lives in the top-left total
+        this.burst(cs.goalX, cs.goalY - 70, "#6ee7ff", 12, 180);
+        this.sfx("payout");
       }
     }
     if (elapsed >= 60 && paidTotal > 0)
@@ -22685,7 +22731,13 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.facing = -kickWallDir as 1 | -1;
         this.jumpBuffer = 0;
         this.jumpCutDone = false;
-        this.airDashUsed = false;
+        // a kick does not refill the air dash: kick ->
+        // dash back to the same wall -> kick again (once
+        // the same-face lock lapses) laddered up any
+        // single wall and through the 5F glide gate with
+        // no wings (beam search, 2026-12-23). Alternating
+        // chimney faces still climb on kicks alone, and
+        // the dash+jump rise is untouched.
         this.triggerMotion("wallkick");
         this.burst(
           this.px + PW / 2 + kickWallDir * PW / 2,
