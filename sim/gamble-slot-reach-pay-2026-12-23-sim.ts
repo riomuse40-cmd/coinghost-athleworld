@@ -1,0 +1,16 @@
+import { readFileSync } from "node:fs";
+import { SLOT_SYMBOLS, gridMultiplier, slotReturnRate, slotPayRate } from "../client/src/slot-logic";
+const hall = readFileSync("client/src/gamble-hall-ui.tsx", "utf8");
+const app = readFileSync("client/src/App.tsx", "utf8");
+let fails = 0;
+const check = (n: string, ok: boolean, d = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${n} ${d}`); if (!ok) fails++; };
+check("777配当777", SLOT_SYMBOLS[0].pay === 777);
+check("77二連は無配当", gridMultiplier([0,0,3,3,4,5,6,1,2]).mul === 0, `${gridMultiplier([0,0,3,3,4,5,6,1,2]).mul}`);
+const rtp = slotReturnRate();
+check("還元率92-97%", rtp >= 0.92 && rtp <= 0.97, rtp.toFixed(4));
+check("配当率", slotPayRate() > 0.05, slotPayRate().toFixed(4));
+check("表示777", hall.includes("777=777倍") && app.includes("777は777倍"));
+check("77の9倍表示なし", !hall.includes("77で9倍") && !hall.includes("77は9倍"));
+check("レバー文字なし", !/^\s*引く\s*$/m.test(hall));
+check("回転中リーチ全図柄", hall.includes("reach.pay > 0") && hall.includes("リーチ！"));
+console.log(fails ? `${fails} FAIL` : "ALL PASS"); process.exit(fails ? 1 : 0);

@@ -3,41 +3,30 @@
 // arrangement. Kept free of React/DOM so the rates can be
 // measured headlessly with the exact shipped functions.
 //
-// Paytable (user's latest explicit spec 2026-12-20;
+// Paytable (user's latest explicit spec 2026-12-23;
 // no upgrades / no incremental element):
-// 777 = 600x, ★★★ = 50x, ◆◆◆ = 10x, ●▲■✦ = 4x
-// (lowest 4x, next 10x, next 50x). Appearance rates:
-// every symbol weight scaled uniformly by 0.9 and the
-// freed 10% is a blank, so 7 = 3.6%, every other symbol
-// 14.4% each, blank 10% — rarity never changes the rate
-// among non-7 symbols.
+// 777 = 777x, ★★★ = 50x, ◆◆◆ = 10x, ●▲■✦ = 4x.
+// A 77 pair pays nothing. Appearance rates: 7 = 3.6%,
+// every other symbol 14.7333% each, blank 8% — rarity
+// never changes the rate among non-7 symbols. The blank
+// share moved from 10% to 8% on the symbol-probability
+// side so the return rate stays in the 92-97% band
+// after the 777x raise and the 77-pair removal.
 //
-// Return-rate correction 2026-12-22: per line triple EV
-// = .036^3*600 + .144^3*(50+10+4+4+4+4) = 0.2549, and
-// the old five paid lines (3 rows + 2 diagonals) summed
-// to 127.46% of the bet, 129.46% with the 2% jackpot
-// pool — auto play printed money faster than laps and
-// shadow foxes earn. Headline pays, rates and the blank
-// stay exactly as specified; the correction is in the
-// small items. Rows pay the table, a 77 pair on a row
-// pays 9x, and a diagonal triple (any non-blank symbol,
-// 777 included) pays a flat 2x. Analytic return
-// = 3 * (0.2549 + 3*.036^2*.964*9)
-//   + 2 * (.036^3 + 6*.144^3) * 2 + 0.02 = 95.8%,
-// inside the 92-97% band: a real chance to win, a
-// negative expectation over time. The diagonal item
-// lifts the payout rate from about 6.4% of spins (rows
-// only) back to about 9.7%, and every paying spin pays
-// at least 2x, so the payout rate is a profit rate.
+// Return rate with the 2026-12-23 table: analytic
+// 93.5% including the 2% jackpot pool (measured by
+// slotReturnRate below and the gamble sim), inside the
+// 92-97% band: a real chance to win, a negative
+// expectation over time.
 export const SLOT_SYMBOLS = [
-  { mark: "7", color: "#e53935", pay: 600, weight: 3.6 },
-  { mark: "★", color: "#f9a825", pay: 50, weight: 14.4 },
-  { mark: "◆", color: "#8e24aa", pay: 10, weight: 14.4 },
-  { mark: "●", color: "#1e88e5", pay: 4, weight: 14.4 },
-  { mark: "▲", color: "#43a047", pay: 4, weight: 14.4 },
-  { mark: "■", color: "#fb8c00", pay: 4, weight: 14.4 },
-  { mark: "✦", color: "#00acc1", pay: 4, weight: 14.4 },
-  { mark: "・", color: "#78909c", pay: 0, weight: 10 },
+  { mark: "7", color: "#e53935", pay: 777, weight: 3.6 },
+  { mark: "★", color: "#f9a825", pay: 50, weight: 14.733333333333333 },
+  { mark: "◆", color: "#8e24aa", pay: 10, weight: 14.733333333333333 },
+  { mark: "●", color: "#1e88e5", pay: 4, weight: 14.733333333333333 },
+  { mark: "▲", color: "#43a047", pay: 4, weight: 14.733333333333333 },
+  { mark: "■", color: "#fb8c00", pay: 4, weight: 14.733333333333333 },
+  { mark: "✦", color: "#00acc1", pay: 4, weight: 14.733333333333333 },
+  { mark: "・", color: "#78909c", pay: 0, weight: 8 },
 ] as const;
 // the three horizontal rows pay the table (see the
 // return-rate note above); diagonals pay only the flat
@@ -46,8 +35,8 @@ export const SLOT_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8]] as const;
 export const SLOT_DIAG_LINES = [[0, 4, 8], [2, 4, 6]] as const;
 // a diagonal triple of any non-blank symbol, flat
 export const SLOT_DIAG_PAY = 2;
-// a 77 pair on a paid row (exactly two 7s, third not 7)
-export const SLOT_PAIR7_PAY = 9;
+// a 77 pair on a paid row pays nothing (2026-12-23)
+export const SLOT_PAIR7_PAY = 0;
 // jackpot pool: this share of every bet accumulates and
 // the whole pool pays on any 777 row
 export const SLOT_POOL_RATE = 0.02;
@@ -82,8 +71,7 @@ export function slotPayRate(): number {
   const w = SLOT_SYMBOLS.map((s) => s.weight / 100);
   const rowPays = (a: number, b: number, c: number): boolean =>
     (a === b && b === c &&
-      (SLOT_SYMBOLS[a] as typeof SLOT_SYMBOLS[number]).pay > 0) ||
-    [a, b, c].filter((v) => v === 0).length === 2;
+      (SLOT_SYMBOLS[a] as typeof SLOT_SYMBOLS[number]).pay > 0);
   let total = 0;
   // enumerate the full grid by rows: 8^3 row patterns,
   // three rows, with the diagonal test on the assembled
@@ -136,8 +124,8 @@ export function pickSlotSymbol(rng: () => number = Math.random): number {
 }
 
 // one machine's payout multiplier for a 3x3 grid.
-// A real three-in-a-row pays the table; a 77 pair on a
-// row pays SLOT_PAIR7_PAY; a diagonal triple of any
+// A real three-in-a-row pays the table; a 77 pair pays
+// nothing; a diagonal triple of any
 // non-blank symbol pays the flat SLOT_DIAG_PAY; any
 // other pair or near miss never pays and never shows
 // as a win.
@@ -158,13 +146,6 @@ export function gridMultiplier(grid: number[]): {
       if (sym.pay > bestPay) {
         bestPay = sym.pay;
         label = `${sym.mark}${sym.mark}${sym.mark} ${sym.pay}倍`;
-      }
-    } else if ([a, b, c].filter((v) => v === 0).length === 2) {
-      mul += SLOT_PAIR7_PAY;
-      cells.push(...line.filter((i) => grid[i] === 0));
-      if (SLOT_PAIR7_PAY > bestPay) {
-        bestPay = SLOT_PAIR7_PAY;
-        label = `77 ${SLOT_PAIR7_PAY}倍`;
       }
     }
   }
@@ -208,7 +189,7 @@ export function reachInfo(grid: number[]): { pay: number; mark: string } {
 }
 
 const pairWeight = (pay: number): number =>
-  pay >= 600 ? 100 : pay >= 50 ? 64 : pay >= 10 ? 38 : pay > 0 ? 16 : 0;
+  pay >= 777 ? 100 : pay >= 50 ? 64 : pay >= 10 ? 38 : pay > 0 ? 16 : 0;
 
 // How "惜しい" a losing grid looks: a pair on a line,
 // best when it is the left+middle pair the right reel
@@ -339,7 +320,7 @@ export function arrangeNearMiss(
 // right reel, more for a bigger prize, so the deciding
 // reel visibly slows while the pair is on screen.
 export function reelDurations(reachPay: number): [number, number, number] {
-  const right = reachPay >= 600 ? 3400
+  const right = reachPay >= 777 ? 3400
     : reachPay >= 50 ? 2850
     : reachPay >= 10 ? 2400
     : reachPay > 0 ? 2050
@@ -348,13 +329,13 @@ export function reelDurations(reachPay: number): [number, number, number] {
 }
 
 // Win staging tiers, keyed to the best single line so
-// 600x / 50x / 10x each get their own stage:
-// 4 = 600x (or jackpot), 3 = 50x, 2 = 10x,
+// 777x / 50x / 10x each get their own stage:
+// 4 = 777x (or jackpot), 3 = 50x, 2 = 10x,
 // 1 = any other profitable spin, 0 = not profitable.
 export function winTierFor(
   bestPay: number, jackpot: boolean, profit: boolean,
 ): number {
-  if (jackpot || bestPay >= 600) return 4;
+  if (jackpot || bestPay >= 777) return 4;
   if (bestPay >= 50) return 3;
   if (bestPay >= 10) return 2;
   return profit ? 1 : 0;

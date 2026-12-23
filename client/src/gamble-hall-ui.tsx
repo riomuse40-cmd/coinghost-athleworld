@@ -7,7 +7,7 @@
 // it pays in real coins — the bet is a share of the purse
 // (or a fixed tier, or everything), the payout lands in
 // the purse as a number that visibly jumps. The main slot
-// has no upgrades: 777 pays 600x, ★★★ 50x, ◆◆◆ 10x
+// has no upgrades: 777 pays 777x, ★★★ 50x, ◆◆◆ 10x
 // and ●▲■✦ 4x, exactly as the paytable says. This is
 // the user's latest explicit spec (2026-12-20:
 // 「ほか3連4倍じゃないようにして 一番低くて4倍
@@ -67,8 +67,8 @@ export interface GambleHallProps {
 // Paytable, draw rates, line judging, reach and the
 // near-miss arrangement live in slot-logic.ts (pure, so
 // the rates are measured headlessly with the shipped
-// functions): 777=600x, ★★★50x, ◆◆◆10x, ●▲■✦4x,
-// 7 at 3.6%, other symbols 14.4% each, blank 10%,
+// functions): 777=777x, ★★★50x, ◆◆◆10x, ●▲■✦4x,
+// 7 at 3.6%, other symbols about 14.7% each, blank 8%,
 // no upgrades. Pairs pay 0 and never show as a win.
 const SYMBOLS = SLOT_SYMBOLS;
 
@@ -279,7 +279,7 @@ export function GambleHall(props: GambleHallProps) {
   const [auto, setAuto] = useState(false);
   const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState("");
-  const [winTier, setWinTier] = useState(0); // 0 none 1 small 2=10x 3=50x 4=600x
+  const [winTier, setWinTier] = useState(0); // 0 none 1 small 2=10x 3=50x 4=777x
   const [shownWinLog, setShownWinLog] = useState(-1);
   const [shownNetSign, setShownNetSign] = useState(0);
   const [winCells, setWinCells] = useState<number[]>([]);
@@ -348,7 +348,7 @@ export function GambleHall(props: GambleHallProps) {
     } catch { /* sound is decoration */ }
   };
   const fanfare = (tier: number) => {
-    // one stage per prize: 600x longest, then 50x, 10x
+    // one stage per prize: 777x longest, then 50x, 10x
     const notes = tier >= 4
       ? [523, 659, 784, 1047, 784, 1047, 1319, 1568, 1319, 1568]
       : tier === 3 ? [523, 659, 784, 1047, 784, 1047, 1319]
@@ -368,7 +368,9 @@ export function GambleHall(props: GambleHallProps) {
     if (leverHeldRef.current) return; // hand is on it
     window.clearTimeout(leverTimerRef.current);
     setLeverPull(1);
-    leverTimerRef.current = window.setTimeout(() => setLeverPull(0), 240);
+    // heavy pull, brief hold at the bottom, then a
+    // springy return past rest (knob scale/tilt below)
+    leverTimerRef.current = window.setTimeout(() => setLeverPull(0), 340);
   };
   const pullLever = () => {
     if (spinning || auto) return;
@@ -434,19 +436,17 @@ export function GambleHall(props: GambleHallProps) {
     window.setTimeout(() => beep(587, 0, 0.05), durs[0]);
     window.setTimeout(() => {
       beep(659, 0, 0.05);
-      if (reach.pay >= 10) {
+      if (reach.pay > 0) {
+        // reach is shown while the deciding reel still
+        // spins, for every symbol — a reach only named
+        // after the stop would mean nothing
         setReachGlow(reach.pay);
-        setFlash(reach.pay >= 600
+        setFlash(reach.pay >= 777
           ? "リーチ！ 7があと1つ…！"
-          : reach.pay >= 50
-            ? `リーチ！ ${reach.mark}があと1つ…`
-            : "リーチ！");
-        const beeps = reach.pay >= 600 ? 5 : reach.pay >= 50 ? 4 : 3;
+          : `リーチ！ ${reach.mark}があと1つ…`);
+        const beeps = reach.pay >= 777 ? 5 : reach.pay >= 50 ? 4 : reach.pay >= 10 ? 3 : 2;
         for (let i = 0; i < beeps; i++)
           beep(880 + i * 110, i * 0.24, 0.12);
-      } else if (reach.pay > 0) {
-        setReachGlow(reach.pay);
-        beep(784, 0, 0.07);
       }
     }, durs[1]);
     window.setTimeout(() => {
@@ -478,7 +478,7 @@ export function GambleHall(props: GambleHallProps) {
       // win, however big the gross number looks (the other-AI
       // audit flagged "+16.5万枚" at 1.00x as the top ドパ killer)
       const profit = winLog > curBetLog;
-      // staged by the best single line: 600x / 50x / 10x
+      // staged by the best single line: 777x / 50x / 10x
       // each get their own演出, count-up and pause
       const tier = winTierFor(mainResult.bestPay, jackpotHit, profit);
       void inFever;
@@ -1029,7 +1029,7 @@ export function GambleHall(props: GambleHallProps) {
               {cabinet(
                 "★メインスロット", "777", "#e53935",
                 "オート回転・配当表どおり（強化なし）",
-                "777で600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍・77で9倍・斜め3連で2倍。横3列と斜め2列に配当",
+                "777で777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍・斜め3連で2倍。横3列と斜め2列に配当",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
                 true,
               )}
@@ -1091,7 +1091,7 @@ export function GambleHall(props: GambleHallProps) {
                 </span>
               )}
               <span className={`font-black ${perf ? "text-[17px] sm:text-[20px]" : "text-[14.5px] sm:text-[17px]"}`}>
-                777=600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍
+                777=777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍
               </span>
               {streak >= 2 && (
                 <span className="font-black text-[#ff7043]">{streak}連チャン中！</span>
@@ -1110,7 +1110,7 @@ export function GambleHall(props: GambleHallProps) {
                 </div>
               ) : null}
               <p className={`font-black tabular-nums ${perf ? "text-[17px] sm:text-[19px]" : "text-[15px] sm:text-[16.5px]"}`}>
-                {flash || "横3列は配当表どおり・77は9倍・斜め3連は2倍・777は積立全部も"}
+                {flash || "横3列は配当表どおり・斜め3連は2倍・777は積立全部も"}
               </p>
               {drops.length > 0 && (
                 <p className={`font-black text-[#ba68c8] ${perf ? "text-[18px]" : "text-[16px]"}`}>
@@ -1122,11 +1122,11 @@ export function GambleHall(props: GambleHallProps) {
             <div
               className={`grid w-[238px] shrink grid-cols-3 gap-2 rounded-3xl p-2 sm:w-[302px] sm:p-2.5 ${
                 winTier >= 2 ? "bg-[#f9a825]"
-                : reachGlow >= 600 ? "bg-[#c62828]"
+                : reachGlow >= 777 ? "bg-[#c62828]"
                 : reachGlow >= 50 ? "bg-[#f9a825]"
                 : reachGlow >= 10 ? "bg-[#6a1b9a]"
                 : perf ? "bg-[#eceff1]" : "bg-black/45"
-              } ${!perf && winTier >= 2 ? "cabinet-shake" : ""} ${!perf && reachGlow >= 10 ? "reach-glow" : ""}`}
+              } ${!perf && winTier >= 2 ? "cabinet-shake" : ""} ${!perf && reachGlow > 0 ? "reach-glow" : ""}`}
               role="img" aria-label="スロットの絵柄"
               data-durations={durations.join(",")}
               data-reach-glow={reachGlow}
@@ -1214,12 +1214,13 @@ export function GambleHall(props: GambleHallProps) {
                   background: perf ? "#c62828" : "radial-gradient(circle at 35% 30%, #ff8a80, #c62828 65%)",
                   boxShadow: perf ? "none" : "0 4px 12px rgba(0,0,0,0.55), 0 0 14px rgba(229,57,53,0.65)",
                   transition: leverDrag ? "none"
-                    : leverPull > 0 ? "top 0.15s ease-in"
-                    : "top 0.38s cubic-bezier(0.2,1.6,0.4,1)",
-                  fontSize: 15,
+                    : leverPull > 0 ? "top 0.16s cubic-bezier(0.55,0,0.85,0.36), transform 0.16s ease-in"
+                    : "top 0.46s cubic-bezier(0.18,1.9,0.36,1), transform 0.46s cubic-bezier(0.18,1.9,0.36,1)",
+                  transform: `translateX(-50%) scale(${1 + leverPull * 0.22}) rotate(${leverPull * 14}deg)`,
+                  fontSize: 20,
                 }}
               >
-                引く
+                ★
               </span>
               <span aria-hidden className={`absolute bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f]"}`} />
             </div>
@@ -1279,7 +1280,7 @@ export function GambleHall(props: GambleHallProps) {
             )}
           </div>
             <p className={`mt-2 text-center font-bold ${perf ? "text-[14px] sm:text-[16px]" : "text-[12.5px] text-white/80 sm:text-[14.5px]"}`}>
-              配当表（横にそろった1列）：777=600倍 ★★★=50倍 ◆◆◆=10倍 ●▲■✦=4倍、77の2連=9倍。斜めにそろった3連は図柄によらず2倍（空白は除く）。図柄は7が3.6%・他は各14.4%・空白10%。777は積立全部ももらえる
+              配当表（横にそろった1列）：777=777倍 ★★★=50倍 ◆◆◆=10倍 ●▲■✦=4倍。斜めにそろった3連は図柄によらず2倍（空白は除く）。図柄は7が3.6%・他は各約14.7%・空白8%。777は積立全部ももらえる
             </p>
             <div className="mt-0.5 text-center">{duelDropLine("slot")}</div>
           </>

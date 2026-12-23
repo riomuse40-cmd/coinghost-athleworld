@@ -1,0 +1,11 @@
+import { readFileSync } from "node:fs";
+const app = readFileSync("client/src/App.tsx", "utf8");
+const game = readFileSync("client/src/game.ts", "utf8");
+let fails = 0;
+const check = (n: string, ok: boolean, d = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${n} ${d}`); if (!ok) fails++; };
+check("段の看板文なし", !game.includes("上の階への階段") && !game.includes("頂上への階段"));
+check("段の足場", game.includes("stairSteps"));
+check("洞窟分岐追加", game.includes("caveBranch"));
+check("案内説明と遊ぶボタン", app.includes("ゲームを遊ぶ") && app.includes("guideDesc"));
+check("滑空ダッシュ上下強化", game.includes("glideDashVertical"));
+console.log(fails ? `${fails} FAIL` : "ALL PASS"); process.exit(fails ? 1 : 0);

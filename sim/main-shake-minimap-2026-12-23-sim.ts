@@ -1,0 +1,14 @@
+import { readFileSync } from "node:fs";
+import { fmtShort, fmtLog10 } from "../client/src/game";
+const app = readFileSync("client/src/App.tsx", "utf8");
+const game = readFileSync("client/src/game.ts", "utf8");
+let fails = 0;
+const check = (n: string, ok: boolean, d = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${n} ${d}`); if (!ok) fails++; };
+check("揺れに乱数を使わない", !game.includes("(Math.random() - 0.5) * this.shake"));
+check("カメラ縦先読みを平滑化", game.includes("camLookY"));
+check("ミニマップ横長大型", app.includes("h-28 w-40") && app.includes("1600"));
+check("ミニマップ補間", app.includes("requestAnimationFrame") && app.includes("miniSmooth"));
+check("まとめ買いでチャット非表示", app.includes("chatPreview && !onlinePanel && !bulk"));
+check("巨大数略記", fmtShort(123456789).endsWith("億") && fmtShort(123456789).length <= 6 && fmtLog10(6800).length <= 12, `${fmtShort(123456789)} ${fmtLog10(6800)}`);
+check("技指示表示なし", !game.includes('label: "ダッシュ"') && !app.includes("ダッシュとかの指示"));
+console.log(fails ? `${fails} FAIL` : "ALL PASS"); process.exit(fails ? 1 : 0);

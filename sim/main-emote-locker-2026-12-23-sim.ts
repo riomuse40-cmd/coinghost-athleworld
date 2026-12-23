@@ -1,0 +1,15 @@
+import { readFileSync } from "node:fs";
+const app = readFileSync("client/src/App.tsx", "utf8");
+const game = readFileSync("client/src/game.ts", "utf8");
+let fails = 0;
+const check = (n: string, ok: boolean, d = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${n} ${d}`); if (!ok) fails++; };
+check("エモート購入無効化なし", !app.includes("disabled={!owned && (hud?.coins ?? 0) < d.price}"));
+check("あおり系エモート追加", game.includes("beckon") && game.includes("shrug-dance"));
+check("装備ロッカー", app.includes("装備ロッカー") && game.includes("emoteSlots"));
+check("秘密条件はアイテム全入手のみ", game.includes('label: "アイテムをすべて入手する"') && !game.includes("星のかけらを全部集める"));
+check("転生の星の欠片は残る", game.includes("星の欠片 +"));
+check("クリスマス目玉表示", app.includes("クリスマス限定の目玉"));
+check("自動45FPS目安", game.includes("AUTO_TARGET_FRAME"));
+check("ダッシュ同時押し跳躍", game.includes("dashJumpBoost"));
+check("剣発射位置が体", game.includes("swordOriginFromBody"));
+console.log(fails ? `${fails} FAIL` : "ALL PASS"); process.exit(fails ? 1 : 0);

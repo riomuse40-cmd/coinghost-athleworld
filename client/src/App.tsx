@@ -818,15 +818,43 @@ function MiniMap({ hud, tall, onSpot }: {
   onSpot?: (kind: "workshop" | "door" | "explore", floorId: number) => void;
 }) {
   const mini = hud?.mini;
+  // the fox dot and window glide between HUD samples
+  // (requestAnimationFrame interpolation) instead of
+  // stepping at the HUD emit rate — the old map juddered
+  const miniSmooth = useRef({ x: 0, y: 0, init: false });
+  const [, setMiniTick] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const step = () => {
+      const s = miniSmooth.current;
+      if (mini) {
+        if (!s.init) { s.x = mini.px; s.y = mini.py; s.init = true; }
+        const dx = mini.px - s.x, dy = mini.py - s.y;
+        if (Math.abs(dx) > 900 || Math.abs(dy) > 900) {
+          s.x = mini.px; s.y = mini.py; // teleport: snap
+        } else if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+          s.x += dx * 0.22; s.y += dy * 0.22;
+          setMiniTick((v) => v + 1);
+        }
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [mini]);
   if (!mini) return null;
+  const spx = miniSmooth.current.init ? miniSmooth.current.x : mini.px;
+  const spy = miniSmooth.current.init ? miniSmooth.current.y : mini.py;
   // uniform scale only: the window keeps the container's
-  // aspect, so terrain is a true similar reduction
-  const VW = tall ? 3600 : 1500;
-  const VH = tall ? mini.height : 1100;
+  // aspect, so terrain is a true similar reduction. The
+  // window is wide (1600x1120 world px in a 160x112 box)
+  // so more of the floor reads left-to-right at once.
+  const VW = tall ? 3600 : 1600;
+  const VH = tall ? mini.height : 1120;
   const vx = Math.max(mini.left,
-    Math.min(mini.left + mini.width - VW, mini.px - VW / 2));
+    Math.min(mini.left + mini.width - VW, spx - VW / 2));
   const vy = Math.max(mini.top,
-    Math.min(mini.top + mini.height - VH, mini.py - VH / 2));
+    Math.min(mini.top + mini.height - VH, spy - VH / 2));
   const color: Record<string, string> = {
     ground: "#e8ddc4", platform: "#8d9bb5", cloud: "#b3e5fc",
     brick: "#a1887f", block: "#e3c565", ice: "#81d4fa",
@@ -867,7 +895,7 @@ function MiniMap({ hud, tall, onSpot }: {
           </text>
         </g>
       ))}
-      <circle cx={mini.px} cy={mini.py - 60} r="58"
+      <circle cx={spx} cy={spy - 60} r="58"
         fill="#f57c00" stroke="#ffffff" strokeWidth="18" />
     </svg>
   );
@@ -894,7 +922,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
   const H = top + rows.length * rowH + 30;
   return (
     <svg viewBox={`0 0 840 ${H}`} className="w-full" role="img"
-      aria-label={`星屑の塔の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から決闘の門、ショップ、カート展示、取引所、${hud?.crown ? "試し跳びの庭、" : ""}遊び広場、ギャンブルホール、案内広場、右側に強化の工房とアスレの順で、上の階への階段はアスレの囲いの屋根の上にある。ほかの階は左から戻るドア、強化の工房、アスレの順。戻るドアはいつでも使えて、階段は対象の階の技を覚えるか、技が用意されていない階は一周クリアすると登れる。${hud?.duelFound ? "決闘の門は3階の左端と、1階の集いの広間側。地下は決闘場。" : ""}頂上には星冠のゴール`}>
+      aria-label={`星屑の塔の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から${hud?.duelFound ? "決闘の門、" : ""}ショップ、カート展示、取引所、案内広場、遊び広場、ギャンブルホール、${hud?.crown ? "試し跳びの庭、" : ""}右側に強化の工房とアスレの順で、屋根の段を登ると上の階へ進める。ほかの階は左から戻るドア、強化の工房、アスレの順。戻るドアはいつでも使えて、階段は対象の階の技を覚えるか、技が用意されていない階は一周クリアすると登れる。${hud?.duelFound ? "決闘の門は3階の左端と、1階の集いの広間側。地下は決闘場。" : ""}頂上には星冠のゴール`}>
       <defs>
         <linearGradient id="mapWall" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1b2350" />
@@ -997,7 +1025,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
                 <text x="138" y={base - 34} textAnchor="middle" fontSize="17"
                   fontWeight="900" fill="#ffe082">集いの広間</text>
                 <text x="64" y={y + 16} fontSize="15.5"
-                  fontWeight="700" fill="rgba(232,221,196,0.85)">{hud?.crown ? "決闘・ショップ・カート・取引所・庭・遊び広場・ギャンブルホール・案内広場" : "決闘・ショップ・カート・取引所・遊び広場・ギャンブルホール・案内広場"}</text>
+                  fontWeight="700" fill="rgba(232,221,196,0.85)">{`${hud?.duelFound ? "決闘・" : ""}ショップ・カート・取引所・案内広場・遊び広場・ギャンブルホール${hud?.crown ? "・庭" : ""}`}</text>
               </g>
             )}
             {row.kind === "summit" && found && (
@@ -1584,6 +1612,8 @@ export function App() {
     "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit" | "emote"
   >("weapon");
   const [emoteWheel, setEmoteWheel] = useState(false);
+  const [lockerPanel, setLockerPanel] = useState(false);
+  const [lockerSlot, setLockerSlot] = useState(0);
   const lobbyPausedRef = useRef(false);
   type TradeState = ApiResponse<typeof api, "tradeSync">;
   const [trade, setTrade] = useState<TradeState | null>(null);
@@ -4124,7 +4154,7 @@ export function App() {
   // lobby's mode buttons land) and cost a full DOM layer
   // over the canvas on weak devices
   const panelOpen = paused || settings || help || onlinePanel ||
-    mapPanel || !!lobbyPanel || raceOpen || playOpen || gambleOpen || guidePanel;
+    mapPanel || !!lobbyPanel || raceOpen || playOpen || gambleOpen || guidePanel || lockerPanel;
   const bulk =
     started && !panelOpen ? hud?.bulk ?? null : null;
   const bulkSel =
@@ -4320,7 +4350,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・777は600倍）へ行く"
+                aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・777は777倍）へ行く"
                 className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#6a1b9a]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
                 onClick={openGamble}
               >
@@ -4507,7 +4537,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className="cg-minimap absolute right-2.5 top-[8.5rem] h-32 w-24 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 shadow-lg active:bg-[#0d1230] [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-20"
+          className="cg-minimap absolute right-2.5 top-[8.5rem] h-28 w-40 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 shadow-lg active:bg-[#0d1230] [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-36"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -4515,8 +4545,16 @@ export function App() {
           </span>
         </button>
 
+        {started && !panelOpen && (
+          <button type="button" aria-label="装備ロッカーを開く"
+            onClick={() => setLockerPanel(true)}
+            className="absolute left-2.5 top-[10.75rem] rounded-full bg-[#37474f]/85 px-4 py-2.5 text-[15px] font-black text-white ring-1 ring-white/40 active:bg-[#37474f]">
+            装備ロッカー
+          </button>
+        )}
+
         {/* latest chat line, quietly above the touch controls */}
-        {chatPreview && !onlinePanel && (
+        {chatPreview && !onlinePanel && !bulk && (
           <button
             type="button"
             aria-label="チャットを開く"
@@ -4526,7 +4564,7 @@ export function App() {
             {chatPreview}
           </button>
         )}
-        {rival && started && !onlinePanel && (
+        {rival && started && !onlinePanel && !bulk && (
           <div className="pointer-events-none absolute bottom-40 right-3 max-w-[52vw] truncate rounded-full bg-[#6a1b9a]/72 px-4 py-2.5 text-[14px] font-black text-white/95">
             ライバル {rival.name} {rival.time.toFixed(2)}秒
           </div>
@@ -4570,7 +4608,7 @@ export function App() {
                   onClick={() => { setEmoteWheel(false); gameRef.current?.playEmote(); }}>
                   ★ いつものあいさつ
                 </button>
-                {EMOTE_SHOP.filter((d) => hud?.ownedEmotes.includes(d.id)).map((d) => (
+                {EMOTE_SHOP.filter((d) => (hud?.emoteSlots ?? []).includes(d.id)).map((d) => (
                   <button key={d.id} type="button" aria-label={`エモート「${d.name}」を発動`}
                     className={`rounded-2xl px-3 py-3 text-left text-[15.5px] font-black active:scale-[0.98] ${hud?.equippedEmote === d.id ? "bg-[#00695c] text-white" : "bg-[#e0f2f1] text-[#1d2b45]"}`}
                     onClick={() => { setEmoteWheel(false); gameRef.current?.playEmoteById(d.id); }}>
@@ -4888,13 +4926,13 @@ export function App() {
                 )}
                 <button
                   type="button"
-                  aria-label="ギャンブルホール（独立した賭け場・777は600倍・パチンコ）へ行く"
+                  aria-label="ギャンブルホール（独立した賭け場・777は777倍・パチンコ）へ行く"
                   onClick={openGamble}
                   className="border border-[#ffd54f]/80 bg-[#6a1b9a]/90 px-1 py-3 text-[16px] font-black text-white active:scale-[0.97] sm:text-[17px]"
                 >
                   <span className="whitespace-nowrap">ギャンブル</span>
                   <span className="block text-[11.5px] font-bold leading-snug text-white/85 sm:text-[12.5px]">
-                    777は600倍
+                    777は777倍
                   </span>
                 </button>
                 <button
@@ -8120,47 +8158,166 @@ export function App() {
 
 
         {/* ショップ: 武器・キャラ・ペット・エフェクト・帽子・服装 */}
+        {lockerPanel && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/60 p-3">
+            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 shadow-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-[24px] font-black text-[#1d2b45]">装備ロッカー</h2>
+                <span className="text-[15px] font-black tabular-nums text-[#e65100]">所持 {hud?.purseText ?? 0}枚</span>
+              </div>
+              <div className="mt-3 flex items-center gap-4 rounded-2xl bg-[#eceff1] px-4 py-3">
+                <span className="relative block h-24 w-24 shrink-0" role="img"
+                  aria-label={`現在の姿。帽子${hatById(hud?.hat ?? "none").name}、服装${outfitById(hud?.outfit ?? "none").name}、武器${weaponById(hud?.weapon ?? "pachinko").name}`}>
+                  <CharacterPreview skin={skinById(hud?.skin ?? "akagitsune")} />
+                  <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+                    {hud?.outfit && hud.outfit !== "none" && (
+                      <path d="M28 72 Q50 62 72 72 L76 94 Q50 100 24 94 Z"
+                        fill={outfitById(hud.outfit).main} stroke={outfitById(hud.outfit).accent} strokeWidth="3" />
+                    )}
+                    {hud?.hat && hud.hat !== "none" && (
+                      <>
+                        <path d="M26 34 Q50 8 74 34 L74 40 Q50 30 26 40 Z"
+                          fill={hatById(hud.hat).main} stroke={hatById(hud.hat).accent} strokeWidth="3" />
+                        <circle cx="50" cy="18" r="5" fill={hatById(hud.hat).accent} />
+                      </>
+                    )}
+                    <line x1="72" y1="78" x2="94" y2="58" stroke={weaponById(hud?.weapon ?? "pachinko").color}
+                      strokeWidth="6" strokeLinecap="round" />
+                    <circle cx="94" cy="58" r="5" fill={weaponById(hud?.weapon ?? "pachinko").color} />
+                  </svg>
+                </span>
+                <div className="min-w-0 text-[15px] font-black leading-relaxed text-[#37474f]">
+                  <div>{skinById(hud?.skin ?? "akagitsune").name}</div>
+                  <div className="text-[14px] font-bold text-[#607d8b]">
+                    ペット {PETS.find((x) => x.id === hud?.pet)?.name ?? "なし"} ・
+                    帽子 {hatById(hud?.hat ?? "none").name} ・
+                    服装 {outfitById(hud?.outfit ?? "none").name}
+                  </div>
+                  <div className="text-[14px] font-bold text-[#607d8b]">
+                    武器 {weaponById(hud?.weapon ?? "pachinko").name}
+                    {hud?.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
+                  </div>
+                </div>
+                {(hud?.pet && hud.pet !== "none") ? (
+                  <img src={petDataUrl(hud.pet)} alt="" aria-hidden="true" draggable={false} className="h-20 w-20 shrink-0 select-none" />
+                ) : null}
+              </div>
+              {([
+                { title: "キャラ", kind: "skin" as const, items: SKINS.filter((x) => hud?.ownedSkins.includes(x.id)), current: hud?.skin },
+                { title: "ペット", kind: "pet" as const, items: PETS.filter((x) => hud?.ownedPets.includes(x.id)), current: hud?.pet },
+                { title: "帽子", kind: "hat" as const, items: HATS.filter((x) => hud?.ownedHats.includes(x.id)), current: hud?.hat },
+                { title: "服装", kind: "outfit" as const, items: OUTFITS.filter((x) => hud?.ownedOutfits.includes(x.id)), current: hud?.outfit },
+                { title: "エフェクト", kind: "effect" as const, items: EFFECTS.filter((x) => hud?.ownedEffects.includes(x.id)), current: hud?.effect },
+              ]).map((sec) => (
+                <div key={sec.kind} className="mt-4">
+                  <div className="text-[16px] font-black text-[#37474f]">{sec.title}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {sec.items.map((x) => (
+                      <button key={x.id} type="button" aria-label={`${sec.title}「${x.name}」を装備する`}
+                        className={`rounded-full px-3.5 py-2 text-[14.5px] font-black active:scale-[0.98] ${sec.current === x.id ? "bg-[#1d2b45] text-white" : "bg-[#eceff1] text-[#37474f]"}`}
+                        onClick={() => gameRef.current?.lockerSet(sec.kind, x.id)}>
+                        {x.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="mt-4">
+                <div className="text-[16px] font-black text-[#37474f]">武器（探索武器は先頭）</div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {WEAPONS.filter((x) => hud?.ownedWeapons.includes(x.id))
+                    .sort((a, b) => Number(!!b.exploreOnly) - Number(!!a.exploreOnly))
+                    .map((x) => (
+                      <button key={x.id} type="button" aria-label={`武器「${x.name}」を手に持つ`}
+                        className={`rounded-full px-3.5 py-2 text-[14.5px] font-black active:scale-[0.98] ${hud?.weapon === x.id ? "bg-[#1d2b45] text-white" : "bg-[#eceff1] text-[#37474f]"}`}
+                        onClick={() => gameRef.current?.equipWeapon(x.id)}>
+                        {x.name}
+                      </button>
+                    ))}
+                </div>
+              </div>
+              <div className="mt-4">
+                <div className="text-[16px] font-black text-[#37474f]">エモート5枠（Gキーで選ぶ）</div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="エモート枠">
+                  {[0, 1, 2, 3, 4].map((i) => {
+                    const id = hud?.emoteSlots[i] ?? "";
+                    const name = EMOTE_SHOP.find((d) => d.id === id)?.name ?? "空き";
+                    return (
+                      <button key={i} type="button" role="radio" aria-checked={lockerSlot === i}
+                        aria-label={`エモート枠${i + 1}（${name}）を選ぶ`}
+                        className={`rounded-2xl px-3.5 py-2.5 text-[14.5px] font-black active:scale-[0.98] ${lockerSlot === i ? "bg-[#00695c] text-white" : "bg-[#e0f2f1] text-[#1d2b45]"}`}
+                        onClick={() => setLockerSlot(i)}>
+                        {i + 1} {name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {EMOTE_SHOP.map((d) => {
+                    const owned = hud?.ownedEmotes.includes(d.id) ?? false;
+                    return (
+                      <button key={d.id} type="button"
+                        aria-label={owned ? `エモート「${d.name}」を枠${lockerSlot + 1}へ入れる` : `エモート「${d.name}」をコイン${fmtPrice(d.price)}枚で買う`}
+                        className="rounded-2xl bg-[#eceff1] px-3 py-2.5 text-left text-[14.5px] font-black text-[#1d2b45] active:scale-[0.98]"
+                        onClick={() => owned
+                          ? gameRef.current?.setEmoteSlot(lockerSlot, d.id)
+                          : gameRef.current?.buyEmote(d.id)}>
+                        ★ {d.name}
+                        <span className="block text-[13px] font-bold text-[#607d8b]">
+                          {owned ? `枠${lockerSlot + 1}へ入れる` : `${fmtCoins(d.price)}枚で買う`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <button type="button" aria-label="装備ロッカーを閉じる"
+                className="mt-4 w-full rounded-full bg-[#37474f] py-3.5 text-[16px] font-black text-white active:scale-[0.98]"
+                onClick={() => setLockerPanel(false)}>
+                閉じる
+              </button>
+            </div>
+          </div>
+        )}
+
         {guidePanel && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/70 p-3">
             <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[#0d1230] p-5 text-white shadow-2xl ring-2 ring-[#c9a227]/80">
               <h2 className="font-display text-[26px] font-black text-[#e8ddc4]">案内広場</h2>
+              <p className="mt-1 text-[15px] font-bold leading-relaxed text-white/75">
+                塔の遊び場の説明。気になる遊びは「ゲームを遊ぶ」からそのまま始められる。
+              </p>
               <div className="mt-4 grid gap-2">
-                <button type="button" aria-label="星屑グランプリを体験する"
-                  className="rounded-2xl bg-[#c62828] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
-                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openRace(); }}>
-                  星屑グランプリ
-                </button>
-                <button type="button" aria-label="遊び広場を体験する"
-                  className="rounded-2xl bg-[#2e7d32] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
-                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openPlay(); }}>
-                  遊び広場
-                </button>
-                <button type="button" aria-label="ギャンブルホールを体験する"
-                  className="rounded-2xl bg-[#6a1b9a] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
-                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openGamble(); }}>
-                  ギャンブルホール
-                </button>
-                {hud?.duelFound && (
-                <button type="button" aria-label="決闘場を体験する"
-                  className="rounded-2xl bg-[#283593] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
-                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openOnline("arena"); }}>
-                  決闘場
-                </button>
-                )}
-                {shopUnlocked && (
-                <button type="button" aria-label="ショップを体験する"
-                  className="rounded-2xl bg-[#f57c00] px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
-                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } openShop(); }}>
-                  ショップ
-                </button>
-                )}
-                {hud?.crown && (
-                <button type="button" aria-label="試し跳びの庭を体験する"
-                  className="rounded-2xl bg-emerald-700 px-4 py-4 text-left text-[19px] font-black text-white active:brightness-110"
-                  onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } enterPracticeFromUi(); }}>
-                  試し跳びの庭
-                </button>
-                )}
+                {([
+                  { name: "星屑グランプリ", color: "#c62828", show: true,
+                    guideDesc: "8人で走るドリフトレース。コインで車体とキャラをそろえ、記録と順位を競う。",
+                    play: () => openRace() },
+                  { name: "遊び広場", color: "#2e7d32", show: true,
+                    guideDesc: "コインで遊ぶ厳選9種類。ライバルを超えれば参加費より多く戻る。",
+                    play: () => openPlay() },
+                  { name: "ギャンブルホール", color: "#6a1b9a", show: true,
+                    guideDesc: "台を選んで座る賭け場。メインスロットは777で777倍、ほかの台はオートで速く回せる。",
+                    play: () => openGamble() },
+                  { name: "決闘場", color: "#283593", show: !!hud?.duelFound,
+                    guideDesc: "武器で戦う対戦場。機械相手でもオンラインでも、レート戦は勝敗でレートが動く。",
+                    play: () => openOnline("arena") },
+                  { name: "ショップ", color: "#f57c00", show: shopUnlocked,
+                    guideDesc: "武器・キャラ・ペット・帽子・服装・エモートの棚。買った品は装備ロッカーで付け替える。",
+                    play: () => openShop() },
+                  { name: "試し跳びの庭", color: "#047857", show: !!hud?.crown,
+                    guideDesc: "全武器を無料で試せる庭。的ダミーで間合いと動きを確かめる。",
+                    play: () => enterPracticeFromUi() },
+                ] as const).filter((g) => g.show).map((g) => (
+                  <div key={g.name} className="rounded-2xl px-4 py-3.5" style={{ background: g.color }}>
+                    <div className="text-[19px] font-black text-white">{g.name}</div>
+                    <p className="mt-0.5 text-[14.5px] font-bold leading-relaxed text-white/85">{g.guideDesc}</p>
+                    <button type="button" aria-label={`${g.name}のゲームを遊ぶ`}
+                      className="mt-2 rounded-full bg-white px-5 py-2.5 text-[16px] font-black text-[#1d2b45] active:scale-[0.98]"
+                      onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } g.play(); }}>
+                      ゲームを遊ぶ
+                    </button>
+                  </div>
+                ))}
               </div>
               <button type="button" aria-label="案内広場を閉じる"
                 className="mt-4 w-full rounded-full bg-white/10 py-3 text-[17px] font-black text-white ring-1 ring-[#c9a227]/70 active:bg-white/20"
@@ -8202,8 +8359,16 @@ export function App() {
                 ))}
               </div>
               {seasonNow() && (
-                <div className="mt-3 rounded-2xl bg-[#b71c1c] px-3.5 py-2.5 text-[15px] font-black text-white" role="status">
-                  {SEASON_LABEL[seasonNow() as keyof typeof SEASON_LABEL]}の品が並んでいる（服装・武器・ペットの棚）
+                <div className="mt-3 rounded-2xl bg-gradient-to-r from-[#b71c1c] via-[#c62828] to-[#2e7d32] px-4 py-3 text-white ring-2 ring-[#ffd54f]" role="status">
+                  <div className="text-[19px] font-black">★ {seasonNow() === "christmas" ? "クリスマス限定の目玉" : SEASON_LABEL[seasonNow() as keyof typeof SEASON_LABEL]}</div>
+                  <div className="mt-0.5 text-[14.5px] font-bold text-white/90">期間限定の品は各棚の先頭に並ぶ。価格は固定で、所持金では上がらない。</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {([["pet", "ペット"], ["hat", "帽子"], ["outfit", "服装"], ["weapon", "武器"]] as const).map(([tab, label]) => (
+                      <button key={tab} type="button" aria-label={`期間限定の${label}の棚へ`}
+                        className="rounded-full bg-white px-4 py-2 text-[15px] font-black text-[#b71c1c] active:scale-[0.98]"
+                        onClick={() => setShopTab(tab)}>{label}の目玉を見る</button>
+                    ))}
+                  </div>
                 </div>
               )}
               <div className="mt-3 rounded-2xl bg-[#1d2b45] px-3.5 py-3 ring-1 ring-[#c9a227]/70">
@@ -8232,7 +8397,7 @@ export function App() {
                 </div>
                 {!hud?.secret.unlocked && (
                   <p className="mt-1 text-[13.5px] font-bold text-white/50">
-                    すべての条件を満たすと、ショップに秘密のアイテムが現れる
+                    アイテムをすべて入手すると、ショップに秘密のアイテムが現れる
                   </p>
                 )}
               </div>
@@ -8304,7 +8469,7 @@ export function App() {
                 後ろをついてくる相棒。スキルはキャラと合算される。
               </p>
               <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="ペット">
-                {PETS.filter((pet) => seasonalVisible(pet, new Date(), hud?.ownedPets.includes(pet.id) ?? false)).map((pet) => (
+                {PETS.filter((pet) => seasonalVisible(pet, new Date(), hud?.ownedPets.includes(pet.id) ?? false)).sort((a, b) => Number(!!b.season) - Number(!!a.season)).map((pet) => (
                   <GearCard
                     key={pet.id}
                     name={pet.name}
@@ -8379,7 +8544,7 @@ export function App() {
                 いまは{hatById(hud?.hat ?? "none").name}。
               </p>
               <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="帽子">
-                {HATS.filter((hat) => seasonalVisible(hat, new Date(), hud?.ownedHats.includes(hat.id) ?? false)).map((hat) => (
+                {HATS.filter((hat) => seasonalVisible(hat, new Date(), hud?.ownedHats.includes(hat.id) ?? false)).sort((a, b) => Number(!!b.season) - Number(!!a.season)).map((hat) => (
                   <GearCard
                     key={hat.id}
                     name={hat.name}
@@ -8415,7 +8580,7 @@ export function App() {
                 いまは{outfitById(hud?.outfit ?? "none").name}。
               </p>
               <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="服装">
-                {OUTFITS.filter((outfit) => seasonalVisible(outfit, new Date(), hud?.ownedOutfits.includes(outfit.id) ?? false)).map((outfit) => (
+                {OUTFITS.filter((outfit) => seasonalVisible(outfit, new Date(), hud?.ownedOutfits.includes(outfit.id) ?? false)).sort((a, b) => Number(!!b.season) - Number(!!a.season)).map((outfit) => (
                   <GearCard
                     key={outfit.id}
                     name={outfit.name}
@@ -8455,13 +8620,12 @@ export function App() {
                   return (
                     <button key={d.id} type="button" role="radio" aria-checked={equipped}
                       aria-label={owned ? `エモート「${d.name}」を選ぶ` : `エモート「${d.name}」をコイン${fmtPrice(d.price)}枚で買う`}
-                      disabled={!owned && (hud?.coins ?? 0) < d.price}
                       onClick={() => gameRef.current?.buyEmote(d.id)}
-                      className={`rounded-2xl px-3 py-3 text-left active:scale-[0.98] disabled:opacity-45 ${equipped ? "bg-[#00695c] text-white" : owned ? "bg-[#e0f2f1] text-[#1d2b45]" : "bg-[#eceff1] text-[#1d2b45]"}`}>
+                      className={`rounded-2xl px-3 py-3 text-left active:scale-[0.98] ${equipped ? "bg-[#00695c] text-white" : owned ? "bg-[#e0f2f1] text-[#1d2b45]" : "bg-[#eceff1] text-[#1d2b45]"}`}>
                       <span className="block text-[16px] font-black">★ {d.name}</span>
                       <span className={`mt-0.5 block text-[13.5px] font-bold ${equipped ? "text-white/85" : "text-[#607d8b]"}`}>{d.desc}</span>
                       <span className="mt-1 block text-[14px] font-black tabular-nums">
-                        {equipped ? "選択中" : owned ? "ストック済み・選ぶ" : `${fmtCoins(d.price)}枚`}
+                        {equipped ? "選択中" : owned ? "ストック済み・選ぶ" : (hud?.coins ?? 0) < d.price ? `${fmtCoins(d.price)}枚（あと${fmtCoins(d.price - (hud?.coins ?? 0))}枚）` : `${fmtCoins(d.price)}枚で買う`}
                       </span>
                     </button>
                   );
@@ -8974,7 +9138,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・PK対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。課金ショップの道具は消えない。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が600倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「黄金パチンコ砲」は店でも取引でも手に入らず、出れば消えない。</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・PK対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。課金ショップの道具は消えない。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「黄金パチンコ砲」は店でも取引でも手に入らず、出れば消えない。</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
