@@ -7125,7 +7125,7 @@ export function App() {
                 <span className="text-[15px] font-black tabular-nums text-[#e65100]">所持 {hud?.purseText ?? 0}枚</span>
               </div>
               <div className="mt-3 flex items-stretch gap-3 rounded-3xl bg-[#eceff1] px-3 py-2">
-                <span className="relative block h-36 w-32 shrink-0" role="img"
+                <span className="relative block h-28 w-24 shrink-0 sm:h-36 sm:w-32" role="img"
                   aria-label={`現在の姿。キャラ${skinById(hud?.skin ?? "akagitsune").name}、帽子${hatById(hud?.hat ?? "none").name}、服装${outfitById(hud?.outfit ?? "none").name}、武器${weaponById(hud?.weapon ?? "pachinko").name}`}>
                   <CharacterPreview
                     skin={skinById(hud?.skin ?? "akagitsune")}
@@ -7133,7 +7133,7 @@ export function App() {
                     outfit={hud?.outfit ?? "none"}
                   />
                 </span>
-                <div className="min-w-0 flex-1 text-[15px] font-bold leading-relaxed text-[#37474f]">
+                <div className="min-w-[9rem] flex-1 text-[15px] font-bold leading-relaxed text-[#37474f]">
                   <div className="text-[19px] font-black text-[#1d2b45]">
                     {skinById(hud?.skin ?? "akagitsune").name}
                   </div>
@@ -7147,12 +7147,12 @@ export function App() {
                   ] as const).map(([label, value]) => (
                     <div key={label} className="mt-1 flex items-baseline gap-2">
                       <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[12.5px] font-black text-[#607d8b]">{label}</span>
-                      <span className="min-w-0 font-black text-[#1d2b45]">{value}</span>
+                      <span className="min-w-0 break-keep font-black text-[#1d2b45]">{value}</span>
                     </div>
                   ))}
                 </div>
                 {(hud?.pet && hud.pet !== "none") ? (
-                  <img src={petDataUrl(hud.pet)} alt="" aria-hidden="true" draggable={false} className="h-20 w-20 shrink-0 select-none self-end" />
+                  <img src={petDataUrl(hud.pet)} alt="" aria-hidden="true" draggable={false} className="hidden h-20 w-20 shrink-0 select-none self-end sm:block" />
                 ) : null}
               </div>
               <div className="mt-3 grid grid-cols-4 gap-1.5" role="tablist" aria-label="装備の種類">
