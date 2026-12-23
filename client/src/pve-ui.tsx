@@ -773,7 +773,7 @@ function DefensePermanentPanel(props: PveGameProps) {
               </span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className={`block truncate font-black ${perf ? "text-[15px]" : "text-[14px]"}`}>
-                  {def.name} Lv{lv}
+                  {def.name} 段階{lv}
                 </span>
                 <span className={`block font-bold leading-tight ${perf ? "text-[12.5px]" : "text-[11.5px]"} opacity-85`}>
                   {defenseUpgradeText(def.id, lv)}
@@ -784,7 +784,7 @@ function DefensePermanentPanel(props: PveGameProps) {
               <button
                 type="button"
                 disabled={!afford}
-                aria-label={`${def.name}を守護の星屑${cost}個で強化する（いまLv${lv}、${defenseUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。守護の星屑が足りない"}`}
+                aria-label={`${def.name}を守護の星屑${cost}個で強化する（いま段階${lv}、${defenseUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。守護の星屑が足りない"}`}
                 className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[15px]" : "text-[14px]"}`}
                 style={afford ? { background: def.color } : undefined}
                 onClick={() => props.onBuyDefenseUpgrade?.(def.id)}
@@ -2020,7 +2020,7 @@ function BossPermanentPanel(props: PveGameProps & {
               aria-pressed={o.tier === props.tier}
               aria-label={locked
                 ? `${o.title} ${o.name}はまだ開いていない。前のボスに勝つと開く`
-                : `${o.title} ${o.name}と戦う。舞台は${o.stage}${wins > 0 ? `。再戦学習Lv${wins}` : ""}`}
+                : `${o.title} ${o.name}と戦う。舞台は${o.stage}${wins > 0 ? `。再戦学習の段階${wins}` : ""}`}
               className={`rounded-xl px-1 py-1.5 font-black leading-tight ${
                 o.tier === props.tier
                   ? "bg-[#f9a825] text-[#263238]"
@@ -2033,7 +2033,7 @@ function BossPermanentPanel(props: PveGameProps & {
               <span className="block text-[11px] font-black opacity-80">{o.tier}人目{o.tier < 8 ? " →" : ""}</span>
               {locked ? "？？？" : o.name}
               <span className="block text-[11.5px] font-bold opacity-85">
-                {locked ? "未解放" : wins > 0 ? `再戦Lv${wins}` : o.title}
+                {locked ? "未解放" : wins > 0 ? `再戦の段階${wins}` : o.title}
               </span>
             </button>
           );
@@ -2041,7 +2041,7 @@ function BossPermanentPanel(props: PveGameProps & {
       </div>
       <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[15px]" : "text-[13.5px]"}`} role="status">
         {opp.title} {opp.name} ・ 舞台 {opp.stage} ・ 技 {patternNames}
-        {rematchLv > 0 ? ` ・ 再戦学習Lv${rematchLv}（体と一撃が重く、予告と隙が短い）` : ""}
+        {rematchLv > 0 ? ` ・ 再戦学習の段階${rematchLv}（体と一撃が重く、予告と隙が短い）` : ""}
         <span className="block opacity-85">{opp.trait}</span>
         <span className="block opacity-85">
           予告を見て回避かガード、隙に核を撃ち込む反撃が一番重い。隙の外は装甲で威力が落ちる
@@ -2103,7 +2103,7 @@ function BossPermanentPanel(props: PveGameProps & {
               </span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className={`block truncate font-black ${perf ? "text-[15px]" : "text-[14px]"}`}>
-                  {def.name} Lv{lv}
+                  {def.name} 段階{lv}
                 </span>
                 <span className={`block font-bold leading-tight ${perf ? "text-[12.5px]" : "text-[11.5px]"} opacity-85`}>
                   {bossUpgradeText(def.id, lv)}
@@ -2114,7 +2114,7 @@ function BossPermanentPanel(props: PveGameProps & {
               <button
                 type="button"
                 disabled={!afford}
-                aria-label={`${def.name}を討伐の星屑${cost}個で強化する（いまLv${lv}、${bossUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。討伐の星屑が足りない"}`}
+                aria-label={`${def.name}を討伐の星屑${cost}個で強化する（いま段階${lv}、${bossUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。討伐の星屑が足りない"}`}
                 className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[15px]" : "text-[14px]"}`}
                 style={afford ? { background: def.color } : undefined}
                 onClick={() => {
@@ -4376,7 +4376,7 @@ function SlashPermanentPanel(props: PveGameProps & {
               aria-pressed={o.tier === props.tier}
               aria-label={locked
                 ? `${o.tier}人目 ${o.title} ${o.name}はまだ開いていない。前の剣士に勝つと開く`
-                : `${o.tier}人目 ${o.title} ${o.name}と1対1で戦う。舞台は${o.stage}。得意技は${o.specialName}${wins > 0 ? `。再戦学習Lv${wins}` : ""}`}
+                : `${o.tier}人目 ${o.title} ${o.name}と1対1で戦う。舞台は${o.stage}。得意技は${o.specialName}${wins > 0 ? `。再戦学習の段階${wins}` : ""}`}
               className={`rounded-xl px-1 py-1.5 font-black leading-tight ${
                 o.tier === props.tier
                   ? "bg-[#f9a825] text-[#263238]"
@@ -4389,7 +4389,7 @@ function SlashPermanentPanel(props: PveGameProps & {
               <span className="block text-[11px] font-black opacity-80">{o.tier}人目{o.tier < 8 ? " →" : ""}</span>
               {locked ? "？？？" : o.name}
               <span className="block text-[11.5px] font-bold opacity-85">
-                {locked ? "未解放" : wins > 0 ? `再戦Lv${wins}` : o.title}
+                {locked ? "未解放" : wins > 0 ? `再戦の段階${wins}` : o.title}
               </span>
             </button>
           );
@@ -4397,7 +4397,7 @@ function SlashPermanentPanel(props: PveGameProps & {
       </div>
       <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[15px]" : "text-[13.5px]"}`} role="status">
         {opp.tier}人目 {opp.title} {opp.name} ・ 舞台 {opp.stage} ・ 得意技 {opp.specialName}
-        {rematchLv > 0 ? ` ・ 再戦学習Lv${rematchLv}（体と一太刀が重く、構えが短く、読みが鋭い）` : ""}
+        {rematchLv > 0 ? ` ・ 再戦学習の段階${rematchLv}（体と一太刀が重く、構えが短く、読みが鋭い）` : ""}
         <span className="block opacity-85">{opp.trait}</span>
         <span className="block opacity-85">
           間合いを測り、構えを見てガードか回避、隙に反撃。一太刀では決まらず、体力とスタミナの削り合いになる
@@ -4454,7 +4454,7 @@ function SlashPermanentPanel(props: PveGameProps & {
               </span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className={`block truncate font-black ${perf ? "text-[15px]" : "text-[14px]"}`}>
-                  {def.name} Lv{lv}
+                  {def.name} 段階{lv}
                 </span>
                 <span className={`block font-bold leading-tight ${perf ? "text-[12.5px]" : "text-[11.5px]"} opacity-85`}>
                   {slashUpgradeText(def.id, lv)}
@@ -4465,7 +4465,7 @@ function SlashPermanentPanel(props: PveGameProps & {
               <button
                 type="button"
                 disabled={!afford}
-                aria-label={`${def.name}を剣の星屑${cost}個で強化する（いまLv${lv}、${slashUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。剣の星屑が足りない"}`}
+                aria-label={`${def.name}を剣の星屑${cost}個で強化する（いま段階${lv}、${slashUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。剣の星屑が足りない"}`}
                 className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[15px]" : "text-[14px]"}`}
                 style={afford ? { background: def.color } : undefined}
                 onClick={() => props.onBuySlashUpgrade?.(def.id)}

@@ -2907,8 +2907,8 @@ export function BaseballGame(props: BattingProps) {
       });
       const timing = !swung || s.isBall ? ""
         : Math.abs(err) < 0.025 ? "・タイミングぴったり"
-        : err < 0 ? `・${Math.round(-err * 1000)}ms早い`
-        : `・${Math.round(err * 1000)}ms遅い`;
+        : err < 0 ? `・${Math.round(-err * 1000)}ミリ秒早い`
+        : `・${Math.round(err * 1000)}ミリ秒遅い`;
       setMsg(`${s.pitchNo + 1}球目 ${info.name}${s.isBall ? "（ボール球）" : ""}：${s.resultText}${timing}`);
       s.phase = "result";
       s.phaseAt = now;
@@ -3069,7 +3069,7 @@ export function BaseballGame(props: BattingProps) {
                 <span className="block text-[13px] font-bold opacity-85">
                   {locked ? "前の投手に勝つと開く"
                     : `${p.stadium}・目標${battingTarget(p.target, wins)}点`}
-                  {wins > 0 && `（再戦Lv${wins}・学習中）`}
+                  {wins > 0 && `（再戦の段階${wins}・学習中）`}
                 </span>
                 <span className="block text-[13px] font-bold opacity-75">
                   {p.trait}
@@ -3106,7 +3106,7 @@ export function BaseballGame(props: BattingProps) {
                     style={{ background: def.color }}
                   >{def.mark}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15.5px]">{def.name} Lv{lv}</span>
+                    <span className="block text-[15.5px]">{def.name} 段階{lv}</span>
                     <span className="block text-[13px] font-bold opacity-80">
                       {battingUpgradeText(def.id, lv)} → {battingUpgradeText(def.id, lv + 1)}
                     </span>
@@ -3803,7 +3803,7 @@ function drawBatting(
   ctx.restore();
 }
 
-// ---------- 星屑PK対決 ----------
+// ---------- 星屑キック対決 ----------
 //
 // Ten kicks against a ladder of eight keepers. Each keeper
 // has a dive tendency and reads the kicker's side/height
@@ -4431,7 +4431,7 @@ export function SoccerPkGame(props: PkProps) {
     return (
       <div className="mt-3 panel-in">
         <Hud perf={perf}>
-          <span>星屑PK対決</span>
+          <span>星屑キック対決</span>
           <span>蹴の星屑 {props.pkShards}個</span>
           <span>参加費 {fmtShort(fee)}枚</span>
         </Hud>
@@ -4509,7 +4509,7 @@ export function SoccerPkGame(props: PkProps) {
                 <span className="block text-[13px] font-bold opacity-85">
                   {locked ? "前のキーパーに勝つと開く"
                     : `${p.stadium}・目標${pkTarget(p.target, wins)}点`}
-                  {wins > 0 && `（再戦Lv${wins}・学習中）`}
+                  {wins > 0 && `（再戦の段階${wins}・学習中）`}
                 </span>
                 <span className="block text-[13px] font-bold opacity-75">
                   {p.trait}
@@ -4549,7 +4549,7 @@ export function SoccerPkGame(props: PkProps) {
                     style={{ background: def.color }}
                   >{def.mark}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15.5px]">{def.name} Lv{lv}</span>
+                    <span className="block text-[15.5px]">{def.name} 段階{lv}</span>
                     <span className="block text-[13px] font-bold opacity-80">
                       {pkUpgradeText(def.id, lv)} → {pkUpgradeText(def.id, lv + 1)}
                     </span>
@@ -4568,7 +4568,7 @@ export function SoccerPkGame(props: PkProps) {
         </div>
         <button
           type="button"
-          aria-label="星屑PK対決を始める"
+          aria-label="星屑キック対決を始める"
           onClick={startMatch}
           className="mt-3 w-full rounded-2xl bg-[#2e7d32] px-4 py-3.5 text-[22px] font-black text-white active:scale-[0.98]"
         >
@@ -4676,7 +4676,7 @@ export function SoccerPkGame(props: PkProps) {
         height={H}
         className="mt-2 w-full touch-none rounded-2xl"
         role="img"
-        aria-label="PK対決の画面。ゴールの狙う場所をタップして、フェイントとパワーで蹴る"
+        aria-label="キック対決の画面。ゴールの狙う場所をタップして、フェイントとパワーで蹴る"
         onPointerDown={(e) => aimAt(e.clientX, e.clientY)}
       />
       <div className="mt-2 grid grid-cols-3 gap-1.5">
@@ -6153,7 +6153,7 @@ export function BoxingGame(props: BoxingProps) {
       if (run.mode === "shin")
         score = Math.round(score / BOXING_SHIN_SCORE_DIVISOR);
       const shards = shardsNow(win);
-      const koSec = how === "KO" && win
+      const koSec = how === "倒し切り" && win
         ? Math.max(1, (s.clockMs - s.matchStartAt) / 1000 - s.breakTotal)
         : 0;
       const label = win ? "勝ち" : result === "draw" ? "引き分け" : "負け";
@@ -6216,8 +6216,8 @@ export function BoxingGame(props: BoxingProps) {
         color: "#ffd54f", life: 0,
       });
       if (s.downsCpu >= 3) {
-        setMsg("3回目のダウン！ KO勝ち！");
-        window.setTimeout(() => finish("win", "KO"), 1100);
+        setMsg("3回目のダウン！ 倒し切り勝ち！");
+        window.setTimeout(() => finish("win", "倒し切り"), 1100);
         s.phase = "downCpu"; s.phaseAt = now; s.downCount = 3;
       } else {
         setMsg(`${opp.name} が倒れた！ ${s.downsCpu}回目のダウン`);
@@ -6234,8 +6234,8 @@ export function BoxingGame(props: BoxingProps) {
         color: "#ef9a9a", life: 0,
       });
       if (s.downsMe >= 3) {
-        setMsg("3回目のダウン… KO負け");
-        window.setTimeout(() => finish("lose", "KO"), 1100);
+        setMsg("3回目のダウン… 倒し切り負け");
+        window.setTimeout(() => finish("lose", "倒し切り"), 1100);
         s.phase = "downMe"; s.phaseAt = now; s.downCount = 3;
       } else {
         setMsg(`倒れた！ ${s.downsMe}回目のダウン。立ち上がれ`);
@@ -6738,7 +6738,7 @@ export function BoxingGame(props: BoxingProps) {
           s.phase = "idle";
           s.phaseAt = now;
           s.idleSec = 0.7;
-          setMsg(`${opp.name} が立ち上がった。あと${3 - s.downsCpu}回倒せばKO`);
+          setMsg(`${opp.name} が立ち上がった。あと${3 - s.downsCpu}回倒せば倒し切り`);
         } else if (s.phase === "downMe" && s.downsMe < 3 && phaseT > 3) {
           s.meHp = s.meMax * 0.45;
           s.meStam = s.stamMax * 0.6;
@@ -6746,7 +6746,7 @@ export function BoxingGame(props: BoxingProps) {
           s.phase = "idle";
           s.phaseAt = now;
           s.idleSec = 0.7;
-          setMsg(`立ち上がった。あと${3 - s.downsMe}回倒れたらKO負け`);
+          setMsg(`立ち上がった。あと${3 - s.downsMe}回倒れたら倒し切り負け`);
         } else if (s.phase === "break" && phaseT > 10) {
           cornerPick("heal");
         }
@@ -6852,7 +6852,7 @@ export function BoxingGame(props: BoxingProps) {
           {props.boxingBestTier > 0 &&
             `（最高到達: ${BOXING_OPPONENTS[props.boxingBestTier - 1]?.name}撃破）`}
           {props.boxingBestKoSec > 0 &&
-            ` 最速KO ${props.boxingBestKoSec.toFixed(1)}秒`}
+            ` 最速で倒し切った時間 ${props.boxingBestKoSec.toFixed(1)}秒`}
           {props.boxingStreakBest > 0 &&
             ` 勝ち抜き最高${props.boxingStreakBest}連勝`}
           {props.boxingShinBestTier > 0 &&
@@ -6912,7 +6912,7 @@ export function BoxingGame(props: BoxingProps) {
                 <span className="block text-[17px]">
                   {o.tier}. {o.title} {o.name}{beaten ? " ✓" : ""}
                   {(props.boxingTierWins[String(o.tier)] ?? 0) > 0 &&
-                    `（再戦Lv${props.boxingTierWins[String(o.tier)]}・体力と拳9%ずつ＋読みも強化中）`}
+                    `（再戦の段階${props.boxingTierWins[String(o.tier)]}・体力と拳9%ずつ＋読みも強化中）`}
                 </span>
                 <span className="block text-[13.5px] font-bold opacity-80">
                   {locked ? "前の相手に勝つと開く"
@@ -6947,7 +6947,7 @@ export function BoxingGame(props: BoxingProps) {
                     style={{ background: def.color }}
                   >{def.mark}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15.5px]">{def.name} Lv{lv}</span>
+                    <span className="block text-[15.5px]">{def.name} 段階{lv}</span>
                     <span className="block text-[13px] font-bold opacity-80">
                       {boxingUpgradeText(def.id, lv)} → {boxingUpgradeText(def.id, lv + 1)}
                     </span>
