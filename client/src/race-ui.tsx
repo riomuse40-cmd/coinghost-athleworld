@@ -1036,20 +1036,22 @@ export function RaceScreen(props: {
         className="pointer-events-none absolute inset-0"
         aria-hidden="true"
       />
+      {!inGarage && (
       <button
         type="button"
         aria-label="レースをやめて集いの広間へ戻る"
         onClick={props.onClose}
-        className="absolute left-3 top-[248px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+        className="absolute left-3 top-[292px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
       >
         広間へ戻る
       </button>
+      )}
       {!inGarage && mode === "ta" && !result && (
         <button
           type="button"
           aria-label="タイムアタックを最初からやり直す"
           onClick={() => void startRace("ta")}
-          className="absolute left-3 top-[296px] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+          className="absolute left-3 top-[340px] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[16px] font-black text-white active:scale-95"
         >
           最初からやり直す
         </button>
@@ -1641,7 +1643,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="ブレーキ"
-          className={`${touchBtn} h-[min(5.5rem,16vw)] w-[min(5.5rem,16vw)] border-white/60 bg-black/45 text-[17px]`}
+          className={`${touchBtn} h-[min(5.5rem,17vw)] w-[min(5.5rem,17vw)] border-white/60 bg-black/45 text-[15px]`}
           {...bind("brake")}
         >
           ブレーキ
@@ -1734,7 +1736,7 @@ export function RaceScreen(props: {
               {result.rows.map((r, i) => (
                 <li
                   key={`${r.name}-${i}`}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[17px] ${
+                  className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[16px] ${
                     r.isPlayer ? "bg-[#ffd54f]/25 font-black" : "bg-white/5 font-bold"
                   }`}
                 >

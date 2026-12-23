@@ -3846,12 +3846,12 @@ export function drawRaceHud(
   ctx.textAlign = "left";
   const taDelta = s.mode === "ta" ? ghostDelta(s) : null;
   if (s.mode === "ta" && !s.ghost) {
-    ctx.fillStyle = "#ffd54f";
-    ctx.font = `900 40px ${FONT}`;
-    ctx.fillText("TA", 28, 50);
-    ctx.font = `900 15px ${FONT}`;
+    ctx.fillStyle = perf ? "#bf360c" : "#ffd54f";
+    ctx.font = `900 34px ${FONT}`;
+    ctx.fillText("記録", 28, 42);
+    ctx.font = `900 13px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.8)";
-    ctx.fillText("タイムアタック", 82, 58);
+    ctx.fillText("タイムアタック", 28, 66);
   } else {
     ctx.fillStyle = place === 1 ? "#ffd54f" : ink;
     ctx.font = `900 46px ${FONT}`;
@@ -3863,7 +3863,7 @@ export function drawRaceHud(
 
   // lap + time under it (TA adds the ghost delta row)
   ctx.fillStyle = panel;
-  rr(ctx, 14, 94, s.mode === "ta" ? 236 : 196, s.mode === "ta" ? 86 : 58, 12);
+  rr(ctx, 14, 94, 228, s.mode === "ta" ? 86 : 58, 12);
   ctx.fill();
   if (s.mode === "ta") {
     ctx.font = `900 19px ${FONT}`;
@@ -3887,8 +3887,8 @@ export function drawRaceHud(
   ctx.fillText(fmtRaceTime(s.time), 28, 140);
   const bestLap = s.lapTimes.length ? Math.min(...s.lapTimes) : null;
   if (bestLap !== null) {
-    ctx.font = `800 16px ${FONT}`;
-    ctx.fillText(`ベスト ${fmtRaceTime(bestLap)}`, 112, 140);
+    ctx.font = `800 15px ${FONT}`;
+    ctx.fillText(`ベスト ${fmtRaceTime(bestLap)}`, 124, 140);
   }
 
   // held coins under the lap panel: count, cap, and
@@ -3903,7 +3903,7 @@ export function drawRaceHud(
     if (!perf) {
       ctx.strokeStyle = "rgba(255,213,79,0.85)";
       ctx.lineWidth = 2;
-      rr(ctx, 14, 158, 196, 52, 12);
+      rr(ctx, 14, coinY, 196, 52, 12);
       ctx.stroke();
     }
     const cx0 = 42, cy0 = coinY + 26;
@@ -3922,13 +3922,13 @@ export function drawRaceHud(
     ctx.font = `900 16px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
     ctx.fillText(`/ ${COIN_MAX}`, 66 + (p.coins >= 10 ? 34 : 19), coinY + 31);
-    ctx.font = `800 14px ${FONT}`;
+    ctx.font = `800 13px ${FONT}`;
     ctx.fillStyle = perf ? "#37474f" : "rgba(255,224,130,0.95)";
     ctx.fillText(
       p.coins > 0
-        ? `最高速 +${(p.coins * COIN_SPEED_PCT).toFixed(1)}%`
-        : "最高速UP",
-      128, coinY + 27,
+        ? `速さ +${(p.coins * COIN_SPEED_PCT).toFixed(1)}%`
+        : "最高速↑",
+      122, coinY + 27,
     );
     if (pop) {
       ctx.font = `900 24px ${FONT}`;
@@ -3941,9 +3941,13 @@ export function drawRaceHud(
   }
 
   if (fps > 0) {
+    const fpsY = (s.mode === "ta" ? 188 : 158) + 60;
+    ctx.fillStyle = panel;
+    rr(ctx, 14, fpsY, 96, 26, 9);
+    ctx.fill();
     ctx.font = `800 14px ${FONT}`;
-    ctx.fillStyle = perf ? "rgba(55,71,79,0.75)" : "rgba(255,255,255,0.55)";
-    ctx.fillText(`${Math.round(fps)}fps`, 16, s.mode === "ta" ? 256 : 226);
+    ctx.fillStyle = perf ? "#37474f" : "rgba(255,255,255,0.85)";
+    ctx.fillText(`${Math.round(fps)}コマ/秒`, 24, fpsY + 13);
   }
 
   // progress bar with every racer as a dot (kept clear
@@ -4065,7 +4069,7 @@ export function drawRaceHud(
   if (viewW > 640) {
     const rows = standings(s);
     const top = 188;
-    const speedTop = viewH - 206;
+    const speedTop = viewH - 222;
     const rowH = Math.max(19, Math.min(27,
       (speedTop - 10 - top - 34) / Math.max(1, rows.length)));
     ctx.fillStyle = panel;
@@ -4073,7 +4077,7 @@ export function drawRaceHud(
     ctx.fill();
     ctx.font = `900 16px ${FONT}`;
     ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.7)";
-    ctx.fillText(s.mode === "ta" ? "TA・ゴースト" : "順位", viewW - 210, top + 17);
+    ctx.fillText(s.mode === "ta" ? "記録・ゴースト" : "順位", viewW - 210, top + 17);
     rows.forEach((r, i) => {
       const look = s.looks[r.look] as RacerLook;
       const y = top + 34 + rowH * (i + 0.5);
@@ -4082,16 +4086,22 @@ export function drawRaceHud(
       ellipse(ctx, viewW - 200, y + 2.4, 4.2, 3, look.cream);
       ellipse(ctx, viewW - 202.6, y - 0.6, 1, 1.3, "#263238");
       ellipse(ctx, viewW - 197.4, y - 0.6, 1, 1.3, "#263238");
-      ctx.font = `${r.isPlayer ? "900" : "800"} ${rowH < 24 ? 16 : 18}px ${FONT}`;
-      ctx.fillStyle = r.isPlayer ? "#ffd54f" : ink;
-      ctx.fillText(`${i + 1}. ${look.name.slice(0, 8)}${r.isPlayer ? "（あなた）" : ""}`, viewW - 186, y);
+      const label = `${i + 1}. ${look.name.slice(0, 8)}${r.isPlayer ? "（あなた）" : ""}`;
+      let size = rowH < 24 ? 16 : 18;
+      ctx.font = `${r.isPlayer ? "900" : "800"} ${size}px ${FONT}`;
+      while (size > 12 && ctx.measureText(label).width > 164) {
+        size -= 1;
+        ctx.font = `${r.isPlayer ? "900" : "800"} ${size}px ${FONT}`;
+      }
+      ctx.fillStyle = r.isPlayer ? (perf ? "#bf360c" : "#ffd54f") : ink;
+      ctx.fillText(label, viewW - 186, y);
     });
   }
 
   // speed, bottom right above the touch buttons; on a
   // phone it sits one row higher so the drift gauge
   // below it never slides underneath either panel
-  const speedTop = viewH - (viewW < 640 ? 252 : 206);
+  const speedTop = viewH - (viewW < 640 ? 252 : 222);
   ctx.textAlign = "right";
   ctx.fillStyle = panel;
   rr(ctx, viewW - 168, speedTop, 154, 62, 14);
@@ -4107,17 +4117,19 @@ export function drawRaceHud(
   // whole race is played around. On a phone the whole
   // panel clears the big touch keys underneath it.
   if (s.phase === "racing") {
-    const bw = Math.min(viewW * (viewW < 640 ? 0.44 : 0.4), 380);
+    const bw = Math.min(viewW * (viewW < 640 ? 0.5 : 0.4), 380);
     const bx = (viewW - bw) / 2;
-    const by = viewH - (viewW < 640 ? 150 : 64);
+    const by = viewH - (viewW < 640 ? 158 : 64);
     const tier = chargeTier(p.charge);
     ctx.fillStyle = panel;
     rr(ctx, bx - 12, by - 30, bw + 24, 58, 14);
     ctx.fill();
     ctx.textAlign = "center";
     ctx.font = `900 ${viewW < 640 ? 15 : 17}px ${FONT}`;
-    ctx.fillStyle = p.boostT > 0 ? "#ffa726"
-      : p.drifting ? (tier > 0 ? (TIER_COLORS[tier] as string) : ink)
+    ctx.fillStyle = p.boostT > 0 ? (perf ? "#bf360c" : "#ffa726")
+      : p.drifting ? (tier > 0
+          ? (perf && tier === 2 ? "#bf360c" : (TIER_COLORS[tier] as string))
+          : ink)
       : perf ? "#455a64" : "rgba(255,255,255,0.8)";
     // cg-kart-hidden-1222: the air techniques are hidden
     // — no name, no timing callout, no gauge. Only the
@@ -4150,8 +4162,8 @@ export function drawRaceHud(
         }
       }
     }
-    if (cutHint || rampHint) ctx.fillStyle = "#ffd54f";
-    ctx.fillText(
+    if (cutHint || rampHint) ctx.fillStyle = perf ? "#bf360c" : "#ffd54f";
+    const gaugeLabel =
       cutHint ?? rampHint
         ?? (p.gliding ? (p.glidePitch < -0.4
             ? "急降下！速いけど低くなる"
@@ -4168,9 +4180,16 @@ export function drawRaceHud(
           : "ドリフト中…溜めてる")
         : viewW < 640
           ? "ドリフト→離してブースト"
-          : "ドリフトで溜めて離してブースト（直線でも溜まる）"),
-      viewW / 2, by - 13,
-    );
+          : "ドリフトで溜めて離してブースト（直線でも溜まる）");
+    {
+      let size = viewW < 640 ? 15 : 17;
+      ctx.font = `900 ${size}px ${FONT}`;
+      while (size > 11 && ctx.measureText(gaugeLabel).width > bw + 14) {
+        size -= 1;
+        ctx.font = `900 ${size}px ${FONT}`;
+      }
+    }
+    ctx.fillText(gaugeLabel, viewW / 2, by - 13);
     ctx.fillStyle = perf ? "#cfd8dc" : "rgba(255,255,255,0.25)";
     rr(ctx, bx, by + 2, bw, 14, 7);
     ctx.fill();
@@ -4191,11 +4210,14 @@ export function drawRaceHud(
     // 3, 2, 1 at 1.15s each, then GO the moment
     // the race actually starts
     const n = Math.max(1, Math.ceil(s.countT / 1.15));
-    ctx.font = `900 ${Math.min(120, viewH * 0.2)}px ${FONT}`;
-    ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
-    if (!perf) {
-    }
-    ctx.fillText(String(n), viewW / 2, viewH * 0.45);
+    const digitSize = Math.min(120, viewH * 0.2);
+    ctx.font = `900 ${digitSize}px ${FONT}`;
+    ctx.fillStyle = "#ffd54f";
+    ctx.strokeStyle = "rgba(16,34,46,0.85)";
+    ctx.lineWidth = 8;
+    const bannerTop = viewH * 0.45 + digitSize * 0.18;
+    ctx.strokeText(String(n), viewW / 2, bannerTop - digitSize * 0.54);
+    ctx.fillText(String(n), viewW / 2, bannerTop - digitSize * 0.54);
     ctx.fillStyle = panel;
     rr(ctx, viewW / 2 - Math.min(330, viewW * 0.46), viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18,
       Math.min(660, viewW * 0.92), 104, 16);
@@ -4228,10 +4250,11 @@ export function drawRaceHud(
       viewW / 2, viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18 + 90);
   } else if (s.time < 0.8 && s.phase === "racing") {
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;
-    ctx.fillStyle = perf ? "#10222e" : "#a5d6a7";
-    if (!perf) {
-    }
-    ctx.fillText("GO!", viewW / 2, viewH * 0.45);
+    ctx.fillStyle = "#a5d6a7";
+    ctx.strokeStyle = "rgba(16,34,46,0.85)";
+    ctx.lineWidth = 8;
+    ctx.strokeText("出発！", viewW / 2, viewH * 0.45);
+    ctx.fillText("出発！", viewW / 2, viewH * 0.45);
     if (p.startDashTier !== 0) {
       ctx.font = `900 ${Math.min(44, viewH * 0.07)}px ${FONT}`;
       ctx.fillStyle = p.startDashTier < 0 ? "#ef5350"
@@ -4245,15 +4268,17 @@ export function drawRaceHud(
   } else if (s.phase === "racing" && s.lap > 1 && s.lap < RACE_LAPS &&
       s.time - s.lapBannerAt < 2.2) {
     ctx.font = `900 ${Math.min(64, viewH * 0.1)}px ${FONT}`;
-    ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
-    if (!perf) {
-    }
+    ctx.fillStyle = "#ffd54f";
+    ctx.strokeStyle = "rgba(16,34,46,0.85)";
+    ctx.lineWidth = 6;
+    ctx.strokeText(`${s.lap}周目！`, viewW / 2, viewH * 0.3);
     ctx.fillText(`${s.lap}周目！`, viewW / 2, viewH * 0.3);
   } else if (s.phase === "racing" && s.time - s.finalLapAt < 2.2 && s.lap === RACE_LAPS) {
     ctx.font = `900 ${Math.min(64, viewH * 0.1)}px ${FONT}`;
-    ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
-    if (!perf) {
-    }
+    ctx.fillStyle = "#ffd54f";
+    ctx.strokeStyle = "rgba(16,34,46,0.85)";
+    ctx.lineWidth = 6;
+    ctx.strokeText("最終周！", viewW / 2, viewH * 0.3);
     ctx.fillText("最終周！", viewW / 2, viewH * 0.3);
   }
   void t;
