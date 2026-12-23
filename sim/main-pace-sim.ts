@@ -365,7 +365,7 @@ if (!ONLY || ONLY === "econ") {
       const hours = st.time / 60;
       // 2026-12-22 価格は購入回数だけ（発見階で上がらない）:
       // 下の階へ戻って買う式モデルは速くなる。実測の自動通し
-      // （その階で買う）は下の 4.5〜5.5時間帯チェックが守る。
+      // （その階で買う）は下の 4.5〜7.0時間帯チェックが守る。
       check("普通モデル合計が1〜8時間帯（価格は購入回数だけ・戻り買いで速い）",
         hours >= 1 && hours <= 8 && hours * 1.3 <= 8,
         `周回のみ${hours.toFixed(2)}時間 +30%目安${(hours * 1.3).toFixed(2)}時間`);
@@ -816,14 +816,23 @@ if (!ONLY || ONLY === "core") {
     const firstLower = g.scene.blocks
       .filter((b: any) => b.floorY === 700 && b.y === 700 - 148)
       .sort((a: any, b: any) => a.x - b.x)[0];
+    // 案内広場 moved to x=800 (2026-12-23, user: move it to
+    // open space), so the old fixed left-to-right order no
+    // longer holds; assert the actual invariant instead:
+    // every facility sign/body interval is disjoint from
+    // its neighbours, whatever order they stand in.
+    const spans: [string, number, number][] = [
+      ["duel", hallDoor.x - 53, hallDoor.x + 53],
+      ["shop", shop.x - 53, shop.x + 53],
+      ["guide", guide.x - 53, guide.x + 53],
+      ["gamble", gamble.x - 83, gamble.x + 83],
+      ["blockCard", firstLower.x + 26 - 56, firstLower.x + 26 + 56],
+    ].sort((a, b) => a[1] - b[1]);
+    const disjoint = spans.every((sp, i) =>
+      i === 0 || (spans[i - 1] as [string, number, number])[2] < sp[1]);
     check("決闘入口の札・体が隣と重ならない",
-      hallDoor.x === 140 && hallDoor.x - 53 > 18 &&
-      hallDoor.x + 53 < shop.x - 53 &&
-      guide.x - 53 > gamble.x + 70 &&
-      guide.x + 53 < firstLower.x + 26 - 56 &&
-      guide.x - 44 > gamble.x + 83 &&
-      guide.x + 44 < firstLower.x,
-      `duel=${hallDoor.x} shop=${shop.x} gamble=${gamble.x} guide=${guide.x} blockCard=${firstLower.x + 26 - 56}`);
+      hallDoor.x === 140 && hallDoor.x - 53 > 18 && disjoint,
+      `duel=${hallDoor.x} shop=${shop.x} gamble=${gamble.x} guide=${guide.x} blockCard=${firstLower.x + 26 - 56} spans=${spans.map((sp) => `${sp[0]}:${sp[1]}-${sp[2]}`).join("/")}`);
   }
   // summit clear opens rebirth; rebirth keeps it (and the
   // floor-1 duel gate) open in the next life
@@ -1109,9 +1118,12 @@ if (!ONLY || ONLY === "cause") {
     // Packet main-tech-price-5h-2026-12-22 (user decision
     // 2026-12-22 14:20): the four later technique tags rose
     // about x2.4 (二段 untouched), bringing the rational
-    // buying order from 3.50h into the 4.5-5.5h band.
-    check("自動通し 総時間4.5〜5.5時間帯",
-      totalH >= 4.5 && totalH <= 5.5,
+    // buying order from 3.50h into the band. User decision
+    // 2026-12-23 12:35 relaxed the upper edge only: 6.61h
+    // is acceptable, so the band is 4.5-7.0h; the lower
+    // edge and every other economy condition stay put.
+    check("自動通し 総時間4.5〜7.0時間帯",
+      totalH >= 4.5 && totalH <= 7.0,
       `${totalH.toFixed(2)}時間 階別分=${r.floors.map((f: any) => Math.round(f.seconds / 60)).join("/")}`);
     check("自動通し 報酬間隔最大30秒以内",
       r.rewardGapMax <= 30,
