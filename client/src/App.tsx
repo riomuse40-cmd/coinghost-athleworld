@@ -966,6 +966,24 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<Game | null>(null);
+  const hudRootRef = useRef<HTMLDivElement | null>(null);
+  // report the HUD column's measured bottom edge to the
+  // game so canvas banners (competition start, district
+  // names) sit below the technique chips and locker
+  // instead of underneath them at any width or progress
+  useEffect(() => {
+    const el = hudRootRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const bottom = el.getBoundingClientRect().bottom;
+      if (bottom > 0 && gameRef.current)
+        gameRef.current.hudBottomPx = bottom;
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
   // the online sync, reachable from the game's shot/hit
   // callback so a fired bullet flushes to the server at
   // once instead of waiting for the next heartbeat
@@ -4130,6 +4148,7 @@ export function App() {
             clipped at the top edge, so it stays hidden
             until the fox actually enters */}
         <div
+          ref={hudRootRef}
           className="cg-hud-root pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-1.5 pb-1.5 pt-safe-offset-2"
           style={started && !panelOpen ? undefined : { display: "none" }}
         >
@@ -4449,7 +4468,15 @@ export function App() {
               )}
             </div>
           </div>
-
+          {/* locker rides the HUD flow below the info
+              column: at a fixed offset it covered the
+              efficiency line and the rope chip once every
+              technique was owned */}
+          <button type="button" aria-label="装備ロッカーを開く"
+            onClick={() => setLockerPanel(true)}
+            className="cg-locker-btn pointer-events-auto self-start rounded-full bg-[#37474f]/85 px-4 py-2 text-[14px] font-black text-white ring-1 ring-white/40 active:bg-[#37474f]">
+            装備ロッカー
+          </button>
         </div>
 
         {/* toast lives outside the HUD so title-screen
@@ -4479,14 +4506,6 @@ export function App() {
             {hud?.floorId === 9 ? "決闘場" : hud?.floorId === 8 ? "頂上" : hud?.floorId === 7 ? "秘回廊" : `${hud?.floorId ?? 1}階`}
           </span>
         </button>
-
-        {started && !panelOpen && (
-          <button type="button" aria-label="装備ロッカーを開く"
-            onClick={() => setLockerPanel(true)}
-            className="absolute left-2.5 top-[13.75rem] rounded-full bg-[#37474f]/85 px-4 py-2.5 text-[15px] font-black text-white ring-1 ring-white/40 active:bg-[#37474f]">
-            装備ロッカー
-          </button>
-        )}
 
         {/* latest chat line, quietly above the touch controls */}
         {chatPreview && !onlinePanel && !bulk && (
@@ -6844,7 +6863,7 @@ export function App() {
                                 {hud?.rebirthUnlocked && e.altarLv > 0 ? ` ・ 祭壇Lv${e.altarLv}` : ""}
                               </span>
                               <span className="block text-[13px] font-bold tabular-nums text-[#7e57c2]">
-                                {hud?.duelUnlocked ? `決闘 ${e.pvpWins}勝{e.pvpLosses}敗${e.pvpWins + e.pvpLosses > 0 ? ` ・ 勝率${e.pvpWinRate}%` : ""} ・ レート${e.rating}` : ""}
+                                {hud?.duelUnlocked ? `決闘 ${e.pvpWins}勝${e.pvpLosses}敗${e.pvpWins + e.pvpLosses > 0 ? ` ・ 勝率${e.pvpWinRate}%` : ""} ・ レート${e.rating}` : ""}
                                 {e.ecoLog > 0 ? <>{hud?.duelUnlocked ? " ・ " : ""}<EcoCoins log={e.ecoLog} /></> : ""}
                               </span>
                             </span>

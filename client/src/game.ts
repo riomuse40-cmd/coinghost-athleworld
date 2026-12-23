@@ -9063,6 +9063,10 @@ export class Game {
   private state: "play" = "play";
   private started = true;
   private paused = false;
+  // measured bottom edge of the DOM HUD column (css px),
+  // reported by the app: banners sit below it so the
+  // technique chips and locker never cover banner text
+  hudBottomPx = 0;
 
   private px = spawnXFor(1);
   private py = HUB_Y - PH;
@@ -25618,10 +25622,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       // anchored to the left edge under the top-left HUD column
       // (taller in a course, with its timer), so written things
       // stay out of the centre of the screen
-      const bannerY = Math.min(cssH - 190,
+      const bannerY = Math.min(cssH - 190, Math.max(
         cssW < 560
           ? (this.activeCourseId ? 256 : 214)
-          : (this.activeCourseId ? 194 : 156));
+          : (this.activeCourseId ? 194 : 156),
+        this.hudBottomPx > 0 ? this.hudBottomPx + 8 : 0));
       ctx.fillStyle = "rgba(29,43,69,0.72)";
       roundRect(ctx, 12, bannerY, tw, this.flat ? 58 : 66, 29);
       ctx.fill();
@@ -28053,8 +28058,16 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.font = `900 15px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      // cg-rival-edge-name: keep the whole name inside
+      // the frame even for long rival names
+      const nameHalf = ctx.measureText(g.name).width / 2 + 6;
+      const nameX = Math.max(this.camX + nameHalf,
+        Math.min(this.camX + this.viewW - nameHalf, ex));
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(49,27,77,0.9)";
+      ctx.strokeText(g.name, nameX, ey - 26);
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(g.name, ex, ey - 26);
+      ctx.fillText(g.name, nameX, ey - 26);
       ctx.restore();
       return;
     }
@@ -28188,10 +28201,19 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.beginPath();
         ctx.arc(a.x, a.y, 30 + Math.sin(this.time * 6) * 4, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = "#fff8e1";
+        // cg-rope-label: outlined and kept inside the
+        // frame, so the throw prompt reads on bright sky
+        // and never clips at the screen edge
         ctx.font = `900 17px ${FONT}`;
         ctx.textAlign = "center";
-        ctx.fillText("Fキーでロープ", a.x, a.y - 44);
+        const labelHalf = ctx.measureText("Fキーでロープ").width / 2 + 6;
+        const labelX = Math.max(this.camX + labelHalf,
+          Math.min(this.camX + viewW - labelHalf, a.x));
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "rgba(29,43,69,0.9)";
+        ctx.strokeText("Fキーでロープ", labelX, a.y - 44);
+        ctx.fillStyle = "#fff8e1";
+        ctx.fillText("Fキーでロープ", labelX, a.y - 44);
         ctx.restore();
       }
       if (attached) {
