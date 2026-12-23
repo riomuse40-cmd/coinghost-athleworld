@@ -13345,7 +13345,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.ownedPlayGear.push(id);
     this.save.playGear[def.kind] = id;
     this.toast(
-      `${def.name}を買った。効果：${gearEffectText(def.kind, def.power)}・報酬+${(def.power * 4).toFixed(1)}%`);
+      `${def.name}を買った。効果：${gearEffectText(def.kind, def.power)}・報酬+${(def.power * 1).toFixed(0)}%`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
