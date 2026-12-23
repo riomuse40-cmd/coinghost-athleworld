@@ -90,7 +90,9 @@ const check = (name: string, ok: boolean, detail: string) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name} ${detail}`);
   if (!ok) failures++;
 };
-const ALL = ["double", "triple", "dash", "glide", "wallkick"];
+// wall kick is a free bounce from the start (never a
+// climb); the climbing technique is 星屑ロープ
+const ALL = ["double", "triple", "dash", "glide", "rope"];
 function makeGame(techs: string[], techOff: string[] = []) {
   const save = G.defaultSave();
   save.quality = "normal";
@@ -130,8 +132,8 @@ const FLOORS = [
   { id: 2, S: 3060, F: -1250, req: "triple", prior: ["double"] },
   { id: 3, S: 3520, F: -3200, req: "dash", prior: ["double", "triple"] },
   { id: 4, S: 3980, F: -5150, req: "glide", prior: ["double", "triple", "dash"] },
-  { id: 5, S: 4440, F: -7100, req: "wallkick", prior: ["double", "triple", "dash", "glide"] },
-  { id: 6, S: 4900, F: -9050, req: "wallkick", prior: ["double", "triple", "dash", "glide"] },
+  { id: 5, S: 4440, F: -7100, req: "rope", prior: ["double", "triple", "dash", "glide"] },
+  { id: 6, S: 4900, F: -9050, req: "rope", prior: ["double", "triple", "dash", "glide"] },
   { id: 7, S: 5820, F: -12950, req: "", prior: ALL },
   { id: 8, S: 5360, F: -11000, req: "", prior: ALL },
 ];
@@ -162,8 +164,14 @@ function watchGrants(g: any, ledger: Grant[], run: () => void) {
 }
 
 // steering pilot: walk toward targetX, jump when blocked,
-// spend air jumps near the apex, wall-kick inside chimneys,
-// jump+air-dash over spike beds, cruise while gliding
+// spend air jumps near the apex, throw 星屑ロープ at shaft
+// crystals and climb (attack press, hold jump to shorten,
+// re-throw higher, release at the top — the same inputs a
+// player uses, mirrored from the in-game auto pilot),
+// jump+air-dash over spike beds, cruise while gliding, and
+// when a one-way shelf route dead-ends against a hanging
+// pillar with no progress, tap down to drop to the ground
+// route instead of bouncing in place forever
 function driveTo(
   g: any, F: number, targetX: number, maxSec: number,
   until?: () => boolean, ledger?: Grant[],
@@ -171,6 +179,10 @@ function driveTo(
   let jumpHold = 0, airCd = 0, dashCd = 0, blockedT = 0;
   let dir = 1, dirT = 0, maxCx = g.px + 17;
   let prevJump = false, tapQueued = false, tapCd = 32;
+  let ropeRel = 0, ropeDone = false, dropCd = 0, retreatT = 0;
+  let springLaunched = false, dropPhase = 0;
+  const toward = Math.sign(targetX - (g.px + 17)) || 1;
+  let bestScore = toward * (g.px + 17), noProgress = 0;
   for (let i = 0; i < 60 * maxSec; i++) {
     const cx = g.px + 17, h = F - (g.py + 44);
     maxCx = Math.max(maxCx, cx);
@@ -181,31 +193,215 @@ function driveTo(
     if (dashCd > 0) dashCd--;
     if (dirT > 0) dirT--;
     else dir = Math.abs(targetX - cx) < 20 ? 0 : Math.sign(targetX - cx);
+    // progress is ground gained toward the target: height
+    // over the ground route counts against it, so bouncing
+    // on a shelf above a ground find is not progress
+    const score = toward * cx - h * 0.5;
+    if (score > bestScore + 40) {
+      bestScore = score; noProgress = 0;
+    } else noProgress++;
+    // shaft detection: tall walls on both sides whose span
+    // covers the climb band above the fox
+    const tallNear = (west: boolean) => g.scene.solids.find((sol: any) =>
+      !sol.oneWay && sol.h > 200 && sol.icon === "wallkick" &&
+      (west ? cx - (sol.x + sol.w) > -10 && cx - (sol.x + sol.w) < 220
+            : sol.x - cx > -10 && sol.x - cx < 220) &&
+      sol.y < g.py + 44 && sol.y + sol.h > g.py - 500);
+    const westWall = tallNear(true), eastWall = tallNear(false);
+    if (g.grounded || (!g.ropeAnchor && !westWall && !eastWall))
+      ropeDone = false;
+    // a lone tall chimney wall blocking the way (the 6F
+    // field chimney on the walk home): rope up its face
+    const aheadRopeWall = dir > 0 ? eastWall : dir < 0 ? westWall : undefined;
+    const loneWall = !ropeDone && aheadRopeWall &&
+      !(westWall && eastWall) &&
+      (targetX - cx) * dir > 300 &&
+      h < F - aheadRopeWall.y - 10;
+    const inShaft = !ropeDone && ((westWall && eastWall &&
+      (g.ropeAnchor || h < F - Math.min(westWall.y, eastWall.y) - 10)) ||
+      loneWall || (g.ropeAnchor && aheadRopeWall));
+    if (inShaft) {
+      const centerX = westWall && eastWall
+        ? (westWall.x + westWall.w + eastWall.x) / 2
+        : aheadRopeWall
+          ? (dir > 0 ? aheadRopeWall.x - 60
+                     : aheadRopeWall.x + aheadRopeWall.w + 60)
+          : cx;
+      const topH = westWall && eastWall
+        ? F - Math.min(westWall.y, eastWall.y)
+        : aheadRopeWall ? F - aheadRopeWall.y : h + 100;
+      let jump = false, attack = false, rdir = 0;
+      if (ropeRel > 0) ropeRel--;
+      if (h > topH - 45 && g.ropeAnchor) {
+        attack = ropeRel === 0;
+        if (attack) { ropeRel = 8; ropeDone = true; }
+        rdir = Math.abs(targetX - cx) < 16 ? 0
+          : Math.sign(targetX - cx);
+      } else if (h > topH - 45) {
+        ropeDone = true;
+        rdir = Math.abs(targetX - cx) < 16 ? 0
+          : Math.sign(targetX - cx);
+      } else if (g.ropeAnchor) {
+        jump = true;
+        rdir = cx > centerX + 7 ? -1 : cx < centerX - 7 ? 1 : 0;
+        if (g.ropeLen <= 100) {
+          attack = ropeRel === 0;
+          if (attack) ropeRel = 8;
+          jump = false;
+        }
+      } else if (g.grounded) {
+        jump = true;
+        rdir = cx < centerX - 30 ? 1 : cx > centerX + 30 ? -1 : 0;
+      } else {
+        attack = ropeRel === 0;
+        if (attack) ropeRel = 8;
+        rdir = cx > centerX + 7 ? -1 : cx < centerX - 7 ? 1 : 0;
+      }
+      prevJump = jump;
+      const runRope = () => step(g, {
+        left: rdir < 0, right: rdir > 0, jump, attack,
+      });
+      if (ledger) watchGrants(g, ledger, runRope); else runRope();
+      continue;
+    }
+    // a find overhead with a spring under it: stand on the
+    // spring, then steer onto the find while airborne
+    const springNear = until && Math.abs(targetX - cx) < 700
+      ? g.scene.springs
+          .filter((sp: any) =>
+            Math.abs(sp.x - targetX) < 230 && Math.abs(sp.y - F) < 60 &&
+            !sp.vx)
+          .sort((a: any, b: any) =>
+            Math.abs(a.x - targetX) - Math.abs(b.x - targetX))[0]
+      : undefined;
+    if (springNear && g.grounded && h < 100 &&
+        Math.abs(cx - springNear.x) > 24) {
+      dir = Math.sign(springNear.x - cx); dirT = 2;
+    } else if (springNear && !g.grounded) {
+      dir = Math.abs(targetX - cx) < 36 ? 0 : Math.sign(targetX - cx);
+      dirT = 2;
+    }
     let jump = false, dash = false, down = false, wantTap = false;
+    if (g.grounded) springLaunched = false;
+    else if (g.vy < -1100) springLaunched = true;
+    const aheadWallTop = (() => {
+      const w = g.scene.solids.find((sol: any) =>
+        !sol.oneWay && sol.h > 200 &&
+        (dir < 0 ? Math.abs(sol.x + sol.w - (cx - 17)) < 260
+                 : Math.abs(sol.x - (cx + 17)) < 260) &&
+        g.py + 44 > sol.y && g.py < sol.y + sol.h);
+      return w ? F - w.y : -1;
+    })();
+    // a strong directional spring arc toward the target
+    // is ridden out, not tapped or dived away
+    const springArc = springLaunched && !g.grounded &&
+      Math.abs(g.vx) > 500 && Math.sign(g.vx) === toward;
+    const springCruise = springLaunched && !springNear && !springArc &&
+      !(aheadWallTop > 0 && aheadWallTop < h + 160) &&
+      // a high return arc (no find overhead) is flown
+      // out with air jumps and the glide, never dived
+      // onto the spiked shelves below it
+      !(!until && h > 600);
+    if (springCruise && g.vy > -200 && h > 150) down = true;
+    // jump over springs that are not the climb spring for
+    // this find, instead of being launched past it
+    if (until && springNear && !g.grounded && dashCd === 0 && dir !== 0 &&
+        !westWall && !eastWall &&
+        g.scene.springs.some((sp: any) =>
+          sp !== springNear && Math.abs(sp.y - F) < 60 &&
+          Math.abs(sp.x - cx) < 70 && h < 120 &&
+          (targetX - sp.x) * dir > 600)) {
+      dash = true; dashCd = 70;
+    }
+    if (until && g.grounded && h < 60 && dir !== 0 &&
+        jumpHold === 0 && g.scene.springs.some((sp: any) =>
+          sp !== springNear && Math.abs(sp.y - F) < 60 &&
+          (sp.x - cx) * dir > 20 && (sp.x - cx) * dir < 115 &&
+          (targetX - sp.x) * dir > 0)) {
+      jumpHold = 18;
+    }
     if (g.grounded && dir !== 0 && Math.abs(g.vx) < 30 && i > 20)
       blockedT++; else blockedT = 0;
     if (blockedT > 8 && jumpHold === 0) { jumpHold = 24; blockedT = 0; }
-    // target is overhead (chimney top, high shard): jump
-    // from under it and let air jumps / wall kicks climb
+    // dead-end shelf or roof: no progress toward the
+    // target for six seconds while high over the ground
+    // route — stop jumping, walk back the way the fox
+    // came, drop to the ground route and approach again
+    // underneath (hanging pillars end above head height)
+    if (dropCd > 0) dropCd--;
+    if (noProgress > (springNear ? 600 : 360) && h > 80 &&
+        g.grounded && dropCd === 0 && !westWall && !eastWall) {
+      retreatT = 100; dropCd = 170; noProgress = 0; jumpHold = 0;
+    }
+    if (retreatT > 0) {
+      retreatT--; dir = -toward; dirT = 2;
+      jumpHold = 0;
+      if (!g.grounded && g.vy > -100) down = true;
+      if (g.grounded && g.standingOneWay && h > 120) {
+        // fresh down press drops through the shelf
+        if (dropPhase === 0) dropPhase = 2;
+      }
+    }
+    if (dropPhase === 2) { down = false; jump = false; dropPhase = 1; }
+    else if (dropPhase === 1) { down = true; jump = false; dropPhase = 0; }
+    // target is overhead (high shard, lookout): jump
+    // from under it and let air jumps / springs climb
     if (until && g.grounded && Math.abs(targetX - cx) < 46 &&
-        h < 100 && jumpHold === 0) { jumpHold = 24; dir = 1; dirT = 20; }
+        h < 100 && jumpHold === 0 && !springNear) {
+      jumpHold = 24; dir = 1; dirT = 20;
+    }
+    if (until && g.grounded && Math.abs(targetX - cx) < 420 &&
+        h >= 100 && !g.standingOneWay && !springNear) {
+      dir = toward; dirT = 2;
+    }
+    // standing on a one-way shelf right over a ground
+    // find: drop through it onto the find
+    if (until && g.grounded && g.standingOneWay && h >= 100 &&
+        Math.abs(targetX - cx) < 80 && !springNear &&
+        dropPhase === 0) {
+      dropPhase = 2;
+    }
+    // on a high shelf with a ground target far away: drop
+    // to the ground route instead of shelf-hopping into
+    // hanging pillars (chimney rest ledges excluded)
+    if (g.grounded && g.standingOneWay && h > 200 &&
+        Math.abs(targetX - cx) > 400 && !springNear &&
+        !westWall && !eastWall && dropPhase === 0) {
+      dropPhase = 2;
+    }
+    // on a shelf under a spring-climb find: drop to the
+    // spring and launch again with air jumps
+    if (until && g.grounded && g.standingOneWay && h > 200 &&
+        springNear && Math.abs(targetX - cx) < 420 &&
+        dropPhase === 0) {
+      dropPhase = 2;
+    }
     if (jumpHold > 0) { jump = true; jumpHold--; }
-    const wallSide = (west: boolean) => g.scene.solids.some((s: any) =>
-      (west ? Math.abs(s.x + s.w - (cx - 17)) < 70
-            : Math.abs(s.x - (cx + 17)) < 70) &&
-      g.py + 44 > s.y && g.py < s.y + s.h && s.h > 200);
-    const inChimney = wallSide(true) && wallSide(false);
-    if (!g.grounded && !g.gliding && g.vy > -40 && airCd === 0 &&
-        g.airJumps < g.airJumpMax && Math.abs(g.vx) < 170) {
-      wantTap = true; tapCd = 32;
+    const wallSide = (west: boolean) => g.scene.solids.find((sol: any) =>
+      (west ? Math.abs(sol.x + sol.w - (cx - 17)) < 70
+            : Math.abs(sol.x - (cx + 17)) < 70) &&
+      g.py + 44 > sol.y && g.py < sol.y + sol.h && sol.h > 200);
+    const aheadWall = wallSide(dir < 0);
+    const deepShaft = aheadWall && F - aheadWall.y > h + 260;
+    const inChimney = !!wallSide(true) && !!wallSide(false);
+    if (!g.grounded && !g.gliding && g.vy > (springArc ? -450 : -120) && airCd === 0 &&
+        g.airJumps < g.airJumpMax &&
+        (Math.abs(g.vx) < 170 || springNear ||
+          (springLaunched && h > 500 && h < 1100) ||
+          (!until && h > 550 && aheadWallTop > h &&
+            aheadWallTop < h + 220)) &&
+        !springCruise && retreatT === 0) {
+      wantTap = true; tapCd = 20;
     }
     if (!g.grounded && airCd === 0 &&
         g.airJumps >= g.airJumpMax && g.vy > -80 &&
-        (inChimney || wallSide(dir > 0))) {
+        (inChimney || deepShaft)) {
       wantTap = true; tapCd = 14;
       dir = dir === 1 ? -1 : 1; dirT = 17;
     } else if (!g.grounded && !g.gliding && airCd === 0 &&
-        g.airJumps >= g.airJumpMax && g.vy > 80) {
+        g.airJumps >= g.airJumpMax && g.vy > 80 && !springNear &&
+        (!springCruise || (!until && springLaunched && h > 600)) &&
+        retreatT === 0) {
       wantTap = true; tapCd = 32; // open the glide
     }
     // spike bed ahead at feet level: jump, then air-dash
@@ -215,14 +411,35 @@ function driveTo(
           Math.abs(sp.y + sp.h - F) < 40
         : sp.x + sp.w < cx && sp.x + sp.w > cx - 90 &&
           Math.abs(sp.y + sp.h - F) < 40);
-    if (g.grounded && spikeAhead && jumpHold === 0) jumpHold = 10;
+    const lowCeil = g.scene.spikes.some((sp: any) =>
+      Math.abs(sp.y + sp.h - F) < 40 &&
+      g.scene.solids.some((sol: any) => !sol.oneWay &&
+        sol.y + sol.h > F - 220 && sol.y + sol.h < F - 50 &&
+        sol.x < sp.x + sp.w && sol.x + sol.w > sp.x));
+    if (g.grounded && spikeAhead && lowCeil && dashCd === 0) {
+      dash = true; dashCd = 70;
+    } else if (g.grounded && spikeAhead && jumpHold === 0) jumpHold = 10;
     if (!g.grounded && !g.gliding && dashCd === 0 && g.vy > -200 &&
         g.scene.spikes.some((sp: any) =>
           cx > sp.x - 160 && cx < sp.x + sp.w + 40 &&
           Math.abs(sp.y + sp.h - F) < 40)) {
       dash = true; dashCd = 90;
     }
-    if (g.gliding) { jump = false; down = h > 520 && Math.abs(targetX - cx) < 500; }
+    if (g.gliding) {
+      if (Math.abs(targetX - cx) < 500) {
+        jump = false;
+        // dive to land instead of circling low over a find
+        down = h > 520 || h < 450;
+      } else if (Math.abs(g.vx) < 200 && h > 300) {
+        // stalled glide: dive to regain speed first
+        jump = false; down = true;
+      } else {
+        // far target: climb the glide over shelves and
+        // walls, dive only to bank momentum high up
+        jump = h < 880;
+        down = h > 1040;
+      }
+    }
     // a tap must be a fresh press: release for one frame
     // first if jump is still held from the ground jump
     if (tapQueued) { jump = true; tapQueued = false; airCd = tapCd; jumpHold = 24; }
@@ -232,7 +449,8 @@ function driveTo(
     if (process.env.SIM_TRACE && i % 20 === 0)
       console.error("trace", Math.round(cx), Math.round(h),
         Math.round(g.vx), Math.round(g.vy), g.grounded, g.gliding,
-        g.airJumps, dir, jump);
+        g.airJumps, dir, jump, noProgress, dropCd, dropPhase,
+        g.standingOneWay, down, !!g.ropeAnchor, ropeDone);
     const run = () => step(g, {
       left: dir < 0, right: dir > 0, jump, dash, down,
     });
@@ -361,25 +579,47 @@ for (const f of FLOORS) {
   const caches = world.caches
     .filter((x: any) => new RegExp(`^explore-c${f.id}-[1-4]$`).test(x.id))
     .sort((a: any, b: any) => a.x - b.x);
+  const extraCaches = world.caches.filter((x: any) =>
+    x.id === `explore-upper${f.id}` || x.id === `explore-cave${f.id}`);
+  const rewards = G.EXPLORE_REWARDS.filter((x: any) => x.floor === f.id);
   const shard = world.shards.find((x: any) => x.id === `explore-s${f.id}`);
-  for (const c of caches)
+  for (const c of [...caches, ...extraCaches])
     targets.push({ label: c.id, x: c.x,
       until: () => g.save.caches.includes(c.id) });
+  for (const r of rewards)
+    targets.push({ label: r.id, x: r.x,
+      until: () => g.save.exploreRewards.includes(r.id) });
   targets.push({ label: shard.id, x: shard.x,
     until: () => g.save.starShards.includes(shard.id) });
   targets.push({ label: `explore-${f.id}-far`, x: f.S + 20800 });
   targets.push({ label: "奥の東端", x: f.S + G.EXPLORE_W - 500 });
   targets.sort((a, b) => a.x - b.x);
+  // each find is proven from the ground route west of it
+  // with real inputs (the same segmented proof the gate
+  // checks use); the whole-field walk east and back west
+  // below proves the route itself end to end
   const missed: string[] = [];
   for (const t of targets) {
+    place(g, Math.max(f.S + 100, t.x - 1400), f.F);
     const r = driveTo(g, f.F, t.x, 90, t.until, ledger);
     if (!r.ok) missed.push(t.label);
   }
-  check(`${f.id}階 探索洞窟の全地点に到達（隠し4・かけら1・奥の東端）`,
+  check(`${f.id}階 探索洞窟の全地点に到達（隠し6・かけら1・特殊報酬3・奥の東端）`,
     missed.length === 0,
     missed.length ? `未達=${missed.join(",")}` :
       `隠し=${g.save.caches.filter((c: string) => c.startsWith("explore")).length} ` +
       `かけら=${g.save.starShards.length}`);
+  // the whole field walked east from the pedestal, then
+  // back west: ground route
+  // under every gate, return springs over walls already
+  // crossed, no teleport and no door
+  place(g, ped ? ped.x : f.S + 100, f.F);
+  const eastWalk = driveTo(g, f.F, f.S + G.EXPLORE_W - 500, 240);
+  check(`${f.id}階 探索洞窟を西から奥の東端まで歩き通せる`,
+    eastWalk.ok, `${eastWalk.sec.toFixed(1)}s`);
+  const back = driveTo(g, f.F, f.S + 1200, 240);
+  check(`${f.id}階 探索洞窟の奥から西側へ歩いて帰還`, back.ok,
+    `${back.sec.toFixed(1)}s`);
   // re-touching taken finds grants nothing twice
   const purseBefore = g.purse();
   const cacheCount = g.save.caches.length;
@@ -411,7 +651,7 @@ for (const f of FLOORS) {
   const r = driveTo(g, f.F, f.S + 11877, 60,
     () => g.save.caches.includes("explore-c6-chimney") &&
       g.save.starShards.includes("explore-s6-chimney"), ledger);
-  check("6階 煙突の上の隠しコインと星のかけらに壁キックで到達", r.ok,
+  check("6階 煙突の上の隠しコインと星のかけらに星屑ロープで到達", r.ok,
     `${r.sec.toFixed(1)}s`);
 }
 
@@ -421,7 +661,7 @@ for (const f of FLOORS) {
     !gr.popup.includes("枚") ||
     (gr.delta > 0 && !gr.popup.includes(`+${G.fmtShort(gr.delta)}枚`)));
   check("隠し要素の報酬表示=付与（全取得分）",
-    ledger.length >= 40 && bad.length === 0,
+    ledger.length >= 56 && bad.length === 0,
     `取得${ledger.length}件 ` +
     ledger.slice(0, 4).map((gr) => `${gr.id}:${gr.popup}`).join(" / ") +
     (bad.length ? ` 不一致=${bad.map((b) => b.id).join(",")}` : ""));

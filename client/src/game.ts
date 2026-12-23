@@ -2249,11 +2249,11 @@ export const WEAPONS: WeaponDef[] = [
   { id: "shionhou", name: "紫苑の星砲", desc: "紫苑の回廊・東の野の台座の武器。紫苑色の星弾が爆ぜる",
     price: 35000000, dmg: 48, cd: 1.0, pellets: 1, spread: 0, speed: 1140,
     range: 760, splash: 112, knock: 440, slow: 0, color: "#8e5bb5", glow: "#e1bee7",
-    exploreOnly: "紫苑の回廊・東の野（壁キックの煙突の先の台座）" },
+    exploreOnly: "紫苑の回廊・東の野（星屑ロープの煙突の先の台座）" },
   { id: "oukanken", name: "星冠の大剣", desc: "星冠への階段・東の野の台座の武器。星冠色の大剣",
     kind: "melee", price: 100000000, dmg: 105, cd: 1.0, pellets: 1, spread: 0, speed: 900,
     range: 146, splash: 70, knock: 700, slow: 0.3, color: "#c9a227", glow: "#fff8e1",
-    exploreOnly: "星冠への階段・東の野（壁キックの煙突とダッシュのトゲ床の先の台座）" },
+    exploreOnly: "星冠への階段・東の野（星屑ロープの煙突とダッシュのトゲ床の先の台座）" },
   // ----- ギャンブル限定武器 (2026-12-20): メインスロットと
   // パチンコでしか出ない決闘武器。売買も取引もできず、
   // 転生しても残る。強さは同格の店売り武器と互角以下で、
@@ -2321,8 +2321,8 @@ export const EXPLORE_DROPS = [
   { floor: 2, weaponId: "tasogarehou", gate: "三段ジャンプの壁" },
   { floor: 3, weaponId: "souhyoujuu", gate: "ダッシュのトゲ床" },
   { floor: 4, weaponId: "shinenhou", gate: "滑空の回廊" },
-  { floor: 5, weaponId: "shionhou", gate: "壁キックの煙突" },
-  { floor: 6, weaponId: "oukanken", gate: "壁キックの煙突とダッシュのトゲ床" },
+  { floor: 5, weaponId: "shionhou", gate: "星屑ロープの煙突" },
+  { floor: 6, weaponId: "oukanken", gate: "星屑ロープの煙突とダッシュのトゲ床" },
 ] as const;
 WEAPONS.sort((a, b) => a.price - b.price);
 const WEAPONS_BY_ID = new Map(WEAPONS.map((d) => [d.id, d]));
@@ -6513,7 +6513,7 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
         x: S + 9500, y: F - 40 },
       { id: `explore-r${id}-2`, floor: id, tier: 2, kind: "technique",
         tech, name: names[1], desc: `${techName}の勢い +10%`,
-        x: S + 16050, y: F - 920 },
+        x: S + 16050, y: F - 830 },
       { id: `explore-r${id}-3`, floor: id, tier: 3, kind: "lookout",
         name: names[2], desc: "すべてのコイン +7%",
         x: S + 21580, y: F - 1120 },
@@ -7697,11 +7697,13 @@ export function buildWorld(): Scene {
     // The gate segment (k=1) stays bare: no shelf may
     // hop a technique gate.
     for (let k = 2; k <= 8; k++) {
-      const uh = 760 + ((k * 137 + id * 61) % 260);
+      const uh = 600 + ((k * 137 + id * 61) % 180);
       plat(S + 300 + k * 2600, F - uh, 560,
         k % 2 ? "cloud" : "platform", true);
       plat(S + 1020 + k * 2600, F - (uh - 210), 320, "cloud", true);
-      spring(S + 560 + k * 2600, F, 1750);
+      // k=6 spring stands east of the cave alcove roof
+      // so its launch is not capped by the roof edge
+      spring(S + 560 + k * 2600 + (k === 6 ? 140 : 0), F, 1750);
     }
     // a find on the upper route itself (2026-12-22): the
     // shelf road east of the technique gate carries its
@@ -7711,7 +7713,7 @@ export function buildWorld(): Scene {
     // the field's reward range does not move, and the
     // spot sits far east of the gate, so no shelf here
     // can hop a technique wall.
-    const upperUh = 760 + ((4 * 137 + id * 61) % 260);
+    const upperUh = 600 + ((4 * 137 + id * 61) % 180);
     caches.push({
       id: `explore-upper${id}`, x: S + 10980, y: F - upperUh - 38,
       base: base * 4,
@@ -7773,7 +7775,7 @@ export function buildWorld(): Scene {
       plat(bx + 620, F - 880, 300, "platform", true);
     }
     fakeWalls.push({ x: S + 15800, y: F - 300, w: 44, h: 300 });
-    plat(S + 15780, F - 322, 640, "platform");
+    plat(S + 15780, F - 322, 340, "platform");
     caches.push({ id: `explore-cave${id}`, x: S + 16100, y: F - 38, base: base * 6 });
     spring(S + 16400, F, 1750, -760);
     // a patrol ferry on the upper route and a westward
@@ -7785,12 +7787,12 @@ export function buildWorld(): Scene {
     // spring at its foot and the deepest reward on top
     plat(S + 21400, F - 1080, 380, "cloud", true);
     plat(S + 21060, F - 820, 280, "platform", true);
-    spring(S + 21580, F, 2250);
+    spring(S + 21760, F, 2250);
     for (const r of EXPLORE_REWARDS.filter((d) => d.floor === id))
       rewards.push({
         id: r.id,
         x: S + (r.tier === 1 ? 9500 : r.tier === 2 ? 16050 : 21580),
-        y: F - (r.tier === 1 ? 40 : r.tier === 2 ? 920 : 1120),
+        y: F - (r.tier === 1 ? 40 : r.tier === 2 ? 830 : 1120),
       });
     if (id === 6) {
       // a tall carved chimney in the middle stretch: its
@@ -7868,17 +7870,29 @@ export function buildWorld(): Scene {
       solids.push({
         x: G - 80, y: F - 760, w: 24, h: 760, kind: "brick", icon: "glide",
       });
-      spring(G + 320, F, 2200); // the way back west over the wall      solids.push({ x: G - 144, y: F - 520, w: 64, h: 22, kind: "brick", icon: "glide" });
+      solids.push({ x: G - 144, y: F - 520, w: 64, h: 22, kind: "brick", icon: "glide" });
       spring(G + 320, F, 2200); // the way back west over the wall
+      // westward spring on the landing's west end: the
+      // walk home glides back over the spiked shelves
+      // instead of dropping onto them
+      spring(G + 80, F - 760, 1250, -900);
       pedX = G + 800;
     } else if (id === 5 || id === 6) {
-      // 壁キック: a chimney whose rest ledge sits past
-      // every jump chain; floor 6 adds a dash bed east
+      // 星屑ロープ: a chimney whose rest ledge sits past
+      // every jump chain and past wall-kick bounces (a
+      // kick never gains height); crystals chain up the
+      // shaft. Floor 6 adds a dash bed east
       const rest = id === 5 ? 590 : 750;
       wall(G, F - 200, rest - 130, "wallkick");
       wall(G + 154, F, rest + 70, "wallkick");
       plat(G + 44, F - rest, 110, "cloud", true);
       plat(G + 300, F - (rest - 90), 220, "cloud", true);
+      // the way back west: a spring east of the chimney
+      // throws the fox onto the shelf, and from the shelf
+      // a jump crosses the chimney wall top to the rest
+      // cloud — the east field is walked home, never a
+      // one-way trip past a wall with no return
+      spring(G + 410, F, 1950);
       if (id === 6) {
         solids.push({
           x: G + 696, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 100,
@@ -23849,8 +23863,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.save.weapon2 = this.save.weapon;
       this.save.weapon = ped.weaponId;
       this.popup(ped.x, ped.y - 170, `${weapon.name}を入手`, "#ffd93b", 26);
-      this.toast(
-        `台座の${weapon.name}を受け取って手に持った。攻撃ボタンですぐ使えて、転生しても残る`);
+      this.toast(`台座の${weapon.name}を受け取って手に持った`);
       this.confetti(ped.x, ped.y - 90, 70);
       this.sfx("buy");
       this.dirty();
