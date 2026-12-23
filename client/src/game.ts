@@ -21951,6 +21951,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       // seconds of physics in one frame
       if (this.physAcc > h) this.physAcc = h;
       if (this.activeCourseId) {
+        // 競争の時計は落下後の立ち止まりでも止まらない。
+        // 止めると開始地点で放置したまま決着しなくなる
+        if (this.rivalGhost && !this.countingDown()) {
+          this.timer += stepped;
+          if (this.rivalLimit > 0 && this.timer >= this.rivalLimit) {
+            const name = this.rivalGhost.name;
+            const gt = this.rivalGhost.time;
+            this.finishRivalRace(false,
+              `時間切れ。「${name}」${gt.toFixed(2)}秒に届かなかった`);
+          }
+        }
         // the clock starts on the first step, not on entry:
         // standing at the gate reading the sign must not
         // eat the speed bonus (falling back to the start
@@ -21968,17 +21979,9 @@ if ((this.save.quality === "auto" || this.normal) &&
           // stepped, so a best time means the same thing
           // at every frame rate (frame dt would drift by
           // the accumulator remainder each frame)
-          if (this.rivalGhost && !this.countingDown())
+          if (!this.rivalGhost &&
+              (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded))
             this.timer += stepped;
-          else if (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded)
-            this.timer += stepped;
-          if (this.rivalGhost && this.rivalLimit > 0 &&
-              this.timer >= this.rivalLimit) {
-            const name = this.rivalGhost.name;
-            const gt = this.rivalGhost.time;
-            this.finishRivalRace(false,
-              `時間切れ。「${name}」${gt.toFixed(2)}秒に届かなかった`);
-          }
         }
         this.recAcc += stepped;
         if (this.recAcc >= 0.08) {
@@ -23209,7 +23212,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.coyote = 0;
     }
 
-    if (freshJump || heldJump) {
+    // ロープ中に↑を離して押し直した入力は、空中ジャンプに
+    // 食わせず updateRope の跳んで離れる動きへ渡す
+    if ((freshJump || heldJump) &&
+        !(this.ropeAnchor && this.ropeJumpArmed && freshJump)) {
       if (
         this.grounded || this.coyote > 0 ||
         (this.dashTime > 0 && this.dashGrounded)
@@ -27392,7 +27398,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.bannerUntil = this.time + 3;
     this.toast(detail);
     this.sfx(won ? "clear" : "die");
-    if (ret) this.moveTo(ret.x + PW / 2, ret.y);
+    if (ret) this.moveTo(ret.x, ret.y);
     this.emitHud();
   }
 
