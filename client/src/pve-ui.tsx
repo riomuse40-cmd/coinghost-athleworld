@@ -23,7 +23,7 @@ import {
 useEffect, useRef, useState, type ReactNode,
 } from "react";
 import {
-WEAPONS, fmtShort, homingTurn, isMelee, weaponDamage,
+WEAPONS, fmtShort, homingTurn, isMelee, playWeaponDamage,
 type WeaponDef,
 } from "./game";
 import type { CardGameProps } from "./cards-ui";
@@ -126,7 +126,7 @@ const toPick = (def: WeaponDef, lv: number): WeaponPick => ({
   name: def.name,
   kind: isMelee(def) ? "melee" : "ranged",
   lv,
-  dmg: weaponDamage(def, lv),
+  dmg: playWeaponDamage(def, lv),
   cd: def.cd,
   pellets: def.pellets,
   spread: def.spread,

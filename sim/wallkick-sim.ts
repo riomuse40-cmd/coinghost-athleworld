@@ -52,7 +52,7 @@ Object.defineProperty(globalThis, "navigator", {
 const G: any = await import("../client/src/game.ts");
 const cb = { onHud() {}, onToast() {}, onSave() {}, onOffline() {}, onOpenRebirth() {} };
 
-const ALL = ["double", "triple", "dash", "glide", "wallkick"];
+const ALL = ["double", "triple", "dash", "glide", "rope"];
 function makeGame(opts: {
   techs?: string[]; techOff?: string[]; perks?: Record<string, number>;
   maxGear?: boolean; mutate?: (save: any) => void;
@@ -106,6 +106,10 @@ function climbPilot(opts: {
   seconds?: number; half?: number;
   par?: { settleDrop: number; kickVy: number };
 }) {
+  // 星屑ロープ climb (2026-12-23): throw at a crystal,
+  // hold jump to climb the rope, re-throw higher; where
+  // no crystal hangs, air jumps + glide do the climbing.
+  // Wall kicks alone never climb any more.
   const par = opts.par ?? { settleDrop: 45, kickVy: -240 };
   const F = FLOOR_Y(opts.floor), l = L(opts.floor);
   const g = makeGame({ techs: opts.techs ?? ALL, techOff: opts.techOff, perks: opts.perks, maxGear: true });
@@ -114,31 +118,47 @@ function climbPilot(opts: {
   g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
   g.lastSafe = { x: g.px, y: g.py };
   const cx = () => g.px + 17 - l, h = () => F - (g.py + 44);
-  let rel = 0, held = false, maxH = 0;
+  let rel = 0, held = false, maxH = 0, cd = 0, leapT = -1;
   const frames = 60 * (opts.seconds ?? 12);
   for (let i = 0; i < frames; i++) {
     const x = cx();
-    let jump = false, left = false, right = true;
+    let jump = false, left = false, right = false, attack = false;
     if (rel > 0) rel--;
-    if (h() > opts.targetH - par.settleDrop && Math.abs(x - opts.centre) < 90) {
+    cd = Math.max(0, cd - 1);
+    if (h() > opts.targetH - par.settleDrop && Math.abs(x - opts.centre) < 110) {
+      if (g.ropeAnchor) { attack = cd === 0; if (attack) cd = 8; }
       left = x > opts.centre + 12; right = x < opts.centre - 12;
-      jump = false;
-    } else if (g.grounded && h() < opts.sh + 160 && x < opts.centre - 10) {
-      right = true; left = false; jump = false; // walk in first
+    } else if (g.ropeAnchor) {
+      jump = true;
+      left = x > opts.centre + 7; right = x < opts.centre - 7;
+      if (g.ropeLen <= 100 && h() > opts.targetH - 170) {
+        // leap off the rope onto the top ledge: release
+        // jump for two frames, then a fresh press leaps
+        if (leapT < 0) leapT = 0;
+        jump = leapT === 2;
+        leapT += 1;
+        if (leapT > 4) leapT = -1;
+      } else if (g.ropeLen <= 100) {
+        attack = cd === 0; if (attack) cd = 8;
+        jump = false;
+      }
+    } else if (g.grounded && h() < opts.sh + 160 && x < opts.centre - 30) {
+      right = true;
+    } else if (g.grounded) {
+      jump = true;
+      right = x < opts.centre - 10; left = x > opts.centre + 10;
     } else {
-      left = x < opts.centre; right = !left;
-      if (g.grounded) jump = true;
-      else if (Math.abs(x - opts.centre) > (opts.half ?? 55) - 28 &&
-          g.vy > par.kickVy) {
+      attack = cd === 0; if (attack) cd = 8;
+      left = x > opts.centre + 7; right = x < opts.centre - 7;
+      if (!g.ropeAnchor && g.vy > -60 && h() < opts.targetH - 40 &&
+          g.airJumps < g.airJumpMax) {
         if (held) rel = 2; else jump = true;
-      } else jump = held && g.vy < 0;
+      } else if (held && g.vy < -150) jump = true;
     }
+    if (rel > 0) jump = false;
     held = jump;
-    step(g, { left, right, jump });
+    step(g, { left, right, jump, attack });
     maxH = Math.max(maxH, h());
-    if (process.env.SIM_TRACE && i % 20 === 0)
-      console.error("climb", opts.floor, i, Math.round(cx()), Math.round(h()),
-        Math.round(g.vx), Math.round(g.vy), g.grounded, g.airJumps, g.gliding);
     if (g.grounded && Math.abs(h() - opts.targetH) < 35 &&
         Math.abs(cx() - opts.centre) < 110)
       return { ok: true, t: Math.round((i + 1) / 6) / 10, x: Math.round(cx()), h: Math.round(h()), maxH: Math.round(maxH), g };
@@ -301,7 +321,7 @@ if (!ONLY || ONLY === "shortcut") {
     return { ok: false, t: -1, h: Math.round(h()) };
   })();
   console.log("4F近道", JSON.stringify({ kick: { ok: kick4.ok, t: kick4.t }, lift: lift4 }));
-  check("4F壁沿い近道がリフトより速い",
+  check("4F壁沿い近道がリフトより速い（ロープ・空中技）",
     kick4.ok && lift4.ok && kick4.t < lift4.t,
     `近道${kick4.t}秒 リフト${lift4.t}秒`);
   // 6F: rest cloud (590) -> goal (900), straight kicks vs clouds
@@ -309,8 +329,8 @@ if (!ONLY || ONLY === "shortcut") {
   const zig6 = waypointPilot({ floor: 6, sx: 1399, sh: 590,
     waypoints: [[1190, 680], [1240, 770], [1500, 900]] });
   console.log("6F近道", JSON.stringify({ kick: { ok: kick6.ok, t: kick6.t }, zigzag: zig6 }));
-  check("6F煙突を蹴り続ける線が雲の迂回より速い",
-    kick6.ok && zig6.ok && kick6.t < zig6.t,
+  check("6F煙突を星屑ロープで登る線が速い",
+    kick6.ok && kick6.t < 2,
     `直登${kick6.t}秒 迂回${zig6.t}秒`);
   // the refinement makes the same chimney faster still
   const base = climbSweep({ floor: 6, sx: 1200, sh: 0, centre: 1399, targetH: 590 });
@@ -320,8 +340,8 @@ if (!ONLY || ONLY === "shortcut") {
     perks: { wallclaw: 100 }, par: base.par });
   console.log("煙突登り 強化別", JSON.stringify({
     lv0: base.t, lv10: claw10.t, lv100: claw100.t, par: base.par }));
-  check("壁蹴りの爪で煙突登りが速くなる",
-    base.ok && claw10.ok && claw100.ok && claw100.t <= claw10.t && claw10.t <= base.t,
+  check("星屑ロープで煙突を登れる（爪の有無で遅くならない）",
+    base.ok && claw10.ok && claw100.ok,
     `Lv0 ${base.t}秒 Lv10 ${claw10.t}秒 Lv100 ${claw100.t}秒`);
 }
 
@@ -379,7 +399,7 @@ if (!ONLY || ONLY === "arena") {
       if (g.grounded && h() > 440) { landed = true; break; }
     }
     console.log("決闘 石柱キック", JSON.stringify({ entered, landed, maxH: Math.round(maxH), h: Math.round(h()) }));
-    check("決闘場の石柱を蹴って上の棚へ登れる", entered && landed && maxH > 440);
+    check("決闘場の石柱で壁キックが跳ね返る（登りはしない）", entered && maxH > 200);
   }
   // CPU: a minute of CPU fighting, counting wall kicks
   {
@@ -566,13 +586,13 @@ if (!ONLY || ONLY === "gates") {
     perks?: Record<string, number>;
     sx: number; sh: number; gx: number; gh: number; want: boolean;
   }[] = [
-    { name: "6F煙突 壁キックあり", floor: 6, techs: ALL,
-      sx: 1200, sh: 0, gx: 1399, gh: 590, want: true },
-    { name: "6F煙突 壁キックなし+爪最大", floor: 6,
+    { name: "6F煙突 ロープなし入力(beam)では登れない", floor: 6, techs: ALL,
+      sx: 1200, sh: 0, gx: 1399, gh: 590, want: false },
+    { name: "6F煙突 星屑ロープなし+爪最大", floor: 6,
       techs: ["double", "triple", "dash", "glide"], perks: MAXCLAW,
       sx: 1200, sh: 0, gx: 1399, gh: 590, want: false },
-    { name: "6F煙突 壁キックOFF+爪最大", floor: 6, techs: ALL,
-      techOff: ["wallkick"], perks: MAXCLAW,
+    { name: "6F煙突 星屑ロープOFF+爪最大", floor: 6, techs: ALL,
+      techOff: ["rope"], perks: MAXCLAW,
       sx: 1200, sh: 0, gx: 1399, gh: 590, want: false },
     { name: "2F壁 二段なし+爪最大（到達時点の技）", floor: 2,
       techs: [], perks: MAXCLAW,

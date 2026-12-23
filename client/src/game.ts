@@ -2820,6 +2820,15 @@ export const skinMotionText = (skin: SkinDef): string =>
   SKIN_MOTION_TEXT[skinTier(skin)];
 export const weaponDamage = (def: WeaponDef, lv: number) =>
   Math.max(1, Math.round(def.dmg * Math.pow(1.1, lv)));
+// 遊び・討伐側の武器威力: strengthening helps, but the
+// payoff saturates at 3x base damage so a maxed weapon
+// never trivialises play (user 2026-12-23: 武器が強すぎて
+// 遊びが簡単すぎる). Utility — range, homing, spread —
+// is untouched; only raw damage is capped.
+export const playWeaponDamage = (def: WeaponDef, lv: number) =>
+  Math.max(1, Math.round(
+    def.dmg * (1 + 2 * (1 - Math.exp(-Math.max(0, lv) / 25))),
+  ));
 // strengthening one level: half the weapon's price to start
 // (the free slingshot starts at 400), ×2.1 a level, no ceiling
 export const weaponUpgradeCost = (def: WeaponDef, lv: number) => {
@@ -3628,7 +3637,7 @@ export function defaultSave(): SaveData {
   };
 }
 
-const ABILITY_IDS = ["double", "triple", "dash", "glide", "wallkick"];
+const ABILITY_IDS = ["double", "triple", "dash", "glide", "rope"];
 
 // Airborne ↑ priority is 二段 → 三段 → 滑空: the wings open
 // only once every air jump is spent. (The fast-fall clause
@@ -3674,7 +3683,7 @@ const RETIRED_PERKS: Record<string, [number, number[]]> = {
   wallclaw: [5, [800, 1700, 3400]],
 };
 const RETIRED_ABILITY_COST: Record<string, number> = {
-  jump: 250, double: 700, dash: 1000, glide: 1600, wallkick: 2600,
+  jump: 250, double: 700, dash: 1000, glide: 1600, rope: 2600,
 };
 
 // A stored best time is kept exactly as run — 0.8s stays
@@ -3822,7 +3831,7 @@ export function normalizeSave(raw: unknown): SaveData {
     if ((rawUpgrades.jump ?? 0) > 0 || (rawUpgrades.double ?? 0) > 0)
       upgrades.double = 1;
     if ((rawUpgrades.double ?? 0) > 0) upgrades.triple = 1;
-    for (const id of ["dash", "glide", "wallkick"])
+    for (const id of ["dash", "glide", "rope"])
       if ((rawUpgrades[id] ?? 0) > 0) upgrades[id] = 1;
     for (const [id, cost] of Object.entries(RETIRED_ABILITY_COST)) {
       const lv = Math.min(20, Math.floor(rawUpgrades[id] ?? 0));
@@ -3833,6 +3842,10 @@ export function normalizeSave(raw: unknown): SaveData {
     for (const id of ABILITY_IDS)
       if ((rawUpgrades[id] ?? 0) > 0) upgrades[id] = 1;
   }
+  // 壁キック購入済みセーブは星屑ロープ所持へ移行する
+  // (user 2026-12-23): the bought last technique keeps its
+  // place, only the move changes — nobody loses the purchase
+  if ((rawUpgrades.wallkick ?? 0) > 0) upgrades.rope = 1;
   const legacyCoins = typeof r.coins === "number" ? r.coins : r.x;
   // a purse that overflowed to Infinity was saved as JSON
   // null (or, in a hand-carried code, the literal value):
@@ -3915,7 +3928,7 @@ export function normalizeSave(raw: unknown): SaveData {
         // refund the retired control boosts at their old prices
         const [stage, costs] = retired;
         const cap = (RETIRED_ABILITY_COST[
-          ["jump", "double", "dash", "glide", "wallkick"][stage - 1] as string
+          ["jump", "double", "dash", "glide", "rope"][stage - 1] as string
         ] ?? 5000) - 10;
         for (let i = 0; i < lv; i++) {
           const listed = costs[i];
@@ -3977,7 +3990,7 @@ export function normalizeSave(raw: unknown): SaveData {
     if (def) provenSet.add(def.stage);
   }
   const soldAt: Record<string, number> = {
-    double: 1, triple: 2, dash: 3, glide: 4, wallkick: 5,
+    double: 1, triple: 2, dash: 3, glide: 4, rope: 5,
   };
   for (const id of ABILITY_IDS)
     if ((upgrades[id] ?? 0) > 0) provenSet.add(soldAt[id] ?? 1);
@@ -4097,6 +4110,7 @@ export function normalizeSave(raw: unknown): SaveData {
       r.discovered.some((id) => typeof id === "number" && id >= 3)) ||
     cleared.some((id) => id >= 3) ||
     (upgrades.dash ?? 0) > 0 || (upgrades.glide ?? 0) > 0 ||
+    (upgrades.rope ?? 0) > 0 ||
     (upgrades.wallkick ?? 0) > 0 ||
     Object.entries(perks).some(([k, v]) =>
       v > 0 && (PERKS.find((d) => d.id === k)?.stage ?? 0) >= 3) ||
@@ -4291,8 +4305,9 @@ export function normalizeSave(raw: unknown): SaveData {
     muted: !!r.muted,
     glideAuto: r.glideAuto !== false, // old saves start ON
     techOff: Array.isArray(r.techOff)
-      ? r.techOff.filter((id: unknown) =>
-          ["double", "triple", "dash", "wallkick"].includes(id as string))
+      ? [...new Set((r.techOff as unknown[]).map((id) =>
+          id === "wallkick" ? "rope" : id).filter((id): id is string =>
+          ["double", "triple", "dash", "rope"].includes(id as string)))]
       : [],
     skin: wornSkin,
     ownedSkins,
@@ -5946,11 +5961,11 @@ export const ABILITIES: AbilityDef[] = [
     where: "覚えると進むドアが開く。次のトゲの海を滑って渡る",
   },
   {
-    id: "wallkick", name: "壁キック", short: "壁キック",
+    id: "rope", name: "星屑ロープ", short: "ロープ",
     cost: 10200000, soldAt: 5, requiredFor: 6,
-    desc: "刻みのある壁を蹴って登れる",
-    how: "壁で↑（押し続けると蹴り続ける）",
-    where: "覚えると進むドアが開く。次の煙突は壁キックで登る",
+    desc: "星屑の結晶にロープを掛けて振り子で渡り、登れる",
+    how: "結晶の近くで攻撃ボタン、↑でロープを縮めて登る、跳んで離す",
+    where: "次の煙突は星屑ロープで登ってそのまま進む",
   },
 ];
 
@@ -6059,7 +6074,7 @@ export const REBIRTH_PERKS: RebirthPerkDef[] = [
   { id: "waza-triple", name: "三段の記憶", desc: "一回限り。転生直後から三段ジャンプを覚えている", baseCost: 10, growth: 1, once: true },
   { id: "waza-dash", name: "ダッシュの記憶", desc: "一回限り。転生直後からダッシュを覚えている", baseCost: 18, growth: 1, once: true },
   { id: "waza-glide", name: "滑空の記憶", desc: "一回限り。転生直後から滑空を覚えている", baseCost: 28, growth: 1, once: true },
-  { id: "waza-wallkick", name: "壁キックの記憶", desc: "一回限り。転生直後から壁キックを覚えている", baseCost: 40, growth: 1, once: true },
+  { id: "waza-wallkick", name: "星屑ロープの記憶", desc: "一回限り。転生直後から星屑ロープを覚えている", baseCost: 40, growth: 1, once: true },
 ];
 
 export const rebirthPerkCost = (def: RebirthPerkDef, lv: number) => {
@@ -6091,7 +6106,7 @@ export function rebirthPerkTotalText(id: string, lv: number): string {
     case "waza-triple": return lv > 0 ? "三段ジャンプ習得済みで開始" : "未購入";
     case "waza-dash": return lv > 0 ? "ダッシュ習得済みで開始" : "未購入";
     case "waza-glide": return lv > 0 ? "滑空習得済みで開始" : "未購入";
-    case "waza-wallkick": return lv > 0 ? "壁キック習得済みで開始" : "未購入";
+    case "waza-wallkick": return lv > 0 ? "星屑ロープ習得済みで開始" : "未購入";
     default: return `Lv${fmtShort(lv)}`;
   }
 }
@@ -6474,9 +6489,9 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
     const F = HUB_Y - (id === 8 ? 6 : id === 7 ? 7 : id - 1) * FLOOR_H;
     const names = EXPLORE_REWARD_NAMES[id] as [string, string, string];
     const tech = ["double", "triple", "dash", "glide",
-      "wallkick", "wallkick", "glide", "wallkick"][id - 1] as string;
+      "rope", "rope", "glide", "rope"][id - 1] as string;
     const techName = { double: "二段ジャンプ", triple: "三段ジャンプ",
-      dash: "ダッシュ", glide: "滑空", wallkick: "壁キック" }[tech] as string;
+      dash: "ダッシュ", glide: "滑空", rope: "星屑ロープ" }[tech] as string;
     out.push(
       { id: `explore-r${id}-1`, floor: id, tier: 1, kind: "keepsake",
         name: names[0], desc: "すべてのコイン +3%",
@@ -8293,6 +8308,13 @@ export function buildWorld(): Scene {
       wall(1454, F, 900, "wallkick");
       plat(1344, F - 590, 110, "cloud");
       plat(1060, F - 680, 240, "cloud");
+      // cave ceiling over the west rest cloud: the cloud is
+      // reached from the chimney rest ledge, never from the
+      // ground — triple+glide+wall-kick bonks the rock, so
+      // 星屑ロープ stays the only way up the chimney
+      solids.push({
+        x: 1000, y: F - 792, w: 344, h: 26, kind: "brick", icon: "rope",
+      });
       // floor 6's own move (2026-12-23): a spring on the
       // first cloud home throws the fox east and up to
       // the next cloud — kick, rest, bounce, instead of
@@ -8300,7 +8322,7 @@ export function buildWorld(): Scene {
       // chimney's rest ledge, so the spring never
       // substitutes for the kick that reaches the ledge,
       // and it stands clear of the chimney climb line
-      spring(1080, F - 680, 950, 300);
+      // (spring removed: it let ground routes skip the rope)
       plat(1180, F - 770, 120, "cloud");
       plat(1400, F - 900, 216, "platform", true);
     } else {
@@ -9058,6 +9080,14 @@ export class Game {
   private wallNearDir = 0;
   private wallNearSol: Solid | null = null;
   private lastKickSol: Solid | null = null;
+  private airKicks = 0;
+  private airStartY = 0;
+  // 星屑ロープ: attached anchor + rope length (0 = free)
+  private ropeAnchor: { x: number; y: number } | null = null;
+  private ropeLen = 0;
+  private ropeCdUntil = 0;
+  private prevAttackInput = false;
+  private ropeAnchorCache: { x: number; y: number }[] | null = null;
   private lastKickLock = 0;
   private wallCoyote = 0;
   private wallCoyoteDir = 0;
@@ -9999,6 +10029,12 @@ private bubbleCache: {
       this.autoStep(inp);
       return;
     }
+    // the rope only belongs to climb/lap steering: a
+    // leftover attachment must never drag travel or buying
+    if (a.phase !== "climb" && a.phase !== "lap" && this.ropeAnchor) {
+      this.ropeAnchor = null;
+      this.ropeLen = 0;
+    }
     if (a.phase === "lap") inp = this.autoLapInput();
     else if (a.phase === "travel") inp = this.autoTravelInput();
     else if (a.phase === "buy") inp = this.autoBuyInput();
@@ -10626,28 +10662,9 @@ private bubbleCache: {
         }
       } else if (a.held && !this.grounded && this.vy < -200) jump = true;
     } else if (mode === "chimney5") {
-      // 5F climb chimney: west face 324 (bottom 700), east
-      // face 434 (bottom 620), landing at 1400
-      if (h > 1350) { left = cx > 300; right = cx < 200; }
-      else if (this.grounded && h < 660) {
-        right = cx < 395; left = cx > 415;
-        if (cx > 385) { jump = true; a.nextWall = "east"; }
-      } else {
-        const nearEast = cx > 400;
-        const nearWest = cx < 358 && h > 710;
-        if ((a.nextWall === "east" && nearEast) ||
-            (a.nextWall === "west" && nearWest)) {
-          if (this.vy > -260) {
-            if (a.held) a.rel = 2;
-            else {
-              jump = true;
-              a.nextWall = a.nextWall === "east" ? "west" : "east";
-            }
-          } else if (a.held && this.vy < -60) jump = true;
-        } else if (a.held && this.vy < -60) jump = true;
-        if (a.nextWall === "east") { right = this.vx < 240; left = false; }
-        else { left = this.vx > -240; right = false; }
-      }
+      // 5F climb chimney by 星屑ロープ: crystals chain up
+      // the walls to the 1400 landing
+      return this.autoRopeInput(cx, h, 379, 1400);
     } else {
       // cg-device-report-1222: a low step (the 4F lip top
       // sits 30px under the roof) never met the dh>45
@@ -10859,39 +10876,49 @@ private bubbleCache: {
     return { left, right, jump, down, dash };
   }
 
-  private autoLap6Input(): Partial<AutoInput> {
+  // 星屑ロープ chimney pilot: jump, throw the rope at a
+  // wall crystal, hold ↑ to climb, re-throw higher, settle
+  // at the top. Used by the 5F climb and the 6F lap.
+  private autoRopeInput(
+    cx: number, h: number, centerX: number, topH: number,
+  ): Partial<AutoInput> {
     const a = this.auto as AutoState;
+    let jump = false, left = false, right = false, attack = false;
+    if (a.rel > 0) a.rel -= 1;
+    if (h > topH - 45 && this.ropeAnchor) {
+      attack = a.rel === 0;
+      if (attack) a.rel = 8;
+      left = cx > centerX + 12; right = cx < centerX - 12;
+    } else if (h > topH - 45) {
+      left = cx > centerX + 12; right = cx < centerX - 12;
+    } else if (this.ropeAnchor) {
+      jump = true;
+      left = cx > centerX + 7; right = cx < centerX - 7;
+      if (this.ropeLen <= 100) {
+        attack = a.rel === 0;
+        if (attack) a.rel = 8;
+        jump = false;
+      }
+    } else if (this.grounded) {
+      jump = true;
+      right = cx < centerX - 30; left = cx > centerX + 30;
+    } else {
+      attack = a.rel === 0;
+      if (attack) a.rel = 8;
+      left = cx > centerX + 7; right = cx < centerX - 7;
+    }
+    a.held = jump;
+    return { left, right, jump, attack };
+  }
+  private autoLap6Input(): Partial<AutoInput> {
     const cx = this.autoLocalX(6);
     const h = this.autoHeight(6);
-    let jump = false;
-    let left = false;
-    let right = false;
-    if (a.rel > 0) a.rel -= 1;
-    if (h > 885) { left = cx > 1500; right = cx < 1470; }
-    else if (this.grounded && h < 40) {
-      right = cx < 1405; left = cx > 1425;
-      if (cx > 1395) { jump = true; a.nextWall = "east"; }
-    } else {
-      // chimney: west face 1344 (bottom 200), east face
-      // 1454; kick the east wall first, then alternate
-      const nearEast = cx > 1432;
-      const nearWest = cx < 1366 && h > 205;
-      if ((a.nextWall === "east" && nearEast) ||
-          (a.nextWall === "west" && nearWest)) {
-        if (this.vy > -260) {
-          if (a.held) a.rel = 2;
-          else {
-            jump = true;
-            a.nextWall = a.nextWall === "east" ? "west" : "east";
-          }
-        } else if (a.held && this.vy < -60) jump = true;
-      } else if (a.held && this.vy < -60) jump = true;
-      if (a.nextWall === "east") right = this.vx < 240;
-      else left = this.vx > -240;
+    if (h > 885) {
+      const a = this.auto as AutoState;
+      a.held = false;
+      return { left: cx > 1500, right: cx < 1470 };
     }
-    if (a.rel > 0) jump = false;
-    a.held = jump;
-    return { left, right, jump };
+    return this.autoRopeInput(cx, h, 1399, 900);
   }
 
   private autoClimbInput(): Partial<AutoInput> {
@@ -12983,6 +13010,70 @@ if ((this.save.quality === "auto" || this.normal) &&
   // 購入エモート: bought once, stocked forever (rebirth
   // included), picked on the G wheel. Re-buying an owned
   // routine only equips it — never a second payment.
+  // ショップの棚ごとまとめ買い (user 2026-12-23): every
+  // unowned, in-season piece on the shelf that the purse
+  // covers, in shelf order. Each piece pays exactly its
+  // displayed price through the normal buy path, so the
+  // total is the sum of the price tags — never a bundle
+  // discount or surcharge. The worn piece stays worn.
+  buyShelfBulk(
+    kind: "skin" | "pet" | "hat" | "outfit" | "effect" | "emote",
+  ): { count: number; total: number } {
+    if (this.shopLocked()) return { count: 0, total: 0 };
+    const worn = {
+      skin: this.save.skin, pet: this.save.pet, hat: this.save.hat,
+      outfit: this.save.outfit, effect: this.save.effect,
+      emote: this.save.equippedEmote,
+    }[kind];
+    const shelf: { id: string; price: number; owned: boolean }[] =
+      kind === "skin" ? SKINS.map((d) => ({ id: d.id, price: d.price,
+          owned: this.save.ownedSkins.includes(d.id) }))
+      : kind === "pet" ? PETS.map((d) => ({ id: d.id, price: d.price,
+          owned: this.save.ownedPets.includes(d.id) }))
+      : kind === "hat" ? HATS.map((d) => ({ id: d.id, price: d.price,
+          owned: this.save.ownedHats.includes(d.id) }))
+      : kind === "outfit" ? OUTFITS.map((d) => ({ id: d.id, price: d.price,
+          owned: this.save.ownedOutfits.includes(d.id) }))
+      : kind === "effect" ? EFFECTS.map((d) => ({ id: d.id, price: d.price,
+          owned: this.save.ownedEffects.includes(d.id) }))
+      : EMOTE_SHOP.map((d) => ({ id: d.id, price: d.price,
+          owned: this.save.ownedEmotes.includes(d.id) }));
+    const buy = {
+      skin: (id: string) => this.buySkin(id),
+      pet: (id: string) => this.buyPet(id),
+      hat: (id: string) => this.buyHat(id),
+      outfit: (id: string) => this.buyOutfit(id),
+      effect: (id: string) => this.buyEffect(id),
+      emote: (id: string) => this.buyEmote(id),
+    }[kind];
+    const seasonOf = (id: string) =>
+      ([...SKINS, ...PETS, ...HATS, ...OUTFITS, ...EFFECTS] as
+        { id: string; season?: SeasonId }[])
+        .find((d) => d.id === id)?.season;
+    let count = 0, total = 0;
+    for (const item of shelf) {
+      if (item.owned || item.price <= 0) continue;
+      // only what the shelf shows: out-of-season pieces
+      // are neither displayed nor sold in bulk
+      const season = seasonOf(item.id);
+      if (season && this.seasonClosed({ season } as never)) continue;
+      if (this.purse() < item.price) continue;
+      if (buy(item.id)) { count += 1; total += item.price; }
+    }
+    if (count > 0) {
+      // buying equips each piece; put the worn piece back
+      if (kind === "skin") this.save.skin = worn;
+      else if (kind === "pet") this.save.pet = worn;
+      else if (kind === "hat") this.save.hat = worn;
+      else if (kind === "outfit") this.save.outfit = worn;
+      else if (kind === "effect") this.save.effect = worn;
+      else this.save.equippedEmote = worn;
+      this.toast(`棚の品を${count}点まとめて買った（合計${fmtNum(total)}枚）`);
+      this.dirty();
+      this.emitHud();
+    }
+    return { count, total };
+  }
   buyEmote(id: string): boolean {
     if (this.shopLocked()) return false;
     const def = emoteShopById(id);
@@ -17343,9 +17434,140 @@ if ((this.save.quality === "auto" || this.normal) &&
   // above when the reticle is already on a near enemy. A
   // sword swings where the fox faces (or at the nearest
   // enemy in reach) with no aiming at all.
+  // 星屑の結晶: rope anchors grown out of the terrain —
+  // above every tall chimney wall and across the practice
+  // garden — drawn as crystal clusters in the rock, never
+  // as floating furniture (user 2026-12-23)
+  ropeAnchors(): { x: number; y: number }[] {
+    if (this.ropeAnchorCache) return this.ropeAnchorCache;
+    const out: { x: number; y: number }[] = [];
+    for (const sol of this.scene.solids) {
+      if (sol.icon !== "wallkick" || sol.h < 150) continue;
+      // crystals grow only where the rope is the way up:
+      // the 6F+ chimneys and the practice garden. Lower
+      // floors keep their own technique gates un-leaked.
+      const inGarden = sol.y > PRAC_Y - PRAC_H - 100;
+      const highFloor = sol.y + sol.h < HUB_Y - 3 * FLOOR_H;
+      if (!inGarden && !highFloor) continue;
+      // anchor over the open shaft, not inside the wall:
+      // a facing wall nearby puts the crystal mid-shaft
+      let ax = sol.x + sol.w / 2;
+      for (const other of this.scene.solids) {
+        if (other === sol || other.icon !== "wallkick") continue;
+        const gap = other.x - (sol.x + sol.w);
+        const gapL = sol.x - (other.x + other.w);
+        const yOverlap = Math.min(sol.y + sol.h, other.y + other.h) -
+          Math.max(sol.y, other.y);
+        if (yOverlap < 150) continue;
+        if (gap > 40 && gap < 280) ax = sol.x + sol.w + gap / 2;
+        else if (gapL > 40 && gapL < 280) ax = sol.x - gapL / 2;
+      }
+      // a chain up tall walls: top crystal plus wall-face
+      // crystals every ~340px, so the rope climbs in stages
+      const ys = [sol.y - 56];
+      for (let y = sol.y + 200; y < sol.y + sol.h - 120; y += 340)
+        ys.push(y);
+      for (const ay of ys) {
+        if (out.some((a) => Math.abs(a.x - ax) < 200 &&
+            Math.abs(a.y - ay) < 200)) continue;
+        out.push({ x: ax, y: ay });
+      }
+    }
+    // 試し跳びの庭の結晶: a rope course over the garden
+    const practiceAnchors = [1500, 2300, 3100, 3900, 4700, 5500]
+      .map((x) => ({ x, y: PRAC_Y - 1500 }));
+    out.push(...practiceAnchors);
+    this.ropeAnchorCache = out;
+    return out;
+  }
+  private tryRope(): boolean {
+    if (this.inArena || !this.has("rope")) return false;
+    if (this.time < this.ropeCdUntil) return false;
+    const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    if (this.ropeAnchor) {
+      // let go with the swing's momentum kept
+      this.ropeAnchor = null;
+      this.ropeLen = 0;
+      this.ropeCdUntil = this.time + 0.12;
+      this.sfx("dash");
+      return true;
+    }
+    let best: { x: number; y: number } | null = null;
+    let bestD = 470;
+    // prefer a crystal well above: re-throwing at the
+    // crystal just climbed to would loop in place
+    for (const minAbove of [180, 60]) {
+      best = null; bestD = 470;
+      for (const a of this.ropeAnchors()) {
+        if (a.y > cy - minAbove) continue;
+        if (Math.abs(a.x - cx) > 320) continue;
+        const d = Math.hypot(a.x - cx, a.y - cy);
+        // highest crystal in range wins: climbing a chain
+        // always throws to the next crystal up, never back
+        // to the one just climbed to
+        if (d < 470 && (!best || a.y < best.y)) {
+          bestD = d; best = a;
+        }
+      }
+      if (best) break;
+    }
+    if (!best) return false;
+    this.ropeAnchor = best;
+    this.ropeLen = Math.max(120, Math.min(460, bestD));
+    this.ropeCdUntil = this.time + 0.12;
+    this.gliding = false;
+    this.triggerMotion("attack");
+    this.sfx("flare");
+    this.burst(best.x, best.y, "#80deea", 8, 130);
+    return true;
+  }
+  private updateRope(dt: number) {
+    if (!this.ropeAnchor) return;
+    const a = this.ropeAnchor;
+    const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    // jump lets go and converts the swing into a leap
+    if (this.jumpBuffer > 0 && this.time >= this.ropeCdUntil) {
+      this.ropeAnchor = null;
+      this.ropeLen = 0;
+      this.ropeCdUntil = this.time + 0.12;
+      this.vy = Math.min(this.vy, -640);
+      this.vx *= 1.25;
+      this.jumpBuffer = 0;
+      this.triggerMotion("double");
+      this.sfx("djump");
+      return;
+    }
+    // ↑ shortens the rope (climb), ↓ pays it out
+    if (this.input.jump)
+      this.ropeLen = Math.max(90, this.ropeLen - 300 * dt);
+    if (this.input.down)
+      this.ropeLen = Math.min(480, this.ropeLen + 300 * dt);
+    const dx = cx - a.x, dy = cy - a.y;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+    const ux = dx / dist, uy = dy / dist;
+    if (dist > this.ropeLen) {
+      // pull back onto the rope circle, kill radial speed:
+      // what remains is the pendulum swing
+      const pull = dist - this.ropeLen;
+      this.px -= ux * pull;
+      this.py -= uy * pull;
+      const radial = this.vx * ux + this.vy * uy;
+      if (radial > 0) {
+        this.vx -= radial * ux;
+        this.vy -= radial * uy;
+      }
+    }
+    // leaning pumps the swing
+    const move = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
+    this.vx += move * 900 * dt;
+    if (this.grounded) { this.ropeAnchor = null; this.ropeLen = 0; }
+  }
   tryFire() {
     if (this.spectating || this.paused || !this.started || this.pvpDead())
       return;
+    // 星屑ロープ: near a crystal the attack button throws
+    // the rope instead of firing (tower and garden only)
+    if (this.tryRope()) return;
     if (this.inArena && this.countingDown()) return; // 3, 2, 1 first
     if (this.inArena && this.waitingForOpponent()) return; // rated search
     if (this.recruiting()) return; // still gathering players
@@ -19291,8 +19513,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     );
     const startCoins = startPurse.coins;
     const startUpgrades: Record<string, number> = {};
-    for (const tech of ["double", "triple", "dash", "glide", "wallkick"])
-      if (perks[`waza-${tech}`]) startUpgrades[tech] = 1;
+    for (const tech of ["double", "triple", "dash", "glide", "rope"])
+      if (perks[`waza-${tech}`] ||
+          (tech === "rope" && perks["waza-wallkick"]))
+        startUpgrades[tech] = 1;
     // bought stamp levels reset to zero; 刻印の記憶 still
     // adds its levels in unitLv(), but the price tag is
     // priced on bought levels only, so it falls to base
@@ -19300,7 +19524,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // a remembered technique counts as that floor cleared,
     // the same definition as buying it in the workshop
     const startCleared = [1, 2, 3, 4, 5]
-      .filter((id) => startUpgrades[["double", "triple", "dash", "glide", "wallkick"][id - 1] as string]);
+      .filter((id) => startUpgrades[["double", "triple", "dash", "glide", "rope"][id - 1] as string]);
     // 印は転生してもキープ: every seal ever earned stays,
     // merged with the emblem a remembered technique implies
     const startSeals: Record<string, number> = { ...this.save.seals };
@@ -19335,6 +19559,10 @@ if ((this.save.quality === "auto" || this.normal) &&
 
   // ----- derived stats -----
   private ownedTech(id: string) {
+    // 壁キックは最初から使える移動補助 (user 2026-12-23):
+    // a bounce off any wall, never a climb — the climbing
+    // technique is 星屑ロープ, bought at the old price
+    if (id === "wallkick") return true;
     // in the practice garden every technique is lent to
     // the fox, bought or not — learning the controls
     // should never wait on the price tag
@@ -20327,7 +20555,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     else if (["1", "2", "3", "4", "5"].includes(k) && this.started && !this.paused)
       this.toggleTech(
-        ["double", "triple", "dash", "glide", "wallkick"][Number(k) - 1] as string);
+        ["double", "triple", "dash", "glide", "rope"][Number(k) - 1] as string);
     else if ((k === "[" || k === "]") && this.inPractice && this.started && !this.paused)
       this.cycleTrialWeapon(k === "]" ? 1 : -1);
     else if (k === "e" && this.started && !this.paused) this.interact();
@@ -21297,6 +21525,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.paused) return; // time itself freezes in the pause menu
     this.time += dt;
+    // fresh attack press throws/releases the 星屑ロープ
+    if (this.input.attack && !this.prevAttackInput) this.tryRope();
+    this.prevAttackInput = this.input.attack;
     // my victim respawns now: I re-place on the mirror
     // side of their respawn pair at the same moment
     if (this.relocateAt > 0 && this.time >= this.relocateAt) {
@@ -22699,7 +22930,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // short coyote grace after leaving the wall.
     this.wallNearDir = 0;
     this.wallNearSol = null;
-    if (this.grounded) this.lastKickSol = null;
+    if (this.grounded) { this.lastKickSol = null; this.airKicks = 0; this.airStartY = this.py; }
     this.lastKickLock = Math.max(0, this.lastKickLock - dt);
     if (this.lastKickLock <= 0) this.lastKickSol = null;
     if (this.has("wallkick") && !this.grounded) {
@@ -22828,7 +23059,14 @@ if ((this.save.quality === "auto" || this.normal) &&
         // kicking once the rise has mostly spent itself,
         // so holding ↑ and leaning into the wall climbs
         // steadily without timing each kick.
-        (freshJump || this.vy >= -280)
+        (freshJump || this.vy >= -280) &&
+        // a fresh press with air jumps left is 二段・三段,
+        // never a kick: the initial wall kick must not
+        // steal the jumps every climb route is built on
+        !(freshJump && this.airJumps < this.airJumpMax) &&
+        // gliding past a wall with ↑ held is a flare, not
+        // a kick: the kick never cancels the wings
+        !this.gliding
       ) {
         this.dashTime = 0;
         this.gliding = false;
@@ -22836,13 +23074,25 @@ if ((this.save.quality === "auto" || this.normal) &&
         // wall stays close for the next kick, pressing away
         // leaps out, neutral is in between. Height is a
         // touch over a plain jump so each kick gains.
-        const away = move === -kickWallDir ? 385
-          : move === kickWallDir ? 235 : 310;
-        // 壁蹴りの爪 strengthens the rebound (asymptote
-        // x1.35): the same chimney climbs in fewer, taller
-        // kicks, so lap bests keep improving after the gate
-        this.vy = -this.jumpVel * 1.03 * wallKickMul(this.perk("wallclaw")) *
-          this.exploreTechMul("wallkick");
+        const away = move === -kickWallDir ? 470
+          : move === kickWallDir ? 300 : 390;
+        // 壁キックは移動補助: the first kick off a wall hops,
+        // every later kick in the same airborne stretch only
+        // bounces sideways and checks the fall — repeated
+        // kicks can never gain height, so no wall is climbed
+        // by kicking (user 2026-12-23). 壁蹴りの爪 widens the
+        // bounce, not the height.
+        this.airKicks += 1;
+        // the hop can never lift the fox above a plain jump
+        // from where it left the ground: kicking after a
+        // triple jump + glide flare adds no height at all,
+        // so technique gates keep their shape
+        const allowedRise = Math.max(0,
+          this.py - (this.airStartY - 250));
+        this.vy = this.airKicks === 1
+          ? Math.max(-this.jumpVel * 0.8,
+              -Math.sqrt(2 * GRAV_RISE * allowedRise))
+          : Math.min(this.vy, 30);
         this.vx = -kickWallDir * away;
         this.descending = false;
         this.lastKickSol = this.wallNearSol;
@@ -22931,6 +23181,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // spring at 60Hz steps 73px, past a 22px floor plus the
     // 44px body — an overlap-only test tunnels clean
     // through it in the light modes).
+    this.updateRope(dt);
     const candidates = this.nearSolids();
     this.px += this.vx * dt;
     this.wallDir = 0;
@@ -24752,6 +25003,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     profT[2] = performance.now();
     this.drawDynamicSolids(viewW);
     this.drawProps(viewW);
+    if (!this.perf) this.drawCaveDressing(viewW);
+    this.drawRopeAnchors(viewW);
+    this.drawWallShadow(viewW);
     if (!layered && !this.perf && !this.light) this.drawSealHall(viewW);
     this.drawDoors(viewW);
     this.drawKartDisplay(viewW);
@@ -28067,6 +28321,132 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.restore();
   }
 
+  // 洞窟の地形: rock teeth under thick stone and crystal
+  // clusters in the walls, so floors read as a carved cave
+  // the route winds through (user 2026-12-23). Decoration
+  // only — collision never changes.
+  private drawCaveDressing(viewW: number) {
+    const ctx = this.ctx;
+    const x0 = this.camX - 80, x1 = this.camX + viewW + 80;
+    const y0 = this.camY - 80, y1 = this.camY + this.viewH + 80;
+    for (const sol of this.scene.solids) {
+      if (sol.oneWay || sol.kind === "barrier" || sol.h < 60) continue;
+      if (sol.x + sol.w < x0 || sol.x > x1 ||
+          sol.y + sol.h < y0 || sol.y > y1) continue;
+      // stalactite teeth along the underside
+      ctx.fillStyle = "rgba(38,32,54,0.55)";
+      const teeth = Math.min(14, Math.floor(sol.w / 54));
+      for (let i = 0; i < teeth; i++) {
+        const tx = sol.x + 18 + i * 54 +
+          ((sol.x * 7 + i * 31) % 17);
+        const tl = 16 + ((sol.y + i * 23) % 22);
+        ctx.beginPath();
+        ctx.moveTo(tx - 9, sol.y + sol.h);
+        ctx.lineTo(tx + 9, sol.y + sol.h);
+        ctx.lineTo(tx, sol.y + sol.h + tl);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (!this.flat && sol.h >= 150) {
+        // crystal cluster embedded in the wall face
+        const gx = sol.x + sol.w / 2, gy = sol.y + 64;
+        ctx.fillStyle = "rgba(128,222,234,0.8)";
+        for (const [ox, len, tilt] of
+            [[-12, 30, -0.4], [0, 44, 0], [12, 26, 0.4]] as const) {
+          ctx.save();
+          ctx.translate(gx + ox, gy);
+          ctx.rotate(tilt);
+          ctx.beginPath();
+          ctx.moveTo(-6, 0); ctx.lineTo(0, -len); ctx.lineTo(6, 0);
+          ctx.lineTo(0, 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+  }
+  private drawRopeAnchors(viewW: number) {
+    const ctx = this.ctx;
+    const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    for (const a of this.ropeAnchors()) {
+      if (a.x < this.camX - 90 || a.x > this.camX + viewW + 90 ||
+          a.y < this.camY - 90 || a.y > this.camY + this.viewH + 90)
+        continue;
+      const near = this.has("rope") &&
+        Math.hypot(a.x - cx, a.y - cy) < 470 && a.y < cy - 60;
+      const attached = this.ropeAnchor === a;
+      if (!this.perf) {
+        const glow = ctx.createRadialGradient(
+          a.x, a.y, 2, a.x, a.y, near || attached ? 54 : 34);
+        glow.addColorStop(0, "rgba(128,222,234,0.5)");
+        glow.addColorStop(1, "rgba(128,222,234,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, near || attached ? 54 : 34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // crystal cluster rooted in the rock above
+      ctx.fillStyle = attached ? "#b2ebf2" : "#4dd0e1";
+      for (const [ox, len, tilt] of
+          [[-13, 34, -0.45], [0, 50, 0], [13, 30, 0.45]] as const) {
+        ctx.save();
+        ctx.translate(a.x + ox, a.y + 16);
+        ctx.rotate(tilt + Math.PI);
+        ctx.beginPath();
+        ctx.moveTo(-7, 0); ctx.lineTo(0, -len); ctx.lineTo(7, 0);
+        ctx.lineTo(0, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = "#e0f7fa";
+      star4(ctx, a.x, a.y, near || attached ? 11 : 8);
+      if (attached) {
+        ctx.strokeStyle = "#ffe082";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(cx, cy - 8);
+        ctx.stroke();
+      }
+    }
+  }
+  // 壁の向こう側は見えない (user 2026-12-23): every solid
+  // wall casts a shadow away from the fox, so rooms and
+  // routes behind rock stay hidden until reached. The fox
+  // and the near side always stay lit.
+  private drawWallShadow(viewW: number) {
+    const ctx = this.ctx;
+    const px = this.px + PW / 2, py = this.py + PH / 2;
+    const x0 = this.camX - 60, x1 = this.camX + viewW + 60;
+    const y0 = this.camY - 60, y1 = this.camY + this.viewH + 60;
+    ctx.fillStyle = "rgba(6,8,20,0.62)";
+    for (const sol of this.scene.solids) {
+      if (sol.oneWay || sol.kind === "barrier") continue;
+      if (sol.h < 90 && sol.w < 90) continue;
+      if (sol.x + sol.w < x0 || sol.x > x1 ||
+          sol.y + sol.h < y0 || sol.y > y1) continue;
+      // only walls that actually stand between the fox and
+      // the far side cast: skip the ground underfoot
+      if (py < sol.y && sol.w > sol.h * 2) continue;
+      const corners: [number, number][] = [
+        [sol.x, sol.y], [sol.x + sol.w, sol.y],
+        [sol.x + sol.w, sol.y + sol.h], [sol.x, sol.y + sol.h],
+      ];
+      ctx.beginPath();
+      corners.forEach(([cx2, cy2], i) => {
+        const dx = cx2 - px, dy = cy2 - py;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const ex = cx2 + (dx / d) * 1500, ey = cy2 + (dy / d) * 1500;
+        if (i === 0) ctx.moveTo(cx2, cy2);
+        else ctx.lineTo(cx2, cy2);
+        ctx.lineTo(ex, ey);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   private drawGhosts() {
     const ctx = this.ctx;
     // however many foxes are running, only a handful of painted

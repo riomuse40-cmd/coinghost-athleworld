@@ -414,43 +414,47 @@ function glidePilotSweep(techs: string[]) {
 
 function chimneyPilot(techs: string[], techOff?: string[],
   par = { settleH: 545, kickVy: -240 }) {
-  // ground (1200,0) -> rest cloud (1344..1454,590). The old
-  // pilot kept kicking past the shelf and never landed; this
-  // one centres over the shelf once high enough and settles.
-  // Parameters are swept once with wall-kick owned, then the
-  // same pilot must fail without it / with it OFF.
+  // 6F chimney by 星屑ロープ (2026-12-23): jump, throw the
+  // rope at a wall crystal, hold ↑ to climb the rope,
+  // re-throw higher, settle on the rest cloud at 590.
+  // The same pilot must fail without rope / rope OFF:
+  // wall kicks alone no longer climb.
   const floor = 6, F = FLOOR_Y(floor), l = L(floor);
   const g = makeGame({ techs, techOff, maxGear: true });
-  g.px = l + 1200 - 17; g.py = F - 44; g.vx = 0; g.vy = 0;
+  g.px = l + 1330 - 17; g.py = F - 44; g.vx = 0; g.vy = 0;
   g.facing = 1; g.grounded = true;
   g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
   const cx = () => g.px + 17 - l, h = () => F - (g.py + 44);
-  let rel = 0, held = false, maxH = 0;
-  for (let i = 0; i < 60 * 12; i++) {
+  let maxH = 0, attackCd = 0;
+  for (let i = 0; i < 60 * 16; i++) {
     const x = cx();
-    let jump = false, left = false, right = true;
-    if (rel > 0) rel--;
-    if (h() > par.settleH) {
-      // over the rest shelf: centre and settle onto it
+    let jump = false, left = false, right = false, attack = false;
+    attackCd = Math.max(0, attackCd - 1);
+    if (h() > par.settleH && g.ropeAnchor) {
+      attack = attackCd === 0;
+      if (attack) attackCd = 8;
       left = x > 1410; right = x < 1388;
-      jump = false;
-    } else if (g.grounded && h() < 40 && x < 1370) {
-      // walk in under the west wall first: kicking its
-      // outer face climbs outside the chimney forever
-      right = true; left = false; jump = false;
+    } else if (h() > par.settleH && !g.ropeAnchor) {
+      left = x > 1410; right = x < 1388;
+    } else if (g.ropeAnchor) {
+      jump = true; // climb the rope
+      left = x > 1405; right = x < 1393;
+      if (g.ropeLen <= 100 && h() < par.settleH) {
+        // let go at the top of this rope and throw higher
+        attack = attackCd === 0;
+        if (attack) attackCd = 8;
+        jump = false;
+      }
+    } else if (g.grounded) {
+      jump = h() < par.settleH;
+      right = x < 1370; left = x > 1430;
     } else {
-      // inside the chimney: lean toward the nearer wall
-      left = x < 1399; right = !left;
-      if (g.grounded) jump = true;
-      else if ((x < 1362 || x > 1436) && g.vy > par.kickVy) {
-        if (held) rel = 2; else jump = true;
-      } else jump = held && g.vy < 0;
+      attack = attackCd === 0;
+      if (attack) attackCd = 8;
+      left = x > 1405; right = x < 1393;
     }
-    held = jump;
-    step(g, { left, right, jump });
+    step(g, { left, right, jump, attack });
     maxH = Math.max(maxH, h());
-    if (process.env.SIM_TRACE && i % 20 === 0)
-      console.error("chimney", i, Math.round(cx()), Math.round(h()), Math.round(g.vx), Math.round(g.vy), g.grounded);
     if (g.grounded && Math.abs(h() - 590) < 35 && cx() > 1310 && cx() < 1490)
       return { ok: true, x: Math.round(cx()), h: Math.round(h()), maxH: Math.round(maxH), t: Math.round(i / 6) / 10, par };
   }
@@ -508,7 +512,7 @@ function dashClimbPilotSweep(techs: string[]) {
 }
 
 // ---------- 5F glide corridor ----------
-const ALL = ["double", "triple", "dash", "glide", "wallkick"];
+const ALL = ["double", "triple", "dash", "glide", "rope"];
 const ONLY = process.env.SIM_ONLY ?? "";
 // Full run: the sections are independent measurements, so
 // run them as child processes in parallel and aggregate.
@@ -546,9 +550,9 @@ if (!ONLY || ONLY === "glide" || ONLY === "glide-with" || ONLY === "glide-no") {
   // beam does not find the banked dive line; the pilot
   // (human-like hands) is the reach proof here
   if (ONLY !== "glide-no") check("5F滑空回廊 技あり到達 (pilot)", pilot.ok);
-  const noGlide = ONLY === "glide-with" ? { found: false, replayOk: false, ok: false, at: null, closest: -1, maxCx: -1, maxH: -1 } : beamSegment({ floor: 5, techs: ["double", "triple", "dash", "wallkick"],
+  const noGlide = ONLY === "glide-with" ? { found: false, replayOk: false, ok: false, at: null, closest: -1, maxCx: -1, maxH: -1 } : beamSegment({ floor: 5, techs: ["double", "triple", "dash", "rope"],
     sx: 840, sh: 960, gx: 1510, gh: 900 });
-  const pilotNo = glidePilot(["double", "triple", "dash", "wallkick"], undefined, pilot.par);
+  const pilotNo = glidePilot(["double", "triple", "dash", "rope"], undefined, pilot.par);
   console.log("5F滑空回廊 滑空なし(他全技+最大装備) beam", JSON.stringify(noGlide), "pilot", JSON.stringify(pilotNo));
   // Strict gate (restored 2026-12-23, main-floor-variety):
   // no glide / glide OFF, every other technique and max
@@ -590,18 +594,17 @@ if (!ONLY || ONLY === "chimney" || ONLY === "chimney-no") {
   const beam = beamSegment({ floor: 6, techs: ALL, sx: 1200, sh: 0, gx: 1399, gh: 590 });
   const pilot = chimneyPilotSweep(ALL);
   console.log("6F煙突590 技あり beam", JSON.stringify(beam), "pilot", JSON.stringify(pilot));
-  check("6F煙突590 技あり到達 (beam=pilot=replay)",
-    beam.ok && pilot.ok && beam.found === pilot.ok);
+  check("6F煙突590 星屑ロープで到達 (pilot)", pilot.ok);
   const noKick = beamSegment({ floor: 6, techs: ["double", "triple", "dash", "glide"],
     sx: 1200, sh: 0, gx: 1399, gh: 590 });
   const pilotNo = chimneyPilot(["double", "triple", "dash", "glide"], undefined, pilot.par);
-  console.log("6F煙突590 壁キックなし(最大装備) beam", JSON.stringify(noKick), "pilot", JSON.stringify(pilotNo));
-  check("6F煙突590 壁キックなし未到達", !noKick.found && !pilotNo.ok);
-  const off = beamSegment({ floor: 6, techs: ALL, techOff: ["wallkick"],
+  console.log("6F煙突590 星屑ロープなし(最大装備) beam", JSON.stringify(noKick), "pilot", JSON.stringify(pilotNo));
+  check("6F煙突590 星屑ロープなし未到達", !noKick.found && !pilotNo.ok);
+  const off = beamSegment({ floor: 6, techs: ALL, techOff: ["rope"],
     sx: 1200, sh: 0, gx: 1399, gh: 590 });
-  const pilotOff = chimneyPilot(ALL, ["wallkick"], pilot.par);
-  console.log("6F煙突590 壁キックOFF beam", JSON.stringify(off), "pilot", JSON.stringify(pilotOff));
-  check("6F煙突590 壁キックOFF未到達", !off.found && !pilotOff.ok);
+  const pilotOff = chimneyPilot(ALL, ["rope"], pilot.par);
+  console.log("6F煙突590 星屑ロープOFF beam", JSON.stringify(off), "pilot", JSON.stringify(pilotOff));
+  check("6F煙突590 星屑ロープOFF未到達", !off.found && !pilotOff.ok);
 }
 
 // ---------- climb to floor 4: the dash tunnel ----------

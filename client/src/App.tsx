@@ -580,8 +580,54 @@ function WeaponShop({
   onEquip2: (id: string) => void;
   onUpgrade: (id: string, count?: number) => void;
 }) {
+  // 武器の目玉: the seasonal weapon in season, otherwise
+  // the strongest unowned shop weapon — shown big at the
+  // top of the shelf so it is never buried (2026-12-23)
+  const featured = WEAPONS
+    .filter((w) => seasonalVisible(w, new Date(),
+      hud?.ownedWeapons.includes(w.id) ?? false))
+    .filter((w) => !(hud?.ownedWeapons.includes(w.id) ?? false) &&
+      !w.gambleOnly && !w.exploreOnly)
+    .sort((a, b) =>
+      Number(!!b.season) - Number(!!a.season) || b.price - a.price)[0];
   return (
     <div className="grid gap-1.5">
+      {featured && !trial && (
+        <div className={`rounded-3xl p-4 ring-4 ${
+          featured.season === "christmas"
+            ? "bg-gradient-to-r from-[#b71c1c] to-[#2e7d32] text-white ring-[#ffd54f]"
+            : "bg-gradient-to-r from-[#4a148c] to-[#6a1b9a] text-white ring-[#ffd93b]"
+        }`}>
+          <div className="flex items-center gap-3">
+            <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-white/15">
+              <ItemIcon id={featured.id} size={62}
+                main={featured.color} accent={featured.glow} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[14px] font-black text-[#ffd54f]">
+                ★ {featured.season === "christmas"
+                  ? "クリスマス限定・武器の目玉" : "武器の目玉"}
+              </div>
+              <div className="text-[22px] font-black leading-tight">
+                {featured.name}
+              </div>
+              <div className="text-[14px] font-bold text-white/85">
+                {featured.desc}
+              </div>
+              <div className="text-[13.5px] font-black tabular-nums text-white/75">
+                {weaponSpec(featured, 0)}
+              </div>
+            </div>
+          </div>
+          <button type="button"
+            aria-label={`目玉の武器「${featured.name}」をコイン${fmtPrice(featured.price)}枚で買う`}
+            disabled={(hud?.coins ?? 0) < featured.price}
+            onClick={() => onBuy(featured.id)}
+            className="mt-3 w-full rounded-full bg-[#ffd93b] py-3 text-[17px] font-black tabular-nums text-[#5d4037] shadow active:scale-[0.98] disabled:opacity-45">
+            {fmtCoins(featured.price)}枚で買う
+          </button>
+        </div>
+      )}
       {WEAPONS.filter((w) => seasonalVisible(w, new Date(), hud?.ownedWeapons.includes(w.id) ?? false)).map((w) => {
         const owned = hud?.ownedWeapons.includes(w.id) ?? false;
         const lv = owned ? (hud?.weaponLv[w.id] ?? 0) : 0;
@@ -5068,7 +5114,7 @@ export function App() {
         {paused && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
-              <div className="font-display text-[24px] font-black text-[#1d2b45]">ポーズ</div>
+              <div className="text-[28px] font-black tracking-wide text-[#1d2b45]">ポーズ</div>
               <p className="mt-1 text-[16px] font-bold leading-relaxed text-[#607d8b]">
                 {hud ? `${hud.place} ・ ${hud.objective}` : ""}
               </p>
@@ -8390,6 +8436,13 @@ export function App() {
                   ・ コイン+{hud?.gearCoin ?? 0}%
                 </span>
               </div>
+              <button type="button"
+                aria-label="開いている棚の品を買えるだけまとめて買う"
+                className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white shadow active:scale-[0.98]"
+                onClick={() => gameRef.current?.buyShelfBulk(
+                  shopTab as "skin" | "pet" | "hat" | "outfit" | "effect" | "emote")}>
+                この棚をまとめ買い（買える品を全部・表示価格の合計）
+              </button>
               <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#78909c]">
                 キャラ・ペット・エフェクト・帽子・服装はコインで買えて、品ごとに移動速度や
                 ジャンプ力などのスキルがついている。キャラには決闘の性能（HP・攻撃・被ダメージ）もついている。
