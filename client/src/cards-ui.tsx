@@ -926,7 +926,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
           ディーラー{s.phase === "dealer" || s.phase === "result"
             ? `（${bjValue(s.dealer)}）` : ""}
         </div>
-        <div className="mt-1.5 flex min-h-20 flex-wrap gap-1.5">
+        <div className={`mt-1.5 flex flex-wrap gap-1.5 ${s.dealer.length ? "min-h-20" : ""}`}>
           {s.dealer.map((c, i) => (
             <PlayingCard
               key={c.id} card={c} perf={perf}
@@ -942,7 +942,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
             ? myVal >= 17 ? " ・ おすすめはスタンド" : " ・ おすすめはヒット"
             : ""}
         </div>
-        <div className="mt-1.5 flex min-h-20 flex-wrap gap-1.5">
+        <div className={`mt-1.5 flex flex-wrap gap-1.5 ${s.mine.length ? "min-h-20" : ""}`}>
           {s.mine.map((c) => (
             <PlayingCard key={c.id} card={c} perf={perf} label={`あなたの${rankLabel(c.rank)}`} />
           ))}

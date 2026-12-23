@@ -928,13 +928,13 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
             </span>
             <span className={`relative mt-1 block h-6 overflow-hidden rounded-full ${perf ? "bg-white" : "bg-black/30"}`}>
               <span
-                className="absolute top-0 flex h-6 w-10 items-center justify-center rounded-full text-[15px] font-black text-white"
+                className="absolute top-0 flex h-6 w-16 items-center justify-center rounded-full text-[15px] font-black text-white"
                 style={{
-                  left: `calc(${(progress[i] as number) * 100}% - ${(progress[i] as number) * 40}px)`,
+                  left: `calc(${(progress[i] as number) * 100}% - ${(progress[i] as number) * 64}px)`,
                   background: r.color,
                 }}
               >
-                狐
+                {r.name}
               </span>
             </span>
           </button>
@@ -943,7 +943,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
       {big ? (
         <div className="mt-2"><BigWin perf={perf} text={flash} /></div>
       ) : (
-        <Msg perf={perf}>{flash || `勝つ狐を選んで賭けよう。大穴は${raceOdds(5)}倍`}</Msg>
+        <Msg perf={perf}>{flash || `勝つ動物を選んで賭けよう。大穴は${raceOdds(5)}倍`}</Msg>
       )}
       <BetPicker perf={perf} bet={bet} chips={chips} onBet={setBet} />
       <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -1261,8 +1261,8 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
         ctx.fillRect(edgeX, floorY, W - edgeX, 14);
         ctx.fillStyle = perf ? "#102027" : "#ffd54f";
         ctx.font = "900 19px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("落ちると得点", edgeX + (W - edgeX) / 2, floorY + 36);
+        ctx.textAlign = "right";
+        ctx.fillText("落ちると得点", W - 8, floorY + 36);
         // pusher wall
         ctx.fillStyle = "#8e24aa";
         ctx.fillRect(pusherX - 14, floorY - 120, 16, 120);

@@ -987,9 +987,9 @@ export function GambleHall(props: GambleHallProps) {
           {(props.fps ?? 0) > 0 && (
             <span
               className={`whitespace-nowrap font-bold tabular-nums ${perf ? "text-[14px]" : "text-[11px] text-white/45"}`}
-              aria-label={`フレームレート ${props.fps} FPS、入力遅延 平均${props.inputMs ?? 0}ミリ秒 最大${props.inputMaxMs ?? 0}ミリ秒`}
+              aria-label={`1秒のコマ数 ${props.fps}、入力遅延 平均${props.inputMs ?? 0}ミリ秒 最大${props.inputMaxMs ?? 0}ミリ秒`}
             >
-              {props.fps} FPS{(props.inputMs ?? 0) > 0 ? <span className="hidden sm:inline"> ・ 入力{props.inputMs}ms（最大{props.inputMaxMs ?? 0}）</span> : ""}
+              {props.fps}コマ/秒{(props.inputMs ?? 0) > 0 ? <span className="hidden sm:inline"> ・ 入力{props.inputMs}ミリ秒（最大{props.inputMaxMs ?? 0}ミリ秒）</span> : ""}
             </span>
           )}
           <span className="flex-1" />
@@ -1250,23 +1250,23 @@ export function GambleHall(props: GambleHallProps) {
             </div>
             </div>
           </div>
-          <div className="mx-auto mt-2 grid max-w-[318px] grid-cols-3 gap-2 sm:max-w-[386px]"
+          {/* stop + spin controls ride the bottom edge together: at phone
+              height the seat header + bet panel + reels push
+              回す！ below the fold, and a slot whose lever
+              needs a scroll first has no pull to it */}
+          <div className={`sticky bottom-2 z-10 mt-2 rounded-3xl px-3 py-1.5 sm:py-2 ${panel}`}>
+          <div className="mx-auto mb-2 grid max-w-[318px] grid-cols-3 gap-2 sm:max-w-[386px]"
             role="group" aria-label="リール停止ボタン">
             {(["左", "中", "右"] as const).map((label, col) => (
               <button key={label} type="button"
                 aria-label={`${label}リールを止める`}
                 disabled={!spinning || stopped[col]}
-                className={`rounded-2xl py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[19px]" : "bg-[#283593] text-[18px] "}`}
+                className={`rounded-2xl py-2 sm:py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[19px]" : "bg-[#283593] text-[18px] "}`}
                 onClick={() => stopReel(col)}>
                 {stopped[col] && spinning ? "停止" : `${label}を止める`}
               </button>
             ))}
           </div>
-          {/* spin controls ride the bottom edge: at phone
-              height the seat header + bet panel + reels push
-              回す！ below the fold, and a slot whose lever
-              needs a scroll first has no pull to it */}
-          <div className={`sticky bottom-2 z-10 mt-2 rounded-3xl px-3 py-1.5 sm:py-2 ${panel}`}>
             {confirmAll && isAll ? (
               <div className="flex flex-wrap justify-center gap-2">
                 <button type="button"
