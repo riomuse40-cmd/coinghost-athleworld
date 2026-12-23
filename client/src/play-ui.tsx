@@ -3895,7 +3895,7 @@ function GolfGame(props: GolfProps) {
                   style={{ background: def.color }}
                 >{def.mark}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-black">{def.name} Lv{lv}</span>
+                  <span className="block font-black">{def.name} 段階{lv}</span>
                   <span className="block text-[13.5px] font-bold opacity-85">
                     {puttUpgradeText(def.id, lv)} → {puttUpgradeText(def.id, lv + 1)}
                   </span>
