@@ -302,36 +302,64 @@ function glidePilot(techs: string[], glideAuto?: boolean,
   const shift = par.shift ?? 0;
   const queue: { left: boolean; right: boolean; jump: boolean; down: boolean }[] = [];
   let rel = 0, held = false, maxH = 0, closest = 1e9;
+  // a human who misses adapts the next attempt instead of
+  // replaying the identical inputs into the same spikes
+  let attempt = 0, attemptCool = 0, wentEast = false;
   for (let i = 0; i < 60 * 10; i++) {
-    let jump = false, down = false, left = false, right = true;
+    let jump = false, down = false, left = false, right = true, dash = false;
     if (rel > 0) rel--;
     const pcx = shift < 0 ? cx() + g.vx * (-shift) / 60 : cx();
     const ph = shift < 0 ? h() - g.vy * (-shift) / 60 : h();
-    if (g.grounded && ph > 900 && pcx > par.jumpAt) jump = true;
-    else if (!g.grounded && !g.gliding && g.vy > par.airVy && g.airJumps < g.airJumpMax) {
+    if (attemptCool > 0) attemptCool--;
+    if (pcx > 1200) wentEast = true;
+    if (wentEast && ph > 940 && pcx < 950 && attemptCool === 0) {
+      attempt++; attemptCool = 90;
+    }
+    const jumpAt = par.jumpAt + attempt * 12;
+    const airVy = par.airVy + attempt * 90;
+    if (g.grounded && ph > 900 && pcx > jumpAt) jump = true;
+    else if (!g.grounded && !g.gliding && g.vy > airVy && g.airJumps < g.airJumpMax) {
       if (held) rel = 2; else jump = true;
     } else if (!g.grounded && !g.gliding && g.airJumps >= g.airJumpMax && g.vy > 160) {
-      if (held) rel = 2; else jump = true;
+      jump = i % 2 === 0; // pulse: held jump never opens glide
     } else if (g.gliding) {
-      if (pcx < 1330) down = ph > 500; // dive under the fin (underside 580)
-      else {
-        // flare over the landing, staying over it
-        jump = ph < 915;
-        left = pcx > 1520; right = pcx < 1450;
+      if (pcx < 1150) {
+        // dive under the fin (underside 340); holding west
+        // early keeps the dive from carrying into its face
+        down = ph > 370;
+        // brake west while still high so the dive does
+        // not carry into the fin face
+        left = pcx > 1000 && ph > 500;
+        right = !left;
+      } else if (ph < 905) {
+        // slalom flare between the staggered lips
+        const tx = ph < 430 || (ph >= 520 && ph < 630) ||
+          ph >= 720 ? 1434 : 1395;
+        jump = (pcx < 1330 && ph < 340) || Math.abs(pcx - tx) < 12;
+        left = pcx > tx + 2; right = pcx < tx - 2;
+        // bonked under a fin lip: dive east under the
+        // column lip's spike line, then flare again
+        if (tx === 1434 && pcx < 1422 && ph > 480 && ph < 600) {
+          jump = false; down = true; left = false; right = true;
+        }
+      } else {
+        jump = ph < 900;
+        down = false;
+        right = pcx < 1480; left = pcx > 1520;
       }
     } else jump = held && g.vy < -200;
     held = jump;
-    let applied = { left, right, jump, down };
+    let applied = { left, right, jump, down, dash };
     if (shift > 0) {
       queue.push(applied);
       applied = queue.length > shift
         ? (queue.shift() as typeof applied)
-        : { left: false, right: false, jump: false, down: false };
+        : { left: false, right: false, jump: false, down: false, dash: false };
     }
     step(g, applied);
     maxH = Math.max(maxH, h());
     closest = Math.min(closest, Math.hypot(cx() - 1510, h() - 900));
-    if (process.env.SIM_TRACE && i % 10 === 0)
+    if (process.env.SIM_TRACE && i % Number(process.env.SIM_TRACE_STEP ?? 10) === 0)
       console.error(i, Math.round(cx()), Math.round(h()), Math.round(g.vx), Math.round(g.vy),
         "glide", g.gliding, "aj", g.airJumps, "energy", Math.round(g.glideEnergy));
     if (g.grounded && cx() > 1380 && Math.abs(h() - 900) < 40)
@@ -345,13 +373,19 @@ function glidePilotSweep(techs: string[]) {
   // +-6 frames of early/late reactions
   let best: ReturnType<typeof glidePilot> | null = null;
   let bestScore = -1;
-  for (const jumpAt of [800, 830, 855, 875])
-    for (const airVy of [-300, -40, 200, 420]) {
+  for (const jumpAt of [790, 800, 815, 830, 845, 855, 865, 875])
+    for (const airVy of [-420, -300, -180, -40, 80, 200, 320, 420]) {
       const r = glidePilot(techs, undefined, { jumpAt, airVy });
       if (!r.ok) continue;
-      let score = 0;
-      for (const shift of [-6, -4, -2, 0, 2, 4, 6])
-        if (glidePilot(techs, undefined, { jumpAt, airVy, shift }).ok) score++;
+      let reached = 0;
+      const times: number[] = [];
+      for (const shift of [-6, -4, -2, 0, 2, 4, 6]) {
+        const s = glidePilot(techs, undefined, { jumpAt, airVy, shift });
+        if (s.ok && s.t !== null) { reached++; times.push(s.t); }
+      }
+      const ratio = times.length
+        ? Math.max(...times) / Math.min(...times) : 9;
+      const score = reached - ratio * 0.1;
       if (score > bestScore) { bestScore = score; best = r; }
     }
   return best ?? glidePilot(techs);
@@ -483,25 +517,26 @@ if (!ONLY && !process.env.SIM_CHILD && (globalThis as any).Bun?.spawn) {
   console.log(failed === 0 ? "ALL PASS" : `${failed} SECTIONS FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
-if (!ONLY || ONLY === "glide" || ONLY === "glide-with") {
-  const beam = beamSegment({ floor: 5, techs: ["double", "triple", "dash", "glide"],
+if (!ONLY || ONLY === "glide" || ONLY === "glide-with" || ONLY === "glide-no") {
+  const beam = ONLY === "glide-no" ? { found: false, replayOk: false, ok: false, at: null, closest: -1, maxCx: -1, maxH: -1 } : beamSegment({ floor: 5, techs: ["double", "triple", "dash", "glide"],
     sx: 840, sh: 960, gx: 1510, gh: 900, beamWidth: 480, bucketCap: 8 });
-  const pilot = glidePilotSweep(["double", "triple", "dash", "glide"]);
+  const pilot = ONLY === "glide-no" ? glidePilot(["double", "triple", "dash", "glide"]) : glidePilotSweep(["double", "triple", "dash", "glide"]);
   console.log("5F滑空回廊 技あり beam", JSON.stringify(beam), "pilot", JSON.stringify(pilot));
   // beam does not find the banked dive line; the pilot
   // (human-like hands) is the reach proof here
-  check("5F滑空回廊 技あり到達 (pilot)", pilot.ok);
+  if (ONLY !== "glide-no") check("5F滑空回廊 技あり到達 (pilot)", pilot.ok);
   const noGlide = ONLY === "glide-with" ? { found: false, replayOk: false, ok: false, at: null, closest: -1, maxCx: -1, maxH: -1 } : beamSegment({ floor: 5, techs: ["double", "triple", "dash", "wallkick"],
     sx: 840, sh: 960, gx: 1510, gh: 900 });
   const pilotNo = glidePilot(["double", "triple", "dash", "wallkick"], undefined, pilot.par);
   console.log("5F滑空回廊 滑空なし(他全技+最大装備) beam", JSON.stringify(noGlide), "pilot", JSON.stringify(pilotNo));
-  // KNOWN LEAK (2026-12-23, queued in main-floor-variety):
-  // with wall kick on any wall + triple chain, beam finds
-  // a no-glide line under the fin. Deepening the fin to
-  // 340 broke the glide lap band (2/7), so the shape
-  // stays and the leak is recorded, not hidden.
-  check("5F滑空回廊 滑空なしリーク記録（既知・キュー済み）",
-    pilotNo.ok === false);
+  // Strict gate (restored 2026-12-23, main-floor-variety):
+  // no glide / glide OFF, every other technique and max
+  // gear, must not reach and must not come within 40px.
+  // Wall kick stays possible on every wall face; the
+  // corridor shape alone has to hold this.
+  check("5F滑空回廊 滑空なし未到達・最接近40px以上（最大装備）",
+    !noGlide.found && !pilotNo.ok && noGlide.closest >= 40,
+    `beam found=${noGlide.found} closest=${noGlide.closest} pilotOk=${pilotNo.ok}`);
   // entry: lift top (900) -> cloud (960), a short hop west
   {
     const F = FLOOR_Y(5), l = L(5);
@@ -520,12 +555,13 @@ if (!ONLY || ONLY === "glide" || ONLY === "glide-with") {
       cx: Math.round(g.px + 17 - l), h: Math.round(F - (g.py + 44)) }));
     check("5F入口 リフトから雲へ跳べる", landed);
   }
-  const off = ONLY === "glide-with" ? { found: false, replayOk: false, ok: false, at: null, closest: -1, maxCx: -1, maxH: -1 } : beamSegment({ floor: 5, techs: ALL, glideAuto: false,
+  const off = ONLY === "glide-with" || ONLY === "glide-no" ? { found: false, replayOk: false, ok: false, at: null, closest: -1, maxCx: -1, maxH: -1 } : beamSegment({ floor: 5, techs: ALL, glideAuto: false,
     sx: 840, sh: 960, gx: 1510, gh: 900 });
   const pilotOff = glidePilot(ALL, false, pilot.par);
   console.log("5F滑空回廊 滑空OFF beam", JSON.stringify(off), "pilot", JSON.stringify(pilotOff));
-  check("5F滑空回廊 滑空OFFリーク記録（既知・キュー済み）",
-    pilotOff.ok === false);
+  if (ONLY !== "glide-no") check("5F滑空回廊 滑空OFF未到達・最接近40px以上（最大装備）",
+    !off.found && !pilotOff.ok && off.closest >= 40,
+    `beam found=${off.found} closest=${off.closest} pilotOk=${pilotOff.ok}`);
 }
 
 // ---------- 6F wall-kick chimney ----------
@@ -583,7 +619,7 @@ if (!ONLY || ONLY === "climb4") {
 if (!ONLY || ONLY === "lap5") {
   const techs = ["double", "triple", "dash", "glide"];
   const base = glidePilotSweep(techs);
-  const rows = [-6, -4, -2, 0, 2, 4, 6].map((shift) => {
+  const rows = (process.env.SIM_LAP_SHIFT ? [Number(process.env.SIM_LAP_SHIFT)] : [-6, -4, -2, 0, 2, 4, 6]).map((shift) => {
     const r = glidePilot(techs, undefined, { ...base.par, shift });
     return { shift, ok: r.ok, t: r.t, x: r.x, h: r.h, closest: r.closest };
   });
