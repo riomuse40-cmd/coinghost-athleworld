@@ -413,17 +413,17 @@ export function onlineStatusText(
 }
 
 export const SKINS: SkinDef[] = [
-  { id: "akagitsune", name: "あかぎつね", desc: "青いマフラーの旅狐", ear: "fox",
+  { id: "akagitsune", name: "緋色の旅狐", desc: "青いマフラーの旅狐", ear: "fox",
     body: "#f58a3c", dark: "#d96a1e", cream: "#fff3e0", accent: "#29b6f6",
     outline: "#7a3c10", cheek: "#ffb59d", price: 0,
     stats: { speed: 3, jump: 0, coin: 0 },
     duel: { hp: 10, atk: 4, def: 2 } },
-  { id: "yukigistune", name: "ゆきぎつね", desc: "雪原の白狐", ear: "fox",
+  { id: "yukigistune", name: "雪原の白狐", desc: "雪原の白狐", ear: "fox",
     body: "#f4f8fb", dark: "#b9d4e4", cream: "#ffffff", accent: "#f48fb1",
     outline: "#5b7d94", cheek: "#ffc4d6", price: 1500,
     stats: { speed: 0, jump: 4, coin: 0 },
     duel: { hp: 0, atk: 3, def: 6 } },
-  { id: "midorineko", name: "みどりねこ", desc: "鈴の首輪の猫", ear: "cat",
+  { id: "midorineko", name: "翡翠ねこ", desc: "鈴の首輪の猫", ear: "cat",
     body: "#7fd8be", dark: "#3aa98a", cream: "#effff8", accent: "#ffb300",
     outline: "#1f5c4a", cheek: "#ffb59d", price: 1800,
     stats: { speed: 6, jump: 0, coin: 2 },
@@ -541,7 +541,7 @@ export const SKINS: SkinDef[] = [
     outline: "#6d4525", cheek: "#ffb59d", price: 25000,
     stats: { speed: 4, jump: 3, coin: 2 },
     duel: { hp: 8, atk: 6, def: 3 } },
-  { id: "yukiusagi", name: "ゆきうさぎ", desc: "雪原を跳ねる白うさぎ", ear: "rabbit",
+  { id: "yukiusagi", name: "雪原うさぎ", desc: "雪原を跳ねる白うさぎ", ear: "rabbit",
     body: "#f7fbff", dark: "#b9d4e4", cream: "#ffffff", accent: "#42a5f5",
     outline: "#7a9bb5", cheek: "#ffc4d6", price: 40000,
     stats: { speed: 2, jump: 8, coin: 0 },
@@ -933,23 +933,23 @@ export interface PetDef {
 export const PETS: PetDef[] = [
   { id: "none", name: "なし", desc: "ひとりで走る", price: 0,
     stats: { speed: 0, jump: 0, coin: 0 } },
-  { id: "hiyoko", name: "ほしひよこ", desc: "星の羽根のひよこ", price: 2500,
+  { id: "hiyoko", name: "星羽ひよこ", desc: "星の羽根のひよこ", price: 2500,
     stats: { speed: 0, jump: 2, coin: 0 } },
-  { id: "yukiusagi", name: "ゆきうさぎ", desc: "雪みたいに白いうさぎ", price: 9000,
+  { id: "yukiusagi", name: "雪原うさぎ", desc: "雪みたいに白いうさぎ", price: 9000,
     stats: { speed: 4, jump: 0, coin: 0 } },
-  { id: "koneko", name: "こねこ", desc: "元気いっぱいの子猫", price: 40000,
+  { id: "koneko", name: "鈴ねこ", desc: "元気いっぱいの子猫", price: 40000,
     stats: { speed: 6, jump: 0, coin: 0 } },
-  { id: "dragon", name: "ちびドラゴン", desc: "小さな翼のドラゴン", price: 240000,
+  { id: "dragon", name: "小翼ドラゴン", desc: "小さな翼のドラゴン", price: 240000,
     stats: { speed: 0, jump: 4, coin: 5 } },
-  { id: "kujira", name: "ほしクジラ", desc: "星空を泳ぐクジラ", price: 4000000,
+  { id: "kujira", name: "星泳ぎクジラ", desc: "星空を泳ぐクジラ", price: 4000000,
     stats: { speed: 0, jump: 2, coin: 12 } },
-  { id: "kintori", name: "きんのとり", desc: "黄金の羽根の鳥", price: 12000000,
+  { id: "kintori", name: "黄金羽の鳥", desc: "黄金の羽根の鳥", price: 12000000,
     stats: { speed: 8, jump: 3, coin: 10 } },
   { id: "mimizuku", name: "みみずく", desc: "静かに羽ばたく夜の見張り", price: 60000,
     stats: { speed: 3, jump: 3, coin: 0 } },
   { id: "kurage", name: "星クラゲ", desc: "星明かりに透けるクラゲ", price: 800000,
     stats: { speed: 0, jump: 5, coin: 4 } },
-  { id: "kame", name: "ほしかめ", desc: "甲羅に星を背負う亀", price: 1500000,
+  { id: "kame", name: "星甲羅かめ", desc: "甲羅に星を背負う亀", price: 1500000,
     stats: { speed: 0, jump: 0, coin: 14 } },
   { id: "minikart", name: "ミニカート", desc: "星屑グランプリの小さなカート", price: 75000,
     stats: { speed: 7, jump: 1, coin: 3 } },
@@ -957,7 +957,7 @@ export const PETS: PetDef[] = [
   // 螺旋に飛び、ちび影狐はしっぽを振って跳びかかる
   { id: "hotaru", name: "星ほたる", desc: "腹の星明かりを脈打たせて飛ぶ", price: 180000,
     stats: { speed: 2, jump: 3, coin: 6 } },
-  { id: "kageko", name: "ちび影狐", desc: "影から生まれた小さな狐", price: 2800000,
+  { id: "kageko", name: "影子狐", desc: "影から生まれた小さな狐", price: 2800000,
     stats: { speed: 6, jump: 2, coin: 8 } },
   // 期間限定ペット: fixed tags in the mid-high band,
   // effects inside the existing pet band
@@ -1124,6 +1124,9 @@ export interface EmoteShopDef {
   price: number; duration: number;
 }
 export const EMOTE_SHOP: EmoteShopDef[] = [
+  { id: "beckon", name: "手招き", desc: "片手でくいくい招く", price: 120000, duration: 2.2 },
+  { id: "shrug-dance", name: "肩すくめ踊り", desc: "肩をすくめて左右に揺れる", price: 450000, duration: 2.6 },
+  { id: "doya-hop", name: "どや跳び", desc: "胸を張って大きく跳ぶ", price: 900000, duration: 2.4 },
   { id: "hoshi-jump", name: "星跳び", desc: "星の形に跳ね回る", price: 300000, duration: 2.6 },
   { id: "kurukuru", name: "くるくる回転", desc: "その場で何度も回る", price: 800000, duration: 2.8 },
   { id: "ojigi", name: "深いおじぎ", desc: "ゆっくり深く頭を下げる", price: 1500000, duration: 3.0 },
@@ -2867,6 +2870,7 @@ export interface SaveData {
   // G wheel ("" = the skin+pet greeting)
   ownedEmotes: string[];
   equippedEmote: string;
+  emoteSlots: string[]; // 装備ロッカーの5枠 ("" = 空き)
   // 星屑の祭壇: the endgame coin sink. Leftover coins are
   // offered up level by level (price ×7 each time, no
   // ceiling); every level decorates the tower further and
@@ -3407,6 +3411,7 @@ export function defaultSave(): SaveData {
     ownedOutfits: ["none"],
     ownedEmotes: [],
     equippedEmote: "",
+    emoteSlots: ["", "", "", "", ""],
     altarLv: 0,
     altarDonated: 0,
     summitClears: 0,
@@ -4217,6 +4222,19 @@ export function normalizeSave(raw: unknown): SaveData {
     ),
     equippedEmote: EMOTE_SHOP.some((d) => d.id === r.equippedEmote)
       ? (r.equippedEmote as string) : "",
+    emoteSlots: (() => {
+      const owned = ownedList(
+        r.ownedEmotes, (id) => EMOTE_SHOP.some((d) => d.id === id), [],
+      );
+      const raw = Array.isArray(r.emoteSlots) ? r.emoteSlots : [];
+      const slots = [0, 1, 2, 3, 4].map((i) =>
+        typeof raw[i] === "string" && owned.includes(raw[i] as string)
+          ? (raw[i] as string) : "");
+      // old saves: first owned routines fill the slots
+      if (slots.every((s) => !s))
+        owned.slice(0, 5).forEach((id, i) => { slots[i] = id; });
+      return slots;
+    })(),
     // saves from before the permanent-unlock flag: anyone
     // who cleared floor 2, reached floor 3, or already owns
     // shop goods had the shop open — keep it open for them,
@@ -4772,6 +4790,7 @@ export interface HudState {
   ownedOutfits: string[];
   ownedEmotes: string[];
   equippedEmote: string;
+  emoteSlots: string[];
   raceKart: string;
   ownedRaceKarts: string[];
   raceTire: string;
@@ -6418,6 +6437,12 @@ const SEAL_X0 = 736; // west wall
 const SEAL_X1 = 1616; // east wall
 const SEAL_W = 22; // wall thickness
 const SEAL_TOP = 1062; // ceiling top, px above the floor
+// glide-dash vertical answer: dive and climb react
+// faster than the level dash (user 2026-12-23)
+const glideDashVertical = 1.35;
+// 自動 quality aims at about 45fps on its own: the
+// governor sheds until frame time fits this budget
+const AUTO_TARGET_FRAME = 1 / 45;
 const EAST_X = SEAL_X1 + SEAL_W; // 1638: stair shaft / gathering hall
 // outside きれいMAX the backdrop is a pre-painted tile per
 // theme (see backdropTile) — one blit, a real sky
@@ -7626,6 +7651,23 @@ export function buildWorld(): Scene {
     fakeWalls.push({ x: S + 9200, y: F - 260, w: 44, h: 260 });
     fakeWalls.push({ x: S + 9800, y: F - 260, w: 44, h: 260 });
     plat(S + 9180, F - 282, 690, "platform");
+    // caveBranch (2026-12-23): a second, higher branch
+    // east of the hidden room — stalactite pillars split
+    // it from the ground route, a fake-wall alcove hides
+    // a cache, and a westward spring at its end is the
+    // shortcut back over ground already walked. Every
+    // pillar ends above head height; the ground route
+    // underneath stays open for the easy return.
+    for (let k = 0; k < 3; k++) {
+      const bx = S + 11200 + k * 1500;
+      solids.push({ x: bx, y: F - 1040, w: 52, h: 420, kind: "brick" });
+      plat(bx + 180, F - 700, 340, k % 2 ? "cloud" : "platform", true);
+      plat(bx + 620, F - 880, 300, "platform", true);
+    }
+    fakeWalls.push({ x: S + 15800, y: F - 300, w: 44, h: 300 });
+    plat(S + 15780, F - 322, 640, "platform");
+    caches.push({ id: `explore-cave${id}`, x: S + 16100, y: F - 38, base: base * 6 });
+    spring(S + 16400, F, 1750, -760);
     // a patrol ferry on the upper route and a westward
     // spring far east: the shortcut back over ground
     // already walked, earned by reaching the deep field
@@ -7663,7 +7705,6 @@ export function buildWorld(): Scene {
       plat(cx0 - 20, F - 1180, 300, "cloud", true);
       shards.push({ id: "explore-s6-chimney", x: cx0 + 77, y: F - 1220, base });
       caches.push({ id: "explore-c6-chimney", x: cx0 + 120, y: F - 1218, base: base * 8 });
-      signs.push({ x: cx0 - 120, y: F - 110, icon: "wallkick" });
     }
     if (!drop) return;
     const G = S + 3600; // technique gate, second segment
@@ -7676,7 +7717,6 @@ export function buildWorld(): Scene {
       wall(G, F, h, id === 1 ? "double" : "triple");
       plat(G + 44, F - h, 160, "platform", true);
       plat(G + 300, F - Math.round(h * 0.6), 200, "cloud", true);
-      signs.push({ x: G - 220, y: F - 90, icon: id === 1 ? "double" : "triple" });
     } else if (id === 3) {
       // ダッシュ: a spike bed under a low ceiling, entry
       // wall overhead so the ceiling cannot be walked
@@ -7688,7 +7728,6 @@ export function buildWorld(): Scene {
         x: G - 60, y: F - 150, w: 380, h: 50, kind: "brick", icon: "dash",
       });
       spikes.push({ x: G, y: F - 26, w: 250, h: 26 });
-      signs.push({ x: G - 240, y: F - 90, icon: "dash" });
       // overhang lip: kicking up the entry wall bonks it,
       // so the spike bed still takes the dash (shape, not
       // an unkickeable face — every wall can be kicked)
@@ -7723,7 +7762,6 @@ export function buildWorld(): Scene {
       });
       spring(G + 320, F, 2200); // the way back west over the wall      solids.push({ x: G - 144, y: F - 520, w: 64, h: 22, kind: "brick", icon: "glide" });
       spring(G + 320, F, 2200); // the way back west over the wall
-      signs.push({ x: G - 820, y: F - 90, icon: "glide" });
       pedX = G + 800;
     } else if (id === 5 || id === 6) {
       // 壁キック: a chimney whose rest ledge sits past
@@ -7733,7 +7771,6 @@ export function buildWorld(): Scene {
       wall(G + 154, F, rest + 70, "wallkick");
       plat(G + 44, F - rest, 110, "cloud", true);
       plat(G + 300, F - (rest - 90), 220, "cloud", true);
-      signs.push({ x: G - 220, y: F - 90, icon: "wallkick" });
       if (id === 6) {
         solids.push({
           x: G + 696, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 100,
@@ -7743,7 +7780,6 @@ export function buildWorld(): Scene {
           x: G + 740, y: F - 150, w: 380, h: 50, kind: "brick", icon: "dash",
         });
         spikes.push({ x: G + 800, y: F - 26, w: 250, h: 26 });
-        signs.push({ x: G + 560, y: F - 90, icon: "dash" });
         solids.push({ x: G + 632, y: F - 420, w: 64, h: 22, kind: "brick", icon: "dash" });
         pedX = G + 1500;
       }
@@ -8014,7 +8050,6 @@ export function buildWorld(): Scene {
       // lap's waypoint line, so laps never loop on it
       spring(1120, F - 570, 1050, 300);
       step(1180, 690, 300, "ice");
-      signs.push({ x: 1240, y: F - 90, icon: "triple" });
     } else if (c.id === 4) {
       // 深淵の泉: ダッシュ mandatory — a 420px spike bed
       // under a 130px ceiling. A hop plus air-dash crosses
@@ -8032,7 +8067,6 @@ export function buildWorld(): Scene {
       solids.push({
         x: 874, y: F - 180, w: 460, h: 50, kind: "brick", icon: "dash",
       }); // ceiling slab: 130px of headroom over the bed
-      signs.push({ x: 980, y: F - 90, icon: "dash" }); // over the bed, clear of the gate arch
       movers.push({
         x0: 1390, y0: F - 120, dx: 0, dy: -640,
         w: 170, h: 20, cx: 1390, cy: F - 120, px: 1390, py: F - 120, p: 0,
@@ -8057,7 +8091,6 @@ export function buildWorld(): Scene {
       solids.push({
         x: 1582, y: F - 760, w: 34, h: 760, kind: "brick",
       }); // filler to the enclosure wall
-      signs.push({ x: 1300, y: F - 320, icon: "wallkick" });
       // floor 4's own terrain (2026-12-23): west of the
       // goal bridge a shelf bobs up and down on the spring
       // water's rhythm (600..760) — a timing hop home for
@@ -8089,7 +8122,6 @@ export function buildWorld(): Scene {
         w: 150, h: 20, cx: 860, cy: F - 140, px: 860, py: F - 140, p: 0,
       });
       plat(800, F - 960, 80, "cloud");
-      signs.push({ x: 760, y: F - 90, icon: "glide" });
       // fin x1326, band 400..1040 (2026-12-23): the
       // glide route dives under 400 over the lowered
       // spiked shelf (top 180, running to the east wall)
@@ -8168,7 +8200,6 @@ export function buildWorld(): Scene {
       // the resting route.
       wall(1300, F - 200, 700, "wallkick");
       wall(1454, F, 900, "wallkick");
-      signs.push({ x: 1218, y: F - 130, icon: "wallkick" });
       plat(1344, F - 590, 110, "cloud");
       plat(1060, F - 680, 240, "cloud");
       // floor 6's own move (2026-12-23): a spring on the
@@ -8466,14 +8497,17 @@ export function buildWorld(): Scene {
       // one gold shelf over the roof, then the door
       // standing on the roof's east end at 1150
       shelf(960, 1210, 140);
-      signs.push({
-        x: 700, y: F - 1130,
-        icon: soldHere ? soldHere.id : "triple",
-      });
+      // stairSteps: plain stone steps on the roof, climbed
+      // as athletics — no sign, no frame, no door shape.
+      // Standing on the top step continues to the next
+      // floor (tryStair); before the clear the steps lead
+      // nowhere yet.
+      plat(1006, F - SEAL_TOP - 30, 76, "platform", true);
+      plat(1086, F - SEAL_TOP - 60, 76, "platform", true);
       doors.push({
         x: 1150, y: F - SEAL_TOP,
-        label: c.id < 6 ? "上の階への階段" : "頂上への階段",
-        prompt: c.id < 6 ? "階段を登って上の階へ" : "階段を登って頂上へ",
+        label: "",
+        prompt: "",
         kind: "stair",
         toX: DOOR_RETURN_X + 76,
         toFloorY: c.id < 6 ? F - FLOOR_H : TOP_Y,
@@ -8529,7 +8563,7 @@ export function buildWorld(): Scene {
         // (378..570); at 624 the plates clear by 2px and
         // the board body still clears the practice door
         { x: 624, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
-        { x: 800, y: F, label: "試し跳びの庭", prompt: "練習場へ行く", kind: "practice" },
+        { x: 1500, y: F, label: "試し跳びの庭", prompt: "練習場へ行く", kind: "practice" },
       // the coin-play corner east of the practice door:
         // its plate (~950..1090) clears the practice plate
         // (~716..884)
@@ -8548,7 +8582,7 @@ export function buildWorld(): Scene {
         // card (starts ~1656); its body (1456..1544) clears
         // the gamble facade (ends ~1323) and the first
         // lower block (starts 1686)
-        { x: 1500, y: F, label: "案内広場", prompt: "案内広場で遊んで覚える", kind: "guide" },
+        { x: 800, y: F, label: "案内広場", prompt: "案内広場で遊んで覚える", kind: "guide" },
       );
       // a cloud step up to the workshop galleries: floor 1
       // has no air jump yet, and hopping up via a block top
@@ -8640,13 +8674,9 @@ export function buildWorld(): Scene {
     [620, 3680, 340],
   ];
   for (const [sx, sy, sw] of steps) plat(sx, PRAC_Y - sy, sw, "cloud");
-  signs.push({ x: 470, y: PRAC_Y - 260, icon: "double" });
-  signs.push({ x: 700, y: PRAC_Y - 620, icon: "triple" });
-  signs.push({ x: 700, y: PRAC_Y - 2050, icon: "triple" });
   spring(1080, PRAC_Y, 3200);
   // long dash beds at ground and shelf height
   spikes.push({ x: 1300, y: PRAC_Y - 26, w: 380, h: 26 });
-  signs.push({ x: 1360, y: PRAC_Y - 90, icon: "dash" });
   plat(1980, PRAC_Y - 170, 220, "cloud");
   plat(1320, PRAC_Y - 520, 240, "cloud");
   spikes.push({ x: 1580, y: PRAC_Y - 546, w: 520, h: 26 });
@@ -8655,12 +8685,10 @@ export function buildWorld(): Scene {
   wall(2480, PRAC_Y - 260, 900, "wallkick");
   wall(2660, PRAC_Y, 1160, "wallkick");
   plat(2720, PRAC_Y - 1120, 240, "cloud");
-  signs.push({ x: 2570, y: PRAC_Y - 130, icon: "wallkick" });
   wall(4380, PRAC_Y - 300, 2100, "wallkick");
   wall(4580, PRAC_Y, 2400, "wallkick");
   plat(4460, PRAC_Y - 1250, 180, "cloud");
   plat(4640, PRAC_Y - 2350, 300, "cloud");
-  signs.push({ x: 4480, y: PRAC_Y - 130, icon: "wallkick" });
   // glide sea: spike water with safe islands, high springs
   // at both ends so dive->flare and glide-dash chains can
   // cross the whole garden without touching down
@@ -8675,14 +8703,11 @@ export function buildWorld(): Scene {
   spikes.push({ x: 3380, y: PRAC_Y - 26, w: 620, h: 26 });
   spikes.push({ x: 4080, y: PRAC_Y - 26, w: 620, h: 26 });
   spikes.push({ x: 4780, y: PRAC_Y - 26, w: 520, h: 26 });
-  signs.push({ x: 3300, y: PRAC_Y - 240, icon: "glide" });
-  signs.push({ x: 5350, y: PRAC_Y - 240, icon: "glide" });
   // sky shelves across the top for long glides
   for (const [sx, sy, sw] of [
     [1300, 3950, 420], [2200, 4150, 420], [3150, 4000, 460],
     [4100, 4200, 460], [5050, 4000, 520],
   ] as [number, number, number][]) plat(sx, PRAC_Y - sy, sw, "cloud");
-  signs.push({ x: 3150, y: PRAC_Y - 3820, icon: "glide" });
   // 大改造 (2026-12-23): a combined all-technique course
   // over the garden — dash bed into a wall-kick chimney,
   // glide drop onto ferries, sky shelves back west — plus
@@ -8969,6 +8994,8 @@ export class Game {
 
   private camX = 0; // opening frame: workshop left, route stretching right
   private seatBoostLatched = false; // gallery seat held through a jump
+  private camLookY = 0; // smoothed vertical look-ahead (no per-frame jump)
+  private shakePhase = 0; // deterministic shake wave, never random jitter
   private camY = 0;
   // spectate camera: frame everyone, follow one fighter, or
   // roam free (drag / arrow keys / wheel zoom). Purely a
@@ -10769,7 +10796,7 @@ private bubbleCache: {
     const cx = this.autoLocalX(a.floor);
     const h = this.autoHeight(a.floor);
     if (this.grounded &&
-        Math.abs(cx - 1150) < 50 && Math.abs(h - 1062) < 40) {
+        Math.abs(cx - 1150) < 50 && Math.abs(h - 1062) < 90) {
       this.autoSetPhase(
         "door", a.floor >= 6 ? "頂上へのドアを開けている"
           : `${a.floor + 1}階へのドアを開けている`);
@@ -11656,7 +11683,7 @@ if (
     // ~42fps) — a sharp, stable 30-45fps over a
     // blurry, oscillating 50 (user: 中途半端にFPSも
     // でない・ぼやけている)
-    const missing = this.frameEma > 0.026;
+    const missing = this.frameEma > (this.save.quality === "auto" ? AUTO_TARGET_FRAME : 0.026);
     // 30fps floor guard: below 30fps is not allowed
     // in any mode except きれいMAX. Shed pixels
     // proportionally in one step (fill cost scales
@@ -11707,7 +11734,7 @@ if (this.started && !this.paused && this.adaptWarmup === 0 &&
     // nothing left to shed; holding 30fps outranks
     // the last pixels, and the climb-back below
     // restores them with headroom
-    const f = Math.max(0.82, Math.sqrt(0.018 / this.frameEma));
+    const f = Math.max(0.82, Math.sqrt((this.save.quality === "auto" ? AUTO_TARGET_FRAME : 0.018) / this.frameEma));
     this.budgetScale = Math.max(0.32, this.budgetScale * f);
     this.budgetCooldown = 300;
   } else if (this.frameEma < 0.0175 &&
@@ -12625,20 +12652,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     rows: { label: string; done: boolean; detail: string }[];
   } | null = null;
   secretProgress(): { label: string; done: boolean; detail: string }[] {
-    // every input is a count/flag, so the rows only change
-    // when one of those does; emitHud asks ~5x a second
-    const key = [
-      this.save.cleared.length, this.save.crown ? 1 : 0,
-      this.save.ownedSkins.length, this.save.ownedPets.length,
-      this.save.ownedEffects.length, this.save.ownedHats.length,
-      this.save.ownedOutfits.length, this.save.ownedWeapons.length,
-      this.emblems(), this.sealsTotal(),
-      this.save.starShards.length, this.save.rebirths,
-      this.rebirthUnlocked() ? 1 : 0,
-    ].join("|");
-    if (this.secretCache?.key === key) return this.secretCache.rows;
-    const stages = [1, 2, 3, 4, 5, 6, 7].filter(
-      (id) => this.save.cleared.includes(id)).length;
+    // condition (2026-12-23): obtain every item. 星の欠片
+    // is not part of the condition (rebirth shards stay);
+    // seasonal pieces are excluded because they cannot be
+    // obtained out of season, the secret effect itself is
+    // excluded, everything else counts: skins, pets,
+    // effects, hats, outfits, weapons (shop, exploration
+    // pedestals and gamble drops) and emotes.
     const buyable: [string[], { id: string }[]][] = [
       [this.save.ownedSkins, SKINS],
       [this.save.ownedPets, PETS.filter((d) => !d.season)],
@@ -12646,29 +12666,19 @@ if ((this.save.quality === "auto" || this.normal) &&
       [this.save.ownedHats, HATS.filter((d) => !d.season)],
       [this.save.ownedOutfits, OUTFITS.filter((d) => !d.season)],
       [this.save.ownedWeapons, WEAPONS.filter((d) => !d.season)],
+      [this.save.ownedEmotes, EMOTE_SHOP],
     ];
     let ownedCount = 0, totalCount = 0;
     for (const [owned, all] of buyable) {
       totalCount += all.length;
       ownedCount += all.filter((d) => owned.includes(d.id)).length;
     }
+    const key = `${ownedCount}/${totalCount}`;
+    if (this.secretCache?.key === key) return this.secretCache.rows;
     const rows = [
-      { label: "全ステージクリア", done: stages === 7 && this.save.crown,
-        detail: `${stages}/7階${this.save.crown ? "・星冠あり" : "・星冠まだ"}` },
-      { label: "購入できるものを全部買う", done: ownedCount === totalCount,
+      { label: "アイテムをすべて入手する",
+        done: ownedCount === totalCount,
         detail: `${ownedCount}/${totalCount}` },
-      { label: "紋章を6つ集める", done: this.emblems() === 6,
-        detail: `${this.emblems()}/6` },
-      { label: "印を18集める", done: this.sealsTotal() >= 18,
-        detail: `${this.sealsTotal()}/18` },
-      { label: "星のかけらを全部集める",
-        done: this.save.starShards.length >= this.scene.shards.length,
-        detail: `${this.save.starShards.length}/${this.scene.shards.length}` },
-      // the row still counts toward the secret either way;
-      // only its name stays hidden until 転生 opens
-      { label: this.rebirthUnlocked() ? "転生する" : "？？？",
-        done: this.save.rebirths >= 1,
-        detail: this.rebirthUnlocked() ? `${this.save.rebirths}回` : "まだ" },
     ];
     this.secretCache = { key, rows };
     return rows;
@@ -12769,7 +12779,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!def) return false;
     if (def.secret && !this.secretUnlocked() &&
         !this.save.ownedEffects.includes(id)) {
-      this.toast("秘密のアイテムは、すべての条件を満たすと現れる");
+      this.toast("秘密のアイテムは、アイテムをすべて入手すると現れる");
       return false;
     }
     if (this.save.ownedEffects.includes(id)) {
@@ -12872,9 +12882,40 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.spend(def.price);
     this.save.ownedEmotes.push(id);
     this.save.equippedEmote = id;
+    const empty = this.save.emoteSlots.indexOf("");
+    if (empty >= 0) this.save.emoteSlots[empty] = id;
     this.toast(`エモート「${def.name}」を買った。Gキーで選べる`);
     this.sfx("buy");
     this.confetti(this.px + PW / 2, this.py, 50);
+    this.dirty(); this.emitHud();
+    return true;
+  }
+  // 装備ロッカー: equip owned gear and assign emote
+  // slots anywhere (buying still goes through the shop
+  // shelf / locker buy button at the same tag price).
+  lockerSet(kind: "skin" | "pet" | "hat" | "outfit" | "effect", id: string): boolean {
+    const owned = kind === "skin" ? this.save.ownedSkins
+      : kind === "pet" ? this.save.ownedPets
+      : kind === "hat" ? this.save.ownedHats
+      : kind === "outfit" ? this.save.ownedOutfits
+      : this.save.ownedEffects;
+    if (!owned.includes(id)) return false;
+    if (kind === "skin") this.save.skin = id;
+    else if (kind === "pet") { this.save.pet = id; this.snapPet(); }
+    else if (kind === "hat") this.save.hat = id;
+    else if (kind === "outfit") this.save.outfit = id;
+    else this.save.effect = id;
+    this.dirty(); this.emitHud();
+    return true;
+  }
+  setEmoteSlot(index: number, id: string): boolean {
+    if (index < 0 || index > 4) return false;
+    if (id && !this.save.ownedEmotes.includes(id)) return false;
+    // one routine per slot set: moving it clears the old slot
+    this.save.emoteSlots = this.save.emoteSlots.map(
+      (s) => (s === id && id ? "" : s));
+    this.save.emoteSlots[index] = id;
+    if (id) this.save.equippedEmote = id;
     this.dirty(); this.emitHud();
     return true;
   }
@@ -14831,7 +14872,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       const d = this.idxDoors[di] as DoorEnt;
       if (d.hallDuel && !this.duelFound()) continue;
       if (d.kind === "practice" && !this.practiceUnlocked()) continue;
-      if (Math.abs(feet - d.y) > 40) continue;
+      // stair steps: standing on the top step (60px over
+      // the roof) still counts as reaching the way up
+      if (Math.abs(feet - d.y) > (d.kind === "stair" ? 84 : 40)) continue;
       const dist = Math.abs(cx - d.x);
       if (dist < bestD) {
         bestD = dist;
@@ -17181,7 +17224,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   // sword swings where the fox faces (or at the nearest
   // enemy in reach) with no aiming at all.
   tryFire() {
-    if ((!this.inArena && !this.inPractice) || this.spectating || this.paused || !this.started || this.pvpDead())
+    if (this.spectating || this.paused || !this.started || this.pvpDead())
       return;
     if (this.inArena && this.countingDown()) return; // 3, 2, 1 first
     if (this.inArena && this.waitingForOpponent()) return; // rated search
@@ -17204,8 +17247,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     // leaves exactly where the drawn gun ends, and its
     // travelled count starts at 36 so it dies on the
     // reticle ring (paw + range), never past it
-    const ox = this.px + PW / 2 + Math.cos(angle) * 50;
-    const oy = this.py + PH / 2 + 12 + crouchDip + Math.sin(angle) * 50;
+    // swordOriginFromBody: shots and swings start at the
+    // body (paw point 14px out), never floating ahead
+    const swordOriginFromBody = 14;
+    const ox = this.px + PW / 2 + Math.cos(angle) * swordOriginFromBody;
+    const oy = this.py + PH / 2 + 8 + crouchDip + Math.sin(angle) * swordOriginFromBody;
     if (isMelee(def)) {
       // 近距離武器: swing the arc, lunge in with it. The
       // sector's centre is the body centre — the same point
@@ -17258,7 +17304,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         vx: Math.cos(a) * def.speed,
         vy: Math.sin(a) * def.speed,
         weapon: def.id, mine: true, shotId: 0, pellet: i,
-        travelled: 36, range: def.range, splash: def.splash,
+        travelled: swordOriginFromBody, range: def.range, splash: def.splash,
         weaponLv: heldLv,
       });
     }
@@ -18145,8 +18191,8 @@ if ((this.save.quality === "auto" || this.normal) &&
             } else {
               b.ai.shots += 1;
               // muzzle point, matching the drawn gun
-              const gox = bcx + Math.cos(ang) * 50;
-              const goy = bcy + 12 + Math.sin(ang) * 50;
+              const gox = bcx + Math.cos(ang) * 14;
+              const goy = bcy + 8 + Math.sin(ang) * 14;
               b.lastShotAt = this.time;
               const lead = Math.min(0.45, dist / Math.max(1, def.speed)) *
                 leadMul;
@@ -18165,7 +18211,7 @@ if ((this.save.quality === "auto" || this.normal) &&
                   vx: Math.cos(a) * def.speed,
                   vy: Math.sin(a) * def.speed,
                   weapon: def.id, mine: false, shotId: 0, pellet: i,
-                  travelled: 36, range: def.range, splash: def.splash,
+                  travelled: 14, range: def.range, splash: def.splash,
                   fromBot: idx, weaponLv: b.weaponLv,
                 });
               }
@@ -20326,7 +20372,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (c.id < 6) {
         unlockedNext = `${c.desc}を手に入れた`;
       } else if (c.id === 6) {
-        unlockedNext = "最後の紋章を手に入れた。頂上への階段が登れるようになった。頂上で星冠が待っている";
+        unlockedNext = "最後の紋章を手に入れた。屋根の段を登ると頂上へ進める。頂上で星冠が待っている";
       } else {
         unlockedNext = "星屑の印を手に入れた。回廊の実りは紋章とともに増える";
       }
@@ -22112,7 +22158,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cg-glide-dash-dir-1948: a dive dash falls
         // harder than the dive that fed it (820 cruise
         // dive -> 1320 burst), banking every px spent
-        this.vy = Math.min(1400, this.vy + 3800 * dt);
+        this.vy = Math.min(1500, this.vy + 3800 * glideDashVertical * dt);
         if (this.vy > 0)
           this.glideEnergy = Math.min(1500,
             this.glideEnergy + this.vy * dt * 1.0);
@@ -22127,7 +22173,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cycles can never net-climb a gate wall
         // (cg-gate-seal-1326/1410 keep holding).
         if (this.glideEnergy > 0) {
-          this.vy = Math.max(-1100, this.vy - 5200 * dt);
+          this.vy = Math.max(-1220, this.vy - 5200 * glideDashVertical * dt);
           if (this.vy < 0)
             this.glideEnergy = Math.max(0,
               this.glideEnergy + this.vy * dt);
@@ -22590,7 +22636,13 @@ if ((this.save.quality === "auto" || this.normal) &&
         // and pinned vy at -jumpVel, flying up any wall and
         // over every technique gate with dash alone.
         this.dashGrounded = false;
-        this.vy = Math.min(this.vy, -this.jumpVel);
+        // dashJumpBoost: dash and jump pressed together
+        // rise faster (x1.18 velocity, about x1.39 height:
+        // ~260px, still short of the 300px 二段 wall even
+        // at full jump gear, so gates hold by shape)
+        const dashJumpBoost = (this.dashTime > 0 || this.dashBuffer > 0)
+          ? 1.18 : 1;
+        this.vy = Math.min(this.vy, -this.jumpVel * dashJumpBoost);
         this.grounded = false;
         this.coyote = 0;
         this.jumpBuffer = 0;
@@ -23304,7 +23356,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.weapon = ped.weaponId;
       this.popup(ped.x, ped.y - 170, `${weapon.name}を入手`, "#ffd93b", 26);
       this.toast(
-        `台座の${weapon.name}を受け取って手に持った。決闘と討伐戦で使えて、転生しても残る`);
+        `台座の${weapon.name}を受け取って手に持った。攻撃ボタンですぐ使えて、転生しても残る`);
       this.confetti(ped.x, ped.y - 90, 70);
       this.sfx("buy");
       this.dirty();
@@ -23543,6 +23595,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ownedOutfits: [...this.save.ownedOutfits],
       ownedEmotes: [...this.save.ownedEmotes],
       equippedEmote: this.save.equippedEmote,
+      emoteSlots: [...this.save.emoteSlots],
       interact: this.nearDoor
         ? this.doorLocked(this.nearDoor)
           ? (this.nearDoor.lockedHint ?? this.nearDoor.prompt)
@@ -24190,7 +24243,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     const clampedX = area.x1 - area.x0 < viewW
       ? (area.x0 + area.x1 - viewW) / 2
       : Math.min(area.x1 - viewW, Math.max(area.x0, targetX));
-    const lookY = Math.max(-60, Math.min(80, this.vy * 0.08));
+    // vertical look-ahead eases toward the velocity
+    // target: reading vy raw made the whole frame jump
+    // the instant a jump or fall changed vy (structures
+    // appeared to move during jumps)
+    const lookTarget = Math.max(-60, Math.min(80, this.vy * 0.08));
+    this.camLookY += (lookTarget - this.camLookY) *
+      (1 - Math.exp(-this.frameDt * 6));
+    const lookY = this.camLookY;
     // Seat the fox so the workshop's upper block row is
     // either fully out of frame (standing on the ground:
     // card bottom 354px over the feet) or fully below the
@@ -24335,7 +24395,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.bgFade = 0;
     }
     if (this.bgFade < 1) {
-      this.bgFade = Math.min(1, this.bgFade + this.frameDt / 4);
+      this.bgFade = Math.min(1, this.bgFade + this.frameDt / 7); // slow crossfade: background colour never steps
       if (this.bgFade >= 1) this.bgPrevTheme = null;
     }
     // late-floor blue wash (see lateFloorBlue): the target
@@ -24362,8 +24422,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (Math.abs(this.blueTarget - this.blueWash) < 0.002)
         this.blueWash = this.blueTarget;
     }
-    const shX = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 2 : 0;
-    const shY = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 2 : 0;
+    // shake is a decaying wave, not per-frame random
+    // offsets: random jitter read as the whole screen
+    // vibrating on every screen, not as an impact
+    this.shakePhase += this.frameDt * 46;
+    const shX = this.shake > 0
+      ? Math.sin(this.shakePhase) * this.shake : 0;
+    const shY = this.shake > 0
+      ? Math.cos(this.shakePhase * 0.83) * this.shake * 0.7 : 0;
     // cg-layercache-0836: flat modes composite the static
     // backdrop + terrain from cache layers; the dynamic
     // canvas starts transparent and only moving things
@@ -26453,21 +26519,13 @@ if ((this.save.quality === "auto" || this.normal) &&
       const ctx = this.ctx;
       const locked = this.doorLocked(d);
       ctx.save();
+      // plain stone steps only: no sign, frame or lock
       for (let i = 0; i < 5; i++) {
         const w = 96 - i * 14, y = d.y - i * 22;
-        ctx.fillStyle = locked ? "#546e7a" : i % 2 ? "#c9a227" : "#e3c565";
+        ctx.fillStyle = locked ? "#546e7a" : i % 2 ? "#8d9bb5" : "#aebbd2";
         ctx.fillRect(d.x - w / 2, y - 20, w, 20);
         ctx.fillStyle = "rgba(29,43,69,0.35)";
         ctx.fillRect(d.x - w / 2, y - 4, w, 4);
-      }
-      if (locked) {
-        ctx.font = `900 24px ${FONT}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("🔒", d.x, d.y - 130);
-      } else if (!this.perf) {
-        ctx.fillStyle = "#fff8e1";
-        star4(ctx, d.x, d.y - 132, 10);
       }
       ctx.restore();
       return;
@@ -26775,10 +26833,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the duel gate already wears its lock on the gate
       // itself; a 🔒 in its plate widened it into the dash
       // block's card beside it
-      if (!this.layeredNow || layerStatic) this.drawTextSign(
+      if (d.kind !== "stair" && (!this.layeredNow || layerStatic)) this.drawTextSign(
         this.doorLocked(d) && d.kind !== "arena"
           ? `🔒 ${d.label}` : d.label, d.x, plateY);
-      if (near) {
+      if (near && d.kind !== "stair") {
         // the prompt itself lives on the DOM button (bottom
         // right, always clear of the touch controls); in the
         // world a gold frame marks the door in reach, so no
