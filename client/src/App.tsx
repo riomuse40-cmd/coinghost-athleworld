@@ -34,6 +34,7 @@ fmtCoinsExp,
 iconDataUrl,
 normalizeSave,
 petDataUrl,
+characterDataUrl,
 skinById,
 statsText,
 duelStatsText,
@@ -292,175 +293,65 @@ function clearSaveMirrors() {
   }
 }
 
-// A little illustrated preview of a character look, drawn with the
-// same colours and ears the game paints on the canvas.
-function CharacterPreview({ skin }: { skin: SkinDef }) {
-  const ear = (() => {
-    if (skin.ear === "rabbit")
-      return (
-        <>
-          <ellipse cx="38" cy="18" rx="7" ry="17" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(-10 38 18)" />
-          <ellipse cx="62" cy="18" rx="7" ry="17" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(8 62 18)" />
-          <ellipse cx="38" cy="19" rx="3" ry="11" fill={skin.cheek} transform="rotate(-10 38 19)" />
-          <ellipse cx="62" cy="19" rx="3" ry="11" fill={skin.cheek} transform="rotate(8 62 19)" />
-        </>
-      );
-    if (skin.ear === "panda" || skin.ear === "tanuki")
-      return (
-        <>
-          <circle cx="32" cy="30" r="10" fill={skin.ear === "panda" ? skin.dark : skin.body} stroke={skin.outline} strokeWidth="2" />
-          <circle cx="68" cy="30" r="10" fill={skin.ear === "panda" ? skin.dark : skin.body} stroke={skin.outline} strokeWidth="2" />
-          {skin.ear === "tanuki" && <ellipse cx="52" cy="16" rx="10" ry="5" fill="#43a047" transform="rotate(-24 52 16)" />}
-        </>
-      );
-    if (skin.ear === "deer")
-      return (
-        <g stroke="#8d6e63" strokeWidth="4" strokeLinecap="round" fill="none">
-          <path d="M36 32 Q26 18 28 6 M31 20 L20 14" />
-          <path d="M64 32 Q74 18 72 6 M69 20 L80 14" />
-        </g>
-      );
-    if (skin.ear === "owl")
-      return (
-        <>
-          <path d="M28 36 L24 14 L42 28 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
-          <path d="M72 36 L76 14 L58 28 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
-        </>
-      );
-    if (skin.ear === "penguin")
-      return <path d="M50 8 l2.6 6.4 6.4 2.6 -6.4 2.6 -2.6 6.4 -2.6 -6.4 -6.4 -2.6 6.4 -2.6 Z" fill="#ffd93b" />;
-    if (skin.ear === "elephant")
-      return (
-        <>
-          <ellipse cx="24" cy="48" rx="13" ry="19" fill={skin.dark} stroke={skin.outline} strokeWidth="2" transform="rotate(-14 24 48)" />
-          <ellipse cx="76" cy="48" rx="13" ry="19" fill={skin.dark} stroke={skin.outline} strokeWidth="2" transform="rotate(14 76 48)" />
-          <ellipse cx="25" cy="50" rx="7" ry="12" fill={skin.cheek} transform="rotate(-14 25 50)" />
-          <ellipse cx="75" cy="50" rx="7" ry="12" fill={skin.cheek} transform="rotate(14 75 50)" />
-        </>
-      );
-    if (skin.ear === "bear")
-      return (
-        <>
-          <circle cx="32" cy="30" r="10" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
-          <circle cx="68" cy="30" r="10" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
-          <circle cx="32" cy="30" r="4.5" fill={skin.cheek} />
-          <circle cx="68" cy="30" r="4.5" fill={skin.cheek} />
-        </>
-      );
-    if (skin.ear === "giraffe")
-      return (
-        <g>
-          <line x1="40" y1="30" x2="36" y2="12" stroke={skin.dark} strokeWidth="5" strokeLinecap="round" />
-          <line x1="60" y1="30" x2="64" y2="12" stroke={skin.dark} strokeWidth="5" strokeLinecap="round" />
-          <circle cx="36" cy="11" r="5.5" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
-          <circle cx="64" cy="11" r="5.5" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
-          <ellipse cx="24" cy="38" rx="9" ry="5.5" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(-24 24 38)" />
-          <ellipse cx="76" cy="38" rx="9" ry="5.5" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(24 76 38)" />
-        </g>
-      );
-    if (skin.ear === "turtle" || skin.ear === "shark" || skin.ear === "falcon")
-      return null;
-    return (
-      <>
-        <path d="M30 38 L36 12 L48 32 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
-        <path d="M52 32 L64 12 L70 38 Z" fill={skin.body} stroke={skin.outline} strokeWidth="2" strokeLinejoin="round" />
-        <path d="M36 32 L38 20 L44 30 Z" fill={skin.ear === "cat" ? skin.cheek : skin.dark} />
-        <path d="M58 30 L63 20 L65 32 Z" fill={skin.ear === "cat" ? skin.cheek : skin.dark} />
-      </>
-    );
-  })();
+// The character model exactly as worn in play: painted by
+// the same drawCharacter (skeleton, hat, outfit), so the
+// locker/shop preview can never disagree with the worn look
+// (user 2026-12-23: 着た姿が正で表示側を合わせる).
+function CharacterPreview({
+  skin, hat = "none", outfit = "none",
+}: { skin: SkinDef; hat?: string; outfit?: string }) {
   return (
-    <svg viewBox="0 0 100 104" className="h-full w-full" aria-hidden="true">
-      {skin.ear === "fox" && (
-        <>
-          <ellipse cx="16" cy="82" rx="15" ry="8" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(28 16 82)" />
-          <ellipse cx="7" cy="88" rx="7" ry="5.5" fill={skin.cream} transform="rotate(28 7 88)" />
-        </>
-      )}
-      {skin.ear === "cat" && (
-        <path d="M28 88 Q8 86 10 64" fill="none" stroke={skin.body} strokeWidth="8" strokeLinecap="round" />
-      )}
-      {skin.ear === "rabbit" && <circle cx="24" cy="86" r="8" fill={skin.cream} stroke={skin.outline} strokeWidth="2" />}
-      {skin.ear === "squirrel" && (
-        <ellipse cx="18" cy="62" rx="12" ry="24" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(18 18 62)" />
-      )}
-      {(skin.ear === "wolf" || skin.ear === "tanuki") && (
-        <ellipse cx="16" cy="82" rx="15" ry="8" fill={skin.body} stroke={skin.outline} strokeWidth="2" transform="rotate(28 16 82)" />
-      )}
-      {skin.ear === "turtle" && (
-        <>
-          <ellipse cx="42" cy="78" rx="30" ry="24" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
-          <ellipse cx="34" cy="68" rx="11" ry="8.5" fill="none" stroke="rgba(20,50,40,0.6)" strokeWidth="2" />
-          <ellipse cx="52" cy="82" rx="12" ry="9" fill="none" stroke="rgba(20,50,40,0.6)" strokeWidth="2" />
-          <path d="M20 62 L26 44 L32 62 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
-          <path d="M44 56 L50 36 L56 56 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
-        </>
-      )}
-      {skin.ear === "horse" && (
-        <path d="M32 24 Q20 48 26 76 Q34 60 32 46 Q38 60 40 74 Q42 44 44 26 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
-      )}
-      {skin.ear === "falcon" && (
-        <path d="M28 76 Q14 62 18 44 Q28 58 34 60 Q28 50 36 42 Q40 58 42 70 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
-      )}
-      <ellipse cx="50" cy="84" rx="21" ry="17" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
-      {skin.ear === "giraffe" && (
-        <>
-          <ellipse cx="40" cy="80" rx="6" ry="4.6" fill={skin.dark} opacity="0.75" />
-          <ellipse cx="58" cy="90" rx="5" ry="4" fill={skin.dark} opacity="0.75" />
-        </>
-      )}
-      <ellipse cx="56" cy="88" rx="11" ry="11" fill={skin.cream} />
-      {ear}
-      {skin.ear === "shark" && (
-        <path d="M38 30 Q50 4 64 28 Q52 20 38 30 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
-      )}
-      {skin.ear === "falcon" && (
-        <path d="M28 36 Q20 16 34 9 Q31 24 40 29 Q34 17 48 13 Q43 26 52 31 Z" fill={skin.dark} stroke={skin.outline} strokeWidth="2" />
-      )}
-      {skin.ear === "turtle" && (
-        <>
-          <path d="M36 28 L42 11 L48 28 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
-          <path d="M49 26 L55 7 L61 26 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="1.8" />
-        </>
-      )}
-      <circle cx="50" cy="46" r="23" fill={skin.body} stroke={skin.outline} strokeWidth="2" />
-      {skin.ear === "giraffe" && (
-        <>
-          <ellipse cx="38" cy="40" rx="6" ry="4.6" fill={skin.dark} opacity="0.7" />
-          <ellipse cx="64" cy="36" rx="5" ry="4" fill={skin.dark} opacity="0.7" />
-        </>
-      )}
-      {skin.ear === "elephant" && (
-        <path d="M62 52 Q74 64 68 82" fill="none" stroke={skin.body} strokeWidth="10" strokeLinecap="round" />
-      )}
-      {skin.ear === "falcon" && (
-        <path d="M56 50 L76 54 L62 64 Z" fill="#ffb300" stroke={skin.outline} strokeWidth="2" />
-      )}
-      {skin.ear === "shark" && (
-        <path d="M52 58 L57 66 L62 58 L67 66 L72 58" fill="#ffffff" stroke={skin.outline} strokeWidth="1.8" />
-      )}
-      {skin.ear === "panda" && <ellipse cx="61" cy="42" rx="7" ry="9" fill={skin.dark} transform="rotate(-18 61 42)" />}
-      {skin.ear === "tanuki" && <ellipse cx="58" cy="43" rx="13" ry="7.5" fill={skin.dark} transform="rotate(-8 58 43)" />}
-      {(skin.ear === "owl" || skin.ear === "penguin") && <ellipse cx="56" cy="46" rx="15" ry="16" fill={skin.cream} />}
-      <ellipse cx="62" cy="53" rx="11" ry="8" fill={skin.cream} />
-      <ellipse cx="44" cy="54" rx="6" ry="3.6" fill={skin.cheek} opacity="0.8" />
-      <ellipse cx="71" cy="50" rx="3.6" ry="3" fill={skin.ear === "rabbit" ? "#e5638c" : skin.ear === "penguin" || skin.ear === "owl" ? "#fb8c00" : "#263238"} />
-      <ellipse cx="59" cy="42" rx="3.4" ry="4.4" fill={skin.ear === "panda" ? "#ffffff" : "#263238"} />
-      {skin.ear === "panda" && <circle cx="60" cy="42" r="2.3" fill="#263238" />}
-      <circle cx="60.2" cy="40.4" r="1.3" fill="#ffffff" />
-      <rect x="34" y="64" width="32" height="10" rx="5" fill={skin.accent} stroke={skin.outline} strokeWidth="1.6" />
-      {skin.ear === "cat" && <circle cx="60" cy="76" r="5" fill="#ffd93b" stroke={skin.outline} strokeWidth="1.4" />}
-      {skin.id === "sakurausagi" && (
-        <>
-          <ellipse cx="62" cy="24" rx="8" ry="5" fill={skin.accent} transform="rotate(-24 62 24)" />
-          <ellipse cx="76" cy="24" rx="8" ry="5" fill={skin.accent} transform="rotate(24 76 24)" />
-          <circle cx="69" cy="25" r="3.6" fill={skin.accent} />
-        </>
-      )}
-      {(skin.id === "yorugitsune" || skin.id === "hoshipanda" || skin.id === "kingitsune") && (
-        <path d="M34 24 l2.2 5.4 5.4 2.2 -5.4 2.2 -2.2 5.4 -2.2 -5.4 -5.4 -2.2 5.4 -2.2 Z" fill="#ffd93b" />
-      )}
-    </svg>
+    <img
+      src={characterDataUrl(skin.id, hat, outfit)}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className="h-full w-full select-none object-contain"
+    />
+  );
+}
+
+// One look tile in the locker: the model itself is the
+// button face (Mario-Kart style), with 装備中 named on the
+// tile that is currently worn — nothing overlaps.
+function LockerTile({
+  name, img, current, label, onPick,
+}: {
+  name: string;
+  img: string | null;
+  current: boolean;
+  label: string;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={current}
+      onClick={onPick}
+      className={`rounded-3xl px-1.5 pb-2 pt-1.5 text-center active:scale-[0.97] ${
+        current
+          ? "bg-[#fff3e0] ring-4 ring-[#f57c00]"
+          : "bg-[#eceff1] ring-2 ring-transparent"
+      }`}
+    >
+      <span className="mx-auto flex h-20 w-20 items-center justify-center">
+        {img ? (
+          <img src={img} alt="" aria-hidden="true" draggable={false}
+            className="h-full w-full select-none object-contain" />
+        ) : (
+          <span className="text-[15px] font-black text-[#78909c]">なし</span>
+        )}
+      </span>
+      <span className="block text-[13.5px] font-black leading-tight text-[#1d2b45]">
+        {name}
+      </span>
+      <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[12.5px] font-black ${
+        current ? "bg-[#f57c00] text-white" : "bg-white text-[#607d8b]"
+      }`}>
+        {current ? "装備中" : "これにする"}
+      </span>
+    </button>
   );
 }
 
@@ -1614,6 +1505,9 @@ export function App() {
   const [emoteWheel, setEmoteWheel] = useState(false);
   const [lockerPanel, setLockerPanel] = useState(false);
   const [lockerSlot, setLockerSlot] = useState(0);
+  const [lockerTab, setLockerTab] = useState<
+    "skin" | "pet" | "hat" | "outfit" | "weapon" | "effect" | "emote"
+  >("skin");
   const lobbyPausedRef = useRef(false);
   type TradeState = ApiResponse<typeof api, "tradeSync">;
   const [trade, setTrade] = useState<TradeState | null>(null);
@@ -4029,9 +3923,19 @@ export function App() {
   // with the reason on the button and in the toast.
   const inMatch = !!hud?.inArena && hud.arenaMode !== "spectate";
   const shopUnlocked = !!hud?.shopUnlocked;
+  // 遊び・ギャンブル中はアイテムを買えない (user
+  // 2026-12-23): the game refuses every shop purchase while
+  // either screen is open, and the shop door stays shut.
+  useEffect(() => {
+    gameRef.current?.setPurchaseBlocked(playOpen || gambleOpen);
+  }, [playOpen, gambleOpen]);
   const openShop = useCallback(
     (tab: "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit" =
       "weapon") => {
+      if (playOpen || gambleOpen) {
+        showToast("遊び・ギャンブル中はアイテムを買えない");
+        return;
+      }
       if (gameRef.current?.inMatch()) {
         showToast("試合中はショップを使えない。決着がついてからね");
         return;
@@ -4054,7 +3958,7 @@ export function App() {
       }
     },
     [lobbyPanel, paused, onlinePanel, mapPanel, settings, help,
-      showToast],
+      playOpen, gambleOpen, showToast],
   );
   const closeShop = useCallback(() => {
     if (shopReturnRef.current === "trade") {
@@ -4521,7 +4425,7 @@ export function App() {
             feedback (save-code import, slot changes) still
             shows while the HUD itself is hidden */}
         {toast && (
-          <div className="pointer-events-none absolute bottom-52 left-1/2 z-50 w-max max-w-[min(82vw,22rem)] -translate-x-1/2 rounded-lg bg-[#1d2b45]/85 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94">
+          <div className="pointer-events-none absolute bottom-52 left-1/2 z-[70] w-max max-w-[min(82vw,22rem)] -translate-x-1/2 rounded-lg bg-[#1d2b45]/85 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94">
             {toast}
           </div>
         )}
@@ -8157,120 +8061,175 @@ export function App() {
         )}
 
 
-        {/* ショップ: 武器・キャラ・ペット・エフェクト・帽子・服装 */}
+        {/* 装備ロッカー: マリオカート式。モデルそのもので
+            選び、装備中がタイルに明記される。表示は着た姿
+            と同じ描画 (characterDataUrl)。 */}
         {lockerPanel && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/60 p-3">
-            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 shadow-2xl">
+            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-4 shadow-2xl">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[24px] font-black text-[#1d2b45]">装備ロッカー</h2>
                 <span className="text-[15px] font-black tabular-nums text-[#e65100]">所持 {hud?.purseText ?? 0}枚</span>
               </div>
-              <div className="mt-3 flex items-center gap-4 rounded-2xl bg-[#eceff1] px-4 py-3">
-                <span className="relative block h-24 w-24 shrink-0" role="img"
-                  aria-label={`現在の姿。帽子${hatById(hud?.hat ?? "none").name}、服装${outfitById(hud?.outfit ?? "none").name}、武器${weaponById(hud?.weapon ?? "pachinko").name}`}>
-                  <CharacterPreview skin={skinById(hud?.skin ?? "akagitsune")} />
-                  <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-                    {hud?.outfit && hud.outfit !== "none" && (
-                      <path d="M28 72 Q50 62 72 72 L76 94 Q50 100 24 94 Z"
-                        fill={outfitById(hud.outfit).main} stroke={outfitById(hud.outfit).accent} strokeWidth="3" />
-                    )}
-                    {hud?.hat && hud.hat !== "none" && (
-                      <>
-                        <path d="M26 34 Q50 8 74 34 L74 40 Q50 30 26 40 Z"
-                          fill={hatById(hud.hat).main} stroke={hatById(hud.hat).accent} strokeWidth="3" />
-                        <circle cx="50" cy="18" r="5" fill={hatById(hud.hat).accent} />
-                      </>
-                    )}
-                    <line x1="72" y1="78" x2="94" y2="58" stroke={weaponById(hud?.weapon ?? "pachinko").color}
-                      strokeWidth="6" strokeLinecap="round" />
-                    <circle cx="94" cy="58" r="5" fill={weaponById(hud?.weapon ?? "pachinko").color} />
-                  </svg>
+              <div className="mt-3 flex items-stretch gap-3 rounded-3xl bg-[#eceff1] px-3 py-2">
+                <span className="relative block h-36 w-32 shrink-0" role="img"
+                  aria-label={`現在の姿。キャラ${skinById(hud?.skin ?? "akagitsune").name}、帽子${hatById(hud?.hat ?? "none").name}、服装${outfitById(hud?.outfit ?? "none").name}、武器${weaponById(hud?.weapon ?? "pachinko").name}`}>
+                  <CharacterPreview
+                    skin={skinById(hud?.skin ?? "akagitsune")}
+                    hat={hud?.hat ?? "none"}
+                    outfit={hud?.outfit ?? "none"}
+                  />
                 </span>
-                <div className="min-w-0 text-[15px] font-black leading-relaxed text-[#37474f]">
-                  <div>{skinById(hud?.skin ?? "akagitsune").name}</div>
-                  <div className="text-[14px] font-bold text-[#607d8b]">
-                    ペット {PETS.find((x) => x.id === hud?.pet)?.name ?? "なし"} ・
-                    帽子 {hatById(hud?.hat ?? "none").name} ・
-                    服装 {outfitById(hud?.outfit ?? "none").name}
+                <div className="min-w-0 flex-1 text-[14px] font-bold leading-relaxed text-[#37474f]">
+                  <div className="text-[17px] font-black text-[#1d2b45]">
+                    {skinById(hud?.skin ?? "akagitsune").name}
                   </div>
-                  <div className="text-[14px] font-bold text-[#607d8b]">
+                  <div>帽子 {hatById(hud?.hat ?? "none").name}</div>
+                  <div>服装 {outfitById(hud?.outfit ?? "none").name}</div>
+                  <div>
                     武器 {weaponById(hud?.weapon ?? "pachinko").name}
                     {hud?.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
                   </div>
+                  <div>ペット {PETS.find((x) => x.id === hud?.pet)?.name ?? "なし"}</div>
+                  <div>エフェクト {EFFECTS.find((x) => x.id === hud?.effect)?.name ?? "なし"}</div>
                 </div>
                 {(hud?.pet && hud.pet !== "none") ? (
-                  <img src={petDataUrl(hud.pet)} alt="" aria-hidden="true" draggable={false} className="h-20 w-20 shrink-0 select-none" />
+                  <img src={petDataUrl(hud.pet)} alt="" aria-hidden="true" draggable={false} className="h-20 w-20 shrink-0 select-none self-end" />
                 ) : null}
               </div>
-              {([
-                { title: "キャラ", kind: "skin" as const, items: SKINS.filter((x) => hud?.ownedSkins.includes(x.id)), current: hud?.skin },
-                { title: "ペット", kind: "pet" as const, items: PETS.filter((x) => hud?.ownedPets.includes(x.id)), current: hud?.pet },
-                { title: "帽子", kind: "hat" as const, items: HATS.filter((x) => hud?.ownedHats.includes(x.id)), current: hud?.hat },
-                { title: "服装", kind: "outfit" as const, items: OUTFITS.filter((x) => hud?.ownedOutfits.includes(x.id)), current: hud?.outfit },
-                { title: "エフェクト", kind: "effect" as const, items: EFFECTS.filter((x) => hud?.ownedEffects.includes(x.id)), current: hud?.effect },
-              ]).map((sec) => (
-                <div key={sec.kind} className="mt-4">
-                  <div className="text-[16px] font-black text-[#37474f]">{sec.title}</div>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {sec.items.map((x) => (
-                      <button key={x.id} type="button" aria-label={`${sec.title}「${x.name}」を装備する`}
-                        className={`rounded-full px-3.5 py-2 text-[14.5px] font-black active:scale-[0.98] ${sec.current === x.id ? "bg-[#1d2b45] text-white" : "bg-[#eceff1] text-[#37474f]"}`}
-                        onClick={() => gameRef.current?.lockerSet(sec.kind, x.id)}>
-                        {x.name}
-                      </button>
-                    ))}
-                  </div>
+              <div className="mt-3 grid grid-cols-4 gap-1.5" role="tablist" aria-label="装備の種類">
+                {([
+                  ["skin", "キャラ"], ["pet", "ペット"],
+                  ["hat", "帽子"], ["outfit", "服装"],
+                  ["weapon", "武器"], ["effect", "エフェクト"],
+                  ["emote", "エモート"],
+                ] as const).map(([tab, label]) => (
+                  <button key={tab} type="button" role="tab"
+                    aria-selected={lockerTab === tab}
+                    aria-label={`${label}の棚を開く`}
+                    className={`rounded-full py-2 text-[14.5px] font-black active:scale-[0.98] ${
+                      lockerTab === tab
+                        ? "bg-[#1d2b45] text-white"
+                        : "bg-[#eceff1] text-[#37474f]"
+                    }`}
+                    onClick={() => setLockerTab(tab)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {lockerTab === "skin" && (
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {SKINS.filter((x) => hud?.ownedSkins.includes(x.id)).map((x) => (
+                    <LockerTile key={x.id} name={x.name}
+                      img={characterDataUrl(x.id, hud?.hat ?? "none", hud?.outfit ?? "none")}
+                      current={hud?.skin === x.id}
+                      label={`キャラ「${x.name}」にする`}
+                      onPick={() => gameRef.current?.lockerSet("skin", x.id)} />
+                  ))}
                 </div>
-              ))}
-              <div className="mt-4">
-                <div className="text-[16px] font-black text-[#37474f]">武器（探索武器は先頭）</div>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
+              )}
+              {lockerTab === "pet" && (
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {PETS.filter((x) => hud?.ownedPets.includes(x.id)).map((x) => (
+                    <LockerTile key={x.id} name={x.name}
+                      img={x.id === "none" ? null : petDataUrl(x.id)}
+                      current={hud?.pet === x.id}
+                      label={`ペット「${x.name}」を連れる`}
+                      onPick={() => gameRef.current?.lockerSet("pet", x.id)} />
+                  ))}
+                </div>
+              )}
+              {lockerTab === "hat" && (
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {HATS.filter((x) => hud?.ownedHats.includes(x.id)).map((x) => (
+                    <LockerTile key={x.id} name={x.name}
+                      img={characterDataUrl(hud?.skin ?? "akagitsune", x.id, hud?.outfit ?? "none")}
+                      current={hud?.hat === x.id}
+                      label={`帽子「${x.name}」をかぶる`}
+                      onPick={() => gameRef.current?.lockerSet("hat", x.id)} />
+                  ))}
+                </div>
+              )}
+              {lockerTab === "outfit" && (
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {OUTFITS.filter((x) => hud?.ownedOutfits.includes(x.id)).map((x) => (
+                    <LockerTile key={x.id} name={x.name}
+                      img={characterDataUrl(hud?.skin ?? "akagitsune", hud?.hat ?? "none", x.id)}
+                      current={hud?.outfit === x.id}
+                      label={`服装「${x.name}」を着る`}
+                      onPick={() => gameRef.current?.lockerSet("outfit", x.id)} />
+                  ))}
+                </div>
+              )}
+              {lockerTab === "weapon" && (
+                <div className="mt-3 grid grid-cols-3 gap-2">
                   {WEAPONS.filter((x) => hud?.ownedWeapons.includes(x.id))
                     .sort((a, b) => Number(!!b.exploreOnly) - Number(!!a.exploreOnly))
                     .map((x) => (
-                      <button key={x.id} type="button" aria-label={`武器「${x.name}」を手に持つ`}
-                        className={`rounded-full px-3.5 py-2 text-[14.5px] font-black active:scale-[0.98] ${hud?.weapon === x.id ? "bg-[#1d2b45] text-white" : "bg-[#eceff1] text-[#37474f]"}`}
-                        onClick={() => gameRef.current?.equipWeapon(x.id)}>
-                        {x.name}
-                      </button>
+                      <LockerTile key={x.id} name={x.name}
+                        img={iconDataUrl(x.id, x.color, "#ffd93b")}
+                        current={hud?.weapon === x.id}
+                        label={`武器「${x.name}」を手に持つ`}
+                        onPick={() => gameRef.current?.equipWeapon(x.id)} />
                     ))}
                 </div>
-              </div>
-              <div className="mt-4">
-                <div className="text-[16px] font-black text-[#37474f]">エモート5枠（Gキーで選ぶ）</div>
-                <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="エモート枠">
-                  {[0, 1, 2, 3, 4].map((i) => {
-                    const id = hud?.emoteSlots[i] ?? "";
-                    const name = EMOTE_SHOP.find((d) => d.id === id)?.name ?? "空き";
-                    return (
-                      <button key={i} type="button" role="radio" aria-checked={lockerSlot === i}
-                        aria-label={`エモート枠${i + 1}（${name}）を選ぶ`}
-                        className={`rounded-2xl px-3.5 py-2.5 text-[14.5px] font-black active:scale-[0.98] ${lockerSlot === i ? "bg-[#00695c] text-white" : "bg-[#e0f2f1] text-[#1d2b45]"}`}
-                        onClick={() => setLockerSlot(i)}>
-                        {i + 1} {name}
-                      </button>
-                    );
-                  })}
+              )}
+              {lockerTab === "effect" && (
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {EFFECTS.filter((x) => hud?.ownedEffects.includes(x.id)).map((x) => (
+                    <LockerTile key={x.id} name={x.name}
+                      img={x.id === "none" ? null : effectDataUrl(x.id)}
+                      current={hud?.effect === x.id}
+                      label={`エフェクト「${x.name}」にする`}
+                      onPick={() => gameRef.current?.lockerSet("effect", x.id)} />
+                  ))}
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  {EMOTE_SHOP.map((d) => {
-                    const owned = hud?.ownedEmotes.includes(d.id) ?? false;
-                    return (
-                      <button key={d.id} type="button"
-                        aria-label={owned ? `エモート「${d.name}」を枠${lockerSlot + 1}へ入れる` : `エモート「${d.name}」をコイン${fmtPrice(d.price)}枚で買う`}
-                        className="rounded-2xl bg-[#eceff1] px-3 py-2.5 text-left text-[14.5px] font-black text-[#1d2b45] active:scale-[0.98]"
-                        onClick={() => owned
-                          ? gameRef.current?.setEmoteSlot(lockerSlot, d.id)
-                          : gameRef.current?.buyEmote(d.id)}>
-                        ★ {d.name}
-                        <span className="block text-[13px] font-bold text-[#607d8b]">
-                          {owned ? `枠${lockerSlot + 1}へ入れる` : `${fmtCoins(d.price)}枚で買う`}
-                        </span>
-                      </button>
-                    );
-                  })}
+              )}
+              {lockerTab === "emote" && (
+                <div className="mt-3">
+                  <div className="text-[15px] font-black text-[#37474f]">
+                    エモート5枠（Gキーで選んで発動）
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="エモート枠">
+                    {[0, 1, 2, 3, 4].map((i) => {
+                      const id = hud?.emoteSlots[i] ?? "";
+                      const name = EMOTE_SHOP.find((d) => d.id === id)?.name ?? "空き";
+                      return (
+                        <button key={i} type="button" role="radio" aria-checked={lockerSlot === i}
+                          aria-label={`エモート枠${i + 1}（${name}）を選ぶ`}
+                          className={`rounded-2xl px-1 py-2.5 text-[13px] font-black leading-tight active:scale-[0.98] ${lockerSlot === i ? "bg-[#00695c] text-white" : "bg-[#e0f2f1] text-[#1d2b45]"}`}
+                          onClick={() => setLockerSlot(i)}>
+                          {i + 1}
+                          <span className="block">{name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    {EMOTE_SHOP.map((d) => {
+                      const owned = hud?.ownedEmotes.includes(d.id) ?? false;
+                      const inSlot = hud?.emoteSlots[lockerSlot] === d.id;
+                      return (
+                        <button key={d.id} type="button"
+                          aria-label={owned ? `エモート「${d.name}」を枠${lockerSlot + 1}へ入れる` : `エモート「${d.name}」をコイン${fmtPrice(d.price)}枚で買う`}
+                          className={`rounded-2xl px-3 py-2.5 text-left text-[14.5px] font-black text-[#1d2b45] active:scale-[0.98] ${inSlot ? "bg-[#fff3e0] ring-4 ring-[#f57c00]" : "bg-[#eceff1]"}`}
+                          onClick={() => owned
+                            ? gameRef.current?.setEmoteSlot(lockerSlot, d.id)
+                            : gameRef.current?.buyEmote(d.id)}>
+                          ★ {d.name}
+                          <span className="block text-[13px] font-bold text-[#607d8b]">
+                            {inSlot
+                              ? `枠${lockerSlot + 1}に装備中`
+                              : owned
+                                ? `枠${lockerSlot + 1}へ入れる`
+                                : `${fmtCoins(d.price)}枚で買う`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
               <button type="button" aria-label="装備ロッカーを閉じる"
                 className="mt-4 w-full rounded-full bg-[#37474f] py-3.5 text-[16px] font-black text-white active:scale-[0.98]"
                 onClick={() => setLockerPanel(false)}>

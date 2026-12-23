@@ -416,109 +416,109 @@ export function onlineStatusText(
 }
 
 export const SKINS: SkinDef[] = [
-  { id: "akagitsune", name: "緋色の旅狐", desc: "青いマフラーの旅狐", ear: "fox",
+  { id: "akagitsune", name: "アカネ・緋狐", desc: "青いマフラーの旅狐", ear: "fox",
     body: "#f58a3c", dark: "#d96a1e", cream: "#fff3e0", accent: "#29b6f6",
     outline: "#7a3c10", cheek: "#ffb59d", price: 0,
     stats: { speed: 3, jump: 0, coin: 0 },
     duel: { hp: 10, atk: 4, def: 2 } },
-  { id: "yukigistune", name: "雪原の白狐", desc: "雪原の白狐", ear: "fox",
+  { id: "yukigistune", name: "ユキノ・白狐", desc: "雪原の白狐", ear: "fox",
     body: "#f4f8fb", dark: "#b9d4e4", cream: "#ffffff", accent: "#f48fb1",
     outline: "#5b7d94", cheek: "#ffc4d6", price: 1500,
     stats: { speed: 0, jump: 4, coin: 0 },
     duel: { hp: 0, atk: 3, def: 6 } },
-  { id: "midorineko", name: "翡翠ねこ", desc: "鈴の首輪の猫", ear: "cat",
+  { id: "midorineko", name: "ミドリ・翡翠ねこ", desc: "鈴の首輪の猫", ear: "cat",
     body: "#7fd8be", dark: "#3aa98a", cream: "#effff8", accent: "#ffb300",
     outline: "#1f5c4a", cheek: "#ffb59d", price: 1800,
     stats: { speed: 6, jump: 0, coin: 2 },
     duel: { hp: 0, atk: 7, def: 0 } },
-  { id: "sakurausagi", name: "さくらうさぎ", desc: "長い耳の桜うさぎ", ear: "rabbit",
+  { id: "sakurausagi", name: "サクラ・花うさぎ", desc: "長い耳の桜うさぎ", ear: "rabbit",
     body: "#f8bbd0", dark: "#ec7fa5", cream: "#fff5f8", accent: "#e53935",
     outline: "#8e3a5b", cheek: "#ff8fab", price: 7500,
     stats: { speed: 0, jump: 6, coin: 0 },
     duel: { hp: 5, atk: 5, def: 3 } },
-  { id: "yorugitsune", name: "よるぎつね", desc: "星空をまとう夜狐", ear: "fox",
+  { id: "yorugitsune", name: "ヨル・星空狐", desc: "星空をまとう夜狐", ear: "fox",
     body: "#4a4e8f", dark: "#32356b", cream: "#e8eaf6", accent: "#ffd93b",
     outline: "#23254a", cheek: "#9fa8da", price: 36000,
     stats: { speed: 4, jump: 4, coin: 5 },
     duel: { hp: 10, atk: 8, def: 4 } },
-  { id: "hoshipanda", name: "ほしぱんだ", desc: "星マフラーのぱんだ", ear: "panda",
+  { id: "hoshipanda", name: "ホシマル・星ぱんだ", desc: "星マフラーのぱんだ", ear: "panda",
     body: "#fafafa", dark: "#37474f", cream: "#ffffff", accent: "#8e24aa",
     outline: "#37474f", cheek: "#ffc4d6", price: 180000,
     stats: { speed: 0, jump: 5, coin: 10 },
     duel: { hp: 45, atk: 4, def: 9 } },
-  { id: "kuroneko", name: "くろねこ", desc: "夜を駆ける黒猫", ear: "cat",
+  { id: "kuroneko", name: "クロ・夜駆けねこ", desc: "夜を駆ける黒猫", ear: "cat",
     body: "#454b63", dark: "#2c3049", cream: "#e8eaf6", accent: "#ff5252",
     outline: "#1c1f30", cheek: "#8f96b8", price: 3000000,
     stats: { speed: 9, jump: 4, coin: 0 },
     duel: { hp: 0, atk: 12, def: 0 } },
-  { id: "kingitsune", name: "きんぎつね", desc: "黄金の毛並みの狐", ear: "fox",
+  { id: "kingitsune", name: "キン・黄金狐", desc: "黄金の毛並みの狐", ear: "fox",
     body: "#ffc93c", dark: "#f09a1d", cream: "#fff8e1", accent: "#e53935",
     outline: "#8d5a00", cheek: "#ffb59d", price: 15000000,
     stats: { speed: 7, jump: 5, coin: 18 },
     duel: { hp: 25, atk: 10, def: 6 } },
-  { id: "tanuki", name: "たぬき", desc: "葉っぱをのせた福たぬき", ear: "tanuki",
+  { id: "tanuki", name: "ポンタ・福たぬき", desc: "葉っぱをのせた福たぬき", ear: "tanuki",
     body: "#a1887f", dark: "#6d4c41", cream: "#fff8e1", accent: "#43a047",
     outline: "#4e342e", cheek: "#ffccbc", price: 12000,
     stats: { speed: 2, jump: 0, coin: 6 },
     duel: { hp: 30, atk: 2, def: 7 } },
-  { id: "risu", name: "りす", desc: "大きな尾のすばしっこいリス", ear: "squirrel",
+  { id: "risu", name: "クルミ・跳ねりす", desc: "大きな尾のすばしっこいリス", ear: "squirrel",
     body: "#d98a4b", dark: "#a85a24", cream: "#fff3e0", accent: "#66bb6a",
     outline: "#6d3a12", cheek: "#ffccbc", price: 60000,
     stats: { speed: 6, jump: 2, coin: 0 },
     duel: { hp: 0, atk: 9, def: 0 } },
-  { id: "shika", name: "しか", desc: "星の角飾りの鹿", ear: "deer",
+  { id: "shika", name: "ホシノ・星角しか", desc: "星の角飾りの鹿", ear: "deer",
     body: "#c98d5f", dark: "#96613a", cream: "#fff8e1", accent: "#8e24aa",
     outline: "#5d3a1a", cheek: "#ffc4a3", price: 90000,
     stats: { speed: 2, jump: 6, coin: 0 },
     duel: { hp: 15, atk: 7, def: 3 } },
-  { id: "pengin", name: "ぺんぎん", desc: "よちよち歩きの商人ペンギン", ear: "penguin",
+  { id: "pengin", name: "ペン太・商人ぺんぎん", desc: "よちよち歩きの商人ペンギン", ear: "penguin",
     body: "#37474f", dark: "#263238", cream: "#ffffff", accent: "#ffb300",
     outline: "#16222a", cheek: "#ffc4d6", price: 450000,
     stats: { speed: 0, jump: 2, coin: 10 },
     duel: { hp: 25, atk: 2, def: 11 } },
-  { id: "fukurou", name: "ふくろう", desc: "夜目が利く森の賢者", ear: "owl",
+  { id: "fukurou", name: "モリノ・森ふくろう", desc: "夜目が利く森の賢者", ear: "owl",
     body: "#8d6e63", dark: "#5d4037", cream: "#efebe9", accent: "#26a69a",
     outline: "#3e2723", cheek: "#ffccbc", price: 900000,
     stats: { speed: 5, jump: 5, coin: 4 },
     duel: { hp: 5, atk: 9, def: 5 } },
-  { id: "ookami", name: "おおかみ", desc: "月夜を駆ける銀狼", ear: "wolf",
+  { id: "ookami", name: "ギン・月夜狼", desc: "月夜を駆ける銀狼", ear: "wolf",
     body: "#90a4ae", dark: "#607d8b", cream: "#eceff1", accent: "#5e35b1",
     outline: "#37474f", cheek: "#b0bec5", price: 2000000,
     stats: { speed: 12, jump: 2, coin: 0 },
     duel: { hp: 10, atk: 14, def: 0 } },
   // the kart grand prix's own racer, visiting the tower:
   // checkered scarf and goggles (drawn in drawCharacter)
-  { id: "racerfox", name: "レーサー狐", desc: "星屑カートグランプリのレーサー", ear: "fox",
+  { id: "racerfox", name: "ハヤテ・レーサー狐", desc: "星屑カートグランプリのレーサー", ear: "fox",
     body: "#ef5350", dark: "#c62828", cream: "#fff8e1", accent: "#263238",
     outline: "#5f1212", cheek: "#ffb59d", price: 48000,
     stats: { speed: 8, jump: 2, coin: 2 },
     duel: { hp: 5, atk: 10, def: 2 } },
-  { id: "kuma", name: "くま", desc: "力持ちの森のくま", ear: "bear",
+  { id: "kuma", name: "ゴロウ・森くま", desc: "力持ちの森のくま", ear: "bear",
     body: "#8d6e63", dark: "#5d4037", cream: "#efebe9", accent: "#43a047",
     outline: "#3e2723", cheek: "#ffccbc", price: 120000, scale: 1.08,
     stats: { speed: 2, jump: 0, coin: 6 },
     duel: { hp: 55, atk: 8, def: 10 } },
-  { id: "hayabusa", name: "はやぶさ", desc: "風を切る俊足の隼", ear: "falcon",
+  { id: "hayabusa", name: "ソラ・風切り隼", desc: "風を切る俊足の隼", ear: "falcon",
     body: "#5b7fa6", dark: "#33475f", cream: "#f4f8fb", accent: "#ffb300",
     outline: "#22344a", cheek: "#ffc4d6", price: 250000,
     stats: { speed: 11, jump: 5, coin: 0 },
     duel: { hp: 0, atk: 13, def: 0 } },
-  { id: "kirin", name: "きりん", desc: "星空に近い長い首のきりん", ear: "giraffe",
+  { id: "kirin", name: "ホシノセ・星空きりん", desc: "星空に近い長い首のきりん", ear: "giraffe",
     body: "#f2c14e", dark: "#c47f2a", cream: "#fff8e1", accent: "#8e24aa",
     outline: "#7a4d12", cheek: "#ffb59d", price: 600000, scale: 1.1,
     stats: { speed: 5, jump: 7, coin: 4 },
     duel: { hp: 20, atk: 6, def: 6 } },
-  { id: "zou", name: "ぞう", desc: "どっしり重い力自慢のぞう", ear: "elephant",
+  { id: "zou", name: "ダイチ・大地ぞう", desc: "どっしり重い力自慢のぞう", ear: "elephant",
     body: "#9aa7b8", dark: "#66758a", cream: "#eef2f7", accent: "#e53935",
     outline: "#44536a", cheek: "#ffc4d6", price: 900000, scale: 1.16,
     stats: { speed: 4, jump: 0, coin: 10 },
     duel: { hp: 70, atk: 10, def: 12 } },
-  { id: "same", name: "さめ", desc: "背びれが自慢の海のレーサー", ear: "shark",
+  { id: "same", name: "ナミオ・海さめ", desc: "背びれが自慢の海のレーサー", ear: "shark",
     body: "#6fa8c9", dark: "#3d6e8f", cream: "#f2fbff", accent: "#ffd93b",
     outline: "#274b63", cheek: "#ffc4d6", price: 1800000,
     stats: { speed: 10, jump: 2, coin: 6 },
     duel: { hp: 25, atk: 15, def: 4 } },
-  { id: "uma", name: "うま", desc: "たてがみなびく韋駄天のうま", ear: "horse",
+  { id: "uma", name: "カゼマル・韋駄天うま", desc: "たてがみなびく韋駄天のうま", ear: "horse",
     body: "#b07a4f", dark: "#6d4525", cream: "#fff3e0", accent: "#29b6f6",
     outline: "#4e2f16", cheek: "#ffb59d", price: 4000000,
     stats: { speed: 13, jump: 4, coin: 2 },
@@ -539,92 +539,92 @@ export const SKINS: SkinDef[] = [
   // race profile (see RACE_STATS). Paid characters are
   // a little stronger overall, never in another league:
   // the free red fox stays a genuine all-rounder.
-  { id: "mikeneko", name: "みけねこ", desc: "三毛模様ののんびり猫", ear: "cat",
+  { id: "mikeneko", name: "ミケ・三毛ねこ", desc: "三毛模様ののんびり猫", ear: "cat",
     body: "#f5e6d3", dark: "#8d5a3a", cream: "#fffaf2", accent: "#e53935",
     outline: "#6d4525", cheek: "#ffb59d", price: 25000,
     stats: { speed: 4, jump: 3, coin: 2 },
     duel: { hp: 8, atk: 6, def: 3 } },
-  { id: "yukiusagi", name: "雪原うさぎ", desc: "雪原を跳ねる白うさぎ", ear: "rabbit",
+  { id: "yukiusagi", name: "ユキ・雪うさぎ", desc: "雪原を跳ねる白うさぎ", ear: "rabbit",
     body: "#f7fbff", dark: "#b9d4e4", cream: "#ffffff", accent: "#42a5f5",
     outline: "#7a9bb5", cheek: "#ffc4d6", price: 40000,
     stats: { speed: 2, jump: 8, coin: 0 },
     duel: { hp: 4, atk: 5, def: 4 } },
-  { id: "shimarisu", name: "しまりす", desc: "背中の縞が自慢のしまりす", ear: "squirrel",
+  { id: "shimarisu", name: "シマ・縞りす", desc: "背中の縞が自慢のしまりす", ear: "squirrel",
     body: "#c97e46", dark: "#7a4a21", cream: "#fff3e0", accent: "#2e7d32",
     outline: "#5d3a1a", cheek: "#ffccbc", price: 55000,
     stats: { speed: 7, jump: 3, coin: 0 },
     duel: { hp: 2, atk: 8, def: 1 } },
-  { id: "akapannda", name: "あかぱんだ", desc: "木登り上手なレッサーパンダ", ear: "panda",
+  { id: "akapannda", name: "リンゴ・赤ぱんだ", desc: "木登り上手なレッサーパンダ", ear: "panda",
     body: "#c96a3a", dark: "#6d3a1f", cream: "#fff3e0", accent: "#66bb6a",
     outline: "#5d2f16", cheek: "#ffb59d", price: 80000,
     stats: { speed: 3, jump: 5, coin: 3 },
     duel: { hp: 14, atk: 6, def: 5 } },
-  { id: "koara", name: "こあら", desc: "ユーカリ大好きなこあら", ear: "bear",
+  { id: "koara", name: "ユーカリ・こあら", desc: "ユーカリ大好きなこあら", ear: "bear",
     body: "#a8b6c4", dark: "#71879c", cream: "#f2f7fb", accent: "#43a047",
     outline: "#546e7a", cheek: "#ffc4d6", price: 110000, scale: 1.04,
     stats: { speed: 1, jump: 1, coin: 7 },
     duel: { hp: 34, atk: 5, def: 8 } },
-  { id: "aozorapengin", name: "あおぞらぺんぎん", desc: "空色マフラーのぺんぎん", ear: "penguin",
+  { id: "aozorapengin", name: "ソラペン・青空ぺんぎん", desc: "空色マフラーのぺんぎん", ear: "penguin",
     body: "#4a6b8a", dark: "#2c4356", cream: "#ffffff", accent: "#29b6f6",
     outline: "#1d2f3f", cheek: "#ffc4d6", price: 150000,
     stats: { speed: 2, jump: 3, coin: 6 },
     duel: { hp: 20, atk: 4, def: 10 } },
-  { id: "sakurashika", name: "さくらしか", desc: "桜色の角飾りのしか", ear: "deer",
+  { id: "sakurashika", name: "ハナ・桜しか", desc: "桜色の角飾りのしか", ear: "deer",
     body: "#e0a899", dark: "#a9715f", cream: "#fff5f0", accent: "#ec407a",
     outline: "#7a4a3a", cheek: "#ffabbb", price: 220000,
     stats: { speed: 5, jump: 7, coin: 1 },
     duel: { hp: 12, atk: 7, def: 4 } },
-  { id: "furamingo", name: "ふらみんご", desc: "桃色の羽のふらみんご", ear: "falcon",
+  { id: "furamingo", name: "モモ・桃ふらみんご", desc: "桃色の羽のふらみんご", ear: "falcon",
     body: "#f7a8b8", dark: "#d96a8a", cream: "#fff0f4", accent: "#26a69a",
     outline: "#a84a63", cheek: "#ff8fab", price: 340000,
     stats: { speed: 6, jump: 6, coin: 2 },
     duel: { hp: 6, atk: 9, def: 2 } },
-  { id: "iruka", name: "いるか", desc: "海を跳ぶいるかレーサー", ear: "shark",
+  { id: "iruka", name: "ウミ・海いるか", desc: "海を跳ぶいるかレーサー", ear: "shark",
     body: "#7fc4de", dark: "#4a8fb5", cream: "#f2fbff", accent: "#ffd93b",
     outline: "#33617d", cheek: "#ffc4d6", price: 520000,
     stats: { speed: 9, jump: 4, coin: 3 },
     duel: { hp: 16, atk: 11, def: 4 } },
-  { id: "shimauma", name: "しまうま", desc: "白黒縞のしまうま", ear: "horse",
+  { id: "shimauma", name: "シマオ・縞うま", desc: "白黒縞のしまうま", ear: "horse",
     body: "#f2f2f2", dark: "#37474f", cream: "#ffffff", accent: "#e53935",
     outline: "#263238", cheek: "#ffc4d6", price: 780000, scale: 1.06,
     stats: { speed: 10, jump: 2, coin: 1 },
     duel: { hp: 22, atk: 10, def: 5 } },
-  { id: "kaba", name: "かば", desc: "どっしり大きなかば", ear: "elephant",
+  { id: "kaba", name: "ドッシリ・大かば", desc: "どっしり大きなかば", ear: "elephant",
     body: "#9a8fb5", dark: "#6d628f", cream: "#efeaf7", accent: "#42a5f5",
     outline: "#4a4266", cheek: "#ffc4d6", price: 1200000, scale: 1.14,
     stats: { speed: 3, jump: 0, coin: 8 },
     duel: { hp: 62, atk: 9, def: 11 } },
-  { id: "yukifukurou", name: "ゆきふくろう", desc: "雪原の白ふくろう", ear: "owl",
+  { id: "yukifukurou", name: "シロ・雪ふくろう", desc: "雪原の白ふくろう", ear: "owl",
     body: "#eef3f7", dark: "#9db4c6", cream: "#ffffff", accent: "#5e35b1",
     outline: "#71879c", cheek: "#ffc4d6", price: 1800000,
     stats: { speed: 6, jump: 6, coin: 5 },
     duel: { hp: 8, atk: 10, def: 5 } },
-  { id: "kuroookami", name: "くろおおかみ", desc: "闇夜を駆ける黒狼", ear: "wolf",
+  { id: "kuroookami", name: "ヤミ・闇狼", desc: "闇夜を駆ける黒狼", ear: "wolf",
     body: "#3d4457", dark: "#232936", cream: "#cfd8dc", accent: "#e53935",
     outline: "#141a24", cheek: "#8f9bb5", price: 2600000,
     stats: { speed: 12, jump: 2, coin: 0 },
     duel: { hp: 12, atk: 15, def: 1 } },
-  { id: "honoogitsune", name: "ほのおぎつね", desc: "炎をまとう狐", ear: "fox",
+  { id: "honoogitsune", name: "ホノオ・炎狐", desc: "炎をまとう狐", ear: "fox",
     body: "#e85d2a", dark: "#b53a12", cream: "#fff0e0", accent: "#ffd93b",
     outline: "#7a2408", cheek: "#ffb59d", price: 3800000,
     stats: { speed: 10, jump: 3, coin: 4 },
     duel: { hp: 14, atk: 13, def: 3 } },
-  { id: "tsukigitsune", name: "つきぎつね", desc: "月光をまとう銀狐", ear: "fox",
+  { id: "tsukigitsune", name: "ツキ・月光狐", desc: "月光をまとう銀狐", ear: "fox",
     body: "#d9e2ec", dark: "#9fb3c8", cream: "#ffffff", accent: "#5e35b1",
     outline: "#71879c", cheek: "#ffc4d6", price: 5500000,
     stats: { speed: 8, jump: 6, coin: 8 },
     duel: { hp: 16, atk: 11, def: 6 } },
-  { id: "yuuyakekirin", name: "ゆうやけきりん", desc: "夕焼け色のきりん", ear: "giraffe",
+  { id: "yuuyakekirin", name: "アカリ・夕焼けきりん", desc: "夕焼け色のきりん", ear: "giraffe",
     body: "#f0a35e", dark: "#b56a2e", cream: "#fff3e0", accent: "#8e24aa",
     outline: "#7a4a1f", cheek: "#ffb59d", price: 8000000, scale: 1.1,
     stats: { speed: 7, jump: 7, coin: 5 },
     duel: { hp: 24, atk: 8, def: 7 } },
-  { id: "midorigame", name: "みどりがめ", desc: "のんびり屋のみどりがめ", ear: "turtle",
+  { id: "midorigame", name: "ノロ・緑がめ", desc: "のんびり屋のみどりがめ", ear: "turtle",
     body: "#7fbf7a", dark: "#3d7a44", cream: "#f2fbe9", accent: "#ffb300",
     outline: "#2c5c33", cheek: "#ffc4d6", price: 65000, scale: 1.02,
     stats: { speed: 1, jump: 1, coin: 6 },
     duel: { hp: 40, atk: 4, def: 12 } },
-  { id: "hoshiusagi", name: "ほしうさぎ", desc: "星模様の耳のうさぎ", ear: "rabbit",
+  { id: "hoshiusagi", name: "ルナ・星うさぎ", desc: "星模様の耳のうさぎ", ear: "rabbit",
     body: "#b39ddb", dark: "#7e57c2", cream: "#f3efff", accent: "#ffd93b",
     outline: "#54357d", cheek: "#ffabbb", price: 950000,
     stats: { speed: 5, jump: 9, coin: 4 },
@@ -809,7 +809,7 @@ export const RACE_KITES: RaceKiteDef[] = [
     color: "#ef5350", color2: "#ffffff", shape: "wing", lift: 1, speed: 1.04, handling: 1 },
   { id: "swallow", name: "つばめカイト", desc: "青いつばめ型。空中でよく曲がる", price: 150000,
     color: "#42a5f5", color2: "#e3f2fd", shape: "swallow", lift: 1.05, speed: 1.06, handling: 1.28 },
-  { id: "dragon", name: "龍カイト", desc: "緑の龍型。高く速く滑空する", price: 900000,
+  { id: "dragon", name: "リュウ・小翼ドラゴン", desc: "緑の龍型。高く速く滑空する", price: 900000,
     color: "#26a69a", color2: "#ffd93b", shape: "dragon", lift: 1.22, speed: 1.1, handling: 1.05 },
   { id: "phoenix", name: "不死鳥カイト", desc: "炎の翼。滑空速度が高い", price: 3000000,
     color: "#fb8c00", color2: "#e53935", shape: "phoenix", lift: 1.15, speed: 1.14, handling: 1.16 },
@@ -922,6 +922,82 @@ const MOTION: Record<string, MotionProfile> = {
 export const motionOf = (skinId: string): MotionProfile =>
   MOTION[skinId] ?? (MOTION.akagitsune as MotionProfile);
 
+// 骨格: every character is built on its own frame — head
+// size （頭身）, torso width/height, leg and arm length,
+// standing posture lean and neck height differ by species
+// and again by individual, so no two of the forty share a
+// silhouette. drawCharacter, the wardrobe and the locker
+// preview all read this one profile, so the worn look and
+// the locker model are the same body.
+export interface SkeletonProfile {
+  head: number; // head scale (head-to-body ratio)
+  bodyW: number; // torso width
+  bodyH: number; // torso height
+  leg: number; // leg length
+  arm: number; // arm length
+  lean: number; // standing posture lean (rad, forward +)
+  neck: number; // head height offset (px, up is negative)
+}
+const SKELETON_BY_EAR: Record<string, SkeletonProfile> = {
+  fox:     { head: 1.0,  bodyW: 0.95, bodyH: 1.02, leg: 1.05, arm: 1.0,  lean: 0.06,  neck: 0 },
+  cat:     { head: 0.98, bodyW: 0.92, bodyH: 0.98, leg: 1.0,  arm: 0.95, lean: 0.08,  neck: 0 },
+  rabbit:  { head: 1.05, bodyW: 0.9,  bodyH: 0.95, leg: 1.18, arm: 0.8,  lean: 0.0,   neck: -1 },
+  panda:   { head: 1.12, bodyW: 1.25, bodyH: 1.05, leg: 0.7,  arm: 0.85, lean: -0.02, neck: 2 },
+  tanuki:  { head: 1.08, bodyW: 1.18, bodyH: 1.0,  leg: 0.75, arm: 0.9,  lean: 0.01,  neck: 1 },
+  wolf:    { head: 0.92, bodyW: 1.0,  bodyH: 1.08, leg: 1.2,  arm: 1.05, lean: 0.14,  neck: -1 },
+  deer:    { head: 0.9,  bodyW: 0.95, bodyH: 1.12, leg: 1.32, arm: 0.8,  lean: 0.02,  neck: -3 },
+  penguin: { head: 1.0,  bodyW: 1.05, bodyH: 1.1,  leg: 0.55, arm: 1.18, lean: -0.04, neck: 1 },
+  owl:     { head: 1.16, bodyW: 1.02, bodyH: 1.05, leg: 0.6,  arm: 1.22, lean: 0.0,   neck: 1 },
+  squirrel:{ head: 1.02, bodyW: 0.88, bodyH: 0.92, leg: 1.1,  arm: 0.85, lean: 0.1,   neck: 0 },
+  turtle:  { head: 0.85, bodyW: 1.3,  bodyH: 0.95, leg: 0.65, arm: 0.8,  lean: 0.12,  neck: 2 },
+  elephant:{ head: 1.1,  bodyW: 1.35, bodyH: 1.12, leg: 0.8,  arm: 1.25, lean: 0.03,  neck: 1 },
+  falcon:  { head: 0.9,  bodyW: 0.9,  bodyH: 1.0,  leg: 1.05, arm: 1.32, lean: 0.16,  neck: -1 },
+  shark:   { head: 0.95, bodyW: 1.05, bodyH: 1.05, leg: 1.0,  arm: 1.0,  lean: 0.14,  neck: 0 },
+  bear:    { head: 1.08, bodyW: 1.28, bodyH: 1.1,  leg: 0.78, arm: 1.1,  lean: 0.04,  neck: 1 },
+  giraffe: { head: 0.88, bodyW: 0.98, bodyH: 1.15, leg: 1.36, arm: 0.75, lean: 0.02,  neck: -6 },
+  horse:   { head: 0.9,  bodyW: 1.02, bodyH: 1.12, leg: 1.32, arm: 0.85, lean: 0.1,   neck: -3 },
+};
+function idJitter(id: string, salt: number): number {
+  let h = salt * 2654435761;
+  for (let i = 0; i < id.length; i++)
+    h = (h ^ (id.charCodeAt(i) * (i + 7))) * 16777619;
+  return ((h >>> 8) % 1000) / 1000 - 0.5;
+}
+const skeletonCache = new Map<string, SkeletonProfile>();
+export function skeletonOf(skinId: string): SkeletonProfile {
+  let k = skeletonCache.get(skinId);
+  if (k) return k;
+  const skin = SKINS.find((x) => x.id === skinId);
+  const base = SKELETON_BY_EAR[skin?.ear ?? "fox"] ??
+    (SKELETON_BY_EAR.fox as SkeletonProfile);
+  k = {
+    head: base.head + idJitter(skinId, 11) * 0.12,
+    bodyW: base.bodyW + idJitter(skinId, 23) * 0.14,
+    bodyH: base.bodyH + idJitter(skinId, 37) * 0.1,
+    leg: base.leg + idJitter(skinId, 41) * 0.24,
+    arm: base.arm + idJitter(skinId, 53) * 0.24,
+    lean: base.lean + idJitter(skinId, 67) * 0.08,
+    neck: base.neck + idJitter(skinId, 71) * 3,
+  };
+  skeletonCache.set(skinId, k);
+  return k;
+}
+// pets get the same treatment: width, height and posture
+// per individual, applied in drawPet
+export interface PetSkeleton { bodyW: number; bodyH: number; lean: number }
+const petSkeletonCache = new Map<string, PetSkeleton>();
+export function petSkeletonOf(petId: string): PetSkeleton {
+  let k = petSkeletonCache.get(petId);
+  if (k) return k;
+  k = {
+    bodyW: 1 + idJitter(petId, 83) * 0.36,
+    bodyH: 1 + idJitter(petId, 97) * 0.36,
+    lean: idJitter(petId, 103) * 0.14,
+  };
+  petSkeletonCache.set(petId, k);
+  return k;
+}
+
 // Pets trail behind the fox, bobbing along; trail effects paint
 // the path it runs. Both are bought with coins like skins, and
 // each carries a physical skill of its own. "none" is free.
@@ -936,46 +1012,46 @@ export interface PetDef {
 export const PETS: PetDef[] = [
   { id: "none", name: "なし", desc: "ひとりで走る", price: 0,
     stats: { speed: 0, jump: 0, coin: 0 } },
-  { id: "hiyoko", name: "星羽ひよこ", desc: "星の羽根のひよこ", price: 2500,
+  { id: "hiyoko", name: "ピヨ・星羽ひよこ", desc: "星の羽根のひよこ", price: 2500,
     stats: { speed: 0, jump: 2, coin: 0 } },
-  { id: "yukiusagi", name: "雪原うさぎ", desc: "雪みたいに白いうさぎ", price: 9000,
+  { id: "yukiusagi", name: "ユキミ・雪うさぎ", desc: "雪みたいに白いうさぎ", price: 9000,
     stats: { speed: 4, jump: 0, coin: 0 } },
-  { id: "koneko", name: "鈴ねこ", desc: "元気いっぱいの子猫", price: 40000,
+  { id: "koneko", name: "スズ・鈴ねこ", desc: "元気いっぱいの子猫", price: 40000,
     stats: { speed: 6, jump: 0, coin: 0 } },
   { id: "dragon", name: "小翼ドラゴン", desc: "小さな翼のドラゴン", price: 240000,
     stats: { speed: 0, jump: 4, coin: 5 } },
-  { id: "kujira", name: "星泳ぎクジラ", desc: "星空を泳ぐクジラ", price: 4000000,
+  { id: "kujira", name: "ホシオ・星泳ぎクジラ", desc: "星空を泳ぐクジラ", price: 4000000,
     stats: { speed: 0, jump: 2, coin: 12 } },
-  { id: "kintori", name: "黄金羽の鳥", desc: "黄金の羽根の鳥", price: 12000000,
+  { id: "kintori", name: "キン・黄金羽の鳥", desc: "黄金の羽根の鳥", price: 12000000,
     stats: { speed: 8, jump: 3, coin: 10 } },
-  { id: "mimizuku", name: "みみずく", desc: "静かに羽ばたく夜の見張り", price: 60000,
+  { id: "mimizuku", name: "ヨルミ・夜みみずく", desc: "静かに羽ばたく夜の見張り", price: 60000,
     stats: { speed: 3, jump: 3, coin: 0 } },
-  { id: "kurage", name: "星クラゲ", desc: "星明かりに透けるクラゲ", price: 800000,
+  { id: "kurage", name: "クララ・星クラゲ", desc: "星明かりに透けるクラゲ", price: 800000,
     stats: { speed: 0, jump: 5, coin: 4 } },
-  { id: "kame", name: "星甲羅かめ", desc: "甲羅に星を背負う亀", price: 1500000,
+  { id: "kame", name: "カメキチ・星甲羅かめ", desc: "甲羅に星を背負う亀", price: 1500000,
     stats: { speed: 0, jump: 0, coin: 14 } },
-  { id: "minikart", name: "ミニカート", desc: "星屑グランプリの小さなカート", price: 75000,
+  { id: "minikart", name: "ミニカート号", desc: "星屑グランプリの小さなカート", price: 75000,
     stats: { speed: 7, jump: 1, coin: 3 } },
   // 定期追加 (2026-12-20): 星ほたるは腹の光を脈打たせて
   // 螺旋に飛び、ちび影狐はしっぽを振って跳びかかる
-  { id: "hotaru", name: "星ほたる", desc: "腹の星明かりを脈打たせて飛ぶ", price: 180000,
+  { id: "hotaru", name: "ホタルビ・星ほたる", desc: "腹の星明かりを脈打たせて飛ぶ", price: 180000,
     stats: { speed: 2, jump: 3, coin: 6 } },
-  { id: "kageko", name: "影子狐", desc: "影から生まれた小さな狐", price: 2800000,
+  { id: "kageko", name: "カゲ・影子狐", desc: "影から生まれた小さな狐", price: 2800000,
     stats: { speed: 6, jump: 2, coin: 8 } },
   // 期間限定ペット: fixed tags in the mid-high band,
   // effects inside the existing pet band
-  { id: "seiyakoji", name: "クリスマスのこじか", desc: "鈴の首輪の小さな鹿", price: 7700000,
+  { id: "seiyakoji", name: "バンビ・クリスマスのこじか", desc: "鈴の首輪の小さな鹿", price: 7700000,
     stats: { speed: 5, jump: 3, coin: 8 }, season: "christmas" },
-  { id: "kabocha-koumori", name: "南瓜夜のこうもり", desc: "南瓜色の羽の子こうもり", price: 7700000,
+  { id: "kabocha-koumori", name: "カボ・南瓜夜のこうもり", desc: "南瓜色の羽の子こうもり", price: 7700000,
     stats: { speed: 7, jump: 2, coin: 6 }, season: "halloween" },
-  { id: "kagamimochi-usagi", name: "鏡餅うさぎ", desc: "鏡餅みたいに丸い白うさぎ", price: 7700000,
+  { id: "kagamimochi-usagi", name: "モチ・鏡餅うさぎ", desc: "鏡餅みたいに丸い白うさぎ", price: 7700000,
     stats: { speed: 3, jump: 4, coin: 9 }, season: "newyear" },
-  { id: "sakura-koneko", name: "桜色のこねこ", desc: "花びら模様の子猫", price: 7700000,
+  { id: "sakura-koneko", name: "ハナミ・桜色のこねこ", desc: "花びら模様の子猫", price: 7700000,
     stats: { speed: 6, jump: 3, coin: 7 }, season: "sakura" },
   // 上位ペット (インフレ追随): the purse now runs to
   // billions, so the shelf needs a top rung; stats stay
   // under the shared speed/jump caps
-  { id: "seiza-ryu", name: "星座のちび竜", desc: "背に星座を描いた小さな竜", price: 240000000,
+  { id: "seiza-ryu", name: "セイザ・星座のちび竜", desc: "背に星座を描いた小さな竜", price: 240000000,
     stats: { speed: 8, jump: 4, coin: 14 } },
 ];
 const PETS_BY_ID = new Map(PETS.map((d) => [d.id, d]));
@@ -6454,7 +6530,7 @@ const SEAL_W = 22; // wall thickness
 const SEAL_TOP = 1062; // ceiling top, px above the floor
 // glide-dash vertical answer: dive and climb react
 // faster than the level dash (user 2026-12-23)
-const glideDashVertical = 1.35;
+const glideDashVertical = 2.1;
 // 自動 quality aims at about 45fps on its own: the
 // governor sheds until frame time fits this budget
 const AUTO_TARGET_FRAME = 1 / 45;
@@ -8868,13 +8944,16 @@ const viewScale = (cssW: number, cssH: number) =>
 // flourish started by an input; Pose is what the body is doing
 // this frame, derived from physics plus that flourish.
 export type MotionKind =
-  | "none" | "jump" | "double" | "triple" | "dash" | "wallkick" | "land";
+  | "none" | "jump" | "double" | "triple" | "dash" | "wallkick" | "land"
+  | "attack" | "hurt" | "victory" | "taunt";
 export type Pose =
   | "idle" | "run" | "skid" | "jump" | "fall" | "double" | "triple"
-  | "dash" | "glide" | "wallslide" | "wallkick" | "land" | "crouch";
+  | "dash" | "glide" | "wallslide" | "wallkick" | "land" | "crouch"
+  | "attack" | "hurt" | "victory" | "taunt";
 const MOTION_DUR: Record<MotionKind, number> = {
   none: 0, jump: 0.28, double: 0.46, triple: 0.55,
   dash: 0.3, wallkick: 0.34, land: 0.22,
+  attack: 0.34, hurt: 0.42, victory: 1.25, taunt: 1.7,
 };
 // Calm, deliberate platforming: the run itself is unhurried, but
 // the jump arc is tight — gravity and jump velocity are scaled up
@@ -12710,7 +12789,21 @@ if ((this.save.quality === "auto" || this.normal) &&
   secretUnlocked(): boolean {
     return this.secretProgress().every((c) => c.done);
   }
+  // 遊び・ギャンブル中はショップの品を買えない: the app
+  // raises this while the play plaza or gamble hall is
+  // open, so no shop counter (B key, locker, pause) can
+  // sell anything until the player leaves those floors.
+  // The plaza/hall's own upgrades are not shop goods and
+  // keep working inside.
+  private purchaseBlocked = false;
+  setPurchaseBlocked(blocked: boolean) {
+    this.purchaseBlocked = blocked;
+  }
   private shopLocked(): boolean {
+    if (this.purchaseBlocked) {
+      this.toast("遊び・ギャンブル中はアイテムを買えない");
+      return true;
+    }
     if (this.inMatch()) {
       this.toast("試合中はショップを使えない");
       return true;
@@ -12722,7 +12815,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     return false;
   }
   setSkin(id: string, viaRace = false) {
-    if (viaRace ? this.inMatch() : this.shopLocked()) return;
+    if (viaRace ? this.inMatch() || this.purchaseBlocked : this.shopLocked()) return;
     if (!this.save.ownedSkins.includes(id) || this.save.skin === id) return;
     this.save.skin = id;
     this.dirty();
@@ -12732,7 +12825,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // the race garage sells characters for the same flat
     // tag as the shop, even before the shop itself opens:
     // the price is identical, only the counter differs
-    if (viaRace ? this.inMatch() : this.shopLocked()) return false;
+    if (viaRace ? this.inMatch() || this.purchaseBlocked : this.shopLocked()) return false;
     const def = SKINS.find((sk) => sk.id === id);
     if (!def) return false;
     if (this.save.ownedSkins.includes(id)) {
@@ -14827,6 +14920,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!this.started || this.paused || this.emoteT < 0.35) return false;
     this.save.equippedEmote = id;
     this.startEmote(id);
+    // あおり系エモートは専用のあおりモーションで見せる
+    if (id === "beckon" || id === "shrug-dance" || id === "doya-hop")
+      this.triggerMotion("taunt");
     return true;
   }
   private startEmote(variant: string) {
@@ -17261,6 +17357,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const def = weaponById(this.heldWeaponId());
     const heldLv = this.heldWeaponLv(def.id);
     this.fireCd = def.cd;
+    this.triggerMotion("attack");
     const angle = isMelee(def)
       ? this.meleeAimAngle(def)
       : (this.assistedAim(def)?.angle ?? this.aimAngle);
@@ -19921,6 +20018,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.ghostRateLog10 = this.ghostsTotal() > 0
       ? this.ghostRateLog10() - Math.log10(60) : -1;
     if (!soft) {
+      // a real change (purchase, equip, clear) must reach
+      // the screen at once: the shop/locker pause the game,
+      // so a throttled emitHud never got a second chance
+      // and a bought emote kept reading as unbuyable
+      this.lastHudAt = 0;
       // prices, levels and the purse may all have moved: cached
       // block descriptions are stale from here
       this.infoCache.clear();
@@ -20394,6 +20496,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (totalLog > 290) this.earnCoinsLog10(totalLog);
     else this.earnCoins(total);
     this.save.stats.clears += 1;
+    this.triggerMotion("victory");
     // a lap alone clears only stages with no technique to
     // take (6 and the hidden corridor); elsewhere the
     // clear is taking the workshop's technique
@@ -21035,8 +21138,16 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
 
   private currentPose(): Pose {
-    if (this.dashTime > 0) return "dash";
     const flourish = this.motionT < MOTION_DUR[this.motionKind];
+    // 攻撃・被弾・勝利・あおり: timed flourishes with their
+    // own limbs and whole-body transform. poseTransform
+    // scales them by quality, so 軽量・パフォーマンス
+    // add no motion at all (user 2026-12-23).
+    if (flourish && (this.motionKind === "hurt" ||
+        this.motionKind === "victory" || this.motionKind === "taunt"))
+      return this.motionKind;
+    if (this.dashTime > 0) return "dash";
+    if (flourish && this.motionKind === "attack") return "attack";
     if (flourish && (this.motionKind === "double" || this.motionKind === "triple"))
       return this.motionKind;
     if (flourish && this.motionKind === "wallkick" && !this.grounded)
@@ -22204,7 +22315,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cg-glide-dash-dir-1948: a dive dash falls
         // harder than the dive that fed it (820 cruise
         // dive -> 1320 burst), banking every px spent
-        this.vy = Math.min(1500, this.vy + 3800 * glideDashVertical * dt);
+        this.vy = Math.min(1750, this.vy + 3800 * glideDashVertical * dt);
         if (this.vy > 0)
           this.glideEnergy = Math.min(1500,
             this.glideEnergy + this.vy * dt * 1.0);
@@ -22219,7 +22330,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cycles can never net-climb a gate wall
         // (cg-gate-seal-1326/1410 keep holding).
         if (this.glideEnergy > 0) {
-          this.vy = Math.max(-1220, this.vy - 5200 * glideDashVertical * dt);
+          this.vy = Math.max(-1580, this.vy - 5200 * glideDashVertical * dt);
           if (this.vy < 0)
             this.glideEnergy = Math.max(0,
               this.glideEnergy + this.vy * dt);
@@ -22243,8 +22354,17 @@ if ((this.save.quality === "auto" || this.normal) &&
           Math.min(Math.abs(this.vy), 3200 * dt);
         this.glidePitch += (0.42 - this.glidePitch) *
           Math.min(1, 7 * dt);
+      } else if (this.vy < 0) {
+        // dash+jump simultaneous rise: gravity bends the
+        // rise like a normal jump instead of the height-hold
+        // decay, which used to eat the boosted velocity and
+        // leave the simultaneous press LOWER than a plain
+        // jump (166px vs 187px measured). Gravity during
+        // the dash also keeps the apex under the double-jump
+        // wall, so technique gates hold by shape.
+        this.vy += GRAV_RISE * dt;
       } else {
-        // a plain dash holds its height
+        // a plain dash holds its height while falling
         this.vy *= Math.max(0, 1 - dt * 7);
       }
       // A glide dash pays for every px it climbs, whatever
@@ -22319,7 +22439,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           : 0;
         this.dashCd = fromGlide ? 0.9 : 0.5;
         if (fromGlide && this.glideDashDir === 1) {
-          this.vy = Math.max(this.vy, 980);
+          this.vy = Math.max(this.vy, 1180);
           this.glideSpeed = Math.min(1320,
             Math.max(this.glideSpeed, 860));
           this.burst(
@@ -22348,7 +22468,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           // because the first climb step empties it and
           // the residual momentum is cut.
           const spend = this.glideDashDir === -1
-            ? Math.min(this.glideEnergy, 220) : 0;
+            ? Math.min(this.glideEnergy, 320) : 0;
           if (this.glideDashDir === -1) {
             // cg-glide-dash-dir-1953: the hop reverses a
             // dive outright instead of only capping a
@@ -22568,9 +22688,9 @@ if ((this.save.quality === "auto" || this.normal) &&
           grav: -60, shape: "feather", rot: Math.random() * 3,
         });
     } else if (this.vy > (this.glideDash &&
-        this.glideDashDir === 1 ? 1320 : 1020)) {
+        this.glideDashDir === 1 ? 1620 : 1020)) {
       this.vy = this.glideDash && this.glideDashDir === 1
-        ? 1320 : 1020;
+        ? 1620 : 1020;
     }
     // sense a kickable wall: every wall face,
     // within 12px of the body with real vertical overlap.
@@ -22686,8 +22806,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         // rise faster (x1.18 velocity, about x1.39 height:
         // ~260px, still short of the 300px 二段 wall even
         // at full jump gear, so gates hold by shape)
-        const dashJumpBoost = (this.dashTime > 0 || this.dashBuffer > 0)
-          ? 1.18 : 1;
+        // only a dash that actually fired boosts: a buffered
+        // press with no dash technique used to boost anyway
+        const dashJumpBoost = this.dashTime > 0 ? 1.18 : 1;
         this.vy = Math.min(this.vy, -this.jumpVel * dashJumpBoost);
         this.grounded = false;
         this.coyote = 0;
@@ -23093,6 +23214,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.px + PW - 8 > sp.x && this.px + 8 < sp.x + sp.w &&
           this.py + PH > sp.y + 2 && this.py < sp.y + sp.h
         ) {
+          this.triggerMotion("hurt");
           if (this.activeCourseId) {
             this.toast("トゲに触れた");
             this.shake = Math.max(this.shake, 7);
@@ -23443,7 +23565,9 @@ if ((this.save.quality === "auto" || this.normal) &&
 
   private emitHud() {
     const nowHud = performance.now();
-    if (this.started && nowHud - this.lastHudAt < 160) return;
+    // lastHudAt=0 is dirty()'s force flag, not a timestamp
+    if (this.started && this.lastHudAt > 0 &&
+        nowHud - this.lastHudAt < 160) return;
     this.lastHudAt = nowHud;
     const c = this.activeCourseId ? courseById(this.activeCourseId) : null;
     // computed once: these three walk the whole gear /
@@ -23797,6 +23921,13 @@ if ((this.save.quality === "auto" || this.normal) &&
       hud.ownedSkins.join(","), hud.ownedPets.join(","),
       hud.ownedEffects.join(","), hud.hat, hud.outfit,
       hud.ownedHats.join(","), hud.ownedOutfits.join(","),
+      // emote stock and the 5 locker slots: without these,
+      // buying an emote with a huge purse (price subtraction
+      // does not move the double) never re-emitted the HUD,
+      // so the button kept saying "buy" and the sale looked
+      // refused even though it had gone through
+      hud.ownedEmotes.join(","), hud.equippedEmote,
+      hud.emoteSlots.join(","),
       // the race garage: without these, buying or
       // selecting a kart changed nothing on screen
       // whenever the purse was so large that subtracting
@@ -30824,6 +30955,37 @@ if ((this.save.quality === "auto" || this.normal) &&
           rot: f * (0.13 + tier * 0.02),
           sx: 1.03 + tier * 0.01, sy: 0.99, dy: 0,
         };
+      case "attack": {
+        const k = Math.min(1, t / MOTION_DUR.attack);
+        const swing = Math.sin(k * Math.PI);
+        return {
+          rot: f * (0.34 + tier * 0.03) * swing,
+          sx: 1 + 0.16 * swing, sy: 1 - 0.08 * swing, dy: 0,
+        };
+      }
+      case "hurt": {
+        const k = Math.min(1, t / MOTION_DUR.hurt);
+        const reel = Math.sin(k * Math.PI);
+        return {
+          rot: -f * (0.42 + tier * 0.02) * reel,
+          sx: 1 + 0.1 * reel, sy: 1 - 0.14 * reel, dy: -3 * reel,
+        };
+      }
+      case "victory": {
+        const bounce = Math.abs(Math.sin(t * 9));
+        return {
+          rot: f * Math.sin(t * 9) * 0.08,
+          sx: 1 - bounce * 0.04, sy: 1 + bounce * 0.07,
+          dy: -bounce * 7,
+        };
+      }
+      case "taunt": {
+        return {
+          rot: f * (0.12 + Math.sin(t * 10) * 0.09),
+          sx: 1.02, sy: 0.98 + Math.sin(t * 10) * 0.03,
+          dy: -Math.abs(Math.sin(t * 10)) * 2.5,
+        };
+      }
       default: {
         // 待機: 伝説 hovers a breath off the ground,
         // 神話級 floats in a slow golden bob
@@ -33275,6 +33437,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const airborne = pose !== "idle" && pose !== "run" &&
       pose !== "skid" && pose !== "land" && pose !== "crouch";
     const mo = motionOf(skin.id);
+    const sk = skeletonOf(skin.id);
     const bob = running ? Math.abs(Math.sin(runPhase)) * -2.4 * mo.bob
       : pose === "idle" ? Math.sin(this.time * mo.idle) * 0.8 * mo.squash
       : pose === "land" ? 2.6 * mo.squash
@@ -33285,9 +33448,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     // each character's gait: lean and waddle while running,
     // a breathing sway at rest
     if (running)
-      ctx.rotate(mo.lean + Math.sin(runPhase) * mo.sway);
-    else if (pose === "idle")
-      ctx.rotate(Math.sin(this.time * mo.idle * 0.7) * mo.sway * 0.7);
+      ctx.rotate(mo.lean + sk.lean * 0.6 + Math.sin(runPhase) * mo.sway);
+    else if (pose === "idle" || pose === "taunt" || pose === "victory")
+      ctx.rotate(sk.lean + Math.sin(this.time * mo.idle * 0.7) * mo.sway * 0.7);
+    else if (airborne)
+      ctx.rotate(sk.lean * 0.5);
     const line = skin.outline;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
@@ -33495,11 +33660,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     const swing = running ? Math.sin(runPhase) * 9 * mo.leg : 0;
     ctx.fillStyle = skin.dark;
     const legOutfit = outfitById(outfitId);
+    const legLen = 12 * sk.leg;
     const leg = (lx: number, lift: number, rot = 0) => {
       ctx.save();
-      ctx.translate(lx + 4.25, 11 - lift);
+      ctx.translate(lx + 4.25, 23 - legLen - lift);
       ctx.rotate(rot);
-      roundRect(ctx, -4.25, 0, 8.5, 12, 4);
+      roundRect(ctx, -4.25, 0, 8.5, legLen, 4);
       ctx.fill(); outline(1.8);
       // clothing rides the leg itself: trouser cuffs, robe
       // hems, greaves and wraps turn with every stride,
@@ -33510,8 +33676,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         lg.addColorStop(0, this.shade(legOutfit.main, 0.18));
         lg.addColorStop(1, this.shade(legOutfit.main, -0.32));
         ctx.fillStyle = lg;
-        const cover = legOutfit.id === "armor" ? 10.5
-          : legOutfit.id === "dress" ? 4.5 : 7.5;
+        const cover = (legOutfit.id === "armor" ? 10.5
+          : legOutfit.id === "dress" ? 4.5 : 7.5) * sk.leg;
         roundRect(ctx, -4.6, -0.5, 9.2, cover, 3.6);
         ctx.fill(); outline(1.4);
         ctx.fillStyle = legOutfit.accent;
@@ -33540,7 +33706,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
       }
       ctx.fillStyle = skin.cream;
-      roundRect(ctx, -4.25, 8, 8.5, 4.5, 2.2);
+      roundRect(ctx, -4.25, legLen - 4, 8.5, 4.5, 2.2);
       ctx.fill();
       ctx.restore();
       ctx.fillStyle = skin.dark;
@@ -33557,6 +33723,16 @@ if ((this.save.quality === "auto" || this.normal) &&
       leg(-11, 1, kick); leg(3, 2, -kick); // paddling in the fall
     } else if (pose === "skid") { leg(6, 0, -0.65); leg(-12, 0, 0.4); }
     else if (pose === "land") { leg(-14, 0, 0.45); leg(7, 0, -0.45); }
+    else if (pose === "attack") { leg(-13, 0, 0.55); leg(6, 3, -0.7); }
+    else if (pose === "hurt") { leg(-12, 2, -0.5); leg(4, 0, 0.65); }
+    else if (pose === "victory") {
+      const hop = Math.abs(Math.sin(this.time * 9)) * 5;
+      leg(-9, hop, 0.25); leg(2, hop, -0.25);
+    }
+    else if (pose === "taunt") {
+      const tap = Math.sin(this.time * 10) * 2.5;
+      leg(-11, 0, 0.3); leg(3, Math.max(0, tap), -0.45);
+    }
     else if (airborne) { leg(-11, 3); leg(3, 5); }
     else {
       leg(-11 + swing * 0.7, Math.max(0, swing) * 0.35, swing * 0.045);
@@ -33620,11 +33796,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fillStyle = bg;
     } else ctx.fillStyle = skin.body;
     ctx.beginPath();
-    ctx.ellipse(0, 4, 15.5, 14.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 4, 15.5 * sk.bodyW, 14.5 * sk.bodyH, 0, 0, Math.PI * 2);
     ctx.fill(); outline();
     ctx.fillStyle = skin.cream;
     ctx.beginPath();
-    ctx.ellipse(4.5, 8.5, 8.5, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(4.5 * sk.bodyW, 8.5, 8.5 * sk.bodyW, 9 * sk.bodyH, 0, 0, Math.PI * 2);
     ctx.fill();
     if (skin.ear === "panda") {
       ctx.fillStyle = skin.dark;
@@ -33696,6 +33872,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fill();
     }
 
+    // ears, head and face ride the skeleton's head scale
+    // and neck height as one group; the hat in drawWardrobe
+    // applies the identical transform, so clothing never
+    // detaches from the skull in any pose
+    ctx.save();
+    ctx.translate(1, -9 + sk.neck);
+    ctx.scale(sk.head, sk.head);
+    ctx.translate(-1, 9);
     // ears, by species, behind the head
     ctx.fillStyle = skin.body;
     if (skin.ear === "rabbit") {
@@ -34167,6 +34351,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.stroke();
     }
 
+    ctx.restore(); // head group
+
     // arms, posed per action (a second arm joins for the
     // spread poses: glide, fall, triple star-spin)
     const armOutfit = outfitById(outfitId);
@@ -34175,7 +34361,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.save();
       ctx.translate(ax, ay);
       ctx.rotate(rot);
-      roundRect(ctx, -3.2, 0, 7, 13, 3.5);
+      roundRect(ctx, -3.2, 0, 7, 13 * sk.arm, 3.5);
       ctx.fill(); outline(1.7);
       // sleeve + cuff wrapped on the arm, so a raised paw,
       // a glide spread and a duel swing all carry the cloth
@@ -34184,8 +34370,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         sg.addColorStop(0, this.shade(armOutfit.main, 0.2));
         sg.addColorStop(1, this.shade(armOutfit.main, -0.34));
         ctx.fillStyle = sg;
-        const sleeve = armOutfit.id === "dress" ? 5
-          : armOutfit.id === "vest" ? 4 : 8.6;
+        const sleeve = (armOutfit.id === "dress" ? 5
+          : armOutfit.id === "vest" ? 4 : 8.6) * sk.arm;
         roundRect(ctx, -3.9, -1.6, 8.4, sleeve + 1.6, 3.8);
         ctx.fill(); outline(1.4);
         ctx.fillStyle = armOutfit.accent;
@@ -34207,7 +34393,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill(); outline(1.3);
       }
       ctx.fillStyle = skin.cream;
-      roundRect(ctx, -3.2, 9.5, 7, 4, 2);
+      roundRect(ctx, -3.2, 13 * sk.arm - 3.5, 7, 4, 2);
       ctx.fill();
       ctx.restore();
     };
@@ -34227,6 +34413,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       case "wallkick": arm(9.5, 1.5, -2.2); arm(-7, 1.5, 1.2); break;
       case "skid": arm(9.5, 1.5, -1.1); arm(-7, 1.5, 0.9); break;
       case "land": arm(11, 3, -0.5); arm(-9, 3, 0.5); break; // hands down
+      case "attack": // full swing across the body
+        arm(9.5, 1.5, -2.6 + Math.sin(this.time * 22) * 1.5);
+        arm(-7, 2, 1.1);
+        break;
+      case "hurt": // both paws flung up, reeling
+        arm(9.5, 1.5, -2.9 + wave); arm(-7, 1.5, 2.9 - wave);
+        break;
+      case "victory": // both paws to the sky, bouncing
+        arm(9.5, 1.5, -3.0 + wave * 0.6); arm(-7, 1.5, 3.0 - wave * 0.6);
+        break;
+      case "taunt": // beckoning paw, other paw on the hip
+        arm(9.5, 1.5, -1.7 + Math.sin(this.time * 12) * 0.55);
+        arm(-7, 2.5, 0.95);
+        break;
       case "run": arm(9.5, 1.5, Math.sin(runPhase) * 0.85 * mo.arm); break;
       default: {
         // きれいMAX idle life: every few seconds the fox
@@ -34542,7 +34742,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     // glide, lifted in a fall, swaying against the stride
     const sway = pose === "run" ? Math.sin(runPhase) * 1.6
       : Math.sin(this.time * 4.6) * 0.7;
-    const torso = pose === "crouch"
+    const wsk = skin ? skeletonOf(skin.id) : null;
+    const torsoBase = pose === "crouch"
       ? { x: 0.5, y: 9.4, rx: 15, ry: 9.6 }
       : pose === "land" ? { x: 0, y: 9, rx: 14.8, ry: 10 }
       : pose === "dash" ? { x: -1.5, y: 7, rx: 15.2, ry: 10.6 }
@@ -34551,6 +34752,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       : pose === "double" || pose === "triple"
         ? { x: 0, y: 7.4, rx: 14.4, ry: 11 }
       : { x: sway * 0.35, y: 7.6, rx: 14, ry: 11.2 };
+    const torso = wsk
+      ? { ...torsoBase, rx: torsoBase.rx * wsk.bodyW,
+          ry: torsoBase.ry * wsk.bodyH }
+      : torsoBase;
     const hemWave = this.flat ? 0.8 : 1.7;
     const backFlow = pose === "dash" ? -5 : pose === "glide" ? -3.4
       : pose === "fall" ? 2.6 : pose === "skid" ? 3 : sway * 0.8;
@@ -34766,6 +34971,43 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillRect(-14, 8, 28, 4);
         ctx.fillStyle = "#ffffff";
         star4(ctx, 6, 2, 3.6);
+      } else if (outfit.id === "seiya-seifuku" ||
+          outfit.id === "kabocha-yakaifuku" ||
+          outfit.id === "hatsuhinode-haregi" ||
+          outfit.id === "sakura-haregi" ||
+          outfit.id === "seiza-seifuku") {
+        // seasonal formal wear: accent fur/trim down the
+        // front and hem, a belt with a gold buckle, and a
+        // motif per season — クリスマス wears white fur
+        ctx.fillStyle = outfit.accent;
+        ctx.fillRect(-2.6, -5, 5.2, 24);
+        ctx.beginPath();
+        ctx.ellipse(0, 18.5, 14.5, 3.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#263238";
+        ctx.fillRect(-14.5, 12.6, 29, 3.6);
+        ctx.fillStyle = "#ffd93b";
+        roundRect(ctx, -3.6, 12.2, 7.2, 4.4, 1.4);
+        ctx.fill(); outline(1.1);
+        if (outfit.id === "seiya-seifuku") {
+          ctx.fillStyle = "#ffffff";
+          for (const by of [-1, 5]) {
+            ctx.beginPath(); ctx.arc(0, by, 2, 0, Math.PI * 2); ctx.fill();
+          }
+          star4(ctx, -8, 6, 3.4);
+          star4(ctx, 8, 6, 3.4);
+        } else if (outfit.id === "sakura-haregi") {
+          ctx.fillStyle = outfit.accent;
+          for (const [fx, fy] of [[-8, 4], [8, 8], [-5, 10]] as const)
+            star4(ctx, fx, fy, 3);
+        } else if (outfit.id === "hatsuhinode-haregi") {
+          ctx.fillStyle = outfit.accent;
+          ctx.beginPath(); ctx.arc(0, 5, 4.4, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillStyle = outfit.accent;
+          star4(ctx, -8, 5, 3.4);
+          star4(ctx, 8, 9, 3);
+        }
       } else {
         // vest / cape: front placket, clasp and pockets
         ctx.fillRect(-2.4, -5, 4.8, 24);
@@ -34801,6 +35043,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     const hat = hatById(hatId);
     if (hat.id === "none") return;
+    // the hat rides the same head transform as the skull
+    if (wsk) {
+      ctx.save();
+      ctx.translate(1, -9 + wsk.neck);
+      ctx.scale(wsk.head, wsk.head);
+      ctx.translate(-1, 9);
+    }
     // contact shadow on the head so the hat sits, and a
     // slight sway so it rides the motion instead of being
     // pinned to the skull
@@ -34974,6 +35223,41 @@ if ((this.save.quality === "auto" || this.normal) &&
         for (const [gx, gy] of [[-10.5, -9], [0.5, -14], [10.5, -8.4]] as const)
           star4(ctx, gx, gy - 2.4, 2.8);
       }
+    } else if (hat.id === "seiya-boshi") {
+      // クリスマスの三角帽: bent red cone, white fur brim
+      // and pompom, gold star — the same hat the locker
+      // preview shows, because both use this painter
+      ctx.beginPath();
+      ctx.moveTo(-14, 2);
+      ctx.quadraticCurveTo(-10, -16, 4, -30);
+      ctx.quadraticCurveTo(10, -35, 15, -30);
+      ctx.quadraticCurveTo(10, -18, 13, 2);
+      ctx.closePath();
+      ctx.fill(); outline(1.8);
+      ctx.fillStyle = hat.accent;
+      ctx.beginPath();
+      ctx.ellipse(0, 2.5, 15.5, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill(); outline(1.6);
+      ctx.beginPath();
+      ctx.arc(15, -30, 5, 0, Math.PI * 2);
+      ctx.fill(); outline(1.5);
+      ctx.fillStyle = "#ffd93b";
+      star4(ctx, -2, -13, 4.6);
+    } else if (hat.id === "ginga-kanmuri") {
+      ctx.beginPath();
+      ctx.moveTo(-12, 3);
+      ctx.quadraticCurveTo(-13, -8, -7, -13);
+      ctx.lineTo(-3, -5);
+      ctx.quadraticCurveTo(0, -16, 4, -15);
+      ctx.lineTo(7, -6);
+      ctx.quadraticCurveTo(12, -11, 12, 3);
+      ctx.quadraticCurveTo(0, 6, -12, 3);
+      ctx.closePath();
+      ctx.fill(); outline(1.8);
+      ctx.fillStyle = hat.accent;
+      star4(ctx, 0, -6, 4.4);
+      star4(ctx, -8, -2, 2.8);
+      star4(ctx, 8, -2, 2.8);
     } else if (hat.id === "halo") {
       ctx.strokeStyle = hat.main;
       ctx.lineWidth = 4;
@@ -35116,6 +35400,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill(); outline(1.1);
       }
     }
+    if (wsk) ctx.restore();
   }
 
   private particleSprite(
@@ -36338,6 +36623,9 @@ export function drawPet(
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale((size / 32) * facing, size / 32);
+  const petSk = petSkeletonOf(id);
+  ctx.rotate(petSk.lean);
+  ctx.scale(petSk.bodyW, petSk.bodyH);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   // whole-body reaction, in character per pet
@@ -37111,6 +37399,36 @@ export function drawPet(
     ctx.globalAlpha = 1;
   }
   ctx.restore();
+}
+
+const characterUrlCache = new Map<string, string>();
+export function characterDataUrl(
+  skinId: string, hatId = "none", outfitId = "none",
+  pose: Pose = "idle",
+): string {
+  const key = `${skinId}|${hatId}|${outfitId}|${pose}`;
+  let url = characterUrlCache.get(key);
+  if (url) return url;
+  const [c, ctx] = makeCanvas(192, 192);
+  ctx.scale(1.5, 1.5);
+  // a painter-only Game shell: drawCharacter reads ctx,
+  // time and save.quality (flat/pretty) and nothing else
+  const painter = Object.create(Game.prototype) as Game;
+  const anyPainter = painter as unknown as Record<string, unknown>;
+  anyPainter.ctx = ctx;
+  anyPainter.time = 0.4;
+  anyPainter.motionT = 0;
+  anyPainter.save = { quality: "pretty" };
+  (painter as unknown as {
+    drawCharacter: (...a: unknown[]) => void;
+  }).drawCharacter(
+    64, 66, 1, 0, skinById(skinId), pose, pose === "glide",
+    hatId, outfitId,
+  );
+  url = c.toDataURL();
+  if (characterUrlCache.size > 600) characterUrlCache.clear();
+  characterUrlCache.set(key, url);
+  return url;
 }
 
 const petUrlCache = new Map<string, string>();
