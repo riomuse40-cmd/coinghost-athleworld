@@ -2925,6 +2925,7 @@ export const Actions = {
           winRate: z.number(),
           rating: z.number(),
           ecoLabel: z.string(),
+          ecoLog: z.number(),
         }),
       ),
       myPvpRank: z.number(),
@@ -3028,6 +3029,7 @@ export const Actions = {
           winRate: winRate(f.matchWins, f.matchLosses),
           rating: f.rating,
           ecoLabel: playerOf.get(f.playerId)?.ecoLabel ?? "",
+          ecoLog: playerOf.get(f.playerId)?.ecoLog ?? 0,
         })),
         myPvpRank: myPvpIdx >= 0 ? myPvpIdx + 1 : 0,
       };

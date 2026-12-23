@@ -120,6 +120,19 @@ interface AccountState {
   viaGoogle?: boolean;
 }
 const ACCOUNT_KEY = "cg-account-v1";
+// economic power in ranking rows: complete notation,
+// exponent raised instead of a caret, never cut off
+function EcoCoins({ log }: { log: number }) {
+  const text = fmtLog10(log);
+  const [base, exp] = text.split("^");
+  return (
+    <span className="whitespace-nowrap">
+      経済力 {base}
+      {exp ? <sup>{exp}</sup> : null}枚
+    </span>
+  );
+}
+
 const makeAccountId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
@@ -5310,8 +5323,18 @@ export function App() {
         {/* settings: skins / pets / effects for coins, render quality, sound */}
         {settings && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
-              <div className="font-display text-[24px] font-black text-[#1d2b45]">設定</div>
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 pt-0 shadow-2xl">
+              <div className="cg-settings-head sticky top-0 z-10 -mx-6 flex items-center justify-between gap-3 bg-white/97 px-6 pb-2 pt-5">
+                <div className="font-display text-[24px] font-black text-[#1d2b45]">設定</div>
+                <button
+                  type="button"
+                  aria-label="設定を閉じる"
+                  className="shrink-0 rounded-full bg-[#f57c00] px-5 py-2 text-[15px] font-black text-white shadow active:scale-[0.97]"
+                  onClick={closeSettings}
+                >
+                  閉じる
+                </button>
+              </div>
               <div className="mt-3 text-[17px] font-black text-[#37474f]">
                 携帯モード／PCモード
               </div>
@@ -6557,9 +6580,7 @@ export function App() {
                                   ? ` ・ 勝率${r.winRate}%`
                                   : ""}
                                 {` ・ レート${r.rating} ・ ${r.kills}KO`}
-                                {r.ecoLabel
-                                  ? ` ・ 経済力 ${r.ecoLabel}枚`
-                                  : ""}
+                                {r.ecoLog > 0 ? <> ・ <EcoCoins log={r.ecoLog} /></> : ""}
                               </div>
                             </div>
                             <span className="shrink-0 text-[16px] font-black tabular-nums text-[#6a1b9a]">{fmtCoins(r.score)}</span>
@@ -6739,11 +6760,9 @@ export function App() {
                                 {hud?.rebirthUnlocked ? ` ・ 転生${e.rebirths}回` : ""}
                                 {hud?.rebirthUnlocked && e.altarLv > 0 ? ` ・ 祭壇Lv${e.altarLv}` : ""}
                               </span>
-                              <span className="block truncate text-[13px] font-bold tabular-nums text-[#7e57c2]">
+                              <span className="block text-[13px] font-bold tabular-nums text-[#7e57c2]">
                                 {hud?.duelUnlocked ? `PVP ${e.pvpWins}勝{e.pvpLosses}敗${e.pvpWins + e.pvpLosses > 0 ? ` ・ 勝率${e.pvpWinRate}%` : ""} ・ レート${e.rating}` : ""}
-                                {e.ecoLabel
-                                  ? `${hud?.duelUnlocked ? " ・ " : ""}経済力 ${e.ecoLabel}枚`
-                                  : ""}
+                                {e.ecoLog > 0 ? <>{hud?.duelUnlocked ? " ・ " : ""}<EcoCoins log={e.ecoLog} /></> : ""}
                               </span>
                             </span>
                             {e.online && (

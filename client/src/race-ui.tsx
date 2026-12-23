@@ -970,21 +970,21 @@ export function RaceScreen(props: {
     };
   }, [inGarage]);
 
-  // keyboard: arrows/AD steer, Shift alone is drift on the
-  // ground and JA (trick) off a ramp. Up/W/Space/Z/X never
-  // start a drift — holding them (accelerate habit, jump
-  // habit) used to break the kart loose unasked. Down/S
-  // brake, Esc back to the hall
+  // keyboard: arrows/AD steer, Shift is drift. The jump
+  // keys (Up/W/Space/Z/X) are the trick press alone and
+  // never start a drift, so JA can be pressed fresh off
+  // a ramp even while Shift is held through the drift.
+  // Down/S brake, Esc back to the hall
   useEffect(() => {
     const set = (key: string, down: boolean) => {
       const k = key.toLowerCase();
       const input = inputRef.current;
       if (k === "arrowleft" || k === "a") input.left = down;
       else if (k === "arrowright" || k === "d") input.right = down;
-      else if (k === "shift") {
-        input.drift = down;
+      else if (k === "shift") input.drift = down;
+      else if (k === "arrowup" || k === "w" || k === " " ||
+               k === "z" || k === "x")
         input.trick = down;
-      }
       else if (k === "arrowdown" || k === "s") input.brake = down;
       else return false;
       return true;
@@ -1654,15 +1654,12 @@ export function RaceScreen(props: {
             e.preventDefault();
             (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
             inputRef.current.drift = true;
-            inputRef.current.trick = true;
           }}
           onPointerUp={() => {
             inputRef.current.drift = false;
-            inputRef.current.trick = false;
           }}
           onPointerCancel={() => {
             inputRef.current.drift = false;
-            inputRef.current.trick = false;
           }}
         >
           ドリフト

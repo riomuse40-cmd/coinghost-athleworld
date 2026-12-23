@@ -27250,10 +27250,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       const flagCols = ["#e53935", "#f9a825", "#2e7d32", "#1e88e5"];
       for (let i = 0; i < 4; i++) {
         ctx.fillStyle = flagCols[i] as string;
-        const fx = d.x - 42 + i * 28;
+        const fx = d.x - 48 + i * 26;
         ctx.beginPath();
         ctx.moveTo(fx, d.y - 118);
-        ctx.lineTo(fx + 20, d.y - 110);
+        ctx.lineTo(fx + 18, d.y - 110);
         ctx.lineTo(fx, d.y - 102);
         ctx.closePath();
         ctx.fill();
