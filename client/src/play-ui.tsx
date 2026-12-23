@@ -685,7 +685,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="ギャンブルホールへ行く（遊び広場とは別の独立した賭け場）"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#c62828] text-[23px] text-white" : "bg-gradient-to-r from-[#8e0000] via-[#c62828] to-[#ef6c00] text-[21px] text-white shadow-[0_10px_28px_rgba(198,40,40,0.45)]"
+                  perf ? "bg-[#c62828] text-[23px] text-white" : "bg-gradient-to-r from-[#8e0000] via-[#c62828] to-[#ef6c00] text-[21px] text-white"
                 }`}
                 onClick={() => props.onOpenGamble?.()}
               >
@@ -711,7 +711,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="勝負アリーナ（機械と直接対決するエアホッケー・バッティング・PK・ボクシング）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white shadow-[0_10px_28px_rgba(173,20,87,0.45)]"
+                  perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white"
                 }`}
                 onClick={() => { setCategory("versus"); setTab("airhockey"); setResult(null); }}
               >
@@ -4609,7 +4609,7 @@ function drawPutt(
     }
   }
   // cup + flag: mown collar, dark cup with an inner
-  // shadow, and the course's own flag colour and emblem
+  // , and the course's own flag colour and emblem
   const [hx, hy] = course.hole;
   ctx.beginPath();
   ctx.arc(hx, hy, env.cupR + 9, 0, Math.PI * 2);
@@ -4747,7 +4747,7 @@ function drawPutt(
     for (const [tx, ty] of s.trail) ctx.lineTo(tx, ty);
     ctx.stroke();
   }
-  // ball with shadow and rolling stripe
+  // ball with and rolling stripe
   if (!s.holeDone || Math.hypot(s.ball.x - hx, s.ball.y - hy) > 1) {
     if (!perf) {
       ctx.beginPath();

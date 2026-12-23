@@ -284,7 +284,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
           className={`pointer-events-none absolute inset-x-0 top-3 text-center font-black tabular-nums ${
             phase === "crashed" ? "text-[#ef5350]" : perf ? "text-[#102027]" : "text-white"
           }`}
-          style={{ fontSize: perf ? 44 : 52, textShadow: perf ? "none" : "0 3px 14px rgba(0,0,0,0.6)" }}
+          style={{ fontSize: perf ? 44 : 52 }}
           role="status"
           aria-label={`現在の倍率 ${mult.toFixed(2)}倍`}
         >
@@ -943,7 +943,7 @@ export function TightropeGame(props: TightropeGameProps) {
       ctx.font = "900 19px 'M PLUS Rounded 1c', sans-serif";
       ctx.fillText("突風！", ax, 148);
     }
-    // bird: a shadow races over the clouds first, then
+    // bird: a races over the clouds first, then
     // the body sweeps across during the swoop
     if (s.birdPhase !== "none") {
       const prog = s.birdPhase === "warn"

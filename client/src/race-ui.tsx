@@ -1245,7 +1245,7 @@ export function RaceScreen(props: {
                 aria-label={mode === "ta" ? "タイムアタックスタート" : "グランプリスタート"}
                 disabled={starting}
                 onClick={() => void startRace()}
-                className={`mt-4 w-full rounded-3xl py-4 text-[22px] font-black text-white shadow-lg active:scale-[0.98] disabled:opacity-60 ${
+                className={`mt-4 w-full rounded-3xl py-4 text-[22px] font-black text-white active:scale-[0.98] disabled:opacity-60 ${
                   mode === "ta" ? "bg-[#0277bd]" : "bg-[#c62828]"
                 }`}
               >
@@ -1593,7 +1593,7 @@ export function RaceScreen(props: {
               aria-label={mode === "ta" ? "タイムアタックスタート" : "レーススタート"}
               disabled={starting}
               onClick={() => void startRace()}
-              className={`mt-6 w-full rounded-3xl py-4 text-[24px] font-black text-white shadow-lg active:scale-[0.98] disabled:opacity-60 ${
+              className={`mt-6 w-full rounded-3xl py-4 text-[24px] font-black text-white active:scale-[0.98] disabled:opacity-60 ${
                 mode === "ta" ? "bg-[#0277bd]" : "bg-[#c62828]"
               }`}
             >
@@ -1670,7 +1670,7 @@ export function RaceScreen(props: {
 
       {result && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-[430px] rounded-3xl border-2 border-[#c9a227] bg-[#1d2b45] p-5 text-white shadow-2xl">
+          <div className="w-full max-w-[430px] rounded-3xl border-2 border-[#c9a227] bg-[#1d2b45] p-5 text-white ">
             <div className="text-center">
               <div className="text-[17px] font-black tracking-wide text-[#ffd54f]">
                 {result.mode === "ta"

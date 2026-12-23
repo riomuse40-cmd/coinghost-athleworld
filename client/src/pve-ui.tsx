@@ -1485,7 +1485,7 @@ function DefenseInner(props: PveGameProps & { loadout: Loadout }) {
       const bob = perf ? 0 : Math.sin(now / 170 + m.phase * 3) * 2.2;
       const cy = m.y + bob;
       if (!perf) {
-        // soft contact shadow under the body
+        // soft contact under the body
         ctx.fillStyle = "rgba(4,8,20,0.30)";
         ctx.beginPath();
         ctx.ellipse(m.x, m.y + m.r * 0.95, m.r * 0.85, m.r * 0.24, 0, 0, Math.PI * 2);
@@ -6254,7 +6254,7 @@ function SlashInner(props: PveGameProps & {
           : s.cpuMode === "recover" ? "recover" : "idle";
         const cpuStyle = SLASH_STYLES[opp.tier - 1] as SlashStyle;
         const cpuPoseAge = (now - s.cpuModeAt) / 1000;
-        // shadow double for the feint swordsman
+        // feint double for the swordsman
         if (opp.special === "shadow" && s.cpuMode === "telegraph" && !perf) {
           ctx.globalAlpha = 0.32;
           drawFighter(ctx, s.cpuX - 120, -1, opp.body, opp.robe, opp.accent,
@@ -6424,11 +6424,8 @@ function SlashInner(props: PveGameProps & {
           ctx.textAlign = "center";
           ctx.fillStyle = perf ? "#102027" : "#ffd54f";
           if (!perf) {
-            ctx.shadowColor = "rgba(0,0,0,0.6)";
-            ctx.shadowBlur = 6;
           }
           ctx.fillText(`${s.wins}連勝`, W / 2, 64);
-          ctx.shadowBlur = 0;
         }
         for (const p of s.popups) {
           ctx.globalAlpha = Math.max(0, 1 - p.life / 0.95);

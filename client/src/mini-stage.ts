@@ -1,37 +1,15 @@
 // Shared stage dressing for the eleven published plaza
 // games (2026-12-21 visual pass): one controlled finish
 // layer so every game reads as a lit stage instead of
-// flat shapes on a flat field — a soft top light, a
-// vignette that deepens the corners, a ground shadow
-// band, a double inner frame with corner diamonds in
+// flat shapes on a flat field — a double inner frame
+// with corner diamonds in
 // the game's accent colour, and drifting star dust.
 // Pure canvas paths, no images. パフォーマンス draws
 // nothing at all (flat shapes, big text, white field);
-// 軽量 draws only the frame and the ground band (two
-// cheap fills, no gradient, no dust) so light settings
+// 軽量 draws only the frame (two cheap strokes, no
+// dust) so light settings
 // stay light. きれいMAX resolution is untouched: this
 // layer only paints inside the existing canvas.
-
-const vignetteCache = new WeakMap<
-  CanvasRenderingContext2D,
-  { w: number; h: number; grad: CanvasGradient }
->();
-
-function vignette(
-  ctx: CanvasRenderingContext2D, w: number, h: number,
-): CanvasGradient {
-  const hit = vignetteCache.get(ctx);
-  if (hit && hit.w === w && hit.h === h) return hit.grad;
-  const grad = ctx.createRadialGradient(
-    w / 2, h * 0.42, Math.min(w, h) * 0.34,
-    w / 2, h * 0.5, Math.max(w, h) * 0.78,
-  );
-  grad.addColorStop(0, "rgba(0,0,0,0)");
-  grad.addColorStop(0.72, "rgba(4,8,20,0.10)");
-  grad.addColorStop(1, "rgba(4,8,20,0.34)");
-  vignetteCache.set(ctx, { w, h, grad });
-  return grad;
-}
 
 // Finish pass, called at the very end of each game's
 // draw (after entities, particles and popups). Accent
@@ -46,18 +24,6 @@ export function stageFinish(
   if (perf) return;
   ctx.save();
   if (!light) {
-    // top light: a soft beam widening from the top edge
-    const beam = ctx.createLinearGradient(0, 0, 0, h * 0.62);
-    beam.addColorStop(0, "rgba(255,248,225,0.13)");
-    beam.addColorStop(1, "rgba(255,248,225,0)");
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.30, 0);
-    ctx.lineTo(w * 0.70, 0);
-    ctx.lineTo(w * 0.94, h * 0.62);
-    ctx.lineTo(w * 0.06, h * 0.62);
-    ctx.closePath();
-    ctx.fill();
     // star dust drifting slowly upward, deterministic
     ctx.fillStyle = "rgba(255,248,225,0.5)";
     for (let i = 0; i < 26; i++) {
@@ -69,15 +35,7 @@ export function stageFinish(
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // vignette deepens the corners
-    ctx.fillStyle = vignette(ctx, w, h);
-    ctx.fillRect(0, 0, w, h);
   }
-  // ground shadow band along the bottom edge
-  ctx.fillStyle = light ? "rgba(4,8,20,0.10)" : "rgba(4,8,20,0.20)";
-  ctx.fillRect(0, h - 10, w, 10);
-  ctx.fillStyle = light ? "rgba(4,8,20,0.05)" : "rgba(4,8,20,0.10)";
-  ctx.fillRect(0, h - 22, w, 12);
   // double inner frame in the stage accent
   ctx.strokeStyle = accent;
   ctx.globalAlpha = light ? 0.35 : 0.55;
@@ -103,7 +61,7 @@ export function stageFinish(
   ctx.restore();
 }
 
-// Soft contact shadow under a body, so fighters, balls
+// Minimal foot mark under a body, so fighters, balls
 // and mallets sit on the stage instead of floating.
 export function stageShadow(
   ctx: CanvasRenderingContext2D,
@@ -112,13 +70,9 @@ export function stageShadow(
 ): void {
   if (perf) return;
   ctx.save();
-  ctx.fillStyle = "rgba(4,8,20,0.28)";
+  ctx.fillStyle = "rgba(4,8,20,0.18)";
   ctx.beginPath();
   ctx.ellipse(x, y, rx, Math.max(3, rx * 0.24), 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(4,8,20,0.16)";
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx * 1.45, Math.max(4, rx * 0.34), 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }

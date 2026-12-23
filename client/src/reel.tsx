@@ -66,8 +66,8 @@ export function ReelColumn(props: {
                 ...(win
                   ? {
                       background: "#fff8e1",
-                      boxShadow:
-                        "inset 0 0 0 4px #f9a825, inset 0 0 22px rgba(249,168,37,0.85)",
+                      outline: "4px solid #f9a825",
+                      outlineOffset: "-4px",
                     }
                   : {}),
               }}

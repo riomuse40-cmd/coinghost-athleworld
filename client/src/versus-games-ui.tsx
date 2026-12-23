@@ -398,7 +398,7 @@ export function Connect4Game({ perf, power, fee, onFinish }: CardGameProps) {
       </Hud>
       <div
         className={`mx-auto mt-2 max-w-[560px] rounded-3xl p-3 ${
-          perf ? "bg-[#eceff1]" : "bg-gradient-to-b from-[#1565c0] to-[#0d2b5c] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+          perf ? "bg-[#eceff1]" : "bg-gradient-to-b from-[#1565c0] to-[#0d2b5c]"
         }`}
       >
         <div className="grid grid-cols-7 gap-1.5">
@@ -427,12 +427,12 @@ export function Connect4Game({ perf, power, fee, onFinish }: CardGameProps) {
                 } ${
                   v === 1
                     ? perf ? "bg-[#f9a825] text-white"
-                      : "bg-[radial-gradient(circle_at_35%_30%,#fff59d,#f9a825_55%,#e65100)] text-white shadow-[inset_0_-4px_8px_rgba(0,0,0,0.35)]"
+                      : "bg-[radial-gradient(circle_at_35%_30%,#fff59d,#f9a825_55%,#e65100)] text-white"
                     : v === 2
                       ? perf ? "bg-[#e53935] text-white"
-                        : "bg-[radial-gradient(circle_at_35%_30%,#ffcdd2,#e53935_55%,#8e0000)] text-white shadow-[inset_0_-4px_8px_rgba(0,0,0,0.35)]"
+                        : "bg-[radial-gradient(circle_at_35%_30%,#ffcdd2,#e53935_55%,#8e0000)] text-white"
                       : perf ? "bg-white"
-                        : "bg-[#0a1f42] shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)]"
+                        : "bg-[#0a1f42]"
                 } ${i === lastIdx && v !== 0 && !perf ? "stone-drop ring-4 ring-white" : ""} ${winCells.includes(i) ? "ring-4 ring-[#ffd54f] scale-110" : ""}`}
               >
                 {v === 0 ? "" : "★"}
@@ -8500,7 +8500,7 @@ export function HitBlowGame({ perf, power, fee, onFinish }: CardGameProps) {
       </Hud>
       <div
         className={`mx-auto mt-2 max-w-[560px] rounded-3xl p-4 ${
-          perf ? "bg-[#eceff1]" : "bg-gradient-to-b from-[#263238] to-[#102027] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+          perf ? "bg-[#eceff1]" : "bg-gradient-to-b from-[#263238] to-[#102027]"
         }`}
       >
         <div className="flex justify-center gap-2" role="status" aria-label="入力中の数字">

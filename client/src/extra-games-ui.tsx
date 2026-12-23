@@ -1583,7 +1583,7 @@ export function PongGame(props: PongProps) {
 
 // Canvas drawing for the pong match: the opponent's
 // table colours and name, a dressed opponent across the
-// net, ball shadow and spin colour, the 読み landing
+// net, ball and spin colour, the 読み landing
 // marker, and the player's racket in the foreground.
 // パフォーマンス is flat shapes on white with only the
 // necessary marks; 軽量 drops trail and shake.
@@ -2030,7 +2030,7 @@ function drawPong(
     }
     ctx.globalAlpha = 1;
   }
-  // ball shadow and ball; spin shows as colour
+  // ball and ball; spin shows as colour
   const sh = proj(b.x, b.y, 0);
   ctx.fillStyle = perf ? "rgba(16,32,39,0.25)" : "rgba(0,0,0,0.35)";
   ctx.beginPath();

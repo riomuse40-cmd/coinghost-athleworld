@@ -768,7 +768,7 @@ export function GambleHall(props: GambleHallProps) {
       // cg-max-hall-2355: lacquered cabinet panels at
       // きれいMAX only — deep gradient, gold edge light,
       // inner top sheen; other qualities keep the flat panel
-      ? "bg-[linear-gradient(168deg,#2c1a56_0%,#1a1033_46%,#0d0620_100%)] text-white ring-1 ring-[#ffd54f]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-22px_34px_rgba(0,0,0,0.55),0_16px_38px_rgba(0,0,0,0.5)]"
+      ? "bg-[linear-gradient(168deg,#2c1a56_0%,#1a1033_46%,#0d0620_100%)] text-white ring-1 ring-[#ffd54f]/60"
       : "bg-[#1a1033]/92 text-white ring-1 ring-[#ffd54f]/40";
   const chip = (active: boolean) =>
     `shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 font-black tabular-nums active:scale-[0.97] sm:px-3.5 sm:py-2 ${
@@ -787,7 +787,7 @@ export function GambleHall(props: GambleHallProps) {
       className={`cg-cabinet group relative overflow-hidden rounded-t-[2rem] rounded-b-2xl text-left active:scale-[0.985] ${
         perf
           ? "border-4 border-[#102027] bg-white text-[#102027]"
-          : `text-white ring-2 ${pretty ? "bg-[linear-gradient(165deg,#4a2a7a_0%,#2a1650_38%,#150a2e_72%,#0d0620_100%)] ring-[#ffd54f]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-18px_28px_rgba(0,0,0,0.55),0_18px_36px_rgba(0,0,0,0.5)]" : "bg-gradient-to-b from-[#2a1650] via-[#1a1033] to-[#0d0620] ring-white/15"} ${hot && pretty ? "cabinet-hot" : ""}`
+          : `text-white ring-2 ${pretty ? "bg-[linear-gradient(165deg,#4a2a7a_0%,#2a1650_38%,#150a2e_72%,#0d0620_100%)] ring-[#ffd54f]/35" : "bg-gradient-to-b from-[#2a1650] via-[#1a1033] to-[#0d0620] ring-white/15"} ${hot && pretty ? "cabinet-hot" : ""}`
       }`}
       onClick={onClick}
     >
@@ -806,7 +806,7 @@ export function GambleHall(props: GambleHallProps) {
         ))}
       </span>
       <span className={`block px-3 pt-1 text-center font-black leading-tight ${perf ? "text-[22px]" : "text-[20px]"}`}
-        style={perf ? undefined : { color: "#ffd54f", textShadow: `0 0 12px ${color}` }}>
+        style={perf ? undefined : { color: "#ffd54f" }}>
         {name}
       </span>
       {/* screen */}
@@ -814,12 +814,10 @@ export function GambleHall(props: GambleHallProps) {
         perf ? "border-[3px] border-[#102027] bg-[#eceff1]"
           : "bg-[radial-gradient(circle_at_50%_35%,#263238,#050a14_75%)] ring-2 ring-black/60"
       }`}>
-        {pretty && <span aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0.06)_32%,transparent_55%),radial-gradient(circle_at_50%_110%,rgba(255,213,79,0.35),transparent_60%)] shadow-[inset_0_0_0_2px_rgba(255,213,79,0.25),inset_0_-14px_22px_rgba(0,0,0,0.65),inset_0_10px_16px_rgba(255,255,255,0.10)]" />}
-        {pretty && <span aria-hidden className="pointer-events-none absolute inset-0 opacity-25 bg-[repeating-linear-gradient(180deg,rgba(255,255,255,0.10)_0_1px,transparent_1px_4px)]" />}
         <span
           aria-hidden
           className={`relative font-black ${perf ? "text-[54px]" : "text-[58px]"}`}
-          style={perf ? { color: "#102027" } : { color, textShadow: `0 0 22px ${color}` }}
+          style={perf ? { color: "#102027" } : { color }}
         >
           {symbol}
         </span>
@@ -832,12 +830,11 @@ export function GambleHall(props: GambleHallProps) {
       </span>
       {/* coin slot, lever and stool */}
       <span className="flex items-center justify-center gap-3 pb-2.5 pt-1" aria-hidden>
-        <span className={`inline-block h-7 w-2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f] shadow-[0_0_8px_#ffd54f]"}`} />
+        <span className={`inline-block h-7 w-2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f]"}`} />
         <span className={`inline-block h-3.5 w-3.5 rounded-full ${perf ? "bg-[#102027]" : ""}`}
-          style={perf ? undefined : { background: color, boxShadow: `0 0 10px ${color}` }} />
+          style={perf ? undefined : { background: color }} />
         <span className={`inline-block h-2 w-16 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
       </span>
-      {pretty && <span aria-hidden className="block h-3 bg-[linear-gradient(180deg,rgba(255,213,79,0.35),transparent)]" style={{ boxShadow: `0 -6px 18px ${color}55` }} />}
     </button>
   );
 
@@ -921,7 +918,7 @@ export function GambleHall(props: GambleHallProps) {
       </div>
       <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
         <span aria-hidden className={`font-black leading-none ${perf ? "text-[28px] sm:text-[34px]" : "text-[28px] sm:text-[36px]"}`}
-          style={perf ? { color: "#102027" } : { color, textShadow: `0 0 18px ${color}` }}>
+          style={perf ? { color: "#102027" } : { color }}>
           {symbol}
         </span>
         <span className={`font-black ${perf ? "text-[20px] sm:text-[24px]" : "text-[19px] text-[#ffd54f] sm:text-[22px]"}`}>
@@ -1086,7 +1083,7 @@ export function GambleHall(props: GambleHallProps) {
                 }}>★</span>
             ))}
             <div className="dopa-pop absolute inset-x-0 top-[18%] text-center font-black text-[#ffd54f]"
-              style={{ fontSize: 54, textShadow: "0 4px 0 #b71c1c, 0 0 34px rgba(255,213,79,0.9)" }}>
+              style={{ fontSize: 54 }}>
               {bigWin.mul >= 30 ? "超大当たり！" : "大当たり！"}
               <span className="block text-[34px] text-white">
                 {bigWin.mul.toFixed(1)}倍
@@ -1240,7 +1237,6 @@ export function GambleHall(props: GambleHallProps) {
                 style={{
                   top: `calc(${leverPull * 72}% + 6px)`,
                   background: perf ? "#c62828" : "radial-gradient(circle at 35% 30%, #ff8a80, #c62828 65%)",
-                  boxShadow: perf ? "none" : "0 4px 12px rgba(0,0,0,0.55), 0 0 14px rgba(229,57,53,0.65)",
                   transition: leverDrag ? "none"
                     : leverPull > 0 ? "top 0.16s cubic-bezier(0.55,0,0.85,0.36), transform 0.16s ease-in"
                     : "top 0.46s cubic-bezier(0.18,1.9,0.36,1), transform 0.46s cubic-bezier(0.18,1.9,0.36,1)",
@@ -1260,7 +1256,7 @@ export function GambleHall(props: GambleHallProps) {
               <button key={label} type="button"
                 aria-label={`${label}リールを止める`}
                 disabled={!spinning || stopped[col]}
-                className={`rounded-2xl py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[19px]" : "bg-[#283593] text-[18px] shadow"}`}
+                className={`rounded-2xl py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[19px]" : "bg-[#283593] text-[18px] "}`}
                 onClick={() => stopReel(col)}>
                 {stopped[col] && spinning ? "停止" : `${label}を止める`}
               </button>

@@ -636,7 +636,7 @@ function WeaponShop({
             aria-label={`目玉の武器「${featured.name}」をコイン${fmtPrice(featured.price)}枚で買う`}
             disabled={(hud?.coins ?? 0) < featured.price}
             onClick={() => onBuy(featured.id)}
-            className="mt-3 w-full rounded-full bg-[#ffd93b] py-3 text-[17px] font-black tabular-nums text-[#5d4037] shadow active:scale-[0.98] disabled:opacity-45">
+            className="mt-3 w-full rounded-full bg-[#ffd93b] py-3 text-[17px] font-black tabular-nums text-[#5d4037] active:scale-[0.98] disabled:opacity-45">
             {fmtCoins(featured.price)}枚で買う
           </button>
         </div>
@@ -852,19 +852,22 @@ function MiniMap({ hud, tall, onSpot }: {
   );
 }
 
-// 星屑の塔の地図: every discovered floor drawn from its
-// real terrain rectangles over that floor's real sky
-// colours — the same shapes and background the player
-// sees in the tower, stacked top floor first. Undiscovered
-// floors (and the duel arena before it is found) are absent.
+// 星屑の塔の地図: the floor the fox is on fills the main
+// view, drawn from its real terrain rectangles over that
+// floor's real sky colours. Reached floors sit in a row
+// above it; picking one swaps the main view to that
+// floor's similar terrain, and the current floor's button
+// brings the view back. Unreached floors (and the duel
+// arena before it is found) never appear in the row.
 const FLOOR_TONE: Record<string, string> = {
   ground: "#e8ddc4", platform: "#e8ddc4", brick: "#b8a888",
 };
-function floorSky(id: number, hud: HudState | null) {
-  return hud?.mini.floors.find((f) => f.id === id);
+function floorLabel(id: number) {
+  return id === 8 ? "頂上・星冠" : id === 7 ? "星屑の秘回廊" : `${id}階`;
 }
 function CathedralMap({ hud }: { hud: HudState | null }) {
-  const floors = [...(hud?.mini.floors ?? [])].sort((a, b) => b.id - a.id);
+  const floors = [...(hud?.mini.floors ?? [])].sort((a, b) => a.id - b.id);
+  const [picked, setPicked] = useState<number | null>(null);
   const tone: Record<string, string> = {
     ...FLOOR_TONE, platform: "#d8cdb2",
     seal: "#8d8272", cloud: "#eaf6fb", ice: "#cfeefb",
@@ -872,39 +875,66 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
   };
   if (!floors.length)
     return <p className="text-[15px] font-bold text-white/70">地図は塔に入ると描かれる</p>;
+  const currentId = hud?.mini.floorId;
+  const shown = floors.find((f) => f.id === picked)
+    ?? floors.find((f) => f.id === currentId)
+    ?? floors[0]!;
   return (
-    <div className="grid gap-2" role="img"
-      aria-label="星屑の塔の地図。行ったことのある階の地形と背景色をそのまま描いた図">
-      {floors.map((f) => (
-        <figure key={f.id} className="overflow-hidden rounded-xl ring-1 ring-[#c9a227]/50">
-          <div className="overflow-x-auto">
-          <svg viewBox={`${f.left} ${f.top} ${f.width} ${f.height}`}
-            className="block" style={{ height: "8rem", width: `max(100%, calc(8rem * ${f.width} / ${f.height}))` }} preserveAspectRatio="xMidYMid meet"
-            aria-label={`${f.id === 8 ? "頂上" : f.id === 7 ? "秘回廊" : `${f.id}階`}の地形`}>
-            <defs>
-              <linearGradient id={`floorSky${f.id}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor={floorSky(f.id, hud)?.skyTop ?? f.skyTop} />
-                <stop offset="1" stopColor={f.skyBot} />
-              </linearGradient>
-            </defs>
-            <rect x={f.left} y={f.top} width={f.width} height={f.height}
-              fill={`url(#floorSky${f.id})`} />
-            {f.terrain.map((r, i) => (
-              <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h}
-                fill={tone[r.k] ?? "#d8cdb2"} opacity={0.95} />
-            ))}
-            {hud && hud.mini.floorId === f.id && (
-              <circle cx={hud.mini.px} cy={hud.mini.py - 60} r="90"
-                fill="#f57c00" stroke="#ffffff" strokeWidth="26" />
-            )}
-          </svg>
-          </div>
-          <figcaption className="flex items-center justify-between bg-[#0d1230] px-2.5 py-1 text-[13.5px] font-black text-[#e8ddc4]">
-            <span>{f.id === 8 ? "頂上・星冠" : f.id === 7 ? "星屑の秘回廊" : `${f.id}階`}</span>
-            {hud?.mini.floorId === f.id && <span className="text-[#ffb74d]">いまここ</span>}
-          </figcaption>
-        </figure>
-      ))}
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-1.5"
+        role="group" aria-label="地図に表示する階">
+        {floors.map((f) => (
+          <button key={f.id} type="button"
+            aria-label={`${floorLabel(f.id)}の地図を表示`}
+            aria-pressed={shown.id === f.id}
+            className={`h-10 rounded-full px-3.5 text-[14.5px] font-black ${
+              shown.id === f.id
+                ? "bg-[#e3c565] text-[#3d2f08]"
+                : "bg-white/10 text-white ring-1 ring-[#c9a227]/60 active:bg-white/20"
+            }`}
+            onClick={() => setPicked(f.id === currentId ? null : f.id)}>
+            {floorLabel(f.id)}
+            {f.id === currentId && <span className="ml-1 text-[12px]">いまここ</span>}
+          </button>
+        ))}
+        {picked !== null && picked !== currentId && (
+          <button type="button"
+            aria-label="いまいる階の地図に戻す"
+            className="h-10 rounded-full bg-[#f57c00] px-3.5 text-[14.5px] font-black text-white active:brightness-110"
+            onClick={() => setPicked(null)}>
+            いまいる階に戻す
+          </button>
+        )}
+      </div>
+      <figure className="overflow-hidden rounded-xl ring-1 ring-[#c9a227]/50">
+        <div className="overflow-x-auto">
+        <svg viewBox={`${shown.left} ${shown.top} ${shown.width} ${shown.height}`}
+          className="block" style={{ height: "18rem", width: `max(100%, calc(18rem * ${shown.width} / ${shown.height}))` }} preserveAspectRatio="xMidYMid meet"
+          role="img"
+          aria-label={`${floorLabel(shown.id)}の地形と背景色をそのまま描いた地図`}>
+          <defs>
+            <linearGradient id={`floorSky${shown.id}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={shown.skyTop} />
+              <stop offset="1" stopColor={shown.skyBot} />
+            </linearGradient>
+          </defs>
+          <rect x={shown.left} y={shown.top} width={shown.width} height={shown.height}
+            fill={`url(#floorSky${shown.id})`} />
+          {shown.terrain.map((r, i) => (
+            <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h}
+              fill={tone[r.k] ?? "#d8cdb2"} opacity={0.95} />
+          ))}
+          {hud && hud.mini.floorId === shown.id && (
+            <circle cx={hud.mini.px} cy={hud.mini.py - 60} r="90"
+              fill="#f57c00" stroke="#ffffff" strokeWidth="26" />
+          )}
+        </svg>
+        </div>
+        <figcaption className="flex items-center justify-between bg-[#0d1230] px-2.5 py-1.5 text-[15px] font-black text-[#e8ddc4]">
+          <span>{floorLabel(shown.id)}</span>
+          {hud?.mini.floorId === shown.id && <span className="text-[#ffb74d]">いまここ</span>}
+        </figcaption>
+      </figure>
       {hud?.duelFound && (
         <p className="px-1 text-[13.5px] font-bold text-white/60">
           決闘場は地下。1階の集いの広間と3階の左端から入れる
@@ -913,7 +943,6 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
     </div>
   );
 }
-
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2994,8 +3023,8 @@ export function App() {
     };
     return (
       <div className={dark
-        ? "mt-3 border-2 border-[#80deea]/80 bg-[#0a2436]/90 p-3.5 text-left shadow-lg"
-        : "mt-4 rounded-2xl border-2 border-[#0277bd] bg-[#e1f5fe] p-3.5 text-left shadow"}>
+        ? "mt-3 border-2 border-[#80deea]/80 bg-[#0a2436]/90 p-3.5 text-left "
+        : "mt-4 rounded-2xl border-2 border-[#0277bd] bg-[#e1f5fe] p-3.5 text-left "}>
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <span className={`whitespace-nowrap text-[19px] font-black ${label}`}>
             引き継ぎコード
@@ -3013,7 +3042,7 @@ export function App() {
             type="button"
             aria-expanded={transferOpen}
             aria-label="引き継ぎコードを書き出す"
-            className="rounded-full bg-[#0277bd] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98]"
+            className="rounded-full bg-[#0277bd] py-3 text-[16.5px] font-black text-white active:scale-[0.98]"
             onClick={openTransfer}
           >
             コードを書き出す
@@ -3022,7 +3051,7 @@ export function App() {
             type="button"
             aria-expanded={transferOpen}
             aria-label="引き継ぎコードを読み込む"
-            className="rounded-full bg-[#f57c00] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98]"
+            className="rounded-full bg-[#f57c00] py-3 text-[16.5px] font-black text-white active:scale-[0.98]"
             onClick={openTransfer}
           >
             コードを読み込む
@@ -3038,7 +3067,7 @@ export function App() {
             </p>
             <button
               type="button"
-              className="mt-2 w-full rounded-full bg-[#0277bd] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+              className="mt-2 w-full rounded-full bg-[#0277bd] py-3 text-[16.5px] font-black text-white active:scale-[0.98] disabled:opacity-50"
               disabled={exportBusy || !loaded}
               onClick={() => void exportTransfer()}
             >
@@ -3062,7 +3091,7 @@ export function App() {
                 />
                 <button
                   type="button"
-                  className="mt-1.5 w-full rounded-full bg-[#43a047] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98]"
+                  className="mt-1.5 w-full rounded-full bg-[#43a047] py-3 text-[16.5px] font-black text-white active:scale-[0.98]"
                   onClick={() => void copyExportCode(dark)}
                 >
                   {copiedCode ? "コピーした！" : "コードをコピー"}
@@ -3095,7 +3124,7 @@ export function App() {
                     aria-label={`スロット${slot}に読み込む`}
                     className={`flex-1 rounded-full py-2.5 text-[15.5px] font-black active:scale-[0.97] ${
                       importDest === slot
-                        ? "bg-[#f57c00] text-white shadow ring-2 ring-[#ffd93b]"
+                        ? "bg-[#f57c00] text-white ring-2 ring-[#ffd93b]"
                         : dark
                           ? "bg-white/15 text-white"
                           : "bg-white text-[#37474f] ring-1 ring-[#cfd8dc]"
@@ -3117,7 +3146,7 @@ export function App() {
               {!importPending ? (
                 <button
                   type="button"
-                  className="mt-2 w-full rounded-full bg-[#f57c00] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                  className="mt-2 w-full rounded-full bg-[#f57c00] py-3 text-[16.5px] font-black text-white active:scale-[0.98] disabled:opacity-50"
                   disabled={!importText.trim() || importBusy || !loaded}
                   onClick={() => void checkImport()}
                 >
@@ -3147,7 +3176,7 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      className="rounded-full bg-[#c62828] py-3 text-[15.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                      className="rounded-full bg-[#c62828] py-3 text-[15.5px] font-black text-white active:scale-[0.98] disabled:opacity-50"
                       disabled={importBusy}
                       aria-label={`スロット${importDest}に上書きして読み込む`}
                       onClick={() => void applyImport()}
@@ -3178,8 +3207,8 @@ export function App() {
 
   const slotPicker = (dark: boolean) => (
     <div className={dark
-      ? "mt-3 border-2 border-[#e3c565] bg-[#141c3d]/95 p-3.5 text-left shadow-lg"
-      : "mt-4 rounded-2xl border-2 border-[#c9a227] bg-[#fff8e1] p-3.5 text-left shadow"}>
+      ? "mt-3 border-2 border-[#e3c565] bg-[#141c3d]/95 p-3.5 text-left "
+      : "mt-4 rounded-2xl border-2 border-[#c9a227] bg-[#fff8e1] p-3.5 text-left "}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <span className={`whitespace-nowrap text-[19px] font-black ${dark ? "text-[#f4ecd8]" : "text-[#3d2f08]"}`}>
           セーブスロット
@@ -3229,7 +3258,7 @@ export function App() {
               ) : (
                 <span className="flex shrink-0 flex-col gap-1.5">
                   {!current && info?.exists && (
-                    <button type="button" disabled={!loaded} className="rounded-full bg-[#f57c00] px-3.5 py-2 text-[15px] font-black text-white shadow active:scale-[0.97] disabled:opacity-50"
+                    <button type="button" disabled={!loaded} className="rounded-full bg-[#f57c00] px-3.5 py-2 text-[15px] font-black text-white active:scale-[0.97] disabled:opacity-50"
                       aria-label={`スロット${slot}の続きから遊ぶ`}
                       onClick={() => void switchSlot(slot, false)}>続きから</button>
                   )}
@@ -4219,7 +4248,7 @@ export function App() {
                 配達便
               </button>
           </div>
-          <div className={`cg-hud-info flex max-w-[min(54vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`cg-hud-info flex max-w-[min(46vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}
@@ -4391,7 +4420,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className="cg-minimap absolute right-2.5 top-[10.75rem] h-28 w-40 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 shadow-lg active:bg-[#0d1230] [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-36"
+          className="cg-minimap absolute right-2.5 top-[10.75rem] h-[8.5rem] w-48 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:h-28 [@media(max-height:720px)]:w-40"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -4430,7 +4459,7 @@ export function App() {
             type="button"
             aria-label={`${hud.interact}（Eキー）`}
             onClick={() => gameRef.current?.interact()}
-            className={`cg-interact absolute ${isMobileKeys ? "bottom-[11.75rem]" : "bottom-24"} right-3 max-w-[62vw] truncate whitespace-nowrap rounded-full bg-[#ffd93b] px-6 py-3.5 text-[17px] font-black text-[#5d4037] shadow-lg ring-2 ring-white/70 active:scale-[0.97]`}
+            className={`cg-interact absolute ${isMobileKeys ? "bottom-[11.75rem]" : "bottom-24"} right-3 max-w-[62vw] truncate whitespace-nowrap rounded-full bg-[#ffd93b] px-6 py-3.5 text-[17px] font-black text-[#5d4037] ring-2 ring-white/70 active:scale-[0.97]`}
           >
             {hud.interact}
             <span className="ml-2 rounded-md bg-[#5d4037]/15 px-1.5 py-0.5 text-[13px]">E</span>
@@ -4454,7 +4483,7 @@ export function App() {
 
         {emoteWheel && (
           <div className="absolute inset-0 z-50 flex items-end justify-center bg-[#1d2b45]/45 p-4 pb-safe" role="dialog" aria-label="エモート選択盤">
-            <div className="w-full max-w-md rounded-[1.6rem] bg-white/97 p-4 shadow-2xl">
+            <div className="w-full max-w-md rounded-[1.6rem] bg-white/97 p-4 ">
               <div className="text-[17px] font-black text-[#1d2b45]">エモートを選ぶ</div>
               <div className="mt-2.5 grid grid-cols-2 gap-2">
                 <button type="button" aria-label="いつものあいさつを発動"
@@ -4643,7 +4672,7 @@ export function App() {
               onClick={() => {
                 if (gameRef.current?.leaveArena()) openOnline("arena");
               }}
-              className="rounded-full bg-[#ffd93b] px-4 py-2.5 text-[15.5px] font-black text-[#4e2a00] shadow ring-2 ring-white/70 active:scale-[0.97]"
+              className="rounded-full bg-[#ffd93b] px-4 py-2.5 text-[15.5px] font-black text-[#4e2a00] ring-2 ring-white/70 active:scale-[0.97]"
             >
               ロビーへ戻る
             </button>
@@ -4717,8 +4746,8 @@ export function App() {
 
         {/* title / start overlay */}
         {!started && !panelOpen && (
-          <div className={`cg-title-wrap absolute inset-0 flex overflow-y-auto bg-[#070b1e]/55 px-4 pb-safe-offset-4 pt-safe-offset-4 ${hud?.quality === "performance" ? "" : "title-rays"}`}>
-            <div className="cg-title-panel m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-4 text-center text-white shadow-2xl sm:px-7">
+          <div className={`cg-title-wrap absolute inset-0 flex overflow-y-auto px-4 pb-safe-offset-4 pt-safe-offset-4`}>
+            <div className="cg-title-panel m-auto w-full max-w-md border border-[#c9a227]/80 bg-[#0d1230]/95 px-5 py-4 text-center text-white sm:px-7">
               <div className="mx-auto mb-3 flex items-center justify-center gap-3 text-[#c9a227]">
                 <span className="h-px w-12 bg-[#c9a227]/70" />
                 <span className="text-[15px] font-black tracking-[0.35em]">星屑の塔</span>
@@ -4744,7 +4773,7 @@ export function App() {
                 type="button"
                 disabled={!loaded || googleAuth === null || googleReloginNeeded}
                 onClick={start}
-                className="cg-title-start font-display mt-4 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-3.5 text-[22px] font-black tracking-[0.2em] text-[#fff8e1] shadow-lg transition active:scale-[0.98] disabled:opacity-50"
+                className="cg-title-start font-display mt-4 w-full border border-[#e3c565] bg-gradient-to-b from-[#a8841c] to-[#6e5510] py-3.5 text-[22px] font-black tracking-[0.2em] text-[#fff8e1] transition active:scale-[0.98] disabled:opacity-50"
               >
                 {!loaded
                   ? "読み込み中…"
@@ -4830,7 +4859,7 @@ export function App() {
                     type="button"
                     aria-label="Googleでログインして今の狐を紐付ける"
                     onClick={() => void googleLogin()}
-                    className="mx-auto mt-2 flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-[15.5px] font-black text-[#1d2b45] shadow active:scale-[0.98]"
+                    className="mx-auto mt-2 flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-[15.5px] font-black text-[#1d2b45] active:scale-[0.98]"
                   >
                     <span aria-hidden="true" className="font-black">
                       <span className="text-[#4285f4]">G</span>
@@ -4991,7 +5020,7 @@ export function App() {
         {/* offline earnings */}
         {offline !== null && started && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/45 p-4">
-            <div className="w-full max-w-sm rounded-[2rem] bg-white/97 p-6 text-center shadow-2xl">
+            <div className="w-full max-w-sm rounded-[2rem] bg-white/97 p-6 text-center ">
               <div className="flex justify-center">
                 <ItemIcon id="ghost" size={64} main="#0d3b4c" accent="#00acc1" />
               </div>
@@ -5004,7 +5033,7 @@ export function App() {
               {/* cg-no-earn-display: amount lives in the top-left total only */}
               <button
                 type="button"
-                className="mt-5 w-full rounded-full bg-[#039be5] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                className="mt-5 w-full rounded-full bg-[#039be5] py-3.5 text-base font-black text-white active:scale-[0.98]"
                 onClick={() => setOffline(null)}
               >
                 受け取る
@@ -5016,7 +5045,7 @@ export function App() {
         {/* pause */}
         {paused && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 ">
               <div className="text-[28px] font-black tracking-wide text-[#1d2b45]">ポーズ</div>
               <p className="mt-1 text-[16px] font-bold leading-relaxed text-[#607d8b]">
                 {hud ? `${hud.place} ・ ${hud.objective}` : ""}
@@ -5025,7 +5054,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="目覚めの場所へ戻る（コインと進み具合は変わらない）"
-                className="mt-3 w-full rounded-full bg-[#2d6a80] py-3 text-[16px] font-black text-white shadow active:scale-[0.98]"
+                className="mt-3 w-full rounded-full bg-[#2d6a80] py-3 text-[16px] font-black text-white active:scale-[0.98]"
                 onClick={() => {
                   if (hud?.onlineLocked) {
                     showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
@@ -5058,7 +5087,7 @@ export function App() {
                 aria-label={inMatch ? "ショップは試合中使えない" : shopUnlocked ? "ポーズからショップを開く" : "ショップは2階クリアで開放"}
                 disabled={inMatch}
                 onClick={() => openShop()}
-                className="mt-2 w-full rounded-full bg-[#f57c00] py-3 text-[16px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+                className="mt-2 w-full rounded-full bg-[#f57c00] py-3 text-[16px] font-black text-white active:scale-[0.98] disabled:opacity-40"
               >
                 {inMatch ? "ショップは試合中使えない" : shopUnlocked ? "ショップを開く（どこからでも・Bキー）" : "🔒 ？？？（2階クリアで開放）"}
               </button>
@@ -5073,7 +5102,7 @@ export function App() {
                     gameRef.current?.resetPractice();
                   } else enterPracticeFromUi();
                 }}
-                className="mt-2 w-full rounded-full bg-emerald-600 py-3 text-[16px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+                className="mt-2 w-full rounded-full bg-emerald-600 py-3 text-[16px] font-black text-white active:scale-[0.98] disabled:opacity-40"
               >
                 {hud?.inPractice
                   ? "試し跳びの庭の入口へ戻る（リセット）"
@@ -5137,7 +5166,7 @@ export function App() {
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      className="rounded-full bg-[#039be5] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                      className="rounded-full bg-[#039be5] py-3 text-[16.5px] font-black text-white active:scale-[0.98] disabled:opacity-50"
                       disabled={saveStatus.kind === "saving"}
                       onClick={() => void manualSave()}
                     >
@@ -5167,7 +5196,7 @@ export function App() {
                       </button>
                       <button
                         type="button"
-                        className="rounded-full bg-[#c62828] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                        className="rounded-full bg-[#c62828] py-3 text-[16.5px] font-black text-white active:scale-[0.98] disabled:opacity-50"
                         disabled={deleting}
                         onClick={() => void deleteSaveData()}
                       >
@@ -5206,7 +5235,7 @@ export function App() {
                     <button
                       type="button"
                       disabled={hud.rebirthGain <= 0}
-                      className="mt-2.5 w-full rounded-full bg-[#8e24aa] py-3 text-[17px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
+                      className="mt-2.5 w-full rounded-full bg-[#8e24aa] py-3 text-[17px] font-black text-white active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
                       onClick={() => setConfirmRebirth(true)}
                     >
                       {hud.rebirthGain > 0
@@ -5229,7 +5258,7 @@ export function App() {
                         </button>
                         <button
                           type="button"
-                          className="rounded-full bg-[#8e24aa] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98]"
+                          className="rounded-full bg-[#8e24aa] py-3 text-[16.5px] font-black text-white active:scale-[0.98]"
                           onClick={doRebirth}
                         >
                           本当に転生する
@@ -5262,7 +5291,7 @@ export function App() {
                           type="button"
                           aria-label={`${p.name}を星の欠片${fmtCoins(p.cost)}個で買う`}
                           disabled={hud.shards < p.cost || (p.once && p.lv > 0)}
-                          className="shrink-0 whitespace-nowrap rounded-full bg-[#6a1b9a] px-3 py-2 text-[14.5px] font-black tabular-nums text-white shadow active:scale-[0.97] disabled:bg-[#b39ddb] disabled:opacity-70"
+                          className="shrink-0 whitespace-nowrap rounded-full bg-[#6a1b9a] px-3 py-2 text-[14.5px] font-black tabular-nums text-white active:scale-[0.97] disabled:bg-[#b39ddb] disabled:opacity-70"
                           onClick={() => gameRef.current?.buyRebirthPerk(p.id)}
                         >
                           {p.once && p.lv > 0 ? "購入済み" : `欠片${fmtCoins(p.cost)}個`}
@@ -5310,7 +5339,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  className="rounded-full bg-[#f57c00] py-3.5 text-[17px] font-black text-white shadow active:scale-[0.98]"
+                  className="rounded-full bg-[#f57c00] py-3.5 text-[17px] font-black text-white active:scale-[0.98]"
                   onClick={closePause}
                 >
                   つづける
@@ -5323,13 +5352,13 @@ export function App() {
         {/* settings: skins / pets / effects for coins, render quality, sound */}
         {settings && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 pt-0 shadow-2xl">
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 pt-0 ">
               <div className="cg-settings-head sticky top-0 z-10 -mx-6 flex items-center justify-between gap-3 bg-white/97 px-6 pb-2 pt-5">
                 <div className="font-display text-[24px] font-black text-[#1d2b45]">設定</div>
                 <button
                   type="button"
                   aria-label="設定を閉じる"
-                  className="shrink-0 rounded-full bg-[#f57c00] px-5 py-2 text-[15px] font-black text-white shadow active:scale-[0.97]"
+                  className="shrink-0 rounded-full bg-[#f57c00] px-5 py-2 text-[15px] font-black text-white active:scale-[0.97]"
                   onClick={closeSettings}
                 >
                   閉じる
@@ -5446,7 +5475,7 @@ export function App() {
                         type="button"
                         aria-label="Googleでログインして今の狐を紐付ける"
                         onClick={() => void googleLogin()}
-                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-white py-2.5 text-[16px] font-black text-[#1d2b45] shadow ring-1 ring-[#b0bec5] active:scale-[0.98]"
+                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-white py-2.5 text-[16px] font-black text-[#1d2b45] ring-1 ring-[#b0bec5] active:scale-[0.98]"
                       >
                         <span aria-hidden="true" className="text-[18px] font-black">
                           <span className="text-[#4285f4]">G</span>
@@ -5466,7 +5495,7 @@ export function App() {
                 type="button"
                 aria-label="ショップを開く"
                 onClick={() => openShop()}
-                className="mt-3 w-full rounded-full bg-[#f57c00] py-3 text-[17px] font-black text-white shadow active:scale-[0.98]"
+                className="mt-3 w-full rounded-full bg-[#f57c00] py-3 text-[17px] font-black text-white active:scale-[0.98]"
               >
                 ショップで武器・キャラ・装備を買う
               </button>
@@ -5492,7 +5521,7 @@ export function App() {
                         aria-label={`${a.name}を${a.on ? "OFF" : "ON"}にする`}
                         aria-pressed={a.on}
                         onClick={() => gameRef.current?.toggleTech(a.id)}
-                        className={`min-w-[76px] shrink-0 rounded-full px-5 py-2.5 text-[16.5px] font-black text-white shadow active:scale-[0.97] ${a.on ? "bg-[#0277bd]" : "bg-[#90a4ae]"}`}
+                        className={`min-w-[76px] shrink-0 rounded-full px-5 py-2.5 text-[16.5px] font-black text-white active:scale-[0.97] ${a.on ? "bg-[#0277bd]" : "bg-[#90a4ae]"}`}
                       >
                         {a.on ? "ON" : "OFF"}
                       </button>
@@ -5529,7 +5558,7 @@ export function App() {
                   aria-label={`星屑の祭壇にコイン${fmtLog10(hud?.altarCostLog ?? 6)}枚を注ぐ`}
                   disabled={(hud?.purseLog ?? -1) < (hud?.altarCostLog ?? 6)}
                   onClick={() => gameRef.current?.donateAltar()}
-                  className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[16.5px] font-black text-white shadow active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
+                  className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[16.5px] font-black text-white active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
                 >
                   {(hud?.purseLog ?? -1) >= (hud?.altarCostLog ?? 6)
                     ? `注ぐ（${fmtLog10(hud?.altarCostLog ?? 6)}枚 → Lv${(hud?.altarLv ?? 0) + 1}）`
@@ -5599,7 +5628,7 @@ export function App() {
                     : "動作を計測する"}
                   aria-pressed={measurementOn}
                   onClick={toggleMeasurement}
-                  className={`mt-2 w-full rounded-full py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] ${measurementOn ? "bg-[#c62828]" : "bg-[#1565c0]"}`}
+                  className={`mt-2 w-full rounded-full py-2.5 text-[15.5px] font-black text-white active:scale-[0.98] ${measurementOn ? "bg-[#c62828]" : "bg-[#1565c0]"}`}
                 >
                   {measurementOn
                     ? "計測を止めて結果を表示する"
@@ -5633,7 +5662,7 @@ export function App() {
                         type="button"
                         aria-label="動作計測の結果をコピーする"
                         onClick={() => void copyMeasurement()}
-                        className="rounded-full bg-[#1565c0] px-3 py-2.5 text-[15px] font-black text-white shadow active:scale-[0.98]"
+                        className="rounded-full bg-[#1565c0] px-3 py-2.5 text-[15px] font-black text-white active:scale-[0.98]"
                       >
                         {measurementCopied
                           ? "コピーした！"
@@ -5663,7 +5692,7 @@ export function App() {
                     if (autoRunning) autoCancelRef.current = true;
                     else void startAutoMeasure();
                   }}
-                  className={`mt-2 w-full rounded-full py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] ${autoRunning ? "bg-[#c62828]" : "bg-[#1565c0]"}`}
+                  className={`mt-2 w-full rounded-full py-2.5 text-[15.5px] font-black text-white active:scale-[0.98] ${autoRunning ? "bg-[#c62828]" : "bg-[#1565c0]"}`}
                 >
                   {autoRunning ? "計測を中止する" : "自動で通し計測する"}
                 </button>
@@ -5689,7 +5718,7 @@ export function App() {
                       type="button"
                       aria-label="自動通し計測の結果をコピーする"
                       onClick={() => void copyAutoMeasure()}
-                      className="mt-2 w-full rounded-full bg-[#1565c0] px-3 py-2.5 text-[15px] font-black text-white shadow active:scale-[0.98]"
+                      className="mt-2 w-full rounded-full bg-[#1565c0] px-3 py-2.5 text-[15px] font-black text-white active:scale-[0.98]"
                     >
                       {autoCopied
                         ? "コピーした！"
@@ -5753,7 +5782,7 @@ export function App() {
                   type="button"
                   aria-label={muted ? "音を出す" : "音を消す"}
                   onClick={toggleMute}
-                  className={`rounded-full px-4 py-2 text-[15.5px] font-black text-white shadow active:scale-[0.97] ${muted ? "bg-[#90a4ae]" : "bg-[#43a047]"}`}
+                  className={`rounded-full px-4 py-2 text-[15.5px] font-black text-white active:scale-[0.97] ${muted ? "bg-[#90a4ae]" : "bg-[#43a047]"}`}
                 >
                   {muted ? "消えている" : "出ている"}
                 </button>
@@ -5779,7 +5808,7 @@ export function App() {
                 </p>
                 <button
                   type="button"
-                  className="mt-2 w-full rounded-full bg-[#43a047] py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-50"
+                  className="mt-2 w-full rounded-full bg-[#43a047] py-2.5 text-[15.5px] font-black text-white active:scale-[0.98] disabled:opacity-50"
                   disabled={saveStatus.kind === "saving"}
                   onClick={() => void manualSave()}
                 >
@@ -5881,7 +5910,7 @@ export function App() {
                   type="button"
                   aria-label="フィードバックを送る"
                   disabled={feedbackState === "sending" || !feedbackText.trim()}
-                  className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+                  className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white active:scale-[0.98] disabled:opacity-40"
                   onClick={() => {
                     setFeedbackState("sending");
                     void api.sendFeedback({
@@ -5908,7 +5937,7 @@ export function App() {
               </div>
               <button
                 type="button"
-                className="mt-5 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                className="mt-5 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white active:scale-[0.98]"
                 onClick={closeSettings}
               >
                 閉じる
@@ -5920,7 +5949,7 @@ export function App() {
         {/* online: presence, rankings, rival ghosts, chat */}
         {mapPanel && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/80 p-3">
-            <div className="max-h-full w-full max-w-3xl overflow-y-auto rounded-3xl bg-[#0d1230] p-4 text-white shadow-2xl ring-2 ring-[#c9a227]/80">
+            <div className="max-h-full w-full max-w-3xl overflow-y-auto rounded-3xl bg-[#0d1230] p-4 text-white ring-2 ring-[#c9a227]/80">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-[200px] flex-1">
                   <h2 className="font-display whitespace-nowrap text-[26px] font-black leading-tight text-[#e8ddc4]">星屑の塔の地図</h2>
@@ -6110,7 +6139,7 @@ export function App() {
 
         {onlinePanel && (
           <div className="cg-duel-wrap absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="cg-duel-panel flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-white/97 shadow-2xl">
+            <div className="cg-duel-panel flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-white/97 ">
               <div className="cg-duel-head p-5 pb-0">
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-display text-[24px] font-black text-[#1d2b45]">
@@ -6161,7 +6190,7 @@ export function App() {
                   aria-label={inMatch ? "ショップは試合中使えない" : shopUnlocked ? "オンライン画面からショップを開く" : "ショップは2階クリアで開放"}
                   disabled={inMatch}
                   onClick={() => openShop()}
-                  className="cg-duel-shop mt-3 w-full rounded-full bg-[#f57c00] py-2.5 text-[15.5px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+                  className="cg-duel-shop mt-3 w-full rounded-full bg-[#f57c00] py-2.5 text-[15.5px] font-black text-white active:scale-[0.98] disabled:opacity-40"
                 >
                   {inMatch ? "ショップは試合中使えない" : shopUnlocked ? "ショップを開く（Bキーでも開く）" : "🔒 ？？？（2階クリアで開放）"}
                 </button>
@@ -6191,7 +6220,7 @@ export function App() {
                     type="button"
                     aria-label={onlineEnabled ? "オンラインを切る" : "オンラインに接続する"}
                     onClick={() => toggleOnline(!onlineEnabled)}
-                    className={`shrink-0 rounded-full px-3.5 py-2 text-[14.5px] font-black text-white shadow active:scale-[0.97] ${
+                    className={`shrink-0 rounded-full px-3.5 py-2 text-[14.5px] font-black text-white active:scale-[0.97] ${
                       onlineEnabled ? "bg-[#43a047]" : "bg-[#90a4ae]"
                     }`}
                   >
@@ -6277,7 +6306,7 @@ export function App() {
                           onClick={() => {
                             if (gameRef.current?.leaveArena()) closeOnline();
                           }}
-                          className="mt-3 w-full rounded-full bg-white py-3 text-[17px] font-black text-[#311b4d] shadow active:scale-[0.98] disabled:opacity-50"
+                          className="mt-3 w-full rounded-full bg-white py-3 text-[17px] font-black text-[#311b4d] active:scale-[0.98] disabled:opacity-50"
                         >
                           {hud.onlineLocked
                             ? "試合中は抜けられない（相手の切断か決着まで）"
@@ -6294,7 +6323,7 @@ export function App() {
                                 aria-checked={arenaMapSel === -1}
                                 aria-label="戦う場所をおまかせにする"
                                 onClick={() => setArenaMapSel(-1)}
-                                className={`rounded-2xl py-2.5 text-[16px] font-black shadow active:scale-[0.97] ${
+                                className={`rounded-2xl py-2.5 text-[16px] font-black active:scale-[0.97] ${
                                   arenaMapSel === -1
                                     ? "bg-[#ffd93b] text-[#4e2a00]"
                                     : "bg-white/14 text-white ring-1 ring-white/30"
@@ -6307,7 +6336,7 @@ export function App() {
                                   aria-checked={arenaMapSel === m.id}
                                   aria-label={`戦う場所を${m.name}にする`}
                                   onClick={() => setArenaMapSel(m.id)}
-                                  className={`rounded-2xl py-2.5 text-[16px] font-black shadow active:scale-[0.97] ${
+                                  className={`rounded-2xl py-2.5 text-[16px] font-black active:scale-[0.97] ${
                                     arenaMapSel === m.id
                                       ? "bg-[#ffd93b] text-[#4e2a00]"
                                       : "bg-white/14 text-white ring-1 ring-white/30"
@@ -6331,7 +6360,7 @@ export function App() {
                                   aria-checked={weaponRuleSel === rule}
                                   aria-label={`武器ルールを${label}にする`}
                                   onClick={() => setWeaponRuleSel(rule)}
-                                  className={`rounded-2xl py-2.5 text-[16px] font-black shadow active:scale-[0.97] ${
+                                  className={`rounded-2xl py-2.5 text-[16px] font-black active:scale-[0.97] ${
                                     weaponRuleSel === rule
                                       ? "bg-[#ffd93b] text-[#4e2a00]"
                                       : "bg-white/14 text-white ring-1 ring-white/30"
@@ -6368,7 +6397,7 @@ export function App() {
                                 disabled={!hud?.duelUnlocked || !onlineEnabled}
                                 aria-label={`レートマッチ（${WEAPON_RULE_LABEL[weaponRuleSel]}）を始める`}
                                 onClick={() => startOnlineBattle("rated")}
-                                className="mt-2 w-full rounded-2xl bg-[#ffd93b] py-3 text-[17px] font-black text-[#4e2a00] shadow active:scale-[0.97] disabled:opacity-40">
+                                className="mt-2 w-full rounded-2xl bg-[#ffd93b] py-3 text-[17px] font-black text-[#4e2a00] active:scale-[0.97] disabled:opacity-40">
                                 レートマッチ開始（{WEAPON_RULE_LABEL[weaponRuleSel]}）
                                 <span className="block text-[12px] font-bold opacity-80">近いレート同士を優先して探す</span>
                               </button>
@@ -6382,7 +6411,7 @@ export function App() {
                                   aria-label={`機械の強さを${label}にする`}
                                   aria-pressed={cpuDifficulty === i}
                                   onClick={() => setCpuDifficulty(i)}
-                                  className={`rounded-2xl py-2.5 text-[16px] font-black shadow active:scale-[0.97] ${
+                                  className={`rounded-2xl py-2.5 text-[16px] font-black active:scale-[0.97] ${
                                     cpuDifficulty === i
                                       ? "bg-[#ffd93b] text-[#4e2a00]"
                                       : "bg-white/14 text-white ring-1 ring-white/30"
@@ -6396,28 +6425,28 @@ export function App() {
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label="オンライン1対1を始める"
                                 onClick={() => startOnlineBattle("online")}
-                                className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
+                                className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white active:scale-[0.97] disabled:opacity-40">
                                 オンライン 1対1
                                 <span className="block text-[12px] font-bold opacity-80">相手を募集・来たら開始・先に3KO</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label="機械1対1を始める"
                                 onClick={() => startCpuBattle(cpuDifficulty, "cpu")}
-                                className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
+                                className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 active:scale-[0.97] disabled:opacity-40">
                                 機械 1対1
                                 <span className="block text-[12px] font-bold opacity-80">先に3KO・レートは動かない</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked || !onlineEnabled}
                                 aria-label="オンライン フリーフォーオール（最大8人・参加者募集中）を始める"
                                 onClick={() => startOnlineBattle("ffa")}
-                                className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
+                                className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white active:scale-[0.97] disabled:opacity-40">
                                 オンライン フリーフォーオール
                                 <span className="block text-[12px] font-bold opacity-80">20秒募集して最大8人・先に5KO</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label="機械 フリーフォーオール（8人乱戦）を始める"
                                 onClick={() => startCpuBattle(cpuDifficulty, "ffaCpu")}
-                                className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
+                                className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 active:scale-[0.97] disabled:opacity-40">
                                 機械 フリーフォーオール
                                 <span className="block text-[12px] font-bold opacity-80">機械8人乱戦・先に5KO</span>
                               </button>
@@ -6429,7 +6458,7 @@ export function App() {
                                   aria-label={`チーム戦を${n}対${n}にする`}
                                   aria-pressed={teamSizeSel === n}
                                   onClick={() => setTeamSizeSel(n)}
-                                  className={`rounded-2xl py-2.5 text-[16px] font-black shadow active:scale-[0.97] ${
+                                  className={`rounded-2xl py-2.5 text-[16px] font-black active:scale-[0.97] ${
                                     teamSizeSel === n
                                       ? "bg-[#ffd93b] text-[#4e2a00]"
                                       : "bg-white/14 text-white ring-1 ring-white/30"
@@ -6442,14 +6471,14 @@ export function App() {
                               <button type="button" disabled={!hud?.duelUnlocked || !onlineEnabled}
                                 aria-label={`チーム戦オンライン${teamSizeSel}対${teamSizeSel}を始める`}
                                 onClick={() => startOnlineBattle("team", teamSizeSel)}
-                                className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40">
+                                className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white active:scale-[0.97] disabled:opacity-40">
                                 チーム戦オンライン {teamSizeSel}対{teamSizeSel}
                                 <span className="block text-[12px] font-bold opacity-80">味方には当たらない・先に5KO</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label={`チーム戦機械${teamSizeSel}対${teamSizeSel}を始める`}
                                 onClick={() => startCpuBattle(cpuDifficulty, "teamCpu", teamSizeSel)}
-                                className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 shadow active:scale-[0.97] disabled:opacity-40">
+                                className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 active:scale-[0.97] disabled:opacity-40">
                                 チーム戦・機械 {teamSizeSel}対{teamSizeSel}
                                 <span className="block text-[12px] font-bold opacity-80">味方機械つき・先に5KO</span>
                               </button>
@@ -6463,7 +6492,7 @@ export function App() {
                             aria-label={hud?.duelUnlocked ? "決闘を観戦する" : "観戦は3ステージ到達で解放"}
                             disabled={!hud?.duelUnlocked}
                             onClick={startSpectate}
-                            className="mt-2 w-full rounded-full bg-[#4a2a5a] py-3 text-[17px] font-black text-[#e1bee7] ring-1 ring-[#ce93d8]/70 shadow active:scale-[0.98] disabled:opacity-40"
+                            className="mt-2 w-full rounded-full bg-[#4a2a5a] py-3 text-[17px] font-black text-[#e1bee7] ring-1 ring-[#ce93d8]/70 active:scale-[0.98] disabled:opacity-40"
                           >
                             👀 観戦する（観戦席から戦いを追う）
                           </button>
@@ -6810,7 +6839,7 @@ export function App() {
                                   type="button"
                                   disabled={rivalBusy}
                                   onClick={() => void raceRival(rankingCourse)}
-                                  className="shrink-0 rounded-full bg-[#8e24aa] px-3.5 py-2 text-[14.5px] font-black text-white shadow active:scale-[0.97] disabled:opacity-60"
+                                  className="shrink-0 rounded-full bg-[#8e24aa] px-3.5 py-2 text-[14.5px] font-black text-white active:scale-[0.97] disabled:opacity-60"
                                 >
                                   {rivalBusy ? "呼び出し中…" : "最速のライバルと競争"}
                                 </button>
@@ -6991,7 +7020,7 @@ export function App() {
                     <button
                       type="submit"
                       disabled={!chatInput.trim()}
-                      className="shrink-0 rounded-full bg-[#039be5] px-5 py-3 text-[16px] font-black text-white shadow active:scale-[0.97] disabled:opacity-40"
+                      className="shrink-0 rounded-full bg-[#039be5] px-5 py-3 text-[16px] font-black text-white active:scale-[0.97] disabled:opacity-40"
                     >
                       送る
                     </button>
@@ -7001,7 +7030,7 @@ export function App() {
               <div className="cg-duel-close p-5 pt-0">
                 <button
                   type="button"
-                  className="w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                  className="w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white active:scale-[0.98]"
                   onClick={closeOnline}
                 >
                   閉じる
@@ -7017,7 +7046,7 @@ export function App() {
             と同じ描画 (characterDataUrl)。 */}
         {lockerPanel && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/60 p-3">
-            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-4 shadow-2xl">
+            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-4 ">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[24px] font-black text-[#1d2b45]">装備ロッカー</h2>
                 <span className="text-[15px] font-black tabular-nums text-[#e65100]">所持 {hud?.purseText ?? 0}枚</span>
@@ -7192,7 +7221,7 @@ export function App() {
 
         {guidePanel && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/70 p-3">
-            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[#0d1230] p-5 text-white shadow-2xl ring-2 ring-[#c9a227]/80">
+            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[#0d1230] p-5 text-white ring-2 ring-[#c9a227]/80">
               <h2 className="font-display text-[26px] font-black text-[#e8ddc4]">案内広場</h2>
               <p className="mt-1 text-[15px] font-bold leading-relaxed text-white/75">
                 塔の遊び場の説明。気になる遊びは「ゲームを遊ぶ」からそのまま始められる。
@@ -7252,7 +7281,7 @@ export function App() {
 
         {lobbyPanel === "shop" && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 shadow-2xl">
+            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 ">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="font-display text-[24px] font-black text-[#1d2b45]">ショップ</div>
                 <div className="text-[14.5px] font-black tabular-nums text-[#e65100]">
@@ -7336,7 +7365,7 @@ export function App() {
                   {!hud?.inPractice && (
                     <button type="button"
                       aria-label="武器の棚の品を買えるだけまとめて買う"
-                      className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white shadow active:scale-[0.98]"
+                      className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white active:scale-[0.98]"
                       onClick={() => gameRef.current?.buyShelfBulk("weapon")}>
                       武器をまとめ買い（買える品を全部・表示価格の合計）
                     </button>
@@ -7363,7 +7392,7 @@ export function App() {
               </div>
               <button type="button"
                 aria-label="開いている棚の品を買えるだけまとめて買う"
-                className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white shadow active:scale-[0.98]"
+                className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white active:scale-[0.98]"
                 onClick={() => gameRef.current?.buyShelfBulk(
                   shopTab as "skin" | "pet" | "hat" | "outfit" | "effect" | "emote")}>
                 この棚をまとめ買い（買える品を全部・表示価格の合計）
@@ -7571,7 +7600,7 @@ export function App() {
               </>)}
               <button
                 type="button"
-                className="mt-4 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                className="mt-4 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white active:scale-[0.98]"
                 onClick={closeShop}
               >
                 ショップを離れる
@@ -7583,14 +7612,14 @@ export function App() {
         {/* 集いの広間: 取引所 */}
         {lobbyPanel === "trade" && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 shadow-2xl">
+            <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 ">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-display text-[22px] font-black text-[#1d2b45]">取引所</div>
                 <button
                   type="button"
                   aria-label="取引所からショップを開く"
                   onClick={() => openShop()}
-                  className="shrink-0 rounded-full bg-[#f57c00] px-4 py-2 text-[15px] font-black text-white shadow active:scale-[0.97]"
+                  className="shrink-0 rounded-full bg-[#f57c00] px-4 py-2 text-[15px] font-black text-white active:scale-[0.97]"
                 >
                   ショップ
                 </button>
@@ -7687,7 +7716,7 @@ export function App() {
                       disabled={tradeBusy || !trade || trade.wallet < 1}
                       aria-label="財布のコインを全額引き出す"
                       onClick={doWithdrawAll}
-                      className="shrink-0 rounded-full bg-[#f57c00] px-3.5 py-1.5 text-[14.5px] font-black tabular-nums text-white shadow active:scale-[0.97] disabled:opacity-45">
+                      className="shrink-0 rounded-full bg-[#f57c00] px-3.5 py-1.5 text-[14.5px] font-black tabular-nums text-white active:scale-[0.97] disabled:opacity-45">
                       全額引き出す（{trade ? fmtPurse(trade.wallet) : "…"}枚）
                     </button>
                   </div>
@@ -7909,7 +7938,7 @@ export function App() {
 
               <button
                 type="button"
-                className="mt-4 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                className="mt-4 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white active:scale-[0.98]"
                 onClick={closeLobby}
               >
                 取引所を離れる
@@ -7921,7 +7950,7 @@ export function App() {
         {/* help */}
         {help && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/50 p-4">
-            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 shadow-2xl">
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 ">
               <div className="font-display text-[24px] font-black text-[#1d2b45]">旅の手引き</div>
               <div className="mt-3 space-y-3 text-[17px] font-bold leading-relaxed text-[#455a75]">
                 <p><span className="text-[#f57c00]">塔の歩き方</span><br />
@@ -8146,7 +8175,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="手引きから試し跳びの庭へ行く"
-                className="mt-5 w-full rounded-full bg-emerald-600 py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                className="mt-5 w-full rounded-full bg-emerald-600 py-3.5 text-base font-black text-white active:scale-[0.98]"
                 onClick={() => enterPracticeFromUi()}
               >
                 試し跳びの庭で練習する（技は全部使える）
@@ -8155,7 +8184,7 @@ export function App() {
               <button
                 type="button"
                 aria-label={shopUnlocked ? "手引きからショップを開く" : "ショップは2階クリアで開放"}
-                className="mt-2 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white shadow active:scale-[0.98]"
+                className="mt-2 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white active:scale-[0.98]"
                 onClick={() => openShop()}
               >
                 {shopUnlocked ? "ショップを開く（Bキーでもどこからでも）" : "🔒 ？？？（2階クリアで開放）"}

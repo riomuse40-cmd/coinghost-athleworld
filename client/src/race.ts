@@ -3721,7 +3721,7 @@ export function drawRace(
       kite: p.gliding,
     });
 
-  // boost speed lines + vignette (pretty / normal)
+  // boost speed lines (pretty / normal)
   if (!perf && !light && (p.boostT > 0 || p.gliding || speedPct > 1.02)) {
     ctx.strokeStyle = "rgba(255,255,255,0.5)";
     ctx.lineWidth = 2.5;
@@ -3736,17 +3736,6 @@ export function drawRace(
       ctx.stroke();
     }
   }
-  if (pretty) {
-    const vg = ctx.createRadialGradient(
-      viewW / 2, viewH / 2, viewH * 0.42,
-      viewW / 2, viewH / 2, viewH * 0.95,
-    );
-    vg.addColorStop(0, "rgba(10,10,30,0)");
-    vg.addColorStop(1, "rgba(10,10,30,0.34)");
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, viewW, viewH);
-  }
-
   ctx.restore(); // camera roll ends; HUD stays level
   drawRaceHud(ctx, viewW, viewH, s, perf, t);
 }
@@ -4205,13 +4194,8 @@ export function drawRaceHud(
     ctx.font = `900 ${Math.min(120, viewH * 0.2)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
     if (!perf) {
-      ctx.shadowColor = "rgba(0,0,0,0.55)";
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 5;
     }
     ctx.fillText(String(n), viewW / 2, viewH * 0.45);
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
     ctx.fillStyle = panel;
     rr(ctx, viewW / 2 - Math.min(330, viewW * 0.46), viewH * 0.45 + Math.min(120, viewH * 0.2) * 0.18,
       Math.min(660, viewW * 0.92), 104, 16);
@@ -4246,13 +4230,8 @@ export function drawRaceHud(
     ctx.font = `900 ${Math.min(110, viewH * 0.18)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#a5d6a7";
     if (!perf) {
-      ctx.shadowColor = "rgba(0,0,0,0.55)";
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 5;
     }
     ctx.fillText("GO!", viewW / 2, viewH * 0.45);
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
     if (p.startDashTier !== 0) {
       ctx.font = `900 ${Math.min(44, viewH * 0.07)}px ${FONT}`;
       ctx.fillStyle = p.startDashTier < 0 ? "#ef5350"
@@ -4268,24 +4247,14 @@ export function drawRaceHud(
     ctx.font = `900 ${Math.min(64, viewH * 0.1)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
     if (!perf) {
-      ctx.shadowColor = "rgba(0,0,0,0.55)";
-      ctx.shadowBlur = 14;
-      ctx.shadowOffsetY = 4;
     }
     ctx.fillText(`${s.lap}周目！`, viewW / 2, viewH * 0.3);
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
   } else if (s.phase === "racing" && s.time - s.finalLapAt < 2.2 && s.lap === RACE_LAPS) {
     ctx.font = `900 ${Math.min(64, viewH * 0.1)}px ${FONT}`;
     ctx.fillStyle = perf ? "#10222e" : "#ffd54f";
     if (!perf) {
-      ctx.shadowColor = "rgba(0,0,0,0.55)";
-      ctx.shadowBlur = 14;
-      ctx.shadowOffsetY = 4;
     }
     ctx.fillText("最終周！", viewW / 2, viewH * 0.3);
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
   }
   void t;
   ctx.restore();

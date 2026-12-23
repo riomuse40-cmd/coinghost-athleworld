@@ -57,7 +57,7 @@ function CardView(props: {
     faceDown || !card
       ? perf ? "bg-[#37474f] text-white" : "bg-[#283593] text-[#ffd54f]"
       : `bg-white ${red ? "text-[#c62828]" : "text-[#263238]"} ${
-          perf ? "ring-2 ring-[#90a4ae]" : "shadow"
+          perf ? "ring-2 ring-[#90a4ae]" : ""
         }`
   }`;
   if (props.onClick)

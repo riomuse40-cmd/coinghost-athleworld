@@ -1097,7 +1097,6 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
               style={{
                 fontSize: v >= 10 ? 26 : 21,
                 transform: `translate(-50%, -50%) rotate(${i * segAngle + segAngle / 2}deg) translateY(-104px)`,
-                textShadow: "0 2px 3px rgba(0,0,0,0.6)",
               }}
             >
               {v}倍

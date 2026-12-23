@@ -96,15 +96,11 @@
 }
 .pretty-type .font-display {
   letter-spacing: 0.03em;
-  text-shadow:
-    0 2px 0 rgba(29, 43, 69, 0.16),
-    0 6px 18px rgba(2, 119, 189, 0.22);
 }
 .pretty-type .title-ink {
   background: linear-gradient(92deg, #f4ecd8 0%, #e8ddc4 40%, #e3c565 78%, #a8841c 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  filter: drop-shadow(0 3px 0 rgba(29, 43, 69, 0.18));
 }
 
 /* Display lettering for the title and big headings: the
@@ -114,7 +110,6 @@
   font-family: "Zen Old Mincho", "Shippori Mincho B1",
     "Hiragino Mincho ProN", "Yu Mincho", serif;
   letter-spacing: 0.01em;
-  text-shadow: 0 2px 0 rgba(29, 43, 69, 0.14);
 }
 
 /* Gradient title ink, sky to sunset. */
@@ -123,13 +118,11 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  text-shadow: none;
-  filter: drop-shadow(0 2px 0 rgba(29, 43, 69, 0.16));
 }
 
 /* 軽量 quality: the HUD floats over a canvas that repaints every
-   frame, so drop shadows and transitions — compositing them over
-   the moving game is a steady tax on weak GPUs. */
+   frame, so transitions and animations stay off — compositing
+   them over the moving game is a steady tax on weak GPUs. */
 .perf-light *,
 .perf-light *::before,
 .perf-light *::after {
@@ -183,15 +176,15 @@
   animation: cabinet-chase 0.9s ease-in-out infinite;
 }
 @keyframes neon-breathe {
-  0%, 100% { text-shadow: 0 0 14px rgba(255, 213, 79, 0.85), 0 0 42px rgba(198, 40, 40, 0.65); }
-  50% { text-shadow: 0 0 22px rgba(255, 213, 79, 1), 0 0 64px rgba(198, 40, 40, 0.9); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.82; }
 }
 .neon-sign {
   animation: neon-breathe 2.6s ease-in-out infinite;
 }
 @keyframes cabinet-glow {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 213, 79, 0.55), 0 14px 34px rgba(0, 0, 0, 0.55); }
-  50% { box-shadow: 0 0 0 3px rgba(255, 213, 79, 0.95), 0 14px 44px rgba(249, 168, 37, 0.45); }
+  0%, 100% { outline: 2px solid rgba(255, 213, 79, 0.55); outline-offset: 2px; }
+  50% { outline: 3px solid rgba(255, 213, 79, 0.95); outline-offset: 2px; }
 }
 .cabinet-hot {
   animation: cabinet-glow 1.6s ease-in-out infinite;
@@ -245,16 +238,7 @@
   .cabinet-shake { animation: none; }
 }
 
-/* Graphics pass: starlight rays behind the title
-   panel and a carpet aisle on the gamble floor. Pure CSS
-   gradients, no image download; perf-light kills the
-   animation and the perf renderers never add these. */
-.title-rays {
-  background:
-    radial-gradient(ellipse at 50% -10%, rgba(227,197,101,0.35), transparent 55%),
-    repeating-conic-gradient(from -90deg at 50% -20%,
-      rgba(227,197,101,0.07) 0deg 6deg, transparent 6deg 14deg);
-}
+/* Carpet aisle on the gamble floor. */
 .hall-carpet {
   background:
     radial-gradient(ellipse at 50% 0%, rgba(198,40,40,0.30), transparent 60%),
@@ -314,11 +298,6 @@
    パフォーマンス・普通 never carry .pretty-type, and
    .perf-light still kills every animation there. */
 .pretty-type .neon-sign {
-  text-shadow:
-    0 0 10px rgba(255, 248, 225, 0.95),
-    0 0 26px rgba(255, 213, 79, 0.9),
-    0 0 58px rgba(198, 40, 40, 0.8),
-    0 0 110px rgba(106, 27, 154, 0.55);
 }
 .pretty-type .hall-carpet {
   background:
@@ -472,8 +451,8 @@
    disables animations wholesale; the frame colour and
    flash text still carry the stage there. */
 @keyframes reach-pulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgba(255, 213, 79, 0.55), 0 0 18px rgba(255, 213, 79, 0.45); }
-  50% { box-shadow: 0 0 0 5px rgba(255, 213, 79, 0.95), 0 0 38px rgba(255, 213, 79, 0.85); }
+  0%, 100% { outline: 3px solid rgba(255, 213, 79, 0.55); outline-offset: 2px; }
+  50% { outline: 5px solid rgba(255, 213, 79, 0.95); outline-offset: 2px; }
 }
 .reach-glow { animation: reach-pulse 0.55s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
@@ -492,7 +471,6 @@
    rays, so light settings stay light. */
 .mini-hud {
   background: linear-gradient(180deg, rgba(255,248,225,0.20), rgba(255,255,255,0.08) 55%, rgba(4,8,20,0.18));
-  box-shadow: inset 0 1px 0 rgba(255,248,225,0.35), 0 6px 18px rgba(4,8,20,0.35);
 }
 @keyframes mini-msg-pop {
   0% { transform: scale(0.94); opacity: 0.4; }
@@ -501,18 +479,15 @@
 }
 .mini-msg { animation: mini-msg-pop 0.24s ease-out; }
 .mini-canvas-frame canvas {
-  box-shadow: 0 14px 34px rgba(4,8,20,0.45), 0 0 0 1px rgba(255,213,79,0.25);
+  outline: 1px solid rgba(255,213,79,0.35);
 }
 .mini-result {
   background: linear-gradient(180deg, #fffdf4 0%, #fff3d6 58%, #ffe3ae 100%);
-  box-shadow: inset 0 0 0 2px rgba(168,132,28,0.55), inset 0 2px 0 rgba(255,255,255,0.9), 0 16px 38px rgba(4,8,20,0.45);
+  outline: 2px solid rgba(168,132,28,0.55);
+  outline-offset: -2px;
 }
 .mini-result-win {
-  background:
-    radial-gradient(ellipse at 50% -12%, rgba(255,213,79,0.55), transparent 58%),
-    repeating-conic-gradient(from -90deg at 50% -24%,
-      rgba(255,193,7,0.10) 0deg 7deg, transparent 7deg 16deg),
-    linear-gradient(180deg, #fffdf4 0%, #ffefc4 58%, #ffd98a 100%);
+  background: linear-gradient(180deg, #fffdf4 0%, #ffefc4 58%, #ffd98a 100%);
 }
 @media (prefers-reduced-motion: reduce) {
   .mini-msg { animation: none; }
