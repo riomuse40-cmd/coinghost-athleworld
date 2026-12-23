@@ -251,6 +251,75 @@ export function renderDprFor(
   return dpr;
 }
 
+
+// Character pose motion by quality (2026-12-23): the
+// light side （軽量・パフォーマンス, and 自動 once it has
+// shed) adds no character motion at all — no flips, lean,
+// breathing or hover — so a weak device spends its frames
+// on the game itself. 普通 keeps most of it, きれいMAX
+// all of it. Necessary text never shrinks with motion:
+// popup lettering is largest on the light side.
+export function poseMotionScale(
+  quality: QualityMode, shed = false,
+): number {
+  if (quality === "performance" || quality === "light") return 0;
+  if (quality === "auto" && shed) return 0;
+  if (quality === "pretty") return 1;
+  return 0.8;
+}
+export function popupTextScale(quality: QualityMode): number {
+  return quality === "performance" ? 1.45
+    : quality === "light" ? 1.4
+    : quality === "pretty" ? 1.35 : 1.25;
+}
+// Dynamic SE pitch: repeated payoff sounds climb a
+// semitone per combo step, capped at the octave, so a
+// buying spree audibly rises instead of repeating one
+// flat chime.
+export function comboPitchMul(combo: number): number {
+  const steps = Math.max(0, Math.min(12, Math.floor(combo)));
+  return Math.pow(2, steps / 12);
+}
+// Purse digit/unit crossing: the Japanese unit the purse
+// just reached （万・億・兆…), or null. Logs are log10 of
+// the purse before/after an income landing.
+const DIGIT_UNITS: [number, string][] = [
+  [4, "万"], [8, "億"], [12, "兆"], [16, "京"], [20, "垓"],
+  [24, "秭"], [28, "穣"], [32, "溝"], [36, "澗"], [40, "正"],
+  [44, "載"], [48, "極"], [52, "恒河沙"], [56, "阿僧祇"],
+  [60, "那由他"], [64, "不可思議"], [68, "無量大数"],
+];
+export function digitCrossingLabel(
+  prevLog: number, nextLog: number,
+): string | null {
+  if (!Number.isFinite(prevLog) || !Number.isFinite(nextLog)) return null;
+  let label: string | null = null;
+  for (const [exp, unit] of DIGIT_UNITS)
+    if (prevLog < exp && nextLog >= exp) label = unit;
+  return label;
+}
+// Floating-text pool: popups are acquired and released
+// instead of allocated per payout, so a screen full of
+// shadow-fox lap popups creates no garbage. Bounded:
+// the live cap (6) plus the pool itself.
+export interface PopupLike {
+  x: number; y: number; text: string; color: string;
+  life: number; size: number; key?: string;
+}
+export class PopupPool {
+  private free: PopupLike[] = [];
+  allocated = 0;
+  acquire(): PopupLike {
+    const p = this.free.pop();
+    if (p) return p;
+    this.allocated++;
+    return { x: 0, y: 0, text: "", color: "", life: 0, size: 20 };
+  }
+  release(p: PopupLike): void {
+    if (this.free.length < 8) this.free.push(p);
+  }
+}
+
 // A physical skill carried by a skin, a pet, a trail effect, a
 // hat or an outfit: percentages added on top of the base body.
 // Jump is a height bonus; the totals are capped (JUMP_CAP,
@@ -7891,6 +7960,11 @@ export function buildWorld(): Scene {
       // 187 plain jump, each shelf one-way.
       step(1020, 230, 590);
       step(760, 360, 450);
+      // floor 1's own move (2026-12-23): a sideways spring
+      // on the 360 shelf throws the fox east and up onto
+      // the 490 shelf — the first floor teaches springs,
+      // and this one teaches that a spring can aim
+      spring(820, F - 360, 1050, 420);
       // no wall-kick element on floor 1 at all: the first
       // course is spring and steps only, every shelf
       // reachable with the plain jump
@@ -7914,7 +7988,12 @@ export function buildWorld(): Scene {
       wall(1380, F, 300, "double");
       step(1424, 300, 116);
       step(1100, 430, 300);
-      step(1180, 560, 300);
+      // floor 2's own move (2026-12-23): the way home
+      // crosses a ferry cloud patrolling east-west at 560
+      // — timing the ride, not another zigzag step. The
+      // ferry stands past the double-jump wall, so it can
+      // never carry a fox over the gate it follows
+      patrol(1120, F - 560, 160, 0, 220, 3.2, 0.4);
       step(1080, 670, 300);
     } else if (c.id === 3) {
       // 蒼氷の聖堂: 三段ジャンプ mandatory — a 450px crystal
@@ -7925,6 +8004,15 @@ export function buildWorld(): Scene {
       wall(1380, F, 450, "triple");
       step(1424, 450, 116, "ice");
       step(1100, 570, 300, "ice");
+      // floor 3's own move (2026-12-23): a spring on the
+      // first ice shelf home launches the fox east and up
+      // to the next shelf. The shelf itself (570) is past
+      // a triple chain from the ground (~545 at full jump
+      // gear) and only reached over the wall, so the
+      // spring can never substitute for the third jump.
+      // It sits at the shelf's west end, off the auto
+      // lap's waypoint line, so laps never loop on it
+      spring(1120, F - 570, 1050, 300);
       step(1180, 690, 300, "ice");
       signs.push({ x: 1240, y: F - 90, icon: "triple" });
     } else if (c.id === 4) {
@@ -7970,7 +8058,12 @@ export function buildWorld(): Scene {
         x: 1582, y: F - 760, w: 34, h: 760, kind: "brick",
       }); // filler to the enclosure wall
       signs.push({ x: 1300, y: F - 320, icon: "wallkick" });
-      step(1080, 760, 300, "ice");
+      // floor 4's own terrain (2026-12-23): west of the
+      // goal bridge a shelf bobs up and down on the spring
+      // water's rhythm (600..760) — a timing hop home for
+      // a fox that overshoots the lift, distinct from the
+      // dash tunnel and the lift that carry the lap
+      patrol(1080, F - 600, 0, -160, 220, 3.0, 0.2);
     } else if (c.id === 5) {
       // 紫苑の回廊: 滑空 mandatory — a lift to a high cloud,
       // then the same dive-and-flare shape the floor-4
@@ -7997,35 +8090,57 @@ export function buildWorld(): Scene {
       });
       plat(800, F - 960, 80, "cloud");
       signs.push({ x: 760, y: F - 90, icon: "glide" });
-      // fin x1326, band 580..1040: the glide route dives
-      // under 560 and flares onto the 900 landing. The
-      // dive is deeper than a triple jump can repay
-      // (air jumps alone climb ~312px from under the fin;
-      // the landing is 384px over the dive band), so only
-      // the banked dive pays for the flare. No
-      // ceiling bricks above the roof slab: the old steps
-      // at 1180/1133/1086 poked through the enclosure
-      // roof with spikes on top, so an eastward roof walk
-      // was sent back west to its last foothold over and
-      // over, and the lowest brick hung 2px over the roof
-      // slab, stopping that walk dead. The roof now walks
-      // flat to the east wall like every other floor's.
-      // fin band 340..1040 (deepened 2026-12-23): the
-      // dive under 340 is deeper than a spent triple
-      // chain can repay to the 900 landing; only the
-      // banked glide dive pays for the flare. Overhang
-      // lips bonk alternating wall-kick climbs.
+      // fin x1326, band 400..1040 (2026-12-23): the
+      // glide route dives under 400 over the lowered
+      // spiked shelf (top 180, running to the east wall)
+      // and the banked dive repays the slalom flare up
+      // the chimney east of the fin onto the 900
+      // landing. The old 580-deep fin leaked: triple
+      // jump + wall kick reached the landing with no
+      // wings at all (beam search, 2026-12-23). Every
+      // overhang lip below the landing is spiked on
+      // top: lips bonk a kick climb from below and are
+      // never a stepping stone from above. Wall kick
+      // itself stays possible on every wall face — the
+      // shape, not an unkickeable face, holds the gate.
+      // No ceiling bricks above the roof slab: the roof
+      // walks flat to the east wall.
       solids.push({
-        x: 1326, y: F - 1040, w: 22, h: 460, kind: "brick", icon: "glide",
+        x: 1326, y: F - 1040, w: 22, h: 640, kind: "brick", icon: "glide",
       });
-      solids.push({ x: 1262, y: F - 820, w: 64, h: 22, kind: "brick", icon: "glide" });
-      solids.push({ x: 1262, y: F - 700, w: 64, h: 22, kind: "brick", icon: "glide" });
-      solids.push({ x: 1348, y: F - 700, w: 64, h: 22, kind: "brick", icon: "glide" });
+      // east pocket filled solid under the landing: a
+      // kick off the east wall, a dash back to it and
+      // the kick coyote otherwise ladder straight up
+      // that wall (beam routes, 2026-12-23). Between
+      // the fin's east face (1348) and the column
+      // (1520), staggered spiked lips every 100px break
+      // the chimney kick climb; the glide flare slaloms
+      // between them — east slot, west slot — then
+      // cruises east onto the landing. Beam search with
+      // every other technique and max gear stays 201px
+      // from the landing centre (sim/techgate-sim.ts).
+      solids.push({
+        x: 1520, y: F - 878, w: 96, h: 698, kind: "brick", icon: "glide",
+      });
+      for (const lip of [
+        { x: 1348, top: 630, w: 64 },
+        { x: 1348, top: 450, w: 64 },
+        { x: 1456, top: 720, w: 64 }, { x: 1456, top: 540, w: 64 },
+      ]) {
+        solids.push({
+          x: lip.x, y: F - lip.top, w: lip.w,
+          h: 22, kind: "brick", icon: "glide",
+        });
+        spikes.push({
+          x: lip.x, y: F - lip.top - 26,
+          w: lip.w, h: 26,
+        });
+      }
       // spiked shelf under the dive band, as on the
       // floor-4 climb: a miss lands on the spikes and
       // retries from the gate, never a soft-lock
-      plat(880, F - 360, 526, "platform", false);
-      spikes.push({ x: 880, y: F - 386, w: 526, h: 26 });
+      plat(880, F - 180, 736, "platform", false);
+      spikes.push({ x: 880, y: F - 206, w: 736, h: 26 });
       // lip over the landing's east part: climbing the
       // landing face with jumps bonks it at feet 966, and
       // the exposed west strip (1406..1540) is past a
@@ -8056,6 +8171,14 @@ export function buildWorld(): Scene {
       signs.push({ x: 1218, y: F - 130, icon: "wallkick" });
       plat(1344, F - 590, 110, "cloud");
       plat(1060, F - 680, 240, "cloud");
+      // floor 6's own move (2026-12-23): a spring on the
+      // first cloud home throws the fox east and up to
+      // the next cloud — kick, rest, bounce, instead of
+      // only kicking. The cloud itself is past the
+      // chimney's rest ledge, so the spring never
+      // substitutes for the kick that reaches the ledge,
+      // and it stands clear of the chimney climb line
+      spring(1080, F - 680, 950, 300);
       plat(1180, F - 770, 120, "cloud");
       plat(1400, F - 900, 216, "platform", true);
     } else {
@@ -9083,6 +9206,9 @@ export class Game {
   private trailAcc = 0;
   private trailIdx = 0;
   private popups: Popup[] = [];
+  private popupPool = new PopupPool();
+  private sfxCombo = 0;
+  private sfxComboAt = -99;
   private ghostsRt: GhostRt[] = [];
   private input = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
   private jumpPressed = false;
@@ -10512,6 +10638,7 @@ private bubbleCache: {
     let left = false;
     let right = false;
     let down = false;
+    let dash = false;
     if (a.rel > 0) a.rel -= 1;
     if (a.sub === 0) {
       // board the lift at its west strip (the spiked shelf
@@ -10547,28 +10674,59 @@ private bubbleCache: {
         } else if (a.held && !this.grounded && this.vy < -150) jump = true;
       }
     } else {
-      // glide east, dive under the fin, flare to the landing
+      // glide east, dive under the fin, flare to the landing.
+      // A missed slalom respawns on the cloud; like a human,
+      // the next attempt varies its timing instead of
+      // replaying the identical inputs into the same spikes
+      if (cx > 1200) a.nextWall = "east";
+      if (a.nextWall === "east" && h > 940 && cx < 950) {
+        a.wi++; a.nextWall = "west";
+      }
+      const attempt = (a.wi + 5) % 6;
       right = true;
-      if (this.grounded && h > 930 && cx > 855) jump = true;
-      else if (!this.grounded && !this.gliding && this.vy > -40 &&
+      if (this.grounded && h > 930 && cx > 855 + attempt * 12) jump = true;
+      else if (!this.grounded && !this.gliding &&
+          this.vy > -40 + attempt * 90 &&
           this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (!this.grounded && !this.gliding &&
           this.airJumps >= this.airJumpMax && this.vy > 160) {
-        if (a.held) a.rel = 2; else jump = true;
+        jump = a.stepIdx % 2 === 0; // pulse: held jump never opens glide
       } else if (this.gliding) {
-        if (cx < 1300) down = h > 545;
-        else {
-          jump = h < 915;
-          left = cx > 1520;
-          right = cx < 1450;
+        if (cx < 1150) {
+          down = h > 380 + attempt * 25;
+          left = cx > 900 - attempt * 20 && h > 600 - attempt * 30;
+          right = !left;
+        }
+        else if (h < 905) {
+          // slalom flare between the staggered lips:
+          // east of the fin lips, west of the column
+          // lips, alternating every 80px of climb
+          const tx = h < 430 || (h >= 520 && h < 630) ||
+            h >= 720 ? 1426 : 1402;
+          jump = (cx < 1330 && h < 365) || Math.abs(cx - tx) < 12;
+          left = cx > tx + 6;
+          right = cx < tx - 6;
+          // bonked under a fin lip: dive east under the
+          // column lip's spike line, then flare again
+          if (tx === 1426 && cx < 1414 && h > 480 && h < 600) {
+            jump = false; down = true; left = false; right = true;
+          }
+          // glide dash climbs paid from the dive bank:
+          // spend it in the slot between lips
+          if (jump && Math.abs(cx - tx) < 16 && this.dashCd <= 0)
+            dash = true;
+        } else {
+          jump = h < 900;
+          down = false;
+          right = cx < 1480; left = cx > 1520;
         }
       } else if (a.held && !this.grounded && this.vy < -200) jump = true;
       if (this.grounded && h < 400) a.sub = 0;
     }
     if (a.rel > 0) jump = false;
     a.held = jump;
-    return { left, right, jump, down };
+    return { left, right, jump, down, dash };
   }
 
   private autoLap6Input(): Partial<AutoInput> {
@@ -19738,6 +19896,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   earnCoins(amount: number, countEarned = true) {
     const a = clampCoin(Math.round(amount));
     if (a <= 0) return;
+    const prevLog = this.purseLog10();
     const next = addCoinsTo(
       { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, a);
     this.save.coins = next.coins;
@@ -19746,9 +19905,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.stats.earned = clampCoin(this.save.stats.earned + a);
       this.save.lifeEarned = clampCoin(this.save.lifeEarned + a);
     }
+    this.digitCrossingFx(prevLog);
   }
   earnCoinsLog10(log10Amount: number) {
     if (!Number.isFinite(log10Amount)) return;
+    const prevLog = this.purseLog10();
     const next = addCoinsLog10To(
       { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 },
       log10Amount);
@@ -19758,6 +19919,19 @@ if ((this.save.quality === "auto" || this.normal) &&
       : Math.pow(10, Math.max(0, log10Amount));
     this.save.stats.earned = clampCoin(this.save.stats.earned + asNum);
     this.save.lifeEarned = clampCoin(this.save.lifeEarned + asNum);
+    this.digitCrossingFx(prevLog);
+  }
+  // 桁上がり: crossing a purse unit （万・億・兆…) pops
+  // the unit over the fox with a rising chime on the
+  // high side only; the light side adds no motion and
+  // its purse lettering is already the largest.
+  private digitCrossingFx(prevLog: number) {
+    if (poseMotionScale(this.save.quality, this.shed) === 0) return;
+    const label = digitCrossingLabel(prevLog, this.purseLog10());
+    if (!label) return;
+    this.popup(this.px + PW / 2, this.py - 30,
+      `${label}の桁に届いた`, "#ffd54f", 26, "digit-crossing");
+    this.sfx("payout");
   }
   private spend(cost: number) {
     this.settlePendingLog();
@@ -20840,8 +21014,13 @@ if ((this.save.quality === "auto" || this.normal) &&
         return;
       }
     }
-    this.popups.push({ x, y, text, color, life: 1.1, size, key });
-    if (this.popups.length > 6) this.popups.splice(0, this.popups.length - 6);
+    const p = this.popupPool.acquire();
+    p.x = x; p.y = y; p.text = text; p.color = color;
+    p.life = 1.1; p.size = size; p.key = key;
+    this.popups.push(p);
+    if (this.popups.length > 6)
+      for (const q of this.popups.splice(0, this.popups.length - 6))
+        this.popupPool.release(q);
   }
 
   // ----- sound -----
@@ -20862,11 +21041,23 @@ if ((this.save.quality === "auto" || this.normal) &&
 
   private sfx(name: string) {
     if (this.benching) return;
+    // payoff sounds climb with combo on the high side;
+    // the light side keeps the flat chime and no extra
+    // work. Combo resets after a quiet gap.
+    const payoff = name === "buy" || name === "clear" ||
+      name === "payout" || name === "ghost";
+    let pitch = 1;
+    if (payoff && poseMotionScale(this.save.quality, this.shed) > 0) {
+      this.sfxCombo = this.time - this.sfxComboAt < 2.5
+        ? Math.min(12, this.sfxCombo + 1) : 0;
+      this.sfxComboAt = this.time;
+      pitch = comboPitchMul(this.sfxCombo);
+    }
     switch (name) {
       case "jump": this.tone(320, 640, 0.14, "square", 0.06); break;
       case "djump": this.tone(520, 980, 0.14, "square", 0.06); break;
       case "buy":
-        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.14, "triangle", 0.12, i * 0.07));
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(f * pitch, f * pitch, 0.14, "triangle", 0.12, i * 0.07));
         break;
       case "error": this.tone(150, 110, 0.16, "sawtooth", 0.07); break;
       case "dash": this.tone(760, 240, 0.16, "sawtooth", 0.05); break;
@@ -20877,12 +21068,12 @@ if ((this.save.quality === "auto" || this.normal) &&
         break;
       case "clear":
         [523, 659, 784, 1047, 784, 1047].forEach((f, i) =>
-          this.tone(f, f, 0.2, "triangle", 0.13, i * 0.11));
+          this.tone(f * pitch, f * pitch, 0.2, "triangle", 0.13, i * 0.11));
         break;
       case "ghost":
-        [392, 523, 659, 880].forEach((f, i) => this.tone(f, f * 1.01, 0.3, "sine", 0.11, i * 0.09));
+        [392, 523, 659, 880].forEach((f, i) => this.tone(f * pitch, f * pitch * 1.01, 0.3, "sine", 0.11, i * 0.09));
         break;
-      case "payout": this.tone(1568, 1568, 0.12, "sine", 0.05); break;
+      case "payout": this.tone(1568 * pitch, 1568 * pitch, 0.12, "sine", 0.05); break;
       case "shoot": this.tone(880, 220, 0.09, "square", 0.05); break;
       case "swing": this.tone(1400, 320, 0.13, "sawtooth", 0.035); break;
       case "shootFar": this.tone(660, 240, 0.07, "square", 0.018); break;
@@ -21684,6 +21875,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       p.life -= dt;
       if (this.inView(p.x, p.y, 220)) p.y -= 56 * dt;
       if (p.life <= 0) {
+        this.popupPool.release(p);
         this.popups[i] = this.popups[this.popups.length - 1] as Popup;
         this.popups.pop();
       }
@@ -30408,6 +30600,21 @@ if ((this.save.quality === "auto" || this.normal) &&
   private poseTransform(
     pose: Pose,
   ): { rot: number; sx: number; sy: number; dy: number } {
+    const motion = poseMotionScale(this.save.quality, this.shed);
+    if (motion === 0) return { rot: 0, sx: 1, sy: 1, dy: 0 };
+    const raw = this.poseTransformFull(pose);
+    if (motion === 1) return raw;
+    return {
+      rot: raw.rot * motion,
+      sx: 1 + (raw.sx - 1) * motion,
+      sy: 1 + (raw.sy - 1) * motion,
+      dy: raw.dy * motion,
+    };
+  }
+
+  private poseTransformFull(
+    pose: Pose,
+  ): { rot: number; sx: number; sy: number; dy: number } {
     const f = this.facing;
     const t = this.motionT;
     const tier = skinTier(skinById(this.save.skin));
@@ -34914,8 +35121,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         continue;
       }
       ctx.globalAlpha = Math.min(1, p.life / 0.5);
-      const px = this.perf ? Math.round(p.size * 1.45)
-        : this.flat ? Math.round(p.size * 1.25) : Math.round(p.size * 1.35);
+      const px = Math.round(p.size * popupTextScale(this.save.quality));
       ctx.font = `900 ${px}px ${FONT_DISPLAY}`;
       ctx.lineWidth = this.flat ? 6 : 8;
       ctx.lineJoin = "round";

@@ -3,15 +3,21 @@
 // is a share of the purse (1% / 10% / 50%); five delivery
 // legs against a rival courier, choosing 近道 / 本道 /
 // 寄り道 each leg while reading the road condition.
-// Winning returns 1.38x the fee, a draw 0.85x, losing
-// 0.50x — a loss never wipes the fee out, and even sharp
-// play returns under 100% in simulation, so the purse
+// Winning returns a little over the fee, a draw and a
+// loss return part of it — a loss never wipes the fee
+// out, and even sharp play returns under 100% in
+// simulation (sim/play-delivery-sim.ts), so the purse
 // drains slowly instead of vanishing or growing for free.
 // No earned amount is shown anywhere: the purse total in
 // the header is the only coin figure besides the fee the
 // player is about to pay.
 import { useEffect, useRef, useState } from "react";
 import { fmtLog10 } from "./game";
+import {
+  DELIVERY_LEGS, deliveryMultiplier, deliveryOutcome,
+  deliveryScore, rivalDeliveryRoute, runDeliveryLeg,
+  type Courier, type DeliveryRoute,
+} from "./delivery";
 
 export interface DeliveryProps {
   perf: boolean;
@@ -22,51 +28,15 @@ export interface DeliveryProps {
   onClose: () => void;
 }
 
-type Route = "short" | "main" | "detour" | "rest";
-interface Courier { time: number; cargo: number; stamina: number }
-const LEGS = 5;
+type Route = DeliveryRoute;
+const LEGS = DELIVERY_LEGS;
 const TURN_SEC = 12;
 const PLACES = ["星屑郵便局", "翡翠の茶屋", "黄昏の工房", "蒼氷の蔵", "星冠の門前"];
-const scoreOf = (c: Courier) => 100 - c.time * 1.2 + c.cargo * 0.55 + c.stamina * 1.5;
-
-function runLeg(c: Courier, route: Route, muddy: boolean): Courier {
-  let { time, cargo, stamina } = c;
-  if (route === "short") {
-    time += 6 + Math.random() * 2 + (stamina < 2 ? 4 : 0) + (muddy ? 1.5 : 0);
-    if (Math.random() < (muddy ? 0.65 : 0.15)) cargo -= 18;
-    stamina = Math.max(0, stamina - 2);
-  } else if (route === "main") {
-    time += 9 + Math.random() * 2;
-    if (Math.random() < 0.2) cargo -= 4;
-    stamina = Math.max(0, stamina - 1);
-  } else if (route === "detour") {
-    time += 13 + Math.random() * 2;
-    cargo = Math.min(100, cargo + 10);
-    stamina = Math.min(10, stamina + 2);
-  } else {
-    time += 15;
-    cargo -= 2;
-    stamina = Math.min(10, stamina + 1);
-  }
-  return { time, cargo: Math.max(0, cargo), stamina };
-}
-
-// Rival courier: reads the road and the score gap, protects
-// a lead on the main road, gambles on a dry shortcut when
-// behind, detours when tired or the cargo is battered —
-// and misjudges about one leg in five.
-function rivalRoute(me: Courier, foe: Courier, leg: number, muddy: boolean): Route {
-  if (Math.random() < 0.18)
-    return (["short", "main", "detour"] as Route[])[Math.floor(Math.random() * 3)] as Route;
-  const rem = LEGS - leg;
-  const mine = scoreOf({ ...me, time: me.time + rem * 10 });
-  const theirs = scoreOf({ ...foe, time: foe.time + rem * 10 });
-  if (me.stamina < 2) return me.cargo < 85 ? "detour" : "main";
-  if (me.cargo < 50) return "detour";
-  if (!muddy && me.cargo >= 70) return "short";
-  if (mine < theirs - 3 && !muddy) return "short";
-  return "main";
-}
+const scoreOf = deliveryScore;
+const runLeg = (c: Courier, route: Route, muddy: boolean) =>
+  runDeliveryLeg(c, route, muddy, Math.random);
+const rivalRoute = (me: Courier, foe: Courier, leg: number, muddy: boolean) =>
+  rivalDeliveryRoute(me, foe, leg, muddy, Math.random);
 
 export function DeliveryScreen(props: DeliveryProps) {
   const { perf } = props;
@@ -103,13 +73,12 @@ export function DeliveryScreen(props: DeliveryProps) {
     setMe(nextMe);
     setRival(nextRival);
     if (s.leg + 1 >= LEGS) {
-      const diff = scoreOf(nextMe) - scoreOf(nextRival);
-      const outcome = diff >= 2 ? "win" : diff > -2 ? "draw" : "lose";
+      const outcome = deliveryOutcome(nextMe, nextRival);
       setResult(outcome);
       setPhase("done");
       if (!settledRef.current && feeLogRef.current >= 0) {
         settledRef.current = true;
-        const mul = outcome === "win" ? 1.38 : outcome === "draw" ? 0.85 : 0.5;
+        const mul = deliveryMultiplier(outcome);
         props.onReward(feeLogRef.current + Math.log10(mul));
       }
     } else {
