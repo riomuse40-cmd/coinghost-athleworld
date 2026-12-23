@@ -98,18 +98,59 @@ const SKIP = new Set(["canvas", "ctx", "save", "cb", "scene", "bgLayer", "terrai
   "resizeObs", "tagSprites", "blockCardSprites", "goalSprites", "gateSprites",
   "textWidths", "legendWidths", "prettyTiles", "bubbleSprite", "bubbleCache",
   "solidGrid", "ghostCache", "bulkCache", "hudCache", "online", "bots"]);
-let snapKeys: string[] | null = null;
+// Snapshot key lists are classified once per Game shape:
+// primitive fields, and small primitive-array fields. The
+// idx* arrays are static spatial indexes (built once, never
+// mutated by physics), and popups/afterimages are cleared
+// on every restore, so copying them per candidate (millions
+// of beam nodes) bought nothing. Search parameters, scoring
+// and dedup are unchanged; this only removes copy work that
+// could not alter a branch's physics.
+let primKeys: string[] | null = null;
+let arrKeys: string[] | null = null;
+const EMPTY: any[] = [];
+function classifyKeys(g: any) {
+  primKeys = []; arrKeys = [];
+  for (const k of Object.keys(g)) {
+    if (SKIP.has(k) || k === "input" || k.startsWith("idx") ||
+      k === "popups" || k === "afterimages") continue;
+    const v = g[k];
+    const t = typeof v;
+    if (v === null || t === "number" || t === "boolean" || t === "string")
+      primKeys.push(k);
+    else if (Array.isArray(v)) arrKeys.push(k);
+  }
+}
+// scene object -> index maps, built once per scene instead
+// of a linear indexOf over ~1000 solids per candidate
+const sceneIndex = new WeakMap<object, { solids: Map<any, number>; movers: Map<any, number> }>();
+function indexOfScene(g: any) {
+  let m = sceneIndex.get(g.scene);
+  if (!m) {
+    m = { solids: new Map(g.scene.solids.map((s: any, i: number) => [s, i])),
+      movers: new Map(g.scene.movers.map((s: any, i: number) => [s, i])) };
+    sceneIndex.set(g.scene, m);
+  }
+  return m;
+}
 function snap(g: any) {
   const s: any = {};
-  // key list is fixed per Game shape; Object.keys on every
-  // candidate (millions) was a large share of beam time
-  snapKeys ??= Object.keys(g);
-  for (const k of snapKeys) {
-    if (SKIP.has(k)) continue;
+  if (!primKeys) classifyKeys(g);
+  for (const k of primKeys!) {
     const v = g[k];
-    if (v === null || ["number", "boolean", "string"].includes(typeof v)) s[k] = v;
-    else if (Array.isArray(v) && v.length < 60 && v.every((x: any) =>
-      x === null || ["number", "boolean", "string"].includes(typeof x))) s[k] = [...v];
+    const t = typeof v;
+    if (v === null || t === "number" || t === "boolean" || t === "string") s[k] = v;
+  }
+  for (const k of arrKeys!) {
+    const v = g[k];
+    if (!Array.isArray(v) || v.length >= 60) continue;
+    if (v.length === 0) { s[k] = EMPTY; continue; }
+    let ok = true;
+    for (const x of v) {
+      const t = typeof x;
+      if (x !== null && t !== "number" && t !== "boolean" && t !== "string") { ok = false; break; }
+    }
+    if (ok) s[k] = [...v];
   }
   s.input = { ...g.input };
   // object state the physics reads: spike returns go to
@@ -119,24 +160,35 @@ function snap(g: any) {
   // foothold, a route the fresh replay could not repeat
   s._lastSafe = { ...g.lastSafe };
   s._respawn = { ...g.respawn };
-  s._standingMover = g.standingMover ? g.scene.movers.indexOf(g.standingMover) : -1;
-  s._lastKickSol = g.lastKickSol ? g.scene.solids.indexOf(g.lastKickSol) : -1;
-  s._movers = g.scene.movers.map((m: any) => [m.cx, m.cy, m.px, m.py, m.p]);
+  const idx = indexOfScene(g);
+  s._standingMover = g.standingMover ? (idx.movers.get(g.standingMover) ?? -1) : -1;
+  s._lastKickSol = g.lastKickSol ? (idx.solids.get(g.lastKickSol) ?? -1) : -1;
+  const mv = g.scene.movers;
+  const flat = new Array(mv.length * 5);
+  for (let i = 0; i < mv.length; i++) {
+    const m = mv[i], o = i * 5;
+    flat[o] = m.cx; flat[o + 1] = m.cy; flat[o + 2] = m.px;
+    flat[o + 3] = m.py; flat[o + 4] = m.p;
+  }
+  s._movers = flat;
   return s;
 }
 function restore(g: any, s: any) {
-  for (const k of Object.keys(s)) {
-    if (k.startsWith("_")) continue;
-    g[k] = Array.isArray(s[k]) ? [...s[k]] : k === "input" ? { ...s[k] } : s[k];
-  }
+  for (const k of primKeys!) if (k in s) g[k] = s[k];
+  for (const k of arrKeys!) if (k in s) g[k] = [...s[k]];
+  g.input = { ...s.input };
   g.lastSafe = { ...s._lastSafe };
   g.respawn = { ...s._respawn };
   g.standingMover = s._standingMover >= 0 ? g.scene.movers[s._standingMover] : null;
   g.lastKickSol = s._lastKickSol >= 0 ? g.scene.solids[s._lastKickSol] : null;
   g.particles = []; g.popups = []; g.afterimages = [];
-  g.scene.movers.forEach((m: any, i: number) => {
-    const v = s._movers[i]; if (v) [m.cx, m.cy, m.px, m.py, m.p] = v;
-  });
+  const mv = g.scene.movers, flat = s._movers;
+  for (let i = 0; i < mv.length; i++) {
+    const m = mv[i], o = i * 5;
+    if (o + 4 >= flat.length) break;
+    m.cx = flat[o]; m.cy = flat[o + 1]; m.px = flat[o + 2];
+    m.py = flat[o + 3]; m.p = flat[o + 4];
+  }
 }
 
 const FLOOR_Y = (id: number) => 700 - (id - 1) * 1950;
@@ -198,8 +250,10 @@ function beamSegment(opts: {
   const scoreOf = () => Math.hypot(cx() - gx, (feetH() - gh) * 0.55) -
     (g.grounded ? 20 : 0) - Math.max(0, cx() - sx) * 0.35 -
     (g.gliding ? 30 : 0) - Math.min(800, g.glideEnergy ?? 0) * 0.05;
-  type Node = { s: any; score: number; path: string[] };
-  let beam: Node[] = [{ s: snap(g), score: scoreOf(), path: [] }];
+  // path is a parent chain, not a copied array per candidate;
+  // cx/h ride on the node so bucketing needs no restore
+  type Node = { s: any; score: number; parent: Node | null; code: string; cx: number; h: number };
+  let beam: Node[] = [{ s: snap(g), score: scoreOf(), parent: null, code: "", cx: cx(), h: feetH() }];
   const CHUNK = 3, BEAM = opts.beamWidth ?? 320;
   let foundAt = -1, closest = 1e9, foundPath: string[] = [], maxCx = -1e9, maxH = -1e9;
   for (let c = 0; c < 60 * 10 / CHUNK && foundAt < 0; c++) {
@@ -219,7 +273,9 @@ function beamSegment(opts: {
             down: b.down, dash: b.dash && f === 0 });
           closest = Math.min(closest, Math.hypot(cx() - gx, feetH() - gh));
           maxCx = Math.max(maxCx, cx()); maxH = Math.max(maxH, feetH());
-          if (atGoal()) { foundAt = (c * CHUNK + f + 1) / 60; foundPath = [...node.path, b.code]; break; }
+          if (atGoal()) { foundAt = (c * CHUNK + f + 1) / 60;
+            foundPath = []; for (let n: Node | null = node; n && n.code; n = n.parent) foundPath.push(n.code);
+            foundPath.reverse(); foundPath.push(b.code); break; }
         }
         if (foundAt >= 0) break;
         if (cx() < (opts.boundMinCx ?? sx - 500) ||
@@ -230,7 +286,7 @@ function beamSegment(opts: {
           g.airJumps, g.gliding ? 1 : 0, Math.round((g.glideEnergy ?? 0) / 50)].join(",");
         if (seen.has(key)) continue;
         seen.add(key);
-        cand.push({ s: snap(g), score: scoreOf(), path: [...node.path, b.code] });
+        cand.push({ s: snap(g), score: scoreOf(), parent: node, code: b.code, cx: cx(), h: feetH() });
       }
       if (foundAt >= 0) break;
     }
@@ -241,8 +297,7 @@ function beamSegment(opts: {
     beam = [];
     const bucketCount = new Map<string, number>();
     for (const node of cand) {
-      restore(g, node.s);
-      const bucket = `${Math.round(cx() / 60)},${Math.round(feetH() / 60)}`;
+      const bucket = `${Math.round(node.cx / 60)},${Math.round(node.h / 60)}`;
       const n = bucketCount.get(bucket) ?? 0;
       if (n >= (opts.bucketCap ?? 6)) continue;
       bucketCount.set(bucket, n + 1);

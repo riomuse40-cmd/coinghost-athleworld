@@ -312,6 +312,7 @@ interface RankingData {
 }
 
 export function RaceScreen(props: {
+  rebirthUnlocked?: boolean;
   playerId: string;
   secret: string;
   onlineEnabled: boolean;
@@ -1089,7 +1090,7 @@ export function RaceScreen(props: {
             </p>
             <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
               ガレージ：下のステージ・キャラクター・カート・タイヤ・カイトは全部コインで買える。
-              値札の「◯枚で買う」を押すとすぐに購入して装備する。買った物は転生しても消えない。
+              値札の「◯枚で買う」を押すとすぐに購入して装備する。{props.rebirthUnlocked ? "買った物は転生しても消えない。" : "買った物は消えない。"}
             </p>
             {notice && (
               <div
@@ -1342,7 +1343,7 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              コースの形と景色が全部違う。青い部分がカイト滑空区間。買ったステージは転生しても消えない。
+              コースの形と景色が全部違う。青い部分がカイト滑空区間。{props.rebirthUnlocked ? "買ったステージは転生しても消えない。" : "買ったステージは消えない。"}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_TRACKS.map((tr) => {
@@ -1381,7 +1382,7 @@ export function RaceScreen(props: {
             <p className="text-[14.5px] font-bold text-white/70">
               全員に得意と苦手がある（最高速・加速・曲がり・重さ・ダート・滑空）。
               買えるキャラは少し強いくらい。無料のあかぎつねは弱点なしの万能型で十分勝てる。
-              買ったキャラは塔でも使えて、転生しても消えない。選ぶと上の3Dモデルに反映される。
+              買ったキャラは塔でも使えて、{props.rebirthUnlocked ? "転生しても消えない" : "消えない"}。選ぶと上の3Dモデルに反映される。
             </p>
             <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="重量クラスで絞り込む">
               {(["全部", "軽量", "中量", "重量"] as const).map((wc) => (
@@ -1463,7 +1464,7 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カート（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              色とボディの形が違う。買ったカートは転生しても消えない。
+              色とボディの形が違う。{props.rebirthUnlocked ? "買ったカートは転生しても消えない。" : "買ったカートは消えない。"}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_KARTS.map((k) => {
@@ -1501,7 +1502,7 @@ export function RaceScreen(props: {
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">タイヤ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               グリップ・最高速・ダート速度が変わる。ダート速度は茶色い土の上で出せる速さ（最高速に対する割合）。
-              買ったタイヤは転生しても消えない。
+              {props.rebirthUnlocked ? "買ったタイヤは転生しても消えない。" : "買ったタイヤは消えない。"}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_TIRES.map((tr) => {
@@ -1550,7 +1551,7 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カイト（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              滑空区間で開く翼。高さ・滑空速度・空中での曲がりやすさが変わる。買ったカイトは転生しても消えない。
+              滑空区間で開く翼。高さ・滑空速度・空中での曲がりやすさが変わる。{props.rebirthUnlocked ? "買ったカイトは転生しても消えない。" : "買ったカイトは消えない。"}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_KITES.map((kt) => {

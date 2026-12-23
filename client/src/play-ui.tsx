@@ -63,6 +63,8 @@ type PlayRivalLevelId,
 } from "./play";
 
 export interface PlayScreenProps {
+  // 転生を開放するまでは転生に触れる文を出さない
+  rebirthUnlocked?: boolean;
   // open straight on the 勝負アリーナ shelf (HUD/title button)
   initialVersus?: boolean;
   coins: number;
@@ -552,7 +554,7 @@ export function PlayScreen(props: PlayScreenProps) {
     <div
       className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "mini-canvas-frame bg-[#0d2b26] text-white"}`}
       role="dialog"
-      aria-label="遊び広場（厳選9種類のコイン遊び。ライバルと対戦してレートを上げ、課金ショップでコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      aria-label="遊び広場（厳選9種類のコイン遊び。ライバルと対戦してレートを上げ、コイン道具屋でコインの道具を買い、参加費を払って遊び、得点で報酬）"
     >
       <div className="cg-short-inner mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -720,14 +722,14 @@ export function PlayScreen(props: PlayScreenProps) {
               </button>
               <button
                 type="button"
-                aria-label="課金ショップへ（コインで買える道具を見る）"
+                aria-label="コイン道具屋へ（コインで買える道具を見る）"
                 className={`rounded-2xl px-3 py-3 text-left font-black leading-tight ${
                   perf ? "bg-[#f9a825] text-[20px] text-[#263238]" : "bg-[#f9a825] text-[18px] text-[#263238]"
                 }`}
                 onClick={() => document.getElementById("play-shop")
                   ?.scrollIntoView({ behavior: "smooth", block: "start" })}
               >
-                課金ショップ
+                コイン道具屋
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
                   コインで買える道具 公開中{PLAY_PUBLISHED.size}種×12段階
                 </span>
@@ -960,7 +962,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 </button>
               )}
               <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
-                途中でやめると参加費は戻らない。道具は転生しても残る
+                途中でやめると参加費は戻らない。{props.rebirthUnlocked ? "道具は転生しても残る" : "道具は消えない"}
               </p>
             </div>
             <div className={`mt-2 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10"}`}>
@@ -1014,7 +1016,7 @@ export function PlayScreen(props: PlayScreenProps) {
 
             <div className="mt-4" id="play-shop">
               <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>
-                課金ショップ（コインで買う道具・いま：{gear.name} 強さ{gear.power}）
+                コイン道具屋（コインで買う道具・いま：{gear.name} 強さ{gear.power}）
               </div>
               {(() => {
                 const unowned = PLAY_GEAR.filter(
@@ -1131,7 +1133,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         {c.name}{owned ? "（所持）" : ""}
                       </span>
                       <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
-                        {c.desc}・転生しても残る
+                        {c.desc}{props.rebirthUnlocked ? "・転生しても残る" : ""}
                       </span>
                       <span className={`mt-1 inline-block rounded-full px-3 py-1 font-black tabular-nums ${
                         owned ? "bg-white/20"
@@ -1158,7 +1160,7 @@ export function PlayScreen(props: PlayScreenProps) {
               </summary>
               <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
                 ギャンブルで勝ったり高得点を出すと落ちる。売っていない。
-                1種ごとに広場の報酬+0.3%、転生しても残る。
+                1種ごとに広場の報酬+0.3%{props.rebirthUnlocked ? "、転生しても残る" : ""}。
                 余った分（2個目から）はコインに交換できる。各1個は残るのでボーナスは減らない
               </p>
               <button

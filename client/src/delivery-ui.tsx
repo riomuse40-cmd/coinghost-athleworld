@@ -54,9 +54,13 @@ export function DeliveryScreen(props: DeliveryProps) {
   const stateRef = useRef({ leg, me, rival, muddy, phase });
   stateRef.current = { leg, me, rival, muddy, phase };
 
-  const feeLog = Number.isFinite(props.purseLog)
+  const feeLogRaw = Number.isFinite(props.purseLog)
     ? props.purseLog + Math.log10(share)
     : -1;
+  // コインは整数。割合の参加費は切り捨て（表示=支払い）
+  const feeLog = feeLogRaw < 15 && feeLogRaw >= 0
+    ? Math.log10(Math.max(1, Math.floor(Math.pow(10, feeLogRaw))))
+    : feeLogRaw;
 
   const choose = (route: Route) => {
     const s = stateRef.current;

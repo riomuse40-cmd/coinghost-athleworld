@@ -1423,7 +1423,7 @@ export function PongGame(props: PongProps) {
         </div>
         <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/8 text-white"}`}>
           <p className="font-black">
-            回転の星屑で永続強化（転生しても残る） 残り{shards}個
+            回転の星屑で永続強化（消えない） 残り{shards}個
           </p>
           <div className="mt-2 grid grid-cols-1 gap-1.5">
             {PONG_UPGRADES.map((def) => {

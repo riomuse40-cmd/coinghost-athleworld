@@ -59,6 +59,8 @@ export interface GambleHallProps {
   // ギャンブル限定武器: pity counters + ownership for the
   // rate/ceiling line, and the per-spin / per-session roll
   duelPity: { slot: number; pachinko: number };
+  // 決闘を発見するまでは決闘武器の名前も出さない
+  duelUnlocked?: boolean;
   ownedWeapons: string[];
   onDuelDrop: (source: GambleDuelSource) => string | null;
   onClose: () => void;
@@ -71,6 +73,10 @@ export interface GambleHallProps {
 // 7 at 3.6%, other symbols about 14.7% each, blank 8%,
 // no upgrades. Pairs pay 0 and never show as a win.
 const SYMBOLS = SLOT_SYMBOLS;
+
+// コインは整数。割合ベットは切り捨てて表示=支払いを保つ。
+export const wholeBetLog = (log: number): number =>
+  log < 15 ? Math.log10(Math.max(1, Math.floor(Math.pow(10, log)))) : log;
 
 const logAdd = (a: number, b: number): number => {
   if (a <= 0) return b;
@@ -140,7 +146,7 @@ export function parseBetInput(raw: string, purseLog: number): BetParse {
     if (!/^\d+(\.\d+)?%$/.test(text) || !(v > 0))
       return { ok: false, error: "割合は数字と%で入れてね（例 25%）" };
     if (v > 100) return { ok: false, error: "割合は100%までだよ" };
-    log = purseLog + Math.log10(v / 100);
+    log = wholeBetLog(purseLog + Math.log10(v / 100));
   } else {
     const power = text.match(/^(\d+(?:\.\d+)?)無量大数\^(\d+)$/);
     const stacked = text.match(/^(\d+(?:\.\d+)?)((?:無量大数)+)$/);
@@ -299,7 +305,7 @@ export function GambleHall(props: GambleHallProps) {
   const bet = BETS[betIdx] as BetChoice;
   const presetLog = bet.kind === "fixed"
     ? bet.log
-    : props.purseLog + Math.log10(bet.share);
+    : wholeBetLog(props.purseLog + Math.log10(bet.share));
   const betLog = customLog ?? presetLog;
   const canBet = Number.isFinite(props.purseLog) &&
     Number.isFinite(betLog) && betLog >= 0 &&
@@ -386,7 +392,7 @@ export function GambleHall(props: GambleHallProps) {
     const curBet = BETS[betIdxRef.current] as BetChoice;
     const curBetLog = customLogRef.current ??
       (curBet.kind === "fixed"
-        ? curBet.log : p.purseLog + Math.log10(curBet.share));
+        ? curBet.log : wholeBetLog(p.purseLog + Math.log10(curBet.share)));
     if (!Number.isFinite(curBetLog) || curBetLog < 0 || curBetLog > p.purseLog + 1e-9) {
       setFlash("コインが足りない。ベットを下げよう");
       setAuto(false);
@@ -931,6 +937,7 @@ export function GambleHall(props: GambleHallProps) {
   // ceiling are the same constants the roll reads
   // (GAMBLE_DUEL_DROPS), with the live pity countdown.
   const duelDropLine = (source: GambleDuelSource) => {
+    if (!props.duelUnlocked) return null;
     const def = GAMBLE_DUEL_DROPS.find((d) => d.source === source);
     if (!def) return null;
     const name = weaponById(def.weaponId).name;

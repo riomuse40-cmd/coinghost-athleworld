@@ -1544,7 +1544,7 @@ export function TightropeGame(props: TightropeGameProps) {
                   {ropeUpgradeText(u.id, lv)} → {ropeUpgradeText(u.id, lv + 1)}
                 </span>
                 <span className="block text-[13px] opacity-85">
-                  風の星屑{cost}個（転生しても残る）
+                  風の星屑{cost}個（消えない）
                 </span>
               </button>
             );

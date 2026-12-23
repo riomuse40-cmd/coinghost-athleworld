@@ -747,10 +747,10 @@ function DefensePermanentPanel(props: PveGameProps) {
     <div
       className={`mt-2 rounded-2xl p-2 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10 text-white"}`}
       role="group"
-      aria-label="防衛戦の永続強化。守護の星屑で買えて転生しても残る"
+      aria-label="防衛戦の永続強化。守護の星屑で買えて消えない"
     >
       <p className={`text-center font-black leading-tight ${perf ? "text-[18px]" : "text-[16px]"}`}>
-        防衛の永続強化（転生しても残る）
+        防衛の永続強化（消えない）
         <span className="tabular-nums"> ・ 守護の星屑 {shards}個</span>
         {best > 0 && <span className="tabular-nums"> ・ 最高記録 第{best}波まで守り切った</span>}
       </p>
@@ -1981,7 +1981,7 @@ function BossPermanentPanel(props: PveGameProps & {
     <div
       className={`mt-2 rounded-2xl p-2 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10 text-white"}`}
       role="group"
-      aria-label="ボス討伐の相手選択と永続強化。討伐の星屑で買えて転生しても残る"
+      aria-label="ボス討伐の相手選択と永続強化。討伐の星屑で買えて消えない"
     >
       <p className={`text-center font-black leading-tight ${perf ? "text-[18px]" : "text-[16px]"}`}>
         ボスを選ぶ（勝つと次のボスと舞台が開く）
@@ -4337,7 +4337,7 @@ function SlashPermanentPanel(props: PveGameProps & {
     <div
       className={`mt-2 rounded-2xl p-2 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10 text-white"}`}
       role="group"
-      aria-label="剣戟アリーナの相手選択と永続強化。剣の星屑で買えて転生しても残る"
+      aria-label="剣戟アリーナの相手選択と永続強化。剣の星屑で買えて消えない"
     >
       <p className={`text-center font-black leading-tight ${perf ? "text-[18px]" : "text-[16px]"}`}>
         1対1で8人の剣士に挑む。勝つと次の剣士と舞台が開く（開いている剣士 {unlocked}/8人）

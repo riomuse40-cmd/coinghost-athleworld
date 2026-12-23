@@ -1571,7 +1571,7 @@ export function AirHockeyGame(props: HockeyProps) {
         </div>
         <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/8 text-white"}`}>
           <p className="font-black">
-            氷の星屑で永続強化（転生しても残る） 残り{shards}個
+            氷の星屑で永続強化（消えない） 残り{shards}個
           </p>
           <div className="mt-2 grid grid-cols-1 gap-1.5">
             {HOCKEY_UPGRADES.map((def) => {
@@ -3083,7 +3083,7 @@ export function BaseballGame(props: BattingProps) {
         </div>
         <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/8 text-white"}`}>
           <p className="font-black">
-            打撃の星屑で永続強化（転生しても残る） 残り{props.battingShards}個
+            打撃の星屑で永続強化（消えない） 残り{props.battingShards}個
           </p>
           <div className="mt-2 grid grid-cols-1 gap-1.5">
             {BATTING_UPGRADES.map((def) => {
@@ -4526,7 +4526,7 @@ export function SoccerPkGame(props: PkProps) {
         </div>
         <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/8 text-white"}`}>
           <p className="font-black">
-            蹴の星屑で永続強化（転生しても残る） 残り{props.pkShards}個
+            蹴の星屑で永続強化（消えない） 残り{props.pkShards}個
           </p>
           <div className="mt-2 grid grid-cols-1 gap-1.5">
             {PK_UPGRADES.map((def) => {
@@ -6924,7 +6924,7 @@ export function BoxingGame(props: BoxingProps) {
         </div>
         <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/10 text-white"}`}>
           <p className="font-black text-[17px]">
-            拳の星屑で永続強化（転生しても残る） 残り{props.boxingShards}個
+            拳の星屑で永続強化（消えない） 残り{props.boxingShards}個
           </p>
           <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {BOXING_UPGRADES.map((def) => {

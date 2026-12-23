@@ -13075,7 +13075,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     return { count, total };
   }
   buyEmote(id: string): boolean {
-    if (this.shopLocked()) return false;
+    // エモートは装備ロッカーでも買える品。ショップ未開放
+    // （2階クリア前）でもロッカーの棚から買えないと、
+    // 値札だけ見えて買えない品になる。遊び・ギャンブル中と
+    // 試合中だけ止める。
+    if (this.purchaseBlocked) {
+      this.toast("遊び・ギャンブル中はアイテムを買えない");
+      return false;
+    }
+    if (this.inMatch()) {
+      this.toast("試合中はショップを使えない");
+      return false;
+    }
     const def = emoteShopById(id);
     if (!def) return false;
     if (this.save.ownedEmotes.includes(id)) {
@@ -13994,7 +14005,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     };
     return total;
   }
-  gambleBetLog10(betLog: number): boolean {
+  gambleBetLog10(betLogIn: number): boolean {
+    // コインは整数。割合ベット（所持の1%など）で1.5枚の
+    // ような小数コインを作らない（表示側も同じ切り捨て）。
+    const betLog = betLogIn < 15
+      ? Math.log10(Math.max(1, Math.floor(Math.pow(10, betLogIn))))
+      : betLogIn;
     if (!Number.isFinite(betLog) || betLog < 0 ||
         betLog > this.purseLog10() + 1e-9)
       return false;
@@ -14196,7 +14212,10 @@ if ((this.save.quality === "auto" || this.normal) &&
   // in the panel, spent in log space at exactly the shown
   // size (huge purses included); the return lands the
   // same way. Returns the fee actually spent, -1 refused.
-  payDeliveryFeeLog10(feeLog: number): number {
+  payDeliveryFeeLog10(feeLogIn: number): number {
+    const feeLog = feeLogIn < 15
+      ? Math.log10(Math.max(1, Math.floor(Math.pow(10, feeLogIn))))
+      : feeLogIn;
     if (!Number.isFinite(feeLog) || feeLog < 0) {
       this.toast("コインが0枚では参加できない");
       return -1;
