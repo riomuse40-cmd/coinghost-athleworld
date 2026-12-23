@@ -2899,7 +2899,7 @@ export interface SaveData {
   // migrated to opened with everything they own intact.
   rebirthUnlockedEver: boolean;
   // the duel gate on floor 3 has been found (floor 3 reached):
-  // from then on a second 決闘の門 stands on floor 1 by the
+  // from then on a second duel entrance stands on floor 1 by the
   // gathering hall, and it survives rebirth's discovery reset
   duelFoundEver: boolean;
   seals: Record<string, number>; // per stage bitmask: 1 emblem, 2 swift, 4 untouched
@@ -5953,28 +5953,28 @@ export const ABILITIES: AbilityDef[] = [
     cost: 900000, soldAt: 1, requiredFor: 2,
     desc: "空中でもう一度跳べる",
     how: "空中で↑をもう一度",
-    where: "覚えると進むドアが開く。次の高い壁は二段で越える",
+    where: "覚えると屋根の階段が登れる。次の高い壁は二段で越える",
   },
   {
     id: "triple", name: "三段ジャンプ", short: "三段",
     cost: 2650000, soldAt: 2, requiredFor: 3,
     desc: "空中で合計2回跳べる",
     how: "空中で↑を2回",
-    where: "覚えると進むドアが開く。次の結晶の壁は三段で越える",
+    where: "覚えると屋根の階段が登れる。次の結晶の壁は三段で越える",
   },
   {
     id: "dash", name: "ダッシュ", short: "ダッシュ",
     cost: 3100000, soldAt: 3, requiredFor: 4,
     desc: "横へ一気に飛び出す",
     how: "Shift／ダッシュボタン",
-    where: "覚えると進むドアが開く。次の長いトゲ床はダッシュで渡る",
+    where: "覚えると屋根の階段が登れる。次の長いトゲ床はダッシュで渡る",
   },
   {
     id: "glide", name: "滑空", short: "滑空",
     cost: 7200000, soldAt: 4, requiredFor: 5,
     desc: "翼で滑り、急降下を上昇に変える",
     how: "落下中に↑、↓で急降下、↑で上昇",
-    where: "覚えると進むドアが開く。次のトゲの海を滑って渡る",
+    where: "覚えると屋根の階段が登れる。次のトゲの海を滑って渡る",
   },
   {
     id: "rope", name: "星屑ロープ", short: "ロープ",
@@ -6925,7 +6925,7 @@ export interface DoorEnt {
   y: number; // feet level it stands on
   label: string; // sign over it
   prompt: string; // interact prompt
-  kind: "move" | "stair" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble" | "guide";
+  kind: "stair" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble" | "guide";
   toX?: number;
   toFloorY?: number;
   locked?: string; // shown instead of opening (duel gate)
@@ -7661,24 +7661,11 @@ export function buildWorld(): Scene {
     solids.push({
       x: E - 18, y: F - FLOOR_H, w: 18, h: FLOOR_H, kind: "brick",
     }); // far outer wall of the field
-    // return doors: never more than one old-floor width
-    // from a way back to the workshop, facing right on
-    // arrival like every other move door
-    const backX = id === 1 ? SPAWN_X + HALL_W : SPAWN_X;
-    for (const dx of [2600, 7800, 13000, 18200]) {
-      doors.push({
-        x: S + dx, y: F,
-        label: id === 8 ? "頂上の西へ戻る" : "工房へ戻る",
-        prompt: id === 8 ? "頂上の西へ戻る" : "工房へ戻る（探索の野の帰り道）",
-        kind: "move", toX: backX, toFloorY: F,
-      });
-    }
-    doors.push({
-      x: E - 500, y: F,
-      label: id === 8 ? "頂上の西へ戻る" : "工房へ戻る",
-      prompt: id === 8 ? "頂上の西へ戻る" : "工房へ戻る（探索の野の帰り道）",
-      kind: "move", toX: backX, toFloorY: F,
-    });
+    // no return doors in the field (2026-12-23): the ground
+    // runs unbroken the whole way, so the way back west is
+    // walked — ground route under every gate, westward
+    // springs over ground already crossed, and the map's
+    // workshop spot for a fox in a hurry
     // shelves and springs, one set per old-floor width;
     // the gate stretch (second segment) stays bare so no
     // shelf can be used to hop a technique gate
@@ -7909,11 +7896,6 @@ export function buildWorld(): Scene {
       id: `explore-ped-${id}`, weaponId: drop.weaponId,
       x: pedX, y: F, floorId: id,
     });
-    doors.push({
-      x: pedX + 700, y: F, label: "工房へ戻る",
-      prompt: "工房へ戻る（探索の野の帰り道）",
-      kind: "move", toX: backX, toFloorY: F,
-    });
   };
 
   const eastArea = (F: number, id: number, base: number) => {
@@ -7953,9 +7935,6 @@ export function buildWorld(): Scene {
       // shop and exchange open here too, a shard over the
       // hall, and the cache alcove at the quiet west end
       doors.push(
-        { x: 2040, y: F, label: "一気に降りる",
-          prompt: "集いの広間へ一気に降りる", kind: "move",
-          toX: 470, toFloorY: HUB_Y },
         { x: 2280, y: F, label: "ショップ", prompt: "ショップを開く", kind: "shop" },
         { x: 2500, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
       );
@@ -7965,14 +7944,9 @@ export function buildWorld(): Scene {
       caches.push({ id: `c${id}-alcove`, x: 1786, y: F - 38, base });
       return;
     }
-    // other floors: one drop door, widely clear of the
-    // fake-wall alcove. Going down a floor is the far-left
-    // return door's job now, beside the upgrades.
-    doors.push(
-      { x: 2280, y: F, label: "一気に降りる",
-        prompt: "集いの広間へ一気に降りる", kind: "move",
-        toX: 470, toFloorY: HUB_Y },
-    );
+    // other floors: no drop door (2026-12-23) — going down
+    // a floor is walking off the workshop's west edge onto
+    // the floor below, or the map's workshop spot
     fakeWalls.push({ x: 1880, y: F - 218, w: 40, h: 218 });
     caches.push({ id: `c${id}-alcove`, x: 1946, y: F - 38, base });
   };
@@ -8355,29 +8329,13 @@ export function buildWorld(): Scene {
 
     sealHall(F);
     eastArea(F, c.id, c.base);
-    // the move doors, far west of the upgrades: back is
-    // open from the first visit; forward stands locked
-    // until this floor is cleared — its technique taken
-    // (floors 1-5), or one lap where none is sold (floor
-    // 6). Every arrival lands beside the matching door,
-    // never on it.
-    if (c.id === 1) {
-      // no return door on floor 1: the gathering hall fills
-      // the left side (added below, after the HALL_W shift)
-      // and the forward door stands east of it
-    } else if (c.id === 7) {
-      doors.push({
-        x: DOOR_RETURN_X, y: F, label: "頂上へ",
-        prompt: "頂上へ戻る", kind: "move",
-        toX: 2400, toFloorY: TOP_Y - 360,
-      });
-    } else {
-      doors.push({
-        x: DOOR_RETURN_X, y: F, label: "下の階",
-        prompt: "下の階へ戻る", kind: "move",
-        toX: 148, toFloorY: F + FLOOR_H,
-      });
-    }
+    // no move doors at the workshop's west end any more
+    // (2026-12-23): up is the athletic climb over the
+    // enclosure roof to the stone steps, down is walking
+    // off the west edge onto the floor below (each floor
+    // sits 460px east of the one under it, so the drop
+    // lands in that floor's workshop), and the map's
+    // workshop spot covers a fox in a hurry
     if (c.id <= 6) {
       const soldHere = abilitySoldAt(c.id);
       // The way to the next stage is a climb over the
@@ -8649,7 +8607,7 @@ export function buildWorld(): Scene {
       // the duel gate, in floor 3's door row only: the
       // arena opens from stage 3, and this is its door
       doors.push({
-        x: DOOR_DUEL_X, y: F, label: "決闘の門",
+        x: DOOR_DUEL_X, y: F, label: "決闘場",
         prompt: "決闘場へ行く", kind: "arena",
       });
     }
@@ -8681,7 +8639,7 @@ export function buildWorld(): Scene {
         x: 0, y: F - FLOOR_H, w: 18, h: FLOOR_H, kind: "brick",
       }); // west outer wall of the hall
       doors.push(
-        { x: 140, y: F, label: "決闘の門", prompt: "決闘場へ行く", kind: "arena", hallDuel: true },
+        { x: 140, y: F, label: "決闘場", prompt: "決闘場へ行く", kind: "arena", hallDuel: true },
         { x: 360, y: F, label: "ショップ", prompt: "ショップを開く", kind: "shop" },
         // the display kart between shop and exchange is
         // the grand prix gate: walk up and press E to race
@@ -8739,7 +8697,7 @@ export function buildWorld(): Scene {
   // the staircase tops out at +360: the camera shows
   // ~388px above the feet at desktop and low-window sizes
   // (more on a phone), so the top step stays on screen
-  // from the summit floor and the 星屑の扉 plate is in
+  // from the summit floor and the top step is in
   // frame from the second step instead of cropping off
   plat(1920, TOP_Y - 120, 200, "cloud");
   plat(2100, TOP_Y - 240, 200, "cloud");
@@ -8748,14 +8706,14 @@ export function buildWorld(): Scene {
   shards.push({ id: "s8-edge", x: 2020, y: TOP_Y - 168, base: 36000 });
   fakeWalls.push({ x: 1960, y: TOP_Y - 218, w: 40, h: 218 });
   caches.push({ id: "c8-alcove", x: 2020, y: TOP_Y - 38, base: 36000 });
+  // the staircase east of the crown tops out in plain
+  // stone steps: standing on the top step continues into
+  // the hidden corridor, the same shape as every floor's
+  // way up — no door, no plate. Down from the summit is
+  // the west edge, onto floor 6's workshop.
   doors.push({
-    x: 2490, y: TOP_Y - 360, label: "星屑の扉", prompt: "星屑の扉を開く",
-    kind: "move", toX: DOOR_RETURN_X + 76, toFloorY: HIDDEN_Y,
-  });
-  doors.push({
-    x: DOOR_RETURN_X, y: TOP_Y, label: "下の階", prompt: "下の階へ戻る",
-    kind: "move", toX: 148,
-    toFloorY: STAGE_Y[6] as number,
+    x: 2490, y: TOP_Y - 360, label: "", prompt: "",
+    kind: "stair", toX: DOOR_RETURN_X + 76, toFloorY: HIDDEN_Y,
   });
   shiftFrom(summitMark, FLOOR_OFF[8] as number);
 
@@ -8786,13 +8744,8 @@ export function buildWorld(): Scene {
   solids.push({
     x: PRAC_W - 26, y: PRAC_Y - PRAC_H, w: 26, h: PRAC_H, kind: "brick",
   });
-  for (const dx of [120, 2900, PRAC_W - 260]) {
-    doors.push({
-      x: dx, y: PRAC_Y, label: "集いの広間へ",
-      prompt: "集いの広間へ戻る",
-      kind: "move", toX: 470, toFloorY: HUB_Y,
-    });
-  }
+  // no return doors in the garden (2026-12-23): leaving is
+  // the pause screen, the same as every other screen
   // jump staircase: plain -> double -> triple, all the
   // way to a sky shelf 3600 up, with rest clouds between
   const steps: [number, number, number][] = [
@@ -9123,6 +9076,17 @@ export class Game {
   // below instead of on its climb route. Cleared on
   // landing, or by jumping.
   private descending = false;
+  // long-fall landing (2026-12-23): dropping off a floor's
+  // west edge is the way down, and the floor below's climb
+  // shelves carry spiked slabs over its workshop. A fall of
+  // more than 500px lands without the spike bounce back
+  // to the floor above; the grace lasts until the fox
+  // stands on ground clear of spikes. Reaching that height
+  // at all takes the floor's own technique, so no gate is
+  // bypassed by falling onto its slab.
+  private fallFromY = HUB_Y;
+  private fallFromGround = true;
+  private spikeGrace = false;
   // the last safe foothold outside a course: touching climb
   // spikes returns the fox here. The old spike bounce
   // (up and away from the bed's centre) could be chained
@@ -12232,7 +12196,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       take(".cg-hud-info", "情報欄");
       take(".cg-bulk", "まとめ買い");
       take(".cg-touch > *", "タッチキー");
-      take(".cg-interact", "扉ボタン");
+      take(".cg-interact", "入口ボタン");
       take(".cg-emote", "エモート");
       take(".cg-minimap", "地図");
       return out;
@@ -12257,7 +12221,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         const w = (this.textW(text, `900 ${this.perf ? 22 : this.flat ? 20 : 22}px ${FONT}`) + 38) * sc;
         const h = (this.flat ? 42 : 46) * sc;
         out.push({
-          kind: "扉の札", dom: false,
+          kind: "入口の札", dom: false,
           x: (d.x - this.camX) * sc - w / 2,
           y: (plateYOf(d) - this.camY) * sc - h / 2, w, h,
         });
@@ -12287,7 +12251,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       const cats: Record<string, [number, number]> = {
         "吹き出し×ブロック札": [0, 0],
         "吹き出し×画面部品": [0, 0],
-        "吹き出し×扉・看板": [0, 0],
+        "吹き出し×入口・看板": [0, 0],
         "画面部品×札": [0, 0],
         "札同士": [0, 0],
         "画面部品同士": [0, 0],
@@ -12313,7 +12277,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           const cat = bubble
             ? other.kind === "ブロック札" ? "吹き出し×ブロック札"
               : other.dom ? "吹き出し×画面部品"
-                : "吹き出し×扉・看板"
+                : "吹き出し×入口・看板"
             : a.dom && b.dom ? "画面部品同士"
               : a.dom !== b.dom ? "画面部品×札"
                 : "札同士";
@@ -12361,10 +12325,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         return `${label}${n}件（${parts}）`;
       };
       const breakdown = [
-        group("世界内", ["ブロック札", "扉の札", "看板"]),
+        group("世界内", ["ブロック札", "入口の札", "看板"]),
         group("吹き出し", ["吹き出し"]),
         group("画面部品", ["上部", "施設ボタン", "情報欄", "まとめ買い",
-          "タッチキー", "扉ボタン", "エモート", "地図"]),
+          "タッチキー", "入口ボタン", "エモート", "地図"]),
       ].filter(Boolean).join("／");
       const catText = Object.entries(cats)
         .map(([k, [n, ar]]) => `${k}${n}組/${Math.round(ar)}px²`)
@@ -15162,7 +15126,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         !this.save.duelFoundEver) {
       this.save.duelFoundEver = true;
       this.dirty();
-      this.toast("決闘の門を見つけた。1階の集いの広間側にも決闘の門が出た");
+      this.toast("決闘場を見つけた。1階の集いの広間側にも決闘場の入口が出た");
     }
     return best;
   }
@@ -15219,24 +15183,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.enterPractice();
       return;
     }
-    if (door.kind !== "move") {
-      this.sfx("buy");
-      this.cb.onOpenPanel?.(door.kind);
-      return;
-    }
-    const fromY = this.py + PH;
-    this.activeCourseId = 0;
-    this.state = "play";
-    this.facing = 1;
-    this.moveTo(door.toX ?? spawnXFor(1), door.toFloorY ?? HUB_Y);
-    this.sfx("ghost");
-    if (Math.abs((door.toFloorY ?? HUB_Y) - fromY) > 300) {
-      this.banner = this.district;
-      this.bannerUntil = this.time + 1.8;
-    } else {
-      this.toast(door.label);
-    }
-    this.emitHud();
+    this.sfx("buy");
+    this.cb.onOpenPanel?.(door.kind);
   }
 
   exitCourse() {
@@ -19198,7 +19146,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         : id === 7
           ? "星屑の隠し回廊を見つけた。短い周回で星屑がどっさり集まる"
           : id === 3
-            ? `次のステージ「${name}」を見つけた。決闘の門も見つけた。1階の集いの広間側にも決闘の門が出た`
+            ? `次のステージ「${name}」を見つけた。決闘場も見つけた。1階の集いの広間側にも決闘場の入口が出た`
             : `次のステージ「${name}」を見つけた。実りがいいぶん、工房の値段も跳ね上がる`,
     );
     this.sfx("ghost");
@@ -19220,8 +19168,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       missing
         ? `${missing.name}を覚えると、囲いの屋根の上の階段が登れる。まずはコインを貯めよう`
         : this.courseId === 7
-          ? "階段の頂の扉から、頂上へ戻れる"
-          : "囲いの屋根の上の進むドアから、次の階へ行ける",
+          ? "西の端から降りると頂上へ戻れる"
+          : "囲いの屋根の上の階段を登ると、次の階へ行ける",
     );
     this.emitHud();
   }
@@ -19715,7 +19663,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.aimAngle = 0;
     this.banner = "試し跳びの庭";
     this.bannerUntil = this.time + 2;
-    this.toast("技も武器も全部試せる。Bキーで未所持武器も試し使い、東の的で間合い確認。扉は西・中央・東");
+    this.toast("技も武器も全部試せる。Bキーで未所持武器も試し使い、東の的で間合い確認。集いの広間へはポーズ画面から戻れる");
     this.sfx("ghost");
     this.emitHud();
   }
@@ -20212,8 +20160,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       return "アスレを1周クリアする";
     }
     if (c.id < 6)
-      return `金棚から屋根を登り「${courseById(c.id + 1).name}」のドアへ`;
-    return "金棚から屋根を登り頂上へのドアへ";
+      return `金棚から屋根を登り「${courseById(c.id + 1).name}」への階段へ`;
+    return "金棚から屋根を登り頂上への階段へ";
   }
   private courseStart(courseId: number): CourseStart {
     return (
@@ -21890,16 +21838,19 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
       }
       // Discovery is arrival, never altitude: only standing
-      // on a floor's own ground (or arriving by door / TP,
-      // see moveTo) names and discovers the area. Jumping
-      // high over a goal bridge or a roof used to "discover"
-      // the floor above without the technique that guards
-      // it — the district is sticky until the fox actually
-      // stands somewhere new.
+      // on a floor's own ground or its workshop gallery
+      // (or arriving by the stairs / map, see moveTo) names
+      // and discovers the area. Jumping high over a goal
+      // bridge or a roof used to "discover" the floor above
+      // without the technique that guards it — the district
+      // is sticky until the fox actually stands somewhere
+      // new. The gallery band (285 over the ground) is in
+      // range because dropping off the west edge of the
+      // floor above lands on it (2026-12-23).
       if (this.grounded && !this.inArena) {
         const feet = this.py + PH;
         for (const [id, floorY, name] of FLOOR_ARRIVAL) {
-          if (Math.abs(feet - floorY) > 70) continue;
+          if (feet > floorY + 70 || feet < floorY - 320) continue;
           if (id !== this.districtId) {
             this.district = name;
             this.districtId = id;
@@ -23275,7 +23226,20 @@ if ((this.save.quality === "auto" || this.normal) &&
     const candidates = this.nearSolids();
     this.px += this.vx * dt;
     this.wallDir = 0;
+    // a long fall between floors passes the climb shelves,
+    // slabs and roof of the floor below and lands on its
+    // gallery cloud or ground (see spikeGrace): the way
+    // down is the west edge, never a bounce back up
+    const dropThrough = (s: Solid) =>
+      this.spikeGrace && this.vy > 0 && !this.activeCourseId &&
+      !this.inArena && !this.inPractice &&
+      // west-edge descent only: east of the workshop the
+      // shelves stay solid however far the fall
+      this.px - ((FLOOR_OFF[this.districtId] ?? 0) +
+        (this.districtId === 1 ? HALL_W : 0)) < 1000 &&
+      s.kind !== "ground" && s.kind !== "cloud";
     const collideX = (s: Solid) => {
+      if (dropThrough(s)) return;
       if (s.oneWay) return;
       if (!this.solidLive(s)) return;
       if (!this.overlap(s)) {
@@ -23347,6 +23311,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.standingMover = null;
     this.standingOneWay = false;
     const collideY = (s: Solid) => {
+      if (dropThrough(s)) return;
       if (!this.solidLive(s)) return;
       if (!this.overlap(s)) {
         // swept: crossed the whole solid this step without
@@ -23473,8 +23438,21 @@ if ((this.save.quality === "auto" || this.normal) &&
               Math.abs(this.py + PH - (sp.y + sp.h)) < 90;
           }
         }
-        if (!overSpikes) this.lastSafe = { x: this.px, y: this.py };
+        if (!overSpikes) {
+          this.lastSafe = { x: this.px, y: this.py };
+          this.spikeGrace = false;
+        }
       }
+      this.fallFromY = this.py + PH;
+      // only a fall that starts on a floor's own ground
+      // (the west-edge descent) earns the pass-through;
+      // shelf and cloud falls keep every shelf solid
+      this.fallFromGround = [HUB_Y, TOP_Y, HIDDEN_Y,
+        ...Object.values(STAGE_Y)].some(
+        (y) => Math.abs(this.py + PH - y) < 80);
+    } else if (this.fallFromGround &&
+        this.py + PH - this.fallFromY > 500) {
+      this.spikeGrace = true;
     }
     if (this.grounded && Math.abs(this.vx) > 30)
       this.runPhase += dt * Math.abs(this.vx) * 0.045;
@@ -23547,7 +23525,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     // fox stand and walk on those beds unharmed — the
     // reported "no damage" bug. Grazing the very tips
     // mid-jump still forgives 2px.
-    if (this.invuln <= 0 && !(this.descending && !this.activeCourseId)) {
+    if (this.invuln <= 0 &&
+        !((this.descending || this.spikeGrace) && !this.activeCourseId)) {
       const [spa, spb] = this.win(this.idxSpikesX, this.px - 700, this.px + PW + 60);
       for (let spi = spa; spi < spb; spi++) {
         const sp = this.idxSpikes[spi] as Scene["spikes"][number];
@@ -23634,7 +23613,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.px + PW / 2 > SEAL_X0 + floorOff(cs.courseId)
       ) {
         this.activeCourseId = 0;
-        this.toast("アスレの屋根に出た。工房へ戻って、左のドアから進もう");
+        this.toast("アスレの屋根に出た。金棚から登り直して、屋根の階段へ進もう");
         this.emitHud();
       }
     }
@@ -23726,9 +23705,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.toast(
         (first
           ? this.emblems() === 6
-            ? "星冠を手に入れた。東の段の先に星屑の扉、西の扉で下の階へ戻れる"
-            : `星冠を手に入れた。紋章はあと${6 - this.emblems()}つ。西の扉で下の階へ戻れる`
-          : `頂上クリア ${this.save.summitClears}回目。東の星屑の扉か、西の扉で下の階へ`) +
+            ? "星冠を手に入れた。東の段を登ると星屑の秘回廊、西の端から降りると下の階へ戻れる"
+            : `星冠を手に入れた。紋章はあと${6 - this.emblems()}つ。西の端から降りると下の階へ戻れる`
+          : `頂上クリア ${this.save.summitClears}回目。東の段から星屑の秘回廊、西の端から下の階へ`) +
         (rebirthJustOpened
           ? "。転生が開放された。ポーズ画面と1階工房の転生ブロックから"
           : ""),
@@ -27063,10 +27042,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     const ctx = this.ctx;
     ctx.save();
     if (this.perf) {
+      // flat posts, lintel and counter: an entrance frame,
+      // never a door slab (2026-12-23)
       ctx.fillStyle = near ? "#e3c565" : "#37474f";
-      ctx.fillRect(d.x - 26, d.y - 96, 52, 96);
-      ctx.fillStyle = "#0b0e18";
-      ctx.fillRect(d.x - 18, d.y - 84, 36, 84);
+      ctx.fillRect(d.x - 30, d.y - 96, 10, 96);
+      ctx.fillRect(d.x + 20, d.y - 96, 10, 96);
+      ctx.fillRect(d.x - 34, d.y - 104, 68, 12);
+      ctx.fillRect(d.x - 24, d.y - 34, 48, 34);
     } else if (d.kind === "race") {
       // no door body: the display kart and its banner
       // (drawKartDisplay) are the gate furniture; only
@@ -27220,57 +27202,75 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fillRect(d.x + 24, d.y - 150, 14, 150);
       ctx.fillStyle = "#c9a227";
       ctx.fillRect(d.x - 44, d.y - 162, 88, 14);
-      ctx.fillStyle = locked ? "rgba(20,24,40,0.92)" : "rgba(49,27,77,0.88)";
-      ctx.fillRect(d.x - 24, d.y - 148, 48, 148);
-      ctx.font = `900 26px ${FONT}`;
+      // open between the pillars (2026-12-23): a hanging
+      // banner cloth under the lintel, ground showing
+      // through — an entrance, not a filled doorway
+      ctx.fillStyle = locked ? "#546e7a" : "#8e24aa";
+      ctx.beginPath();
+      ctx.moveTo(d.x - 20, d.y - 148);
+      ctx.lineTo(d.x + 20, d.y - 148);
+      ctx.lineTo(d.x + 20, d.y - 104);
+      ctx.lineTo(d.x, d.y - 118);
+      ctx.lineTo(d.x - 20, d.y - 104);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = `900 24px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(locked ? "🔒" : "⚔", d.x, d.y - 92);
+      ctx.fillText(locked ? "🔒" : "⚔", d.x, d.y - 130);
       if (locked)
         this.drawTextSign("3階から", d.x, d.y - 52);
-    } else {
-      // an arched doorway, warm light inside; a forward
-      // door still locked by its floor clear is cold grey
-      const lockedFwd = this.doorLocked(d);
-      ctx.fillStyle = "#3e2723";
-      ctx.beginPath();
-      ctx.moveTo(d.x - 34, d.y);
-      ctx.lineTo(d.x - 34, d.y - 84);
-      ctx.quadraticCurveTo(d.x - 34, d.y - 124, d.x, d.y - 132);
-      ctx.quadraticCurveTo(d.x + 34, d.y - 124, d.x + 34, d.y - 84);
-      ctx.lineTo(d.x + 34, d.y);
-      ctx.closePath();
-      ctx.fill();
-      const grad = ctx.createLinearGradient(0, d.y - 132, 0, d.y);
-      grad.addColorStop(0, lockedFwd ? "#78909c" : near ? "#ffe082" : "#ffca28");
-      grad.addColorStop(1, lockedFwd ? "#37474f" : "#ef6c00");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(d.x - 26, d.y);
-      ctx.lineTo(d.x - 26, d.y - 82);
-      ctx.quadraticCurveTo(d.x - 26, d.y - 114, d.x, d.y - 122);
-      ctx.quadraticCurveTo(d.x + 26, d.y - 114, d.x + 26, d.y - 82);
-      ctx.lineTo(d.x + 26, d.y);
-      ctx.closePath();
+    } else if (d.kind === "guide") {
+      // 案内広場: a signpost board on two posts with
+      // pennant flags — a place to play and learn, drawn
+      // as a board, never a doorway (2026-12-23)
+      ctx.fillStyle = "#4e342e";
+      ctx.fillRect(d.x - 44, d.y - 96, 8, 96);
+      ctx.fillRect(d.x + 36, d.y - 96, 8, 96);
+      ctx.fillStyle = "#6d4c41";
+      roundRect(ctx, d.x - 56, d.y - 132, 112, 62, 8);
       ctx.fill();
       ctx.strokeStyle = "#c9a227";
-      ctx.lineWidth = 3.4;
-      ctx.beginPath();
-      ctx.moveTo(d.x - 34, d.y);
-      ctx.lineTo(d.x - 34, d.y - 84);
-      ctx.quadraticCurveTo(d.x - 34, d.y - 124, d.x, d.y - 132);
-      ctx.quadraticCurveTo(d.x + 34, d.y - 124, d.x + 34, d.y - 84);
-      ctx.lineTo(d.x + 34, d.y);
+      ctx.lineWidth = 3;
+      roundRect(ctx, d.x - 56, d.y - 132, 112, 62, 8);
       ctx.stroke();
-      if (lockedFwd) {
-        ctx.font = `900 24px ${FONT}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("🔒", d.x, d.y - 72);
-      } else {
-        ctx.fillStyle = "#fff8e1";
-        star4(ctx, d.x, d.y - 96, 9);
+      const flagCols = ["#e53935", "#f9a825", "#2e7d32", "#1e88e5"];
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = flagCols[i] as string;
+        const fx = d.x - 42 + i * 28;
+        ctx.beginPath();
+        ctx.moveTo(fx, d.y - 118);
+        ctx.lineTo(fx + 20, d.y - 110);
+        ctx.lineTo(fx, d.y - 102);
+        ctx.closePath();
+        ctx.fill();
       }
+      drawIcon(ctx, "coin", d.x - 24, d.y - 86, 26, "#8d5a00", "#ffb300");
+      ctx.fillStyle = "#fff8e1";
+      star4(ctx, d.x + 22, d.y - 86, 10);
+    } else {
+      // 試し跳びの庭: a low fence, ascending cloud puffs
+      // and a spring at its foot — the garden's own
+      // furniture, never a doorway (2026-12-23)
+      ctx.fillStyle = "#4e342e";
+      for (let i = 0; i < 5; i++)
+        ctx.fillRect(d.x - 52 + i * 26, d.y - 54, 7, 54);
+      ctx.fillRect(d.x - 56, d.y - 48, 112, 7);
+      ctx.fillRect(d.x - 56, d.y - 24, 112, 7);
+      ctx.fillStyle = "rgba(234,246,251,0.95)";
+      for (const [cx, cy, r] of [
+        [-34, -78, 17], [0, -104, 21], [36, -132, 17],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(d.x + cx, d.y + cy, r, 0, Math.PI * 2);
+        ctx.arc(d.x + cx + r * 0.8, d.y + cy + 4, r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#c62828";
+      roundRect(ctx, d.x - 20, d.y - 16, 40, 16, 5);
+      ctx.fill();
+      ctx.fillStyle = "#ffd54f";
+      ctx.fillRect(d.x - 20, d.y - 16, 40, 5);
     }
     ctx.restore();
   }

@@ -200,7 +200,8 @@ function driveTo(
       wantTap = true; tapCd = 32;
     }
     if (!g.grounded && airCd === 0 &&
-        g.airJumps >= g.airJumpMax && inChimney && g.vy > -80) {
+        g.airJumps >= g.airJumpMax && g.vy > -80 &&
+        (inChimney || wallSide(dir > 0))) {
       wantTap = true; tapCd = 14;
       dir = dir === 1 ? -1 : 1; dirT = 17;
     } else if (!g.grounded && !g.gliding && airCd === 0 &&
@@ -308,12 +309,12 @@ const appSrc = readFileSync("client/src/App.tsx", "utf8");
     const drop = G.EXPLORE_DROPS.find((d: any) => d.floor === f.id);
     const ok = hints.length === 0 &&
       caches.length === (f.id === 6 ? 5 : 4) &&
-      shards.length === 1 && doors.length >= 5 &&
+      shards.length === 1 && doors.length === 0 &&
       (f.id <= 6
         ? !!ped && !!drop && ped.weaponId === drop.weaponId
         : !ped && !drop);
     shapeOk = shapeOk && ok;
-    rows.push(`${f.id}階 立札${hints.length} 扉${doors.length} ` +
+    rows.push(`${f.id}階 立札${hints.length} 帰り扉${doors.length} ` +
       `隠し${caches.length} かけら${shards.length} 台座${ped ? 1 : 0}`);
     if (drop && ped) {
       const weapon = G.weaponById(drop.weaponId);
@@ -339,7 +340,7 @@ for (const f of FLOORS) {
   const drop = G.EXPLORE_DROPS.find((d: any) => d.floor === f.id);
   place(g, f.S + 100, f.F);
   const west = driveTo(g, f.F, f.S + 2600, 40);
-  check(`${f.id}階 入口から帰り道の扉まで歩ける`, west.ok,
+  check(`${f.id}階 入口から探索の野の西側まで歩ける`, west.ok,
     `${west.sec.toFixed(1)}s`);
   if (ped && drop) {
     place(g, f.S + (f.id === 4 ? 2900 : 3200), f.F);
@@ -355,7 +356,7 @@ for (const f of FLOORS) {
     place(g, f.S + 100, f.F);
   }
   // east field targets in x order: caches, shard, far
-  // signpost, far cache, far return door
+  // signpost, far cache, far east end
   const targets: { label: string; x: number; until?: () => boolean }[] = [];
   const caches = world.caches
     .filter((x: any) => new RegExp(`^explore-c${f.id}-[1-4]$`).test(x.id))
@@ -367,14 +368,14 @@ for (const f of FLOORS) {
   targets.push({ label: shard.id, x: shard.x,
     until: () => g.save.starShards.includes(shard.id) });
   targets.push({ label: `explore-${f.id}-far`, x: f.S + 20800 });
-  targets.push({ label: "奥の帰り道の扉", x: f.S + G.EXPLORE_W - 500 });
+  targets.push({ label: "奥の東端", x: f.S + G.EXPLORE_W - 500 });
   targets.sort((a, b) => a.x - b.x);
   const missed: string[] = [];
   for (const t of targets) {
     const r = driveTo(g, f.F, t.x, 90, t.until, ledger);
     if (!r.ok) missed.push(t.label);
   }
-  check(`${f.id}階 探索洞窟の全地点に到達（隠し4・かけら1・奥と扉）`,
+  check(`${f.id}階 探索洞窟の全地点に到達（隠し4・かけら1・奥の東端）`,
     missed.length === 0,
     missed.length ? `未達=${missed.join(",")}` :
       `隠し=${g.save.caches.filter((c: string) => c.startsWith("explore")).length} ` +

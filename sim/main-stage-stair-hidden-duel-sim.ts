@@ -12,8 +12,8 @@ const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), 
   const g = makeGame();
   const fwdDoors = g.scene.doors.filter((d: any) => d.opensWhenCleared !== undefined && d.kind === "move");
   const stairs = g.scene.doors.filter((d: any) => d.kind === "stair");
-  check("次階への扉移動0件・階段が6階ぶん",
-    fwdDoors.length === 0 && stairs.length === 6,
+  check("次階への扉移動0件・階段が6階ぶん＋頂上",
+    fwdDoors.length === 0 && stairs.length === 7,
     `扉${fwdDoors.length}件 階段${stairs.length}件`);
   // 階段はクリア前は進めず、クリア後に登ると次階へ
   const g2 = makeGame(["double"]);
@@ -62,9 +62,9 @@ check("未開放時はチャット定型文に決闘なし",
   app.includes("duelUnlocked ? ["),
   "定型文の条件分岐を確認");
 check("未開放時はマップに決闘場の行なし",
-  app.includes("hud?.duelFound") && app.includes("kind: \"arena\"") &&
-  /duelFound \? \[\{ id: 9/.test(app),
-  "地図の決闘場行が発見後のみ");
+  app.includes('(["workshop"] as const)') &&
+  app.includes("hud?.duelUnlocked && ("),
+  "地図スポットは工房のみ・決闘欄は開放後のみ");
 
 // 4. 中間地点・誘導表示0件、1階施設案内あり
 {

@@ -49,11 +49,11 @@ const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf
     for (const gr of grounds) if (gr.x <= cover + 1) cover = Math.max(cover, gr.x + gr.w);
     const ped = g.scene.pedestals.find((p: any) => p.floorId === id);
     const backDoors = g.scene.doors.filter((d: any) =>
-      d.kind === "move" && d.x > S && d.x < E && Math.abs(d.y - F) < 1);
-    check(`${id}階 探索は洞窟形で台座・帰還に届く`,
+      d.x > S && d.x < E && Math.abs(d.y - F) < 1);
+    check(`${id}階 探索は洞窟形で台座に届き地面で帰れる`,
       ceilings.length >= 6 && hangings.length >= 4 &&
       cover >= E - 1 && !!ped && ped.x > S && ped.x < E &&
-      backDoors.length >= 4 && backDoors.some((d: any) => d.x > ped.x),
+      backDoors.length === 0,
       `天井${ceilings.length} 垂れ壁${hangings.length} 地面到達${cover - S}/${G.EXPLORE_W} 台座x=${ped?.x} 帰り扉${backDoors.length}`);
   }
 }

@@ -15,9 +15,9 @@
 //           discovered-stage price level; discount札 only
 //           bend tags down), no purchase cap, displayed
 //           price = paid, bulk quote = paid
-//   route - forward door locked until the floor is cleared
-//           (technique taken; one lap on floor 6), return
-//           door open from the first visit, workshop left /
+//   route - forward stairs locked until the floor is cleared
+//           (technique taken; one lap on floor 6), no move
+//           doors anywhere, down by the west edge, workshop left /
 //           athletic right, map teleport to cleared floors,
 //           descending never plunges into the floor below,
 //           pause rescues (stage 1 / this floor's workshop /
@@ -496,19 +496,14 @@ if (!ONLY || ONLY === "route") {
   for (let f = 1; f <= 6; f++) {
     const F = FLOOR_Y(f), l = L(f);
     const fwd = doors.find((d: any) => d.opensWhenCleared === f);
-    const ret = doors.find((d: any) =>
-      d.kind === "move" && !d.opensWhenCleared &&
-      Math.abs(d.y - F) < 1 && Math.abs(d.x - l - 72) < 60);
     const floorBlocks = blocks.filter((b: any) => Math.abs(b.floorY - F) < 1);
     const maxBlockRight = Math.max(...floorBlocks.map((b: any) => b.x + 52 - l));
     const cs = probe.courseStart(f);
     console.log(`${f}F 上の階への階段x=${Math.round(fwd.x - l)},y=F-${Math.round(F - fwd.y)} ` +
-      `戻るドア=${ret ? `x=${Math.round(ret.x - l)}` : "なし"} ` +
       `強化ブロック右端=${Math.round(maxBlockRight)} 門x=${Math.round(cs.gateX - l)} ` +
       `ゴールx=${Math.round(cs.goalX - l)}`);
     check(`${f}F 上の階への階段はクリア条件付き・屋根上`,
       !!fwd && fwd.y < F - 900);
-    if (f >= 2) check(`${f}F 戻るドアは最初から無条件`, !!ret);
     check(`${f}F 工房・強化は左（門より西）・アスレは右`,
       maxBlockRight < cs.gateX - l && cs.goalX - l > cs.gateX - l);
   }
@@ -539,19 +534,31 @@ if (!ONLY || ONLY === "route") {
       Math.abs(g.py + 44 - destY) < 2 && g.districtId === (f < 6 ? f + 1 : 8),
       `feet=${Math.round(g.py + 44)} district=${g.districtId}`);
     if (f >= 2) {
-      const g2 = makeGame(); // nothing cleared at all
-      const ret = g2.scene.doors.find((d: any) =>
-        d.kind === "move" && !d.opensWhenCleared &&
-        Math.abs(d.y - F) < 1 && Math.abs(d.x - L(f) - 72) < 60);
-      g2.px = ret.x - 17; g2.py = ret.y - 44; g2.vx = 0; g2.vy = 0;
+      // no return door (2026-12-23): down is walking off
+      // the workshop's west edge onto the floor below,
+      // usable from the first visit with nothing cleared
+      const g2 = makeGame();
+      const edgeX = OFF(f);
+      g2.px = edgeX + 70 - 17; g2.py = F - 44; g2.vx = 0; g2.vy = 0;
       g2.grounded = true; g2.districtId = f;
-      g2.interact();
-      check(`${f}F 戻るドアは最初から使える`,
-        g2.districtId === f - 1 && Math.abs(g2.py + 44 - FLOOR_Y(f - 1)) < 1,
-        `district=${g2.districtId}`);
+      let phase = 0, arrived = false;
+      for (let i = 0; i < 60 * 12; i++) {
+        const feet = g2.py + 44;
+        if (phase === 0 && g2.px + 17 < edgeX - 60) phase = 1;
+        if (phase === 1 && g2.grounded && feet > F + 200) phase = 2;
+        step(g2, phase === 0 ? { left: true }
+          : phase === 1 ? { right: g2.vx < -40 }
+          : { right: true,
+              down: g2.grounded && feet < F + 1500 && i % 90 === 0 });
+        if (g2.districtId === f - 1 && g2.grounded &&
+            feet > F + 900) { arrived = true; break; }
+      }
+      check(`${f}F 西端から降りて下の階へ（扉なし）`, arrived,
+        `district=${g2.districtId} feet=${Math.round(g2.py + 44)}`);
       for (let i = 0; i < 120; i++) step(g2);
       check(`${f}F 降りた先で下の階へ落ち込まない`,
-        Math.abs(g2.py + 44 - FLOOR_Y(f - 1)) < 2 && g2.districtId === f - 1,
+        g2.districtId === f - 1 &&
+        Math.abs(g2.py + 44 - FLOOR_Y(f - 1)) < 330,
         `feet=${Math.round(g2.py + 44)} floorY=${FLOOR_Y(f - 1)} district=${g2.districtId}`);
     }
   }
