@@ -6005,25 +6005,19 @@ export function App() {
                     </div>
                     <div className="mt-1 grid grid-cols-4 gap-1.5">
                       {(hud?.mini.spots ?? [])
-                        .filter((sp) => sp.kind === kind)
+                        .filter((sp) => sp.kind === kind && sp.reached)
                         .map((sp) => (
                           <button
                             key={`${kind}-${sp.floorId}`}
                             type="button"
-                            disabled={!sp.reached || !!hud?.onlineLocked}
-                            aria-label={sp.reached
-                              ? `${sp.label}へ移動する`
-                              : `${sp.label}（まだ行っていないため移動できない）`}
-                            className={`h-11 rounded-xl px-1 text-[14px] font-black leading-tight ${
-                              sp.reached
-                                ? "bg-[#e3c565] text-[#3d2f08] active:brightness-110"
-                                : "bg-white/8 text-white/40"
-                            }`}
+                            disabled={!!hud?.onlineLocked}
+                            aria-label={`${sp.label}へ移動する`}
+                            className="h-11 rounded-xl bg-[#e3c565] px-1 text-[14px] font-black leading-tight text-[#3d2f08] active:brightness-110"
                             onClick={() => teleportToSpot(kind, sp.floorId)}
                           >
-                            {sp.reached ? sp.label : "？？？"}
+                            {sp.label}
                             <span className="block text-[12px] font-bold opacity-75">
-                              {sp.reached ? "移動する" : "未到達"}
+                              移動する
                             </span>
                           </button>
                         ))}

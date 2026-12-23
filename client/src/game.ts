@@ -12223,6 +12223,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         : d.kind === "play" ? d.y - 140
         : d.kind === "gamble" ? d.y - 206
         : d.kind === "race" ? d.y - 140
+        : d.kind === "guide" ? d.y - 160
+        : d.kind === "practice" ? d.y - 176
         : d.y - 152;
       for (const d of this.scene.doors) {
         if (d.hallDuel && !this.duelFound()) continue;
@@ -15359,7 +15361,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       floors.push({
         id: fid, left: floorOff(fid), top: ffy - FLOOR_H,
         width: this.exploreStartX(fid) + EXPLORE_W - floorOff(fid),
-        height: FLOOR_H,
+        // the band runs 340 below the floor line so the
+        // ground slab itself (and the fox dot on it) is
+        // inside the map, not clipped at its bottom edge
+        height: FLOOR_H + 340,
         skyTop: theme.skyTop, skyBot: theme.skyBot,
         terrain: this.miniTerrain(fid),
       });
@@ -15367,7 +15372,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     return {
       px: this.px + PW / 2, py: this.py + PH,
       floorId: id, left, top: fy - FLOOR_H,
-      width, height: FLOOR_H,
+      width, height: FLOOR_H + 340,
       terrain: this.miniTerrain(id), floors,
       spots: this.miniSpots(),
     };
@@ -26885,6 +26890,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         : d.kind === "play" ? d.y - 140
         : d.kind === "gamble" ? d.y - 206
         : d.kind === "race" ? d.y - 140
+        : d.kind === "guide" ? d.y - 160
+        : d.kind === "practice" ? d.y - 176
         : d.y - 152;
       // the duel gate already wears its lock on the gate
       // itself; a 🔒 in its plate widened it into the dash
@@ -26906,6 +26913,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           : d.kind === "play" ? 64
           : d.kind === "gamble" ? 84
           : d.kind === "race" ? 58
+          : d.kind === "guide" ? 62
+          : d.kind === "practice" ? 62
           : 36;
         const top = d.kind === "arena" ? d.y - 164
           : d.kind === "shop" ? d.y - 114
@@ -26914,6 +26923,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           : d.kind === "play" ? d.y - 110
           : d.kind === "gamble" ? d.y - 186
           : d.kind === "race" ? d.y - 118
+          : d.kind === "guide" ? d.y - 138
+          : d.kind === "practice" ? d.y - 156
           : d.y - 134;
         roundRect(ctx, d.x - half, top, half * 2, d.y - top, 10);
         ctx.stroke();
@@ -29496,6 +29507,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           : d.kind === "play" ? d.y - 140
           : d.kind === "gamble" ? d.y - 206
           : d.kind === "race" ? d.y - 140
+          : d.kind === "guide" ? d.y - 160
+          : d.kind === "practice" ? d.y - 176
           : d.y - 152;
         const cy = (plateY - this.camY) * scale;
         if (cx < -110 || cx > cssW + 110 || cy < -60 || cy > cssH + 60) continue;
