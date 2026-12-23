@@ -79,7 +79,7 @@ const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), 
   const pracSprings = g.scene.springs.filter((s: any) => s.y > 700 + 320);
   check("試し跳びの庭が大改造されている",
     pracSolids.length >= 60 && pracSprings.length >= 6 &&
-    app.includes("hud?.crown && ("),
+    app.includes("hud?.practiceUnlocked && ("),
     `庭の地形${pracSolids.length} バネ${pracSprings.length}`);
 }
 

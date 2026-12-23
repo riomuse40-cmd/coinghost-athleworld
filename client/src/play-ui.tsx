@@ -822,13 +822,13 @@ export function PlayScreen(props: PlayScreenProps) {
                 className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}
                 role="status"
               >
-                武器は決闘と共通。手に持つ {weaponById(props.equippedWeapon).name}
+                武器は2つまで持てる。手に持つ {weaponById(props.equippedWeapon).name}
                 {props.equippedWeapon2
                   ? ` ・ 背負う ${weaponById(props.equippedWeapon2).name}`
                   : " ・ 背負う武器なし"}
                 （所持 {props.ownedWeapons.length}/{WEAPONS.length}種）。
                 開始前に2つまで選べて、戦いの途中で持ち替えられる。
-                未所持の武器は討伐戦では使えない。試し跳びの庭では全武器を試し使いできる
+                未所持の武器は討伐戦では使えない
               </div>
             )}
             <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>

@@ -688,7 +688,7 @@ function WeaponShop({
               <div className={`text-[13.5px] font-bold tabular-nums ${dark ? "text-white/72" : "text-[#607d8b]"}`}>
                 {weaponSpec(w, lv)}
               </div>
-              <div className={`truncate text-[13px] font-bold ${dark ? "text-white/50" : "text-[#90a4ae]"}`}>{hidden ? "買うと名前と説明が分かる" : exploreSource && !owned ? `${exploreSource}で受け取る決闘・討伐戦用の武器` : gambleDrop && !owned ? `${gambleDrop.sourceLabel}でだけ出る決闘武器（1${gambleDrop.source === "slot" ? "回転" : "回"}ごとに${(gambleDrop.rate * 100).toFixed(gambleDrop.rate < 0.01 ? 1 : 0)}%・${gambleDrop.pity}${gambleDrop.source === "slot" ? "回転" : "回"}で確定）` : w.desc}</div>
+              <div className={`truncate text-[13px] font-bold ${dark ? "text-white/50" : "text-[#90a4ae]"}`}>{hidden ? "買うと名前と説明が分かる" : exploreSource && !owned ? `${exploreSource}で受け取る${hud?.duelFound ? "決闘・" : ""}討伐戦用の武器` : gambleDrop && !owned ? `${gambleDrop.sourceLabel}でだけ出る${hud?.duelFound ? "決闘" : ""}武器（1${gambleDrop.source === "slot" ? "回転" : "回"}ごとに${(gambleDrop.rate * 100).toFixed(gambleDrop.rate < 0.01 ? 1 : 0)}%・${gambleDrop.pity}${gambleDrop.source === "slot" ? "回転" : "回"}で確定）` : w.desc}</div>
             </div>
             {!owned && !trial && exploreSource ? (
               <span className={`shrink-0 rounded-full px-3 py-2 text-[13.5px] font-black ${dark ? "bg-white/12 text-white/85" : "bg-[#e0f2f1] text-[#2e7d6b]"}`}>
@@ -2625,7 +2625,7 @@ export function App() {
   // 試し跳びの庭 from anywhere findable: title, pause, map,
   // help. Refused mid-match like the shop.
   const enterPracticeFromUi = () => {
-    if (!hud?.crown && !hud?.inPractice) return;
+    if (!hud?.practiceUnlocked && !hud?.inPractice) return;
     if (inMatch) {
       showToast("試合中は練習場へ行けない。決着がついてからね");
       return;
@@ -4878,8 +4878,8 @@ export function App() {
                   <div className="text-[15.5px] font-black text-[#80deea]">
                     共有版で遊んでいるよ
                   </div>
-                  塔・工房{hud?.rebirthUnlocked ? "・転生" : ""}・ショップ・機械決闘は
-                  全部変わらず遊べる。オンライン決闘・チャット・
+                  塔・工房{hud?.rebirthUnlocked ? "・転生" : ""}・ショップ{hud?.duelFound ? "・機械決闘" : ""}は
+                  全部変わらず遊べる。{hud?.duelFound ? "オンライン決闘・" : ""}チャット・
                   ランキング・取引所・レートは共有版にはない。
                   セーブは今の端末のブラウザの中だけに残るから、
                   ブラウザのデータを消すとセーブも消える。
@@ -4962,7 +4962,7 @@ export function App() {
                 >
                   {hud?.shopUnlocked ? "ショップ" : "🔒 ？？？"}
                 </button>
-                {hud?.crown && (
+                {hud?.practiceUnlocked && (
                 <button
                   type="button"
                   aria-label="試し跳びの庭へ行く"
@@ -5091,7 +5091,7 @@ export function App() {
               >
                 {inMatch ? "ショップは試合中使えない" : shopUnlocked ? "ショップを開く（どこからでも・Bキー）" : "🔒 ？？？（2階クリアで開放）"}
               </button>
-              {(hud?.crown || hud?.inPractice) && (
+              {(hud?.practiceUnlocked || hud?.inPractice) && (
               <button
                 type="button"
                 aria-label={hud?.inPractice ? "試し跳びの庭の入口へ戻る" : "試し跳びの庭へ行く"}
@@ -5967,7 +5967,7 @@ export function App() {
                 >
                   {shopUnlocked ? "ショップ" : "🔒 ？？？"}
                 </button>
-                {hud?.crown && (
+                {hud?.practiceUnlocked && (
                 <button
                   type="button"
                   aria-label="マップから試し跳びの庭へ行く"
@@ -6173,9 +6173,9 @@ export function App() {
                 </div>
                 {shareMode && (
                   <p className="cg-duel-note mt-3 rounded-2xl bg-[#e0f7fa] px-4 py-3 text-[14.5px] font-bold leading-relaxed text-[#006064]">
-                    いまは共有版。オンライン決闘・チャット・
+                    いまは共有版。{hud?.duelFound ? "オンライン決闘・" : ""}チャット・
                     ランキング・取引所・レートはないけれど、
-                    塔と機械決闘は全部遊べる。セーブは使用中の端末の
+                    塔{hud?.duelFound ? "と機械決闘" : ""}は全部遊べる。セーブは使用中の端末の
                     ブラウザの中だけに残る。
                   </p>
                 )}
@@ -7228,7 +7228,9 @@ export function App() {
                   <li>滑空：空中で上キーを押し直して翼を開く、下キーで急降下</li>
                   <li>壁キック：壁に触れて上キー（最初から使える移動補助）</li>
                   <li>星屑ロープ：結晶の近くでFキー／Cキー</li>
-                  <li>武器の攻撃：Fキー／Cキー（決闘と試し跳びの庭だけ）</li>
+                  {(hud?.duelFound || hud?.practiceUnlocked) && (
+                  <li>武器の攻撃：Fキー／Cキー（{hud?.duelFound ? "決闘" : ""}{hud?.duelFound && hud?.practiceUnlocked ? "と" : ""}{hud?.practiceUnlocked ? "試し跳びの庭" : ""}だけ）</li>
+                  )}
                   <li>ドア・施設：Eキー、エモート：Gキー、地図：Mキー、ショップ：Bキー</li>
                 </ul>
               </div>
@@ -7249,7 +7251,7 @@ export function App() {
                   { name: "ショップ", color: "#f57c00", show: shopUnlocked,
                     guideDesc: "武器・キャラ・ペット・帽子・服装・エモートの棚。買った品は装備ロッカーで付け替える。",
                     play: () => openShop() },
-                  { name: "試し跳びの庭", color: "#047857", show: !!hud?.crown,
+                  { name: "試し跳びの庭", color: "#047857", show: !!hud?.practiceUnlocked,
                     guideDesc: "全武器を無料で試せる庭。的ダミーで間合いと動きを確かめる。",
                     play: () => enterPracticeFromUi() },
                 ] as const).filter((g) => g.show).map((g) => (
@@ -7351,7 +7353,7 @@ export function App() {
                   <p className="mt-3 text-[14.5px] font-bold leading-relaxed text-[#607d8b]">
                     {hud?.inPractice
                       ? "試し跳びの庭では全武器を試し使いできる。未所持でも手持ち・背負いにできて、コインも所持状態も変わらない。F攻撃、R持ち替え、[ ]で武器切替。東の的ダミーで間合いを確認しよう。"
-                      : "武器は2つまで持てる。手持ちと背負いを選んで、決闘中はRキー（スマホは持ち替えボタン）で持ち替える。"}
+                      : `武器は2つまで持てる。手持ちと背負いを選んで、${hud?.duelFound ? "決闘中は" : ""}Rキー（スマホは持ち替えボタン）で持ち替える。`}
                     いまは手持ち「{weaponById(hud?.weapon ?? "pachinko").name}」
                     {hud?.weapon2 ? `・背負い「${weaponById(hud.weapon2).name}」` : "・背負いなし"}。
                     威力は単発（散弾は全弾合計も）、射程とリーチはメートル表示。連射・弾速・範囲も性能欄のとおり。{hud?.inPractice ? "" : "強化は何度でも。" }
@@ -7393,7 +7395,7 @@ export function App() {
               </button>
               <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#78909c]">
                 キャラ・ペット・エフェクト・帽子・服装はコインで買えて、品ごとに移動速度や
-                ジャンプ力などのスキルがついている。キャラには決闘の性能（HP・攻撃・被ダメージ）もついている。
+                ジャンプ力などのスキルがついている。{hud?.duelFound ? "キャラには決闘の性能（HP・攻撃・被ダメージ）もついている。" : ""}
                 買うと直後に装備され、影狐の見た目もキャラに合わせて変わる。跳躍の合計は+8%まで、移動は+20%まで。
               </p>
                             </>)}
@@ -7407,7 +7409,7 @@ export function App() {
                     key={skin.id}
                     name={skin.name}
                     desc={skin.desc}
-                    stats={`${statsText(skin.stats)} ${duelStatsText(skin)}`}
+                    stats={`${statsText(skin.stats)}${hud?.duelFound ? ` ${duelStatsText(skin)}` : ""}`}
                     price={skin.price}
                     owned={hud?.ownedSkins.includes(skin.id) ?? skin.price === 0}
                     selected={(hud?.skin ?? "akagitsune") === skin.id}
@@ -7962,7 +7964,7 @@ export function App() {
                   近づいてEキーで開く。ショップでは武器・キャラ・ペット・エフェクト・帽子・服装を
                   まとめて買って着替えられる。取引所では財布にコインを預けて、ほかの狐へ送ったり、
                   帽子・服装・武器を掲示板で買い合ったりできる。
-                  {hud?.crown ? "試し跳びの庭では技も武器も全部試せる。Bキーでショップを開くと未所持武器も試し使いできて、[ ]キーでも全武器を順に試せる。東の的ダミーで射程・リーチ・威力を確認できる。集いの広間へはポーズ画面から戻れる。" : ""}
+                  {hud?.practiceUnlocked ? "試し跳びの庭では技も武器も全部試せる。Bキーでショップを開くと未所持武器も試し使いできて、[ ]キーでも全武器を順に試せる。東の的ダミーで射程・リーチ・威力を確認できる。集いの広間へはポーズ画面から戻れる。" : ""}
                   {hud?.duelFound ? "決闘場は3階の工房の西側と、1階の集いの広間の西端から入れる。" : ""}</p>
                 <p><span className="text-[#00695c]">エモート</span><br />
                   Gキー（スマホは★エモートボタン）でエモートが出る。
@@ -8002,8 +8004,9 @@ export function App() {
                   上がらない。上がるのは、品自身を買って段が進んだときと、
                   新しいステージを見つけたときだけ。ブロックの下で↑を押し続ければ、跳び続けて
                   何度でも買える。買うほど品の値段は段ごとに上がっていく。
-                  売り切れることはなく、何段でも磨き続けられる。転生すれば値段も
-                  元に戻る。セーブデータを消しても同じで、値段も塔の最初と同じ
+                  売り切れることはなく、何段でも磨き続けられる。
+                  {hud?.rebirthUnlocked ? "転生すれば値段も元に戻る。" : ""}
+                  セーブデータを消すと、値段も塔の最初と同じ
                   状態に戻る。</p>
                 <p><span className="text-[#f57c00]">技</span><br />
                   {(() => {
@@ -8012,13 +8015,14 @@ export function App() {
                       triple: "三段ジャンプ：空中で↑を2回。さらに高い場所へ届く。",
                       dash: "ダッシュ：Shift／ダッシュボタンで横へ飛び出す。空中では1回まで、滑空中は何度でも使える（短い間隔が空く）。岩の下の長いトゲ床は、跳んで空中ダッシュで平らに一気に渡ろう。",
                       glide: "滑空：落下が速くなってから↑を押すと翼が開く（二段・三段は頂点付近で押す）。滑空中に↓で急降下して速度をため、↑に切り替えると下降したぶんほぼ下降分だけ大きく上昇できる。滑空中はダッシュも何度でも使えて、急降下でためた勢いのぶん急上昇できる。滑空OFFでは翼が開かない。",
-                      wallkick: "壁キック：刻みのある壁のそばで↑。押し続けて壁へ寄せると登り続け、離れる向きを押しながら蹴ると大きく跳ぶ。壁に張り付いて落ちると、ゆっくり滑り降りる。決闘場の刻みのある柱も蹴って登れる。",
+                      wallkick: "壁キック：刻みのある壁のそばで↑。押し続けて壁へ寄せると登り続け、離れる向きを押しながら蹴ると大きく跳ぶ。壁に張り付いて落ちると、ゆっくり滑り降りる。",
                     };
                     const owned = (hud?.abilities ?? []).filter((a) => a.owned);
                     return owned.length === 0
                       ? "技は工房で覚える。ブロックに近づくと札に効き目と使い方が書いてある。"
                       : owned.map((a) => how[a.id] ?? a.name).join(" ");
                   })()}
+                  {hud?.duelFound ? "決闘場の刻みのある柱も壁キックで登れる。" : ""}
                   能力はチップ・1〜5キー・設定でON/OFFできる。
                   技は一度覚えたら終わりで、壁キックは最初から使える移動補助。壁を登る技は星屑ロープ。足の速さと跳ぶ高さは技では変わらず、
                   スキン・ペット・エフェクト・帽子・服装のスキルで少しずつ上がる。
@@ -8053,11 +8057,11 @@ export function App() {
                   早めに転生して倍率を積むも自由だ。</p>
                 )}
                 <p><span className="text-[#f57c00]">ショップと装備</span><br />
-                  ショップはどこからでも開ける（画面の「ショップ B」ボタン、Bキー、タイトル・ポーズ・設定・地図・オンライン・手引き・取引所の中からも）。ただし決闘の試合中だけは使えない。武器・キャラ・
+                  ショップはどこからでも開ける（画面の「ショップ B」ボタン、Bキー、タイトル・ポーズ・設定・地図・オンライン・手引き・取引所の中からも）。{hud?.duelFound ? "ただし決闘の試合中だけは使えない。" : ""}武器・キャラ・
                   ペット・エフェクト・帽子・服装をコインで買って着替えられる。どれにも移動速度・
                   ジャンプ力・コインのスキルがついていて、全部合算される
-                  （跳躍は+8%まで、移動は+20%まで）。キャラには決闘の性能
-                  （最大HP・攻撃・受けるダメージ）もついている。ペットは後ろをついてきて、
+                  （跳躍は+8%まで、移動は+20%まで）。
+                  {hud?.duelFound ? "キャラには決闘の性能（最大HP・攻撃・受けるダメージ）もついている。" : ""}ペットは後ろをついてきて、
                   エフェクトは走った軌跡に光を残す。キャラを変えると影狐の姿も同じになる。
                   工房のブロックも、技・強化・影狐・刻印{hud?.rebirthUnlocked ? "・転生" : ""}で絵柄が違う。
                   ラグが気になるときは設定の画質を「軽量」か「パフォーマンス」に。
@@ -8088,7 +8092,7 @@ export function App() {
                   画面右上の「オンライン」から、同じ塔にいるみんなの狐が見える。
                   名前と緑の輪が目印で、スタンプを押すと頭の上に吹き出しが出る。
                   チャットは塔にいる全員に届き、未読は赤いバッジで分かる。
-                  スタンプは決闘のあいさつ用も増えた。ステージをクリアするとタイムと
+                  {hud?.duelFound ? "スタンプは決闘のあいさつ用も増えた。" : ""}ステージをクリアするとタイムと
                   走りのゴーストが自動でランキングに登録されて、総合順位は
                   紋章・印・星冠{hud?.rebirthUnlocked ? "・転生・祭壇" : ""}で決まる。ランキングの「競争」を押すと
                   選んだ人の走りが紫のライバルゴーストとしてコースに現れ、同時に
@@ -8128,7 +8132,7 @@ export function App() {
                 )}
                 <p><span className="text-[#0277bd]">共有版とサーバー版</span><br />
                   コインゴーストには2つの遊び方がある。サーバー版は
-                  セーブがサーバーに残り、オンライン決闘・チャット・
+                  セーブがサーバーに残り、{hud?.duelFound ? "オンライン決闘・" : ""}チャット・
                   ランキング・取引所・レートが全部使える。LINEで
                   サーバー版のURLを送れば、開いた人もすぐ
                   オンラインで遊べる（セーブは開いた端末ごとに
@@ -8136,7 +8140,7 @@ export function App() {
                   眠っていることがあって、寝ていた場合は最初の1回だけ
                   起きるまで1分くらい待つ。LINEなどで共有された
                   ファイルから開く共有版は、塔・工房・
-                  ショップ・機械決闘が全部遊べる
+                  ショップ{hud?.duelFound ? "・機械決闘" : ""}が全部遊べる
                   代わりに、オンラインの機能はない。共有版の
                   セーブは開いた端末のブラウザの中だけに残るので、
                   ブラウザのデータを消すとセーブも消える。
@@ -8160,12 +8164,12 @@ export function App() {
                   跳び直して永遠に跳び続ける（ブロックの下なら買い続ける）。短く押すと低く跳んで、
                   ↑長押しでは滑空は開かず跳び続ける。滑空は落下が速くなってから↑を押し直したとき開き、滑空中の↓で急降下して速度をため、↓から↑で勢いよく大きく上昇できる（下降したぶんほぼ同じ高さまで登り返せる）。滑空中のダッシュでも、ためた勢いを使って急上昇できる。Vキーか画面上の「滑空 入／切」ボタンで自動発動を切ると、空中で↑を押しても翼が開かず、二段・三段や上長押しの跳び直しだけになる。二段・三段ジャンプは跳びの頂点付近でもう一度押したとき出る。
                   Shiftキー ダッシュ、↓/S しゃがむ（地面で押し続けるとペットとなれ合いが深まる。ペットなしでも伸び・ほりほり・眠るなど。空中では早落下、水色の薄いガラス棚では一瞬押すと下へ抜ける。厚い石の床は抜けられない）、E 入口と店、B ショップ、G エモート、
-                  決闘中はF／左クリックで攻撃、Rで武器持ち替え、決闘以外のRはコースのやり直し、Esc／P ポーズ。スマホは画面の「↑ 跳ぶ」ボタンの長押しでも跳び続ける。
+                  {hud?.duelFound ? "決闘中はF／左クリックで攻撃、Rで武器持ち替え、決闘以外のRはコースのやり直し、" : "Rはコースのやり直し、"}Esc／P ポーズ。スマホは画面の「↑ 跳ぶ」ボタンの長押しでも跳び続ける。
                   進みは自動で保存される。コインや設定が変わるたび、遊んでいるあいだ15秒ごと、
                   ゲームを閉じる直前にも保存されるから、保存し忘れはない。
                   ポーズ画面では今すぐ保存と、セーブデータの削除もできる。</p>
               </div>
-              {hud?.crown && (
+              {hud?.practiceUnlocked && (
               <button
                 type="button"
                 aria-label="手引きから試し跳びの庭へ行く"

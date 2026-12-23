@@ -1158,7 +1158,7 @@ export const OUTFITS: WardrobeDef[] = [
     main: "#3949ab", accent: "#fff176", stats: { speed: 0, jump: 2, coin: 5 } },
   { id: "dress", name: "桜のワンピース", desc: "花びらみたいな裾", price: 70000,
     main: "#f8bbd0", accent: "#ffffff", stats: { speed: 0, jump: 4, coin: 4 } },
-  { id: "armor", name: "銀の鎧", desc: "決闘場でも映える", price: 220000,
+  { id: "armor", name: "銀の鎧", desc: "星屑の光を反射する銀の鎧", price: 220000,
     main: "#b0bec5", accent: "#37474f", stats: { speed: 2, jump: 0, coin: 8 } },
   { id: "ninja", name: "影の装束", desc: "音もなく駆ける", price: 800000,
     main: "#263238", accent: "#e53935", stats: { speed: 7, jump: 2, coin: 0 } },
@@ -2110,7 +2110,7 @@ export const WEAPONS: WeaponDef[] = [
   { id: "dragoncannon", name: "竜の砲", desc: "3発の爆炎弾を一度に放つ",
     price: 1500000, dmg: 13, cd: 0.72, pellets: 3, spread: 0.061, speed: 1060,
     range: 640, splash: 56, knock: 220, slow: 0, color: "#ef5350", glow: "#ffcdd2" },
-  { id: "starcannon", name: "星屑キャノン", desc: "星屑の大爆発。決闘場の切り札",
+  { id: "starcannon", name: "星屑キャノン", desc: "星屑の大爆発を放つ大砲",
     price: 6000000, dmg: 45, cd: 1.09, pellets: 1, spread: 0, speed: 1120,
     range: 700, splash: 118, knock: 420, slow: 0, color: "#ce93d8", glow: "#f3e5f5" },
   { id: "mameppou", name: "豆鉄砲", desc: "小さい豆をぱちぱち連射",
@@ -5047,9 +5047,10 @@ export interface HudState {
   featherLv: number;
   inArena: boolean;
   inPractice: boolean;
-  duelUnlocked: boolean; // 決闘場 opens once stage 3 is reached
+  duelUnlocked: boolean; // duel opens only once its gate is found
   duelFound: boolean; // floor 3's duel gate found: floor 1 gate stands
   rebirthUnlocked: boolean; // 転生 opens at the first summit clear
+  practiceUnlocked: boolean; // garden opens at the first summit clear
   shopUnlocked: boolean; // ショップ opens once floor 2 is cleared
   secret: {
     unlocked: boolean;
@@ -14163,7 +14164,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.ownedWeapons.push(def.weaponId);
     const weapon = weaponById(def.weaponId);
     this.toast(
-      `${def.sourceLabel}から決闘武器「${weapon.name}」が出た。決闘で使えて、転生しても残る`);
+      `${def.sourceLabel}から武器「${weapon.name}」が出た。` +
+      (this.duelFound() ? "決闘で使えて、" : "手持ちにできて、") +
+      (this.rebirthUnlocked() ? "転生しても残る" : "消えない"));
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -15512,19 +15515,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.cleared.includes(3) ||
       this.save.pvpKills + this.save.pvpDeaths > 0;
   }
-  // 決闘は本筋の寄り道: it opens only once the climb has
-  // reached stage 3, so the first floors stay about laps
-  // and climbing.
+  // 決闘は本筋の寄り道: it opens only once floor 3's gate
+  // has actually been found. Clearing floor 2 (which lights
+  // floor 3 on the map) or buying shop weapons must not
+  // reveal the arena early: no entrance and no wording
+  // anywhere until discovery. A past life (rebirths > 0)
+  // proves the summit was reached, so the gate stays open
+  // across rebirth like the shop.
   duelUnlocked(): boolean {
-    // once the arena has been reached it stays open, like
-    // the shop: rebirth resets discovery, and a fox who
-    // owns duel weapons and a rating must not find the
-    // gate locked again in the next life
-    return this.duelFound() ||
-      this.save.cleared.length >= 2 ||
-      this.save.rebirths > 0 ||
-      this.save.ownedWeapons.length > 1 ||
-      this.save.pvpKills + this.save.pvpDeaths > 0;
+    return this.duelFound() || this.save.rebirths > 0;
   }
   private duelLockedToast() {
     this.toast("決闘場は3ステージに着いてから。まずは左の工房から右へ登ろう");
@@ -24134,6 +24133,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       duelUnlocked: this.duelUnlocked(),
       duelFound: this.duelFound(),
       rebirthUnlocked: this.rebirthUnlocked(),
+      practiceUnlocked: this.practiceUnlocked(),
       shopUnlocked: this.shopUnlocked(),
       secret: {
         unlocked: this.secretUnlocked(),
@@ -24315,6 +24315,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       Object.entries(hud.weaponLv).map(([k, v]) => `${k}:${v}`).join(","),
       hud.hpLv, hud.inArena ? 1 : 0, hud.duelUnlocked ? 1 : 0, hud.hp, hud.pvpKills, hud.pvpDeaths,
       hud.duelFound ? 1 : 0, hud.rebirthUnlocked ? 1 : 0,
+      hud.practiceUnlocked ? 1 : 0,
       hud.pvpScore, hud.arenaCount, Math.ceil(hud.respawnIn * 2),
       hud.arenaMode, hud.weaponRule, hud.teamSize, hud.rating, hud.ratedWins,
       hud.ratedLosses, hud.matchState, hud.opponentName, hud.opponentRating,

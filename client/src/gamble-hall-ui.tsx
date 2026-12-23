@@ -606,7 +606,7 @@ export function GambleHall(props: GambleHallProps) {
       // ギャンブル限定武器: one roll every spin, win or
       // lose; the pity ceiling is printed at the seat
       const duelWeapon = p.onDuelDrop("slot");
-      if (duelWeapon) names.unshift(`決闘武器「${duelWeapon}」`);
+      if (duelWeapon) names.unshift(`${p.duelUnlocked ? "決闘" : ""}武器「${duelWeapon}」`);
       if (names.length) setDrops(names.slice(0, 4));
       s.spinning = false;
       setSpinning(false);
@@ -734,7 +734,7 @@ export function GambleHall(props: GambleHallProps) {
     // session; no other side cabinet drops a duel weapon
     if (view === "pachinko") {
       const duelWeapon = props.onDuelDrop("pachinko");
-      if (duelWeapon) names.unshift(`決闘武器「${duelWeapon}」`);
+      if (duelWeapon) names.unshift(`${props.duelUnlocked ? "決闘" : ""}武器「${duelWeapon}」`);
     }
     if (names.length) setDrops(names.slice(0, 4));
     setSideFeeLog(-1);
