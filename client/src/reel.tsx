@@ -28,6 +28,8 @@ export function ReelColumn(props: {
   pretty?: boolean;
   /** rows (0-2) that are part of a winning line */
   winRows?: number[];
+  /** 目押し: stopped by hand (or timer) — settle at once */
+  stopped?: boolean;
   textClass: string;
 }) {
   const { symbols, final, spinKey, durationMs, perf } = props;
@@ -46,7 +48,7 @@ export function ReelColumn(props: {
     <div className="relative aspect-[1/3] overflow-hidden rounded-2xl bg-white">
       <div
         key={spinKey}
-        className={spinKey === 0 ? "" : perf || !props.pretty ? "reel-drop-flat" : "reel-drop"}
+        className={spinKey === 0 ? "" : props.stopped ? "reel-settle" : perf || !props.pretty ? "reel-drop-flat" : "reel-drop"}
         style={{
           "--reel-from": from,
           "--reel-ms": `${durationMs}ms`,

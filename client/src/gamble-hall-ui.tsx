@@ -204,7 +204,7 @@ const SIDE_GAMES = [
   { id: "minislot", name: "ミニスロット", symbol: "★", color: "#fdd835",
     desc: "リールを止める腕試し", pay: "星がそろえば大当たり" },
   { id: "crash", name: "星屑クラッシュ", symbol: "墜", color: "#26c6da",
-    desc: "倍率が跳ね上がる。墜落前に降りろ", pay: "100倍まで・還元率約95%" },
+    desc: "倍率が跳ね上がる。星屑ロケットが墜落する前に降りる", pay: "100倍まで" },
 ] as const;
 type SideId = (typeof SIDE_GAMES)[number]["id"];
 
@@ -282,6 +282,38 @@ export function GambleHall(props: GambleHallProps) {
   const [leverPull, setLeverPull] = useState(0);
   const [leverDrag, setLeverDrag] = useState(false);
   const [spinning, setSpinning] = useState(false);
+  // 目押し: each reel stops by its own button below the
+  // reels (or its timer); settlement runs once all three
+  // have stopped, then the next spin can start at once
+  const [stopped, setStopped] = useState<[boolean, boolean, boolean]>([true, true, true]);
+  const stoppedRef = useRef<[boolean, boolean, boolean]>([true, true, true]);
+  const reelTimersRef = useRef<number[]>([]);
+  const settleRef = useRef<(() => void) | null>(null);
+  const reachRef = useRef<{ pay: number; mark: string }>({ pay: 0, mark: "" });
+  const stopReel = (col: number) => {
+    if (stoppedRef.current[col]) return;
+    stoppedRef.current[col] = true;
+    setStopped([...stoppedRef.current] as [boolean, boolean, boolean]);
+    beep(587 + col * 72, 0, 0.05);
+    if (col === 1 && reachRef.current.pay > 0) {
+      setReachGlow(reachRef.current.pay);
+      setFlash(reachRef.current.pay >= 777
+        ? "リーチ！ 7があと1つ…！"
+        : `リーチ！ ${reachRef.current.mark}があと1つ…`);
+      const beeps = reachRef.current.pay >= 777 ? 5
+        : reachRef.current.pay >= 50 ? 4 : reachRef.current.pay >= 10 ? 3 : 2;
+      for (let i = 0; i < beeps; i++)
+        beep(880 + i * 110, i * 0.24, 0.12);
+    }
+    if (stoppedRef.current.every(Boolean)) {
+      reelTimersRef.current.forEach((t) => window.clearTimeout(t));
+      const settle = settleRef.current;
+      settleRef.current = null;
+      settle?.();
+    }
+  };
+  const stopReelRef = useRef(stopReel);
+  stopReelRef.current = stopReel;
   const [auto, setAuto] = useState(false);
   const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState("");
@@ -407,6 +439,8 @@ export function GambleHall(props: GambleHallProps) {
     }
     s.spinning = true;
     setSpinning(true);
+    stoppedRef.current = [false, false, false];
+    setStopped([false, false, false]);
     setWinTier(0);
     setWinCells([]);
     setDrops([]);
@@ -439,24 +473,10 @@ export function GambleHall(props: GambleHallProps) {
     // stop sounds land with each reel; the reach stage
     // (light, flash text, sound) starts the moment the
     // middle reel shows the pair, never before
-    window.setTimeout(() => beep(587, 0, 0.05), durs[0]);
-    window.setTimeout(() => {
-      beep(659, 0, 0.05);
-      if (reach.pay > 0) {
-        // reach is shown while the deciding reel still
-        // spins, for every symbol — a reach only named
-        // after the stop would mean nothing
-        setReachGlow(reach.pay);
-        setFlash(reach.pay >= 777
-          ? "リーチ！ 7があと1つ…！"
-          : `リーチ！ ${reach.mark}があと1つ…`);
-        const beeps = reach.pay >= 777 ? 5 : reach.pay >= 50 ? 4 : reach.pay >= 10 ? 3 : 2;
-        for (let i = 0; i < beeps; i++)
-          beep(880 + i * 110, i * 0.24, 0.12);
-      }
-    }, durs[1]);
-    window.setTimeout(() => {
-      beep(784, 0, 0.06);
+    reachRef.current = reach;
+    reelTimersRef.current = durs.map((d, col) =>
+      window.setTimeout(() => stopReelRef.current(col), d));
+    settleRef.current = () => {
       setReachGlow(0);
       setGrid(main);
 
@@ -598,7 +618,7 @@ export function GambleHall(props: GambleHallProps) {
           : tier === 2 ? 3000 : tier === 1 ? 1700 : 750;
         window.setTimeout(() => { if (s.auto) spinRef.current(); }, pause);
       }
-    }, durs[2]);
+    };
   };
   const spinRef = useRef(spin);
   spinRef.current = spin;
@@ -1147,6 +1167,7 @@ export function GambleHall(props: GambleHallProps) {
                   durationMs={durations[col] as number}
                   perf={perf}
                   pretty={pretty}
+                  stopped={stopped[col]}
                   winRows={winCells.filter((i) => i % 3 === col).map((i) => Math.floor(i / 3))}
                   textClass={perf ? "text-[40px] sm:text-[48px]" : "text-[36px] sm:text-[44px]"}
                 />
@@ -1232,6 +1253,18 @@ export function GambleHall(props: GambleHallProps) {
               <span aria-hidden className={`absolute bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f]"}`} />
             </div>
             </div>
+          </div>
+          <div className="mx-auto mt-2 grid max-w-[318px] grid-cols-3 gap-2 sm:max-w-[386px]"
+            role="group" aria-label="リール停止ボタン">
+            {(["左", "中", "右"] as const).map((label, col) => (
+              <button key={label} type="button"
+                aria-label={`${label}リールを止める`}
+                disabled={!spinning || stopped[col]}
+                className={`rounded-2xl py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[19px]" : "bg-[#283593] text-[18px] shadow"}`}
+                onClick={() => stopReel(col)}>
+                {stopped[col] && spinning ? "停止" : `${label}を止める`}
+              </button>
+            ))}
           </div>
           {/* spin controls ride the bottom edge: at phone
               height the seat header + bet panel + reels push

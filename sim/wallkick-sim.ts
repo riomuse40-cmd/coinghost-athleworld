@@ -220,57 +220,26 @@ function waypointPilot(opts: {
   return { ok: false, t: -1, x: Math.round(cx()), h: Math.round(h()) };
 }
 
-// ---------- 壁蹴りの爪: price, bulk, asymptote ----------
+// ---------- 壁蹴りの爪は廃止 (2026-12-23) ----------
 if (!ONLY || ONLY === "perk") {
-  const def = G.perkById("wallclaw");
-  console.log("壁蹴りの爪", JSON.stringify({
-    stage: def.stage, base: def.base, growth: def.growth,
-    mul: [0, 1, 5, 10, 100, 10000].map((lv) => Math.round(G.wallKickMul(lv) * 1000) / 1000),
-    slide: [0, 1, 5, 10, 100, 10000].map((lv) => Math.round(G.wallSlideCap(lv))),
-  }));
-  check("反発は単調増加で上限1.35未満・滑りは60以上",
-    [0, 1, 5, 10, 100, 10000].every((lv, i, a) =>
-      i === 0 || G.wallKickMul(lv) > G.wallKickMul(a[i - 1] as number)) &&
-    G.wallKickMul(10000) < 1.35 && G.wallSlideCap(10000) >= 60 &&
-    G.wallKickMul(0) === 1 && G.wallSlideCap(0) === 200);
-  const setup = () => makeGame({ techs: ALL, mutate: (s) => {
-    s.discovered = [1, 2, 3, 4, 5, 6]; s.priceSeen = [...s.discovered];
-    s.cleared = [1, 2, 3, 4, 5]; s.coins = 1e14;
+  check("壁キック強化の棚がない",
+    !G.PERKS?.some((d: any) => d.id === "wallclaw") &&
+    G.perksForStage(6).every((d: any) => d.id !== "wallclaw"), "");
+  const g = makeGame({ techs: ALL, mutate: (s) => {
+    s.discovered = [1, 2, 3, 4, 5, 6]; s.cleared = [1, 2, 3, 4, 5];
   } });
-  {
-    const g = setup();
-    const blk = g.scene.blocks.find((b: any) => b.kind === "perk" && b.ref === "wallclaw");
-    check("6階工房に壁蹴りの爪ブロックがある", !!blk,
-      blk ? `x=${Math.round(blk.x - L(6))}` : "なし");
-    const shown = g.blockInfo(blk).cost;
-    const before = g.purse();
-    g.bonk(blk);
-    const paid = before - g.purse();
-    console.log("壁蹴りの爪 初回", JSON.stringify({ shown, paid, lv: g.perk("wallclaw") }));
-    check("表示価格=支払い（壁蹴りの爪）", shown === paid && g.perk("wallclaw") === 1,
-      `表示${fmt(shown)} 支払${fmt(paid)}`);
-    // income and other levels never raise its tag
-    const tag = Math.pow(10, g.priceLog(G.perkCostLog(def, g.perk("wallclaw")), def.stage));
-    g.save.perks.coinbag = 40; g.save.perks.crownstamp = 40;
-    g.save.unit["6"] = 40; g.save.coins = 1e16;
-    const tag2 = Math.pow(10, g.priceLog(G.perkCostLog(def, g.perk("wallclaw")), def.stage));
-    check("所得・他項目Lvが増えても壁蹴りの爪は値上がりしない", tag === tag2,
-      `${fmt(tag)} -> ${fmt(tag2)}`);
-    // bulk quote = paid, and no cap at an extreme level
-    g.nearBlock = blk;
-    const quote = g.bulkQuote(blk, 10);
-    const before2 = g.purse();
-    const okBuy = g.buyBulk("perk", "wallclaw", 10);
-    const paid2 = before2 - g.purse();
-    check("まとめ買い見積=支払い（壁蹴りの爪x10）",
-      okBuy && quote.total === paid2 && g.perk("wallclaw") === 11,
-      `見積${fmt(quote.total)} 支払${fmt(paid2)}`);
-    g.save.perks.wallclaw = 10000;
-    const q2 = g.bulkQuote(blk, 100);
-    check("Lv10000でも見積が出る（販売終了なし）",
-      q2.count === 100 && Number.isFinite(q2.totalLog),
-      `totalLog=${q2.totalLog.toFixed(1)}`);
-  }
+  check("6階工房に壁蹴りの爪ブロックがない",
+    !g.scene.blocks.some((b: any) => b.kind === "perk" && b.ref === "wallclaw"), "");
+  // bought levels refund on load, perk gone
+  const raw = G.defaultSave();
+  raw.perks = { wallclaw: 3 };
+  raw.coins = 1000;
+  const loaded = G.normalizeSave(raw);
+  const refund = [0, 1, 2].reduce((a, i) => a + Math.round(380 * Math.pow(2.15, i)), 0);
+  check("購入済みは返金されて損をしない",
+    !loaded.perks.wallclaw && loaded.coins >= 1000 + refund,
+    `coins=${loaded.coins} refund=${refund}`);
+}
   // core regression beside the new block
   {
     const save = G.defaultSave();
@@ -286,7 +255,6 @@ if (!ONLY || ONLY === "perk") {
     check("新規150枚・1F基礎27枚・工房重なり0組",
       save.coins === 150 && g.clearBase(1) === 27 && pairs === 0);
   }
-}
 
 // ---------- shortcut shafts vs the old lines ----------
 if (!ONLY || ONLY === "shortcut") {

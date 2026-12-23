@@ -726,16 +726,18 @@ export function RaceScreen(props: {
       }
       const s = stateRef.current;
       if (!s) return;
-      // fixed-step physics so drift charge and boost feel
-      // identical at 20fps and 120fps; at most 3 steps so a
-      // slow frame never spirals into more work
-      accumulator = Math.min(accumulator + dt,
-        effQuality === "performance" || effQuality === "light"
-          ? 3 / 60 : 4 / 60);
-      while (accumulator >= 1 / 60) {
-        stepRace(s, inputRef.current, 1 / 60);
-        accumulator -= 1 / 60;
-      }
+      // real-dt stepping, split into equal substeps of at
+      // most 1/60: fixed 1/60 steps without interpolation
+      // advanced 2,3,2,3 steps per frame on a ~23fps device
+      // and the whole view juddered (user 2026-12-23).
+      // Equal substeps keep drift/boost timing steady while
+      // every frame moves the kart by the same amount.
+      accumulator = Math.min(dt, 4 / 60);
+      const subCount = Math.max(1, Math.ceil(accumulator / (1 / 60)));
+      const sub = accumulator / subCount;
+      for (let i = 0; i < subCount; i++)
+        stepRace(s, inputRef.current, sub);
+      accumulator = 0;
       const quality = effQuality;
       if (renderer) {
         renderer.setQuality(quality);

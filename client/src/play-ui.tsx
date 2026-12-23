@@ -647,7 +647,7 @@ export function PlayScreen(props: PlayScreenProps) {
                     : result.rewardLog < 0
                       ? "戻ったコインはなかった"
                       : result.rewardLog === result.feeLog
-                        ? "参加費がそのまま戻った"
+                        ? "参加費が全額戻った"
                         : "参加費の一部が戻った"}
                 </div>
                 <div className="text-[22px] font-black tabular-nums">
@@ -2287,7 +2287,7 @@ function FishingGame(props: FishingProps) {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げる"
+            aria-label="持ち点を精算して切り上げる"
             onClick={() => {
               const totalShards = carry;
               const score = fishStreakScore(run.scores, null);
@@ -2304,7 +2304,7 @@ function FishingGame(props: FishingProps) {
               perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
             }`}
           >
-            ここで切り上げる（潮の星屑{carry}個を持ち帰る）
+            持ち点を精算して切り上げる（潮の星屑{carry}個を持ち帰る）
           </button>
         </div>
       </div>
@@ -3792,7 +3792,7 @@ function GolfGame(props: GolfProps) {
           連巡り挑戦 {run.wins}連勝中
         </div>
         <p className={`mt-2 font-bold ${perf ? "text-[18px]" : "text-[16px]"} opacity-90`}>
-          {s.msg}。ここで切り上げると芝の星屑{carry}個を持ち帰る。
+          {s.msg}。持ち点を精算して切り上げると芝の星屑{carry}個を持ち帰る。
           次は{next.name}（目標{puttTargetStrokes(next, nextLv)}打・
           {next.courses.map((ci) => GOLF_COURSES[ci]?.name).join("、")}）。
           負けると連勝ボーナスは増えず、得点は負けた巡りの分だけ下がる
@@ -3808,7 +3808,7 @@ function GolfGame(props: GolfProps) {
           aria-label={`ここで切り上げて芝の星屑${carry}個を持ち帰る`}
           onClick={() => { s.done = true; settleStreak(); }}
           className={`mt-2 w-full rounded-2xl bg-[#f57c00] py-5 font-black text-white ${perf ? "text-[26px]" : "text-[23px]"}`}
-        >ここで切り上げる（芝の星屑{carry}個）</button>
+        >持ち点を精算して切り上げる（芝の星屑{carry}個）</button>
       </div>
     );
   }
@@ -4041,7 +4041,7 @@ function GolfGame(props: GolfProps) {
         ))}
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="回転">
-        {([[-1, "逆回転", "止まり際で噛む"], [0, "無回転", "そのまま"], [1, "順回転", "伸びる"]] as const).map(([v, label, sub]) => (
+        {([[-1, "逆回転", "止まり際で噛む"], [0, "無回転", "回転なし"], [1, "順回転", "伸びる"]] as const).map(([v, label, sub]) => (
           <button
             key={label}
             type="button"

@@ -3254,10 +3254,15 @@ export const gambleItemBonus = (distinctOwned: number): number =>
 // 還元率が約103%になり、賭け続けるほど増える形だった
 // （2026-12-22是正。最強でも約96.8%で100%を超えない）。
 export function crashPointFor(u: number, power: number): number {
-  if (u < 0.1) return 1;
-  const v = (u - 0.1) / 0.9;
-  const raw = 1.06 / Math.max(0.001, 1 - v);
-  return Math.min(100, Math.max(1,
+  // No 1.00x instant crash (user 2026-12-23): the rocket
+  // always climbs past 1.02x before it can fall, and
+  // P(crash > m) = 0.95 / m for every cash-out m >= 1.02,
+  // so the return sits at 95% at any cash-out point (the
+  // power nudge lifts it to at most ~96.4%). Cashing out
+  // below 1.02x is refused in the UI, so there is no
+  // guaranteed-win instant exit either.
+  const raw = 0.95 / Math.max(0.001, 1 - u);
+  return Math.min(100, Math.max(1.02,
     raw * (1 + Math.min(10, Math.max(0, power)) * 0.0015)));
 }
 // 限定アイテムの使い道: duplicates exchange for coins.

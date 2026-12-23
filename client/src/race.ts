@@ -1248,7 +1248,10 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     p.revving = rev;
     p.prevTrick = input.trick;
     p.prevDrift = input.drift;
-    p.steerVis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    // smoothed like racing: a raw +-1 snap here rolled the
+    // body in one step on every tap before GO
+    p.steerVis += (((input.right ? 1 : 0) - (input.left ? 1 : 0)) - p.steerVis) *
+      (1 - Math.exp(-dt * 12));
     p.angle += (p.steerVis * 0.12 - p.angle) * Math.min(1, dt * 8);
     if (s.countT <= 0) {
       s.phase = "racing";

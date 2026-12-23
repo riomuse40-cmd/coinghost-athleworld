@@ -39,8 +39,8 @@ const chipCls = (perf: boolean, active: boolean) =>
 // ---------- 星屑クラッシュ ----------
 // 倍率が指数で跳ね上がる星のロケット。墜落する前に
 // 降りれば倍率ぶん持ち点が増え、墜落すれば賭け点は消える。
-// 墜落点は crashPointFor（play.ts）: 10%は即墜落、
-// 残りは P(墜落点>m)=0.954/m（m>=1.06、還元率約95%）。
+// 墜落点は crashPointFor（play.ts）: 最低でも1.02倍まで
+// 上がってから墜落する。1.00倍の即撃墜はない。
 // 配当強化（power）は墜落点を少しだけ先へずらす。
 
 const CRASH_BETS = [100, 250, 500, 1000] as const;
@@ -208,11 +208,9 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
       return;
     }
     setChips((c) => c - b);
-    // crash point from crashPointFor: 10% instant crash,
-    // otherwise P(crash > m) = 0.954 / m for m >= 1.06
-    // (about 95% return at any cash-out), capped at
-    // 100x; payout power nudges the point a little
-    // further out.
+    // crash point from crashPointFor: always past 1.02x
+    // before it can fall; payout power nudges the point
+    // a little further out.
     s.crashAt = crashPointFor(Math.random(), power);
     s.bet = b;
     s.autoAt = autoAt;
@@ -258,6 +256,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
     if (!s.flying) return;
     const t = (performance.now() - s.t0) / 1000;
     const m = Math.exp(t * 0.2);
+    if (m < 1.02) return; // 1.02倍までは降りられない
     if (m >= s.crashAt) { endFlight(null); return; }
     setMult(m);
     endFlight(m);
@@ -272,8 +271,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
         <span className={lastNet > 0 ? "text-[#a5d6a7]" : lastNet < 0 ? "text-[#ef9a9a]" : ""}>
           {lastNet !== 0 ? `前回 ${lastNet > 0 ? "+" : ""}${lastNet}点` : "1000点でトントン"}
         </span>
-        <span>還元率 約95%</span>
-      </Hud>
+              </Hud>
       <div className="relative">
         <canvas
           ref={canvasRef}
@@ -1620,12 +1618,12 @@ export function TightropeGame(props: TightropeGameProps) {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げる"
+            aria-label="持ち点を精算して切り上げる"
             className={`flex-1 rounded-2xl px-2 py-5 text-[20px] font-black text-white active:scale-[0.97] ${
               perf ? "bg-[#102027]" : "bg-white/15"}`}
             onClick={cashOut}
           >
-            ここで切り上げる
+            持ち点を精算して切り上げる
           </button>
         </div>
       ) : (

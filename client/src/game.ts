@@ -3923,6 +3923,14 @@ export function normalizeSave(raw: unknown): SaveData {
   if (r.perks && typeof r.perks === "object") {
     for (const [k, v] of Object.entries(r.perks)) {
       const lv = Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+      if (k === "wallclaw" && lv > 0) {
+        // 壁蹴りの爪は廃止（2026-12-23）: wallclawRefund —
+        // bought levels come back as coins at the shelf's
+        // own price curve, so no save loses what it paid
+        for (let i = 0; i < lv; i++)
+          coins += Math.round(380 * Math.pow(2.15, i));
+        continue;
+      }
       const retired = RETIRED_PERKS[k];
       if (retired && movesChanged) {
         // refund the retired control boosts at their old prices
@@ -4849,6 +4857,14 @@ export interface HudState {
     px: number; py: number; floorId: number;
     left: number; top: number; width: number; height: number;
     terrain: { x: number; y: number; w: number; h: number; k: string }[];
+    // every discovered floor's real terrain and sky colours,
+    // for the M-key map (undiscovered floors are absent)
+    floors: {
+      id: number; left: number; top: number;
+      width: number; height: number;
+      skyTop: string; skyBot: string;
+      terrain: { x: number; y: number; w: number; h: number; k: string }[];
+    }[];
     spots: {
       kind: "workshop" | "door" | "explore";
       floorId: number; label: string;
@@ -6021,7 +6037,6 @@ export const PERKS: PerkDef[] = [
   // level of it leaps another technique's gate: kicks only
   // ever leave a carved wall, and the capped rebound stays
   // inside the heights the gates were sealed against.
-  { id: "wallclaw", name: "壁蹴りの爪", desc: "壁キックの反発が強くなり、壁滑りがゆっくりになる", stage: 6, base: 380, growth: 2.15 },
   { id: "stardust", name: "星屑の小判", desc: "すべてのコイン +12%", stage: 7, base: 300, growth: 2.65 },
   { id: "foxstar", name: "星狐の首輪", desc: "影狐の持ち帰り +12%", stage: 7, base: 270, growth: 2.20 },
   { id: "lapbell", name: "周回の鈴", desc: "速さの褒美 +20%", stage: 7, base: 240, growth: 2.25 },
@@ -12795,7 +12810,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       [this.save.ownedEffects, EFFECTS.filter((e) => !e.secret)],
       [this.save.ownedHats, HATS.filter((d) => !d.season)],
       [this.save.ownedOutfits, OUTFITS.filter((d) => !d.season)],
-      [this.save.ownedWeapons, WEAPONS.filter((d) => !d.season)],
+      [this.save.ownedWeapons, WEAPONS.filter((d) => !d.season && !d.exploreOnly && !d.gambleOnly)],
       [this.save.ownedEmotes, EMOTE_SHOP],
     ];
     let ownedCount = 0, totalCount = 0;
@@ -13017,14 +13032,25 @@ if ((this.save.quality === "auto" || this.normal) &&
   // total is the sum of the price tags — never a bundle
   // discount or surcharge. The worn piece stays worn.
   buyShelfBulk(
-    kind: "skin" | "pet" | "hat" | "outfit" | "effect" | "emote",
+    kind: "skin" | "pet" | "hat" | "outfit" | "effect" | "emote" | "weapon",
   ): { count: number; total: number } {
     if (this.shopLocked()) return { count: 0, total: 0 };
     const worn = {
       skin: this.save.skin, pet: this.save.pet, hat: this.save.hat,
       outfit: this.save.outfit, effect: this.save.effect,
-      emote: this.save.equippedEmote,
+      emote: this.save.equippedEmote, weapon: this.save.weapon,
     }[kind];
+    const worn2 = this.save.weapon2;
+    // ownedBeforeBulk: a bulk buy must never shrink what
+    // the save owns — snapshot every owned list and union
+    // it back afterwards, whatever a buy path touched
+    const ownedBeforeBulk = {
+      skins: [...this.save.ownedSkins], pets: [...this.save.ownedPets],
+      hats: [...this.save.ownedHats], outfits: [...this.save.ownedOutfits],
+      effects: [...this.save.ownedEffects],
+      emotes: [...this.save.ownedEmotes],
+      weapons: [...this.save.ownedWeapons],
+    };
     const shelf: { id: string; price: number; owned: boolean }[] =
       kind === "skin" ? SKINS.map((d) => ({ id: d.id, price: d.price,
           owned: this.save.ownedSkins.includes(d.id) }))
@@ -13036,6 +13062,10 @@ if ((this.save.quality === "auto" || this.normal) &&
           owned: this.save.ownedOutfits.includes(d.id) }))
       : kind === "effect" ? EFFECTS.map((d) => ({ id: d.id, price: d.price,
           owned: this.save.ownedEffects.includes(d.id) }))
+      : kind === "weapon" ? WEAPONS
+          .filter((d) => !d.exploreOnly && !d.gambleOnly)
+          .map((d) => ({ id: d.id, price: d.price,
+            owned: this.save.ownedWeapons.includes(d.id) }))
       : EMOTE_SHOP.map((d) => ({ id: d.id, price: d.price,
           owned: this.save.ownedEmotes.includes(d.id) }));
     const buy = {
@@ -13045,6 +13075,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       outfit: (id: string) => this.buyOutfit(id),
       effect: (id: string) => this.buyEffect(id),
       emote: (id: string) => this.buyEmote(id),
+      weapon: (id: string) => this.buyWeapon(id),
     }[kind];
     const seasonOf = (id: string) =>
       ([...SKINS, ...PETS, ...HATS, ...OUTFITS, ...EFFECTS] as
@@ -13067,7 +13098,21 @@ if ((this.save.quality === "auto" || this.normal) &&
       else if (kind === "hat") this.save.hat = worn;
       else if (kind === "outfit") this.save.outfit = worn;
       else if (kind === "effect") this.save.effect = worn;
-      else this.save.equippedEmote = worn;
+      else if (kind === "weapon") {
+        this.save.weapon = worn; this.save.weapon2 = worn2;
+      } else this.save.equippedEmote = worn;
+      const unionBack = (list: string[], before: string[]) => {
+        for (const id of before)
+          if (!list.includes(id)) list.push(id);
+      };
+      unionBack(this.save.ownedSkins, ownedBeforeBulk.skins);
+      unionBack(this.save.ownedPets, ownedBeforeBulk.pets);
+      unionBack(this.save.ownedHats, ownedBeforeBulk.hats);
+      unionBack(this.save.ownedOutfits, ownedBeforeBulk.outfits);
+      unionBack(this.save.ownedEffects, ownedBeforeBulk.effects);
+      unionBack(this.save.ownedEmotes, ownedBeforeBulk.emotes);
+      unionBack(this.save.ownedWeapons, ownedBeforeBulk.weapons);
+      this.secretCache = null; // condition re-judged at once
       this.toast(`棚の品を${count}点まとめて買った（合計${fmtNum(total)}枚）`);
       this.dirty();
       this.emitHud();
@@ -15312,10 +15357,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     return spots;
   }
-  private miniMap(): HudState["mini"] {
-    const id = this.inArena ? 9
-      : this.inPractice ? 9 : this.districtId;
-    const fy = this.inPractice ? PRAC_Y : this.floorYOf(id);
+  private miniTerrain(id: number): HudState["mini"]["terrain"] {
+    const fy = id === 9 ? ARENA_Y : this.floorYOf(id);
     const left = id === 9 ? 0 : floorOff(id);
     const width = id === 9 ? PRAC_W
       : this.exploreStartX(id) + EXPLORE_W - left;
@@ -15323,11 +15366,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!terrain) {
       terrain = [];
       for (const sol of this.scene.solids) {
-        if (sol.arena !== (id === 9 && this.inArena) &&
-            id === 9) continue;
+        if (id === 9 && sol.arena !== this.inArena) continue;
         if (sol.x + sol.w < left || sol.x > left + width) continue;
         if (sol.y > fy + 60 || sol.y + sol.h < fy - FLOOR_H) continue;
-        if (sol.kind === "barrier" || sol.kind === "seal") continue;
+        if (sol.kind === "barrier") continue;
         terrain.push({
           x: sol.x, y: sol.y, w: sol.w,
           h: sol.h, k: sol.kind,
@@ -15340,11 +15382,34 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       this.miniCache.set(id, terrain);
     }
+    return terrain;
+  }
+  private miniMap(): HudState["mini"] {
+    const id = this.inArena ? 9
+      : this.inPractice ? 9 : this.districtId;
+    const fy = this.inPractice ? PRAC_Y : this.floorYOf(id);
+    const left = id === 9 ? 0 : floorOff(id);
+    const width = id === 9 ? PRAC_W
+      : this.exploreStartX(id) + EXPLORE_W - left;
+    const floors: HudState["mini"]["floors"] = [];
+    for (let fid = 1; fid <= 8; fid++) {
+      if (!this.spotReached("workshop", fid) && fid !== id) continue;
+      const ffy = this.floorYOf(fid);
+      const theme = themeAt(ffy - 10);
+      floors.push({
+        id: fid, left: floorOff(fid), top: ffy - FLOOR_H,
+        width: this.exploreStartX(fid) + EXPLORE_W - floorOff(fid),
+        height: FLOOR_H,
+        skyTop: theme.skyTop, skyBot: theme.skyBot,
+        terrain: this.miniTerrain(fid),
+      });
+    }
     return {
       px: this.px + PW / 2, py: this.py + PH,
       floorId: id, left, top: fy - FLOOR_H,
       width, height: FLOOR_H,
-      terrain, spots: this.miniSpots(),
+      terrain: this.miniTerrain(id), floors,
+      spots: this.miniSpots(),
     };
   }
   // Teleport to a spot picked on the minimap: a reached
@@ -15741,7 +15806,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.lastSafe = { x: this.px, y: this.py };
     this.snapPet();
     this.camX = Math.max(0, Math.min(WORLD_W - this.viewW, spawn.x - this.viewW / 2));
-    this.camY = ARENA_Y - this.viewH * 0.8;
+    this.camY = ARENA_Y - this.viewH * 0.86;
     this.district = "決闘場";
     this.districtId = 9;
     this.aimAngle = this.facing === 1 ? 0 : Math.PI;
@@ -15875,7 +15940,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.lastSafe = { x: this.px, y: this.py };
     this.snapPet();
     this.camX = Math.max(0, FLOOR_W / 2 - this.viewW / 2);
-    this.camY = ARENA_Y - this.viewH * 0.8;
+    this.camY = ARENA_Y - this.viewH * 0.86;
     this.district = "決闘場・観戦席";
     this.districtId = 9;
     this.banner = `観戦中・${this.arenaMap().name}`;
@@ -17581,12 +17646,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.vx += move * 900 * dt;
     if (this.grounded) { this.ropeAnchor = null; this.ropeLen = 0; }
   }
+  // 武器の攻撃は決闘と試し跳びの庭だけ。通常ステージでは
+  // 攻撃キーで武器は出ない（星屑ロープだけは塔でも使う）
+  private attackAllowedHere() {
+    return this.inArena || this.inPractice;
+  }
   tryFire() {
     if (this.spectating || this.paused || !this.started || this.pvpDead())
       return;
     // 星屑ロープ: near a crystal the attack button throws
     // the rope instead of firing (tower and garden only)
     if (this.tryRope()) return;
+    if (!this.attackAllowedHere()) return;
     if (this.inArena && this.countingDown()) return; // 3, 2, 1 first
     if (this.inArena && this.waitingForOpponent()) return; // rated search
     if (this.recruiting()) return; // still gathering players
@@ -20460,8 +20531,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.input.right = k.has("arrowright") || k.has("d") || p.right;
     this.input.down = k.has("arrowdown") || k.has("s") || p.down;
     this.input.jump =
-      k.has("arrowup") || k.has("w") || k.has(" ") || k.has("z") || k.has("k") || p.jump;
-    this.input.dash = k.has("shift") || k.has("x") || k.has("j") || p.dash;
+      k.has("arrowup") || k.has("w") || k.has(" ") || p.jump;
+    this.input.dash = k.has("shift") || p.dash;
     this.input.attack = k.has("f") || k.has("c") || k.has("l") || p.attack;
   }
   // gamepad: stick/dpad move, A jump, X/B dash, Y interact,
@@ -20533,8 +20604,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     // HUD average/max must not hide it
     this.stampInput(e.timeStamp,
       ["arrowleft", "a", "arrowright", "d"].includes(k) ? "move"
-      : ["arrowup", "w", " ", "z", "k"].includes(k) ? "jump"
-      : ["shift", "x", "j"].includes(k) ? "dash"
+      : ["arrowup", "w", " "].includes(k) ? "jump"
+      : k === "shift" ? "dash"
       : ["arrowdown", "s"].includes(k) ? "down"
       : ["f", "c", "l"].includes(k) ? "attack" : "other");
     const wasJump = this.input.jump;
@@ -20623,7 +20694,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.vx = 0;
     this.vy = 0;
     this.camX = Math.max(0, Math.min(WORLD_W - this.viewW, x - this.viewW / 2));
-    this.camY = floorY - this.viewH * 0.8;
+    this.camY = floorY - this.viewH * 0.86;
     const district = districtAt(floorY);
     this.district = district.name;
     this.districtId = district.stageId;
@@ -24719,11 +24790,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     // upper row (card top 454px over the feet) sits below
     // the top bar; shorter views keep it fully out of
     // frame, taller ones already show it whole.
-    let seat = viewH > 920
+    // CAMERA_SEAT_BOOST: the camera sits higher than before
+    // (fox lower in frame, more of the route above visible)
+    const CAMERA_SEAT_BOOST = 0.06;
+    let seat = (viewH > 920
       ? 0.66
       : viewH >= 760
         ? 500 / viewH
-        : Math.max(0.42, Math.min(0.64, 314 / viewH));
+        : Math.max(0.42, Math.min(0.64, 314 / viewH))) + CAMERA_SEAT_BOOST;
     // On the workshop gallery or the climb itself, seat the
     // fox low so the next gold shelf — and the enclosure
     // roof beyond it — is actually in frame: the climb used
@@ -25104,8 +25178,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.drawPlayer();
     this.drawProjectiles();
     if (this.spectating)
-      this.drawNameplate(this.px + PW / 2, this.py - 34, "観戦中", "#ce93d8", this.time < this.ownEmoteUntil && !this.emoteActive && !this.crouching && this.ownEmote !== "\u0001" ? this.ownEmote : "");
-    else if (this.ownEmote && this.ownEmote !== "\u0001" &&
+      this.drawNameplate(this.px + PW / 2, this.py - 34, "観戦中", "#ce93d8", this.time < this.ownEmoteUntil && !this.emoteActive && !this.crouching && !this.ownEmote.startsWith("\u0001") ? this.ownEmote : "");
+    else if (this.ownEmote && !this.ownEmote.startsWith("\u0001") &&
         this.time < this.ownEmoteUntil &&
         !this.emoteActive && !this.crouching) {
       const ef = this.emoteFrame();
@@ -27609,6 +27683,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   // the stamp bubble over the player's own fox; the app also
   // publishes it through the presence heartbeat
   showOwnEmote(text: string) {
+    // routine markers (\u0001 + id) are presence data, never
+    // bubble text: after the dance the id must not linger
+    if (text.startsWith("\u0001")) { this.ownEmote = ""; this.ownEmoteUntil = 0; return; }
     this.ownEmote = text;
     this.ownEmoteUntil = this.time +
       emoteFor(this.save.skin, this.save.pet).duration + 0.5;
@@ -28443,7 +28520,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.fillStyle = "rgba(6,8,20,0.62)";
     for (const sol of this.scene.solids) {
       if (sol.oneWay || sol.kind === "barrier") continue;
-      if (sol.h < 90 && sol.w < 90) continue;
+      // only tall walls hide what is behind them; ground
+      // slabs and shelves cast nothing (their huge black
+      // polygons were the right-side blackout)
+      if (!(sol.h >= 260 && sol.w <= 160)) continue;
       if (sol.x + sol.w < x0 || sol.x > x1 ||
           sol.y + sol.h < y0 || sol.y > y1) continue;
       // only walls that actually stand between the fox and
@@ -28457,7 +28537,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       corners.forEach(([cx2, cy2], i) => {
         const dx = cx2 - px, dy = cy2 - py;
         const d = Math.max(1, Math.hypot(dx, dy));
-        const ex = cx2 + (dx / d) * 1500, ey = cy2 + (dy / d) * 1500;
+        const ex = cx2 + (dx / d) * 1100, ey = cy2 + (dy / d) * 1100;
         if (i === 0) ctx.moveTo(cx2, cy2);
         else ctx.lineTo(cx2, cy2);
         ctx.lineTo(ex, ey);

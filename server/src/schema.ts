@@ -331,3 +331,15 @@ export const playRecords = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.playerId, t.kind] })],
 );
+
+// プレイヤーからのフィードバック: free-text reports sent
+// from the settings screen. No personal data is asked for;
+// the display name rides along only so a report can be
+// matched to a save when the player wants that.
+export const feedback = sqliteTable("feedback", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  playerId: text("player_id").notNull().default(""),
+  name: text("name").notNull().default(""),
+  text: text("text").notNull(),
+  at: integer("at").notNull(),
+});

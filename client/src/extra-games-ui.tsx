@@ -1516,13 +1516,13 @@ export function PongGame(props: PongProps) {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げる"
+            aria-label="持ち点を精算して切り上げる"
             onClick={() => settleStreak()}
             className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
               perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
             }`}
           >
-            ここで切り上げる（回転の星屑{choice.shards}個を持ち帰る）
+            持ち点を精算して切り上げる（回転の星屑{choice.shards}個を持ち帰る）
           </button>
         </div>
       </div>

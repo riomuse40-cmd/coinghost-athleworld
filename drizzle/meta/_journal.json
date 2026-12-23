@@ -148,6 +148,13 @@
       "when": 1797610520972,
       "tag": "0021_ghost_accrual_bank_log",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798021933784,
+      "tag": "0022_feedback_table",
+      "breakpoints": true
     }
   ]
 }

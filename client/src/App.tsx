@@ -793,17 +793,18 @@ function MiniMap({ hud, tall, onSpot }: {
   const vy = Math.max(mini.top,
     Math.min(mini.top + mini.height - VH, spy - VH / 2));
   const color: Record<string, string> = {
-    ground: "#e8ddc4", platform: "#8d9bb5", cloud: "#b3e5fc",
-    brick: "#a1887f", block: "#e3c565", ice: "#81d4fa",
+    ...FLOOR_TONE, platform: "#d8cdb2", cloud: "#eaf6fb",
+    block: "#e3c565", ice: "#cfeefb", seal: "#8d8272",
     spike: "#ef5350",
   };
+  const sky = mini.floors.find((f) => f.id === mini.floorId);
   const spots = mini.spots.filter((sp) => sp.floorId === mini.floorId);
   return (
     <svg viewBox={`${vx} ${vy} ${VW} ${VH}`}
       className={tall ? "h-44 w-full" : "h-full w-full"}
       preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="ミニマップ。地形の形と現在地、工房">
-      <rect x={vx} y={vy} width={VW} height={VH} fill="#0d1230" />
+      <rect x={vx} y={vy} width={VW} height={VH} fill={sky?.skyBot ?? "#0d1230"} />
       {mini.terrain
         .filter((r) => r.x + r.w > vx && r.x < vx + VW)
         .map((r, i) => (
@@ -838,180 +839,68 @@ function MiniMap({ hud, tall, onSpot }: {
   );
 }
 
-// 星屑の塔の断面図: a drawn map, not a list — every floor
-// laid out the way the game plays: move doors and workshop
-// on the LEFT (return always open, forward unlocks on the
-// floor clear), the sealed course in the middle, floor 1's
-// gathering hall on its LEFT side before the workshop, and
-// the arena muted in the crypt below.
+// 星屑の塔の地図: every discovered floor drawn from its
+// real terrain rectangles over that floor's real sky
+// colours — the same shapes and background the player
+// sees in the tower, stacked top floor first. Undiscovered
+// floors (and the duel arena before it is found) are absent.
+const FLOOR_TONE: Record<string, string> = {
+  ground: "#e8ddc4", platform: "#e8ddc4", brick: "#b8a888",
+};
+function floorSky(id: number, hud: HudState | null) {
+  return hud?.mini.floors.find((f) => f.id === id);
+}
 function CathedralMap({ hud }: { hud: HudState | null }) {
-  const discovered = hud?.discovered ?? [1];
-  const rows: { id: number; name: string; color: string; kind: string }[] = [
-    { id: 7, name: "星屑の秘回廊", color: "#8e4a7a", kind: "hidden" },
-    { id: 8, name: "頂上・星冠", color: "#a8841c", kind: "summit" },
-    ...[...ALL_COURSES].slice(0, 6).reverse().map((c) => ({
-      id: c.id, name: c.name, color: c.color, kind: "course",
-    })),
-    ...(hud?.duelFound ? [{ id: 9, name: "決闘場", color: "#5a4a52", kind: "arena" }] : []),
-  ];
-  const rowH = 74;
-  const top = 40;
-  const H = top + rows.length * rowH + 30;
+  const floors = [...(hud?.mini.floors ?? [])].sort((a, b) => b.id - a.id);
+  const tone: Record<string, string> = {
+    ...FLOOR_TONE, platform: "#d8cdb2",
+    seal: "#8d8272", cloud: "#eaf6fb", ice: "#cfeefb",
+    block: "#e3c565", spike: "#ef5350",
+  };
+  if (!floors.length)
+    return <p className="text-[15px] font-bold text-white/70">地図は塔に入ると描かれる</p>;
   return (
-    <svg viewBox={`0 0 840 ${H}`} className="w-full" role="img"
-      aria-label={`星屑の塔の地図。塔は階ごとに右へずれる階段状。1階は左側が集いの広間で、左から${hud?.duelFound ? "決闘の門、" : ""}ショップ、カート展示、取引所、案内広場、遊び広場、ギャンブルホール、${hud?.crown ? "試し跳びの庭、" : ""}右側に強化の工房とアスレの順で、屋根の段を登ると上の階へ進める。ほかの階は左から戻るドア、強化の工房、アスレの順。戻るドアはいつでも使えて、階段は対象の階の技を覚えるか、技が用意されていない階は一周クリアすると登れる。${hud?.duelFound ? "決闘の門は3階の左端と、1階の集いの広間側。地下は決闘場。" : ""}頂上には星冠のゴール`}>
-      <defs>
-        <linearGradient id="mapWall" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#1b2350" />
-          <stop offset="1" stopColor="#0d1230" />
-        </linearGradient>
-      </defs>
-      <rect x="0" y="0" width="840" height={H} fill="url(#mapWall)" rx="14" />
-      <path d="M420 2 L438 34 L402 34 Z" fill="#c9a227" />
-      <circle cx="420" cy="8" r="4" fill="#e3c565" />
-      {[
-        [150, "移動ドア・工房"], [360, "アスレ"], [700, "クリアで次の階へ"],
-      ].map(([x, label]) => (
-        <text key={label as string} x={x as number} y="26" textAnchor="middle"
-          fontSize="18" fontWeight="800" fill="#e8ddc4">{label}</text>
-      ))}
-      {rows.map((row, i) => {
-        const y = top + i * rowH;
-        // staircase: each floor sits further east
-        const rowOff = row.kind === "arena" ? 0
-          : row.kind === "summit" ? 180
-          : row.kind === "hidden" ? 210
-          : (row.id - 1) * 30;
-        const found = row.kind === "arena" || discovered.includes(row.id);
-        const here = hud?.floorId === row.id || (row.kind === "arena" && hud?.inArena);
-        const base = y + rowH - 10;
-        return (
-          <g key={row.id} opacity={found ? 1 : 0.45}
-            transform={`translate(${rowOff} 0)`}>
-            <rect x="58" y={y + 4} width="556" height={rowH - 8} rx="8"
-              fill={here ? "rgba(227,197,101,0.2)" : "rgba(255,255,255,0.05)"}
-              stroke={here ? "#e3c565" : "rgba(232,221,196,0.28)"}
-              strokeWidth={here ? 2.6 : 1.2} />
-            {/* アスレの囲いは地形としてだけ示す: 屋根の石 slab と
-                屋根の上の進むドア。境界の線や赤い枠は描かない。
-                1階は左に集いの広間があるぶん右へ寄る */}
-            {(row.kind === "course" || row.kind === "hidden") && (() => {
-              const sx = row.id === 1 ? 308 : 188;
-              const sw = row.id === 1 ? 170 : 230;
-              return (
-              <g>
-                <rect x={sx} y={y + 24} width={sw} height="8" rx="3" fill="#8d9bb5" />
-                <rect x={sx + sw - 26} y={y + 4} width="16" height="20" rx="7"
-                  fill="rgba(227,197,101,0.75)" />
-              </g>
-              );
-            })()}
-            {[104, 250, 396, 520].map((ax) => (
-              <path key={ax}
-                d={`M${ax - 13} ${base} L${ax - 13} ${y + 22} Q${ax - 13} ${y + 8} ${ax} ${y + 7} Q${ax + 13} ${y + 8} ${ax + 13} ${y + 22} L${ax + 13} ${base} Z`}
-                fill={found ? row.color : "#3a4256"} opacity="0.4" />
+    <div className="grid gap-2" role="img"
+      aria-label="星屑の塔の地図。行ったことのある階の地形と背景色をそのまま描いた図">
+      {floors.map((f) => (
+        <figure key={f.id} className="overflow-hidden rounded-xl ring-1 ring-[#c9a227]/50">
+          <div className="overflow-x-auto">
+          <svg viewBox={`${f.left} ${f.top} ${f.width} ${f.height}`}
+            className="block" style={{ height: "8rem", width: `max(100%, calc(8rem * ${f.width} / ${f.height}))` }} preserveAspectRatio="xMidYMid meet"
+            aria-label={`${f.id === 8 ? "頂上" : f.id === 7 ? "秘回廊" : `${f.id}階`}の地形`}>
+            <defs>
+              <linearGradient id={`floorSky${f.id}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={floorSky(f.id, hud)?.skyTop ?? f.skyTop} />
+                <stop offset="1" stopColor={f.skyBot} />
+              </linearGradient>
+            </defs>
+            <rect x={f.left} y={f.top} width={f.width} height={f.height}
+              fill={`url(#floorSky${f.id})`} />
+            {f.terrain.map((r, i) => (
+              <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h}
+                fill={tone[r.k] ?? "#d8cdb2"} opacity={0.95} />
             ))}
-            <rect x="58" y={base} width="556" height="5" fill="#e8ddc4" />
-            <rect x="58" y={base + 5} width="556" height="2.4" fill="#c9a227" />
-            {row.kind === "course" && found && (() => {
-              const f1 = row.id === 1;
-              const doorXs = f1 ? [222] : [66, 90];
-              const blockXs = f1 ? [252, 272, 292] : [92, 128, 164];
-              const route = f1
-                ? `M76 ${base - 5} L240 ${base - 5} L330 ${base - 5} L400 ${y + 14} L452 ${base - 30}`
-                : `M76 ${base - 5} L150 ${base - 5} L210 ${base - 5} L300 ${y + 14} L386 ${base - 30}`;
-              const shelfX = f1 ? 372 : 286;
-              const goalX = f1 ? 414 : 322;
-              return (
-              <g>
-                {/* 主回廊: ドアと工房からアスレの入口へ、
-                    中を右へ進んでゴール橋へ */}
-                <path d={route}
-                  fill="none" stroke="#e3c565" strokeWidth="3" strokeDasharray="7 5" opacity="0.9" />
-                {blockXs.map((bx, bi) => (
-                  <path key={bx}
-                    d={`M${bx - 9} ${base - 14} L${bx - 9} ${base - 28} Q${bx} ${base - 40} ${bx + 9} ${base - 28} L${bx + 9} ${base - 14} Z`}
-                    fill={bi === 1 ? "#e3c565" : row.color} stroke="#c9a227" strokeWidth="1.4" />
-                ))}
-                <rect x={shelfX} y={base - 16} width="52" height="6" rx="3" fill="#e8ddc4" />
-                <rect x={goalX} y={base - 30} width="64" height="6" rx="3" fill="#e3c565" />
-                <path d={`M${goalX + 32} ${base - 30} L${goalX + 32} ${base - 44} L${goalX + 50} ${base - 39} L${goalX + 32} ${base - 34} Z`} fill="#c0392b" />
-                {/* 移動ドア: 戻る（常時）と進む（クリアで開く）。
-                    1階は進むドアだけ（戻る先はない） */}
-                {doorXs.map((dx, di) => (
-                  <rect key={dx} x={dx} y={base - 26} width="17" height="26" rx="8"
-                    fill={di === 0 && !f1 ? "rgba(227,197,101,0.25)" : "rgba(227,197,101,0.45)"}
-                    stroke="#e3c565" strokeWidth="2" />
-                ))}
-              </g>
-              );
-            })()}
-            {row.id === 3 && hud?.duelFound && (
-              <g>
-                <rect x="66" y={base - 26} width="17" height="26" rx="8" fill="rgba(106,27,154,0.35)" stroke="#ce93d8" strokeWidth="2" />
-                <text x="92" y={base - 8} fontSize="16.5" fontWeight="800" fill="#e1bee7">決闘の門</text>
-              </g>
+            {hud && hud.mini.floorId === f.id && (
+              <circle cx={hud.mini.px} cy={hud.mini.py - 60} r="90"
+                fill="#f57c00" stroke="#ffffff" strokeWidth="26" />
             )}
-            {row.id === 1 && found && (
-              <g>
-                {/* 集いの広間は1階の左側: 鏡・ショップ・取引所・庭 */}
-                {[84, 120, 156, 192].map((fx) => (
-                  <rect key={fx} x={fx - 11} y={base - 24} width="22" height="24" rx="6"
-                    fill="rgba(255,224,130,0.22)" stroke="#ffe082" strokeWidth="1.8" />
-                ))}
-                <text x="138" y={base - 34} textAnchor="middle" fontSize="17"
-                  fontWeight="900" fill="#ffe082">集いの広間</text>
-                <text x="64" y={y + 16} fontSize="15.5"
-                  fontWeight="700" fill="rgba(232,221,196,0.85)">{`${hud?.duelFound ? "決闘・" : ""}ショップ・カート・取引所・案内広場・遊び広場・ギャンブルホール${hud?.crown ? "・庭" : ""}`}</text>
-              </g>
-            )}
-            {row.kind === "summit" && found && (
-              <g>
-                <path d={`M300 ${base - 8} L308 ${base - 30} L318 ${base - 16} L326 ${base - 34} L334 ${base - 16} L344 ${base - 30} L352 ${base - 8} Z`}
-                  fill="#e3c565" stroke="#a8841c" strokeWidth="1.6" />
-                <rect x="296" y={base - 8} width="60" height="8" fill="#c9a227" />
-                <path d={`M380 ${base} L380 ${base - 12} L420 ${base - 12} L420 ${base - 24} L460 ${base - 24} L460 ${base - 36} L500 ${base - 36}`}
-                  fill="none" stroke="#e8ddc4" strokeWidth="3.4" />
-                <rect x="508" y={base - 62} width="17" height="26" rx="8" fill="rgba(229,138,184,0.25)" stroke="#e58ab8" strokeWidth="2" />
-                <text x="516" y={base - 42} textAnchor="middle" fontSize="16.5" fontWeight="800" fill="#e58ab8">秘回廊へ</text>
-              </g>
-            )}
-            {row.kind === "arena" && (
-              <g>
-                <path d={`M120 ${base} L170 ${base - 16} L220 ${base - 16} M420 ${base - 16} L470 ${base - 16} L520 ${base}`}
-                  fill="none" stroke="#e8ddc4" strokeWidth="3.4" />
-                <rect x="312" y={base - 30} width="16" height="30" fill="#e8ddc4" />
-                <rect x="282" y={base - 38} width="76" height="7" rx="3" fill="#e3c565" />
-                <text x="492" y={y + 22} textAnchor="middle" fontSize="16.5"
-                  fontWeight="700" fill="rgba(232,221,196,0.55)">{hud?.duelUnlocked ? "⚔ 決闘場：機械戦・オンライン戦・レート戦" : "🔒 決闘は3ステージに着いてから"}</text>
-              </g>
-            )}
-            <rect x={row.id === 1 ? 424 : row.kind === "course" ? 222 : 72} y={y + 4} width={row.id === 1 ? 190 : 224} height="56" rx="8"
-              fill="rgba(10,14,38,0.82)"
-              stroke={here ? "#e3c565" : "none"} strokeWidth="2" />
-            <text x={row.id === 1 ? 434 : row.kind === "course" ? 232 : 82} y={y + 32} fontSize="24" fontWeight="900"
-              fill={here ? "#e3c565" : "#f4ecd8"}>
-              {found ? row.name : "？？？"}
-            </text>
-            <text x={row.id === 1 ? 434 : row.kind === "course" ? 232 : 82} y={y + 54} fontSize="16" fontWeight="700" fill="rgba(232,221,196,0.66)">
-              {row.kind === "arena" ? "塔の地下"
-                : row.kind === "summit" ? (hud?.crown ? "星冠を手にした" : "星冠が待っている")
-                : row.kind === "hidden" ? "短い周回で星屑どっさり"
-                : found ? `${row.id}階` : "下の階をクリアすると開く"}
-            </text>
-            {here && (
-              <g>
-                <rect x={row.id === 1 ? 286 : 92} y={y + 4} width="128" height="32" rx="16" fill="#e3c565" />
-                <circle cx={row.id === 1 ? 306 : 112} cy={y + 20} r="8" fill="#fff" stroke="#a8841c" strokeWidth="2" />
-                <text x={row.id === 1 ? 322 : 128} y={y + 27} fontSize="18" fontWeight="900" fill="#3d2f08">現在地</text>
-              </g>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+          </svg>
+          </div>
+          <figcaption className="flex items-center justify-between bg-[#0d1230] px-2.5 py-1 text-[13.5px] font-black text-[#e8ddc4]">
+            <span>{f.id === 8 ? "頂上・星冠" : f.id === 7 ? "星屑の秘回廊" : `${f.id}階`}</span>
+            {hud?.mini.floorId === f.id && <span className="text-[#ffb74d]">いまここ</span>}
+          </figcaption>
+        </figure>
+      ))}
+      {hud?.duelFound && (
+        <p className="px-1 text-[13.5px] font-bold text-white/60">
+          決闘場は地下。1階の集いの広間と3階の左端から入れる
+        </p>
+      )}
+    </div>
   );
 }
+
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1060,6 +949,8 @@ export function App() {
     | { kind: "error"; message: string }
   >({ kind: "idle" });
   const [settings, setSettings] = useState(false);
+  const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackState, setFeedbackState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [settingsFrom, setSettingsFrom] = useState<"hud" | "pause" | "title">("hud");
   const [measurementOn, setMeasurementOn] = useState(false);
   const [measurementReport, setMeasurementReport] =
@@ -4258,7 +4149,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="cg-hud-facility pointer-events-auto flex flex-wrap gap-1.5">
+          <div className="cg-hud-facility pointer-events-auto flex max-w-[calc(100%-11rem)] flex-wrap gap-1.5">
               {hud?.duelUnlocked && (
               <button
                 type="button"
@@ -4487,7 +4378,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className="cg-minimap absolute right-2.5 top-[8.5rem] h-28 w-40 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 shadow-lg active:bg-[#0d1230] [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-36"
+          className="cg-minimap absolute right-2.5 top-[10.75rem] h-28 w-40 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 shadow-lg active:bg-[#0d1230] [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-36"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -5071,8 +4962,7 @@ export function App() {
               )}
               <p className="mt-3 text-[14.5px] font-bold text-white/50">
                 {[
-                  "←→ 移動", "↑長押しで跳び続ける", "↓ しゃがむ／なれ合い",
-                  ...(hud?.abilities.some((a) => a.id === "dash" && a.owned) ? ["Shift ダッシュ"] : []),
+                  "←→ 移動", "上キー／Wキー ジャンプ", "Shiftキー ダッシュ", "↓ しゃがむ／なれ合い",
                   ...(hud?.abilities.some((a) => a.owned)
                     ? [`能力 ON/OFF ${hud.abilities.filter((a) => a.owned).map((a) => a.name).join("・")}`]
                     : []),
@@ -5961,6 +5851,52 @@ export function App() {
                       開発者モードを閉じる
                     </button>
                   </>
+                )}
+              </div>
+              <div className="mt-5 rounded-2xl bg-white/8 px-4 py-3 ring-1 ring-[#c9a227]/60">
+                <div className="text-[17px] font-black text-[#e3c565]">フィードバック</div>
+                <p className="mt-0.5 text-[14px] font-bold leading-relaxed text-white/70">
+                  バグ・気になった点・ほしい遊びを書いて送れる。名前は表示名だけ一緒に送られる。
+                </p>
+                <label className="mt-2 block text-[14px] font-black text-white/80" htmlFor="cg-feedback">
+                  フィードバックの内容
+                </label>
+                <textarea
+                  id="cg-feedback"
+                  {...FIELDS.sendFeedback.text}
+                  value={feedbackText}
+                  rows={3}
+                  placeholder="例：2階の階段で壁に引っかかった"
+                  className="mt-1 w-full rounded-xl bg-[#0d1230] px-3 py-2 text-[15px] font-bold text-white ring-1 ring-white/30"
+                  onChange={(e) => { setFeedbackText(e.target.value); setFeedbackState("idle"); }}
+                />
+                <button
+                  type="button"
+                  aria-label="フィードバックを送る"
+                  disabled={feedbackState === "sending" || !feedbackText.trim()}
+                  className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white shadow active:scale-[0.98] disabled:opacity-40"
+                  onClick={() => {
+                    setFeedbackState("sending");
+                    void api.sendFeedback({
+                      name: playerNameRef.current,
+                      text: feedbackText.trim(),
+                    }).then((r) => {
+                      if (r.ok) { setFeedbackState("sent"); setFeedbackText(""); }
+                      else setFeedbackState("error");
+                    }).catch(() => setFeedbackState("error"));
+                  }}
+                >
+                  フィードバックを送る
+                </button>
+                {feedbackState === "sent" && (
+                  <p role="status" className="mt-1.5 text-[14.5px] font-black text-[#69f0ae]">
+                    送信した。ありがとう！
+                  </p>
+                )}
+                {feedbackState === "error" && (
+                  <p role="status" className="mt-1.5 text-[14.5px] font-black text-[#ff8a80]">
+                    送信できなかった。少し待ってからもう一度送ってほしい
+                  </p>
                 )}
               </div>
               <button
@@ -7277,6 +7213,18 @@ export function App() {
               <p className="mt-1 text-[15px] font-bold leading-relaxed text-white/75">
                 塔の遊び場の説明。気になる遊びは「ゲームを遊ぶ」からそのまま始められる。
               </p>
+              <div className="mt-3 rounded-2xl bg-white/8 px-4 py-3 ring-1 ring-[#c9a227]/60">
+                <div className="text-[17px] font-black text-[#e3c565]">技のキー</div>
+                <ul className="mt-1 grid gap-1 text-[15px] font-bold leading-relaxed text-white/85">
+                  <li>ジャンプ・二段ジャンプ・三段ジャンプ：上キー／Wキー（空中でもう一度）</li>
+                  <li>ダッシュ：Shiftキー</li>
+                  <li>滑空：空中で上キーを押し直して翼を開く、下キーで急降下</li>
+                  <li>壁キック：壁に触れて上キー（最初から使える移動補助）</li>
+                  <li>星屑ロープ：結晶の近くでFキー／Cキー</li>
+                  <li>武器の攻撃：Fキー／Cキー（決闘と試し跳びの庭だけ）</li>
+                  <li>ドア・施設：Eキー、エモート：Gキー、地図：Mキー、ショップ：Bキー</li>
+                </ul>
+              </div>
               <div className="mt-4 grid gap-2">
                 {([
                   { name: "星屑グランプリ", color: "#c62828", show: true,
@@ -7401,6 +7349,14 @@ export function App() {
                     {hud?.weapon2 ? `・背負い「${weaponById(hud.weapon2).name}」` : "・背負いなし"}。
                     威力は単発（散弾は全弾合計も）、射程とリーチはメートル表示。連射・弾速・範囲も性能欄のとおり。{hud?.inPractice ? "" : "強化は何度でも。" }
                   </p>
+                  {!hud?.inPractice && (
+                    <button type="button"
+                      aria-label="武器の棚の品を買えるだけまとめて買う"
+                      className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white shadow active:scale-[0.98]"
+                      onClick={() => gameRef.current?.buyShelfBulk("weapon")}>
+                      武器をまとめ買い（買える品を全部・表示価格の合計）
+                    </button>
+                  )}
                   <div className="mt-3">
                     <WeaponShop hud={hud} trial={!!hud?.inPractice}
                       onBuy={(id) => gameRef.current?.buyWeapon(id)}
@@ -8059,7 +8015,7 @@ export function App() {
                       : owned.map((a) => how[a.id] ?? a.name).join(" ");
                   })()}
                   能力はチップ・1〜5キー・設定でON/OFFできる。
-                  技は一度覚えたら終わりで、壁キックの反発だけは6階の工房の「壁蹴りの爪」で磨き続けられる。足の速さと跳ぶ高さは技では変わらず、
+                  技は一度覚えたら終わりで、壁キックは最初から使える移動補助。壁を登る技は星屑ロープ。足の速さと跳ぶ高さは技では変わらず、
                   スキン・ペット・エフェクト・帽子・服装のスキルで少しずつ上がる。
                   次の階のコースは、前の階で覚えた技がないと物理的に
                   越えられない形をしている。装備のスキルを最大まで積んでも、技なしでは越えられない。</p>
@@ -8193,10 +8149,10 @@ export function App() {
                   赤いバネは高く跳ねて空中ジャンプとダッシュも回復する。
                   リフトは乗ると上がる。最速ラインを狙おう。</p>
                 <p><span className="text-[#f57c00]">操作</span><br />
-                  ←→/A・D 移動、↑/W とスペース/Z は跳ぶキー。↑を押し続けると、着地するたびに
+                  ←→/A・D 移動、上キー／Wキーとスペースは跳ぶキー。↑を押し続けると、着地するたびに
                   跳び直して永遠に跳び続ける（ブロックの下なら買い続ける）。短く押すと低く跳んで、
                   ↑長押しでは滑空は開かず跳び続ける。滑空は落下が速くなってから↑を押し直したとき開き、滑空中の↓で急降下して速度をため、↓から↑で勢いよく大きく上昇できる（下降したぶんほぼ同じ高さまで登り返せる）。滑空中のダッシュでも、ためた勢いを使って急上昇できる。Vキーか画面上の「滑空 入／切」ボタンで自動発動を切ると、空中で↑を押しても翼が開かず、二段・三段や上長押しの跳び直しだけになる。二段・三段ジャンプは跳びの頂点付近でもう一度押したとき出る。
-                  Shift/X ダッシュ、↓/S しゃがむ（地面で押し続けるとペットとなれ合いが深まる。ペットなしでも伸び・ほりほり・眠るなど。空中では早落下、水色の薄いガラス棚では一瞬押すと下へ抜ける。厚い石の床は抜けられない）、E 扉と店、B ショップ、G エモート、
+                  Shiftキー ダッシュ、↓/S しゃがむ（地面で押し続けるとペットとなれ合いが深まる。ペットなしでも伸び・ほりほり・眠るなど。空中では早落下、水色の薄いガラス棚では一瞬押すと下へ抜ける。厚い石の床は抜けられない）、E 扉と店、B ショップ、G エモート、
                   決闘中はF／左クリックで攻撃、Rで武器持ち替え、決闘以外のRはコースのやり直し、Esc／P ポーズ。スマホは画面の「↑ 跳ぶ」ボタンの長押しでも跳び続ける。
                   進みは自動で保存される。コインや設定が変わるたび、遊んでいるあいだ15秒ごと、
                   ゲームを閉じる直前にも保存されるから、保存し忘れはない。

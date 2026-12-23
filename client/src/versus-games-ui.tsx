@@ -1664,13 +1664,13 @@ export function AirHockeyGame(props: HockeyProps) {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げる"
+            aria-label="持ち点を精算して切り上げる"
             onClick={() => settleStreak()}
             className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
               perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
             }`}
           >
-            ここで切り上げる（氷の星屑{choice.shards}個を持ち帰る）
+            持ち点を精算して切り上げる（氷の星屑{choice.shards}個を持ち帰る）
           </button>
         </div>
       </div>
@@ -3169,13 +3169,13 @@ export function BaseballGame(props: BattingProps) {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げる"
+            aria-label="持ち点を精算して切り上げる"
             onClick={() => settleStreak()}
             className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
               perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
             }`}
           >
-            ここで切り上げる（打撃の星屑{choice.shards}個を持ち帰る）
+            持ち点を精算して切り上げる（打撃の星屑{choice.shards}個を持ち帰る）
           </button>
         </div>
       </div>
@@ -4612,13 +4612,13 @@ export function SoccerPkGame(props: PkProps) {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げる"
+            aria-label="持ち点を精算して切り上げる"
             onClick={() => settleStreak()}
             className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
               perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
             }`}
           >
-            ここで切り上げる（蹴の星屑{choice.shards}個を持ち帰る）
+            持ち点を精算して切り上げる（蹴の星屑{choice.shards}個を持ち帰る）
           </button>
         </div>
       </div>
@@ -6170,7 +6170,7 @@ export function BoxingGame(props: BoxingProps) {
             // continue / cash-out choice; the clock stops
             // here because the phase is done
             const next = BOXING_OPPONENTS[opp.tier] as BoxingOpponentDef;
-            setMsg(`${opp.name} に${how}勝ち！ ${run.wins}連勝。次の相手へ進むか、ここで切り上げるか選ぼう`);
+            setMsg(`${opp.name} に${how}勝ち！ ${run.wins}連勝。次の相手へ進むか、持ち点を精算して切り上げるか選ぼう`);
             setStreakChoice({
               wins: run.wins,
               shards: run.shards + boxingStreakShardBonus(run.wins),
@@ -7033,10 +7033,10 @@ export function BoxingGame(props: BoxingProps) {
               onClick={streakContinue}>
               次の相手へ進む
             </button>
-            <button type="button" aria-label="ここで切り上げる"
+            <button type="button" aria-label="持ち点を精算して切り上げる"
               className={btnCls(perf)}
               onClick={streakCashOut}>
-              ここで切り上げる
+              持ち点を精算して切り上げる
             </button>
           </div>
         </div>

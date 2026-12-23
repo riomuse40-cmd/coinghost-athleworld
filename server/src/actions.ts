@@ -1210,8 +1210,15 @@ export const Actions = {
             "kagebari", "ryusei", "arashi", "tokidokei", "ginga", "shuuen",
             "bokken", "tantou", "ootsuchi", "tsukikage", "nagayari",
             "ryuurin", "sousei", "oougama", "shuuenken",
+            // exploration pedestal weapons and gamble drops
+            // are part of "all items" too (2026-12-23)
+            "hisuiyabuki", "tasogarehou", "souhyoujuu", "shinenhou",
+            "shionhou", "oukanken", "nanatsu", "ougonpachi",
+            "seiya-suzu",
           ];
-          save.ownedWeapons = ids;
+          const ownedBefore = Array.isArray(save.ownedWeapons)
+            ? (save.ownedWeapons as string[]) : [];
+          save.ownedWeapons = [...new Set([...ownedBefore, ...ids])];
           const lv = rec("weaponLv");
           for (const id of ids) lv[id] = num(lv, id) + 10;
           break;
@@ -2798,7 +2805,7 @@ export const Actions = {
         await db
           .insert(schema.onlineRecords)
           .values({
-            playerId: args.playerId,
+            playerId: "",
             courseId: args.courseId,
             name,
             skin: cleanText(args.skin, 40) || "akagitsune",
@@ -3163,6 +3170,26 @@ export const Actions = {
     },
   }),
 
+  sendFeedback: defineAction({
+    description:
+      "Stores a free-text feedback report from the settings screen of コインゴースト アスレワールド so the developer can read what players found.",
+    request: z.object({
+      name: z.string().max(16).default(""),
+      text: z.string().trim().min(1).max(1000),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await db.insert(schema.feedback).values({
+        playerId: "",
+        name: args.name,
+        text: args.text,
+        at: Date.now(),
+      });
+      return { ok: true };
+    },
+  }),
+
   sendChat: defineAction({
     description:
       "Posts a short chat message to everyone currently in the tower; messages arrive with the next presence heartbeat.",
@@ -3216,7 +3243,7 @@ export const Actions = {
       const inserted = await db
         .insert(schema.onlineChat)
         .values({
-          playerId: args.playerId,
+          playerId: "",
           name: cleanName(args.name),
           text,
           at: now,
@@ -3466,7 +3493,7 @@ export const Actions = {
           at: now,
         },
         {
-          playerId: args.playerId,
+          playerId: "",
           kind: "bought",
           otherName: offer.sellerName,
           itemKind: offer.kind,
@@ -3633,7 +3660,7 @@ export const Actions = {
           Math.round(pt[3] * 1000) / 1000,
         ]));
         const values = {
-          playerId: args.playerId,
+          playerId: "",
           trackId: args.trackId,
           name, skin, kart,
           time: args.time,
@@ -3910,7 +3937,7 @@ export const Actions = {
       const prev = prevRows[0];
       const isBest = !prev || args.score > prev.score;
       const values = {
-        playerId: args.playerId,
+        playerId: "",
         kind: args.kind,
         name: cleanName(args.name),
         skin: cleanText(args.skin, 40) || "akagitsune",

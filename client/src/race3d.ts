@@ -1643,6 +1643,7 @@ export class Race3D {
   private quality: RaceQuality;
   private detail: number;
   camY = Number.NaN; // smoothed camera height
+  private rollSmooth = 0;
   // cached attribute/uniform locations: string lookups
   // every frame were a steady tax on weak CPUs
   private loc: {
@@ -1927,7 +1928,7 @@ export class Race3D {
       this.camY = camYTarget;
     else
       this.camY += (camYTarget - this.camY) *
-        Math.min(1, dt * 1.9);
+        (1 - Math.exp(-dt * 1.9));
     // cam.x already targets p.x * 0.98 in the physics;
     // applying 0.98 again here left a permanent sideways
     // offset at the road edge
@@ -2097,19 +2098,17 @@ export class Race3D {
     // no constant road bounce: at low frame rates the
     // sampled sine read as the kart shaking. Only rough
     // ground judders, gentler than before.
-    const bounce = p.offroad && p.speed > 400
-      ? Math.abs(Math.sin(t * 22)) * 0.12
-      : 0;
-    // the drift-start hop, and the stall shake
+    // no road bounce and no stall shake: sampled sines at
+    // low frame rates read as the kart shaking on its own
+    // (user 2026-12-23). Only the drift-start hop moves it.
     const hop = p.hopT > 0
       ? Math.sin((1 - p.hopT / 0.22) * Math.PI) * 0.55 : 0;
-    const stallShake = p.stallT > 0 ? Math.sin(t * 42) * 0.07 : 0;
     const r0 = racers[0] as RacerDraw;
     r0.frame.x = pf.x; r0.frame.z = pf.z; r0.frame.y = pf.y;
     r0.frame.tx = pf.tx; r0.frame.tz = pf.tz;
     r0.frame.rx = pf.rx; r0.frame.rz = pf.rz; r0.frame.slope = pf.slope;
-    r0.pos[0] = kartPos[0] + stallShake;
-    r0.pos[1] = kartPos[1] + bounce + hop;
+    r0.pos[0] = kartPos[0];
+    r0.pos[1] = kartPos[1] + hop;
     r0.pos[2] = kartPos[2];
     r0.yaw = Math.atan2(pf.tx, pf.tz) - p.angle;
     r0.pitch = -Math.atan(pf.slope) +
@@ -2117,7 +2116,14 @@ export class Race3D {
       // trick backflip: a full turn over the spin timer
       (p.trickSpinT > 0 ? (0.5 - p.trickSpinT) / 0.5 * Math.PI * 2 : 0);
     r0.gliding = p.gliding;
-    r0.roll = clamp(-p.steerVis * 0.05 - p.angle * 0.16, -0.22, 0.22);
+    // rollSmooth: one low-passed lean, never a back-and-
+    // forth wobble; deadband so straight driving is still
+    const rollTarget = clamp(-p.steerVis * 0.04 - p.angle * 0.13, -0.2, 0.2);
+    this.rollSmooth += (rollTarget - this.rollSmooth) *
+      (1 - Math.exp(-dt * 7));
+    if (Math.abs(rollTarget) < 0.004 && Math.abs(this.rollSmooth) < 0.004)
+      this.rollSmooth = 0;
+    r0.roll = this.rollSmooth;
     r0.lateral = p.x; r0.height = p.height;
     r0.dist = p.dist; r0.steer = p.steerVis; r0.visible = true;
     s.cpus.forEach((c, i) => {
