@@ -250,7 +250,7 @@ export function GambleHall(props: GambleHallProps) {
   const payoutMul = 1; // 強化なし: 配当表どおり
   const machines = 1;
   // no floor: every speed level really does spin faster
-  // (the old 0.22s floor made Lv12+ a paid no-op)
+  // (the old 0.22s floor made 段階12+ a paid no-op)
   // Auto pacing (user, again: オートが早すぎてドパが
   // 出ない): the main slot is the slow, heavy machine.
   // One spin takes 1.6s (reach stretches it further)

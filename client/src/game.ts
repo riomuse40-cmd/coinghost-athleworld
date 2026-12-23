@@ -850,7 +850,7 @@ export function raceTotalParams(
   const glide = st.glide * kite.speed;
   const airHandling = st.handling * kite.handling;
   return [
-    { label: "最高速", text: `${Math.round(top * 100)}km/h`, v: norm(top, 0.98, 1.1) },
+    { label: "最高速", text: `${Math.round(top * 100)}キロ/時`, v: norm(top, 0.98, 1.1) },
     { label: "加速", text: accel.toFixed(2), v: norm(accel, 0.82, 1.24) },
     { label: "曲がり", text: handling.toFixed(2), v: norm(handling, 0.85, 1.55) },
     { label: "重さ", text: `${st.weight.toFixed(2)}（${raceWeightClass(skin)}）`, v: norm(st.weight, 0.68, 2.32) },
@@ -2925,7 +2925,7 @@ export const hpUpgradeCost = (lv: number) => {
 // 45% of the victim's max HP — so no strengthening gap can
 // ever one-shot a fox; three clean hits is the fastest KO
 // at any level difference, and matched levels fight at the
-// same pace from Lv0 to Lv80.
+// same pace from 段階0 to 段階80.
 export const maxHpFor = (hpLv: number) =>
   Math.round(100 * Math.pow(1.09, hpLv)) + 12 * hpLv;
 // arena-only body abilities, bought like weapons and kept
@@ -3260,7 +3260,7 @@ export interface GambleUpgradeDef {
 }
 // jackpot pool rate: starts at 2% and approaches — but
 // never reaches — 100%. The old linear 2 + 1.5%/Lv passed
-// 100% at Lv66, so the pool grew by more than the bet
+// 100% at 段階66, so the pool grew by more than the bet
 // itself and losing became impossible (user report).
 // This curve keeps every level a real increase with no
 // purchase cap, while the pool can never return more
@@ -5238,7 +5238,7 @@ export interface BulkInfo {
   scopeLabel: string;
   scopeDetail: string;
   current: number; // level, or fox count
-  unit: string; // "Lv" or "体"
+  unit: string; // "段階" or "体"
   purse: number;
   purseLog: number;
   options: BulkOption[];
@@ -6203,7 +6203,7 @@ export function rebirthPerkTotalText(id: string, lv: number): string {
     case "waza-dash": return lv > 0 ? "ダッシュ習得済みで開始" : "未購入";
     case "waza-glide": return lv > 0 ? "滑空習得済みで開始" : "未購入";
     case "waza-wallkick": return lv > 0 ? "星屑ロープ習得済みで開始" : "未購入";
-    default: return `Lv${fmtShort(lv)}`;
+    default: return `段階${fmtShort(lv)}`;
   }
 }
 
@@ -6212,7 +6212,7 @@ export interface CourseDef {
   name: string;
   short: string;
   par: number; // seconds; the speed reward is strict against this
-  base: number; // clear payout at reward-stamp Lv0
+  base: number; // clear payout at reward-stamp 段階0
   color: string;
   desc: string; // emblem name
   floorY: number;
@@ -6799,7 +6799,7 @@ export const perkCost = (def: PerkDef, lv: number) =>
 export const perkCostLog = (def: PerkDef, lv: number) =>
   growPriceLog(def.base, def.growth + 0.8 + 0.03 * def.stage, lv);
 
-// discount factor for a refinement level: 1 at Lv0, shrinking
+// discount factor for a refinement level: 1 at 段階0, shrinking
 // toward 0 as levels pile up, never reaching it
 export const discountFactor = (perLevel: number, lv: number) =>
   1 / (1 + perLevel * lv);
@@ -8956,7 +8956,7 @@ export function perkTotalText(id: string, lv: number): string {
     case "stardust": return `すべてのコイン +${fmtNum(12 * lv)}%`;
     case "foxstar": return `影狐の持ち帰り +${fmtNum(12 * lv)}%`;
     case "lapbell": return `速さの褒美 +${fmtNum(20 * lv)}%`;
-    default: return `Lv${lv}`;
+    default: return `段階${lv}`;
   }
 }
 
@@ -12347,7 +12347,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       let pairs = 0, area = 0;
       // cg-bubblezero-1833: pair categories, so the workshop
       // acceptance (bubble x block card, chrome x tag, tag x
-      // tag, bubble x chrome — each 0 pairs / 0px²) reads
+      // tag, bubble x chrome — each 0 pairs / 0ピクセル²) reads
       // straight off the measure instead of one lumped total
       const cats: Record<string, [number, number]> = {
         "吹き出し×ブロック札": [0, 0],
@@ -12365,7 +12365,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
           // cg-bubblezero-1833: strict — the old census
           // forgave overlaps up to 1px on a side or under
-          // 16px², so "0 pairs" could hide a sliver. Half a
+          // 16ピクセル², so "0 pairs" could hide a sliver. Half a
           // pixel is the only tolerance left (float rects
           // that merely touch), and every real overlap
           // counts toward the 0 the workshop must reach.
@@ -12421,7 +12421,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (!present.length) return "";
         const n = present.reduce((a, k) => a + (kindCount.get(k) ?? 0), 0);
         const parts = present.map((k) =>
-          `${k}${kindCount.get(k)}件/中心${(kindCells.get(k) ?? 0) * 16}px²/` +
+          `${k}${kindCount.get(k)}件/中心${(kindCells.get(k) ?? 0) * 16}ピクセル²/` +
           `${pct(kindCells.get(k) ?? 0)}%`).join("・");
         return `${label}${n}件（${parts}）`;
       };
@@ -12432,7 +12432,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           "タッチキー", "入口ボタン", "エモート", "地図"]),
       ].filter(Boolean).join("／");
       const catText = Object.entries(cats)
-        .map(([k, [n, ar]]) => `${k}${n}組/${Math.round(ar)}px²`)
+        .map(([k, [n, ar]]) => `${k}${n}組/${Math.round(ar)}ピクセル²`)
         .join("・");
       return {
         pairs, area: Math.round(area),
@@ -12505,7 +12505,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         const rects = [...domRects(), ...labels, ...sceneRects()];
         const c = census(rects);
         results.push(
-          `${scene.name} 要素${c.n}件・重なり${c.pairs}組/${c.area}px²` +
+          `${scene.name} 要素${c.n}件・重なり${c.pairs}組/${c.area}ピクセル²` +
           `（区分 ${c.catText}）` +
           `・中心占有${c.centre}%（画面部品のみ${c.chromeCentre}%）` +
           `・内訳 ${c.breakdown}` +
@@ -13445,7 +13445,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.defenseShards -= cost;
     this.save.defenseUpgrades[id] = lv + 1;
     this.toast(
-      `${def.name} Lv${lv + 1}。${defenseUpgradeText(id, lv + 1)}`);
+      `${def.name} 段階${lv + 1}。${defenseUpgradeText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -13509,7 +13509,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.boxingShards -= cost;
     this.save.boxingUpgrades[id] = lv + 1;
     this.toast(
-      `${def.name} Lv${lv + 1}。${boxingUpgradeText(id, lv + 1)}`);
+      `${def.name} 段階${lv + 1}。${boxingUpgradeText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -13570,7 +13570,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.battingShards -= cost;
     this.save.battingUpgrades[id] = lv + 1;
     this.toast(
-      `${def.name} Lv${lv + 1}。${battingUpgradeText(id, lv + 1)}`);
+      `${def.name} 段階${lv + 1}。${battingUpgradeText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -13632,7 +13632,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.pkShards -= cost;
     this.save.pkUpgrades[id] = lv + 1;
     this.toast(
-      `${def.name} Lv${lv + 1}。${pkUpgradeText(id, lv + 1)}`);
+      `${def.name} 段階${lv + 1}。${pkUpgradeText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -13876,7 +13876,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.slashShards -= cost;
     this.save.slashUpgrades[id] = lv + 1;
     this.toast(
-      `${def.name} Lv${lv + 1}。${slashUpgradeText(id, lv + 1)}`);
+      `${def.name} 段階${lv + 1}。${slashUpgradeText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -13938,7 +13938,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.bossShards -= cost;
     this.save.bossUpgrades[id] = lv + 1;
     this.toast(
-      `${def.name} Lv${lv + 1}。${bossUpgradeText(id, lv + 1)}`);
+      `${def.name} 段階${lv + 1}。${bossUpgradeText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -14001,7 +14001,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.puttShards -= cost;
     this.save.puttUpgrades[id] = lv + 1;
     this.toast(
-      `${def.name} Lv${lv + 1}。${puttUpgradeText(id, lv + 1)}`);
+      `${def.name} 段階${lv + 1}。${puttUpgradeText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -14173,7 +14173,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         })();
     if (want.count <= 0) {
       this.toast(
-        `コインが足りない（次のLvは${fmtLog10(gambleUpgradeCostLog10(def, lv0))}枚）`);
+        `コインが足りない（次の段階は${fmtLog10(gambleUpgradeCostLog10(def, lv0))}枚）`);
       return 0;
     }
     this.settlePendingLog();
@@ -14191,7 +14191,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.gambleLv[id] = lv0 + want.count;
     const lv = lv0 + want.count;
     this.toast(
-      `${def.name} Lv${lv0}→Lv${lv}（+${want.count}・${fmtLog10(want.totalLog)}枚）！ ${def.effect(lv)}`);
+      `${def.name} 段階${lv0}→段階${lv}（+${want.count}・${fmtLog10(want.totalLog)}枚）！ ${def.effect(lv)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -14520,7 +14520,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     return this.inPractice ? this.trialWeapon2 : this.save.weapon2;
   }
   private heldWeaponLv(id: string): number {
-    // an unowned trial weapon fights at its base Lv0; an
+    // an unowned trial weapon fights at its base 段階0; an
     // owned one keeps its strengthening, read-only
     return this.save.ownedWeapons.includes(id)
       ? (this.save.weaponLv[id] ?? 0) : 0;
@@ -14755,7 +14755,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.altarDonated = clampCoin(
       this.save.altarDonated + Math.min(COIN_CAP, Math.pow(10, q.totalLog)));
     this.toast(
-      `星屑の祭壇に${fmtLog10(q.totalLog)}枚を注いだ（${fmtNum(q.count)}段・Lv${fmtNum(this.save.altarLv)}）。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${fmtNum(this.save.altarLv * 2)}%）`,
+      `星屑の祭壇に${fmtLog10(q.totalLog)}枚を注いだ（${fmtNum(q.count)}段・段階${fmtNum(this.save.altarLv)}）。塔は「${altarTitle(this.save.altarLv)}」になった（すべてのコイン+${fmtNum(this.save.altarLv * 2)}%）`,
     );
     this.sfx("buy");
     this.confetti(this.px + PW / 2, this.py, 90);
@@ -14779,7 +14779,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (!this.save.ownedWeapons.includes(w.id)) this.save.ownedWeapons.push(w.id);
       this.save.weaponLv[w.id] = (this.save.weaponLv[w.id] ?? 0) + 10;
     }
-    this.toast(`[開発] 全${WEAPONS.length}種の武器を入手し、全てLv+10`);
+    this.toast(`[開発] 全${WEAPONS.length}種の武器を入手し、全て段階+10`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -14789,7 +14789,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.bootsLv += 5;
     this.save.featherLv += 2;
     this.pvpHp = this.myMaxHp();
-    this.toast(`[開発] 体力Lv${this.save.hpLv}（体力の上限 ${this.myMaxHp()}）・ブーツLv${this.save.bootsLv}・羽根Lv${this.save.featherLv}`);
+    this.toast(`[開発] 体力段階${this.save.hpLv}（体力の上限 ${this.myMaxHp()}）・ブーツ段階${this.save.bootsLv}・羽根段階${this.save.featherLv}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -14821,7 +14821,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.unit[String(id)] =
         (this.save.unit[String(id)] ?? 0) + 10;
     }
-    this.toast("[開発] 印を全部ゲット・全階の報酬刻印Lv+10");
+    this.toast("[開発] 印を全部ゲット・全階の報酬刻印段階+10");
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -14831,7 +14831,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.shards += 100;
     this.save.totalShards += 100;
     this.save.altarLv += 1;
-    this.toast("[開発] 星の欠片+100・星屑の祭壇Lv+1");
+    this.toast("[開発] 星の欠片+100・星屑の祭壇段階+1");
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -19501,7 +19501,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.shards -= q.total;
       this.save.rebirthPerks[id] = lv + q.count;
       this.toast(
-        `${def.name}を${fmtNum(q.count)}段まとめて買った（Lv${fmtNum(lv + q.count)}・欠片${fmtNum(q.total)}個）。${rebirthPerkTotalText(id, lv + q.count)}`);
+        `${def.name}を${fmtNum(q.count)}段まとめて買った（段階${fmtNum(lv + q.count)}・欠片${fmtNum(q.total)}個）。${rebirthPerkTotalText(id, lv + q.count)}`);
       this.sfx("buy");
       this.dirty();
       this.emitHud();
@@ -19513,7 +19513,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // raising the stamp's price tag.
     this.toast(def.once
       ? `${def.name}を手に入れた。${rebirthPerkTotalText(id, 1)}`
-      : `${def.name} Lv${lv + 1}。${rebirthPerkTotalText(id, lv + 1)}`);
+      : `${def.name} 段階${lv + 1}。${rebirthPerkTotalText(id, lv + 1)}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -19676,9 +19676,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       stats: this.save.stats,
     };
     const perks = this.save.rebirthPerks;
-    // 持ち越しの袋 never caps: Lv20 keeps the whole purse,
+    // 持ち越しの袋 never caps: 段階20 keeps the whole purse,
     // and every level past that adds its 5% on top as a
-    // bonus (Lv37 starts the next life with 185% of it)
+    // bonus (段階37 starts the next life with 185% of it)
     //持ち越し keeps its share of the whole purse,
     // overflow exponent included
     const startPurse = normalizeCoins(
@@ -19869,11 +19869,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     const ghostIds = ["shadowbell", "ghostnest", "shadowclone", "foxstar"];
     const coinIds = ["crownstamp", "stardust", "emblembonus"];
     if (ghostIds.includes(id) && this.rebirthPerkLv("kage") > 0)
-      return `影の記憶 Lv${fmtNum(this.rebirthPerkLv("kage"))}と合わせて、影狐の持ち帰りは合計 ${fmtMul(this.ghostPerkMul())}（両方掛かる）`;
+      return `影の記憶 段階${fmtNum(this.rebirthPerkLv("kage"))}と合わせて、影狐の持ち帰りは合計 ${fmtMul(this.ghostPerkMul())}（両方掛かる）`;
     if (coinIds.includes(id) && this.rebirthPerkLv("hoshi") > 0)
-      return `星の加護 Lv${fmtNum(this.rebirthPerkLv("hoshi"))}と合わせて、すべてのコインは合計 ${fmtMul(this.coinPerkMul())}（両方掛かる）`;
+      return `星の加護 段階${fmtNum(this.rebirthPerkLv("hoshi"))}と合わせて、すべてのコインは合計 ${fmtMul(this.coinPerkMul())}（両方掛かる）`;
     if (id === "merchant" && this.rebirthPerkLv("shonin") > 0)
-      return `商いの記憶 Lv${fmtNum(this.rebirthPerkLv("shonin"))}と合わせて、工房の値段は合計 −${pctOffCombined(this.priceDiscountMul())}%（両方掛かる）`;
+      return `商いの記憶 段階${fmtNum(this.rebirthPerkLv("shonin"))}と合わせて、工房の値段は合計 −${pctOffCombined(this.priceDiscountMul())}%（両方掛かる）`;
     if (id === "kage" &&
         ghostIds.some((g) => this.perk(g) > 0))
       return `ステージの影狐強化と合わせて合計 ${fmtMul(this.ghostPerkMul())}（両方掛かる）`;
@@ -19881,7 +19881,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         coinIds.some((g) => this.perk(g) > 0))
       return `ステージのコイン強化と合わせて合計 ${fmtMul(this.coinPerkMul())}（両方掛かる）`;
     if (id === "shonin" && this.perk("merchant") > 0)
-      return `商いの札 Lv${fmtNum(this.perk("merchant"))}と合わせて合計 −${pctOffCombined(this.priceDiscountMul())}%（両方掛かる）`;
+      return `商いの札 段階${fmtNum(this.perk("merchant"))}と合わせて合計 −${pctOffCombined(this.priceDiscountMul())}%（両方掛かる）`;
     return "";
   }
   private price(base: number, stage = 1, merchantLv = this.perk("merchant")) {
@@ -20028,7 +20028,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   // 星屑の祭壇 (+2%/Lv) と探索の特殊報酬 (+2%/+5% a find)
   // は、どちらも「すべてのコイン +○%」の恒久上乗せ。
-  // 掛け合わせると5周目 (転生15.60倍) に祭壇Lv10と探索
+  // 掛け合わせると5周目 (転生15.60倍) に祭壇段階10と探索
   // 全部を重ねた時点で頂上4.9分の即終了になったため、
   // 上乗せ同士は足し合わせる (1 + 祭壇分 + 探索分)。
   // 祭壇Lvと探索報酬そのものは取り上げない
@@ -20182,7 +20182,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   // strengthening is expensive enough that letting a pack of
   // foxes run while away is a genuine way to pay for it.
   // Floor 1's first fox is 800, not 1500 (cg-earlypace-1757):
-  // at 1500 its payback at stamp Lv1 was ~9 min of lap income,
+  // at 1500 its payback at stamp 段階1 was ~9 min of lap income,
   // so payback-greedy buying reached it at 5.7 min and optimal
   // buying skipped it until 11.2 min — the efficiency lesson
   // arrived after the five-minute window it belongs in. At 800
@@ -20243,7 +20243,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       const score = this.matchScoreText();
       return this.pvpDead()
         ? "やられた… まもなく復活する"
-        : `決闘場 ${this.modeLabel()}${score ? ` ・ ${score}` : ""} ・ ${def.name}${lv > 0 ? ` Lv${lv}` : ""}（${this.pvpKills}勝 ${this.pvpDeaths}敗）`;
+        : `決闘場 ${this.modeLabel()}${score ? ` ・ ${score}` : ""} ・ ${def.name}${lv > 0 ? ` 段階${lv}` : ""}（${this.pvpKills}勝 ${this.pvpDeaths}敗）`;
     }
     const district = { name: this.district, stageId: this.districtId };
     // cg-main-goal-1259: one goal at a time, large in the HUD.
@@ -20274,7 +20274,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.sealsTotal() < 18)
         return `印を集める（${this.sealsTotal()}/18）`;
       return this.rebirthUnlocked()
-        ? `星屑の祭壇へ捧げる（Lv${this.save.altarLv}）`
+        ? `星屑の祭壇へ捧げる（段階${this.save.altarLv}）`
         : "頂上のゴールで星冠を受け取る";
     }
     if (!this.save.cleared.includes(c.id)) {
@@ -21100,7 +21100,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.save.perks[def.id] = lv + 1;
       this.buyFx(b, "#95e06c");
       this.itemPop(b, def.id);
-      this.toast(`${def.name} Lv${lv + 1}（全階に効く）。${def.desc}`);
+      this.toast(`${def.name} 段階${lv + 1}（全階に効く）。${def.desc}`);
       this.sfx("buy");
       this.dirty();
       this.emitHud();
@@ -21117,7 +21117,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, "unit");
       this.toast(
-        `${c.short}の刻印 Lv${this.unitLv(c.id)}（階限定）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
+        `${c.short}の刻印 段階${this.unitLv(c.id)}（階限定）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`,
       );
       this.sfx("buy");
       this.dirty();
@@ -21263,7 +21263,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       scopeDetail: info.scopeDetail,
       current: b.kind === "unit"
         ? this.unitLv(Number(b.ref)) : this.bulkLevel(b),
-      unit: b.kind === "ghost" ? "体" : "Lv",
+      unit: b.kind === "ghost" ? "体" : "段階",
       purse: this.purse(),
       purseLog: this.purseLog10(),
       options,
@@ -21294,17 +21294,17 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (b.kind === "perk") {
       const def = perkById(b.ref);
       this.save.perks[def.id] = after;
-      msg = `${def.name} Lv${fmtNum(start)}→Lv${fmtNum(after)}（全階に効く・合計${fmtLog10(quote.totalLog)}枚）。${perkTotalText(def.id, after)}`;
+      msg = `${def.name} 段階${fmtNum(start)}→段階${fmtNum(after)}（全階に効く・合計${fmtLog10(quote.totalLog)}枚）。${perkTotalText(def.id, after)}`;
       this.buyFx(b, "#95e06c");
     } else if (b.kind === "unit") {
       const c = courseById(Number(b.ref));
       this.save.unit[String(c.id)] = after;
-      msg = `${c.short}の刻印 Lv${fmtNum(start + this.rebirthPerkLv("kokuin"))}→Lv${fmtNum(this.unitLv(c.id))}（階限定・合計${fmtLog10(quote.totalLog)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
+      msg = `${c.short}の刻印 段階${fmtNum(start + this.rebirthPerkLv("kokuin"))}→段階${fmtNum(this.unitLv(c.id))}（階限定・合計${fmtLog10(quote.totalLog)}枚）。クリア報酬は${fmtNum(this.clearBase(c.id))}枚、影狐の持ち帰りは1周${fmtNum(this.ghostPayout(c.id))}枚になった`;
       this.buyFx(b, "#ffd93b");
     } else if (b.kind === "ghostspeed") {
       const c = courseById(Number(b.ref));
       this.save.ghostSpeed[String(c.id)] = after;
-      msg = `${c.short}の影狐の速さ Lv${fmtNum(start)}→Lv${fmtNum(after)}（階限定・合計${fmtLog10(quote.totalLog)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
+      msg = `${c.short}の影狐の速さ 段階${fmtNum(start)}→段階${fmtNum(after)}（階限定・合計${fmtLog10(quote.totalLog)}枚・速さ${fmtMul(this.ghostMul(c.id))}）。1周${fmtLapSec(this.ghostLap(c.id))}秒で${fmtNum(this.ghostPayout(c.id))}枚持ち帰る`;
       this.buyFx(b, "#6ee7ff");
     } else {
       const c = courseById(Number(b.ref));
@@ -28791,10 +28791,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       const costLog = this.priceLog(perkCostLog(def, lv), def.stage);
       const combined = this.combinedPerkNote(def.id);
       return {
-        title: `${def.name} Lv${lv}`,
+        title: `${def.name} 段階${lv}`,
         label: def.name,
         lines: [
-          `${def.desc}。Lv${lv + 1}で合計 ${perkTotalText(def.id, lv + 1)}`,
+          `${def.desc}。段階${lv + 1}で合計 ${perkTotalText(def.id, lv + 1)}`,
           ...(combined ? [combined] : []),
         ],
         face: def.id,
@@ -28805,7 +28805,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         done: false,
         cost,
         costLog,
-        status: affordLog(costLog, `Lv${lv + 1}になる`),
+        status: affordLog(costLog, `段階${lv + 1}になる`),
       };
     }
     if (b.kind === "unit") {
@@ -28817,12 +28817,12 @@ if ((this.save.quality === "auto" || this.normal) &&
         (this.clearBase(c.id) * unitMul(lv + 1)) / unitMul(lv),
       );
       return {
-        title: `報酬の刻印 Lv${lv}`,
+        title: `報酬の刻印 段階${lv}`,
         label: "報酬の刻印",
         lines: [
-          `「${c.name}」の報酬 約${fmtNum(this.clearBase(c.id))}枚→Lv${lv + 1}で約${fmtNum(nextBase)}枚`,
+          `「${c.name}」の報酬 約${fmtNum(this.clearBase(c.id))}枚→段階${lv + 1}で約${fmtNum(nextBase)}枚`,
           ...(this.rebirthPerkLv("kokuin") > 0
-            ? [`刻印の記憶 Lv${fmtNum(this.rebirthPerkLv("kokuin"))}ぶんも上乗せ済み（両方掛かる）`]
+            ? [`刻印の記憶 段階${fmtNum(this.rebirthPerkLv("kokuin"))}ぶんも上乗せ済み（両方掛かる）`]
             : []),
         ],
         face: "unit",
@@ -28832,7 +28832,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         done: false,
         cost,
         costLog,
-        status: affordLog(costLog, `Lv${lv + 1}になる`),
+        status: affordLog(costLog, `段階${lv + 1}になる`),
       };
     }
     if (b.kind === "ghostspeed") {
@@ -28847,10 +28847,10 @@ if ((this.save.quality === "auto" || this.normal) &&
             Math.log10(60 / (this.lapTime(c.id) / ghostSpeedMul(lv + 1))))
         : fmtRate(perMin(ghostSpeedMul(lv + 1)));
       return {
-        title: `影狐の速さ Lv${lv}`,
+        title: `影狐の速さ 段階${lv}`,
         label: "影狐の速さ",
         lines: [
-          `影狐の速さ ${fmtMul(this.ghostMul(c.id))}→Lv${lv + 1}で${fmtMul(ghostSpeedMul(lv + 1))}・Lv${lv + 1}で1体約${perMinText}枚/分`,
+          `影狐の速さ ${fmtMul(this.ghostMul(c.id))}→段階${lv + 1}で${fmtMul(ghostSpeedMul(lv + 1))}・段階${lv + 1}で1体約${perMinText}枚/分`,
         ],
         face: "ghostspeed",
         ...floorScope(c),
@@ -28859,7 +28859,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         done: false,
         cost,
         costLog,
-        status: affordLog(costLog, `Lv${lv + 1}になる`),
+        status: affordLog(costLog, `段階${lv + 1}になる`),
       };
     }
     if (b.kind === "rebirth") {
@@ -29504,7 +29504,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // workshop bubble wrapped to a height that fit nowhere
     // on a 390px phone — HUD above, two rows of block cards,
     // bulk panel and touch keys below left no clear band,
-    // and the census kept 4 pairs / ~1,925px² of bubble x
+    // and the census kept 4 pairs / ~1,925ピクセル² of bubble x
     // block card. A wider bubble wraps the same words into
     // fewer lines and drops into the band between the rows;
     // a narrower one can use a side gap on sparser floors.

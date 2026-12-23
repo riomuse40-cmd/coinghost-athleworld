@@ -331,7 +331,7 @@ function PveGate(props: {
                     {slot ? `（${slot}）` : ""}
                   </span>
                   <span className={`block font-bold tabular-nums ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-85`}>
-                    {isMelee(def) ? `近距離 リーチ${(def.range / 40).toFixed(1)}m` : "遠距離"}
+                    {isMelee(def) ? `近距離 リーチ${(def.range / 40).toFixed(1)}メートル` : "遠距離"}
                     {" "}威力{pick.dmg}
                     {pick.lv > 0 ? ` 強化${pick.lv}` : ""}
                     {isOwned ? " ・ 所持" : ` ・ 未所持 ${fmtShort(def.price)}枚`}

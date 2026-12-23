@@ -1144,8 +1144,8 @@ export const battingConvertScore = (
 // timing read 18%, and disguises the release so the timing
 // window shrinks 3%. Measured with max upgrades + max gear
 // + skilled play (DATA-PLAN 2026-12-21): every pitcher is
-// under 85% win rate by rematch Lv5, and all but the first
-// pitcher by Lv3, so no pitcher stays a certain-win farm.
+// under 85% win rate by rematch 段階5, and all but the first
+// pitcher by 段階3, so no pitcher stays a certain-win farm.
 export const battingTarget = (base: number, rematchLv: number): number =>
   Math.round(base * Math.pow(1.13, Math.max(0, rematchLv)));
 export const battingBallRate = (base: number, rematchLv: number): number =>
@@ -1344,7 +1344,7 @@ export const PK_SHIN_SHARD_MUL = 1.5;
 // reaction, and hardens feint resistance. Measured with
 // max upgrades + max gear + skilled play (DATA-PLAN
 // 2026-12-21): every keeper is under an 85% win rate by
-// rematch Lv5, and all but the first two by Lv3, so no
+// rematch 段階5, and all but the first two by 段階3, so no
 // keeper stays a certain-win farm.
 export const pkTarget = (base: number, rematchLv: number): number =>
   Math.round(base * Math.pow(1.14, Math.max(0, rematchLv)));
@@ -2838,7 +2838,7 @@ export const fishPullMul = (rematchLv: number): number =>
 // learning: the fish that remain are warier, so the
 // same raw score stops winning the spot (cg-fish-
 // convert-1221; before this a maxed angler won the
-// first four spots about 99% even at rematch Lv3).
+// first four spots about 99% even at rematch 段階3).
 export const fishSpotTarget = (
   spot: FishSpotDef, rematchLv: number,
 ): number => spot.target +

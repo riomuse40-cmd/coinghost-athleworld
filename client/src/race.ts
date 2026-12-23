@@ -4111,7 +4111,7 @@ export function drawRaceHud(
   ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 100)}`, viewW - 66, speedTop + 32);
   ctx.font = `900 16px ${FONT}`;
   ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
-  ctx.fillText("km/h", viewW - 24, speedTop + 42);
+  ctx.fillText("キロ/時", viewW - 24, speedTop + 42);
 
   // drift charge bar, bottom centre — the gauge the
   // whole race is played around. On a phone the whole

@@ -470,7 +470,7 @@ const QUALITY_OPTIONS: { id: QualityMode; name: string; desc: string }[] = [
   { id: "light", name: "軽量", desc: "見た目を残して軽く。背景・地形・ドア・看板は事前に描いて使い回すので画質は変わらない。装飾と粒子は控えめ。ラグが気になる端末向け" },
   { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。静止画は使い回しで軽く、重い端末では装飾から順に間引いてなめらかさを守る" },
   { id: "auto", name: "自動", desc: "事前描画の背景と静止画キャッシュで美しく軽く。重いときだけ解像度と物理を落としてなめらかさを守る" },
-  { id: "pretty", name: "きれいMAX", desc: "ゲーミングPC向け4K級超高画質。200%超解像・全エフェクト・動く多層背景。画質は一切落とさない" },
+  { id: "pretty", name: "きれいMAX", desc: "ゲーミングパソコン向け4K級超高画質。200%超解像・全エフェクト・動く多層背景。画質は一切落とさない" },
 ];
 
 type RankingsData = ApiResponse<typeof api, "getRankings">;
@@ -504,13 +504,13 @@ function weaponSpec(w: WeaponDef, lv: number): string {
   // printed reach, the drawn arc / sight ring and the hit
   // test are one and the same number
   const reachM = (w.range / 40).toFixed(2).replace(/\.?0+$/, "");
-  const reach = `${isMelee(w) ? "リーチ" : "射程"}${reachM}m`;
+  const reach = `${isMelee(w) ? "リーチ" : "射程"}${reachM}メートル`;
   const extra = [
-    isMelee(w) ? "エイム不要" : `弾速${Math.round(w.speed / 40)}m/秒`,
+    isMelee(w) ? "エイム不要" : `弾速${Math.round(w.speed / 40)}メートル/秒`,
     w.splash > 0
       ? isMelee(w)
         ? "広い弧"
-        : `爆発半径${(w.splash / 40).toFixed(1)}m`
+        : `爆発半径${(w.splash / 40).toFixed(1)}メートル`
       : "",
     w.slow > 0 ? "鈍足" : "",
     w.knock >= 420 ? "強い吹き飛ばし" : "",
@@ -3711,7 +3711,7 @@ export function App() {
   const doDeposit = () => {
     const amount = parseCoins(depositAmt);
     if (!amount) {
-      setTradeError("預ける額を入れてね（1枚から。「100万」でもOK）");
+      setTradeError("預ける額を入れてね（1枚から。「100万」でも大丈夫）");
       return;
     }
     depositAmount(amount, false);
@@ -3728,7 +3728,7 @@ export function App() {
     const amount = parseCoins(withdrawAmt);
     const game = gameRef.current;
     if (!amount || !game) {
-      setTradeError("引き出す額を入れてね（1枚から。「100万」でもOK）");
+      setTradeError("引き出す額を入れてね（1枚から。「100万」でも大丈夫）");
       return;
     }
     if (trade && amount > trade.wallet) {
@@ -5351,7 +5351,7 @@ export function App() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-[15.5px] font-black leading-tight text-[#37474f]">
-                            {p.name}{p.once ? "（一回限り）" : ` Lv${fmtCoins(p.lv)}`}
+                            {p.name}{p.once ? "（一回限り）" : ` 段階${fmtCoins(p.lv)}`}
                           </span>
                           <span className="block text-[14px] font-bold leading-tight text-[#78909c]">
                             {p.desc}
@@ -5436,13 +5436,13 @@ export function App() {
                 </button>
               </div>
               <div className="mt-3 text-[17px] font-black text-[#37474f]">
-                携帯モード／PCモード
+                携帯モード／パソコンモード
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="操作する端末">
                 {([
                   ["auto", "自動", "端末に合わせる"],
                   ["mobile", "携帯", "操作キーを大きく"],
-                  ["pc", "PC", "キーボードで操作"],
+                  ["pc", "パソコン", "キーボードで操作"],
                 ] as const).map(([id, name, desc]) => (
                   <button
                     key={id}
@@ -5465,7 +5465,7 @@ export function App() {
                 ))}
               </div>
               <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
-                携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。PCでは画面のキーを消してキーボード操作に集中できる。
+                携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。パソコンでは画面のキーを消してキーボード操作に集中できる。
               </p>
               {slotPicker(false)}
               {transferPanel(false)}
@@ -5610,7 +5610,7 @@ export function App() {
                   <span className="flex items-center gap-1.5 text-[16.5px] font-black text-[#4527a0]">
                     <ItemIcon id="hoshi" size={20} />
                     {(hud?.altarLv ?? 0) > 0
-                      ? `祭壇 Lv${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
+                      ? `祭壇 段階${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
                       : "まだ注いでいない"}
                   </span>
                   {(hud?.altarDonated ?? 0) > 0 && (
@@ -5632,7 +5632,7 @@ export function App() {
                   className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[16.5px] font-black text-white active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
                 >
                   {(hud?.purseLog ?? -1) >= (hud?.altarCostLog ?? 6)
-                    ? `注ぐ（${fmtLog10(hud?.altarCostLog ?? 6)}枚 → Lv${(hud?.altarLv ?? 0) + 1}）`
+                    ? `注ぐ（${fmtLog10(hud?.altarCostLog ?? 6)}枚 → 段階${(hud?.altarLv ?? 0) + 1}）`
                     : `注ぐには${fmtLog10(hud?.altarCostLog ?? 6)}枚必要`}
                 </button>
                 <div className="mt-2">
@@ -5826,12 +5826,12 @@ export function App() {
               {hud?.quality === "pretty" && (
                 <div className="mt-2 rounded-2xl bg-[#e3f2fd] p-3">
                   <div className="text-[15.5px] font-black text-[#1565c0]">
-                    きれいMAX：ゲーミングPC向け超高画質
+                    きれいMAX：ゲーミングパソコン向け超高画質
                   </div>
                   <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#455a75]">
                     解像度は200%の超解像で固定した4K級描画。背景は霧・花びら・
                     流れ星・オーロラ・光の筋まで全部動き、粒子・雲・影狐も
-                    一切削らない。重くても画質は落とさないので、ゲーミングPC向け。
+                    一切削らない。重くても画質は落とさないので、ゲーミングパソコン向け。
                     軽さが要る端末では「軽量」か「パフォーマンス」を選んでね。
                     いま内部解像度{Math.round(hud.renderScale * 100)}%・
                     描画{hud.drawMs.toFixed(1)}ミリ秒・更新{hud.updateMs.toFixed(1)}ミリ秒・
@@ -6860,7 +6860,7 @@ export function App() {
                               <span className="block truncate text-[13px] font-bold text-[#607d8b]">
                                 紋章{e.emblems}/6 ・ 印{e.seals}
                                 {hud?.rebirthUnlocked ? ` ・ 転生${e.rebirths}回` : ""}
-                                {hud?.rebirthUnlocked && e.altarLv > 0 ? ` ・ 祭壇Lv${e.altarLv}` : ""}
+                                {hud?.rebirthUnlocked && e.altarLv > 0 ? ` ・ 祭壇段階${e.altarLv}` : ""}
                               </span>
                               <span className="block text-[13px] font-bold tabular-nums text-[#7e57c2]">
                                 {hud?.duelUnlocked ? `決闘 ${e.pvpWins}勝${e.pvpLosses}敗${e.pvpWins + e.pvpLosses > 0 ? ` ・ 勝率${e.pvpWinRate}%` : ""} ・ レート${e.rating}` : ""}
@@ -8157,7 +8157,7 @@ export function App() {
                   地形も単色の図形だけ。ペット・粒子・装飾は消え（エモートとなれ合いのときだけ簡易表示）、
                   遊ぶのに必要な文字（名前・値段・看板・報酬）と形だけが大きくくっきり残る。
                   設定画面にはいまの毎秒コマ数・内部解像度・描画と更新のミリ秒が出ている。
-                  各階の空・渓谷・氷晶・オーロラ・星空は「パフォーマンス」以外で見える。「きれいMAX」はゲーミングPC向けの
+                  各階の空・渓谷・氷晶・オーロラ・星空は「パフォーマンス」以外で見える。「きれいMAX」はゲーミングパソコン向けの
                   4K級超高画質モード。解像度は200%の超解像で固定し、背景は霧・
                   花びら・流れ星・オーロラ・光の筋まで全部動き、粒子・雲・影狐も
                   一切削らない。文字も「きれいMAX」だけ大きく、グラデーションや縁取り付きで

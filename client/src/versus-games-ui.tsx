@@ -2630,7 +2630,7 @@ export function BaseballGame(props: BattingProps) {
     });
     onFinishRef.current(score, Math.min(1, score / 1500),
       `バッティング勝ち抜き挑戦 ${run.wins}連勝` +
-      `（本塁打${run.hr}本・最長${run.bestDist}m` +
+      `（本塁打${run.hr}本・最長${run.bestDist}メートル` +
       `・打撃の星屑+${shards}個） ${score}点`);
   };
 
@@ -2806,7 +2806,7 @@ export function BaseballGame(props: BattingProps) {
       onFinishRef.current(score, Math.min(1, score / 1500),
         `バッティング${runMode === "shin" ? "真剣勝負" : ""} ` +
         `${pitcher.title} ${pitcher.name} に${win ? "勝ち" : "負け"}` +
-        `（${Math.round(s.raw)}/${target}点・本塁打${s.hr}本・最長${s.bestDist}m` +
+        `（${Math.round(s.raw)}/${target}点・本塁打${s.hr}本・最長${s.bestDist}メートル` +
         `・打撃の星屑+${shards}個） ${score}点`);
     };
     const newPitch = (now: number) => {
@@ -2901,7 +2901,7 @@ export function BaseballGame(props: BattingProps) {
       s.resultText = pts > 0 ? `${text} +${pts}点` : text;
       s.popups.push({
         x: W / 2, y: 140, size: grade >= 4 ? 52 : grade >= 3 ? 44 : 38,
-        text: dist > 0 ? `${text} ${dist}m` : s.resultText,
+        text: dist > 0 ? `${text} ${dist}メートル` : s.resultText,
         color: grade >= 4 ? "#ffd54f" : grade >= 2 ? "#69f0ae" : "#ef9a9a",
         life: 0,
       });
@@ -3002,7 +3002,7 @@ export function BaseballGame(props: BattingProps) {
           同じ投手は勝つたび球が速くなり、構えも読みにくくなって、ボール球と目標点も増え、狙いの読みも鋭くなる
           {props.battingBestTier > 0 &&
             `（最高到達: ${BATTING_PITCHERS[props.battingBestTier - 1]?.name}撃破）`}
-          {props.battingBestDist > 0 && ` 最長${props.battingBestDist}m`}
+          {props.battingBestDist > 0 && ` 最長${props.battingBestDist}メートル`}
           {props.battingStreakBest > 0 &&
             ` 勝ち抜き最高${props.battingStreakBest}連勝`}
           {props.battingShinBestTier > 0 &&
@@ -3795,7 +3795,7 @@ function drawBatting(
       ctx.fillStyle = "#ffd54f";
       ctx.font = "900 26px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`飛距離 ${s.flyDist}m`, W / 2, 149);
+      ctx.fillText(`飛距離 ${s.flyDist}メートル`, W / 2, 149);
     }
   }
   drawFx(ctx, s.parts, s.popups, dt, perf);
@@ -6021,7 +6021,7 @@ export function BoxingGame(props: BoxingProps) {
     // that absorbs less and drains faster, and stamina that
     // lasts longer. Measured at max build + max gear +
     // skilled play, every opponent drops below an 85% win
-    // rate by rematch Lv5-9 (DATA-PLAN 2026-12-21).
+    // rate by rematch 段階5-9 (DATA-PLAN 2026-12-21).
     const feintP = Math.min(0.8, opp.feint + rematchLv * 0.055);
     const doubleP = Math.min(0.85, opp.double + rematchLv * 0.055);
     const counterGuardP = Math.min(0.85, opp.counterGuard + rematchLv * 0.06);

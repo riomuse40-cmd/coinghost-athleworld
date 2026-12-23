@@ -874,7 +874,7 @@ export function TightropeGame(props: TightropeGameProps) {
       ctx.fillStyle = m >= s.def.length ? "#ffd54f" : "#ef5350";
       ctx.fill();
       ctx.fillStyle = perf ? "#37474f" : "rgba(255,255,255,0.85)";
-      ctx.fillText(`${m}m`, x + 4, ropeY + 36);
+      ctx.fillText(`${m}メートル`, x + 4, ropeY + 36);
     }
     // stars on the rope
     for (const at of s.starAt) {
@@ -1296,13 +1296,13 @@ export function TightropeGame(props: TightropeGameProps) {
             const shards = Math.floor(
               shardsOf(run) * ROPE_SHIN_SHARD_MUL);
             finishAll(run.score, shards,
-              `狐の綱渡り 真剣渡り ${run.def.name} ${Math.floor(run.dist)}m・星${run.stars}個${run.clear ? "・クリア" : ""}`,
+              `狐の綱渡り 真剣渡り ${run.def.name} ${Math.floor(run.dist)}メートル・星${run.stars}個${run.clear ? "・クリア" : ""}`,
               { clearedTiers: run.clear ? [run.def.tier] : [],
                 shinTier: run.clear ? run.def.tier : 0 },
               run.clear ? Math.round(run.t) : 0);
           } else {
             finishAll(run.score, shardsOf(run),
-              `狐の綱渡り ${run.def.name} ${Math.floor(run.dist)}m・星${run.stars}個${run.clear ? "・クリア" : ""}`,
+              `狐の綱渡り ${run.def.name} ${Math.floor(run.dist)}メートル・星${run.stars}個${run.clear ? "・クリア" : ""}`,
               { clearedTiers: run.clear ? [run.def.tier] : [] },
               run.clear ? Math.round(run.t) : 0);
           }
@@ -1470,7 +1470,7 @@ export function TightropeGame(props: TightropeGameProps) {
                   {c.tier}. {c.name}{open ? "" : "（未開放）"}
                 </span>
                 <span className="block text-[13px] opacity-85">
-                  {c.title}・{c.length}m・星{c.stars}個
+                  {c.title}・{c.length}メートル・星{c.stars}個
                   {lv > 0 ? `・クリア${lv}回で条件が締まった` : ""}
                 </span>
               </button>
@@ -1479,7 +1479,7 @@ export function TightropeGame(props: TightropeGameProps) {
         </div>
         <div className={`rounded-2xl px-4 py-3 font-black ${
           perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"}`}>
-          <p className="text-[19px]">{def.name}（{def.title}）{def.length}m</p>
+          <p className="text-[19px]">{def.name}（{def.title}）{def.length}メートル</p>
           <p className="text-[15px] opacity-90">{def.trait}</p>
           <p className="text-[15px] opacity-90">
             制限{ropeTimeLimit(def.timeLimit,
@@ -1558,8 +1558,8 @@ export function TightropeGame(props: TightropeGameProps) {
           {effMode === "streak"
             ? `連渡挑戦を始める（${def.name}から）`
             : effMode === "shin"
-              ? `真剣渡りで${def.name}を渡る（${def.length}m）`
-              : `${def.name}を渡る（${def.length}m）`}
+              ? `真剣渡りで${def.name}を渡る（${def.length}メートル）`
+              : `${def.name}を渡る（${def.length}メートル）`}
         </button>
       </div>
     );
@@ -1572,7 +1572,7 @@ export function TightropeGame(props: TightropeGameProps) {
         {modeRef.current === "streak" &&
           <span>{hud.streakWins}本連続中</span>}
         {modeRef.current === "shin" && <span>真剣渡り</span>}
-        <span>{hud.dist}m / {hud.length}m</span>
+        <span>{hud.dist}メートル / {hud.length}メートル</span>
         <span>星 {hud.stars}/{hud.starMax}個</span>
         <span>残り{hud.timeLeft}秒</span>
         <span>風の星屑+{hud.shards}個</span>
