@@ -2094,9 +2094,12 @@ export class Race3D {
 
     // ----- racer transforms (preallocated) -----
     const racers = this.racers;
+    // no constant road bounce: at low frame rates the
+    // sampled sine read as the kart shaking. Only rough
+    // ground judders, gentler than before.
     const bounce = p.offroad && p.speed > 400
-      ? Math.abs(Math.sin(t * 30)) * 0.22
-      : Math.sin(t * 16) * 0.035 * speedPct;
+      ? Math.abs(Math.sin(t * 22)) * 0.12
+      : 0;
     // the drift-start hop, and the stall shake
     const hop = p.hopT > 0
       ? Math.sin((1 - p.hopT / 0.22) * Math.PI) * 0.55 : 0;
@@ -2121,7 +2124,7 @@ export class Race3D {
       const r = racers[i + 1] as RacerDraw;
       const f = frameAtInto(s.track, c.dist, r.frame);
       r.pos[0] = f.x + f.rx * c.x * ROAD_HALF;
-      r.pos[1] = f.y + c.height * 6.5 + Math.sin(t * 14 + c.phase) * 0.04 +
+      r.pos[1] = f.y + c.height * 6.5 +
         (c.hopT > 0 ? Math.sin((1 - c.hopT / 0.22) * Math.PI) * 0.55 : 0);
       r.pos[2] = f.z + f.rz * c.x * ROAD_HALF;
       r.yaw = Math.atan2(f.tx, f.tz) - c.angle;

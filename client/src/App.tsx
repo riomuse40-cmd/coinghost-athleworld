@@ -821,9 +821,12 @@ function MiniMap({ hud, tall, onSpot }: {
   if (!mini) return null;
   // uniform scale only: the window keeps the container's
   // aspect, so terrain is a true similar reduction
-  const VW = tall ? 3600 : 1500, VH = mini.height;
+  const VW = tall ? 3600 : 1500;
+  const VH = tall ? mini.height : 1100;
   const vx = Math.max(mini.left,
     Math.min(mini.left + mini.width - VW, mini.px - VW / 2));
+  const vy = Math.max(mini.top,
+    Math.min(mini.top + mini.height - VH, mini.py - VH / 2));
   const color: Record<string, string> = {
     ground: "#e8ddc4", platform: "#8d9bb5", cloud: "#b3e5fc",
     brick: "#a1887f", block: "#e3c565", ice: "#81d4fa",
@@ -831,11 +834,11 @@ function MiniMap({ hud, tall, onSpot }: {
   };
   const spots = mini.spots.filter((sp) => sp.floorId === mini.floorId);
   return (
-    <svg viewBox={`${vx} ${mini.top} ${VW} ${VH}`}
+    <svg viewBox={`${vx} ${vy} ${VW} ${VH}`}
       className={tall ? "h-44 w-full" : "h-full w-full"}
       preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="ミニマップ。地形の形と現在地、工房">
-      <rect x={vx} y={mini.top} width={VW} height={VH} fill="#0d1230" />
+      <rect x={vx} y={vy} width={VW} height={VH} fill="#0d1230" />
       {mini.terrain
         .filter((r) => r.x + r.w > vx && r.x < vx + VW)
         .map((r, i) => (
@@ -4493,15 +4496,18 @@ export function App() {
           </div>
         )}
 
-        {/* terrain minimap, right side below the facility
-            row: follows the fox, tap opens the full map
-            where reached spots teleport */}
+        {/* terrain minimap: always on while playing, right
+            side just below the top button + facility rows
+            (it used to vanish in the whole workshop incl.
+            spawn and sit 15.5rem down, so it read as
+            missing). Tap opens the full map where reached
+            workshop spots teleport. */}
         <button
           type="button"
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className={`cg-minimap absolute right-2.5 top-[15.5rem] h-32 w-24 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:top-[10.5rem] [@media(max-height:720px)]:h-28 [@media(max-height:480px)]:hidden ${hud?.bubble ? "pointer-events-none opacity-0" : ""}`}
+          className="cg-minimap absolute right-2.5 top-[8.5rem] h-32 w-24 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 shadow-lg active:bg-[#0d1230] [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-20"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">

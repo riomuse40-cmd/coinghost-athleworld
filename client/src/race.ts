@@ -1718,9 +1718,11 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
       p.speed *= 1 - Math.min(0.18, impact * 0.09);
     }
   }
-  // the wheel and the kart's nose show the raw input
-  // and the actual slide, unsmoothed and unstraightened
-  p.steerVis = steer;
+  // the wheel and the kart's nose follow the input with a
+  // fast exponential (rate 12/s): raw +-1 made the body
+  // roll jump 0.05rad in one step on every tap, which
+  // read as the kart shaking (2026-12-23 video)
+  p.steerVis += (steer - p.steerVis) * (1 - Math.exp(-dt * 12));
   const angleTarget = p.drifting
     ? p.driftDir * 0.62
     : clamp(p.latVel * 0.28 + steer * 0.05, -0.5, 0.5);

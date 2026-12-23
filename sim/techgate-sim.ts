@@ -98,9 +98,13 @@ const SKIP = new Set(["canvas", "ctx", "save", "cb", "scene", "bgLayer", "terrai
   "resizeObs", "tagSprites", "blockCardSprites", "goalSprites", "gateSprites",
   "textWidths", "legendWidths", "prettyTiles", "bubbleSprite", "bubbleCache",
   "solidGrid", "ghostCache", "bulkCache", "hudCache", "online", "bots"]);
+let snapKeys: string[] | null = null;
 function snap(g: any) {
   const s: any = {};
-  for (const k of Object.keys(g)) {
+  // key list is fixed per Game shape; Object.keys on every
+  // candidate (millions) was a large share of beam time
+  snapKeys ??= Object.keys(g);
+  for (const k of snapKeys) {
     if (SKIP.has(k)) continue;
     const v = g[k];
     if (v === null || ["number", "boolean", "string"].includes(typeof v)) s[k] = v;
@@ -202,6 +206,12 @@ function beamSegment(opts: {
     const cand: Node[] = []; const seen = new Set<string>();
     for (const node of beam) {
       for (const b of BRANCHES) {
+        // a dash branch with no dash owned / on cooldown is
+        // the identical input to dir+none; skipping it does
+        // not narrow the searched input space
+        if (b.dash && (!opts.techs.includes("dash") ||
+          (opts.techOff ?? []).includes("dash") ||
+          (node.s.dashCd ?? 0) > 0)) continue;
         restore(g, node.s);
         for (let f = 0; f < CHUNK; f++) {
           step(g, { left: b.dir < 0, right: b.dir > 0,
@@ -305,7 +315,7 @@ function glidePilot(techs: string[], glideAuto?: boolean,
   // a human who misses adapts the next attempt instead of
   // replaying the identical inputs into the same spikes
   let attempt = 0, attemptCool = 0, wentEast = false;
-  for (let i = 0; i < 60 * 10; i++) {
+  for (let i = 0; i < 60 * 12; i++) {
     let jump = false, down = false, left = false, right = true, dash = false;
     if (rel > 0) rel--;
     const pcx = shift < 0 ? cx() + g.vx * (-shift) / 60 : cx();
@@ -323,7 +333,12 @@ function glidePilot(techs: string[], glideAuto?: boolean,
     } else if (!g.grounded && !g.gliding && g.airJumps >= g.airJumpMax && g.vy > 160) {
       jump = i % 2 === 0; // pulse: held jump never opens glide
     } else if (g.gliding) {
-      if (pcx < 1150) {
+      if (pcx < 1150 && ph < 340 && g.glideEnergy > 900) {
+        // banked enough: commit east under the fin and
+        // flare, instead of braking west into another
+        // dive loop (late hands looped here forever)
+        jump = true; down = false; left = false; right = true;
+      } else if (pcx < 1150) {
         // dive under the fin (underside 340); holding west
         // early keeps the dive from carrying into its face
         down = ph > 370;
@@ -333,8 +348,7 @@ function glidePilot(techs: string[], glideAuto?: boolean,
         right = !left;
       } else if (ph < 905) {
         // slalom flare between the staggered lips
-        const tx = ph < 430 || (ph >= 520 && ph < 630) ||
-          ph >= 720 ? 1434 : 1395;
+        const tx = 1434;
         jump = (pcx < 1330 && ph < 340) || Math.abs(pcx - tx) < 12;
         left = pcx > tx + 2; right = pcx < tx - 2;
         // bonked under a fin lip: dive east under the
@@ -342,6 +356,13 @@ function glidePilot(techs: string[], glideAuto?: boolean,
         if (tx === 1434 && pcx < 1422 && ph > 480 && ph < 600) {
           jump = false; down = true; left = false; right = true;
         }
+      } else if (pcx > 1390) {
+        // over the landing shelf: a human dives onto it
+        // instead of hovering past it forever (the +4/+6
+        // frame hands reached here but never landed)
+        jump = false;
+        down = true;
+        right = pcx < 1470; left = pcx > 1530;
       } else {
         jump = ph < 900;
         down = false;
@@ -373,8 +394,8 @@ function glidePilotSweep(techs: string[]) {
   // +-6 frames of early/late reactions
   let best: ReturnType<typeof glidePilot> | null = null;
   let bestScore = -1;
-  for (const jumpAt of [790, 800, 815, 830, 845, 855, 865, 875])
-    for (const airVy of [-420, -300, -180, -40, 80, 200, 320, 420]) {
+  for (const jumpAt of [780, 790, 800, 808, 815, 822, 830, 838, 845, 850, 855, 860, 865, 870, 875])
+    for (const airVy of [-420, -360, -300, -240, -180, -110, -40, 20, 80, 140, 200, 260, 320, 370, 420]) {
       const r = glidePilot(techs, undefined, { jumpAt, airVy });
       if (!r.ok) continue;
       let reached = 0;
@@ -385,7 +406,7 @@ function glidePilotSweep(techs: string[]) {
       }
       const ratio = times.length
         ? Math.max(...times) / Math.min(...times) : 9;
-      const score = reached - ratio * 0.1;
+      const score = Math.min(reached, 6) * 10 - ratio;
       if (score > bestScore) { bestScore = score; best = r; }
     }
   return best ?? glidePilot(techs);
@@ -620,6 +641,7 @@ if (!ONLY || ONLY === "lap5") {
   const techs = ["double", "triple", "dash", "glide"];
   const base = glidePilotSweep(techs);
   const rows = (process.env.SIM_LAP_SHIFT ? [Number(process.env.SIM_LAP_SHIFT)] : [-6, -4, -2, 0, 2, 4, 6]).map((shift) => {
+    if (process.env.SIM_TRACE) console.error("LAPSHIFT", shift);
     const r = glidePilot(techs, undefined, { ...base.par, shift });
     return { shift, ok: r.ok, t: r.t, x: r.x, h: r.h, closest: r.closest };
   });
