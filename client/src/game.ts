@@ -729,7 +729,7 @@ const SKINS_BY_ID = new Map(SKINS.map((d) => [d.id, d]));
 export const skinById = (id: string): SkinDef =>
   SKINS_BY_ID.get(id) ?? (SKINS[0] as SkinDef);
 export const duelStatsText = (sk: SkinDef): string =>
-  `決闘 HP+${sk.duel.hp} ・ 攻撃+${sk.duel.atk}% ・ 被ダメ-${sk.duel.def}%`;
+  `決闘 体力+${sk.duel.hp} ・ 攻撃+${sk.duel.atk}% ・ 被ダメ-${sk.duel.def}%`;
 
 // 星屑グランプリ karts: bought with tower coins in the
 // race garage, owned forever (rebirth included), purely
@@ -2273,7 +2273,7 @@ export const WEAPONS: WeaponDef[] = [
     kind: "melee", price: 60000000, dmg: 135, cd: 1.1, pellets: 1, spread: 0, speed: 900,
     range: 140, splash: 60, knock: 720, slow: 0, color: "#311b4d", glow: "#d1c4e9" },
   // ----- 新武器 (2026-12-19): コインの使い道を増やす高額帯 -----
-  { id: "kyokkou", name: "光の連射砲", desc: "極光色の3連星弾。鈍らせる光",
+  { id: "kyokkou", name: "光の連射砲", desc: "緑色の光の3連星弾。鈍らせる光",
     price: 250000000, dmg: 36, cd: 0.92, pellets: 3, spread: 0.052, speed: 1180,
     range: 720, splash: 62, knock: 300, slow: 0.9, color: "#69f0ae", glow: "#e0f2f1" },
   { id: "suisei", name: "彗星の銃", desc: "彗星の尾を引く超長射程の一撃",
@@ -2288,7 +2288,7 @@ export const WEAPONS: WeaponDef[] = [
   { id: "gingatachi", name: "銀河の太刀", desc: "銀河を断つ大太刀。一振りが重い",
     kind: "melee", price: 900000000, dmg: 180, cd: 0.95, pellets: 1, spread: 0, speed: 900,
     range: 150, splash: 80, knock: 800, slow: 0, color: "#ea80fc", glow: "#f3e5f5" },
-  { id: "hajimari", name: "星の剣", desc: "終焉の先、始まりを斬る星の剣",
+  { id: "hajimari", name: "星の剣", desc: "星の光をまとう剣。一振りが重い",
     kind: "melee", price: 3000000000, dmg: 260, cd: 1.2, pellets: 1, spread: 0, speed: 900,
     range: 156, splash: 70, knock: 950, slow: 0.5, color: "#ffd54f", glow: "#fff8e1" },
   // ----- 新武器 (2026-12-20 見た目スライス): 買える武器を
@@ -2300,10 +2300,10 @@ export const WEAPONS: WeaponDef[] = [
   { id: "enbu", name: "炎の双剣", desc: "炎をまとう双剣の舞う連撃",
     kind: "melee", price: 900000, dmg: 62, cd: 0.42, pellets: 1, spread: 0, speed: 900,
     range: 118, splash: 30, knock: 300, slow: 0, color: "#ff7043", glow: "#ffccbc" },
-  { id: "kyokusei", name: "重い大砲", desc: "極星の光を束ねた重い一撃が爆ぜる",
+  { id: "kyokusei", name: "重い大砲", desc: "星の光を束ねた重い一撃が爆ぜる",
     price: 800000000, dmg: 80, cd: 1.3, pellets: 1, spread: 0, speed: 1240,
     range: 860, splash: 90, knock: 560, slow: 0, color: "#fff59d", glow: "#ffffff" },
-  { id: "seikai", name: "長い薙刀", desc: "星海を薙ぐ長い刃。弧もリーチも最大級",
+  { id: "seikai", name: "長い薙刀", desc: "大きく薙ぐ長い刃。届く長さは最大級",
     kind: "melee", price: 6000000000, dmg: 300, cd: 1.35, pellets: 1, spread: 0, speed: 900,
     range: 162, splash: 85, knock: 1000, slow: 0.4, color: "#4dd0e1", glow: "#e0f7fa" },
   // ----- 探索武器 (2026-12-20): 各階の東の野、技の壁の先の
@@ -2326,11 +2326,11 @@ export const WEAPONS: WeaponDef[] = [
     price: 10000000, dmg: 38, cd: 0.85, pellets: 1, spread: 0, speed: 1120,
     range: 720, splash: 92, knock: 380, slow: 0.8, color: "#33549e", glow: "#b3e5fc",
     exploreOnly: "深淵の泉・東の野（滑空の回廊の先の台座）" },
-  { id: "shionhou", name: "紫の星砲", desc: "紫苑の回廊・東の野の台座の武器。紫苑色の星弾が爆ぜる",
+  { id: "shionhou", name: "紫の星砲", desc: "紫苑の回廊・東の野の台座の武器。紫色の星弾が爆ぜる",
     price: 35000000, dmg: 48, cd: 1.0, pellets: 1, spread: 0, speed: 1140,
     range: 760, splash: 112, knock: 440, slow: 0, color: "#8e5bb5", glow: "#e1bee7",
     exploreOnly: "紫苑の回廊・東の野（星屑ロープの煙突の先の台座）" },
-  { id: "oukanken", name: "冠の大剣", desc: "星冠への階段・東の野の台座の武器。星冠色の大剣",
+  { id: "oukanken", name: "冠の大剣", desc: "星冠への階段・東の野の台座の武器。金色の大剣",
     kind: "melee", price: 100000000, dmg: 105, cd: 1.0, pellets: 1, spread: 0, speed: 900,
     range: 146, splash: 70, knock: 700, slow: 0.3, color: "#c9a227", glow: "#fff8e1",
     exploreOnly: "星冠への階段・東の野（星屑ロープの煙突とダッシュのトゲ床の先の台座）" },
@@ -2342,7 +2342,7 @@ export const WEAPONS: WeaponDef[] = [
     price: 5000000, dmg: 34, cd: 0.9, pellets: 1, spread: 0, speed: 1150,
     range: 700, splash: 64, knock: 340, slow: 0, color: "#e53935", glow: "#ffcdd2",
     gambleOnly: "slot" },
-  { id: "ougonpachi", name: "金のパチンコ", desc: "パチンコでだけ出る黄金の連射砲。金の玉を速く放つ",
+  { id: "ougonpachi", name: "金のパチンコ", desc: "パチンコでだけ出る金の連射砲。金の玉を速く放つ",
     price: 800000, dmg: 9, cd: 0.16, pellets: 1, spread: 0, speed: 1520,
     range: 640, splash: 0, knock: 90, slow: 0, color: "#ffb300", glow: "#fff8e1",
     gambleOnly: "pachinko" },
@@ -7138,7 +7138,7 @@ const arenaGroundWalls: ArenaSolidSpec[] = [
 export const ARENA_MAPS: ArenaMapDef[] = [
   {
     id: 0,
-    name: "星屑円形闘技場",
+    name: "円形の闘技場",
     desc: "段々の観客席と中央の石柱。王冠台と転送パッドで上下に揺さぶる",
     theme: ARENA_THEME,
     solids: [
@@ -7222,7 +7222,7 @@ export const ARENA_MAPS: ArenaMapDef[] = [
   },
   {
     id: 1,
-    name: "月影回廊",
+    name: "月明かりの回廊",
     desc: "長い回廊が三段に重なる。柱の陰と回廊の切れ目で射線を切る",
     theme: {
       skyTop: "#101736", skyBot: "#3d4a8e", flat: "#141a38", far: "#1e2752",
@@ -12967,7 +12967,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const def = PETS.find((p) => p.id === id);
     if (!def) return false;
     if (this.seasonClosed(def) && !this.save.ownedPets.includes(id)) {
-      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      this.toast(`期間限定の品は${SEASON_LABEL[def.season as SeasonId]}にだけ並ぶ`);
       return false;
     }
     if (this.save.ownedPets.includes(id)) {
@@ -13031,7 +13031,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const def = HATS.find((h) => h.id === id);
     if (!def) return false;
     if (this.seasonClosed(def) && !this.save.ownedHats.includes(id)) {
-      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      this.toast(`期間限定の品は${SEASON_LABEL[def.season as SeasonId]}にだけ並ぶ`);
       return false;
     }
     if (this.save.ownedHats.includes(id)) { this.setHat(id); return true; }
@@ -13062,7 +13062,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const def = OUTFITS.find((o) => o.id === id);
     if (!def) return false;
     if (this.seasonClosed(def) && !this.save.ownedOutfits.includes(id)) {
-      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      this.toast(`期間限定の品は${SEASON_LABEL[def.season as SeasonId]}にだけ並ぶ`);
       return false;
     }
     if (this.save.ownedOutfits.includes(id)) {
@@ -14628,7 +14628,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       return false;
     }
     if (this.seasonClosed(def)) {
-      this.toast(`${SEASON_LABEL[def.season as SeasonId]}の品は、その季節にだけ並ぶ`);
+      this.toast(`期間限定の品は${SEASON_LABEL[def.season as SeasonId]}にだけ並ぶ`);
       return false;
     }
     if (this.purse() < def.price) return false;
@@ -14683,13 +14683,13 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.purse() < cost) return false;
       this.spend(cost);
       this.save.hpLv += 1;
-      this.toast(`体力を強化した（決闘場の最大HP ${fmtNum(this.myMaxHp())}）`);
+      this.toast(`体力を強化した（決闘場の体力の上限 ${fmtNum(this.myMaxHp())}）`);
     } else {
       const q = stackBulkQuote(5000, 2.6, this.save.hpLv, count, this.purseLog10());
       if (q.count < 1) return false;
       this.spendLog(q.totalLog);
       this.save.hpLv += q.count;
-      this.toast(`体力を${fmtNum(q.count)}段まとめて強化した（Lv${fmtNum(this.save.hpLv)}・決闘場の最大HP ${fmtNum(this.myMaxHp())}・合計${fmtLog10(q.totalLog)}枚）`);
+      this.toast(`体力を${fmtNum(q.count)}段まとめて強化した（Lv${fmtNum(this.save.hpLv)}・決闘場の体力の上限 ${fmtNum(this.myMaxHp())}・合計${fmtLog10(q.totalLog)}枚）`);
     }
     this.sfx("buy");
     this.dirty();
@@ -14785,7 +14785,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.bootsLv += 5;
     this.save.featherLv += 2;
     this.pvpHp = this.myMaxHp();
-    this.toast(`[開発] 体力Lv${this.save.hpLv}（最大HP ${this.myMaxHp()}）・ブーツLv${this.save.bootsLv}・羽根Lv${this.save.featherLv}`);
+    this.toast(`[開発] 体力Lv${this.save.hpLv}（体力の上限 ${this.myMaxHp()}）・ブーツLv${this.save.bootsLv}・羽根Lv${this.save.featherLv}`);
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -15773,7 +15773,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       mode === "rated"
         ? "レートの近い相手を探し中。待っている間も動けるよ。20秒募集して見つからなければレート相当の機械戦になって、機械戦の勝敗でもレートが動く"
         : mode === "ffa"
-          ? "フリーフォーオール参加者募集中。2人そろったら20秒募集してから開始（8人で即開始）。募集のあいだは撃てないし当たらない"
+          ? "8人乱戦参加者募集中。2人そろったら20秒募集してから開始（8人で即開始）。募集のあいだは撃てないし当たらない"
           : mode === "team"
             ? "チーム戦参加者募集中。両チームそろったら20秒募集してから開始。募集のあいだは撃てないし当たらない"
             : "オンライン1対1、相手を募集中。相手が来たら向かい合って3・2・1で開始。募集のあいだは撃てないし当たらない",
@@ -16170,7 +16170,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.recruitUntil === 0) {
       this.recruitUntil = this.time + 20;
       this.toast(
-        `${this.arenaMode === "ffa" ? "フリーフォーオール" : "チーム戦"}はあと20秒募集してから開始するよ（いま${total}/${capacity}人）`);
+        `${this.arenaMode === "ffa" ? "8人乱戦" : "チーム戦"}はあと20秒募集してから開始するよ（いま${total}/${capacity}人）`);
       this.emitHud();
     } else if (total > this.recruitCount) {
       // a new arrival gets a moment to settle, but the
@@ -16308,10 +16308,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       case "cpu": return this.cpuRatingEq > 0
         ? `レートマッチ機械戦（レート${this.cpuRatingEq}相当）${rule}${map}`
         : `1対1 機械戦（${["弱い", "ふつう", "強い", "鬼"][this.cpuDifficulty]}）${rule}${map}`;
-      case "ffa": return `フリーフォーオール${rule}${map}`;
+      case "ffa": return `8人乱戦${rule}${map}`;
       case "ffaCpu": return this.cpuRatingEq > 0
-        ? `フリーフォーオール（レート${this.cpuRatingEq}相当の機械）${rule}${map}`
-        : `フリーフォーオール（機械あり）${rule}${map}`;
+        ? `8人乱戦（レート${this.cpuRatingEq}相当の機械）${rule}${map}`
+        : `8人乱戦（機械あり）${rule}${map}`;
       case "team": return `チーム戦 ${this.teamSize}対${this.teamSize}${rule}${map}`;
       case "teamCpu": return this.cpuRatingEq > 0
         ? `チーム戦 ${this.teamSize}対${this.teamSize}（レート${this.cpuRatingEq}相当の機械）${rule}${map}`
@@ -16326,9 +16326,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!base) return base;
     const target = this.matchTarget();
     // match point callout: someone is one KO from winning
-    const nums = [...base.matchAll(/(\d+)\s*(?:KO|-)/g)].map((m) => Number(m[1]));
+    const nums = [...base.matchAll(/(\d+)\s*(?:回| -)/g)].map((m) => Number(m[1]));
     return nums.some((n) => n === target - 1)
-      ? `${base} ・ マッチポイント！`
+      ? `${base} ・ あと1回で勝ち！`
       : base;
   }
   private matchScoreBase(): string {
@@ -16337,13 +16337,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.cpuMode()) {
       if (this.arenaMode === "ffaCpu") {
         const top = Math.max(this.myMatchKills, ...this.bots.map((b) => b.kills), 0);
-        return `あなた ${this.myMatchKills}KO ・ 首位 ${top}KO（先に${target}KO）`;
+        return `あなた ${this.myMatchKills}回 ・ 首位 ${top}回（先に${target}回倒す）`;
       }
       const ally = this.myMatchKills +
         this.bots.filter((b) => b.team === 0).reduce((a, b) => a + b.kills, 0);
       const enemy = this.bots.filter((b) => b.team === 1)
         .reduce((a, b) => a + b.kills, 0);
-      return `${ally} - ${enemy}（先に${target}KO）`;
+      return `${ally} - ${enemy}（先に${target}回倒す）`;
     }
     if (this.arenaMode === "team") {
       let mine = 0;
@@ -16356,18 +16356,18 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (team === this.myTeam) mine += k;
         else theirs += k;
       }
-      return `${mine} - ${theirs}（先に${target}KO）`;
+      return `${mine} - ${theirs}（先に${target}回倒す）`;
     }
     const mine = this.matchKills.get(this.myPlayerId) ?? 0;
     if (this.arenaMode === "ffa") {
       const top = Math.max(mine, ...this.matchKills.values(), 0);
-      return `あなた ${mine}KO ・ 首位 ${top}KO（先に${target}KO）`;
+      return `あなた ${mine}回 ・ 首位 ${top}回（先に${target}回倒す）`;
     }
     const theirs = Math.max(
       0, ...[...this.matchKills.entries()]
         .filter(([id]) => id !== this.myPlayerId).map(([, k]) => k),
     );
-    return `${mine} - ${theirs}（先に${target}KO）`;
+    return `${mine} - ${theirs}（先に${target}回倒す）`;
   }
   // the rated CPU fallback is running: a rated search that
   // timed out into a 1v1 CPU duel (cpuRatingEq is set only
@@ -16470,9 +16470,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         const champ = [...this.bots].sort((a, b) =>
           b.kills - a.kills)[0];
         if (champ && champ.kills > this.myMatchKills)
-          this.endMatch(false, `時間切れ。${champ.name}が${champ.kills}KOで制覇した`);
+          this.endMatch(false, `時間切れ。${champ.name}が${champ.kills}回倒して勝った`);
         else
-          this.endMatch(true, `時間切れ。${this.myMatchKills}KOで制覇！`);
+          this.endMatch(true, `時間切れ。${this.myMatchKills}回倒して勝った！`);
         return;
       }
       const ally = this.myMatchKills +
@@ -16488,10 +16488,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.arenaMode === "ffaCpu") {
       if (this.myMatchKills >= target)
-        this.endMatch(true, `フリーフォーオール制覇！ ${this.myMatchKills}KO`);
+        this.endMatch(true, `8人乱戦で勝った！ ${this.myMatchKills}回倒した`);
       else {
         const champ = this.bots.find((b) => b.kills >= target);
-        if (champ) this.endMatch(false, `${champ.name}が${champ.kills}KOで制覇した`);
+        if (champ) this.endMatch(false, `${champ.name}が${champ.kills}回倒して勝った`);
       }
       return;
     }
@@ -16526,27 +16526,27 @@ if ((this.save.quality === "auto" || this.normal) &&
     const k = this.matchKills.get(actorId) ?? 0;
     if (k < target) return;
     if (actorId === this.myPlayerId)
-      this.endMatch(true, `${k}KOで勝った！`);
+      this.endMatch(true, `${k}回倒して勝った！`);
     else
-      this.endMatch(false, `${actorName}が${k}KOで勝った`);
+      this.endMatch(false, `${actorName}が${k}回倒して勝った`);
   }
   private spawnBots() {
     const diff = this.cpuDifficulty;
     // roster pairs: a ranged and a melee weapon each, so the
     // AI can switch with distance; the rule filters the pair
     const roster: [string, string, string, string][] = [
-      ["機械・ぽんた", "tanuki", "pachinko", "bokken"],
-      ["機械・ゆき", "yukigistune", "starbow", "tantou"],
-      ["機械・くろ", "kuroneko", "shuriken", "tsukikage"],
-      ["機械・よる", "yorugitsune", "flamestaff", "ootsuchi"],
-      ["機械・おおかみ", "ookami", "fubuki", "nagayari"],
-      ["機械・あか", "akagitsune", "windshot", "bokken"],
-      ["機械・みどり", "tanuki", "mizudeppou", "tantou"],
-      ["機械・しろ", "yukigistune", "icespear", "tsukikage"],
-      ["機械・むらさき", "yorugitsune", "thunderrifle", "ryuurin"],
-      ["機械・きん", "ookami", "hikari", "sousei"],
-      ["機械・そら", "kuroneko", "dokubari", "nagayari"],
-      ["機械・ほし", "akagitsune", "hanabi", "oougama"],
+      ["たぬき", "tanuki", "pachinko", "bokken"],
+      ["きつね", "yukigistune", "starbow", "tantou"],
+      ["ねこ", "kuroneko", "shuriken", "tsukikage"],
+      ["きつね", "yorugitsune", "flamestaff", "ootsuchi"],
+      ["おおかみ", "ookami", "fubuki", "nagayari"],
+      ["きつね", "akagitsune", "windshot", "bokken"],
+      ["たぬき", "tanuki", "mizudeppou", "tantou"],
+      ["きつね", "yukigistune", "icespear", "tsukikage"],
+      ["きつね", "yorugitsune", "thunderrifle", "ryuurin"],
+      ["おおかみ", "ookami", "hikari", "sousei"],
+      ["ねこ", "kuroneko", "dokubari", "nagayari"],
+      ["きつね", "akagitsune", "hanabi", "oougama"],
     ];
     // HP and weapon level scale continuously with skill
     // (a rated fallback tunes both to the player's rating)
@@ -16940,7 +16940,7 @@ if ((this.save.quality === "auto" || this.normal) &&
             if (k >= target) {
               this.banner = `${e.actorName}の勝利！`;
               this.bannerUntil = this.time + 3.2;
-              this.toast(`${e.actorName}が${k}KOで勝った。集いの広間へ戻るよ`);
+              this.toast(`${e.actorName}が${k}回倒して勝った。集いの広間へ戻るよ`);
               this.hallAt = this.time + 3.0;
               return;
             }
@@ -16962,7 +16962,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.earnCoins(reward);
           this.popup(
             this.px + PW / 2, this.py - 92,
-            "KO！", "#69f0ae", 28,
+            "倒した！", "#69f0ae", 28,
           );
           this.confetti(this.px + PW / 2, this.py, 60);
           this.sfx("clear");
@@ -19177,17 +19177,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.pvpScore += 100 * (this.cpuDifficulty + 1) + this.pvpStreak * 25;
       this.popup(
         b.x + PW / 2, b.y - 76,
-        `KO！${this.pvpStreak >= 2 ? ` ${this.pvpStreak}連勝` : ""}`,
+        `倒した！${this.pvpStreak >= 2 ? ` ${this.pvpStreak}回連続` : ""}`,
         "#ffd93b", 28,
       );
       this.koFeed.push({
-        text: `あなた ⚔ ${b.name} KO`,
+        text: `あなたが${b.name}を倒した`,
         until: this.time + 4,
       });
       this.dirty();
     } else {
       this.koFeed.push({
-        text: `${attackerName} ⚔ ${b.name} KO`,
+        text: `${attackerName}が${b.name}を倒した`,
         until: this.time + 4,
       });
     }
@@ -19227,7 +19227,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         Math.floor(Math.random() * this.arenaMap().pairs.length);
       this.confetti(this.px + PW / 2, this.py, 40);
       this.koFeed.push({
-        text: `${attackerName} ⚔ あなた KO`,
+        text: `${attackerName}に倒された`,
         until: this.time + 4,
       });
       if (this.koFeed.length > 4) this.koFeed.shift();
@@ -25527,7 +25527,7 @@ if ((this.save.quality === "auto" || this.normal) &&
             ? this.recruitUntil > 0
               ? `参加者募集中 ${rp.total}人… あと${this.waitRemaining()}秒で開始（募集のあいだは当たらない）`
               : this.arenaMode === "ffa"
-                ? `フリーフォーオール参加者募集中 ${rp.total}/8人（2人そろったら20秒募集）`
+                ? `8人乱戦参加者募集中 ${rp.total}/8人（2人そろったら20秒募集）`
                 : this.arenaMode === "team"
                   ? `チーム戦参加者募集中 ${rp.total}/${this.teamSize * 2}人（両チームそろったら20秒募集）`
                   : "オンライン1対1、相手を募集中…（来たら3・2・1で開始）"

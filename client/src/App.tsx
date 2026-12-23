@@ -4410,7 +4410,7 @@ export function App() {
                     />
                   </div>
                   <span className="text-[13px] font-black tabular-nums text-white/92">
-                    {hud.respawnIn > 0 ? `復活まで ${hud.respawnIn.toFixed(1)}秒` : `HP ${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}`}
+                    {hud.respawnIn > 0 ? `復活まで ${hud.respawnIn.toFixed(1)}秒` : `体力 ${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}`}
                   </span>
                 </div>
               </div>
@@ -5909,7 +5909,7 @@ export function App() {
                         { label: "コイン+100億枚", kind: "coins100m" },
                         { label: "コイン+1兆枚", kind: "coins10b" },
                         { label: "全武器入手・全Lv+10", kind: "weapons" },
-                        { label: "HP強化+10・ブーツ/羽根最大", kind: "hp" },
+                        { label: "体力強化+10・ブーツ/羽根最大", kind: "hp" },
                         { label: "全ての技を習得", kind: "abilities" },
                         { label: "全ステージ解放・クリア済み", kind: "unlock" },
                         { label: "星の欠片+100・祭壇Lv+1", kind: "shards" },
@@ -6333,12 +6333,12 @@ export function App() {
                         <summary className="cursor-pointer text-[14px] font-black text-[#ffe082]">決闘の進み方</summary>
                         <p className="mt-1 text-[14.5px] font-bold leading-relaxed text-white/85">
                           武器はショップで買えて2つまで持てる（Rキーで持ち替え）。キャラの決闘性能も効く。
-                          オンライン1対1は相手が来てから、フリーフォーオールとチーム戦は人を20秒募集してから、3・2・1のカウントダウンで始まる（募集のあいだは撃てないし当たらないし、自由に出られる）。右上のマップで全員の位置が見える。
-                          1対1は先に3KO、フリーフォーオールとチーム戦は先に5KOで決着し、勝者が表示されてから集いの広間へ戻る。
+                          オンライン1対1は相手が来てから、8人乱戦とチーム戦は人を20秒募集してから、3・2・1のカウントダウンで始まる（募集のあいだは撃てないし当たらないし、自由に出られる）。右上のマップで全員の位置が見える。
+                          1対1は先に3回、8人乱戦とチーム戦は先に5回倒して決着し、勝者が表示されてから集いの広間へ戻る。
                         </p>
                       </details>
                       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[14.5px] font-black tabular-nums">
-                        <span>HP {hud ? `${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}` : "-"}</span>
+                        <span>体力 {hud ? `${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}` : "-"}</span>
                         <span>{hud ? `${hud.pvpKills}勝 ${hud.pvpDeaths}敗` : ""}</span>
                         <span>スコア {hud ? fmtCoins(hud.pvpScore) : 0}</span>
                         {hud && hud.pvpStreak >= 2 && <span className="text-[#ffd93b]">{hud.pvpStreak}連勝中！</span>}
@@ -6437,7 +6437,7 @@ export function App() {
                                 </div>
                               </div>
                               <p className="mt-1 text-[14px] font-bold leading-relaxed text-white/80">
-                                レートの近い相手と1対1、先に3KOで決着。勝つとレートが上がり、負けると下がる（格上を倒すほど大きく動く）。相手を探しているあいだも自由に動けて、20秒募集して見つからなければレートに合った強さの機械戦になり、機械戦の勝敗でもレートが動く（通常の機械戦では動かない）。相手が切断したら勝ちになる。試合中は退出もショップもできない。武器ルールは上の選択が効く。
+                                レートの近い相手と1対1、先に3回倒して決着。勝つとレートが上がり、負けると下がる（格上を倒すほど大きく動く）。相手を探しているあいだも自由に動けて、20秒募集して見つからなければレートに合った強さの機械戦になり、機械戦の勝敗でもレートが動く（通常の機械戦では動かない）。相手が切断したら勝ちになる。試合中は退出もショップもできない。武器ルールは上の選択が効く。
                               </p>
                               <button type="button"
                                 disabled={!hud?.duelUnlocked || !onlineEnabled}
@@ -6481,28 +6481,28 @@ export function App() {
                                 onClick={() => startOnlineBattle("online")}
                                 className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white active:scale-[0.97] disabled:opacity-40">
                                 オンライン 1対1
-                                <span className="block text-[12px] font-bold opacity-80">相手を募集・来たら開始・先に3KO</span>
+                                <span className="block text-[12px] font-bold opacity-80">相手を募集・来たら開始・先に3回倒す</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label="機械1対1を始める"
                                 onClick={() => startCpuBattle(cpuDifficulty, "cpu")}
                                 className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 active:scale-[0.97] disabled:opacity-40">
                                 機械 1対1
-                                <span className="block text-[12px] font-bold opacity-80">先に3KO・レートは動かない</span>
+                                <span className="block text-[12px] font-bold opacity-80">先に3回倒す・レートは動かない</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked || !onlineEnabled}
-                                aria-label="オンライン フリーフォーオール（最大8人・参加者募集中）を始める"
+                                aria-label="オンライン 8人乱戦（最大8人・参加者募集中）を始める"
                                 onClick={() => startOnlineBattle("ffa")}
                                 className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white active:scale-[0.97] disabled:opacity-40">
-                                オンライン フリーフォーオール
-                                <span className="block text-[12px] font-bold opacity-80">20秒募集して最大8人・先に5KO</span>
+                                オンライン 8人乱戦
+                                <span className="block text-[12px] font-bold opacity-80">20秒募集して最大8人・先に5回倒す</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
-                                aria-label="機械 フリーフォーオール（8人乱戦）を始める"
+                                aria-label="機械 8人乱戦（8人乱戦）を始める"
                                 onClick={() => startCpuBattle(cpuDifficulty, "ffaCpu")}
                                 className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 active:scale-[0.97] disabled:opacity-40">
-                                機械 フリーフォーオール
-                                <span className="block text-[12px] font-bold opacity-80">機械8人乱戦・先に5KO</span>
+                                機械 8人乱戦
+                                <span className="block text-[12px] font-bold opacity-80">機械8人乱戦・先に5回倒す</span>
                               </button>
                             </div>
                             <div className="mt-3 text-[15px] font-black">チーム戦の人数</div>
@@ -6527,14 +6527,14 @@ export function App() {
                                 onClick={() => startOnlineBattle("team", teamSizeSel)}
                                 className="rounded-2xl bg-[#26a69a] py-3 text-[16px] font-black text-white active:scale-[0.97] disabled:opacity-40">
                                 チーム戦オンライン {teamSizeSel}対{teamSizeSel}
-                                <span className="block text-[12px] font-bold opacity-80">味方には当たらない・先に5KO</span>
+                                <span className="block text-[12px] font-bold opacity-80">味方には当たらない・先に5回倒す</span>
                               </button>
                               <button type="button" disabled={!hud?.duelUnlocked}
                                 aria-label={`チーム戦機械${teamSizeSel}対${teamSizeSel}を始める`}
                                 onClick={() => startCpuBattle(cpuDifficulty, "teamCpu", teamSizeSel)}
                                 className="rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-white/30 active:scale-[0.97] disabled:opacity-40">
                                 チーム戦・機械 {teamSizeSel}対{teamSizeSel}
-                                <span className="block text-[12px] font-bold opacity-80">味方機械つき・先に5KO</span>
+                                <span className="block text-[12px] font-bold opacity-80">味方機械つき・先に5回倒す</span>
                               </button>
                             </div>
                             {hud?.duelUnlocked && !onlineEnabled && (
@@ -6554,7 +6554,7 @@ export function App() {
                       )}
                       <p className="mt-2 text-[13.5px] font-bold leading-relaxed text-white/70">
                         照準は自分で向ける：マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キー（Qでも左へ）で照準を回す。クリック／Fキー／攻撃ボタンで向いた方向に攻撃する（遠距離は撃ち、近距離は振る）。戦闘中は決闘画面を閉じてね。
-                        戦う場所は星屑円形闘技場・月影回廊・星降る塔群の三つ。
+                        戦う場所は円形の闘技場・月明かりの回廊・星降る塔群の三つ。
                         どの場所にも遮蔽と高低差と転送パッドとトゲ床があり、
                         出直しは相手と鏡合わせの位置に立つ。
                       </p>
@@ -6581,7 +6581,7 @@ export function App() {
                       {[
                         {
                           icon: "shield", name: "体力強化",
-                          desc: `最大HP ${hud?.maxHp ?? 100} → ${maxHpFor((hud?.hpLv ?? 0) + 1)}`,
+                          desc: `体力の上限 ${hud?.maxHp ?? 100} → ${maxHpFor((hud?.hpLv ?? 0) + 1)}`,
                           lv: hud?.hpLv ?? 0, max: 0,
                           cost: hpUpgradeCost(hud?.hpLv ?? 0),
                           base: 5000, growth: 2.6,
@@ -7460,7 +7460,7 @@ export function App() {
               </button>
               <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#78909c]">
                 キャラ・ペット・エフェクト・帽子・服装はコインで買えて、品ごとに移動速度や
-                ジャンプ力などのスキルがついている。{hud?.duelFound ? "キャラには決闘の性能（HP・攻撃・被ダメージ）もついている。" : ""}
+                ジャンプ力などのスキルがついている。{hud?.duelFound ? "キャラには決闘の性能（体力・攻撃・被ダメージ）もついている。" : ""}
                 買うと直後に装備され、影狐の見た目もキャラに合わせて変わる。跳躍の合計は+8%まで、移動は+20%まで。
               </p>
                             </>)}
@@ -8126,7 +8126,7 @@ export function App() {
                   ペット・エフェクト・帽子・服装をコインで買って着替えられる。どれにも移動速度・
                   ジャンプ力・コインのスキルがついていて、全部合算される
                   （跳躍は+8%まで、移動は+20%まで）。
-                  {hud?.duelFound ? "キャラには決闘の性能（最大HP・攻撃・受けるダメージ）もついている。" : ""}ペットは後ろをついてきて、
+                  {hud?.duelFound ? "キャラには決闘の性能（体力の上限・攻撃・受けるダメージ）もついている。" : ""}ペットは後ろをついてきて、
                   エフェクトは走った軌跡に光を残す。キャラを変えると影狐の姿も同じになる。
                   工房のブロックも、技・強化・影狐・刻印{hud?.rebirthUnlocked ? "・転生" : ""}で絵柄が違う。
                   ラグが気になるときは設定の画質を「軽量」か「パフォーマンス」に。
@@ -8165,7 +8165,7 @@ export function App() {
                   オンラインを切りたいときはオンライン画面のボタンでオフにできる
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
-                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・キック対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。コイン道具屋の道具は消えない。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。{hud?.duelUnlocked ? "決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「黄金パチンコ砲」は店でも取引でも手に入らず、出れば消えない。" : ""}</p>
+                  集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・キック対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。コイン道具屋の道具は消えない。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。{hud?.duelUnlocked ? "決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「金のパチンコ」は店でも取引でも手に入らず、出れば消えない。" : ""}</p>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -8178,12 +8178,12 @@ export function App() {
                 <p><span className="text-[#6a1b9a]">決闘場</span><br />
                   塔の地下の決闘場。入口は3階の工房の西側と、1階の集いの広間の西端にある。
                   上部の「決闘」ボタンやマップからもロビーへ行ける。
-                  戦う場所は星屑円形闘技場・月影回廊・星降る塔群から選べて、おまかせ抽選もある。
+                  戦う場所は円形の闘技場・月明かりの回廊・星降る塔群から選べて、おまかせ抽選もある。
                   オンライン戦と観戦は選んだ場所ごとに分かれる。
-                  形式は1対1、フリーフォーオール（機械あり／なし）、チーム戦1対1〜4対4
+                  形式は1対1、8人乱戦（機械あり／なし）、チーム戦1対1〜4対4
                   （オンライン／機械）。機械は弱い／ふつう／強い／鬼の4段階。
                   試合は3・2・1のカウントダウンで始まり、右上のマップに全員の位置が出る。
-                  1対1は先に3KO、ほかは先に5KOで決着し、勝者が表示されてから集いの広間へ戻る。
+                  1対1は先に3回、ほかは先に5回倒して決着し、勝者が表示されてから集いの広間へ戻る。
                   武器は2つまで持ててRキーで持ち替え。キャラの決闘性能も効く。
                   体力強化・俊足ブーツ・跳躍の羽根も決闘場だけに効く。
                   武器は遠距離と近距離の両方ある。近距離武器は塔の中でも
@@ -8191,7 +8191,7 @@ export function App() {
                   当たる範囲で、弧を描いて振り、踏み込みながら当てるぶん
                   威力と吹き飛ばしが大きい。振る・撃つときは体も腕も
                   一緒に動き、銃は反動で跳ねて銃口が光る。
-                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒募集して見つからなければレートに合った強さの機械戦に切り替わり、機械戦の勝敗でもレートが増減して保存される（通常の機械戦・カジュアル・フリーフォーオール・チーム戦ではレートは動かない）。途中で抜けると負けになる。機械の強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
+                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒募集して見つからなければレートに合った強さの機械戦に切り替わり、機械戦の勝敗でもレートが増減して保存される（通常の機械戦・気軽な対戦・8人乱戦・チーム戦ではレートは動かない）。途中で抜けると負けになる。機械の強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
                   バネで高所へ、巡回フェリーも乗りこなそう。
                   倒すとコインとスコア（連勝・高難易度で増える）、倒されても2.2秒で復活する。</p>
                 )}

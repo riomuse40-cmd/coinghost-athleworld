@@ -92,7 +92,7 @@ const formats: [string, string, number][] = [
   ["チーム戦2対2", "teamCpu", 2],
   ["チーム戦3対3", "teamCpu", 3],
   ["チーム戦4対4", "teamCpu", 4],
-  ["フリーフォーオール", "ffaCpu", 2],
+  ["8人乱戦", "ffaCpu", 2],
 ];
 
 for (const [label, mode, teamSize] of formats) {

@@ -399,7 +399,7 @@ const wiring: [string, string, string[]][] = [
   ]],
   ["決闘", app, [
     "チーム戦オンライン${teamSizeSel}対${teamSizeSel}を始める",
-    "オンライン フリーフォーオール（最大8人・参加者募集中）を始める",
+    "オンライン 8人乱戦（最大8人・参加者募集中）を始める",
     "onClick={closeOnline}",
   ]],
   ["ギャンブル", gambleUi, [
