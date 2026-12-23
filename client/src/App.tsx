@@ -348,7 +348,7 @@ function LockerTile({
           : "bg-[#eceff1] ring-2 ring-transparent"
       }`}
     >
-      <span className="mx-auto flex h-20 w-20 items-center justify-center">
+      <span className="mx-auto flex h-24 w-24 items-center justify-center">
         {img ? (
           <img src={img} alt="" aria-hidden="true" draggable={false}
             className="h-full w-full select-none object-contain" />
@@ -356,7 +356,7 @@ function LockerTile({
           <span className="text-[15px] font-black text-[#78909c]">なし</span>
         )}
       </span>
-      <span className="block text-[13.5px] font-black leading-tight text-[#1d2b45]">
+      <span className="block text-[15.5px] font-black leading-snug text-[#1d2b45]">
         {name}
       </span>
       <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[12.5px] font-black ${
@@ -812,14 +812,33 @@ function MiniMap({ hud, tall, onSpot }: {
   };
   const sky = mini.floors.find((f) => f.id === mini.floorId);
   const spots = mini.spots.filter((sp) => sp.floorId === mini.floorId);
+  // 壁の向こうは見せない: 自分と地形の間に高い壁があれば隠す
+  const walls = mini.terrain.filter((r) =>
+    r.k === "brick" && r.h >= 300 && r.w <= 90);
+  const occludedByWall = (r: { x: number; y: number; w: number; h: number }) => {
+    const rcx = r.x + r.w / 2;
+    if (Math.abs(rcx - spx) < 120) return false;
+    return walls.some((w) => {
+      const wx = w.x + w.w / 2;
+      const between = spx < wx ? rcx > wx + 60 : rcx < wx - 60;
+      const covers = spy - 60 > w.y - 40 && spy - 60 < w.y + w.h;
+      return between && covers && Math.abs(wx - spx) < 900;
+    });
+  };
   return (
     <svg viewBox={`${vx} ${vy} ${VW} ${VH}`}
       className={tall ? "h-44 w-full" : "h-full w-full"}
       preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="ミニマップ。地形の形と現在地、工房">
-      <rect x={vx} y={vy} width={VW} height={VH} fill={sky?.skyBot ?? "#0d1230"} />
+      <defs>
+        <linearGradient id="miniSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={sky?.skyTop ?? "#0d1230"} />
+          <stop offset="1" stopColor={sky?.skyBot ?? "#0d1230"} />
+        </linearGradient>
+      </defs>
+      <rect x={vx} y={vy} width={VW} height={VH} fill="url(#miniSky)" />
       {mini.terrain
-        .filter((r) => r.x + r.w > vx && r.x < vx + VW)
+        .filter((r) => r.x + r.w > vx && r.x < vx + VW && !occludedByWall(r))
         .map((r, i) => (
           <rect key={i} x={r.x} y={r.y} width={r.w}
             height={r.h}
@@ -906,7 +925,7 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
           </button>
         )}
       </div>
-      <figure className="overflow-hidden rounded-xl ring-1 ring-[#c9a227]/50">
+      <figure className="cg-map-frame overflow-hidden">
         <div className="overflow-x-auto">
         <svg viewBox={`${shown.left} ${shown.top} ${shown.width} ${shown.height}`}
           className="block" style={{ height: "18rem", width: `max(100%, calc(18rem * ${shown.width} / ${shown.height}))` }} preserveAspectRatio="xMidYMid meet"
@@ -2354,6 +2373,39 @@ export function App() {
     },
     [closeOnline, weaponRuleSel, arenaMapSel, mapPanel],
   );
+  // 直接の機械レート戦: サーバーに保留を作ってから開始。
+  // 接続できないときは始めない（レートが動かない試合を
+  // レート戦と名乗らないため）
+  const startCpuRatedBattle = useCallback(async () => {
+    if (!startedRef.current) startRef.current();
+    let res: { ok: boolean; rating: number };
+    try {
+      res = await api.startRatedCpuMatch({
+        id: playerId, secret: secretRef.current,
+      });
+    } catch {
+      showToast("接続できないので機械レート戦は始められない。通常の機械戦は遊べる");
+      return;
+    }
+    if (!res.ok) {
+      showToast("いまは機械レート戦を始められない。人のレート戦の最中かもしれない");
+      return;
+    }
+    gameRef.current?.setPaused(false);
+    const ok = gameRef.current?.enterCpuRatedArena(
+      arenaMapSel, weaponRuleSel);
+    if (!ok) {
+      if (onlinePanelRef.current || mapPanel)
+        gameRef.current?.setPaused(true);
+      return;
+    }
+    setMapPanel(false);
+    mapPausedGameRef.current = false;
+    setLobbyPanel(null);
+    lobbyPausedRef.current = false;
+    closeOnline();
+    gameRef.current?.setPaused(false);
+  }, [closeOnline, weaponRuleSel, arenaMapSel, mapPanel, playerId, showToast]);
   // teleport to a cleared stage from the map, any time —
   // from the title it also starts the game itself
   const teleportToSpot = useCallback(
@@ -4420,7 +4472,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className="cg-minimap absolute right-2.5 top-[10.75rem] h-[8.5rem] w-48 overflow-hidden rounded-lg border border-[#c9a227]/70 bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:h-28 [@media(max-height:720px)]:w-40"
+          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[8.5rem] w-48 overflow-hidden bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:h-28 [@media(max-height:720px)]:w-40"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -5992,7 +6044,7 @@ export function App() {
               </div>
               <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="text-[17px] font-black text-[#e3c565]">ミニマップから移動</div>
-                <div className="mt-2 overflow-hidden rounded-xl ring-1 ring-[#c9a227]/50">
+                <div className="cg-map-frame mt-2 overflow-hidden">
                   <MiniMap hud={hud} tall onSpot={teleportToSpot} />
                 </div>
                 <p className="mt-1.5 text-[14px] font-bold text-white/65">
@@ -6395,6 +6447,14 @@ export function App() {
                                 レートマッチ開始（{WEAPON_RULE_LABEL[weaponRuleSel]}）
                                 <span className="block text-[12px] font-bold opacity-80">近いレート同士を優先して探す</span>
                               </button>
+                              <button type="button"
+                                disabled={!hud?.duelUnlocked || !onlineEnabled}
+                                aria-label="機械レート戦を始める（レート相当の機械と戦い、勝敗でレートが動く）"
+                                onClick={() => void startCpuRatedBattle()}
+                                className="mt-1.5 w-full rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-[#ffd93b]/60 active:scale-[0.97] disabled:opacity-40">
+                                機械レート戦
+                                <span className="block text-[12px] font-bold opacity-80">レート相当の機械とすぐ対戦・勝敗でレートが動く</span>
+                              </button>
                             </div>
                             <div className="mt-3 text-[15px] font-black">機械の強さ</div>
                             <div className="mt-2 grid grid-cols-4 gap-1.5">
@@ -6598,11 +6658,11 @@ export function App() {
                                 {r.online && !r.inArena && <span className="ml-1.5 text-[12px] font-black text-[#43a047]">オンライン</span>}
                               </div>
                               <div className="text-[13px] font-bold tabular-nums text-[#607d8b]">
-                                {weaponById(r.weapon).name} Lv{r.weaponLv} ・ PVP {r.wins}勝{r.losses}敗
+                                {weaponById(r.weapon).name} 段階{r.weaponLv} ・ 決闘 {r.wins}勝{r.losses}敗
                                 {r.wins + r.losses > 0
                                   ? ` ・ 勝率${r.winRate}%`
                                   : ""}
-                                {` ・ レート${r.rating} ・ ${r.kills}KO`}
+                                {` ・ レート${r.rating} ・ ${r.kills}回倒した`}
                                 {r.ecoLog > 0 ? <> ・ <EcoCoins log={r.ecoLog} /></> : ""}
                               </div>
                             </div>
@@ -6784,7 +6844,7 @@ export function App() {
                                 {hud?.rebirthUnlocked && e.altarLv > 0 ? ` ・ 祭壇Lv${e.altarLv}` : ""}
                               </span>
                               <span className="block text-[13px] font-bold tabular-nums text-[#7e57c2]">
-                                {hud?.duelUnlocked ? `PVP ${e.pvpWins}勝{e.pvpLosses}敗${e.pvpWins + e.pvpLosses > 0 ? ` ・ 勝率${e.pvpWinRate}%` : ""} ・ レート${e.rating}` : ""}
+                                {hud?.duelUnlocked ? `決闘 ${e.pvpWins}勝{e.pvpLosses}敗${e.pvpWins + e.pvpLosses > 0 ? ` ・ 勝率${e.pvpWinRate}%` : ""} ・ レート${e.rating}` : ""}
                                 {e.ecoLog > 0 ? <>{hud?.duelUnlocked ? " ・ " : ""}<EcoCoins log={e.ecoLog} /></> : ""}
                               </span>
                             </span>
@@ -7054,18 +7114,23 @@ export function App() {
                     outfit={hud?.outfit ?? "none"}
                   />
                 </span>
-                <div className="min-w-0 flex-1 text-[14px] font-bold leading-relaxed text-[#37474f]">
-                  <div className="text-[17px] font-black text-[#1d2b45]">
+                <div className="min-w-0 flex-1 text-[15px] font-bold leading-relaxed text-[#37474f]">
+                  <div className="text-[19px] font-black text-[#1d2b45]">
                     {skinById(hud?.skin ?? "akagitsune").name}
                   </div>
-                  <div>帽子 {hatById(hud?.hat ?? "none").name}</div>
-                  <div>服装 {outfitById(hud?.outfit ?? "none").name}</div>
-                  <div>
-                    武器 {weaponById(hud?.weapon ?? "pachinko").name}
-                    {hud?.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
-                  </div>
-                  <div>ペット {PETS.find((x) => x.id === hud?.pet)?.name ?? "なし"}</div>
-                  <div>エフェクト {EFFECTS.find((x) => x.id === hud?.effect)?.name ?? "なし"}</div>
+                  {([
+                    ["帽子", hatById(hud?.hat ?? "none").name],
+                    ["服装", outfitById(hud?.outfit ?? "none").name],
+                    ["武器", weaponById(hud?.weapon ?? "pachinko").name +
+                      (hud?.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : "")],
+                    ["ペット", PETS.find((x) => x.id === hud?.pet)?.name ?? "なし"],
+                    ["軌跡", EFFECTS.find((x) => x.id === hud?.effect)?.name ?? "なし"],
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="mt-1 flex items-baseline gap-2">
+                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[12.5px] font-black text-[#607d8b]">{label}</span>
+                      <span className="min-w-0 font-black text-[#1d2b45]">{value}</span>
+                    </div>
+                  ))}
                 </div>
                 {(hud?.pet && hud.pet !== "none") ? (
                   <img src={petDataUrl(hud.pet)} alt="" aria-hidden="true" draggable={false} className="h-20 w-20 shrink-0 select-none self-end" />
@@ -7092,10 +7157,10 @@ export function App() {
                 ))}
               </div>
               {lockerTab === "skin" && (
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {SKINS.filter((x) => hud?.ownedSkins.includes(x.id)).map((x) => (
                     <LockerTile key={x.id} name={x.name}
-                      img={characterDataUrl(x.id, hud?.hat ?? "none", hud?.outfit ?? "none")}
+                      img={characterDataUrl(x.id, "none", "none")}
                       current={hud?.skin === x.id}
                       label={`キャラ「${x.name}」にする`}
                       onPick={() => gameRef.current?.lockerSet("skin", x.id)} />
@@ -7103,7 +7168,7 @@ export function App() {
                 </div>
               )}
               {lockerTab === "pet" && (
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {PETS.filter((x) => hud?.ownedPets.includes(x.id)).map((x) => (
                     <LockerTile key={x.id} name={x.name}
                       img={x.id === "none" ? null : petDataUrl(x.id)}
@@ -7114,7 +7179,7 @@ export function App() {
                 </div>
               )}
               {lockerTab === "hat" && (
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {HATS.filter((x) => hud?.ownedHats.includes(x.id)).map((x) => (
                     <LockerTile key={x.id} name={x.name}
                       img={characterDataUrl(hud?.skin ?? "akagitsune", x.id, hud?.outfit ?? "none")}
@@ -7125,7 +7190,7 @@ export function App() {
                 </div>
               )}
               {lockerTab === "outfit" && (
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {OUTFITS.filter((x) => hud?.ownedOutfits.includes(x.id)).map((x) => (
                     <LockerTile key={x.id} name={x.name}
                       img={characterDataUrl(hud?.skin ?? "akagitsune", hud?.hat ?? "none", x.id)}
@@ -7136,7 +7201,7 @@ export function App() {
                 </div>
               )}
               {lockerTab === "weapon" && (
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {WEAPONS.filter((x) => hud?.ownedWeapons.includes(x.id))
                     .sort((a, b) => Number(!!b.exploreOnly) - Number(!!a.exploreOnly))
                     .map((x) => (
@@ -7149,7 +7214,7 @@ export function App() {
                 </div>
               )}
               {lockerTab === "effect" && (
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {EFFECTS.filter((x) => hud?.ownedEffects.includes(x.id)).map((x) => (
                     <LockerTile key={x.id} name={x.name}
                       img={x.id === "none" ? null : effectDataUrl(x.id)}

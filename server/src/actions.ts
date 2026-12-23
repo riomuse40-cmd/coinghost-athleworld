@@ -2712,6 +2712,65 @@ export const Actions = {
     },
   }),
 
+  // 直接の機械レート戦: レートに見合った強さの機械と戦い、
+  // この試合だけレートが動く。開始時に保留状態を作り、
+  // 結果は既存の機械戦精算（settleRatedCpu）で確定する。
+  // 通常の機械戦はこの保留を作らないのでレートは動かない。
+  startRatedCpuMatch: defineAction({
+    description:
+      "Starts a direct rated CPU duel: marks a pending rated CPU match whose result settles the rating like a rated win or loss.",
+    request: z.object({ id: playerIdSchema, secret: secretSchema }),
+    response: z.object({
+      ok: z.boolean(), rating: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const now = Date.now();
+      const rows = await db
+        .select()
+        .from(schema.onlinePlayers)
+        .where(eq(schema.onlinePlayers.id, args.id))
+        .limit(1);
+      const row = rows[0];
+      const hash = await sha256Hex(args.secret);
+      const cred = row && row.secretHash !== hash
+        ? await db
+            .select({ playerId: schema.accountCredentials.playerId })
+            .from(schema.accountCredentials)
+            .where(eq(schema.accountCredentials.secretHash, hash))
+            .limit(1)
+        : [];
+      if (!row || (row.secretHash && row.secretHash !== hash &&
+          cred[0]?.playerId !== args.id))
+        return { ok: false, rating: 1500 };
+      let fighter = (await db
+        .select()
+        .from(schema.pvpPlayers)
+        .where(eq(schema.pvpPlayers.playerId, args.id))
+        .limit(1))[0];
+      if (!fighter) {
+        await db.insert(schema.pvpPlayers)
+          .values({ playerId: args.id, updatedAt: now });
+        fighter = (await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(eq(schema.pvpPlayers.playerId, args.id))
+          .limit(1))[0];
+      }
+      if (!fighter) return { ok: false, rating: 1500 };
+      // 人とのレート戦の最中は始めない
+      if (fighter.matchState === "matched" ||
+          fighter.matchState === "waiting")
+        return { ok: false, rating: fighter.rating };
+      await db.update(schema.pvpPlayers).set({
+        matchState: "cancelled", queueAt: now, matchKey: "",
+        opponentId: "", matchResult: "", ratingDelta: 0,
+        mode: "duel", updatedAt: now,
+      }).where(eq(schema.pvpPlayers.playerId, args.id));
+      return { ok: true, rating: fighter.rating };
+    },
+  }),
+
   submitRecord: defineAction({
     description:
       "Submits a course clear time with its ghost recording to the online ranking; only a faster time replaces the stored record, and implausible times or recordings are refused.",

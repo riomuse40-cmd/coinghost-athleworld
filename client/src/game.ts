@@ -416,109 +416,109 @@ export function onlineStatusText(
 }
 
 export const SKINS: SkinDef[] = [
-  { id: "akagitsune", name: "アカネ・緋狐", desc: "青いマフラーの旅狐", ear: "fox",
+  { id: "akagitsune", name: "きつね", desc: "青いマフラーの旅狐", ear: "fox",
     body: "#f58a3c", dark: "#d96a1e", cream: "#fff3e0", accent: "#29b6f6",
     outline: "#7a3c10", cheek: "#ffb59d", price: 0,
     stats: { speed: 3, jump: 0, coin: 0 },
     duel: { hp: 10, atk: 4, def: 2 } },
-  { id: "yukigistune", name: "ユキノ・白狐", desc: "雪原の白狐", ear: "fox",
+  { id: "yukigistune", name: "きつね", desc: "雪原の白狐", ear: "fox",
     body: "#f4f8fb", dark: "#b9d4e4", cream: "#ffffff", accent: "#f48fb1",
     outline: "#5b7d94", cheek: "#ffc4d6", price: 1500,
     stats: { speed: 0, jump: 4, coin: 0 },
     duel: { hp: 0, atk: 3, def: 6 } },
-  { id: "midorineko", name: "ミドリ・翡翠ねこ", desc: "鈴の首輪の猫", ear: "cat",
+  { id: "midorineko", name: "ねこ", desc: "鈴の首輪の猫", ear: "cat",
     body: "#7fd8be", dark: "#3aa98a", cream: "#effff8", accent: "#ffb300",
     outline: "#1f5c4a", cheek: "#ffb59d", price: 1800,
     stats: { speed: 6, jump: 0, coin: 2 },
     duel: { hp: 0, atk: 7, def: 0 } },
-  { id: "sakurausagi", name: "サクラ・花うさぎ", desc: "長い耳の桜うさぎ", ear: "rabbit",
+  { id: "sakurausagi", name: "うさぎ", desc: "長い耳の桜うさぎ", ear: "rabbit",
     body: "#f8bbd0", dark: "#ec7fa5", cream: "#fff5f8", accent: "#e53935",
     outline: "#8e3a5b", cheek: "#ff8fab", price: 7500,
     stats: { speed: 0, jump: 6, coin: 0 },
     duel: { hp: 5, atk: 5, def: 3 } },
-  { id: "yorugitsune", name: "ヨル・星空狐", desc: "星空をまとう夜狐", ear: "fox",
+  { id: "yorugitsune", name: "きつね", desc: "星空をまとう夜狐", ear: "fox",
     body: "#4a4e8f", dark: "#32356b", cream: "#e8eaf6", accent: "#ffd93b",
     outline: "#23254a", cheek: "#9fa8da", price: 36000,
     stats: { speed: 4, jump: 4, coin: 5 },
     duel: { hp: 10, atk: 8, def: 4 } },
-  { id: "hoshipanda", name: "ホシマル・星ぱんだ", desc: "星マフラーのぱんだ", ear: "panda",
+  { id: "hoshipanda", name: "ぱんだ", desc: "星マフラーのぱんだ", ear: "panda",
     body: "#fafafa", dark: "#37474f", cream: "#ffffff", accent: "#8e24aa",
     outline: "#37474f", cheek: "#ffc4d6", price: 180000,
     stats: { speed: 0, jump: 5, coin: 10 },
     duel: { hp: 45, atk: 4, def: 9 } },
-  { id: "kuroneko", name: "クロ・夜駆けねこ", desc: "夜を駆ける黒猫", ear: "cat",
+  { id: "kuroneko", name: "ねこ", desc: "夜を駆ける黒猫", ear: "cat",
     body: "#454b63", dark: "#2c3049", cream: "#e8eaf6", accent: "#ff5252",
     outline: "#1c1f30", cheek: "#8f96b8", price: 3000000,
     stats: { speed: 9, jump: 4, coin: 0 },
     duel: { hp: 0, atk: 12, def: 0 } },
-  { id: "kingitsune", name: "キン・黄金狐", desc: "黄金の毛並みの狐", ear: "fox",
+  { id: "kingitsune", name: "きつね", desc: "黄金の毛並みの狐", ear: "fox",
     body: "#ffc93c", dark: "#f09a1d", cream: "#fff8e1", accent: "#e53935",
     outline: "#8d5a00", cheek: "#ffb59d", price: 15000000,
     stats: { speed: 7, jump: 5, coin: 18 },
     duel: { hp: 25, atk: 10, def: 6 } },
-  { id: "tanuki", name: "ポンタ・福たぬき", desc: "葉っぱをのせた福たぬき", ear: "tanuki",
+  { id: "tanuki", name: "たぬき", desc: "葉っぱをのせた福たぬき", ear: "tanuki",
     body: "#a1887f", dark: "#6d4c41", cream: "#fff8e1", accent: "#43a047",
     outline: "#4e342e", cheek: "#ffccbc", price: 12000,
     stats: { speed: 2, jump: 0, coin: 6 },
     duel: { hp: 30, atk: 2, def: 7 } },
-  { id: "risu", name: "クルミ・跳ねりす", desc: "大きな尾のすばしっこいリス", ear: "squirrel",
+  { id: "risu", name: "りす", desc: "大きな尾のすばしっこいリス", ear: "squirrel",
     body: "#d98a4b", dark: "#a85a24", cream: "#fff3e0", accent: "#66bb6a",
     outline: "#6d3a12", cheek: "#ffccbc", price: 60000,
     stats: { speed: 6, jump: 2, coin: 0 },
     duel: { hp: 0, atk: 9, def: 0 } },
-  { id: "shika", name: "ホシノ・星角しか", desc: "星の角飾りの鹿", ear: "deer",
+  { id: "shika", name: "しか", desc: "星の角飾りの鹿", ear: "deer",
     body: "#c98d5f", dark: "#96613a", cream: "#fff8e1", accent: "#8e24aa",
     outline: "#5d3a1a", cheek: "#ffc4a3", price: 90000,
     stats: { speed: 2, jump: 6, coin: 0 },
     duel: { hp: 15, atk: 7, def: 3 } },
-  { id: "pengin", name: "ペン太・商人ぺんぎん", desc: "よちよち歩きの商人ペンギン", ear: "penguin",
+  { id: "pengin", name: "ぺんぎん", desc: "よちよち歩きの商人ペンギン", ear: "penguin",
     body: "#37474f", dark: "#263238", cream: "#ffffff", accent: "#ffb300",
     outline: "#16222a", cheek: "#ffc4d6", price: 450000,
     stats: { speed: 0, jump: 2, coin: 10 },
     duel: { hp: 25, atk: 2, def: 11 } },
-  { id: "fukurou", name: "モリノ・森ふくろう", desc: "夜目が利く森の賢者", ear: "owl",
+  { id: "fukurou", name: "ふくろう", desc: "夜目が利く森の賢者", ear: "owl",
     body: "#8d6e63", dark: "#5d4037", cream: "#efebe9", accent: "#26a69a",
     outline: "#3e2723", cheek: "#ffccbc", price: 900000,
     stats: { speed: 5, jump: 5, coin: 4 },
     duel: { hp: 5, atk: 9, def: 5 } },
-  { id: "ookami", name: "ギン・月夜狼", desc: "月夜を駆ける銀狼", ear: "wolf",
+  { id: "ookami", name: "おおかみ", desc: "月夜を駆ける銀狼", ear: "wolf",
     body: "#90a4ae", dark: "#607d8b", cream: "#eceff1", accent: "#5e35b1",
     outline: "#37474f", cheek: "#b0bec5", price: 2000000,
     stats: { speed: 12, jump: 2, coin: 0 },
     duel: { hp: 10, atk: 14, def: 0 } },
   // the kart grand prix's own racer, visiting the tower:
   // checkered scarf and goggles (drawn in drawCharacter)
-  { id: "racerfox", name: "ハヤテ・レーサー狐", desc: "星屑カートグランプリのレーサー", ear: "fox",
+  { id: "racerfox", name: "きつね", desc: "星屑カートグランプリのレーサー", ear: "fox",
     body: "#ef5350", dark: "#c62828", cream: "#fff8e1", accent: "#263238",
     outline: "#5f1212", cheek: "#ffb59d", price: 48000,
     stats: { speed: 8, jump: 2, coin: 2 },
     duel: { hp: 5, atk: 10, def: 2 } },
-  { id: "kuma", name: "ゴロウ・森くま", desc: "力持ちの森のくま", ear: "bear",
+  { id: "kuma", name: "くま", desc: "力持ちの森のくま", ear: "bear",
     body: "#8d6e63", dark: "#5d4037", cream: "#efebe9", accent: "#43a047",
     outline: "#3e2723", cheek: "#ffccbc", price: 120000, scale: 1.08,
     stats: { speed: 2, jump: 0, coin: 6 },
     duel: { hp: 55, atk: 8, def: 10 } },
-  { id: "hayabusa", name: "ソラ・風切り隼", desc: "風を切る俊足の隼", ear: "falcon",
+  { id: "hayabusa", name: "はやぶさ", desc: "風を切る俊足の隼", ear: "falcon",
     body: "#5b7fa6", dark: "#33475f", cream: "#f4f8fb", accent: "#ffb300",
     outline: "#22344a", cheek: "#ffc4d6", price: 250000,
     stats: { speed: 11, jump: 5, coin: 0 },
     duel: { hp: 0, atk: 13, def: 0 } },
-  { id: "kirin", name: "ホシノセ・星空きりん", desc: "星空に近い長い首のきりん", ear: "giraffe",
+  { id: "kirin", name: "きりん", desc: "星空に近い長い首のきりん", ear: "giraffe",
     body: "#f2c14e", dark: "#c47f2a", cream: "#fff8e1", accent: "#8e24aa",
     outline: "#7a4d12", cheek: "#ffb59d", price: 600000, scale: 1.1,
     stats: { speed: 5, jump: 7, coin: 4 },
     duel: { hp: 20, atk: 6, def: 6 } },
-  { id: "zou", name: "ダイチ・大地ぞう", desc: "どっしり重い力自慢のぞう", ear: "elephant",
+  { id: "zou", name: "ぞう", desc: "どっしり重い力自慢のぞう", ear: "elephant",
     body: "#9aa7b8", dark: "#66758a", cream: "#eef2f7", accent: "#e53935",
     outline: "#44536a", cheek: "#ffc4d6", price: 900000, scale: 1.16,
     stats: { speed: 4, jump: 0, coin: 10 },
     duel: { hp: 70, atk: 10, def: 12 } },
-  { id: "same", name: "ナミオ・海さめ", desc: "背びれが自慢の海のレーサー", ear: "shark",
+  { id: "same", name: "さめ", desc: "背びれが自慢の海のレーサー", ear: "shark",
     body: "#6fa8c9", dark: "#3d6e8f", cream: "#f2fbff", accent: "#ffd93b",
     outline: "#274b63", cheek: "#ffc4d6", price: 1800000,
     stats: { speed: 10, jump: 2, coin: 6 },
     duel: { hp: 25, atk: 15, def: 4 } },
-  { id: "uma", name: "カゼマル・韋駄天うま", desc: "たてがみなびく韋駄天のうま", ear: "horse",
+  { id: "uma", name: "うま", desc: "たてがみなびく韋駄天のうま", ear: "horse",
     body: "#b07a4f", dark: "#6d4525", cream: "#fff3e0", accent: "#29b6f6",
     outline: "#4e2f16", cheek: "#ffb59d", price: 4000000,
     stats: { speed: 13, jump: 4, coin: 2 },
@@ -529,7 +529,7 @@ export const SKINS: SkinDef[] = [
   // the field, and so heavy that bumps barely move him
   // (see raceStatsOf). Bought once, kept through rebirth
   // like every other character.
-  { id: "gigagame", name: "ギガガメ王", desc: "琥珀の結晶を背負う巨大ガメの王。重くて最高速", ear: "turtle",
+  { id: "gigagame", name: "かめ", desc: "琥珀の結晶を背負う巨大ガメの王。重くて最高速", ear: "turtle",
     body: "#8fbf6f", dark: "#2f6f5e", cream: "#fff3d6", accent: "#ffb300",
     outline: "#234034", cheek: "#d9a05b", price: 50000000, scale: 1.22,
     stats: { speed: 12, jump: 0, coin: 8 },
@@ -539,92 +539,92 @@ export const SKINS: SkinDef[] = [
   // race profile (see RACE_STATS). Paid characters are
   // a little stronger overall, never in another league:
   // the free red fox stays a genuine all-rounder.
-  { id: "mikeneko", name: "ミケ・三毛ねこ", desc: "三毛模様ののんびり猫", ear: "cat",
+  { id: "mikeneko", name: "ねこ", desc: "三毛模様ののんびり猫", ear: "cat",
     body: "#f5e6d3", dark: "#8d5a3a", cream: "#fffaf2", accent: "#e53935",
     outline: "#6d4525", cheek: "#ffb59d", price: 25000,
     stats: { speed: 4, jump: 3, coin: 2 },
     duel: { hp: 8, atk: 6, def: 3 } },
-  { id: "yukiusagi", name: "ユキ・雪うさぎ", desc: "雪原を跳ねる白うさぎ", ear: "rabbit",
+  { id: "yukiusagi", name: "うさぎ", desc: "雪原を跳ねる白うさぎ", ear: "rabbit",
     body: "#f7fbff", dark: "#b9d4e4", cream: "#ffffff", accent: "#42a5f5",
     outline: "#7a9bb5", cheek: "#ffc4d6", price: 40000,
     stats: { speed: 2, jump: 8, coin: 0 },
     duel: { hp: 4, atk: 5, def: 4 } },
-  { id: "shimarisu", name: "シマ・縞りす", desc: "背中の縞が自慢のしまりす", ear: "squirrel",
+  { id: "shimarisu", name: "りす", desc: "背中の縞が自慢のしまりす", ear: "squirrel",
     body: "#c97e46", dark: "#7a4a21", cream: "#fff3e0", accent: "#2e7d32",
     outline: "#5d3a1a", cheek: "#ffccbc", price: 55000,
     stats: { speed: 7, jump: 3, coin: 0 },
     duel: { hp: 2, atk: 8, def: 1 } },
-  { id: "akapannda", name: "リンゴ・赤ぱんだ", desc: "木登り上手なレッサーパンダ", ear: "panda",
+  { id: "akapannda", name: "れっさーぱんだ", desc: "木登り上手なレッサーパンダ", ear: "panda",
     body: "#c96a3a", dark: "#6d3a1f", cream: "#fff3e0", accent: "#66bb6a",
     outline: "#5d2f16", cheek: "#ffb59d", price: 80000,
     stats: { speed: 3, jump: 5, coin: 3 },
     duel: { hp: 14, atk: 6, def: 5 } },
-  { id: "koara", name: "ユーカリ・こあら", desc: "ユーカリ大好きなこあら", ear: "bear",
+  { id: "koara", name: "こあら", desc: "ユーカリ大好きなこあら", ear: "bear",
     body: "#a8b6c4", dark: "#71879c", cream: "#f2f7fb", accent: "#43a047",
     outline: "#546e7a", cheek: "#ffc4d6", price: 110000, scale: 1.04,
     stats: { speed: 1, jump: 1, coin: 7 },
     duel: { hp: 34, atk: 5, def: 8 } },
-  { id: "aozorapengin", name: "ソラペン・青空ぺんぎん", desc: "空色マフラーのぺんぎん", ear: "penguin",
+  { id: "aozorapengin", name: "ぺんぎん", desc: "空色マフラーのぺんぎん", ear: "penguin",
     body: "#4a6b8a", dark: "#2c4356", cream: "#ffffff", accent: "#29b6f6",
     outline: "#1d2f3f", cheek: "#ffc4d6", price: 150000,
     stats: { speed: 2, jump: 3, coin: 6 },
     duel: { hp: 20, atk: 4, def: 10 } },
-  { id: "sakurashika", name: "ハナ・桜しか", desc: "桜色の角飾りのしか", ear: "deer",
+  { id: "sakurashika", name: "しか", desc: "桜色の角飾りのしか", ear: "deer",
     body: "#e0a899", dark: "#a9715f", cream: "#fff5f0", accent: "#ec407a",
     outline: "#7a4a3a", cheek: "#ffabbb", price: 220000,
     stats: { speed: 5, jump: 7, coin: 1 },
     duel: { hp: 12, atk: 7, def: 4 } },
-  { id: "furamingo", name: "モモ・桃ふらみんご", desc: "桃色の羽のふらみんご", ear: "falcon",
+  { id: "furamingo", name: "ふらみんご", desc: "桃色の羽のふらみんご", ear: "falcon",
     body: "#f7a8b8", dark: "#d96a8a", cream: "#fff0f4", accent: "#26a69a",
     outline: "#a84a63", cheek: "#ff8fab", price: 340000,
     stats: { speed: 6, jump: 6, coin: 2 },
     duel: { hp: 6, atk: 9, def: 2 } },
-  { id: "iruka", name: "ウミ・海いるか", desc: "海を跳ぶいるかレーサー", ear: "shark",
+  { id: "iruka", name: "いるか", desc: "海を跳ぶいるかレーサー", ear: "shark",
     body: "#7fc4de", dark: "#4a8fb5", cream: "#f2fbff", accent: "#ffd93b",
     outline: "#33617d", cheek: "#ffc4d6", price: 520000,
     stats: { speed: 9, jump: 4, coin: 3 },
     duel: { hp: 16, atk: 11, def: 4 } },
-  { id: "shimauma", name: "シマオ・縞うま", desc: "白黒縞のしまうま", ear: "horse",
+  { id: "shimauma", name: "しまうま", desc: "白黒縞のしまうま", ear: "horse",
     body: "#f2f2f2", dark: "#37474f", cream: "#ffffff", accent: "#e53935",
     outline: "#263238", cheek: "#ffc4d6", price: 780000, scale: 1.06,
     stats: { speed: 10, jump: 2, coin: 1 },
     duel: { hp: 22, atk: 10, def: 5 } },
-  { id: "kaba", name: "ドッシリ・大かば", desc: "どっしり大きなかば", ear: "elephant",
+  { id: "kaba", name: "かば", desc: "どっしり大きなかば", ear: "elephant",
     body: "#9a8fb5", dark: "#6d628f", cream: "#efeaf7", accent: "#42a5f5",
     outline: "#4a4266", cheek: "#ffc4d6", price: 1200000, scale: 1.14,
     stats: { speed: 3, jump: 0, coin: 8 },
     duel: { hp: 62, atk: 9, def: 11 } },
-  { id: "yukifukurou", name: "シロ・雪ふくろう", desc: "雪原の白ふくろう", ear: "owl",
+  { id: "yukifukurou", name: "ふくろう", desc: "雪原の白ふくろう", ear: "owl",
     body: "#eef3f7", dark: "#9db4c6", cream: "#ffffff", accent: "#5e35b1",
     outline: "#71879c", cheek: "#ffc4d6", price: 1800000,
     stats: { speed: 6, jump: 6, coin: 5 },
     duel: { hp: 8, atk: 10, def: 5 } },
-  { id: "kuroookami", name: "ヤミ・闇狼", desc: "闇夜を駆ける黒狼", ear: "wolf",
+  { id: "kuroookami", name: "おおかみ", desc: "闇夜を駆ける黒狼", ear: "wolf",
     body: "#3d4457", dark: "#232936", cream: "#cfd8dc", accent: "#e53935",
     outline: "#141a24", cheek: "#8f9bb5", price: 2600000,
     stats: { speed: 12, jump: 2, coin: 0 },
     duel: { hp: 12, atk: 15, def: 1 } },
-  { id: "honoogitsune", name: "ホノオ・炎狐", desc: "炎をまとう狐", ear: "fox",
+  { id: "honoogitsune", name: "きつね", desc: "炎をまとう狐", ear: "fox",
     body: "#e85d2a", dark: "#b53a12", cream: "#fff0e0", accent: "#ffd93b",
     outline: "#7a2408", cheek: "#ffb59d", price: 3800000,
     stats: { speed: 10, jump: 3, coin: 4 },
     duel: { hp: 14, atk: 13, def: 3 } },
-  { id: "tsukigitsune", name: "ツキ・月光狐", desc: "月光をまとう銀狐", ear: "fox",
+  { id: "tsukigitsune", name: "きつね", desc: "月光をまとう銀狐", ear: "fox",
     body: "#d9e2ec", dark: "#9fb3c8", cream: "#ffffff", accent: "#5e35b1",
     outline: "#71879c", cheek: "#ffc4d6", price: 5500000,
     stats: { speed: 8, jump: 6, coin: 8 },
     duel: { hp: 16, atk: 11, def: 6 } },
-  { id: "yuuyakekirin", name: "アカリ・夕焼けきりん", desc: "夕焼け色のきりん", ear: "giraffe",
+  { id: "yuuyakekirin", name: "きりん", desc: "夕焼け色のきりん", ear: "giraffe",
     body: "#f0a35e", dark: "#b56a2e", cream: "#fff3e0", accent: "#8e24aa",
     outline: "#7a4a1f", cheek: "#ffb59d", price: 8000000, scale: 1.1,
     stats: { speed: 7, jump: 7, coin: 5 },
     duel: { hp: 24, atk: 8, def: 7 } },
-  { id: "midorigame", name: "ノロ・緑がめ", desc: "のんびり屋のみどりがめ", ear: "turtle",
+  { id: "midorigame", name: "かめ", desc: "のんびり屋のみどりがめ", ear: "turtle",
     body: "#7fbf7a", dark: "#3d7a44", cream: "#f2fbe9", accent: "#ffb300",
     outline: "#2c5c33", cheek: "#ffc4d6", price: 65000, scale: 1.02,
     stats: { speed: 1, jump: 1, coin: 6 },
     duel: { hp: 40, atk: 4, def: 12 } },
-  { id: "hoshiusagi", name: "ルナ・星うさぎ", desc: "星模様の耳のうさぎ", ear: "rabbit",
+  { id: "hoshiusagi", name: "うさぎ", desc: "星模様の耳のうさぎ", ear: "rabbit",
     body: "#b39ddb", dark: "#7e57c2", cream: "#f3efff", accent: "#ffd93b",
     outline: "#54357d", cheek: "#ffabbb", price: 950000,
     stats: { speed: 5, jump: 9, coin: 4 },
@@ -809,7 +809,7 @@ export const RACE_KITES: RaceKiteDef[] = [
     color: "#ef5350", color2: "#ffffff", shape: "wing", lift: 1, speed: 1.04, handling: 1 },
   { id: "swallow", name: "つばめカイト", desc: "青いつばめ型。空中でよく曲がる", price: 150000,
     color: "#42a5f5", color2: "#e3f2fd", shape: "swallow", lift: 1.05, speed: 1.06, handling: 1.28 },
-  { id: "dragon", name: "リュウ・小翼ドラゴン", desc: "緑の龍型。高く速く滑空する", price: 900000,
+  { id: "dragon", name: "りゅう", desc: "緑の龍型。高く速く滑空する", price: 900000,
     color: "#26a69a", color2: "#ffd93b", shape: "dragon", lift: 1.22, speed: 1.1, handling: 1.05 },
   { id: "phoenix", name: "不死鳥カイト", desc: "炎の翼。滑空速度が高い", price: 3000000,
     color: "#fb8c00", color2: "#e53935", shape: "phoenix", lift: 1.15, speed: 1.14, handling: 1.16 },
@@ -1012,46 +1012,46 @@ export interface PetDef {
 export const PETS: PetDef[] = [
   { id: "none", name: "なし", desc: "ひとりで走る", price: 0,
     stats: { speed: 0, jump: 0, coin: 0 } },
-  { id: "hiyoko", name: "ピヨ・星羽ひよこ", desc: "星の羽根のひよこ", price: 2500,
+  { id: "hiyoko", name: "ひよこ", desc: "星の羽根のひよこ", price: 2500,
     stats: { speed: 0, jump: 2, coin: 0 } },
-  { id: "yukiusagi", name: "ユキミ・雪うさぎ", desc: "雪みたいに白いうさぎ", price: 9000,
+  { id: "yukiusagi", name: "うさぎ", desc: "雪みたいに白いうさぎ", price: 9000,
     stats: { speed: 4, jump: 0, coin: 0 } },
-  { id: "koneko", name: "スズ・鈴ねこ", desc: "元気いっぱいの子猫", price: 40000,
+  { id: "koneko", name: "こねこ", desc: "元気いっぱいの子猫", price: 40000,
     stats: { speed: 6, jump: 0, coin: 0 } },
-  { id: "dragon", name: "小翼ドラゴン", desc: "小さな翼のドラゴン", price: 240000,
+  { id: "dragon", name: "りゅう", desc: "小さな翼のドラゴン", price: 240000,
     stats: { speed: 0, jump: 4, coin: 5 } },
-  { id: "kujira", name: "ホシオ・星泳ぎクジラ", desc: "星空を泳ぐクジラ", price: 4000000,
+  { id: "kujira", name: "くじら", desc: "星空を泳ぐクジラ", price: 4000000,
     stats: { speed: 0, jump: 2, coin: 12 } },
-  { id: "kintori", name: "キン・黄金羽の鳥", desc: "黄金の羽根の鳥", price: 12000000,
+  { id: "kintori", name: "とり", desc: "黄金の羽根の鳥", price: 12000000,
     stats: { speed: 8, jump: 3, coin: 10 } },
-  { id: "mimizuku", name: "ヨルミ・夜みみずく", desc: "静かに羽ばたく夜の見張り", price: 60000,
+  { id: "mimizuku", name: "みみずく", desc: "静かに羽ばたく夜の見張り", price: 60000,
     stats: { speed: 3, jump: 3, coin: 0 } },
-  { id: "kurage", name: "クララ・星クラゲ", desc: "星明かりに透けるクラゲ", price: 800000,
+  { id: "kurage", name: "くらげ", desc: "星明かりに透けるクラゲ", price: 800000,
     stats: { speed: 0, jump: 5, coin: 4 } },
-  { id: "kame", name: "カメキチ・星甲羅かめ", desc: "甲羅に星を背負う亀", price: 1500000,
+  { id: "kame", name: "かめ", desc: "甲羅に星を背負う亀", price: 1500000,
     stats: { speed: 0, jump: 0, coin: 14 } },
-  { id: "minikart", name: "ミニカート号", desc: "星屑グランプリの小さなカート", price: 75000,
+  { id: "minikart", name: "かーと", desc: "星屑グランプリの小さなカート", price: 75000,
     stats: { speed: 7, jump: 1, coin: 3 } },
   // 定期追加 (2026-12-20): 星ほたるは腹の光を脈打たせて
   // 螺旋に飛び、ちび影狐はしっぽを振って跳びかかる
-  { id: "hotaru", name: "ホタルビ・星ほたる", desc: "腹の星明かりを脈打たせて飛ぶ", price: 180000,
+  { id: "hotaru", name: "ほたる", desc: "腹の星明かりを脈打たせて飛ぶ", price: 180000,
     stats: { speed: 2, jump: 3, coin: 6 } },
-  { id: "kageko", name: "カゲ・影子狐", desc: "影から生まれた小さな狐", price: 2800000,
+  { id: "kageko", name: "きつね", desc: "影から生まれた小さな狐", price: 2800000,
     stats: { speed: 6, jump: 2, coin: 8 } },
   // 期間限定ペット: fixed tags in the mid-high band,
   // effects inside the existing pet band
-  { id: "seiyakoji", name: "バンビ・クリスマスのこじか", desc: "鈴の首輪の小さな鹿", price: 7700000,
+  { id: "seiyakoji", name: "こじか", desc: "鈴の首輪の小さな鹿", price: 7700000,
     stats: { speed: 5, jump: 3, coin: 8 }, season: "christmas" },
-  { id: "kabocha-koumori", name: "カボ・南瓜夜のこうもり", desc: "南瓜色の羽の子こうもり", price: 7700000,
+  { id: "kabocha-koumori", name: "こうもり", desc: "南瓜色の羽の子こうもり", price: 7700000,
     stats: { speed: 7, jump: 2, coin: 6 }, season: "halloween" },
-  { id: "kagamimochi-usagi", name: "モチ・鏡餅うさぎ", desc: "鏡餅みたいに丸い白うさぎ", price: 7700000,
+  { id: "kagamimochi-usagi", name: "うさぎ", desc: "鏡餅みたいに丸い白うさぎ", price: 7700000,
     stats: { speed: 3, jump: 4, coin: 9 }, season: "newyear" },
-  { id: "sakura-koneko", name: "ハナミ・桜色のこねこ", desc: "花びら模様の子猫", price: 7700000,
+  { id: "sakura-koneko", name: "こねこ", desc: "花びら模様の子猫", price: 7700000,
     stats: { speed: 6, jump: 3, coin: 7 }, season: "sakura" },
   // 上位ペット (インフレ追随): the purse now runs to
   // billions, so the shelf needs a top rung; stats stay
   // under the shared speed/jump caps
-  { id: "seiza-ryu", name: "セイザ・星座のちび竜", desc: "背に星座を描いた小さな竜", price: 240000000,
+  { id: "seiza-ryu", name: "りゅう", desc: "背に星座を描いた小さな竜", price: 240000000,
     stats: { speed: 8, jump: 4, coin: 14 } },
 ];
 const PETS_BY_ID = new Map(PETS.map((d) => [d.id, d]));
@@ -1769,6 +1769,86 @@ export function emoteChoreography(
       player.pose = "glide";
     }
   }
+  // 購入エモートは名前どおりの動きにする（2026-12-24）:
+  // 手招きは前に出て招き、おじぎは深く頭を下げ、回転は回り続ける
+  if (emoteId) {
+    const e = bump(t);
+    const w = Math.sin(TAU * t * 3);
+    switch (emoteId) {
+      case "beckon": // 手招き: 前へ出て、くいくい招く
+        player.dx = 34 * e + 10 * Math.max(0, w) * e;
+        player.dy = -4 * Math.abs(w) * e;
+        player.rot = 0.28 * e + 0.12 * w * e;
+        player.pose = "crouch";
+        break;
+      case "shrug-dance": // 肩すくめ踊り: 肩をすくめて左右に揺れる
+        player.dx = 26 * Math.sin(TAU * t * 2) * e;
+        player.dy = -10 * Math.abs(Math.sin(TAU * t * 2)) * e;
+        player.rot = 0.3 * Math.sin(TAU * t * 2) * e;
+        player.sy = 1 - 0.12 * Math.abs(w) * e;
+        player.pose = "idle";
+        break;
+      case "doya-hop": // どや跳び: 胸を張って大きく跳ぶ
+        player.dx = 12 * e;
+        player.dy = -95 * Math.abs(Math.sin(Math.PI * t * 3)) * e;
+        player.rot = -0.22 * e;
+        player.sx = 1.12;
+        player.pose = "jump";
+        break;
+      case "hoshi-jump": // 星跳び: 星の形に跳ね回る
+        player.dx = 52 * Math.sin(TAU * t * 2) * e;
+        player.dy = -70 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
+        player.rot = TAU * easeIO(t) * e;
+        player.pose = "double";
+        break;
+      case "kurukuru": // くるくる回転: その場で何度も回る
+        player.dx = 0;
+        player.dy = -14 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
+        player.rot = TAU * 3 * easeIO(t);
+        player.pose = "double";
+        break;
+      case "ojigi": // 深いおじぎ: ゆっくり深く頭を下げる
+        player.dx = 8 * e;
+        player.dy = 12 * e;
+        player.rot = 0.95 * Math.pow(e, 1.2);
+        player.pose = "crouch";
+        break;
+      case "hanabi-dance": // 花火踊り: 弾けて跳ぶ
+        player.dx = 40 * Math.sin(TAU * t * 3) * e;
+        player.dy = -105 * Math.pow(Math.abs(Math.sin(Math.PI * t * 3)), 0.7) * e;
+        player.rot = 0.5 * Math.sin(TAU * t * 3) * e;
+        player.sx = 1 + 0.25 * e;
+        player.pose = "triple";
+        break;
+      case "tsuki-waltz": // 月夜のワルツ: 円を描いて回る
+        player.dx = 58 * Math.sin(TAU * t) * e;
+        player.dy = -26 * (1 - Math.cos(TAU * t)) / 2 * e -
+          18 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
+        player.rot = 0.35 * Math.sin(TAU * t) * e;
+        player.flip = Math.cos(TAU * t) < 0;
+        player.pose = "glide";
+        break;
+      case "ryusei-spin": // 流星スピン: 速く回って跳ぶ
+        player.dx = 44 * Math.sin(TAU * t * 2) * e;
+        player.dy = -85 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
+        player.rot = TAU * 2.5 * easeIO(t);
+        player.pose = "dash";
+        break;
+      case "seiza-bow": // 星座の礼: 円を描いて礼をする
+        player.dx = 36 * Math.sin(TAU * t) * e;
+        player.dy = -30 * Math.abs(Math.sin(Math.PI * t)) * e;
+        player.rot = 0.8 * Math.pow(bump(seg(t, 0.45, 1)), 1.1);
+        player.pose = "crouch";
+        break;
+      case "ginga-finale": // 銀河フィナーレ: 大きく舞う
+        player.dx = 72 * Math.sin(TAU * t * 2) * e;
+        player.dy = -80 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
+        player.rot = TAU * 2 * easeIO(t);
+        player.sx = 1 + 0.3 * e;
+        player.pose = "glide";
+        break;
+    }
+  }
   // the pet dances to the character's tempo, phase-shifted
   // by the pair, so its formation is re-timed per partner
   const petU = clamp01(
@@ -2095,7 +2175,7 @@ export const WEAPONS: WeaponDef[] = [
   { id: "starbow", name: "星の弓", desc: "遠くまでまっすぐ飛ぶ星の矢",
     price: 800, dmg: 13, cd: 0.43, pellets: 1, spread: 0, speed: 1320,
     range: 760, splash: 0, knock: 170, slow: 0, color: "#ffd93b", glow: "#fff9c4" },
-  { id: "windshot", name: "雷鳴の散弾銃", desc: "5発ばらまく近距離の雷鳴",
+  { id: "windshot", name: "雷の散弾銃", desc: "5発ばらまく近距離の雷鳴",
     price: 4000, dmg: 5, cd: 0.66, pellets: 5, spread: 0.074, speed: 1040,
     range: 430, splash: 0, knock: 90, slow: 0, color: "#a5d6a7", glow: "#e8f5e9" },
   { id: "flamestaff", name: "炎の杖", desc: "当たると爆ぜる火の玉",
@@ -2110,7 +2190,7 @@ export const WEAPONS: WeaponDef[] = [
   { id: "dragoncannon", name: "竜の砲", desc: "3発の爆炎弾を一度に放つ",
     price: 1500000, dmg: 13, cd: 0.72, pellets: 3, spread: 0.061, speed: 1060,
     range: 640, splash: 56, knock: 220, slow: 0, color: "#ef5350", glow: "#ffcdd2" },
-  { id: "starcannon", name: "星屑キャノン", desc: "星屑の大爆発を放つ大砲",
+  { id: "starcannon", name: "星の大砲", desc: "星屑の大爆発を放つ大砲",
     price: 6000000, dmg: 45, cd: 1.09, pellets: 1, spread: 0, speed: 1120,
     range: 700, splash: 118, knock: 420, slow: 0, color: "#ce93d8", glow: "#f3e5f5" },
   { id: "mameppou", name: "豆鉄砲", desc: "小さい豆をぱちぱち連射",
@@ -2119,10 +2199,10 @@ export const WEAPONS: WeaponDef[] = [
   { id: "hanabi", name: "花火筒", desc: "打ち上げ花火がぱっと爆ぜる",
     price: 1500, dmg: 12, cd: 0.63, pellets: 1, spread: 0, speed: 950,
     range: 540, splash: 64, knock: 200, slow: 0, color: "#ff4081", glow: "#fce4ec" },
-  { id: "shuriken", name: "風切り手裏剣", desc: "速くてまっすぐ、連投できる",
+  { id: "shuriken", name: "手裏剣", desc: "速くてまっすぐ、連投できる",
     price: 2500, dmg: 9, cd: 0.26, pellets: 1, spread: 0, speed: 1430,
     range: 620, splash: 0, knock: 60, slow: 0, color: "#b0bec5", glow: "#eceff1" },
-  { id: "mizudeppou", name: "激流水鉄砲", desc: "2条の水流で押し流す",
+  { id: "mizudeppou", name: "水鉄砲", desc: "2条の水流で押し流す",
     price: 6000, dmg: 6, cd: 0.15, pellets: 2, spread: 0.034, speed: 1120,
     range: 500, splash: 0, knock: 140, slow: 0, color: "#29b6f6", glow: "#e1f5fe" },
   { id: "dokubari", name: "毒吹き矢", desc: "当たると足が鈍る毒針",
@@ -2131,126 +2211,126 @@ export const WEAPONS: WeaponDef[] = [
   { id: "jishaku", name: "磁石弾", desc: "当たると大きく吹き飛ばす",
     price: 30000, dmg: 14, cd: 0.49, pellets: 1, spread: 0, speed: 1040,
     range: 600, splash: 0, knock: 520, slow: 0, color: "#ef5350", glow: "#ffebee" },
-  { id: "hikari", name: "光刃ブーメラン", desc: "光の刃が高速で飛ぶ",
+  { id: "hikari", name: "光のブーメラン", desc: "光の刃が高速で飛ぶ",
     price: 50000, dmg: 18, cd: 0.32, pellets: 1, spread: 0, speed: 1560,
     range: 680, splash: 0, knock: 120, slow: 0, color: "#fff176", glow: "#fffde7" },
-  { id: "ganseki", name: "岩石バズーカ", desc: "重い岩が爆ぜて吹き飛ばす",
+  { id: "ganseki", name: "岩の大砲", desc: "重い岩が爆ぜて吹き飛ばす",
     price: 120000, dmg: 31, cd: 0.91, pellets: 1, spread: 0, speed: 910,
     range: 580, splash: 70, knock: 380, slow: 0, color: "#8d6e63", glow: "#efebe9" },
   { id: "fubuki", name: "吹雪の扇", desc: "6枚の氷刃を扇状に放つ",
     price: 200000, dmg: 7, cd: 0.56, pellets: 6, spread: 0.089, speed: 1110,
     range: 460, splash: 0, knock: 70, slow: 0.6, color: "#b3e5fc", glow: "#e1f5fe" },
-  { id: "coilgun", name: "電磁コイルガン", desc: "超高速・超長射程の電磁弾",
+  { id: "coilgun", name: "電気の銃", desc: "超高速・超長射程の電磁弾",
     price: 500000, dmg: 22, cd: 0.59, pellets: 1, spread: 0, speed: 2170,
     range: 1100, splash: 0, knock: 240, slow: 0, color: "#7e57c2", glow: "#ede7f6" },
-  { id: "yougan", name: "溶岩ランチャー", desc: "溶岩弾2発が爆ぜる",
+  { id: "yougan", name: "溶岩の大砲", desc: "溶岩弾2発が爆ぜる",
     price: 900000, dmg: 20, cd: 0.8, pellets: 2, spread: 0.048, speed: 1010,
     range: 620, splash: 66, knock: 280, slow: 0, color: "#ff5722", glow: "#fbe9e7" },
-  { id: "kagebari", name: "影縫いの針", desc: "影を縫って長く鈍らせる",
+  { id: "kagebari", name: "影の針", desc: "影を縫って長く鈍らせる",
     price: 2000000, dmg: 24, cd: 0.42, pellets: 1, spread: 0, speed: 1630,
     range: 800, splash: 0, knock: 100, slow: 1.6, color: "#5e35b1", glow: "#ede7f6" },
-  { id: "ryusei", name: "流星ハンマー", desc: "流星の重さで叩き飛ばす",
+  { id: "ryusei", name: "流星の金槌", desc: "流星の重さで叩き飛ばす",
     price: 3500000, dmg: 52, cd: 1.23, pellets: 1, spread: 0, speed: 880,
     range: 520, splash: 54, knock: 560, slow: 0, color: "#ffa726", glow: "#fff3e0" },
-  { id: "arashi", name: "嵐の渦砲", desc: "渦巻く4発が爆ぜて押し流す",
+  { id: "arashi", name: "嵐の砲", desc: "渦巻く4発が爆ぜて押し流す",
     price: 8000000, dmg: 14, cd: 0.87, pellets: 4, spread: 0.068, speed: 1080,
     range: 660, splash: 48, knock: 300, slow: 0, color: "#26a69a", glow: "#e0f2f1" },
-  { id: "tokidokei", name: "時の砂時計砲", desc: "時の砂で動きを止める",
+  { id: "tokidokei", name: "砂時計の砲", desc: "時の砂で動きを止める",
     price: 15000000, dmg: 34, cd: 0.72, pellets: 1, spread: 0, speed: 1210,
     range: 760, splash: 40, knock: 160, slow: 2.2, color: "#d4af37", glow: "#fff8e1" },
-  { id: "ginga", name: "銀河キャノン", desc: "銀河の大爆発を放つ",
+  { id: "ginga", name: "銀河の大砲", desc: "銀河の大爆発を放つ",
     price: 40000000, dmg: 58, cd: 1.16, pellets: 1, spread: 0, speed: 1170,
     range: 780, splash: 130, knock: 480, slow: 0, color: "#ab47bc", glow: "#f3e5f5" },
-  { id: "shuuen", name: "終焉の星砲", desc: "星の終わりを告げる一撃",
+  { id: "shuuen", name: "大きな星砲", desc: "星の終わりを告げる一撃",
     price: 120000000, dmg: 77, cd: 1.44, pellets: 1, spread: 0, speed: 1060,
     range: 820, splash: 160, knock: 650, slow: 0, color: "#311b4d", glow: "#d1c4e9" },
   // ----- 近距離武器: swing an arc, lunge in, hit hard -----
   { id: "bokken", name: "けやきの木刀", desc: "近距離の基本。素早く振って押し込む",
     kind: "melee", price: 500, dmg: 14, cd: 0.38, pellets: 1, spread: 0, speed: 900,
     range: 108, splash: 0, knock: 190, slow: 0, color: "#a1887f", glow: "#d7ccc8" },
-  { id: "tantou", name: "星屑の短剣", desc: "短いリーチで矢継ぎ早に斬る",
+  { id: "tantou", name: "星の短剣", desc: "短いリーチで矢継ぎ早に斬る",
     kind: "melee", price: 1800, dmg: 17, cd: 0.27, pellets: 1, spread: 0, speed: 900,
     range: 100, splash: 0, knock: 110, slow: 0, color: "#ffd93b", glow: "#fff9c4" },
   { id: "ootsuchi", name: "鉄の大槌", desc: "重い一振りで大きく吹き飛ばす",
     kind: "melee", price: 9000, dmg: 32, cd: 0.78, pellets: 1, spread: 0, speed: 900,
     range: 114, splash: 30, knock: 460, slow: 0, color: "#90a4ae", glow: "#eceff1" },
-  { id: "tsukikage", name: "月影の太刀", desc: "月明かりの弧を描く鋭い斬撃",
+  { id: "tsukikage", name: "月の太刀", desc: "月明かりの弧を描く鋭い斬撃",
     kind: "melee", price: 45000, dmg: 37, cd: 0.44, pellets: 1, spread: 0, speed: 900,
     range: 124, splash: 10, knock: 230, slow: 0, color: "#b3e5fc", glow: "#e1f5fe" },
-  { id: "nagayari", name: "蒼氷の長槍", desc: "長いリーチで突き、足を鈍らせる",
+  { id: "nagayari", name: "氷の長槍", desc: "長いリーチで突き、足を鈍らせる",
     kind: "melee", price: 150000, dmg: 45, cd: 0.55, pellets: 1, spread: 0, speed: 900,
     range: 158, splash: 0, knock: 270, slow: 0.6, color: "#4fc3f7", glow: "#e1f5fe" },
-  { id: "ryuurin", name: "竜鱗の大斧", desc: "広い弧で薙ぎ払う竜の斧",
+  { id: "ryuurin", name: "大きな斧", desc: "広い弧で薙ぎ払う竜の斧",
     kind: "melee", price: 700000, dmg: 72, cd: 0.95, pellets: 1, spread: 0, speed: 900,
     range: 122, splash: 70, knock: 540, slow: 0, color: "#ef5350", glow: "#ffcdd2" },
-  { id: "sousei", name: "双星の刃", desc: "双刃の連撃。振る速さは随一",
+  { id: "sousei", name: "双子の刃", desc: "双刃の連撃。振る速さは随一",
     kind: "melee", price: 3000000, dmg: 54, cd: 0.32, pellets: 1, spread: 0, speed: 900,
     range: 114, splash: 20, knock: 200, slow: 0, color: "#ce93d8", glow: "#f3e5f5" },
-  { id: "oougama", name: "星屑の大鎌", desc: "大きな弧で刈り取る星屑の鎌",
+  { id: "oougama", name: "星の大鎌", desc: "大きな弧で刈り取る星屑の鎌",
     kind: "melee", price: 12000000, dmg: 90, cd: 0.85, pellets: 1, spread: 0, speed: 900,
     range: 148, splash: 90, knock: 400, slow: 0.4, color: "#ab47bc", glow: "#f3e5f5" },
-  { id: "shuuenken", name: "終焉の大剣", desc: "星の終わりを斬る大剣。一振りが重い",
+  { id: "shuuenken", name: "大きな大剣", desc: "星の終わりを斬る大剣。一振りが重い",
     kind: "melee", price: 60000000, dmg: 135, cd: 1.1, pellets: 1, spread: 0, speed: 900,
     range: 140, splash: 60, knock: 720, slow: 0, color: "#311b4d", glow: "#d1c4e9" },
   // ----- 新武器 (2026-12-19): コインの使い道を増やす高額帯 -----
-  { id: "kyokkou", name: "極光の連星砲", desc: "極光色の3連星弾。鈍らせる光",
+  { id: "kyokkou", name: "光の連射砲", desc: "極光色の3連星弾。鈍らせる光",
     price: 250000000, dmg: 36, cd: 0.92, pellets: 3, spread: 0.052, speed: 1180,
     range: 720, splash: 62, knock: 300, slow: 0.9, color: "#69f0ae", glow: "#e0f2f1" },
-  { id: "suisei", name: "彗星の狙撃銃", desc: "彗星の尾を引く超長射程の一撃",
+  { id: "suisei", name: "彗星の銃", desc: "彗星の尾を引く超長射程の一撃",
     price: 600000000, dmg: 120, cd: 1.6, pellets: 1, spread: 0, speed: 2400,
     range: 1300, splash: 0, knock: 420, slow: 0, color: "#80d8ff", glow: "#e1f5fe" },
-  { id: "amanogawa", name: "天の川ミサイル", desc: "天の川の星々が6発降り注ぐ",
+  { id: "amanogawa", name: "星のミサイル", desc: "天の川の星々が6発降り注ぐ",
     price: 1500000000, dmg: 30, cd: 1.05, pellets: 6, spread: 0.075, speed: 1120,
     range: 760, splash: 72, knock: 340, slow: 0, color: "#b388ff", glow: "#ede7f6" },
-  { id: "suiseikama", name: "彗星の双鎌", desc: "双鎌の連撃。速く、広く刈る",
+  { id: "suiseikama", name: "双子の鎌", desc: "双鎌の連撃。速く、広く刈る",
     kind: "melee", price: 300000000, dmg: 110, cd: 0.5, pellets: 1, spread: 0, speed: 900,
     range: 132, splash: 50, knock: 420, slow: 0.3, color: "#80d8ff", glow: "#e1f5fe" },
-  { id: "gingatachi", name: "銀河の大太刀", desc: "銀河を断つ大太刀。一振りが重い",
+  { id: "gingatachi", name: "銀河の太刀", desc: "銀河を断つ大太刀。一振りが重い",
     kind: "melee", price: 900000000, dmg: 180, cd: 0.95, pellets: 1, spread: 0, speed: 900,
     range: 150, splash: 80, knock: 800, slow: 0, color: "#ea80fc", glow: "#f3e5f5" },
-  { id: "hajimari", name: "始まりの星剣", desc: "終焉の先、始まりを斬る星の剣",
+  { id: "hajimari", name: "星の剣", desc: "終焉の先、始まりを斬る星の剣",
     kind: "melee", price: 3000000000, dmg: 260, cd: 1.2, pellets: 1, spread: 0, speed: 900,
     range: 156, splash: 70, knock: 950, slow: 0.5, color: "#ffd54f", glow: "#fff8e1" },
   // ----- 新武器 (2026-12-20 見た目スライス): 買える武器を
   // 増やし、価格帯と見た目の格（大きさ・光り方）を対応させる。
   // 強さは同価格帯と互角で、持てば有利になる程度。
-  { id: "gekko", name: "月光の連弩", desc: "月光色の矢を2条、速く放つ連弩",
+  { id: "gekko", name: "月の連弩", desc: "月光色の矢を2条、速く放つ連弩",
     price: 60000, dmg: 7, cd: 0.3, pellets: 2, spread: 0.03, speed: 1380,
     range: 700, splash: 0, knock: 110, slow: 0.3, color: "#9fa8da", glow: "#e8eaf6" },
-  { id: "enbu", name: "炎舞の双剣", desc: "炎をまとう双剣の舞う連撃",
+  { id: "enbu", name: "炎の双剣", desc: "炎をまとう双剣の舞う連撃",
     kind: "melee", price: 900000, dmg: 62, cd: 0.42, pellets: 1, spread: 0, speed: 900,
     range: 118, splash: 30, knock: 300, slow: 0, color: "#ff7043", glow: "#ffccbc" },
-  { id: "kyokusei", name: "極星の重砲", desc: "極星の光を束ねた重い一撃が爆ぜる",
+  { id: "kyokusei", name: "重い大砲", desc: "極星の光を束ねた重い一撃が爆ぜる",
     price: 800000000, dmg: 80, cd: 1.3, pellets: 1, spread: 0, speed: 1240,
     range: 860, splash: 90, knock: 560, slow: 0, color: "#fff59d", glow: "#ffffff" },
-  { id: "seikai", name: "星海の薙刀", desc: "星海を薙ぐ長い刃。弧もリーチも最大級",
+  { id: "seikai", name: "長い薙刀", desc: "星海を薙ぐ長い刃。弧もリーチも最大級",
     kind: "melee", price: 6000000000, dmg: 300, cd: 1.35, pellets: 1, spread: 0, speed: 900,
     range: 162, splash: 85, knock: 1000, slow: 0.4, color: "#4dd0e1", glow: "#e0f7fa" },
   // ----- 探索武器 (2026-12-20): 各階の東の野、技の壁の先の
   // 台座でだけ手に入る決闘・討伐戦用の武器。売買も取引も
   // できず、転生しても残る。強さは同格の店売り武器と互角
   // 以下で、持てば有利になる程度。最上位には届かない。
-  { id: "hisuiyabuki", name: "翡翠の吹き矢", desc: "翡翠の回廊・東の野の台座の武器。毒針で足を鈍らせる",
+  { id: "hisuiyabuki", name: "緑の吹き矢", desc: "翡翠の回廊・東の野の台座の武器。毒針で足を鈍らせる",
     price: 50000, dmg: 15, cd: 0.34, pellets: 1, spread: 0, speed: 1420,
     range: 740, splash: 0, knock: 110, slow: 0.6, color: "#2e7d6b", glow: "#b9f6ca",
     exploreOnly: "翡翠の回廊・東の野（二段ジャンプの壁の先の台座）" },
-  { id: "tasogarehou", name: "黄昏の散弾砲", desc: "黄昏の礼拝堂・東の野の台座の武器。夕焼け色の爆炎弾",
+  { id: "tasogarehou", name: "夕方の散弾砲", desc: "黄昏の礼拝堂・東の野の台座の武器。夕焼け色の爆炎弾",
     price: 400000, dmg: 23, cd: 0.62, pellets: 1, spread: 0, speed: 1080,
     range: 640, splash: 52, knock: 260, slow: 0, color: "#e08a3c", glow: "#ffe0b2",
     exploreOnly: "黄昏の礼拝堂・東の野（三段ジャンプの壁の先の台座）" },
-  { id: "souhyoujuu", name: "蒼氷の連射銃", desc: "蒼氷の聖堂・東の野の台座の武器。氷弾を速く連射する",
+  { id: "souhyoujuu", name: "氷の連射銃", desc: "蒼氷の聖堂・東の野の台座の武器。氷弾を速く連射する",
     price: 2500000, dmg: 21, cd: 0.48, pellets: 1, spread: 0, speed: 1680,
     range: 840, splash: 0, knock: 140, slow: 0.5, color: "#5fb4dd", glow: "#e1f5fe",
     exploreOnly: "蒼氷の聖堂・東の野（ダッシュのトゲ床の先の台座）" },
-  { id: "shinenhou", name: "深淵の渦砲", desc: "深淵の泉・東の野の台座の武器。渦巻く水弾が爆ぜる",
+  { id: "shinenhou", name: "渦の砲", desc: "深淵の泉・東の野の台座の武器。渦巻く水弾が爆ぜる",
     price: 10000000, dmg: 38, cd: 0.85, pellets: 1, spread: 0, speed: 1120,
     range: 720, splash: 92, knock: 380, slow: 0.8, color: "#33549e", glow: "#b3e5fc",
     exploreOnly: "深淵の泉・東の野（滑空の回廊の先の台座）" },
-  { id: "shionhou", name: "紫苑の星砲", desc: "紫苑の回廊・東の野の台座の武器。紫苑色の星弾が爆ぜる",
+  { id: "shionhou", name: "紫の星砲", desc: "紫苑の回廊・東の野の台座の武器。紫苑色の星弾が爆ぜる",
     price: 35000000, dmg: 48, cd: 1.0, pellets: 1, spread: 0, speed: 1140,
     range: 760, splash: 112, knock: 440, slow: 0, color: "#8e5bb5", glow: "#e1bee7",
     exploreOnly: "紫苑の回廊・東の野（星屑ロープの煙突の先の台座）" },
-  { id: "oukanken", name: "星冠の大剣", desc: "星冠への階段・東の野の台座の武器。星冠色の大剣",
+  { id: "oukanken", name: "冠の大剣", desc: "星冠への階段・東の野の台座の武器。星冠色の大剣",
     kind: "melee", price: 100000000, dmg: 105, cd: 1.0, pellets: 1, spread: 0, speed: 900,
     range: 146, splash: 70, knock: 700, slow: 0.3, color: "#c9a227", glow: "#fff8e1",
     exploreOnly: "星冠への階段・東の野（星屑ロープの煙突とダッシュのトゲ床の先の台座）" },
@@ -2262,26 +2342,26 @@ export const WEAPONS: WeaponDef[] = [
     price: 5000000, dmg: 34, cd: 0.9, pellets: 1, spread: 0, speed: 1150,
     range: 700, splash: 64, knock: 340, slow: 0, color: "#e53935", glow: "#ffcdd2",
     gambleOnly: "slot" },
-  { id: "ougonpachi", name: "黄金パチンコ砲", desc: "パチンコでだけ出る黄金の連射砲。金の玉を速く放つ",
+  { id: "ougonpachi", name: "金のパチンコ", desc: "パチンコでだけ出る黄金の連射砲。金の玉を速く放つ",
     price: 800000, dmg: 9, cd: 0.16, pellets: 1, spread: 0, speed: 1520,
     range: 640, splash: 0, knock: 90, slow: 0, color: "#ffb300", glow: "#fff8e1",
     gambleOnly: "pachinko" },
   // 期間限定武器: fixed tags in the 25,000,000 band,
   // strength level with same-band shop weapons — an
   // advantage, never a near-certain win
-  { id: "seiya-suzu", name: "クリスマスの鈴砲", desc: "鈴の音と一緒に星弾が3発跳ねる",
+  { id: "seiya-suzu", name: "クリスマスの鈴の大砲", desc: "鈴の音と一緒に星弾が3発跳ねる",
     price: 25000000, dmg: 13, cd: 0.82, pellets: 3, spread: 0.05, speed: 1150,
     range: 720, splash: 46, knock: 260, slow: 0.4, color: "#c62828", glow: "#fff8e1",
     season: "christmas" },
-  { id: "kabocha-tane", name: "南瓜の種砲", desc: "南瓜の種が爆ぜて広がる",
+  { id: "kabocha-tane", name: "南瓜の種の大砲", desc: "南瓜の種が爆ぜて広がる",
     price: 25000000, dmg: 40, cd: 0.95, pellets: 1, spread: 0, speed: 1100,
     range: 700, splash: 96, knock: 380, slow: 0, color: "#e65100", glow: "#ffe0b2",
     season: "halloween" },
-  { id: "hamaya-yumi", name: "破魔矢の弓", desc: "まっすぐ速い破魔の矢",
+  { id: "hamaya-yumi", name: "魔除けの弓", desc: "まっすぐ速い破魔の矢",
     price: 25000000, dmg: 30, cd: 0.62, pellets: 1, spread: 0, speed: 1750,
     range: 980, splash: 0, knock: 220, slow: 0.5, color: "#f9a825", glow: "#fff8e1",
     season: "newyear" },
-  { id: "hanafubuki-ougi", name: "花吹雪の扇砲", desc: "花びらの刃が扇状に舞う",
+  { id: "hanafubuki-ougi", name: "花の扇の大砲", desc: "花びらの刃が扇状に舞う",
     price: 25000000, dmg: 9, cd: 0.58, pellets: 5, spread: 0.08, speed: 1180,
     range: 620, splash: 0, knock: 90, slow: 0.6, color: "#f48fb1", glow: "#fce4ec",
     season: "sakura" },
@@ -5981,7 +6061,7 @@ export const ABILITIES: AbilityDef[] = [
     id: "rope", name: "星屑ロープ", short: "ロープ",
     cost: 10200000, soldAt: 5, requiredFor: 6,
     desc: "星屑の結晶にロープを掛けて振り子で渡り、登れる",
-    how: "結晶の近くで攻撃ボタン、↑でロープを縮めて登る、跳んで離す",
+    how: "光る結晶の近くでFキー。↑を押し続けると登り、左右で振れる。Fキーでもう一度押すと離れる",
     where: "次の煙突は星屑ロープで登ってそのまま進む",
   },
 ];
@@ -7674,9 +7754,11 @@ export function buildWorld(): Scene {
     for (let k = 0; k < 9; k++) {
       if (k === 1) continue;
       const sx = S + 900 + k * 2600;
-      plat(sx, F - (shelfH[k] as number), 280,
-        k % 2 ? "platform" : "cloud", true);
-      spring(sx + 140, F, 1600);
+      const sh = shelfH[k] as number;
+      plat(sx, F - sh, 280, k % 2 ? "platform" : "cloud", true);
+      // 棚へは段々で登る（ジャンプ台は置かない）
+      plat(sx - 300, F - Math.round(sh / 3), 220, "platform", true);
+      plat(sx - 150, F - Math.round(sh * 2 / 3), 220, "cloud", true);
     }
     // hidden caches, richer the further east they sleep;
     // one star shard on a high shelf near the far end
@@ -7687,8 +7769,9 @@ export function buildWorld(): Scene {
       { id: `explore-c${id}-4`, x: E - 900, y: F - 38, base: base * 16 },
     );
     plat(S + 16800, F - 560, 240, "cloud", true);
+    plat(S + 16480, F - 200, 220, "platform", true);
+    plat(S + 16640, F - 380, 220, "cloud", true);
     shards.push({ id: `explore-s${id}`, x: S + 16920, y: F - 600, base });
-    spring(S + 16920, F, 1900);
     // branching structure (2026-12-22): an upper shelf
     // route runs over the ground route in every segment
     // east of the technique gate, with a connecting step
@@ -7702,9 +7785,9 @@ export function buildWorld(): Scene {
       plat(S + 300 + k * 2600, F - uh, 560,
         k % 2 ? "cloud" : "platform", true);
       plat(S + 1020 + k * 2600, F - (uh - 210), 320, "cloud", true);
-      // k=6 spring stands east of the cave alcove roof
-      // so its launch is not capped by the roof edge
-      spring(S + 560 + k * 2600 + (k === 6 ? 140 : 0), F, 1750);
+      // 上の道へは段々で登る
+      plat(S + 60 + k * 2600, F - 210, 220, "platform", true);
+      plat(S + 200 + k * 2600, F - 420, 220, "cloud", true);
     }
     // a find on the upper route itself (2026-12-22): the
     // shelf road east of the technique gate carries its
@@ -7719,36 +7802,27 @@ export function buildWorld(): Scene {
       id: `explore-upper${id}`, x: S + 10980, y: F - upperUh - 38,
       base: base * 4,
     });
-    // 洞窟の天井と垂れ壁 (2026-12-23): east of the gate the
-    // field roof closes into cave segments with gaps, hanging
-    // rock pillars split the upper route from the ground
-    // route, and low rock steps break the floor line. The
-    // ground itself never breaks, every hanging pillar ends
-    // well above head height, and the far lookout segment
-    // stays open to the sky for its spring.
+    // 各階右端の探索地形（2026-12-24）: 天井で閉じず、
+    // 段丘・橋・縦穴状の分岐で複雑にする。地上の帰り道は
+    // 常に開き、上の道は段々と橋でつながり、技で開く近道は
+    // 各階の技の門の先にある。隠し部屋は偽壁の奥。
     for (let k = 0; k < 6; k++) {
       const cx = S + 5800 + k * 2600;
-      // floor 6's carved chimney stands in segment 2
-      // (S+11800, ledge 1180): that segment's ceiling ends
-      // west of the chimney mouth and its rock step moves
-      // west too, so the cave never caps or blocks the
-      // chimney climb
       const chimneySeg = id === 6 && k === 2;
+      // 段丘: 低い石段から高い棚へ、向きを変えながら登る
+      plat(cx, F - 240, 340, "platform", true);
+      plat(cx + 420, F - 470, 320, "cloud", true);
+      plat(cx + (chimneySeg ? 120 : 820), F - 700, 340, "platform", true);
+      plat(cx + 1180, F - 930, 300, "cloud", true);
+      // 橋: 次の段丘へ渡る細い橋（下は地上の帰り道）
+      plat(cx + 1560, F - 930, 760, "platform", true);
+      // 石の柱は橋の支えとしてだけ置き、頭上は塞がない
+      solids.push({ x: cx + 1880, y: F - 930, w: 44, h: 620, kind: "brick" });
+      // 低い石段で地上の単調さを崩す（歩いて越えられる）
       solids.push({
-        x: cx, y: F - 1180, w: chimneySeg ? 700 : 1500, h: 60,
+        x: cx + (chimneySeg ? 120 : 760), y: F - 90, w: 180, h: 90,
         kind: "brick",
       });
-      solids.push({
-        x: cx + 420, y: F - 1120, w: 56, h: 560, kind: "brick",
-      });
-      solids.push({
-        x: cx + 1080, y: F - 1120, w: 56, h: 380, kind: "brick",
-      });
-      solids.push({
-        x: cx + (chimneySeg ? 120 : 760), y: F - 120, w: 180, h: 120,
-        kind: "brick",
-      });
-      plat(cx + 180, F - 900, 300, "platform", true);
     }
     // a stair tower in the middle stretch: four shelves
     // climbing to a lookout, the slow way up beside the
@@ -7762,33 +7836,31 @@ export function buildWorld(): Scene {
     fakeWalls.push({ x: S + 9200, y: F - 260, w: 44, h: 260 });
     fakeWalls.push({ x: S + 9800, y: F - 260, w: 44, h: 260 });
     plat(S + 9180, F - 282, 690, "platform");
-    // caveBranch (2026-12-23): a second, higher branch
-    // east of the hidden room — stalactite pillars split
-    // it from the ground route, a fake-wall alcove hides
-    // a cache, and a westward spring at its end is the
-    // shortcut back over ground already walked. Every
-    // pillar ends above head height; the ground route
-    // underneath stays open for the easy return.
+    // 高い分岐: 段々で登る棚の道と、偽壁の奥の隠し部屋。
+    // 帰りは棚を西へ歩いて地上へ降りる。
     for (let k = 0; k < 3; k++) {
       const bx = S + 11200 + k * 1500;
-      solids.push({ x: bx, y: F - 1040, w: 52, h: 420, kind: "brick" });
-      plat(bx + 180, F - 700, 340, k % 2 ? "cloud" : "platform", true);
-      plat(bx + 620, F - 880, 300, "platform", true);
+      plat(bx, F - 300, 300, "platform", true);
+      plat(bx + 360, F - 560, 320, k % 2 ? "cloud" : "platform", true);
+      plat(bx + 760, F - 820, 340, "platform", true);
     }
     fakeWalls.push({ x: S + 15800, y: F - 300, w: 44, h: 300 });
     plat(S + 15780, F - 322, 340, "platform");
     caches.push({ id: `explore-cave${id}`, x: S + 16100, y: F - 38, base: base * 6 });
-    spring(S + 16400, F, 1750, -760);
+    plat(S + 16260, F - 260, 300, "cloud", true);
+    plat(S + 16020, F - 520, 300, "platform", true);
     // a patrol ferry on the upper route and a westward
     // spring far east: the shortcut back over ground
     // already walked, earned by reaching the deep field
     patrol(S + 15400, F - 860, 900, -140, 190, 5.2, id * 0.7);
-    spring(S + 20500, F, 1900, -680);
-    // far lookout: the highest shelf in the field, a
-    // spring at its foot and the deepest reward on top
+    // 帰りの棚: 深部から西へ歩いて帰れる高い道
+    plat(S + 20200, F - 300, 340, "platform", true);
+    plat(S + 20560, F - 560, 340, "cloud", true);
+    // far lookout: 段々で登る最深部の見晴らし棚
     plat(S + 21400, F - 1080, 380, "cloud", true);
     plat(S + 21060, F - 820, 280, "platform", true);
-    spring(S + 21760, F, 2250);
+    plat(S + 20820, F - 300, 260, "platform", true);
+    plat(S + 20980, F - 560, 260, "cloud", true);
     for (const r of EXPLORE_REWARDS.filter((d) => d.floor === id))
       rewards.push({
         id: r.id,
@@ -7872,11 +7944,10 @@ export function buildWorld(): Scene {
         x: G - 80, y: F - 760, w: 24, h: 760, kind: "brick", icon: "glide",
       });
       solids.push({ x: G - 144, y: F - 520, w: 64, h: 22, kind: "brick", icon: "glide" });
-      spring(G + 320, F, 2200); // the way back west over the wall
-      // westward spring on the landing's west end: the
-      // walk home glides back over the spiked shelves
-      // instead of dropping onto them
-      spring(G + 80, F - 760, 1250, -900);
+      // 帰りは段々を登って着地棚へ戻り、滑空で西へ渡る
+      plat(G + 420, F - 260, 240, "platform", true);
+      plat(G + 260, F - 520, 240, "cloud", true);
+      plat(G + 120, F - 700, 200, "platform", true);
       pedX = G + 800;
     } else if (id === 5 || id === 6) {
       // 星屑ロープ: a chimney whose rest ledge sits past
@@ -7893,7 +7964,8 @@ export function buildWorld(): Scene {
       // a jump crosses the chimney wall top to the rest
       // cloud — the east field is walked home, never a
       // one-way trip past a wall with no return
-      spring(G + 410, F, 1950);
+      plat(G + 520, F - 240, 240, "platform", true);
+      plat(G + 400, F - (rest - 240), 220, "cloud", true);
       if (id === 6) {
         solids.push({
           x: G + 696, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 100,
@@ -8312,7 +8384,7 @@ export function buildWorld(): Scene {
       wall(1454, F, 900, "wallkick");
       plat(1344, F - 590, 110, "cloud");
       plat(1060, F - 680, 240, "cloud");
-      // cave ceiling over the west rest cloud: the cloud is
+      // rock lintel over the west rest cloud: the cloud is
       // reached from the chimney rest ledge, never from the
       // ground — triple+glide+wall-kick bonks the rock, so
       // 星屑ロープ stays the only way up the chimney
@@ -9069,6 +9141,9 @@ export class Game {
   private ropeAnchor: { x: number; y: number } | null = null;
   private ropeLen = 0;
   private ropeCdUntil = 0;
+  private ropeAttachAt = 0;
+  private ropeJumpArmed = false; // ↑を一度離してから押し直すと跳んで離れる
+  private ropeToastAt = 0;
   private prevAttackInput = false;
   private ropeAnchorCache: { x: number; y: number }[] | null = null;
   private lastKickLock = 0;
@@ -10877,19 +10952,26 @@ private bubbleCache: {
     const a = this.auto as AutoState;
     let jump = false, left = false, right = false, attack = false;
     if (a.rel > 0) a.rel -= 1;
-    if (h > topH - 45 && this.ropeAnchor) {
+    if (h > topH - 12 && this.ropeAnchor) {
       attack = a.rel === 0;
       if (attack) a.rel = 8;
       left = cx > centerX + 12; right = cx < centerX - 12;
-    } else if (h > topH - 45) {
+    } else if (h > topH - 12) {
       left = cx > centerX + 12; right = cx < centerX - 12;
     } else if (this.ropeAnchor) {
       jump = true;
       left = cx > centerX + 7; right = cx < centerX - 7;
-      if (this.ropeLen <= 100) {
-        attack = a.rel === 0;
-        if (attack) a.rel = 8;
-        jump = false;
+      if (this.ropeLen <= 45) {
+        // 上に次の結晶があるときだけ離して掛け替える。
+        // 最上段の結晶では離さず、中心へ寄せて乗り移る
+        const higher = this.ropeAnchors().some((an) =>
+          an.y < (this.ropeAnchor?.y ?? 0) - 150 &&
+          Math.abs(an.x - (this.px + PW / 2)) < 420);
+        if (higher) {
+          attack = a.rel === 0;
+          if (attack) a.rel = 8;
+          jump = false;
+        }
       }
     } else if (this.grounded) {
       jump = true;
@@ -15770,7 +15852,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.lastSafe = { x: this.px, y: this.py };
     this.snapPet();
     this.camX = Math.max(0, Math.min(WORLD_W - this.viewW, spawn.x - this.viewW / 2));
-    this.camY = ARENA_Y - this.viewH * 0.86;
+    this.camY = ARENA_Y - this.viewH * 0.94;
     this.district = "決闘場";
     this.districtId = 9;
     this.aimAngle = this.facing === 1 ? 0 : Math.PI;
@@ -15865,6 +15947,26 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.emitHud();
     return true;
   }
+  // 直接の機械レート戦: レート相当の強さの機械と1対1。
+  // この試合だけレートが動く（精算は既存の機械戦精算）。
+  // 通常の機械戦（enterCpuArena）ではレートは動かない。
+  enterCpuRatedArena(
+    mapSel = 0, rule: WeaponRule = "all",
+  ): boolean {
+    const skill = this.cpuSkillForRating(this.rating);
+    const ok = this.enterCpuArena(
+      Math.round(skill), "cpu", 2, rule, mapSel);
+    if (!ok) return false;
+    this.cpuRatingEq = this.rating;
+    this.cpuSkill = skill;
+    this.banner = this.modeLabel();
+    this.bannerUntil = this.time + 2.4;
+    this.toast(
+      `レート${this.rating}相当の機械と対戦。勝てばレートが上がり、負ければ下がる`,
+    );
+    this.emitHud();
+    return true;
+  }
   // 観戦: sit in the stands and watch the online duel.
   // The spectator never registers as a fighter (presence
   // reports inArena=false), cannot fire or be hit, and the
@@ -15904,7 +16006,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.lastSafe = { x: this.px, y: this.py };
     this.snapPet();
     this.camX = Math.max(0, FLOOR_W / 2 - this.viewW / 2);
-    this.camY = ARENA_Y - this.viewH * 0.86;
+    this.camY = ARENA_Y - this.viewH * 0.94;
     this.district = "決闘場・観戦席";
     this.districtId = 9;
     this.banner = `観戦中・${this.arenaMap().name}`;
@@ -16090,7 +16192,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     // countdown and must never freeze the fox or paint a
     // giant number (the old rated wait did both)
     const remain = this.countdownUntil - this.time;
-    return this.inArena && !this.spectating && remain > 0 && remain <= 3.5;
+    return ((this.inArena && !this.spectating) || !!this.rivalGhost) &&
+      remain > 0 && remain <= 3.5;
   }
   // seconds of opponent search before the CPU takes over
   private duelWaitLimit() {
@@ -17528,74 +17631,93 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.ropeAnchorCache = out;
     return out;
   }
+  // いま掛かる結晶（表示と発射で同じ判定を使う）
+  ropeTarget(): { x: number; y: number } | null {
+    if (this.inArena || !this.has("rope") || this.ropeAnchor) return null;
+    const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    let best: { x: number; y: number } | null = null;
+    for (const minAbove of [150, 40]) {
+      best = null;
+      for (const a of this.ropeAnchors()) {
+        if (a.y > cy - minAbove) continue;
+        if (Math.abs(a.x - cx) > 400) continue;
+        const d = Math.hypot(a.x - cx, a.y - cy);
+        if (d < 580 && (!best || a.y < best.y)) best = a;
+      }
+      if (best) break;
+    }
+    return best;
+  }
   private tryRope(): boolean {
     if (this.inArena || !this.has("rope")) return false;
     if (this.time < this.ropeCdUntil) return false;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
     if (this.ropeAnchor) {
-      // let go with the swing's momentum kept
       this.ropeAnchor = null;
       this.ropeLen = 0;
       this.ropeCdUntil = this.time + 0.12;
       this.sfx("dash");
       return true;
     }
-    let best: { x: number; y: number } | null = null;
-    let bestD = 470;
-    // prefer a crystal well above: re-throwing at the
-    // crystal just climbed to would loop in place
-    for (const minAbove of [180, 60]) {
-      best = null; bestD = 470;
-      for (const a of this.ropeAnchors()) {
-        if (a.y > cy - minAbove) continue;
-        if (Math.abs(a.x - cx) > 320) continue;
-        const d = Math.hypot(a.x - cx, a.y - cy);
-        // highest crystal in range wins: climbing a chain
-        // always throws to the next crystal up, never back
-        // to the one just climbed to
-        if (d < 470 && (!best || a.y < best.y)) {
-          bestD = d; best = a;
-        }
+    const best = this.ropeTarget();
+    if (!best) {
+      // 届かない理由を出す（無反応にしない）
+      if (this.time - this.ropeToastAt > 1.4 &&
+          this.ropeAnchors().some((a) =>
+            Math.abs(a.x - cx) < 900 && Math.abs(a.y - cy) < 900)) {
+        this.ropeToastAt = this.time;
+        this.toast("結晶が遠い。結晶の真下へ近づいてFキー");
       }
-      if (best) break;
+      return false;
     }
-    if (!best) return false;
+    const bestD = Math.hypot(best.x - cx, best.y - cy);
     this.ropeAnchor = best;
-    this.ropeLen = Math.max(120, Math.min(460, bestD));
+    this.ropeLen = Math.max(80, Math.min(540, bestD * 0.94));
     this.ropeCdUntil = this.time + 0.12;
+    this.ropeAttachAt = this.time;
+    this.ropeJumpArmed = false;
     this.gliding = false;
+    this.grounded = false;
+    if (this.vy > -240) this.vy = -240; // 地面からでも持ち上がる
     this.triggerMotion("attack");
     this.sfx("flare");
-    this.burst(best.x, best.y, "#80deea", 8, 130);
+    this.burst(best.x, best.y, "#80deea", 10, 150);
     return true;
   }
   private updateRope(dt: number) {
     if (!this.ropeAnchor) return;
     const a = this.ropeAnchor;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
-    // jump lets go and converts the swing into a leap
-    if (this.jumpBuffer > 0 && this.time >= this.ropeCdUntil) {
+    // ↑を一度離してから押し直したときだけ跳んで離れる。
+    // 押し続けは登り（最初の押しで離れてしまう不具合の是正）
+    if (!this.input.jump) this.ropeJumpArmed = true;
+    if (this.ropeJumpArmed && this.jumpBuffer > 0 &&
+        this.time - this.ropeAttachAt > 0.3 &&
+        this.time >= this.ropeCdUntil) {
       this.ropeAnchor = null;
       this.ropeLen = 0;
       this.ropeCdUntil = this.time + 0.12;
-      this.vy = Math.min(this.vy, -640);
-      this.vx *= 1.25;
+      this.vy = Math.min(this.vy, -680);
+      this.vx *= 1.3;
       this.jumpBuffer = 0;
       this.triggerMotion("double");
       this.sfx("djump");
       return;
     }
-    // ↑ shortens the rope (climb), ↓ pays it out
-    if (this.input.jump)
-      this.ropeLen = Math.max(90, this.ropeLen - 300 * dt);
+    if (this.input.jump) {
+      this.ropeLen = Math.max(30, this.ropeLen - 430 * dt);
+      // 縮める力で体も結晶へ引き上げる
+      const dx0 = a.x - cx, dy0 = a.y - cy;
+      const d0 = Math.max(1, Math.hypot(dx0, dy0));
+      this.vx += (dx0 / d0) * 900 * dt;
+      this.vy += (dy0 / d0) * 1500 * dt;
+    }
     if (this.input.down)
-      this.ropeLen = Math.min(480, this.ropeLen + 300 * dt);
+      this.ropeLen = Math.min(560, this.ropeLen + 380 * dt);
     const dx = cx - a.x, dy = cy - a.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
     const ux = dx / dist, uy = dy / dist;
     if (dist > this.ropeLen) {
-      // pull back onto the rope circle, kill radial speed:
-      // what remains is the pendulum swing
       const pull = dist - this.ropeLen;
       this.px -= ux * pull;
       this.py -= uy * pull;
@@ -17605,10 +17727,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.vy -= radial * uy;
       }
     }
-    // leaning pumps the swing
     const move = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
-    this.vx += move * 900 * dt;
-    if (this.grounded) { this.ropeAnchor = null; this.ropeLen = 0; }
+    this.vx += move * 1900 * dt;
   }
   // 武器の攻撃は決闘と試し跳びの庭だけ。通常ステージでは
   // 攻撃キーで武器は出ない（星屑ロープだけは塔でも使う）
@@ -20820,7 +20940,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.toast(`${newSeals.map((x) => x.name).join("・")}を手に入れた`);
     else if (isNewBest && prevBest !== null)
       this.toast(`最速を塗り替えた。影狐の走りも速くなった`);
-    this.enterCourse(c.id, true);
+    if (!rival) this.enterCourse(c.id, true);
     this.confetti(this.px + PW / 2, this.py, 70);
     // coin fountain over the fox: the lump sum made visible.
     // Count follows the quality budget (fxLevel) and the
@@ -20874,6 +20994,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         24,
       );
       if (diff >= 0) this.confetti(this.px + PW / 2, this.py - 40, 50);
+      this.finishRivalRace(diff >= 0, diff >= 0
+        ? `「${rival.name}」に${diff.toFixed(2)}秒勝った`
+        : `「${rival.name}」に${(-diff).toFixed(2)}秒負けた`);
+      return;
     }
     this.emitHud();
   }
@@ -21844,8 +21968,17 @@ if ((this.save.quality === "auto" || this.normal) &&
           // stepped, so a best time means the same thing
           // at every frame rate (frame dt would drift by
           // the accumulator remainder each frame)
-          if (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded)
+          if (this.rivalGhost && !this.countingDown())
             this.timer += stepped;
+          else if (this.timer > 0 || Math.abs(this.vx) > 5 || !this.grounded)
+            this.timer += stepped;
+          if (this.rivalGhost && this.rivalLimit > 0 &&
+              this.timer >= this.rivalLimit) {
+            const name = this.rivalGhost.name;
+            const gt = this.rivalGhost.time;
+            this.finishRivalRace(false,
+              `時間切れ。「${name}」${gt.toFixed(2)}秒に届かなかった`);
+          }
         }
         this.recAcc += stepped;
         if (this.recAcc >= 0.08) {
@@ -23551,6 +23684,19 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.py + PH > sp.y + 2 && this.py < sp.y + sp.h
         ) {
           this.triggerMotion("hurt");
+          if (this.rivalGhost && this.activeCourseId) {
+            // 競争のときだけ棘でノックバック＋3秒加算。
+            // 競争以外では棘のダメージはない
+            this.timer += 3;
+            this.vx = -this.facing * 430;
+            this.vy = -540;
+            this.grounded = false;
+            this.invuln = 1;
+            this.shake = Math.max(this.shake, 7);
+            this.toast("棘に触れた。3秒加算");
+            this.sfx("die");
+            break;
+          }
           if (this.activeCourseId) {
             this.toast("トゲに触れた");
             this.shake = Math.max(this.shake, 7);
@@ -25092,7 +25238,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     profT[2] = performance.now();
     this.drawDynamicSolids(viewW);
     this.drawProps(viewW);
-    if (!this.perf) this.drawCaveDressing(viewW);
     this.drawRopeAnchors(viewW);
     this.drawWallShadow(viewW);
     if (!layered && !this.perf && !this.light) this.drawSealHall(viewW);
@@ -25421,8 +25566,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillText(String(n), cssW / 2, cssH / 2 - 40);
         ctx.font = `900 23px ${FONT}`;
         ctx.fillStyle = "#ffffff";
-        ctx.strokeText(this.modeLabel(), cssW / 2, cssH / 2 + 24);
-        ctx.fillText(this.modeLabel(), cssW / 2, cssH / 2 + 24);
+        ctx.strokeText(this.rivalGhost ? "競争開始" : this.modeLabel(), cssW / 2, cssH / 2 + 24);
+        ctx.fillText(this.rivalGhost ? "競争開始" : this.modeLabel(), cssW / 2, cssH / 2 + 24);
         ctx.restore();
       }
       // in-place expiry: filter() allocated a fresh array
@@ -27132,6 +27277,8 @@ if ((this.save.quality === "auto" || this.normal) &&
   private serverNowAt = 0;
   private serverNowLocalAt = 0;
   private rivalGhost: RivalGhost | null = null;
+  private rivalReturn: { x: number; y: number } | null = null;
+  private rivalLimit = 0; // 時間切れまでの秒数
   private ownEmote = "";
   private ownEmoteUntil = 0;
 
@@ -27207,15 +27354,46 @@ if ((this.save.quality === "auto" || this.normal) &&
         };
     }
     this.rivalGhost = ghost;
-    if (ghost)
+    if (ghost) {
+      // 競争はアスレの開始位置へ飛んで、3・2・1で一斉開始。
+      // 終わったら元の場所へ戻る。放置でも時間切れで決着する
+      this.rivalReturn = { x: this.px, y: this.py + PH };
+      this.rivalLimit = Math.max(25, ghost.time + 15);
+      this.inArena = false;
+      this.inPractice = false;
+      this.enterCourse(ghost.courseId, true);
+      this.timer = 0;
+      this.countdownUntil = this.time + 3;
+      this.banner = `競争「${ghost.name}」${ghost.time.toFixed(2)}秒`;
+      this.bannerUntil = this.time + 2.6;
       this.toast(
-        `ライバルゴースト「${ghost.name}」${ghost.time.toFixed(2)}秒と競争開始`,
+        `「${ghost.name}」と競争。3・2・1で開始、棘に触れると3秒加算`,
       );
+      this.sfx("start");
+    } else {
+      this.rivalLimit = 0;
+      this.rivalReturn = null;
+    }
     this.emitHud();
   }
 
   rivalGhostInfo(): RivalGhost | null {
     return this.rivalGhost;
+  }
+  // 競争の決着: 結果を出して元の場所へ戻る（終了できない状態を残さない）
+  private finishRivalRace(won: boolean, detail: string) {
+    const ret = this.rivalReturn;
+    this.rivalGhost = null;
+    this.rivalLimit = 0;
+    this.rivalReturn = null;
+    this.countdownUntil = 0;
+    this.activeCourseId = 0;
+    this.banner = won ? "競争に勝った！" : "競争に負けた…";
+    this.bannerUntil = this.time + 3;
+    this.toast(detail);
+    this.sfx(won ? "clear" : "die");
+    if (ret) this.moveTo(ret.x + PW / 2, ret.y);
+    this.emitHud();
   }
 
   // the stamp bubble over the player's own fox; the app also
@@ -27955,51 +28133,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.restore();
   }
 
-  // 洞窟の地形: rock teeth under thick stone and crystal
-  // clusters in the walls, so floors read as a carved cave
-  // the route winds through (user 2026-12-23). Decoration
-  // only — collision never changes.
-  private drawCaveDressing(viewW: number) {
-    const ctx = this.ctx;
-    const x0 = this.camX - 80, x1 = this.camX + viewW + 80;
-    const y0 = this.camY - 80, y1 = this.camY + this.viewH + 80;
-    for (const sol of this.scene.solids) {
-      if (sol.oneWay || sol.kind === "barrier" || sol.h < 60) continue;
-      if (sol.x + sol.w < x0 || sol.x > x1 ||
-          sol.y + sol.h < y0 || sol.y > y1) continue;
-      // stalactite teeth along the underside
-      ctx.fillStyle = "rgba(38,32,54,0.55)";
-      const teeth = Math.min(14, Math.floor(sol.w / 54));
-      for (let i = 0; i < teeth; i++) {
-        const tx = sol.x + 18 + i * 54 +
-          ((sol.x * 7 + i * 31) % 17);
-        const tl = 16 + ((sol.y + i * 23) % 22);
-        ctx.beginPath();
-        ctx.moveTo(tx - 9, sol.y + sol.h);
-        ctx.lineTo(tx + 9, sol.y + sol.h);
-        ctx.lineTo(tx, sol.y + sol.h + tl);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (!this.flat && sol.h >= 150) {
-        // crystal cluster embedded in the wall face
-        const gx = sol.x + sol.w / 2, gy = sol.y + 64;
-        ctx.fillStyle = "rgba(128,222,234,0.8)";
-        for (const [ox, len, tilt] of
-            [[-12, 30, -0.4], [0, 44, 0], [12, 26, 0.4]] as const) {
-          ctx.save();
-          ctx.translate(gx + ox, gy);
-          ctx.rotate(tilt);
-          ctx.beginPath();
-          ctx.moveTo(-6, 0); ctx.lineTo(0, -len); ctx.lineTo(6, 0);
-          ctx.lineTo(0, 8);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-    }
-  }
   private drawRopeAnchors(viewW: number) {
     const ctx = this.ctx;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
@@ -28007,8 +28140,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (a.x < this.camX - 90 || a.x > this.camX + viewW + 90 ||
           a.y < this.camY - 90 || a.y > this.camY + this.viewH + 90)
         continue;
-      const near = this.has("rope") &&
-        Math.hypot(a.x - cx, a.y - cy) < 470 && a.y < cy - 60;
+      const near = this.ropeTarget() === a;
       const attached = this.ropeAnchor === a;
       if (!this.perf) {
         const glow = ctx.createRadialGradient(
@@ -28036,6 +28168,26 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       ctx.fillStyle = "#e0f7fa";
       star4(ctx, a.x, a.y, near || attached ? 11 : 8);
+      if (near && !attached) {
+        // 掛かる結晶までの点線と輪、キー表示
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,224,130,0.9)";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 7]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 8);
+        ctx.lineTo(a.x, a.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 30 + Math.sin(this.time * 6) * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#fff8e1";
+        ctx.font = `900 17px ${FONT}`;
+        ctx.textAlign = "center";
+        ctx.fillText("Fキーでロープ", a.x, a.y - 44);
+        ctx.restore();
+      }
       if (attached) {
         ctx.strokeStyle = "#ffe082";
         ctx.lineWidth = 3;
@@ -29343,14 +29495,28 @@ if ((this.save.quality === "auto" || this.normal) &&
     const layoutFor = (bw: number): BubbleLayout => {
       const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
         ctx.font = font;
+        // 文節単位で折る（単語の途中や助詞だけの行を作らない）
+        const seg = (globalThis as any).Intl?.Segmenter
+          ? [...new (globalThis as any).Intl.Segmenter("ja",
+              { granularity: "word" }).segment(text)]
+              .map((x: any) => x.segment as string)
+          : text.match(/[^、。・：；！？\s]+[、。・：；！？]?|\s+/g) ?? [text];
         const out: string[] = [];
         let line = "";
-        for (const ch of text) {
-          if (ctx.measureText(line + ch).width > maxW && line) {
-            out.push(line);
-            line = ch;
+        for (const part of seg) {
+          if (line && ctx.measureText(line + part).width > maxW) {
+            out.push(line.replace(/\s+$/, ""));
+            line = part.replace(/^\s+/, "");
           } else {
-            line += ch;
+            line += part;
+          }
+          // 文節自体が幅を超える場合だけ文字で割る
+          while (ctx.measureText(line).width > maxW && line.length > 1) {
+            let cut = line.length - 1;
+            while (cut > 1 &&
+                ctx.measureText(line.slice(0, cut)).width > maxW) cut--;
+            out.push(line.slice(0, cut));
+            line = line.slice(cut);
           }
         }
         if (line) out.push(line);
