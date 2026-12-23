@@ -466,7 +466,7 @@ function GearCard({
 }
 
 const QUALITY_OPTIONS: { id: QualityMode; name: string; desc: string }[] = [
-  { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ白、キャラも地形も単色の図形だけ。地形・看板・ドアは事前に描いて使い回し、60FPSを狙う。必要な文字は大きくくっきり" },
+  { id: "performance", name: "パフォーマンス", desc: "いちばん軽い。背景は真っ白、キャラも地形も単色の図形だけ。地形・看板・ドアは事前に描いて使い回し、毎秒60コマを狙う。必要な文字は大きくくっきり" },
   { id: "light", name: "軽量", desc: "見た目を残して軽く。背景・地形・ドア・看板は事前に描いて使い回すので画質は変わらない。装飾と粒子は控えめ。ラグが気になる端末向け" },
   { id: "normal", name: "普通", desc: "パフォーマンス・軽量より上のグラフィック。静止画は使い回しで軽く、重い端末では装飾から順に間引いてなめらかさを守る" },
   { id: "auto", name: "自動", desc: "事前描画の背景と静止画キャッシュで美しく軽く。重いときだけ解像度と物理を落としてなめらかさを守る" },
@@ -674,7 +674,7 @@ function WeaponShop({
                   {isMelee(w) ? "近距離" : "遠距離"}
                 </span>
                 {owned ? (
-                  <span className={`text-[13px] font-black ${dark ? "text-[#ffe082]" : "text-[#e65100]"}`}>Lv{lv}</span>
+                  <span className={`text-[13px] font-black ${dark ? "text-[#ffe082]" : "text-[#e65100]"}`}>段階{lv}</span>
                 ) : gambleDrop ? (
                   <span className="rounded-full bg-[#6a1b9a] px-1.5 py-px text-[11.5px] font-black text-white">{gambleDrop.sourceLabel}限定</span>
                 ) : exploreSource ? (
@@ -4327,9 +4327,9 @@ export function App() {
               {hud && hud.fps > 0 && (
                 <span
                   className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px] text-white/75" : "text-[11px] text-white/45"}`}
-                  aria-label={`フレームレート ${hud.fps} FPS、入力遅延 平均${hud.inputMs}ミリ秒 最大${hud.inputMaxMs}ミリ秒（${hud.inputSamples}回計測、内訳 キュー${hud.inputQueueMs}・フレーム待ち${hud.inputWaitMs}・更新${hud.inputUpdateMs}・描画${hud.inputDrawMs}ミリ秒）`}
+                  aria-label={`フレームレート 毎秒${hud.fps}コマ、入力遅延 平均${hud.inputMs}ミリ秒 最大${hud.inputMaxMs}ミリ秒（${hud.inputSamples}回計測、内訳 キュー${hud.inputQueueMs}・フレーム待ち${hud.inputWaitMs}・更新${hud.inputUpdateMs}・描画${hud.inputDrawMs}ミリ秒）`}
                 >
-                  {hud.fps} FPS{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ms（最大${hud.inputMaxMs}）` : ""}
+                  {hud.fps}コマ/秒{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ミリ秒（最大${hud.inputMaxMs}）` : ""}
                 </span>
               )}
               {onlineEnabled && (
@@ -4356,7 +4356,7 @@ export function App() {
                   className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px]" : "text-[11px]"} ${pingMs < 180 ? "text-[#a5d6a7]/80" : pingMs < 400 ? "text-[#ffe082]/85" : "text-[#ef9a9a]"}`}
                   aria-label={`サーバーとの往復時間 ${pingMs}ミリ秒`}
                 >
-                  通信{pingMs}ms
+                  通信{pingMs}ミリ秒
                 </span>
               )}
             </div>
@@ -4384,9 +4384,9 @@ export function App() {
             )}
             {(hud?.inArena || hud?.inPractice) && (
               <div className="mt-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-[13px] font-black text-white/90">
-                    ⚔ {weaponById(hud.weapon).name} Lv{hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}
+                    ⚔ {weaponById(hud.weapon).name} 段階{hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}
                     {hud.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
                     {hud.matchScore ? ` ・ ${hud.matchScore}` : ""}
                     {hud.weaponRule !== "all"
@@ -4396,7 +4396,7 @@ export function App() {
                       ? hud.matchState === "waiting"
                         ? ` ・ レート${hud.rating} 相手を募集中… あと${hud.waitIn}秒で機械戦`
                         : hud.opponentName
-                          ? ` ・ vs ${hud.opponentName}（レート${hud.opponentRating}）`
+                          ? ` ・ 相手 ${hud.opponentName}（レート${hud.opponentRating}）`
                           : ""
                       : ""}
                     {hud.onlineLocked ? " ・ 決着まで退出不可" : ""}
@@ -5672,12 +5672,12 @@ export function App() {
                 })}
               </div>
               <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
-                {hud && hud.fps > 0 ? `いま約${hud.fps}fps。` : ""}
+                {hud && hud.fps > 0 ? `いま毎秒約${hud.fps}コマ。` : ""}
                 {hud
-                  ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ms（背景/地形/小物/狐/吹き出し ${hud.drawParts}ms）・更新${hud.updateMs.toFixed(1)}ms・静止画キャッシュ${hud.cacheTiles}枚。${hud.rawPct}。`
+                  ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ミリ秒（背景/地形/小物/狐/吹き出し ${hud.drawParts}ミリ秒）・更新${hud.updateMs.toFixed(1)}ミリ秒・静止画キャッシュ${hud.cacheTiles}枚。${hud.rawPct}。`
                   : ""}
                 {hud && hud.inputSamples > 0
-                  ? `入力遅延 平均${hud.inputMs}ms（最大${hud.inputMaxMs}ms・${hud.inputSamples}回）＝キュー${hud.inputQueueMs}＋フレーム待ち${hud.inputWaitMs}＋更新${hud.inputUpdateMs}＋描画${hud.inputDrawMs}ms。`
+                  ? `入力遅延 平均${hud.inputMs}ミリ秒（最大${hud.inputMaxMs}ミリ秒・${hud.inputSamples}回）＝キュー${hud.inputQueueMs}＋フレーム待ち${hud.inputWaitMs}＋更新${hud.inputUpdateMs}＋描画${hud.inputDrawMs}ミリ秒。`
                   : ""}
                 影狐の稼ぎと留守中の持ち帰りはサーバーで計算して保存するので、端末は描画と操作に集中できる。
                 低性能な端末では「軽量」か「パフォーマンス」がおすすめ。静止画はキャッシュ描画で、
@@ -5834,7 +5834,7 @@ export function App() {
                     一切削らない。重くても画質は落とさないので、ゲーミングPC向け。
                     軽さが要る端末では「軽量」か「パフォーマンス」を選んでね。
                     いま内部解像度{Math.round(hud.renderScale * 100)}%・
-                    描画{hud.drawMs.toFixed(1)}ms・更新{hud.updateMs.toFixed(1)}ms・
+                    描画{hud.drawMs.toFixed(1)}ミリ秒・更新{hud.updateMs.toFixed(1)}ミリ秒・
                     静止画キャッシュ{hud.cacheTiles}枚。
                   </p>
                   <button
@@ -5927,12 +5927,12 @@ export function App() {
                         { label: "コイン+1億枚", kind: "coins1m" },
                         { label: "コイン+100億枚", kind: "coins100m" },
                         { label: "コイン+1兆枚", kind: "coins10b" },
-                        { label: "全武器入手・全Lv+10", kind: "weapons" },
+                        { label: "全武器入手・全段階+10", kind: "weapons" },
                         { label: "体力強化+10・ブーツ/羽根最大", kind: "hp" },
                         { label: "全ての技を習得", kind: "abilities" },
                         { label: "全ステージ解放・クリア済み", kind: "unlock" },
-                        { label: "星の欠片+100・祭壇Lv+1", kind: "shards" },
-                        { label: "印を全部ゲット・報酬刻印Lv+10", kind: "seals" },
+                        { label: "星の欠片+100・祭壇段階+1", kind: "shards" },
+                        { label: "印を全部ゲット・報酬刻印段階+10", kind: "seals" },
                       ] as const).map((c) => (
                         <button
                           key={c.label}
@@ -6629,7 +6629,7 @@ export function App() {
                             <div className="flex items-center gap-2">
                               <ItemIcon id={it.icon} size={26} />
                               <span className="text-[15.5px] font-black text-[#1d2b45]">{it.name}</span>
-                              <span className="text-[13px] font-black text-[#7e57c2]">Lv{it.lv}{it.max > 0 ? `/${it.max}` : ""}</span>
+                              <span className="text-[13px] font-black text-[#7e57c2]" >段階{it.lv}{it.max > 0 ? `/${it.max}` : ""}</span>
                             </div>
                             <div className="mt-1 text-[13.5px] font-bold text-[#607d8b]">{it.desc}</div>
                             <button
@@ -8152,11 +8152,11 @@ export function App() {
                   「軽量」は見た目を残して軽くしたモードで、背景・キャラ・ペットは描くが装飾と粒子は控えめ、解像度も絞る。
                   「普通」は軽量より上のグラフィックで、背景と装飾があり粒子は控えめ。
                   「自動」は重いときだけ解像度と物理を落としてなめらかさを守る。
-                  重いときは解像度・装飾・粒子を自動で間引いて60FPSを守る。
+                  重いときは解像度・装飾・粒子を自動で間引いて毎秒60コマを守る。
                   「パフォーマンス」はいちばん軽いモードで、背景を真っ白にして一切描かず、キャラも
                   地形も単色の図形だけ。ペット・粒子・装飾は消え（エモートとなれ合いのときだけ簡易表示）、
                   遊ぶのに必要な文字（名前・値段・看板・報酬）と形だけが大きくくっきり残る。
-                  設定画面にはいまのfps・内部解像度・描画/更新のmsが出ている。
+                  設定画面にはいまの毎秒コマ数・内部解像度・描画と更新のミリ秒が出ている。
                   各階の空・渓谷・氷晶・オーロラ・星空は「パフォーマンス」以外で見える。「きれいMAX」はゲーミングPC向けの
                   4K級超高画質モード。解像度は200%の超解像で固定し、背景は霧・
                   花びら・流れ星・オーロラ・光の筋まで全部動き、粒子・雲・影狐も
