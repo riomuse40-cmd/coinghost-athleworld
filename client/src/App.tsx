@@ -4388,19 +4388,22 @@ export function App() {
                   <span className="text-[13px] font-black text-white/90">
                     ⚔ {weaponById(hud.weapon).name} 段階{hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}
                     {hud.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
-                    {hud.matchScore ? ` ・ ${hud.matchScore}` : ""}
-                    {hud.weaponRule !== "all"
+                    {hud.inArena && hud.matchScore ? ` ・ ${hud.matchScore}` : ""}
+                    {hud.inArena && hud.weaponRule !== "all"
                       ? ` ・ ${WEAPON_RULE_LABEL[hud.weaponRule]}`
                       : ""}
-                    {hud.arenaMode === "rated"
+                    {hud.inArena && hud.arenaMode === "rated"
                       ? hud.matchState === "waiting"
                         ? ` ・ レート${hud.rating} 相手を募集中… あと${hud.waitIn}秒で機械戦`
                         : hud.opponentName
                           ? ` ・ 相手 ${hud.opponentName}（レート${hud.opponentRating}）`
                           : ""
                       : ""}
-                    {hud.onlineLocked ? " ・ 決着まで退出不可" : ""}
+                    {hud.inArena && hud.onlineLocked ? " ・ 決着まで退出不可" : ""}
                   </span>
+                  {/* 勝敗・募集文・体力は決闘だけ。試し跳びの庭では
+                      武器名と試し使いの表示だけを出す */}
+                  {hud.inArena && (
                   <span className="text-[12.5px] font-bold tabular-nums text-white/70">
                     {hud.pvpKills}勝{hud.pvpDeaths}敗 ・ {fmtCoins(hud.pvpScore)}
                     {hud.pvpStreak >= 2 ? ` ・ ${hud.pvpStreak}連勝` : ""}
@@ -4420,7 +4423,9 @@ export function App() {
                               ? ` ・ 相手を募集中 ${Math.max(1, hud.arenaCount)}人（来たら3・2・1で開始）`
                               : ` ・ ${Math.max(1, hud.arenaCount)}人`}
                   </span>
+                  )}
                 </div>
+                {hud.inArena && (
                 <div className="mt-1 flex items-center gap-1.5">
                   <div className="h-2.5 w-32 max-w-full overflow-hidden rounded-full bg-white/20">
                     <div
@@ -4432,6 +4437,7 @@ export function App() {
                     {hud.respawnIn > 0 ? `復活まで ${hud.respawnIn.toFixed(1)}秒` : `体力 ${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}`}
                   </span>
                 </div>
+                )}
               </div>
             )}
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0">
@@ -4503,7 +4509,7 @@ export function App() {
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
-            {hud?.floorId === 9 ? "決闘場" : hud?.floorId === 8 ? "頂上" : hud?.floorId === 7 ? "秘回廊" : `${hud?.floorId ?? 1}階`}
+            {hud?.floorId === 10 ? "試し跳びの庭" : hud?.floorId === 9 ? "決闘場" : hud?.floorId === 8 ? "頂上" : hud?.floorId === 7 ? "秘回廊" : `${hud?.floorId ?? 1}階`}
           </span>
         </button>
 

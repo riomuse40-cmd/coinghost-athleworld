@@ -4927,7 +4927,7 @@ export interface HudState {
   coinExp: number;
   abilities: { id: string; name: string; owned: boolean; on: boolean }[];
   worldPos: number; // 0 = foot of the tower, 1 = summit
-  floorId: number; // 1..6 stages, 7 hidden, 8 summit, 9 arena
+  floorId: number; // 1..6 stages, 7 hidden, 8 summit, 9 arena, 10 practice garden
   // terrain minimap: the current floor's static shape
   // (cached per floor, so the HUD emit never rebuilds it),
   // the fox's live position, and every teleport spot —
@@ -14534,13 +14534,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (back) {
       if (this.trialWeapon === id) return this.switchWeapon();
       this.trialWeapon2 = id;
-      this.toast(`${def.name}を背負った（試し使い・Rキーで持ち替え）`);
+      this.toast(`${def.name}を背負った（試し使い）`);
     } else {
       if (this.trialWeapon !== id) this.trialWeapon2 = this.trialWeapon;
       this.trialWeapon = id;
       const owned = this.save.ownedWeapons.includes(id);
+      // short enough to stay on one line over the HUD:
+      // the shop sheet and weapon line already say the
+      // trial costs nothing and changes no ownership
       this.toast(
-        `${def.name}を試し使い中${owned ? "" : "（未所持）"}。コインも所持も変わらない`);
+        `${def.name}を試し使い中${owned ? "" : "（未所持）"}`);
     }
     this.fireCd = Math.max(this.fireCd, 0.12);
     this.emitHud();
@@ -15380,7 +15383,8 @@ if ((this.save.quality === "auto" || this.normal) &&
   private miniCache = new Map<number, HudState["mini"]["terrain"]>();
   private floorYOf(id: number) {
     return id === 8 ? TOP_Y : id === 7 ? HIDDEN_Y
-      : id === 9 ? ARENA_Y : courseById(id).floorY;
+      : id === 9 ? ARENA_Y : id === 10 ? PRAC_Y
+      : courseById(id).floorY;
   }
   private exploreStartX(id: number) {
     return id === 1 ? HALL_W + 1960 : floorOff(id) + FLOOR_W;
@@ -15409,17 +15413,21 @@ if ((this.save.quality === "auto" || this.normal) &&
     return spots;
   }
   private miniTerrain(id: number): HudState["mini"]["terrain"] {
-    const fy = id === 9 ? ARENA_Y : this.floorYOf(id);
-    const left = id === 9 ? 0 : floorOff(id);
-    const width = id === 9 ? PRAC_W
+    // 9 = 決闘場、10 = 試し跳びの庭。同じ番号にすると
+    // 先に描いた側の地形がもう一方へ残るので分ける
+    const fy = this.floorYOf(id);
+    const bandH = id === 10 ? PRAC_H : FLOOR_H;
+    const left = id >= 9 ? 0 : floorOff(id);
+    const width = id >= 9 ? PRAC_W
       : this.exploreStartX(id) + EXPLORE_W - left;
     let terrain = this.miniCache.get(id);
     if (!terrain) {
       terrain = [];
       for (const sol of this.scene.solids) {
-        if (id === 9 && sol.arena !== this.inArena) continue;
+        if (id === 9 && !sol.arena) continue;
+        if (id === 10 && sol.arena) continue;
         if (sol.x + sol.w < left || sol.x > left + width) continue;
-        if (sol.y > fy + 60 || sol.y + sol.h < fy - FLOOR_H) continue;
+        if (sol.y > fy + 60 || sol.y + sol.h < fy - bandH) continue;
         if (sol.kind === "barrier") continue;
         terrain.push({
           x: sol.x, y: sol.y, w: sol.w,
@@ -15427,8 +15435,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         });
       }
       for (const sp of this.scene.spikes) {
+        if (id === 9 && !sp.arena) continue;
+        if (id === 10 && sp.arena) continue;
         if (sp.x + sp.w < left || sp.x > left + width) continue;
-        if (sp.y > fy + 60 || sp.y + sp.h < fy - FLOOR_H) continue;
+        if (sp.y > fy + 60 || sp.y + sp.h < fy - bandH) continue;
         terrain.push({ x: sp.x, y: sp.y, w: sp.w, h: sp.h, k: "spike" });
       }
       this.miniCache.set(id, terrain);
@@ -15437,10 +15447,11 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   private miniMap(): HudState["mini"] {
     const id = this.inArena ? 9
-      : this.inPractice ? 9 : this.districtId;
-    const fy = this.inPractice ? PRAC_Y : this.floorYOf(id);
-    const left = id === 9 ? 0 : floorOff(id);
-    const width = id === 9 ? PRAC_W
+      : this.inPractice ? 10 : this.districtId;
+    const fy = this.floorYOf(id);
+    const bandH = id === 10 ? PRAC_H : FLOOR_H;
+    const left = id >= 9 ? 0 : floorOff(id);
+    const width = id >= 9 ? PRAC_W
       : this.exploreStartX(id) + EXPLORE_W - left;
     const floors: HudState["mini"]["floors"] = [];
     for (let fid = 1; fid <= 8; fid++) {
@@ -15460,8 +15471,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     return {
       px: this.px + PW / 2, py: this.py + PH,
-      floorId: id, left, top: fy - FLOOR_H,
-      width, height: FLOOR_H + 340,
+      floorId: id, left, top: fy - bandH,
+      width, height: bandH + 340,
       terrain: this.miniTerrain(id), floors,
       spots: this.miniSpots(),
     };
@@ -19803,7 +19814,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.aimAngle = 0;
     this.banner = "試し跳びの庭";
     this.bannerUntil = this.time + 2;
-    this.toast("技も武器も全部試せる。Bキーで未所持武器も試し使い、東の的で間合い確認。集いの広間へはポーズ画面から戻れる");
+    this.toast("技も武器も全部試せる。東の的で間合い確認");
     this.sfx("ghost");
     this.emitHud();
   }
@@ -24120,7 +24131,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       worldPos: Math.round(
         Math.min(1, Math.max(0, (HUB_Y - (this.py + PH)) / (HUB_Y - HIDDEN_Y))) * 100,
       ) / 100,
-      floorId: this.inArena ? 9 : this.districtId,
+      floorId: this.inArena ? 9 : this.inPractice ? 10 : this.districtId,
       mini: this.miniMap(),
       place: this.placeName(),
       objective: this.objectiveText(),
