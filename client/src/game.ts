@@ -36814,6 +36814,23 @@ export const fmtRate = (n: number) =>
           maximumFractionDigits: 1,
         });
 
+// Another fox's current place, as a viewer who has not
+// unlocked that place may read it: the duel arena and the
+// practice garden keep their names hidden until the viewer
+// has found/opened them, even in chat and the online list
+// (cg-tutorial-first-loop-1225).
+export const visiblePlaceFor = (
+  place: string,
+  duelFound: boolean,
+  practiceUnlocked: boolean,
+): string => {
+  if (!place) return "塔のどこか";
+  if (!duelFound && place.includes("決闘")) return "塔のどこか";
+  if (!practiceUnlocked && place.includes("試し跳びの庭"))
+    return "塔のどこか";
+  return place;
+};
+
 // lap seconds at the precision the record deserves: a
 // sub-second best reads 0.80秒, never rounded up to a
 // whole-looking 3.0秒 or down to 0.0秒
