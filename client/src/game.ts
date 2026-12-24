@@ -25260,7 +25260,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.drawDynamicSolids(viewW);
     this.drawProps(viewW);
     this.drawRopeAnchors(viewW);
-    this.drawWallShadow(viewW);
     if (!layered && !this.perf && !this.light) this.drawSealHall(viewW);
     this.drawDoors(viewW);
     this.drawKartDisplay(viewW);
@@ -28237,44 +28236,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
   }
-  // 壁の向こう側は見えない (user 2026-12-23): every solid
-  // wall casts a shadow away from the fox, so rooms and
-  // routes behind rock stay hidden until reached. The fox
-  // and the near side always stay lit.
-  private drawWallShadow(viewW: number) {
-    const ctx = this.ctx;
-    const px = this.px + PW / 2, py = this.py + PH / 2;
-    const x0 = this.camX - 60, x1 = this.camX + viewW + 60;
-    const y0 = this.camY - 60, y1 = this.camY + this.viewH + 60;
-    ctx.fillStyle = "rgba(6,8,20,0.62)";
-    for (const sol of this.scene.solids) {
-      if (sol.oneWay || sol.kind === "barrier") continue;
-      // only tall walls hide what is behind them; ground
-      // slabs and shelves cast nothing (their huge black
-      // polygons were the right-side blackout)
-      if (!(sol.h >= 260 && sol.w <= 160)) continue;
-      if (sol.x + sol.w < x0 || sol.x > x1 ||
-          sol.y + sol.h < y0 || sol.y > y1) continue;
-      // only walls that actually stand between the fox and
-      // the far side cast: skip the ground underfoot
-      if (py < sol.y && sol.w > sol.h * 2) continue;
-      const corners: [number, number][] = [
-        [sol.x, sol.y], [sol.x + sol.w, sol.y],
-        [sol.x + sol.w, sol.y + sol.h], [sol.x, sol.y + sol.h],
-      ];
-      ctx.beginPath();
-      corners.forEach(([cx2, cy2], i) => {
-        const dx = cx2 - px, dy = cy2 - py;
-        const d = Math.max(1, Math.hypot(dx, dy));
-        const ex = cx2 + (dx / d) * 1100, ey = cy2 + (dy / d) * 1100;
-        if (i === 0) ctx.moveTo(cx2, cy2);
-        else ctx.lineTo(cx2, cy2);
-        ctx.lineTo(ex, ey);
-      });
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
+  // 影は接地用だけ (2026-12-24): 壁や地形が投げる黒い
+  // 影ポリゴンは描かない。高い壁の向こうまで伸びる黒面が
+  // 画面の右側を黒く塗り、地形と対応しない影として残って
+  // いた。壁そのものは不透明な地形として描かれ、狐の着地影
+  // とペットの足元だけが接地表示として残る。
   private drawGhosts() {
     const ctx = this.ctx;
     // however many foxes are running, only a handful of painted
