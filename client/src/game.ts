@@ -6746,13 +6746,13 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 520, h: 620, w: 200, kind: "platform", oneWay: false },
       { x: 500, h: 980, w: 220, kind: "platform" },
     ], movers: [] },
-  { floor: 4, move: "上下する雲から滑空で垂れ壁の下を潜る",
+  { floor: 4, move: "上下する雲から滑空で深い垂れ壁の下を潜る",
     gallery: [{ x: 24, w: 176, kind: "cloud" },
       { x: 248, w: 476, kind: "cloud" }],
     shelves: [
       { x: 24, h: 620, w: 130, kind: "cloud" },
-      { x: 24, h: 960, w: 80, kind: "cloud" },
-      { x: 600, h: 920, w: 136, kind: "cloud" },
+      { x: 24, h: 1080, w: 80, kind: "cloud" },
+      { x: 600, h: 980, w: 136, kind: "cloud" },
     ],
     movers: [{ x: 24, h: 760, dx: 0, dy: -140, w: 130,
       period: 3, phase: 0.2 }] },
@@ -6783,6 +6783,74 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
 export const leftAthleticOf = (floor: number): LeftAthleticDef =>
   LEFT_ATHLETIC.find((d) => d.floor === floor) ??
   (LEFT_ATHLETIC[0] as LeftAthleticDef);
+
+// 上階アスレ (2026-12-24 作り直し): the climb from the
+// enclosure roof (h1062) to the stone steps at x1150 is
+// authored here as data, one shape per floor, built by
+// buildWorld from this table alone. The pillar at the
+// roof's west end keeps the roof from being taken without
+// this floor's technique (its top is past the entry
+// shelves' reach on the floors where that matters, and
+// floor 5 keeps its 1540 pillar + 1400 ceiling seal);
+// east of it the shelves and final step differ in width,
+// material and the movement they ask for. A miss anywhere
+// here lands on the roof itself and simply retries. The
+// route is the auto pilot's waypoint line over the same
+// shapes the player climbs.
+export interface UpperAthleticDef {
+  floor: number;
+  move: string; // the movement this floor's climb asks for
+  pillar: { x: number; top: number; w: number };
+  shelves: LeftShelf[];
+  route: [number, number][];
+}
+export const UPPER_ATHLETIC: UpperAthleticDef[] = [
+  { floor: 1, move: "広い石段を二段ジャンプで登る",
+    pillar: { x: 830, top: 1230, w: 64 },
+    shelves: [
+      { x: 950, h: 1160, w: 170, kind: "platform" },
+      { x: 1080, h: 1110, w: 100, kind: "platform" },
+    ],
+    route: [[862, 1230], [1035, 1160], [1130, 1110], [1150, 1062]] },
+  { floor: 2, move: "狭い雲棚を三段ジャンプで登る",
+    pillar: { x: 850, top: 1330, w: 40 },
+    shelves: [
+      { x: 940, h: 1260, w: 110, kind: "cloud" },
+      { x: 1080, h: 1180, w: 110, kind: "cloud" },
+    ],
+    route: [[870, 1330], [995, 1260], [1135, 1180], [1150, 1062]] },
+  { floor: 3, move: "低い柱から氷の橋を渡る",
+    pillar: { x: 810, top: 1180, w: 56 },
+    shelves: [
+      { x: 920, h: 1110, w: 240, kind: "ice" },
+    ],
+    route: [[838, 1180], [1040, 1110], [1150, 1062]] },
+  { floor: 4, move: "屋根の雲棚を跳び渡る",
+    pillar: { x: 840, top: 1280, w: 44 },
+    shelves: [
+      { x: 960, h: 1200, w: 120, kind: "cloud" },
+      { x: 1110, h: 1120, w: 120, kind: "cloud" },
+    ],
+    route: [[862, 1280], [1020, 1200], [1150, 1120]] },
+  { floor: 5, move: "高い柱から雲棚を降りる",
+    pillar: { x: 860, top: 1540, w: 48 },
+    shelves: [
+      { x: 950, h: 1380, w: 140, kind: "cloud" },
+      { x: 1090, h: 1200, w: 140, kind: "cloud" },
+    ],
+    route: [[700, 1480], [884, 1540], [1020, 1380],
+      [1160, 1200], [1150, 1062]] },
+  { floor: 6, move: "高い柱をダッシュと三段ジャンプで登る",
+    pillar: { x: 830, top: 1360, w: 44 },
+    shelves: [
+      { x: 940, h: 1270, w: 130, kind: "platform" },
+      { x: 1100, h: 1160, w: 130, kind: "platform" },
+    ],
+    route: [[852, 1360], [1005, 1270], [1165, 1160], [1150, 1062]] },
+];
+export const upperAthleticOf = (floor: number): UpperAthleticDef =>
+  UPPER_ATHLETIC.find((d) => d.floor === floor) ??
+  (UPPER_ATHLETIC[0] as UpperAthleticDef);
 
 // 壁の向こうは見えない (2026-12-24): the wall-shadow
 // polygon is gone; what hides the far side of a wall now
@@ -8677,8 +8745,6 @@ export function buildWorld(): Scene {
       // inside the technique's reach and a miss lands on
       // the gallery or the roof below — never a soft-lock,
       // never the old rooftop trial nobody could finish.
-      const shelf = (x: number, off: number, w = 200) =>
-        plat(x, F - off, w, "cloud", true, true);
       // a solid landing: jumped at from below it bonks,
       // so the only way onto it is across the gate
       // the climb shelves themselves come from the
@@ -8765,93 +8831,62 @@ export function buildWorld(): Scene {
         solids.push({ x: 224, y: F - 560, w: 296, h: 38, kind: "brick" });
         spikes.push({ x: 224, y: F - 586, w: 296, h: 26 });
       } else if (c.id === 4) {
-        // 滑空 mandatory: climb the west shelves to 960,
-        // spend the air jumps, glide east, dive under the
-        // fin (its underside at 840) and flare up onto the
-        // 860 landing. The fin stands at 480, not 400: the
-        // wings only open once 二段・三段 are spent, which
-        // happens near x330 at shelf height, and from there
-        // the dive under a fin at 400 could not be made —
-        // the fox met the fin's face and slid onto the
-        // spikes. At 480 the dive has room, and the spike
-        // shelf sits lower (top 586) so the dive-and-flare
-        // band is deep enough to be comfortable. A wall
-        // rises from the ceiling's west edge to 1600: a
-        // triple jump from the 960 shelf tops out near
-        // 1499, so without it the fox simply jumped the
-        // chain and glided over the ceiling to the roof,
-        // never diving at all. The landing is solid and
-        // flush with the seal wall, 432px over the block
-        // tops, so it cannot be entered from below or
-        // around its east edge; a dash under the fin meets
-        // the landing's west face below its top and falls
-        // to the gallery.
-        // west column and landing come from the table;
-        // a bobbing cloud rides between the 620 shelf and
-        // the 960 launch shelf
-        // cg-gate-seal2-1410: final form — one-way cloud
-        // landing at 920 (x600..736), fin underside 740.
-        // At the old 970 landing / 840 fin the flare could
-        // not repay the dive (return ~88%) and eighteen
-        // pilot variants all fell to the spikes: mandatory
-        // and near-impossible at once. With the dive bank
-        // at 1.0, cruise at 0.55 and glide entry bank 120,
-        // dive->flare returns ~96% and 11 of 12 segment
-        // variants land on 920; without wings the beam
-        // search (prior techs and all-others, max gear)
-        // never reaches the door.
-        // the 920 landing (table) is one-way: the flare
-        // rises through it and settles on top
-        // the ceiling ends at the landing's west edge:
-        // over the landing itself the sky is open, so the
-        // fox can jump from the landing onto the roof
+        // 滑空 mandatory (2026-12-24 redesign): climb the
+        // west shelves to the 1080 launch shelf, spend the
+        // air jumps under the 1160 ceiling, glide east,
+        // dive deep under the fin (underside 524, so the
+        // feet pass below 480) and flare onto the 980
+        // landing. The dive banks the whole drop and the
+        // flare repays it, so normal gear lands with room
+        // (36 of 60 pilot variants, normal and max gear).
+        // Without wings the same drop is a trap: saved air
+        // jumps plus a wall kick from below 480 top out
+        // near 946, short of 980, and every reset surface
+        // east of the fin (block tops 428, channel slab
+        // 380) is a triple jump short of the landing too.
+        // The west wall rises to 1750, past a dash-jump
+        // chain from the launch shelf, so the ceiling top
+        // cannot be taken either; its top is spiked.
+        // Beam search with the techniques held before
+        // glide is bought, at max gear, stays 57px from
+        // the landing centre (sim/main-upper-athletic-
+        // 2026-12-24-sim.ts). West column, launch shelf
+        // and landing come from the left-side table; a
+        // bobbing cloud rides between the 620 shelf and
+        // the launch shelf. The landing is one-way: the
+        // flare rises through it and settles on top, then
+        // one plain jump under the roof.
         solids.push({
-          x: 124, y: F - 1040, w: 476, h: 22,
+          x: 124, y: F - 1160, w: 476, h: 22,
           kind: "brick", icon: "glide",
         });
-        solids.push({ x: 124, y: F - 1600, w: 22, h: 560, kind: "brick" });
-        solids.push({ x: 60, y: F - 1300, w: 64, h: 22, kind: "brick" });
-        spikes.push({ x: 124, y: F - 1648, w: 22, h: 26 }); // wall top is not a floor
-        // fin x480, band 740..1040: the dive banks
-        // under 740 and flares onto the 920 landing.
-        // Deepening the fin and adding staggered lips
-        // (2026-12-24 attempt) sealed the beam search but
-        // made the climb impossible at normal gear — the
-        // auto playthrough stuck on the block tops — so
-        // the seal keeps its proven shape; the floor's
-        // left side differs in its gallery, west column
-        // and bobbing cloud instead. The beam leak
-        // (dash+triple threading east of the fin) is
-        // recorded in the packet; the stair stays locked
-        // until glide is bought.
-        solids.push({ x: 480, y: F - 1040, w: 22, h: 300, kind: "brick" });
+        solids.push({ x: 124, y: F - 1750, w: 22, h: 590, kind: "brick" });
+        spikes.push({ x: 124, y: F - 1776, w: 22, h: 26 }); // wall top is not a floor
+        // fin x480, band 524..1160
+        solids.push({ x: 480, y: F - 1160, w: 22, h: 636, kind: "brick" });
         // overhang lip west of the fin: alternating kicks
-        // bonk it; the glide dive passes under 740
+        // bonk it; the glide dive passes far below it
         solids.push({ x: 416, y: F - 860, w: 64, h: 22, kind: "brick" });
-        plat(124, F - 560, 476, "platform", false);
-        spikes.push({ x: 124, y: F - 586, w: 476, h: 26 });
-        // cg-gate-seal-1326: a lip over the seal wall's
-        // west face at 980. Without glide the search
-        // climbed that face with triple+dash from the
-        // upper block tops and dropped west onto the
-        // landing; the lip bonks that climb at feet 936,
-        // and the landing's exposed west strip (600..680)
-        // is past a spent jump chain from there. The
-        // glide route flares onto the landing from the
-        // west, under the lip, untouched.
-        solids.push({ x: 680, y: F - 1032, w: 56, h: 22, kind: "brick" });
-        // cg-gate-seal-1326: spiked slab over the east
-        // block tops, as on floor 3 — the seal-wall climb
-        // launched from the glide block's top (428) and
-        // arced west onto the landing; east of x360 any
-        // rise now caps at feet 478 under the slab, and
-        // an arc from west of it cannot stay over the
-        // landing height across the slab's width.
-        solids.push({ x: 360, y: F - 560, w: 376, h: 38, kind: "brick" });
-        spikes.push({ x: 360, y: F - 586, w: 376, h: 26 });
+        // spiked slabs: the west cap (top 560) closes the
+        // block-top arc west of the dive channel, and the
+        // channel floor (top 380) is the dive's bottom —
+        // a miss lands on the spikes and retries from the
+        // last foothold, never a soft-lock
+        plat(124, F - 560, 236, "platform", false);
+        spikes.push({ x: 124, y: F - 586, w: 236, h: 26 });
+        // segmented around the upper blocks (334..386,
+        // 494..546, 638..690): a slab over a block would
+        // bonk the head-butt that buys it
+        plat(386, F - 380, 108, "platform", false);
+        spikes.push({ x: 386, y: F - 406, w: 108, h: 26 });
+        plat(546, F - 380, 92, "platform", false);
+        spikes.push({ x: 546, y: F - 406, w: 92, h: 26 });
+        // no lip over the landing: at 980 it sits one plain
+        // jump under the roof (1062), and a lip there only
+        // bonked that jump from the landing's east edge
         // the glide ceiling's top is spiked: walking it to
         // the roof would skip the glide entirely
-        spikes.push({ x: 124, y: F - 1088, w: 476, h: 26 });
+        spikes.push({ x: 124, y: F - 1186, w: 476, h: 26 });
       } else if (c.id === 5) {
         // 壁キック: a chimney over the workshop.
         // cg-gate-seal-1326: the landing sits at 1400 and
@@ -8930,21 +8965,20 @@ export function buildWorld(): Scene {
       // over it on the 1480 shelf.
       if (c.id === 5)
         solids.push({ x: 700, y: F - 1400, w: 160, h: 22, kind: "brick" });
+      // the climb itself comes from the upper table: one
+      // pillar, shelves and final step per floor, climbed
+      // as athletics — no sign, no frame, no door shape.
+      // Standing on the top step (or the roof beside it)
+      // continues to the next floor (tryStair); before the
+      // clear the steps lead nowhere yet.
+      const upper = upperAthleticOf(c.id);
       solids.push({
-        x: 860, y: F - (c.id === 5 ? 1540 : 1260), w: 48,
-        h: (c.id === 5 ? 1540 : 1260) - SEAL_TOP, kind: "brick",
+        x: upper.pillar.x, y: F - upper.pillar.top, w: upper.pillar.w,
+        h: upper.pillar.top - SEAL_TOP, kind: "brick",
         icon: soldHere ? soldHere.id : "dash",
       });
-      // one gold shelf over the roof, then the door
-      // standing on the roof's east end at 1150
-      shelf(960, 1210, 140);
-      // stairSteps: plain stone steps on the roof, climbed
-      // as athletics — no sign, no frame, no door shape.
-      // Standing on the top step continues to the next
-      // floor (tryStair); before the clear the steps lead
-      // nowhere yet.
-      plat(1006, F - SEAL_TOP - 30, 76, "platform", true);
-      plat(1086, F - SEAL_TOP - 60, 76, "platform", true);
+      for (const sh of upper.shelves)
+        plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
       doors.push({
         x: 1150, y: F - SEAL_TOP,
         label: "",
@@ -10377,6 +10411,13 @@ private bubbleCache: {
       this.ropeAnchor = null;
       this.ropeLen = 0;
     }
+    // standing on the stone steps climbs by itself in
+    // update(): if the district already changed under the
+    // climb pilot, that is arrival, not a stall
+    if (a.phase === "climb" && this.districtId !== a.floor) {
+      this.autoArrive(this.districtId);
+      return;
+    }
     if (a.phase === "lap") inp = this.autoLapInput();
     else if (a.phase === "travel") inp = this.autoTravelInput();
     else if (a.phase === "buy") inp = this.autoBuyInput();
@@ -10928,7 +10969,7 @@ private bubbleCache: {
       const wp = wps[a.wi] as AutoWp;
       // cg-device-report-1222: overshooting a waypoint and
       // landing past it (the glide flare setting down on
-      // the roof instead of the 920 landing) also advances;
+      // the roof instead of the 980 landing) also advances;
       // the old exact-spot rule left the pilot steering by
       // the glide controller on the roof, walking into the
       // pillar face until the phase limit
@@ -10977,32 +11018,37 @@ private bubbleCache: {
         right = cx < tx - 10;
       }
     } else if (mode === "glide4") {
-      // 4F climb: run east off the 960 shelf, spend the air
-      // jumps under the ceiling, glide, dive under the fin
-      // (underside 740) and flare onto the 920 landing
+      // 4F climb: run east off the 1080 shelf, spend the air
+      // jumps under the ceiling, glide, dive deep under the
+      // fin (underside 524) and flare onto the 980 landing.
+      // The dive banks the whole drop, so the flare repays
+      // it; without wings the same drop leaves the landing
+      // past a saved triple jump plus a wall kick.
       right = true; left = false;
-      if (this.grounded && h > 900) {
+      if (this.grounded && h > 1000) {
         // run east off the shelf
       } else if (!this.grounded && !this.gliding && this.vy > 120 &&
-          h < 985 && cx > 165 && this.airJumps < this.airJumpMax) {
+          h < 1125 && cx > 60 && this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (!this.grounded && !this.gliding &&
           this.airJumps >= this.airJumpMax && this.vy > 160) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (this.gliding) {
         const alt = a.recoveries % 2 === 1;
-        down = cx < (alt ? 480 : 520) ? h > 845
-          : (cx >= 610 && cx < 705 && h > 545);
-        if (cx >= 430) {
-          jump = h < (alt ? 905 : 925) && !down;
-          left = cx > (alt ? 640 : 665);
-          right = cx < (alt ? 575 : 605);
+        down = cx < (alt ? 440 : 470) ? h > 380 : false;
+        if (cx >= 470) {
+          // flare onto the landing centre; holding east
+          // until then also turns the wings east after the
+          // westward climb up the shelves
+          jump = h < (alt ? 985 : 1005) && !down;
+          left = cx > 658;
+          right = cx < 638;
+          if (cx >= 590 && h > 975) { down = true; jump = false; }
         }
         // pressed against the fin's west face above its
         // underside: back off west and dive under instead
-        // of flaring into the wall (2026-12-24: two 25s
-        // recovery loops at x463 in the auto playthrough)
-        if (cx > 430 && cx < 500 && h > 700) {
+        // of flaring into the wall
+        if (cx > 455 && cx < 500 && h > 500) {
           down = true;
           jump = false;
           left = true;
@@ -11013,7 +11059,15 @@ private bubbleCache: {
       // 5F climb chimney by 星屑ロープ: crystals chain up
       // the walls to the 1400 landing
       return this.autoRopeInput(cx, h, 379, 1400);
+    } else if (mode === "walk") {
+      // plain walking along the gallery: jumping here only
+      // bonks the slabs and blocks overhead
     } else {
+      // a waypoint well below the shelf underfoot: walk off
+      // the east edge and drop to it instead of standing at
+      // its centre forever (the upper-climb shelves end
+      // over the roof beside the stone steps)
+      if (this.grounded && dh < -70) { right = true; left = false; }
       // cg-device-report-1222: a low step (the 4F lip top
       // sits 30px under the roof) never met the dh>45
       // jump rule, so the pilot walked into the roof face
@@ -11287,23 +11341,27 @@ private bubbleCache: {
           : `${a.floor + 1}階へのドアを開けている`);
       return {};
     }
-    // routes follow LEFT_ATHLETIC (2026-12-24 rebuild)
+    // routes follow LEFT_ATHLETIC + UPPER_ATHLETIC
+    // (2026-12-24 rebuild)
+    const upperRoute = (id: number): AutoWp[] =>
+      upperAthleticOf(id).route.map(
+        (wp) => [wp[0], wp[1]] as AutoWp);
     const routes: Record<number, AutoWp[]> = {
       1: [[420, 285], [528, 428], [522, 720], [320, 850],
-        [164, 970], [455, 1030], [800, 1062], [884, 1260],
-        [1030, 1210], [1150, 1062]],
+        [164, 970], [455, 1030], [800, 1062],
+        ...upperRoute(1)],
       2: [[500, 285], [600, 428, "blocktop"], [620, 880],
         [380, 990], [525, 1120], [800, 1062],
-        [884, 1260], [1030, 1210], [1150, 1062]],
+        ...upperRoute(2)],
       3: [[94, 540], [180, 620], [620, 620, "dash"], [610, 980],
-        [800, 1062], [884, 1260], [1030, 1210], [1150, 1062]],
-      4: [[89, 620], [89, 800], [64, 960], [668, 920, "glide4"],
-        [615, 920], [708, 1032, "blocktop"], [800, 1062, "stepup"],
-        [884, 1260], [1030, 1210], [1150, 1062]],
+        [800, 1062], ...upperRoute(3)],
+      4: [[120, 285, "walk"], [89, 620], [89, 800], [64, 1080], [668, 980, "glide4"],
+        [800, 1062, "stepup"],
+        ...upperRoute(4)],
       5: [[114, 620], [389, 620], [240, 1400, "chimney5"],
-        [700, 1480], [884, 1540], [1030, 1210], [1150, 1062]],
+        ...upperRoute(5)],
       6: [[104, 500], [220, 620], [660, 620, "dash"], [620, 1080],
-        [800, 1062], [884, 1260], [1030, 1210], [1150, 1062]],
+        [800, 1062], ...upperRoute(6)],
     };
     return this.autoWaypointInput(routes[a.floor] as AutoWp[], 50, 30);
   }

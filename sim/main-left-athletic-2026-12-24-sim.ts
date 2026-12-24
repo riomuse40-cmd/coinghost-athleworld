@@ -177,14 +177,16 @@ function dashPilot(floor: number, techs: string[], techOff: string[] | undefined
 }
 // 滑空で垂れ壁の下を潜って着地棚へ（4F）
 function glidePilot(techs: string[], techOff?: string[],
-  par = { diveTo: 620, flareAt: 500, airAt: 140 }) {
+  par = { diveTo: 460, flareAt: 430, airAt: 140 }) {
   const g = makeGame({ techs, techOff, maxGear: true });
-  const p = place(g, 4, 60, 960);
+  // 滑空OFFは glideAuto で切る（techOff ではない）
+  if ((techOff ?? []).includes("glide")) g.save.glideAuto = false;
+  const p = place(g, 4, 60, 1080);
   let held = false, maxH = 0;
   for (let i = 0; i < 60 * 10; i++) {
     let jump = false, down = false, left = false, right = true;
-    if (g.grounded && p.h() > 900) jump = false; // run east off the launch shelf
-    else if (g.grounded && p.h() < 900) jump = true; // retry from a block top
+    if (g.grounded && p.h() > 1000) jump = false; // run east off the launch shelf
+    else if (g.grounded && p.h() < 1000) jump = true; // retry from a block top
     else if (!g.grounded && !g.gliding && g.vy < -60) jump = true;
     else if (!g.grounded && !g.gliding && p.cx() > par.airAt &&
       g.vy > 120 && g.airJumps < g.airJumpMax)
@@ -196,16 +198,16 @@ function glidePilot(techs: string[], techOff?: string[],
         down = g.vy < 650;
         left = p.cx() > 360 && p.cx() < par.flareAt && p.h() > 620;
         right = !left;
-      } else if (p.h() < 915) {
+      } else if (p.h() < 975) {
         jump = true;
-        const tx = 588;
+        const tx = 648;
         left = p.cx() > tx + 10; right = p.cx() < tx - 10;
       } else { down = true; right = p.cx() < 690; left = p.cx() > 720; }
     }
     held = jump;
     step(g, { left, right, jump, down });
     maxH = Math.max(maxH, p.h());
-    if (g.grounded && p.cx() > 590 && Math.abs(p.h() - 920) < 35)
+    if (g.grounded && p.cx() > 590 && Math.abs(p.h() - 980) < 35)
       return { ok: true, x: Math.round(p.cx()), h: Math.round(p.h()), maxH: Math.round(maxH), t: Math.round(i / 6) / 10, par };
   }
   return { ok: false, x: Math.round(p.cx()), h: Math.round(p.h()), maxH: Math.round(maxH), t: null as number | null, par };
@@ -471,7 +473,7 @@ if (!ONLY || ONLY === "3f") {
 if (!ONLY || ONLY === "4f") {
   let yes = glidePilot(ALL);
   for (const airAt of [60, 100, 140, 180, 220])
-    for (const diveTo of [400, 440, 500, 560, 600, 640])
+    for (const diveTo of [380, 420, 460, 500])
       for (const flareAt of [380, 430, 480]) {
         if (yes.ok) break;
         yes = glidePilot(ALL, undefined, { diveTo, flareAt, airAt });
@@ -481,23 +483,21 @@ if (!ONLY || ONLY === "4f") {
   // rope a floor later) — the techgate climb4 precedent:
   // a later technique shortcutting back is not a leak
   const no = beam({ floor: 4, techs: ["double", "triple", "dash"],
-    sx: 60, sh: 960, gx: 668, gh: 920, boundMaxH: 1300, boundMaxCx: 740 });
+    sx: 60, sh: 1080, gx: 668, gh: 980, boundMaxH: 1900, boundMaxCx: 740 });
   const off = glidePilot(ALL, ["glide"], yes.par);
   console.log("4F滑空", JSON.stringify({ yes, no, off }));
-  check("4F 滑空で垂れ壁の下を潜って920棚へ到達", yes.ok);
-  // KNOWN LEAK (2026-12-24): beam search with dash+triple
-  // at max gear threads the channel east of the lips and
-  // reaches the landing without wings. The stair to 5F
-  // stays locked until glide is bought, so progression is
-  // not skipped, but the physical gate is not sealed;
-  // recorded in the packet/queue for the next slice. The
-  // check pins the leak so a future seal flips it.
-  check("4F 滑空なしbeam漏れは既知として記録（closest表示）", no.found,
+  check("4F 滑空で深い垂れ壁の下を潜って980棚へ到達", yes.ok);
+  // 2026-12-24 slice3 redesign sealed the old leak: the
+  // fin underside dropped to 524 and the landing rose to
+  // 980, so a saved triple jump plus a wall kick from
+  // below the fin tops out short of the landing while
+  // the glide flare repays the whole dive.
+  check("4F 滑空なし（他技・最大装備）では980棚へ未到達", !no.found,
     `closest=${no.closest}`);
-  check("4F 滑空OFFでも通れる漏れは既知として記録", off.ok);
+  check("4F 滑空OFFでは980棚へ未到達", !off.ok);
   // 滑空は三段ジャンプが残っている間は開かない
   const g = makeGame({ techs: ALL, maxGear: true });
-  const p = place(g, 4, 60, 960);
+  const p = place(g, 4, 60, 1080);
   let glideWithAirJump = false, sawGlide = false;
   for (let i = 0; i < 60 * 4; i++) {
     step(g, { right: true, jump: i % 2 === 0 });
