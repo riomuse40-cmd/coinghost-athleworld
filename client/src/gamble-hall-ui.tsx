@@ -318,6 +318,8 @@ export function GambleHall(props: GambleHallProps) {
   const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState("");
   const [winTier, setWinTier] = useState(0); // 0 none 1 small 2=10x 3=50x 4=777x
+  // -1 = nothing to show; a 1-coin net is log10(1) = 0
+  // and must still render, so every guard below is >= 0
   const [shownWinLog, setShownWinLog] = useState(-1);
   const [shownNetSign, setShownNetSign] = useState(0);
   const [winCells, setWinCells] = useState<number[]>([]);
@@ -450,6 +452,10 @@ export function GambleHall(props: GambleHallProps) {
     setDrops([]);
     setReachGlow(0);
     setFlash("");
+    // the previous spin's net must not sit over this
+    // spin's reels as if it were this spin's result
+    setShownWinLog(-1);
+    setShownNetSign(0);
     animateLever();
     beep(440, 0, 0.05); beep(330, 0.07, 0.06);
     // jackpot pool grows from every bet
@@ -1113,7 +1119,7 @@ export function GambleHall(props: GambleHallProps) {
               <span key={props.purseText} className={`font-black ${perf ? "text-[20px] sm:text-[23px]" : "coin-pop text-[19px] sm:text-[22px]"}`}>
                 所持金 {props.purseText}枚
               </span>
-              {sessionSign !== 0 && sessionNetLog > 0 && (
+              {sessionSign !== 0 && sessionNetLog >= 0 && (
                 <span className={`font-black ${sessionSign > 0 ? "text-[#66bb6a]" : "text-[#ef5350]"}`}>
                   今回 {sessionSign > 0 ? "+" : "-"}{fmtLog10(sessionNetLog)}枚
                 </span>
@@ -1126,13 +1132,13 @@ export function GambleHall(props: GambleHallProps) {
               )}
             </div>
             <div className="mt-0.5 min-h-[24px] text-center sm:mt-1 sm:min-h-[30px]" role="status">
-              {shownWinLog > 0 && shownNetSign > 0 ? (
+              {shownWinLog >= 0 && shownNetSign > 0 ? (
                 <div className={`dopa-pop font-black tabular-nums leading-tight ${
                   winTier >= 2 ? "text-[#f9a825]" : "text-[#66bb6a]"
                 } ${perf ? "text-[40px]" : winTier >= 2 ? "text-[44px]" : "text-[36px]"}`}>
                   +{fmtLog10(shownWinLog)}枚
                 </div>
-              ) : shownWinLog > 0 && shownNetSign < 0 ? (
+              ) : shownWinLog >= 0 && shownNetSign < 0 ? (
                 <div className={`font-black tabular-nums leading-tight text-[#90a4ae] ${perf ? "text-[22px]" : "text-[20px]"}`}>
                   -{fmtLog10(shownWinLog)}枚
                 </div>
@@ -1336,7 +1342,7 @@ export function GambleHall(props: GambleHallProps) {
                   {flash}
                 </p>
               )}
-              {shownWinLog > 0 && shownNetSign !== 0 && (
+              {shownWinLog >= 0 && shownNetSign !== 0 && (
                 <p className={`text-center font-black tabular-nums ${shownNetSign > 0 ? "text-[#66bb6a]" : "text-[#90a4ae]"} ${perf ? "text-[26px]" : "text-[24px]"}`} role="status">
                   {shownNetSign > 0 ? "+" : "-"}{fmtLog10(shownWinLog)}枚
                   <span className="ml-3 text-white">所持金 {props.purseText}枚</span>
