@@ -72,6 +72,11 @@ decodeSaveCode,
 encodeSaveCode,
 type DecodedTransfer,
 } from "./savecode";
+import {
+shownGuideEntries,
+guideCloseDecision,
+type GuideAction,
+} from "./guide-entries";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -1606,11 +1611,24 @@ export function App() {
   >("skin");
   const lobbyPausedRef = useRef(false);
   // a game started from the guide plaza returns to the
-  // guide panel when it closes (cg-tutorial-first-loop-1225)
-  const guideReturnRef = useRef(false);
-  const reopenGuide = useCallback(() => {
-    if (!guideReturnRef.current) return;
-    guideReturnRef.current = false;
+  // guide panel when it closes (cg-tutorial-first-loop-1225);
+  // the decision itself lives in guide-entries.ts so the
+  // sim executes the same rule the panel obeys
+  // (cg-tutorial-guide-direct-1225)
+  const guideReturnRef = useRef<GuideAction | null>(null);
+  const reopenGuide = useCallback((closing: GuideAction) => {
+    const decision = guideCloseDecision(
+      guideReturnRef.current, closing, {
+        inMatch: !!gameRef.current?.inMatch(),
+        spectating: !!gameRef.current?.isSpectating(),
+      });
+    if (decision === "none") {
+      if (guideReturnRef.current === closing)
+        guideReturnRef.current = null;
+      return;
+    }
+    if (decision === "defer") return; // 試合・観戦のあとロビーを閉じたとき
+    guideReturnRef.current = null;
     setGuidePanel(true);
     if (startedRef.current && gameRef.current) {
       gameRef.current.setPaused(true);
@@ -2438,7 +2456,10 @@ export function App() {
       onlinePausedGameRef.current = false;
       gameRef.current?.setPaused(false);
     }
-  }, []);
+    // 案内広場から開いた決闘ロビーを閉じたら案内広場へ。
+    // 試合・観戦へ入るための閉じ方は判定側で保留される
+    reopenGuide("arena");
+  }, [reopenGuide]);
 
   // the tower map: one tap from anywhere, pauses the fox
   // while it is read, and every destination on it is a
@@ -2539,10 +2560,14 @@ export function App() {
     mapPausedGameRef.current = false;
     setLobbyPanel(null);
     lobbyPausedRef.current = false;
-    closeOnline();
     if (!startedRef.current) startRef.current();
     gameRef.current?.setPaused(false);
+    // 観戦状態にしてからロビーを閉じる。案内広場から来た
+    // 場合の戻りは観戦中として保留され、観戦をやめて
+    // ロビーを閉じたときに案内広場へ戻る
     gameRef.current?.enterSpectate(arenaMapSel);
+    closeOnline();
+    gameRef.current?.setPaused(false);
   }, [closeOnline, arenaMapSel, showToast]);
   const startOnlineBattle = useCallback(
     (mode: ArenaMode = "online", teamSize = 2) => {
@@ -2807,6 +2832,14 @@ export function App() {
     gameRef.current?.setPaused(false);
     gameRef.current?.enterPractice();
   };
+  // 案内広場から入った試し跳びの庭を出たら案内広場へ戻る。
+  // 庭の出口は複数あるので、入場状態の変化で拾う
+  const wasInPracticeRef = useRef(false);
+  useEffect(() => {
+    const now = !!hud?.inPractice;
+    if (wasInPracticeRef.current && !now) reopenGuide("practice");
+    wasInPracticeRef.current = now;
+  }, [hud?.inPractice, reopenGuide]);
 
   // a lap cleared: publish the time + ghost to the ranking and
   // report the standing back as a toast
@@ -3943,7 +3976,7 @@ export function App() {
       racePausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-    reopenGuide();
+    reopenGuide("race");
   }, [reopenGuide]);
   const openPlay = useCallback((versusFirst = false) => {
     if (gameRef.current?.inMatch()) {
@@ -3963,7 +3996,7 @@ export function App() {
       playPausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-    reopenGuide();
+    reopenGuide("play");
   }, [reopenGuide]);
   const openGamble = useCallback(() => {
     if (gameRef.current?.inMatch()) {
@@ -4000,7 +4033,7 @@ export function App() {
       gamblePausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-    reopenGuide();
+    reopenGuide("gamble");
   }, [reopenGuide]);
   const openLobby = useCallback(
     (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble" | "guide") => {
@@ -4059,7 +4092,7 @@ export function App() {
       lobbyPausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-    reopenGuide();
+    reopenGuide("shop");
   }, [reopenGuide]);
   // ショップは2階クリアで開放され、開放後はどこからでも:
   // title, pause, settings, map, online, help, trade,
@@ -7567,32 +7600,17 @@ export function App() {
                 </ul>
               </div>
               <div className="mt-4 grid gap-2">
-                {([
-                  { name: "星屑グランプリ", color: "#c62828", show: true,
-                    guideDesc: "8人で走るドリフトレース。コインで車体とキャラをそろえ、記録と順位を競う。",
-                    play: () => openRace() },
-                  { name: "遊び広場", color: "#2e7d32", show: true,
-                    guideDesc: "コインで遊ぶ厳選9種類。ライバルを超えれば参加費より多く戻る。",
-                    play: () => openPlay() },
-                  { name: "ギャンブルホール", color: "#6a1b9a", show: true,
-                    guideDesc: "台を選んで座る賭け場。メインスロットは777で777倍、ほかの台はオートで速く回せる。",
-                    play: () => openGamble() },
-                  { name: "決闘場", color: "#283593", show: !!hud?.duelFound,
-                    guideDesc: "武器で戦う対戦場。機械相手でもオンラインでも、レート戦は勝敗でレートが動く。",
-                    play: () => openOnline("arena") },
-                  { name: "ショップ", color: "#f57c00", show: shopUnlocked,
-                    guideDesc: "武器・キャラ・ペット・帽子・服装・エモートの棚。買った品は装備ロッカーで付け替える。",
-                    play: () => openShop() },
-                  { name: "試し跳びの庭", color: "#047857", show: !!hud?.practiceUnlocked,
-                    guideDesc: "全武器を無料で試せる庭。的ダミーで間合いと動きを確かめる。",
-                    play: () => enterPracticeFromUi() },
-                ] as const).filter((g) => g.show).map((g) => (
+                {shownGuideEntries({
+                  duelFound: !!hud?.duelFound,
+                  shopUnlocked,
+                  practiceUnlocked: !!hud?.practiceUnlocked,
+                }).map((g) => (
                   <div key={g.name} className="rounded-2xl px-4 py-3.5" style={{ background: g.color }}>
                     <div className="text-[19px] font-black text-white">{g.name}</div>
                     <p className="mt-0.5 text-[14.5px] font-bold leading-relaxed text-white/85">{g.guideDesc}</p>
                     <button type="button" aria-label={`${g.name}のゲームを遊ぶ`}
                       className="mt-2 rounded-full bg-white px-5 py-2.5 text-[16px] font-black text-[#1d2b45] active:scale-[0.98]"
-                      onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } guideReturnRef.current = ["星屑グランプリ", "遊び広場", "ギャンブルホール", "ショップ"].includes(g.name); g.play(); }}>
+                      onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } guideReturnRef.current = g.action; ({ race: () => openRace(), play: () => openPlay(), gamble: () => openGamble(), arena: () => openOnline("arena"), shop: () => openShop(), practice: () => enterPracticeFromUi() })[g.action](); }}>
                       ゲームを遊ぶ
                     </button>
                   </div>
