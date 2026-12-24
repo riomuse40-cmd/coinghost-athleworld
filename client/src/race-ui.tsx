@@ -1044,11 +1044,19 @@ export function RaceScreen(props: {
       if (set(e.key, false)) e.preventDefault();
       e.stopPropagation();
     };
+    // Leaving the window mid-hold loses the keyup, so a
+    // held drift/steer would stick on return and the
+    // charge would never release. Clear every key.
+    const onBlur = () => {
+      inputRef.current = { left: false, right: false, drift: false, brake: false, trick: false };
+    };
     window.addEventListener("keydown", onDown, true);
     window.addEventListener("keyup", onUp, true);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
+      window.removeEventListener("blur", onBlur);
     };
   }, []);
 
