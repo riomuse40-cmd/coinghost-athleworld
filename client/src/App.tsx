@@ -74,8 +74,14 @@ type DecodedTransfer,
 } from "./savecode";
 import {
 shownGuideEntries,
-guideCloseDecision,
+initialGuideFlow,
+openGuidePanel,
+closeGuidePanel,
+startGuideEntry,
+resumeGuideScreen,
+closeGuideScreen,
 type GuideAction,
+type GuideFlowState,
 } from "./guide-entries";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -1594,7 +1600,8 @@ export function App() {
   // the plaza opens straight on the versus shelf
   const [playVersusFirst, setPlayVersusFirst] = useState(false);
   const [gambleOpen, setGambleOpen] = useState(false);
-  const [guidePanel, setGuidePanel] = useState(false);
+  const [guideFlow, setGuideFlow] = useState<GuideFlowState>(initialGuideFlow);
+  const guidePanel = guideFlow.guidePanel;
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const deliveryPausedRef = useRef(false);
   const playPausedRef = useRef(false);
@@ -1611,30 +1618,33 @@ export function App() {
   >("skin");
   const lobbyPausedRef = useRef(false);
   // a game started from the guide plaza returns to the
-  // guide panel when it closes (cg-tutorial-first-loop-1225);
-  // the decision itself lives in guide-entries.ts so the
-  // sim executes the same rule the panel obeys
-  // (cg-tutorial-guide-direct-1225)
-  const guideReturnRef = useRef<GuideAction | null>(null);
+  // guide panel when it closes (cg-tutorial-first-loop-1225).
+  // The start / close / exit transitions themselves live in
+  // guide-entries.ts and this panel applies their result, so
+  // the sim executes the same state machine the panel obeys
+  // (cg-tutorial-guide-direct-1225,
+  // cg-tutorial-guide-start-1225)
+  const guideFlowRef = useRef<GuideFlowState>(initialGuideFlow());
+  const applyGuideFlow = useCallback((next: GuideFlowState) => {
+    if (next === guideFlowRef.current) return next;
+    guideFlowRef.current = next;
+    setGuideFlow(next);
+    return next;
+  }, []);
   const reopenGuide = useCallback((closing: GuideAction) => {
-    const decision = guideCloseDecision(
-      guideReturnRef.current, closing, {
-        inMatch: !!gameRef.current?.inMatch(),
-        spectating: !!gameRef.current?.isSpectating(),
-      });
-    if (decision === "none") {
-      if (guideReturnRef.current === closing)
-        guideReturnRef.current = null;
-      return;
-    }
-    if (decision === "defer") return; // 試合・観戦のあとロビーを閉じたとき
-    guideReturnRef.current = null;
-    setGuidePanel(true);
-    if (startedRef.current && gameRef.current) {
+    const prev = guideFlowRef.current;
+    const next = applyGuideFlow(closeGuideScreen(prev, closing, {
+      inMatch: !!gameRef.current?.inMatch(),
+      spectating: !!gameRef.current?.isSpectating(),
+    }));
+    // 試合・観戦へ入るための閉じ方は遷移側で保留される。
+    // 案内広場へ戻ったときだけ狐を止める
+    if (next.guidePanel && !prev.guidePanel &&
+        startedRef.current && gameRef.current) {
       gameRef.current.setPaused(true);
       lobbyPausedRef.current = true;
     }
-  }, []);
+  }, [applyGuideFlow]);
   type TradeState = ApiResponse<typeof api, "tradeSync">;
   const [trade, setTrade] = useState<TradeState | null>(null);
   const [tradeBusy, setTradeBusy] = useState(false);
@@ -2430,6 +2440,8 @@ export function App() {
 
   const openOnline = useCallback(
     (tab: "players" | "ranking" | "chat" | "arena" = "players") => {
+      if (tab === "arena")
+        applyGuideFlow(resumeGuideScreen(guideFlowRef.current, "arena"));
       setOnlineTab(tab);
       onlineTabRef.current = tab;
       onlinePanelRef.current = true;
@@ -2447,7 +2459,7 @@ export function App() {
       void fetchChat();
       void syncOnline();
     },
-    [refreshRankings, fetchChat, syncOnline],
+    [refreshRankings, fetchChat, syncOnline, applyGuideFlow],
   );
   const closeOnline = useCallback(() => {
     onlinePanelRef.current = false;
@@ -4054,7 +4066,7 @@ export function App() {
         return;
       }
       if (kind === "guide") {
-        setGuidePanel(true);
+        applyGuideFlow(openGuidePanel(guideFlowRef.current));
         if (startedRef.current && gameRef.current) {
           gameRef.current.setPaused(true);
           lobbyPausedRef.current = true;
@@ -4083,7 +4095,7 @@ export function App() {
       }
       if (kind === "trade") void syncTrade();
     },
-    [openOnline, syncTrade, showToast, openRace, openPlay, openGamble],
+    [openOnline, syncTrade, showToast, openRace, openPlay, openGamble, applyGuideFlow],
   );
   const closeLobby = useCallback(() => {
     setLobbyPanel(null);
@@ -7610,7 +7622,7 @@ export function App() {
                     <p className="mt-0.5 text-[14.5px] font-bold leading-relaxed text-white/85">{g.guideDesc}</p>
                     <button type="button" aria-label={`${g.name}のゲームを遊ぶ`}
                       className="mt-2 rounded-full bg-white px-5 py-2.5 text-[16px] font-black text-[#1d2b45] active:scale-[0.98]"
-                      onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } guideReturnRef.current = g.action; ({ race: () => openRace(), play: () => openPlay(), gamble: () => openGamble(), arena: () => openOnline("arena"), shop: () => openShop(), practice: () => enterPracticeFromUi() })[g.action](); }}>
+                      onClick={() => { const open = ({ race: () => openRace(), play: () => openPlay(), gamble: () => openGamble(), arena: () => openOnline("arena"), shop: () => openShop(), practice: () => enterPracticeFromUi() })[g.action]; if (g.action !== "arena" && gameRef.current?.inMatch()) { open(); return; } const next = startGuideEntry(guideFlowRef.current, g.action, { duelFound: !!hud?.duelFound, shopUnlocked, practiceUnlocked: !!hud?.practiceUnlocked }); if (next === guideFlowRef.current) return; applyGuideFlow(next); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } open(); }}>
                       ゲームを遊ぶ
                     </button>
                   </div>
@@ -7618,7 +7630,7 @@ export function App() {
               </div>
               <button type="button" aria-label="案内広場を閉じる"
                 className="mt-4 w-full rounded-full bg-white/10 py-3 text-[17px] font-black text-white ring-1 ring-[#c9a227]/70 active:bg-white/20"
-                onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } }}>
+                onClick={() => { applyGuideFlow(closeGuidePanel(guideFlowRef.current)); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } }}>
                 閉じる
               </button>
             </div>
