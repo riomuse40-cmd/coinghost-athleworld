@@ -131,6 +131,44 @@
   animation: none !important;
 }
 
+/* cg-slot-spin-1224: the slot reels are the game, not
+   decoration. Every quality below きれいMAX carries
+   .perf-light, so the wholesale kill above froze the
+   reel strips on the user's settings — the symbols
+   simply appeared at settle time and the slot read as
+   「回らない」 (user 2026-12-24 10:07). Reel travel is
+   transform-only; it runs at every quality. The lever
+   knob/bar transition rides along so a pull visibly
+   moves. Everything else stays off in perf-light. */
+.perf-light .reel-drop {
+  animation: reel-drop var(--reel-ms) cubic-bezier(0.12, 0.82, 0.22, 1) both !important;
+}
+.perf-light .reel-drop-flat {
+  animation: reel-drop-flat var(--reel-ms) cubic-bezier(0.12, 0.82, 0.22, 1) both !important;
+}
+.perf-light .reel-loop {
+  animation: reel-loop var(--reel-ms) linear infinite !important;
+}
+.perf-light .reel-settle {
+  animation: reel-settle 0.28s ease-out !important;
+}
+.perf-light .cg-lever-anim {
+  transition-property: top, transform, height !important;
+  transition-duration: 0.34s !important;
+  transition-timing-function: cubic-bezier(0.18, 1.4, 0.36, 1) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .perf-light .reel-drop,
+  .perf-light .reel-drop-flat,
+  .perf-light .reel-loop,
+  .perf-light .reel-settle {
+    animation: none !important;
+  }
+  .perf-light .cg-lever-anim {
+    transition: none !important;
+  }
+}
+
 /* Phone tap targets: at least 32px tall. */
 @layer base {
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {

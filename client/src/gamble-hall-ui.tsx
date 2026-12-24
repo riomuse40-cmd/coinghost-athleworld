@@ -343,8 +343,12 @@ export function GambleHall(props: GambleHallProps) {
     Number.isFinite(betLog) && betLog >= 0 &&
     betLog <= props.purseLog + 1e-9;
   // a custom amount equal to the whole purse is an
-  // all-bet too, with the same confirmation
-  const isAll = canBet && betLog >= props.purseLog - 1e-9;
+  // all-bet too, with the same confirmation. The share
+  // preset counts even when whole-coin flooring leaves
+  // a fraction behind (cg-slot-spin-1224: purse 145.7
+  // bet 145 and spun with no confirmation at all)
+  const isAll = canBet && (betLog >= props.purseLog - 1e-9 ||
+    (customLog === null && bet.kind === "share" && bet.share >= 1));
   const applyBetText = () => {
     const parsed = parseBetInput(betText, props.purseLog);
     if (!parsed.ok) { setBetError(parsed.error); return; }
@@ -1223,7 +1227,7 @@ export function GambleHall(props: GambleHallProps) {
               <span aria-hidden className={`absolute left-1/2 top-3 bottom-3 w-2 -translate-x-1/2 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
               <span
                 aria-hidden
-                className="absolute left-1/2 w-2 -translate-x-1/2 rounded-full"
+                className="cg-lever-anim absolute left-1/2 w-2 -translate-x-1/2 rounded-full"
                 style={{
                   bottom: 10,
                   height: `calc(${(1 - leverPull * 0.72) * 100}% - 34px)`,
@@ -1233,7 +1237,7 @@ export function GambleHall(props: GambleHallProps) {
               />
               <span
                 aria-hidden
-                className="absolute left-1/2 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full font-black text-white"
+                className="cg-lever-anim absolute left-1/2 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full font-black text-white"
                 style={{
                   top: `calc(${leverPull * 72}% + 6px)`,
                   background: perf ? "#c62828" : "radial-gradient(circle at 35% 30%, #ff8a80, #c62828 65%)",

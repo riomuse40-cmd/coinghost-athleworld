@@ -1080,6 +1080,14 @@ export function App() {
   // save load waits for it, the title says so instead of
   // dropping into the share version
   const [wakingServer, setWakingServer] = useState(false);
+  // cg-whitescreen-1224: startup itself threw (a save shape
+  // or device quirk the loader did not survive). The title
+  // still shows with a playable entry on a fresh tower,
+  // and save writes stay blocked so neither the server
+  // save nor the local mirror is overwritten by the
+  // fallback life — progress is preserved for next boot.
+  const [bootError, setBootError] = useState(false);
+  const saveWriteBlockedRef = useRef(false);
   const [slotList, setSlotList] = useState<
     { slot: number; exists: boolean; updatedAt: number | null;
       coins: number; coinExp: number; rebirths: number; cleared: number; crown: boolean }[]
@@ -1164,7 +1172,8 @@ export function App() {
   // inside it) back to an older state
   const writeChain = useRef<Promise<unknown>>(Promise.resolve());
   const writeSave = useCallback((save: SaveData, quiet = false) => {
-    if (deletingRef.current) return Promise.resolve();
+    if (deletingRef.current || saveWriteBlockedRef.current)
+      return Promise.resolve();
     const gen = saveGen.current;
     const slot = slotRef.current;
     save.savedAt = Date.now();
@@ -1260,12 +1269,29 @@ export function App() {
         let res: Awaited<ReturnType<typeof api.loadSave>> | null = null;
         let lastError: unknown = null;
         const wakeDeadline = Date.now() + 110_000;
+        // cg-whitescreen-1224: a hung answer (waking server
+        // holding the connection, a filtering proxy) never
+        // reached the retry below and the title sat on
+        // 読み込み中 forever. Each attempt gets a
+        // loadSaveTimeout; a timeout retries like a 503
+        // until the wake deadline, then the local-mirror
+        // fallback below takes over — the title always
+        // arrives with a playable entry.
+        const loadSaveTimeout = 20_000;
         for (;;) {
           try {
-            res = await api.loadSave({
-              slot: slotRef.current,
-              ownerSecret: secretRef.current,
-            });
+            res = await Promise.race([
+              api.loadSave({
+                slot: slotRef.current,
+                ownerSecret: secretRef.current,
+              }),
+              new Promise<never>((_, reject) =>
+                window.setTimeout(
+                  () => reject(Object.assign(
+                    new Error("save load timed out"),
+                    { status: 503 })),
+                  loadSaveTimeout)),
+            ]);
             break;
           } catch (e) {
             lastError = e;
@@ -1337,7 +1363,7 @@ export function App() {
       // save copy once the account has been restored
       if (account.restoredFromLocal) save.glideAuto = account.glideAuto;
       setMuted(save.muted);
-      const game = new Game(canvasRef.current, save, {
+      const gameCallbacks: ConstructorParameters<typeof Game>[2] = {
         onHud: (h) => setHud(h),
         onToast: (msg) => {
           setToast(msg);
@@ -1362,12 +1388,50 @@ export function App() {
           setPaused(true);
           setRebirthFocus(true);
         },
-      });
-      gameRef.current = game;
-      game.setStarted(false);
-      game.start();
-      setLoaded(true);
-    })();
+      };
+      // cg-whitescreen-1224 startupFallback: construction
+      // or first frames throwing must never leave a white
+      // or stuck title. Fall back to a fresh tower with
+      // save writes blocked (server save and local mirror
+      // keep the real progress untouched) and say so on
+      // the title; the entry stays playable.
+      try {
+        const game = new Game(
+          canvasRef.current as HTMLCanvasElement, save, gameCallbacks);
+        gameRef.current = game;
+        game.setStarted(false);
+        game.start();
+      } catch (e) {
+        console.error("startup failed, fallback tower", e);
+        saveWriteBlockedRef.current = true;
+        shareModeRef.current = true;
+        if (!cancelled) {
+          setShareMode(true);
+          setBootError(true);
+        }
+        try {
+          const game = new Game(
+            canvasRef.current as HTMLCanvasElement,
+            defaultSave(), gameCallbacks);
+          gameRef.current = game;
+          game.setStarted(false);
+          game.start();
+        } catch (e2) {
+          console.error("fallback tower failed too", e2);
+        }
+      }
+      if (!cancelled) setLoaded(true);
+    })().catch((e) => {
+      // last-resort guard: nothing in startup may leave
+      // the title stuck on 読み込み中 or blank
+      console.error("startup path failed", e);
+      saveWriteBlockedRef.current = true;
+      if (!cancelled) {
+        setBootError(true);
+        setWakingServer(false);
+        setLoaded(true);
+      }
+    });
     const onHide = () => {
       if (deletingRef.current) return; // never flush the old life mid-delete
       if (document.visibilityState === "visible" && pendingSave.current === null && !startedRef.current)
@@ -4844,6 +4908,16 @@ export function App() {
                   <br />
                   誰も遊んでいないあいだ眠っているから、
                   最初の1回だけ1分くらい待ってね。
+                </div>
+              )}
+              {bootError && (
+                <div
+                  className="mx-auto mt-4 max-w-sm border border-[#ef9a9a]/80 bg-[#c62828]/15 px-4 py-3 text-[15px] font-black leading-relaxed text-[#ffccbc]"
+                  role="alert"
+                >
+                  読み込みでつまずいたから、塔の入口だけ先に開けたよ。
+                  セーブは消えていない。遊んだ分は今回だけ保存されないから、
+                  あとで開き直してね。
                 </div>
               )}
               <button

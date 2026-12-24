@@ -4006,9 +4006,15 @@ export function normalizeSave(raw: unknown): SaveData {
       if (k === "wallclaw" && lv > 0) {
         // 壁蹴りの爪は廃止（2026-12-23）: wallclawRefund —
         // bought levels come back as coins at the shelf's
-        // own price curve, so no save loses what it paid
-        for (let i = 0; i < lv; i++)
-          coins += Math.round(380 * Math.pow(2.15, i));
+        // own price curve, so no save loses what it paid.
+        // Closed form of the geometric sum (cg-whitescreen-
+        // 1224): a per-level loop hung startup for seconds
+        // on a save carrying a huge retired level.
+        // +lv/2 covers the old per-level rounding, so the
+        // refund never lands a coin under what was paid
+        coins += clampCoin(Math.ceil(
+          380 * (Math.pow(2.15, Math.min(lv, 900)) - 1) / 1.15
+          + Math.min(lv, 900) / 2));
         continue;
       }
       const retired = RETIRED_PERKS[k];
@@ -4018,16 +4024,25 @@ export function normalizeSave(raw: unknown): SaveData {
         const cap = (RETIRED_ABILITY_COST[
           ["jump", "double", "dash", "glide", "rope"][stage - 1] as string
         ] ?? 5000) - 10;
-        for (let i = 0; i < lv; i++) {
-          const listed = costs[i];
-          const raw =
-            listed !== undefined
-              ? listed
-              : Math.round(
-                  ((costs[costs.length - 1] ?? 100) *
-                    Math.pow(1.55, i - costs.length + 1)) / 10,
-                ) * 10;
-          coins += Math.min(cap, raw);
+        // listed prices first, then the geometric tail —
+        // capped per level, so past the cap every further
+        // level refunds exactly cap (closed form, no
+        // per-level loop on a huge retired level)
+        const listedCount = Math.min(lv, costs.length);
+        for (let i = 0; i < listedCount; i++)
+          coins += Math.min(cap, costs[i] as number);
+        if (lv > costs.length) {
+          const base = costs[costs.length - 1] ?? 100;
+          const tail = lv - costs.length;
+          // first tail index whose price reaches the cap
+          const capAt = base >= cap ? 0
+            : Math.ceil(Math.log(cap / base) / Math.log(1.55));
+          const geoCount = Math.min(tail, Math.max(0, capAt));
+          if (geoCount > 0)
+            coins += clampCoin(base * 1.55 *
+              (Math.pow(1.55, Math.min(geoCount, 900)) - 1) / 0.55);
+          if (tail > geoCount)
+            coins += clampCoin(cap * (tail - geoCount));
         }
       } else if (!retired && lv > 0) {
         perks[k] = lv;
@@ -4212,6 +4227,30 @@ export function normalizeSave(raw: unknown): SaveData {
       ? Math.min(1_000_000, Math.max(0, Math.floor(r.coinExp)))
       : 0,
   );
+  // cg-whitescreen-1224: a corrupted or hand-carried save
+  // can hold best entries that are null, strings, or hold
+  // null recording points; the version migrations below
+  // read rec.time / pt[0] directly and threw, which the
+  // startup path turned into a lost-progress share-mode
+  // boot (user 2026-12-24 12:57「すべて白」investigation).
+  // Clean the entries once here: only real records with a
+  // finite time and finite recording points migrate.
+  const cleanedBest: Record<string, BestRecord> = {};
+  if (r.best && typeof r.best === "object") {
+    for (const [k, rec] of Object.entries(r.best)) {
+      if (!rec || typeof rec !== "object") continue;
+      const time = (rec as BestRecord).time;
+      if (typeof time !== "number" || !Number.isFinite(time) ||
+          time <= 0) continue;
+      const pts = Array.isArray((rec as BestRecord).rec)
+        ? (rec as BestRecord).rec.filter(
+            (pt) => Array.isArray(pt) &&
+              pt.every((v) => typeof v === "number" &&
+                Number.isFinite(v)))
+        : [];
+      cleanedBest[k] = { time, rec: pts };
+    }
+  }
   return {
     v: 32,
     coins: purseNorm.coins,
@@ -4259,7 +4298,7 @@ export function normalizeSave(raw: unknown): SaveData {
     })(),
     best: sanitizeBest(layoutChanged || movesChanged || paceChanged
       ? {}
-      : r.best && typeof r.best === "object"
+      : Object.keys(cleanedBest).length > 0
         ? version < 27
           ? // v27 rebuilt every course and moved floor 1's
             // hall to its left side: best TIMES carry over
@@ -4267,14 +4306,14 @@ export function normalizeSave(raw: unknown): SaveData {
             // recordings run routes that no longer exist,
             // so they are cleared until a new best is set
             Object.fromEntries(
-              Object.entries(r.best).map(([k, rec]) => [
+              Object.entries(cleanedBest).map(([k, rec]) => [
                 k,
                 { time: rec.time, rec: [] },
               ]),
             )
           : version < 19
           ? Object.fromEntries(
-              Object.entries(r.best).map(([k, rec]) => [
+              Object.entries(cleanedBest).map(([k, rec]) => [
                 k,
                 {
                   time: rec.time,
@@ -4295,7 +4334,7 @@ export function normalizeSave(raw: unknown): SaveData {
               // (x -> 2600 - x, facing flipped). Older recordings
               // were already left-to-right and stay as they are
               Object.fromEntries(
-                Object.entries(r.best).map(([k, rec]) => [
+                Object.entries(cleanedBest).map(([k, rec]) => [
                   k,
                   {
                     time: rec.time,
@@ -4313,7 +4352,7 @@ export function normalizeSave(raw: unknown): SaveData {
                 // shift with their floor (and up, for saves
                 // older than the taller floors)
                 Object.fromEntries(
-                  Object.entries(r.best).map(([k, rec]) => {
+                  Object.entries(cleanedBest).map(([k, rec]) => {
                     const id = Number(k);
                     const per = version < 24 ? 730 : version < 25 ? 450 : 0;
                     const shiftY = -per * (id === 7 ? 7 : Math.max(0, id - 1));
@@ -4337,7 +4376,7 @@ export function normalizeSave(raw: unknown): SaveData {
                 // above each hall fits under the next slab;
                 // recordings shift up with their floor
                 Object.fromEntries(
-                  Object.entries(r.best).map(([k, rec]) => {
+                  Object.entries(cleanedBest).map(([k, rec]) => {
                     const id = Number(k);
                     const per = version < 24 ? 730 : 450;
                     const shift = -per * (id === 7 ? 7 : Math.max(0, id - 1));
@@ -4359,7 +4398,7 @@ export function normalizeSave(raw: unknown): SaveData {
                 // gamble hall building; course 1 recordings
                 // shift east with the floor
                 Object.fromEntries(
-                  Object.entries(r.best).map(([k, rec]) => [
+                  Object.entries(cleanedBest).map(([k, rec]) => [
                     k,
                     {
                       time: rec.time,
@@ -4371,7 +4410,7 @@ export function normalizeSave(raw: unknown): SaveData {
                     },
                   ]),
                 )
-              : r.best
+              : cleanedBest
         : {}),
     ghosts,
     playerName:
@@ -6640,8 +6679,16 @@ const SEAL_X1 = 1616; // east wall
 const SEAL_W = 22; // wall thickness
 const SEAL_TOP = 1062; // ceiling top, px above the floor
 // glide-dash vertical answer: dive and climb react
-// faster than the level dash (user 2026-12-23)
-const glideDashVertical = 2.1;
+// faster than the level dash (user 2026-12-23, raised
+// again 2026-12-24 10:10「滑空中のダッシュの上下移動を
+// 強化」nth time: caps, accelerations, the climb hop
+// and the bank ceiling all move up together; climb is
+// still paid 1:1 from height a dive banked, so no
+// cycle net-climbs a technique gate)
+const glideDashVertical = 2.6;
+// dive bank ceiling: a long dive stores more height
+// for the climb that follows (return stays <= spent)
+const GLIDE_BANK_CAP = 2400;
 // 自動 quality aims at about 45fps on its own: the
 // governor sheds until frame time fits this budget
 const AUTO_TARGET_FRAME = 1 / 45;
@@ -9631,8 +9678,8 @@ export class Game {
   private gliding = false;
   private glideSpeed = 415;
   private glideAt = 0;
-  // stored height, in px of climb: diving banks 92% of the
-  // height it spends, cruising sink banks 45%, and a flare
+  // stored height, in px of climb: diving and cruising
+  // sink bank the full height they spend, and a flare
   // spends it 1:1 as it climbs — so the climb always answers
   // the dive that paid for it, short or long, and repeated
   // dive/flare cycles can never net height (see step)
@@ -9648,6 +9695,7 @@ export class Game {
   private dashGrounded = false; // dash began on the ground: jump stays available
   private glideDash = false; // dash began mid-glide: wings stay open
   private glideDashDir = 0; // -1 up (↑+dash) / 0 flat / 1 down (↓+dash)
+  private glideDashLiveDir = 0; // direction held NOW during the burst
   private physDt = 1 / 120; // current physics substep, for jump calibration
   // cg-fixedstep-1010: physics runs on a fixed timestep
   // (1/120, or 1/60 in the light modes / under load),
@@ -23326,6 +23374,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           : this.input.jump ? -1
           : this.glideDashDir
         : 0;
+      this.glideDashLiveDir = dashDir;
       if (this.glideDash && dashDir === 1) {
         // ↓+dash mid-glide: a steep powered dive — fall
         // speed builds through the burst and the height
@@ -23334,12 +23383,12 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cg-glide-dash-dir-1948: a dive dash falls
         // harder than the dive that fed it (820 cruise
         // dive -> 1320 burst), banking every px spent
-        this.vy = Math.min(1750, this.vy + 3800 * glideDashVertical * dt);
+        this.vy = Math.min(2100, this.vy + 3800 * glideDashVertical * dt);
         if (this.vy > 0)
-          this.glideEnergy = Math.min(1500,
+          this.glideEnergy = Math.min(GLIDE_BANK_CAP,
             this.glideEnergy + this.vy * dt * 1.0);
-        this.glideSpeed = Math.min(1320, this.glideSpeed + 900 * dt);
-        this.glidePitch = Math.min(1.05, this.glidePitch + 3.2 * dt);
+        this.glideSpeed = Math.min(1480, this.glideSpeed + 1200 * dt);
+        this.glidePitch = Math.min(1.05, this.glidePitch + 4.2 * dt);
       } else if (this.glideDash && dashDir === -1) {
         // ↑ while dashing: a steep powered climb. The
         // height is paid from the dive bank 1:1 as it is
@@ -23349,7 +23398,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cycles can never net-climb a gate wall
         // (cg-gate-seal-1326/1410 keep holding).
         if (this.glideEnergy > 0) {
-          this.vy = Math.max(-1580, this.vy - 5200 * glideDashVertical * dt);
+          this.vy = Math.max(-1980, this.vy - 5200 * glideDashVertical * dt);
           if (this.vy < 0)
             this.glideEnergy = Math.max(0,
               this.glideEnergy + this.vy * dt);
@@ -23361,7 +23410,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           // 2026-12-22); the burst stays horizontal instead.
           this.vy = Math.max(this.vy, 0);
         }
-        this.glidePitch = Math.max(-0.5, this.glidePitch - 3.2 * dt);
+        this.glidePitch = Math.max(-0.5, this.glidePitch - 4.2 * dt);
       } else if (this.glideDash) {
         // cg-glide-dash-dir-1948: a level glide dash is
         // level — vertical speed settles to zero through
@@ -23370,7 +23419,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // bank and climb, so a level dash never flew
         // level.)
         this.vy += Math.sign(-this.vy) *
-          Math.min(Math.abs(this.vy), 3200 * dt);
+          Math.min(Math.abs(this.vy), 4400 * dt);
         this.glidePitch += (0.42 - this.glidePitch) *
           Math.min(1, 7 * dt);
       } else if (this.vy < 0) {
@@ -23458,9 +23507,9 @@ if ((this.save.quality === "auto" || this.normal) &&
           : 0;
         this.dashCd = fromGlide ? 0.9 : 0.5;
         if (fromGlide && this.glideDashDir === 1) {
-          this.vy = Math.max(this.vy, 1180);
-          this.glideSpeed = Math.min(1320,
-            Math.max(this.glideSpeed, 860));
+          this.vy = Math.max(this.vy, 1450);
+          this.glideSpeed = Math.min(1480,
+            Math.max(this.glideSpeed, 980));
           this.burst(
             this.px + PW / 2, this.py, "#bdefff", 10, 200,
           );
@@ -23487,14 +23536,14 @@ if ((this.save.quality === "auto" || this.normal) &&
           // because the first climb step empties it and
           // the residual momentum is cut.
           const spend = this.glideDashDir === -1
-            ? Math.min(this.glideEnergy, 320) : 0;
+            ? Math.min(this.glideEnergy, 560) : 0;
           if (this.glideDashDir === -1) {
             // cg-glide-dash-dir-1953: the hop reverses a
             // dive outright instead of only capping a
             // climb already under way
             this.vy = this.vy < 0
-              ? Math.min(this.vy, -spend * 2.2)
-              : -spend * 2.2;
+              ? Math.min(this.vy, -spend * 3.0)
+              : -spend * 3.0;
           } else {
             // level dash: forward burst only, bank kept;
             // the exit glide speed carries the burst
@@ -23529,19 +23578,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     // switch OFF they never open at all.
     // Once open:
     //   ↓ held  dive: fall fast (820px/s), speed builds,
-    //           and 92% of the height spent is banked
+    //           and the height spent is banked in full
     //   ↑ held  flare: the banked height comes back as a
-    //           hard climb — up to ~1060px/s, sustained
-    //           until the bank is spent. A short 300px
-    //           dive returns ~270px of climb; a long dive
-    //           returns nearly all of it, fast. (The old
-    //           speed-bleed flare returned 44px for a
-    //           320px dive: the pull-up spent the speed
-    //           before the nose ever came up.)
+    //           hard climb — up to ~1180px/s, sustained
+    //           until the bank is spent. A dive returns
+    //           its height, fast. (The old speed-bleed
+    //           flare returned 44px for a 320px dive: the
+    //           pull-up spent the speed before the nose
+    //           ever came up.)
     //   neither cruise: 415px/s, 110px/s sink, banking
-    //           45% of the sink so porpoising still works
+    //           the sink in full so porpoising works
     // The bank is the guarantee: climb is spent 1:1 from
-    // height already paid at 92%/45%, the only other deposit
+    // height already paid, the only other deposit
     // is a capped slice of entry speed, and a glide-dash
     // deposits nothing — so no cycle climbs forever, and a
     // triple jump plus flare still tops out below the
@@ -23601,6 +23649,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.dashTime <= 0) {
       this.glideDash = false;
       this.glideDashDir = 0;
+      this.glideDashLiveDir = 0;
     }
     const glide = this.gliding && !this.grounded && this.dashTime <= 0;
     // a dash holds its height: gravity is suspended while it
@@ -23624,8 +23673,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         vyTarget = 820;
         this.glideClimbSfx = false;
         if (this.vy > 0)
-          this.glideEnergy = Math.min(1500,
-            this.glideEnergy + this.vy * dt * 1.0);
+          this.glideEnergy = Math.min(GLIDE_BANK_CAP,
+            this.glideEnergy + this.vy * dt * 0.96);
       } else if (flaring) {
         if (this.glideEnergy > 1) {
           // spend the bank as climb: the fuller the bank,
@@ -23639,7 +23688,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           // plain glide dashes climbed the floor-5 chimney
           // with no wall kick. Now a small bank rises
           // slowly and the total climb stays the bank.
-          vyTarget = -Math.min(1060, this.glideEnergy * 2.2);
+          vyTarget = -Math.min(1150, this.glideEnergy * 2.5);
           this.glideSpeed = Math.max(330,
             this.glideSpeed + vyTarget * 0.28 * dt);
         } else {
@@ -23655,8 +23704,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.glideSpeed += Math.sign(415 - this.glideSpeed) *
           Math.min(Math.abs(415 - this.glideSpeed), 300 * dt);
         if (this.vy > 0)
-          this.glideEnergy = Math.min(1500,
-            this.glideEnergy + this.vy * dt * 0.85);
+          this.glideEnergy = Math.min(GLIDE_BANK_CAP,
+            this.glideEnergy + this.vy * dt * 0.96);
       }
       // the pull-up answers at once: a flare reverses a
       // full dive's fall in about a quarter second, while
@@ -23707,9 +23756,14 @@ if ((this.save.quality === "auto" || this.normal) &&
           grav: -60, shape: "feather", rot: Math.random() * 3,
         });
     } else if (this.vy > (this.glideDash &&
-        this.glideDashDir === 1 ? 1620 : 1020)) {
-      this.vy = this.glideDash && this.glideDashDir === 1
-        ? 1620 : 1020;
+        this.glideDashLiveDir === 1 ? 2050 : 1020)) {
+      // cg-glide-dash-1224: steering ↓ mid-burst dives at
+      // dive speed too — the clamp used to read the
+      // direction held at dash start, so a level start
+      // then ↓ was capped at the plain 1020 fall speed
+      // and the dive never arrived
+      this.vy = this.glideDash && this.glideDashLiveDir === 1
+        ? 2050 : 1020;
     }
     // sense a kickable wall: every wall face,
     // within 12px of the body with real vertical overlap.
