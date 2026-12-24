@@ -9842,6 +9842,10 @@ export class Game {
   private camX = 0; // opening frame: workshop left, route stretching right
   private seatBoostLatched = false; // gallery seat held through a jump
   private camLookY = 0; // smoothed vertical look-ahead (no per-frame jump)
+  // smoothed horizontal look-ahead, starting at the
+  // spawn facing bias so the opening frame is unchanged
+  private camLookX = 72;
+  private camSeat = -1; // smoothed seat fraction (-1 = snap first frame)
   private shakePhase = 0; // deterministic shake wave, never random jitter
   private camY = 0;
   // spectate camera: frame everyone, follow one fighter, or
@@ -25579,8 +25583,17 @@ if ((this.save.quality === "auto" || this.normal) &&
     // facing bias: at spawn the fox faces right and the frame
     // already shows the main route stretching right, workshop
     // behind on the left — the composition itself is the sign
-    const lookX = Math.max(-110, Math.min(110,
+    // horizontal look-ahead eases toward its target like
+    // the vertical one: reading facing raw flipped the
+    // target by 144px the frame the fox turned (or a
+    // spring threw it backwards), and the camera jumped
+    // 31-55px in that single frame while the fox itself
+    // moved a few px (key-hold traversal, 2026-12-24)
+    const lookTargetX = Math.max(-110, Math.min(110,
       this.vx * 0.16 + (this.inArena ? 0 : this.facing * 72)));
+    this.camLookX += (lookTargetX - this.camLookX) *
+      (1 - Math.exp(-this.frameDt * 8));
+    const lookX = this.camLookX;
     // spectating: frame the fighters, not the seat — their
     // midpoint, or the pit centre while nobody is fighting
     let focusX = this.px + PW / 2;
@@ -25709,6 +25722,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     } else {
       this.seatBoostLatched = false;
     }
+    // the seat itself eases too: latching the gallery
+    // seat changed the target by ~0.08 of the view
+    // height in one frame, and the camera lurched
+    // ~22px while the fox barely moved (key-hold
+    // traversal, 2026-12-24). First frame snaps so the
+    // opening composition is unchanged.
+    if (this.camSeat < 0) this.camSeat = seat;
+    else this.camSeat += (seat - this.camSeat) *
+      (1 - Math.exp(-this.frameDt * 6));
+    seat = this.camSeat;
     const targetY = this.spectating
       ? focusY - viewH * 0.56
       : this.py + PH / 2 - viewH * seat + lookY;
