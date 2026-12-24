@@ -28,7 +28,10 @@ const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf
     "地図画面の移動ボタンと東の野表示");
 }
 
-// 2. 探索地形は入り組んだ洞窟形で、全台座に到達可・帰還可
+// 2. 探索は各階右端までの空間自体（別洞窟なし）で、
+// 地形は EXPLORE_TERRAIN 表で階ごとに作り直され、分岐・
+// 隠し部屋を持ち、地面で帰れる（2026-12-24 スライス4で
+// 旧「洞窟形の天井・垂れ壁」基準を現仕様へ更新）
 {
   const g = makeGame();
   for (let id = 1; id <= 6; id++) {
@@ -36,12 +39,19 @@ const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf
     const F = 700 - (id - 1) * 1950;
     const E = S + G.EXPLORE_W;
     const inField = g.scene.solids.filter((s: any) =>
-      s.x >= S && s.x < E && s.y < F && s.y + s.h > F - 1950);
-    const ceilings = inField.filter((s: any) =>
-      s.y <= F - 1000 && s.w >= 300 && s.h <= 80);
-    const hangings = inField.filter((s: any) =>
-      s.y < F - 500 && s.y + s.h > F - 700 && s.y + s.h < F - 200 && s.w <= 80);
-    // 地面が途切れず続く（歩いて進め、帰り道の扉へ戻れる）
+      s.x >= S && s.x < E && s.y <= F && s.y > F - 1700);
+    const shelves = inField.filter((s: any) =>
+      s.y < F - 120 &&
+      ["cloud", "platform", "ice"].includes(s.kind));
+    const heights = new Set(shelves.map((s: any) =>
+      Math.round((F - s.y) / 60)));
+    const fake = g.scene.fakeWalls.filter((w: any) =>
+      w.x >= S && w.x < E && w.y <= F && w.y > F - 1700);
+    const springs = g.scene.springs.filter((sp: any) =>
+      sp.x > S && sp.x < E && sp.y <= F && sp.y > F - 1700);
+    const terrain = (G.EXPLORE_TERRAIN ?? [])
+      .find((t: any) => t.floor === id);
+    // 地面が途切れず続く（歩いて進め、地上を帰れる）
     const grounds = g.scene.solids.filter((s: any) =>
       s.kind === "ground" && s.y === F && s.x < E && s.x + s.w > S)
       .sort((a: any, b: any) => a.x - b.x);
@@ -50,11 +60,14 @@ const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf
     const ped = g.scene.pedestals.find((p: any) => p.floorId === id);
     const backDoors = g.scene.doors.filter((d: any) =>
       d.x > S && d.x < E && Math.abs(d.y - F) < 1);
-    check(`${id}階 探索は洞窟形で台座に届き地面で帰れる`,
-      ceilings.length >= 6 && hangings.length >= 4 &&
+    check(`${id}階 探索は右端空間で台座に届き地面で帰れる`,
+      !!terrain && shelves.length >= 24 && heights.size >= 8 &&
+      fake.length >= 2 && springs.length === 0 &&
       cover >= E - 1 && !!ped && ped.x > S && ped.x < E &&
       backDoors.length === 0,
-      `天井${ceilings.length} 垂れ壁${hangings.length} 地面到達${cover - S}/${G.EXPLORE_W} 台座x=${ped?.x} 帰り扉${backDoors.length}`);
+      `棚${shelves.length} 高さ${heights.size}種 偽壁${fake.length} ` +
+      `台${springs.length} 地面到達${cover - S}/${G.EXPLORE_W} ` +
+      `台座x=${ped?.x} 帰り扉${backDoors.length} 動き=${terrain?.move}`);
   }
 }
 
