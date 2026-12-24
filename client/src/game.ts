@@ -7264,13 +7264,17 @@ export const exploreTerrainOf = (floor: number): ExploreTerrainDef =>
 
 // 壁の向こうは見えない (2026-12-24): the wall-shadow
 // polygon is gone; what hides the far side of a wall now
-// is a visibility clip. From the fox's eyes, tall narrow
-// walls (the seal walls, chimney walls, gate walls) cast
-// a sight boundary and everything past it is simply not
-// painted — the backdrop sky shows there, never a black
-// face. Floors, shelves and one-way clouds never occlude:
-// they are ground the fox stands on, not walls. Pure
-// geometry, so the sim can judge it without a canvas.
+// is a visibility clip. From the fox's eyes, the seal
+// walls (the enclosure boundary) cast a sight boundary
+// and everything past it is simply not painted — the
+// backdrop sky shows there, never a black face. Brick
+// chimney and gate partitions never occlude: they are
+// part of the athletic being climbed, and hiding the
+// shelves behind them made the left athletic read as
+// transparent (user 2026-12-24 12:58). Floors, shelves
+// and one-way clouds never occlude either: they are
+// ground the fox stands on, not walls. Pure geometry,
+// so the sim can judge it without a canvas.
 export interface WallRect {
   x: number; y: number; w: number; h: number; kind?: string;
 }
@@ -7281,7 +7285,7 @@ export function wallOccluders(
   const out: (WallRect & { d: number })[] = [];
   for (const sol of solids) {
     if (sol.oneWay || sol.h < 240 || sol.w > 180) continue;
-    if (sol.kind !== "brick" && sol.kind !== "seal") continue;
+    if (sol.kind !== "seal") continue;
     if (sol.x + sol.w < view.x || sol.x > view.x + view.w ||
       sol.y + sol.h < view.y || sol.y > view.y + view.h) continue;
     // a wall the eye is inside of occludes nothing
@@ -7360,8 +7364,14 @@ export function visibilityPolygon(
       const a = cs[i] as [number, number];
       const b = cs[(i + 1) % 4] as [number, number];
       segs.push([a[0], a[1], b[0], b[1]]);
-      if (a[0] >= rect.x && a[0] <= rect.x + rect.w &&
-        a[1] >= rect.y && a[1] <= rect.y + rect.h) points.push(a);
+      // every wall corner casts a boundary ray, even one
+      // outside the view: a seal wall taller than the
+      // frame has its top corners above the rect, and
+      // without those rays the polygon edge cut straight
+      // from the frame corner to the wall face, clipping
+      // away shelves on the player's own side (the left
+      // athletic vanishing, user 2026-12-24 12:58)
+      points.push(a);
     }
   }
   const cast = (ang: number): { x: number; y: number } => {
@@ -26818,14 +26828,14 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.stroke();
       }
     } else {
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 14; i++) {
         const fx = mod(rand(i * 43) * (viewW + 60) - this.camX * 0.2 +
           Math.sin(t * (0.6 + rand(i * 3)) + i * 2.7) * 26, viewW + 60) - 30;
         const fy = viewH * 0.3 + rand(i * 47) * viewH * 0.55 +
           Math.cos(t * (0.8 + rand(i * 5)) + i * 1.9) * 14;
-        ctx.globalAlpha = 0.3 + 0.7 * Math.abs(Math.sin(t * 1.6 + i * 2.3));
+        ctx.globalAlpha = 0.25 + 0.5 * Math.abs(Math.sin(t * 1.6 + i * 2.3));
         ctx.fillStyle = "#ffe9a8";
-        ctx.beginPath(); ctx.arc(fx, fy, 2.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(fx, fy, 1.8, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
@@ -26953,8 +26963,8 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
 
   // Floor language, the same on every floor and in every
-  // quality mode: a floor ↓ drops through is always a THIN
-  // sky-blue glass shelf with downward chevrons under it
+  // quality mode: a floor ↓ drops through is always a
+  // solid sky-blue cloud shelf with downward chevrons under it
   // and nothing holding it up; a floor ↓ cannot drop
   // through is always THICK opaque stone/marble with a
   // warm ivory top, a dark underside and corbels. Gold
@@ -27043,15 +27053,15 @@ if ((this.save.quality === "auto" || this.normal) &&
         continue;
       }
       if (s.kind === "cloud") {
-        // drop-through shelf: a THIN sky-blue glass bar with
-        // downward chevrons under it — the same read in
-        // every mode. The climb's shelves keep the glass
-        // (they drop through too) and wear gold chevrons
-        // for the way up; they are never a gold slab.
-        ctx.fillStyle = this.perf
-          ? "rgba(2,119,189,0.75)" : "rgba(53,182,232,0.55)";
+        // drop-through shelf: a solid sky-blue cloud bar
+        // with downward chevrons under it — opaque in
+        // every mode, the same read as the illustrated
+        // shelf. The climb's shelves keep the cloud (they
+        // drop through too) and wear gold chevrons for
+        // the way up; they are never a gold slab.
+        ctx.fillStyle = this.perf ? "#0277bd" : "#35b6e8";
         ctx.fillRect(s.x, s.y, s.w, 8);
-        ctx.fillStyle = this.perf ? "#0277bd" : "#bdf0ff";
+        ctx.fillStyle = this.perf ? "#01579b" : "#ffffff";
         ctx.fillRect(s.x, s.y, s.w, 3);
         this.drawDropMarks(
           s.x, s.y + 10, s.w,
@@ -27066,7 +27076,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // drops through it. 軽量 tints it with the stage
       // theme so floors still read as themselves; a climb
       // landing's gold is only its top band, the body
-      // stays stone so it cannot be mistaken for glass.
+      // stays stone so it cannot be mistaken for cloud.
       const th = this.light ? (s.theme ?? themeAt(s.y + 10)) : null;
       ctx.fillStyle = s.kind === "ice" ? "#1d3448"
         : th ? th.ground : "#232c44";
@@ -27358,12 +27368,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.moveTo(m.cx + m.w - 12, m.cy);
       ctx.lineTo(m.cx + m.w - 12, m.cy - 130);
       ctx.stroke();
-      // a lift is a drop-through floor too: the same thin
-      // sky-blue glass with downward chevrons, never stone
-      ctx.fillStyle = "rgba(53,182,232,0.5)";
+      // a lift is a drop-through floor too: the same solid
+      // sky-blue cloud with downward chevrons, never stone
+      ctx.fillStyle = "#63c7ee";
       roundRect(ctx, m.cx, m.cy, m.w, 12, 5);
       ctx.fill();
-      ctx.fillStyle = "#bdf0ff";
+      ctx.fillStyle = "#ffffff";
       ctx.fillRect(m.cx, m.cy, m.w, 4);
       this.drawDropMarks(m.cx, m.cy + 14, m.w, "#35b6e8");
     }
@@ -29059,6 +29069,16 @@ if ((this.save.quality === "auto" || this.normal) &&
           `ghost:${gh.courseId}:${i}`, pos.x, pos.y, margin)) continue;
         drawn += 1;
         const bob = this.perf ? 0 : Math.sin(nowS * 5 + i * 1.7) * 2;
+        // cyan ring under every shadow fox: the fox kinds
+        // read apart at a glance — shadow fox cyan, rival
+        // violet, own best gold, the player no ring
+        if (!this.perf) {
+          ctx.strokeStyle = "#7fd4ff";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(pos.x + PW / 2, pos.y + PH + 6, 22, 7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         if (this.perf) this.drawPerfActor(pos.x, pos.y, pos.facing, "#7fd4ff");
         else {
           this.blitSprite(
@@ -29265,23 +29285,27 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
         ctx.restore();
       } else if (s.kind === "cloud") {
-        // Drop-through shelf, one read on every floor: THIN
-        // sky-blue glass you can see through, a bright cyan
-        // top edge, downward chevrons hanging under it, and
-        // nothing holding it up. The climb's shelves are the
-        // same glass (↓ drops through them too) with gold
+        // Drop-through shelf, one read on every floor: a
+        // solid sky-blue cloud slab — opaque, so the left
+        // athletic never reads as transparent (user
+        // 2026-12-24 12:58) — with a white top edge,
+        // downward chevrons hanging under it, and nothing
+        // holding it up. The climb's shelves are the same
+        // cloud (↓ drops through them too) with gold
         // chevrons and star marks for the way up — never a
         // gold slab, which read as solid stone.
-        ctx.fillStyle = "rgba(53,182,232,0.38)";
+        ctx.fillStyle = "#63c7ee";
         roundRect(ctx, s.x, s.y, s.w, 13, 4);
         ctx.fill();
-        ctx.fillStyle = "#bdf0ff";
+        ctx.fillStyle = "#35a8dd";
+        ctx.fillRect(s.x + 2, s.y + 8, Math.max(0, s.w - 4), 4);
+        ctx.fillStyle = "#ffffff";
         ctx.fillRect(s.x, s.y, s.w, 4);
-        ctx.strokeStyle = "rgba(14,116,164,0.95)";
+        ctx.strokeStyle = "#0e74a4";
         ctx.lineWidth = 2.2;
         roundRect(ctx, s.x + 1, s.y + 1, s.w - 2, 11, 4);
         ctx.stroke();
-        ctx.fillStyle = "rgba(189,240,255,0.75)";
+        ctx.fillStyle = "#e8fbff";
         ctx.beginPath();
         for (let mx = s.x + 34; mx < s.x + s.w - 12; mx += 46)
           ctx.rect(mx, s.y + 3, 2.4, 8);
@@ -29377,7 +29401,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // marble slab — warm ivory top, dark stone body and
         // underside, pointed-arch corbels beneath. Nothing
         // about it is thin, blue or see-through, so it can
-        // never be mistaken for the drop-through glass. The
+        // never be mistaken for the drop-through cloud. The
         // climb's solid landings wear a gold top band only;
         // the body stays stone.
         ctx.fillStyle = theme.plat;
@@ -29432,8 +29456,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.moveTo(m.cx + m.w - 12, m.cy);
       ctx.lineTo(m.cx + m.w - 12, m.cy - 130);
       ctx.stroke();
-      // drop-through glass, same language as every shelf
-      ctx.fillStyle = "rgba(53,182,232,0.5)";
+      // drop-through cloud, same language as every shelf
+      ctx.fillStyle = "#63c7ee";
       if (this.flat) ctx.fillRect(m.cx, m.cy, m.w, 12);
       else {
         roundRect(ctx, m.cx, m.cy, m.w, 12, 5);
@@ -34786,6 +34810,40 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill();
       }
     }
+    if (skin.id === "shimauma") {
+      // zebra stripes across the back
+      ctx.fillStyle = skin.dark;
+      for (const sx of [-11, -5, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(sx, 0, 2.2, 10, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (skin.id === "mikeneko") {
+      // calico patches
+      ctx.fillStyle = "#e88a4a";
+      ctx.beginPath();
+      ctx.ellipse(-9, -1, 5.5, 6.5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#5d4037";
+      ctx.beginPath();
+      ctx.ellipse(-3, 9, 4.5, 5, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (skin.id === "shimarisu") {
+      // back stripes
+      ctx.fillStyle = skin.dark;
+      for (const sx of [-10, -5]) {
+        ctx.beginPath();
+        ctx.ellipse(sx, 1, 1.9, 9, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (skin.id === "hoshiusagi") {
+      ctx.fillStyle = "#ffd93b";
+      star4(ctx, -8, 0, 3.6);
+      star4(ctx, -2, 8, 2.8);
+    }
     if (skin.ear === "shark") {
       // dorsal fin rising from the back
       ctx.fillStyle = skin.dark;
@@ -35298,11 +35356,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.arc(11, -21, 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (skin.id === "yorugitsune" || skin.id === "hoshipanda" || skin.id === "kingitsune") {
-      ctx.fillStyle = "#ffd93b";
-      star4(ctx, -8, -19, 4.6);
-    }
-    if (skin.id === "yukigistune") {
+    // fox variant markings: each fox carries its own
+    // forehead pattern, so the kinds read apart by shape
+    // as well as colour — plain blaze, snowflake, star
+    // speckles, gold star, checked patch, flame tuft,
+    // crescent. The panda keeps its star pin here too.
+    if (skin.id === "akagitsune") {
+      ctx.fillStyle = skin.cream;
+      ctx.beginPath();
+      ctx.moveTo(-1, -24);
+      ctx.quadraticCurveTo(2.5, -19, 1, -14.5);
+      ctx.quadraticCurveTo(-1.5, -19, -1, -24);
+      ctx.closePath();
+      ctx.fill();
+    } else if (skin.id === "yukigistune") {
       ctx.strokeStyle = "#7fc4e8";
       ctx.lineWidth = 1.8;
       for (let i = 0; i < 3; i++) {
@@ -35312,6 +35379,51 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.lineTo(-8 + Math.cos(a) * 4, -19 + Math.sin(a) * 4);
         ctx.stroke();
       }
+    } else if (skin.id === "yorugitsune") {
+      ctx.fillStyle = "#ffd93b";
+      star4(ctx, -8, -19, 4.6);
+      star4(ctx, 0, -21, 2.6);
+      star4(ctx, -13, -13, 2.2);
+    } else if (skin.id === "kingitsune" || skin.id === "hoshipanda") {
+      ctx.fillStyle = "#ffd93b";
+      star4(ctx, -8, -19, 4.6);
+      if (skin.id === "kingitsune") {
+        ctx.fillStyle = "#b53a12";
+        ctx.beginPath();
+        ctx.ellipse(1, -20.5, 4.5, 1.7, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skin.id === "racerfox") {
+      ctx.fillStyle = "#263238";
+      for (let i = 0; i < 2; i++)
+        for (let j = 0; j < 2; j++)
+          if ((i + j) % 2 === 0)
+            ctx.fillRect(-14 + i * 3.4, -8 + j * 3.4, 3.4, 3.4);
+    } else if (skin.id === "honoogitsune") {
+      ctx.fillStyle = "#ff7043";
+      ctx.beginPath();
+      ctx.moveTo(-3, -15);
+      ctx.quadraticCurveTo(-4, -23, 1, -27);
+      ctx.quadraticCurveTo(2, -21, 5, -24);
+      ctx.quadraticCurveTo(6, -18, 4, -15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffd93b";
+      ctx.beginPath();
+      ctx.moveTo(-1, -15.5);
+      ctx.quadraticCurveTo(0, -20, 2.5, -22.5);
+      ctx.quadraticCurveTo(3.5, -18, 3, -15.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (skin.id === "tsukigitsune") {
+      ctx.fillStyle = "#ffd93b";
+      ctx.beginPath();
+      ctx.arc(-8, -19, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = skin.body;
+      ctx.beginPath();
+      ctx.arc(-6.2, -20.2, 3.9, 0, Math.PI * 2);
+      ctx.fill();
     }
     if (skin.id === "elder") {
       ctx.strokeStyle = "#546e7a";
@@ -38056,57 +38168,39 @@ export function drawPet(
     eye(13.5, -0.5);
     cheek(10.5, 3);
   } else if (id === "hotaru") {
-    // star firefly: striped body, blurred wings, and a
-    // belly light that pulses on its own clock
+    // a small round light with tiny wings and a soft
+    // belly glow — no insect body, so it reads as a
+    // floating light, not a bug (user 2026-12-24)
     const pulse = 0.55 + 0.45 * Math.sin(time * 3.1);
-    const glowR = 9 + pulse * 7 + (reacting ? hop * 6 : 0);
-    const glow = ctx.createRadialGradient(0, 7, 1, 0, 7, glowR + 8);
-    glow.addColorStop(0, `rgba(255,241,150,${0.75 * pulse + 0.2})`);
+    const glowR = 10 + pulse * 6 + (reacting ? hop * 5 : 0);
+    const glow = ctx.createRadialGradient(0, 3, 1, 0, 3, glowR + 6);
+    glow.addColorStop(0, `rgba(255,241,150,${0.55 * pulse + 0.15})`);
     glow.addColorStop(1, "rgba(255,241,150,0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 7, glowR + 8, 0, Math.PI * 2);
+    ctx.arc(0, 3, glowR + 6, 0, Math.PI * 2);
     ctx.fill();
-    // antennae with star tips, swaying against the flight
-    ctx.strokeStyle = "#4e342e";
-    ctx.lineWidth = 1.7;
+    // two small round wings, fluttering
+    const flap = Math.sin(phase * 6) * 0.35;
+    ctx.fillStyle = "rgba(225,245,254,0.9)";
     for (const dir of [-1, 1]) {
-      const swayA = Math.sin(time * 5 + dir) * 1.8 -
-        Math.min(3, speed * 0.008);
+      ctx.save();
+      ctx.translate(dir * 3, -4);
+      ctx.rotate(dir * (0.7 + flap));
       ctx.beginPath();
-      ctx.moveTo(6, -6);
-      ctx.quadraticCurveTo(10 + dir * 2, -12,
-        13 + swayA, -14 + dir * 2.4);
-      ctx.stroke();
-      ctx.fillStyle = "#ffd93b";
-      star4(ctx, 13 + swayA, -14 + dir * 2.4, 2.6);
+      ctx.ellipse(dir * 5, 0, 6, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
-    wing(-2, -3, "rgba(225,245,254,0.85)", 1.05);
-    ell(-1, 4, 10, 8.6, 0.25, "#5d4037");
-    // glowing belly segments
-    ell(2.5, 7.5, 6.4, 5, 0.25,
+    // round pale body, brightest at the belly
+    ell(0, 2, 8.5, 8, 0, "#fff8e1");
+    ell(1.5, 5.5, 5.5, 4.2, 0,
       pulse > 0.72 ? "#fff59d" : "#ffee58");
-    ctx.strokeStyle = "rgba(93,64,55,0.55)";
-    ctx.lineWidth = 1.3;
-    for (const gx of [-1, 2.6, 6]) {
-      ctx.beginPath();
-      ctx.moveTo(gx, 3.4);
-      ctx.quadraticCurveTo(gx + 1.4, 7.5, gx, 11.4);
-      ctx.stroke();
-    }
-    circle(8.5, -2.5, 6, "#4e342e");
-    eye(10, -3.5);
-    cheek(6.5, 0.5);
-    // six little legs paddling in the air
-    ctx.strokeStyle = "#4e342e";
-    ctx.lineWidth = 1.8;
-    for (let i = 0; i < 3; i++) {
-      const paddle = Math.sin(phase * 2.4 + i * 2.1) * 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-3 + i * 4.4, 10);
-      ctx.lineTo(-4.4 + i * 4.4 + paddle, 14.5);
-      ctx.stroke();
-    }
+    // a tiny star on the head, like the other pets
+    ctx.fillStyle = "#ffd93b";
+    star4(ctx, -2, -6.5, 2.8);
+    eye(3.5, -1);
+    cheek(0.5, 2.5);
   } else if (id === "kageko") {
     // shadow fox kit: big ears, a tail that wags on its
     // own beat, paws kneading when idle
