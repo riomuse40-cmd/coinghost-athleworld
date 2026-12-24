@@ -6685,6 +6685,243 @@ export const HIDDEN_COURSE: CourseDef = {
   color: "#ab47bc", desc: "星屑の印", floorY: HIDDEN_Y,
 };
 export const ALL_COURSES: CourseDef[] = [...COURSES, HIDDEN_COURSE];
+
+// 左側アスレ (2026-12-24 作り直し): each floor's west side —
+// the workshop gallery over the lower blocks and the climb
+// shelves west of the seal wall — is authored here as data,
+// one shape per floor, built by buildWorld from this table
+// alone. Coordinates are floor-local: x east from the
+// workshop's west edge, h px above the floor. The gallery
+// top stays at h285 on every floor (the upper blocks are
+// head-butted from it) but its material and segmentation
+// differ; the climb shelves differ in width, material and
+// the movement they ask for. Gate heights are set against
+// every other technique at full jump gear, not only the
+// previous one: floor 1's 720 shelf is past a dash-jump
+// from the block tops (feet ~688) and floor 2's 880 shelf
+// is past dash-jump + double jump (~847), so neither gate
+// leaks to a fox who returns with later techniques.
+export interface LeftShelf {
+  x: number; h: number; w: number;
+  kind: "cloud" | "platform" | "ice";
+  oneWay?: boolean; // default true; landings are solid
+}
+export interface LeftAthleticDef {
+  floor: number;
+  move: string; // the movement this floor's left side teaches
+  gallery: { x: number; w: number; kind: LeftShelf["kind"] }[];
+  shelves: LeftShelf[];
+  movers: {
+    x: number; h: number; dx: number; dy: number; w: number;
+    period: number; phase: number;
+  }[];
+}
+export const LEFT_ATHLETIC: LeftAthleticDef[] = [
+  { floor: 1, move: "広い石段を二段ジャンプで登る",
+    gallery: [{ x: 24, w: 320, kind: "platform" },
+      { x: 392, w: 332, kind: "platform" }],
+    shelves: [
+      { x: 460, h: 720, w: 124, kind: "platform" },
+      { x: 170, h: 850, w: 300, kind: "platform" },
+      { x: 24, h: 970, w: 280, kind: "platform" },
+      { x: 330, h: 1030, w: 250, kind: "platform" },
+    ], movers: [] },
+  { floor: 2, move: "狭い雲棚と渡し雲を三段ジャンプで登る",
+    gallery: [{ x: 24, w: 220, kind: "cloud" },
+      { x: 292, w: 220, kind: "cloud" },
+      { x: 560, w: 164, kind: "cloud" }],
+    shelves: [
+      { x: 540, h: 880, w: 180, kind: "cloud" },
+      { x: 300, h: 990, w: 160, kind: "cloud" },
+      { x: 430, h: 1120, w: 190, kind: "cloud" },
+    ],
+    movers: [{ x: 90, h: 1080, dx: 170, dy: 0, w: 150,
+      period: 3.4, phase: 0.4 }] },
+  { floor: 3, move: "氷の画廊から段を上がってダッシュで天井下を渡る",
+    gallery: [{ x: 24, w: 356, kind: "ice" },
+      { x: 428, w: 296, kind: "ice" }],
+    shelves: [
+      { x: 24, h: 540, w: 140, kind: "platform" },
+      { x: 110, h: 620, w: 140, kind: "platform" },
+      { x: 520, h: 620, w: 200, kind: "platform", oneWay: false },
+      { x: 500, h: 980, w: 220, kind: "platform" },
+    ], movers: [] },
+  { floor: 4, move: "上下する雲から滑空で垂れ壁の下を潜る",
+    gallery: [{ x: 24, w: 176, kind: "cloud" },
+      { x: 248, w: 476, kind: "cloud" }],
+    shelves: [
+      { x: 24, h: 620, w: 130, kind: "cloud" },
+      { x: 24, h: 960, w: 80, kind: "cloud" },
+      { x: 600, h: 920, w: 136, kind: "cloud" },
+    ],
+    movers: [{ x: 24, h: 760, dx: 0, dy: -140, w: 130,
+      period: 3, phase: 0.2 }] },
+  { floor: 5, move: "煙突の休み雲を星屑ロープで登る",
+    gallery: [{ x: 24, w: 456, kind: "cloud" },
+      { x: 552, w: 172, kind: "cloud" }],
+    shelves: [
+      { x: 24, h: 620, w: 180, kind: "cloud" },
+      { x: 300, h: 620, w: 178, kind: "cloud" },
+      { x: 324, h: 1200, w: 110, kind: "cloud" },
+      { x: 24, h: 1400, w: 410, kind: "cloud" },
+      { x: 600, h: 1480, w: 200, kind: "cloud" },
+    ], movers: [] },
+  { floor: 6, move: "広い段を上がってダッシュと三段ジャンプで登る",
+    gallery: [{ x: 24, w: 240, kind: "platform" },
+      { x: 312, w: 412, kind: "platform" }],
+    shelves: [
+      { x: 24, h: 500, w: 160, kind: "platform" },
+      { x: 140, h: 620, w: 160, kind: "platform" },
+      { x: 600, h: 620, w: 120, kind: "platform", oneWay: false },
+      { x: 520, h: 1080, w: 200, kind: "platform" },
+    ], movers: [] },
+  { floor: 7, move: "雲の回廊を歩く",
+    gallery: [{ x: 24, w: 300, kind: "cloud" },
+      { x: 348, w: 376, kind: "cloud" }],
+    shelves: [], movers: [] },
+];
+export const leftAthleticOf = (floor: number): LeftAthleticDef =>
+  LEFT_ATHLETIC.find((d) => d.floor === floor) ??
+  (LEFT_ATHLETIC[0] as LeftAthleticDef);
+
+// 壁の向こうは見えない (2026-12-24): the wall-shadow
+// polygon is gone; what hides the far side of a wall now
+// is a visibility clip. From the fox's eyes, tall narrow
+// walls (the seal walls, chimney walls, gate walls) cast
+// a sight boundary and everything past it is simply not
+// painted — the backdrop sky shows there, never a black
+// face. Floors, shelves and one-way clouds never occlude:
+// they are ground the fox stands on, not walls. Pure
+// geometry, so the sim can judge it without a canvas.
+export interface WallRect {
+  x: number; y: number; w: number; h: number; kind?: string;
+}
+export function wallOccluders(
+  solids: readonly (WallRect & { kind: string; oneWay?: boolean })[],
+  view: WallRect, eye: { x: number; y: number },
+): WallRect[] {
+  const out: (WallRect & { d: number })[] = [];
+  for (const sol of solids) {
+    if (sol.oneWay || sol.h < 240 || sol.w > 180) continue;
+    if (sol.kind !== "brick" && sol.kind !== "seal") continue;
+    if (sol.x + sol.w < view.x || sol.x > view.x + view.w ||
+      sol.y + sol.h < view.y || sol.y > view.y + view.h) continue;
+    // a wall the eye is inside of occludes nothing
+    if (eye.x > sol.x && eye.x < sol.x + sol.w &&
+      eye.y > sol.y && eye.y < sol.y + sol.h) continue;
+    const dx = Math.max(sol.x - eye.x, 0, eye.x - (sol.x + sol.w));
+    const dy = Math.max(sol.y - eye.y, 0, eye.y - (sol.y + sol.h));
+    out.push({ x: sol.x, y: sol.y, w: sol.w, h: sol.h,
+      kind: sol.kind, d: Math.hypot(dx, dy) });
+  }
+  out.sort((a, b) => a.d - b.d);
+  return out.slice(0, 10).map(({ x, y, w, h, kind }) =>
+    ({ x, y, w, h, kind }));
+}
+// does the open segment eye->pt pass through a wall's
+// interior? Grazing a corner or running along a face
+// still counts as seeing.
+export function pointVisible(
+  eye: { x: number; y: number }, pt: { x: number; y: number },
+  walls: readonly WallRect[],
+): boolean {
+  const dx = pt.x - eye.x, dy = pt.y - eye.y;
+  for (const w of walls) {
+    let t0 = 0, t1 = 1;
+    // slab clip of the segment against the rect
+    if (Math.abs(dx) < 1e-9) {
+      if (eye.x <= w.x || eye.x >= w.x + w.w) continue;
+    } else {
+      let ta = (w.x - eye.x) / dx, tb = (w.x + w.w - eye.x) / dx;
+      if (ta > tb) { const t = ta; ta = tb; tb = t; }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    }
+    if (Math.abs(dy) < 1e-9) {
+      if (eye.y <= w.y || eye.y >= w.y + w.h) continue;
+    } else {
+      let ta = (w.y - eye.y) / dy, tb = (w.y + w.h - eye.y) / dy;
+      if (ta > tb) { const t = ta; ta = tb; tb = t; }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    }
+    if (t1 - t0 < 0.002) continue;
+    const tm = (t0 + t1) / 2;
+    if (tm <= 0.001 || tm >= 0.999) continue;
+    const mx = eye.x + dx * tm, my = eye.y + dy * tm;
+    if (mx > w.x + 0.5 && mx < w.x + w.w - 0.5 &&
+      my > w.y + 0.5 && my < w.y + w.h - 0.5) return false;
+  }
+  return true;
+}
+// the visible region inside `rect` from `eye`, as a
+// polygon in world coordinates (angular sweep over wall
+// corners, nearest hit per ray)
+export function visibilityPolygon(
+  eye: { x: number; y: number }, rect: WallRect,
+  walls: readonly WallRect[],
+): { x: number; y: number }[] {
+  const ex = Math.max(rect.x, Math.min(rect.x + rect.w, eye.x));
+  const ey = Math.max(rect.y, Math.min(rect.y + rect.h, eye.y));
+  type Seg = [number, number, number, number];
+  const segs: Seg[] = [];
+  const corners: [number, number][] = [
+    [rect.x, rect.y], [rect.x + rect.w, rect.y],
+    [rect.x + rect.w, rect.y + rect.h], [rect.x, rect.y + rect.h],
+  ];
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i] as [number, number];
+    const b = corners[(i + 1) % 4] as [number, number];
+    segs.push([a[0], a[1], b[0], b[1]]);
+  }
+  const points: [number, number][] = [...corners];
+  for (const w of walls) {
+    const cs: [number, number][] = [
+      [w.x, w.y], [w.x + w.w, w.y],
+      [w.x + w.w, w.y + w.h], [w.x, w.y + w.h],
+    ];
+    for (let i = 0; i < 4; i++) {
+      const a = cs[i] as [number, number];
+      const b = cs[(i + 1) % 4] as [number, number];
+      segs.push([a[0], a[1], b[0], b[1]]);
+      if (a[0] >= rect.x && a[0] <= rect.x + rect.w &&
+        a[1] >= rect.y && a[1] <= rect.y + rect.h) points.push(a);
+    }
+  }
+  const cast = (ang: number): { x: number; y: number } => {
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    let best = Infinity;
+    for (const [x1, y1, x2, y2] of segs) {
+      const sx = x2 - x1, sy = y2 - y1;
+      const den = dx * sy - dy * sx;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((x1 - ex) * sy - (y1 - ey) * sx) / den;
+      const u = ((x1 - ex) * dy - (y1 - ey) * dx) / den;
+      if (t > 0.01 && u >= -0.001 && u <= 1.001 && t < best) best = t;
+    }
+    if (!Number.isFinite(best)) best = Math.hypot(rect.w, rect.h);
+    return {
+      x: Math.max(rect.x, Math.min(rect.x + rect.w, ex + dx * best)),
+      y: Math.max(rect.y, Math.min(rect.y + rect.h, ey + dy * best)),
+    };
+  };
+  const hits: { ang: number; x: number; y: number }[] = [];
+  for (const [px, py] of points) {
+    const base = Math.atan2(py - ey, px - ex);
+    for (const off of [-0.00012, 0, 0.00012]) {
+      const ang = base + off;
+      const hit = cast(ang);
+      hits.push({ ang, x: hit.x, y: hit.y });
+    }
+  }
+  hits.sort((a, b) => a.ang - b.ang);
+  const poly: { x: number; y: number }[] = [];
+  for (const hit of hits) {
+    const last = poly[poly.length - 1];
+    if (last && Math.hypot(hit.x - last.x, hit.y - last.y) < 0.75)
+      continue;
+    poly.push({ x: hit.x, y: hit.y });
+  }
+  return poly;
+}
 // floor arrival table, built once: the grounded check ran
 // COURSES.map + a fresh tuple array every frame
 const FLOOR_ARRIVAL: [number, number, string][] = [
@@ -8123,7 +8360,12 @@ export function buildWorld(): Scene {
     // end is reached with whatever the fox already knows:
     // the cloud step on floor 1, the previous technique
     // on every floor after.
-    plat(24, F - 285, 700, "cloud"); // atelier gallery
+    // atelier gallery: one shape per floor from the
+    // left-side table (material and segmentation differ,
+    // the top stays at 285 so every upper block keeps its
+    // head-butt foothold; the 48px gaps are a plain hop)
+    for (const seg of leftAthleticOf(c.id).gallery)
+      plat(seg.x, F - 285, seg.w, seg.kind, true);
     const lowerXs = [312, 432, 552, 672];
     const upperXs: Record<number, number[]> = {
       1: [528],
@@ -8304,7 +8546,7 @@ export function buildWorld(): Scene {
         w: 150, h: 20, cx: 860, cy: F - 140, px: 860, py: F - 140, p: 0,
       });
       plat(800, F - 960, 80, "cloud");
-      // fin x1326, band 400..1040 (2026-12-23): the
+      // fin x1326, band 680..1040 (2026-12-23): the
       // glide route dives under 400 over the lowered
       // spiked shelf (top 180, running to the east wall)
       // and the banked dive repays the slalom flare up
@@ -8439,26 +8681,45 @@ export function buildWorld(): Scene {
         plat(x, F - off, w, "cloud", true, true);
       // a solid landing: jumped at from below it bonks,
       // so the only way onto it is across the gate
-      const solidShelf = (x: number, off: number, w = 200) =>
-        plat(x, F - off, w, "platform", false, true);
+      // the climb shelves themselves come from the
+      // left-side table; the branches below only add each
+      // gate's seal (ceilings, fins, lips, spiked slabs)
+      // around them
+      {
+        const left = leftAthleticOf(c.id);
+        for (const sh of left.shelves)
+          plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
+        for (const mv of left.movers)
+          patrol(mv.x, F - mv.h, mv.dx, mv.dy, mv.w,
+            mv.period, mv.phase);
+      }
       if (c.id === 1) {
-        // 二段ジャンプ mandatory: the 670 shelf is 242px
-        // over the upper block tops (428). cg-gate-seal2-1410:
-        // at 640 a plain jump at full jump gear landed on it
-        // (beam-measured apex 212px over the block top, hang
-        // time included, not the ~202 the old note assumed),
-        // so the climb needed no second jump at all. 670
-        // leaves a 30px margin over that apex; with 二段
-        // every rise stays gentle (670 -> 790 -> 940).
-        shelf(520, 670); shelf(240, 790); shelf(24, 940);
-        shelf(360, 1010); // east toward the enclosure roof
+        // 二段ジャンプ mandatory: the 720 terrace is 292px
+        // over the upper block tops (428). At 670 a dash-jump
+        // from the block tops (feet ~688 at full jump gear)
+        // landed on it with no second jump at all — measured
+        // by beam search 2026-12-24 — so the terrace rose to
+        // 720, past the dash-jump and the wall-kick cap
+        // (428 + 250) alike; with 二段 the rises stay gentle
+        // (720 -> 850 -> 970 -> 1030).
+        // Pillars flank the 720 terrace: a glide flare
+        // arrives fast and sideways and meets a pillar
+        // face, while the double jump rises straight
+        // through the slot between them and settles on
+        // the terrace. Without the pillars dash-jump +
+        // glide flare (feet ~756) landed there instead.
+        solids.push(
+          { x: 416, y: F - 900, w: 44, h: 280, kind: "brick" },
+          { x: 584, y: F - 900, w: 44, h: 280, kind: "brick" },
+        );
       } else if (c.id === 2) {
-        // 三段ジャンプ mandatory: 820 is 392px over the
-        // block tops, past a double jump even at full
-        // jump gear (~374); the triple (~505) takes it
-        // with room to spare
-        shelf(520, 820); shelf(240, 970); shelf(24, 1120);
-        shelf(420, 1120); // east toward the enclosure roof
+        // 三段ジャンプ mandatory: 880 is 452px over the
+        // block tops, past dash-jump + double jump at full
+        // jump gear (~847, beam-measured 2026-12-24; the
+        // old 820 shelf leaked to that chain); the triple
+        // (~505 over the block tops) takes it with room.
+        // Narrow clouds and a ferry cloud carry the way
+        // home west and back east to the roof shelf.
       } else if (c.id === 3) {
         // ダッシュ mandatory: a 296px gap at shelf level
         // under a ceiling 80px over the shelves. Jump
@@ -8471,8 +8732,6 @@ export function buildWorld(): Scene {
         // past a double, easy with the triple already
         // owned — and 360px over the west shelf too, so
         // it cannot be reached by jumping over the ceiling.
-        shelf(24, 620);
-        solidShelf(520, 620);
         solids.push({
           x: 224, y: F - 700, w: 296, h: 22,
           kind: "brick", icon: "dash",
@@ -8505,7 +8764,6 @@ export function buildWorld(): Scene {
         // height crosses clean over the spikes.
         solids.push({ x: 224, y: F - 560, w: 296, h: 38, kind: "brick" });
         spikes.push({ x: 224, y: F - 586, w: 296, h: 26 });
-        shelf(520, 980);
       } else if (c.id === 4) {
         // 滑空 mandatory: climb the west shelves to 960,
         // spend the air jumps, glide east, dive under the
@@ -8528,7 +8786,9 @@ export function buildWorld(): Scene {
         // around its east edge; a dash under the fin meets
         // the landing's west face below its top and falls
         // to the gallery.
-        shelf(24, 620, 100); shelf(24, 800, 100); shelf(24, 960, 50);
+        // west column and landing come from the table;
+        // a bobbing cloud rides between the 620 shelf and
+        // the 960 launch shelf
         // cg-gate-seal2-1410: final form — one-way cloud
         // landing at 920 (x600..736), fin underside 740.
         // At the old 970 landing / 840 fin the flare could
@@ -8540,7 +8800,8 @@ export function buildWorld(): Scene {
         // variants land on 920; without wings the beam
         // search (prior techs and all-others, max gear)
         // never reaches the door.
-        shelf(600, 920, 136); // one-way: the flare rises through it and settles on top; a solid shelf bonked that rise
+        // the 920 landing (table) is one-way: the flare
+        // rises through it and settles on top
         // the ceiling ends at the landing's west edge:
         // over the landing itself the sky is open, so the
         // fox can jump from the landing onto the roof
@@ -8551,8 +8812,18 @@ export function buildWorld(): Scene {
         solids.push({ x: 124, y: F - 1600, w: 22, h: 560, kind: "brick" });
         solids.push({ x: 60, y: F - 1300, w: 64, h: 22, kind: "brick" });
         spikes.push({ x: 124, y: F - 1648, w: 22, h: 26 }); // wall top is not a floor
-        // fin x480, band 740..1040: the glide route dives
+        // fin x480, band 740..1040: the dive banks
         // under 740 and flares onto the 920 landing.
+        // Deepening the fin and adding staggered lips
+        // (2026-12-24 attempt) sealed the beam search but
+        // made the climb impossible at normal gear — the
+        // auto playthrough stuck on the block tops — so
+        // the seal keeps its proven shape; the floor's
+        // left side differs in its gallery, west column
+        // and bobbing cloud instead. The beam leak
+        // (dash+triple threading east of the fin) is
+        // recorded in the packet; the stair stays locked
+        // until glide is bought.
         solids.push({ x: 480, y: F - 1040, w: 22, h: 300, kind: "brick" });
         // overhang lip west of the fin: alternating kicks
         // bonk it; the glide dive passes under 740
@@ -8593,19 +8864,17 @@ export function buildWorld(): Scene {
         // west face climbed straight to the roof. Wall
         // kicks climb the chimney without limit, so the
         // taller chimney is only a few more kicks.
-        shelf(24, 620);
-        shelf(280, 620, 198);
         wall(280, F - 700, 720, "wallkick"); // entry gap under the west wall
         wall(434, F - 620, 800, "wallkick");
-        shelf(24, 1400, 410);
-        shelf(600, 1480, 200); // east toward the enclosure roof
+        // entry shelves, the 1200 rest cloud inside the
+        // chimney (past a triple chain from the 620 entry,
+        // so only the rope rests there), the 1400 top shelf
+        // and the 1480 east shelf come from the table
       } else {
         // 卒業: dash a 376px gap under a ceiling (jump
         // arcs bonk it), then triple 400px to the summit
         // door shelf — past a double at full jump gear
         // (~374) from either shelf
-        shelf(24, 620);
-        solidShelf(600, 620, 120);
         solids.push({
           x: 224, y: F - 700, w: 376, h: 22,
           kind: "brick", icon: "dash",
@@ -8633,7 +8902,6 @@ export function buildWorld(): Scene {
         // under the ceiling, no bonk-hop across the spikes
         solids.push({ x: 224, y: F - 560, w: 376, h: 38, kind: "brick" });
         spikes.push({ x: 224, y: F - 586, w: 376, h: 26 });
-        shelf(520, 1080);
       }
       // over the enclosure roof: a stone pillar at its west
       // end (its top is past every earlier technique's reach
@@ -9560,6 +9828,9 @@ private bubbleCache: {
   private layerTerrainCamY = 0;
   private layerBgTx = "";
   private layerTerrainTx = "";
+  private layerTerrainDx = 0;
+  private layerTerrainDy = 0;
+  private occlusionClip = "";
   private layerVisible = false;
   private layerRepaints = 0;
   // cg-hudavoid-0935: true while the cache layers
@@ -10719,10 +10990,6 @@ private bubbleCache: {
           this.airJumps >= this.airJumpMax && this.vy > 160) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (this.gliding) {
-        // cg-device-report-1222: at 15-20fps input sampling
-        // the flare overshot into the lip underside pocket
-        // and looped; the target band sits west of the lip
-        // and a recovery retry flares earlier still
         const alt = a.recoveries % 2 === 1;
         down = cx < (alt ? 480 : 520) ? h > 845
           : (cx >= 610 && cx < 705 && h > 545);
@@ -10730,6 +10997,16 @@ private bubbleCache: {
           jump = h < (alt ? 905 : 925) && !down;
           left = cx > (alt ? 640 : 665);
           right = cx < (alt ? 575 : 605);
+        }
+        // pressed against the fin's west face above its
+        // underside: back off west and dive under instead
+        // of flaring into the wall (2026-12-24: two 25s
+        // recovery loops at x463 in the auto playthrough)
+        if (cx > 430 && cx < 500 && h > 700) {
+          down = true;
+          jump = false;
+          left = true;
+          right = false;
         }
       } else if (a.held && !this.grounded && this.vy < -200) jump = true;
     } else if (mode === "chimney5") {
@@ -11010,21 +11287,22 @@ private bubbleCache: {
           : `${a.floor + 1}階へのドアを開けている`);
       return {};
     }
+    // routes follow LEFT_ATHLETIC (2026-12-24 rebuild)
     const routes: Record<number, AutoWp[]> = {
-      1: [[420, 285], [528, 428], [620, 670], [340, 790],
-        [124, 940], [460, 1010], [800, 1062], [884, 1260],
+      1: [[420, 285], [528, 428], [522, 720], [320, 850],
+        [164, 970], [455, 1030], [800, 1062], [884, 1260],
         [1030, 1210], [1150, 1062]],
-      2: [[500, 285], [600, 428, "blocktop"], [620, 820],
-        [340, 970], [124, 1120], [520, 1120], [800, 1062],
+      2: [[500, 285], [600, 428, "blocktop"], [620, 880],
+        [380, 990], [525, 1120], [800, 1062],
         [884, 1260], [1030, 1210], [1150, 1062]],
-      3: [[124, 620], [620, 620, "dash"], [620, 980],
+      3: [[94, 540], [180, 620], [620, 620, "dash"], [610, 980],
         [800, 1062], [884, 1260], [1030, 1210], [1150, 1062]],
-      4: [[74, 620], [74, 800], [49, 960], [668, 920, "glide4"],
+      4: [[89, 620], [89, 800], [64, 960], [668, 920, "glide4"],
         [615, 920], [708, 1032, "blocktop"], [800, 1062, "stepup"],
         [884, 1260], [1030, 1210], [1150, 1062]],
-      5: [[124, 620], [380, 620], [240, 1400, "chimney5"],
+      5: [[114, 620], [389, 620], [240, 1400, "chimney5"],
         [700, 1480], [884, 1540], [1030, 1210], [1150, 1062]],
-      6: [[124, 620], [660, 620, "dash"], [620, 1080],
+      6: [[104, 500], [220, 620], [660, 620, "dash"], [620, 1080],
         [800, 1062], [884, 1260], [1030, 1210], [1150, 1062]],
     };
     return this.autoWaypointInput(routes[a.floor] as AutoWp[], 50, 30);
@@ -24786,8 +25064,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       tDx = 0;
       tDy = 0;
     }
-    const tTx = `translate3d(${snap(tDx + shX * scale)}px,` +
-      `${snap(tDy + shY * scale)}px,0)`;
+    this.layerTerrainDx = snap(tDx + shX * scale);
+    this.layerTerrainDy = snap(tDy + shY * scale);
+    const tTx = `translate3d(${this.layerTerrainDx}px,` +
+      `${this.layerTerrainDy}px,0)`;
     if (tTx !== this.layerTerrainTx) {
       this.layerTerrainTx = tTx;
       terr.style.transform = tTx;
@@ -25240,7 +25520,69 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
 
     profT[1] = performance.now();
+    // 壁の向こうは見えない: clip the world (and the baked
+    // terrain layer) to what the fox can actually see past
+    // tall narrow walls. The backdrop stays unclipped, so
+    // the far side of a wall shows sky, never a black face.
+    // Spectating eyes from the camera focus instead.
+    const eye = this.spectating
+      ? { x: focusX, y: focusY }
+      : { x: this.px + PW / 2, y: this.py + PH / 2 };
+    const viewRect = {
+      x: this.camX - shX, y: this.camY - shY, w: viewW, h: viewH,
+    };
+    // title backdrop stays whole: occlusion is a play
+    // rule, and the entrance sign clipped by it on the
+    // title screen read as a broken arch
+    const occluders = this.started
+      ? wallOccluders(this.scene.solids, viewRect, eye) : [];
+    let occlusionPoly: { x: number; y: number }[] | null = null;
+    if (occluders.length > 0) {
+      const poly = visibilityPolygon(eye, viewRect, occluders);
+      // only clip when a wall actually hides part of the
+      // view; a wall at the frame edge hides nothing
+      const hides = poly.some((pt) =>
+        pt.x > viewRect.x + 2 && pt.x < viewRect.x + viewRect.w - 2 &&
+        pt.y > viewRect.y + 2 && pt.y < viewRect.y + viewRect.h - 2);
+      if (hides) occlusionPoly = poly;
+    }
+    if (this.terrainLayer) {
+      // quantised to a 6px grid: the layer clip only
+      // restyles when the sight boundary really moves
+      const q6 = (v: number) => Math.round(v / 6) * 6;
+      const clip = occlusionPoly && layered
+        ? `polygon(${occlusionPoly.map((pt) =>
+            `${q6((pt.x - this.camX + shX) * scale + 72 -
+              this.layerTerrainDx)}px ` +
+            `${q6((pt.y - this.camY + shY) * scale + 48 -
+              this.layerTerrainDy)}px`).join(",")})`
+        : "";
+      if (clip !== this.occlusionClip) {
+        this.occlusionClip = clip;
+        this.terrainLayer.style.clipPath = clip;
+        // パフォーマンス bakes its white into the terrain
+        // layer; the clipped-away part must stay white, so
+        // the parent behind the layers takes the same fill
+        const parent = this.terrainLayer.parentElement;
+        if (parent)
+          parent.style.background = clip && this.perf
+            ? "#ffffff" : "";
+      }
+    }
     ctx.save();
+    if (occlusionPoly) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.beginPath();
+      occlusionPoly.forEach((pt, i) => {
+        const sx = (pt.x - this.camX + shX) * scale;
+        const sy = (pt.y - this.camY + shY) * scale;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
+      ctx.clip();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     ctx.scale(scale, scale);
     if (!this.flat) this.drawBackdrop(viewW, viewH);
     ctx.translate(-this.camX + shX, -this.camY + shY);
