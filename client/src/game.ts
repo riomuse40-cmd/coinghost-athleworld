@@ -16900,6 +16900,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   inMatch(): boolean {
     return this.inArena && !this.spectating;
   }
+  isSpectating(): boolean {
+    return this.spectating;
+  }
   private countingDown() {
     // a real count is 3 seconds; anything longer is not a
     // countdown and must never freeze the fox or paint a
