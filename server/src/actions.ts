@@ -2864,7 +2864,7 @@ export const Actions = {
         await db
           .insert(schema.onlineRecords)
           .values({
-            playerId: "",
+            playerId: args.playerId,
             courseId: args.courseId,
             name,
             skin: cleanText(args.skin, 40) || "akagitsune",
@@ -3304,7 +3304,7 @@ export const Actions = {
       const inserted = await db
         .insert(schema.onlineChat)
         .values({
-          playerId: "",
+          playerId: args.playerId,
           name: cleanName(args.name),
           text,
           at: now,
@@ -3554,7 +3554,7 @@ export const Actions = {
           at: now,
         },
         {
-          playerId: "",
+          playerId: args.playerId,
           kind: "bought",
           otherName: offer.sellerName,
           itemKind: offer.kind,
@@ -3721,7 +3721,7 @@ export const Actions = {
           Math.round(pt[3] * 1000) / 1000,
         ]));
         const values = {
-          playerId: "",
+          playerId: args.playerId,
           trackId: args.trackId,
           name, skin, kart,
           time: args.time,
@@ -3998,7 +3998,7 @@ export const Actions = {
       const prev = prevRows[0];
       const isBest = !prev || args.score > prev.score;
       const values = {
-        playerId: "",
+        playerId: args.playerId,
         kind: args.kind,
         name: cleanName(args.name),
         skin: cleanText(args.skin, 40) || "akagitsune",

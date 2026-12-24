@@ -674,7 +674,7 @@ const RACE_STATS: Record<string, RaceStats> = {
   zou: { topSpeed: 1.037, accel: 0.89, handling: 0.92, weight: 1.9, size: 1.2, dirt: 1.16, glide: 0.9 },
   same: { topSpeed: 1.04, accel: 1.05, handling: 1.03, weight: 1.15, size: 1.05, dirt: 0.96, glide: 1.05 },
   uma: { topSpeed: 1.045, accel: 1.01, handling: 0.98, weight: 1.25, size: 1.08, dirt: 1.12, glide: 0.95 },
-  gigagame: { topSpeed: 1.052, accel: 0.85, handling: 0.9, weight: 2.3, size: 1.3, dirt: 1.22, glide: 0.88 },
+  gigagame: { topSpeed: 1.0519, accel: 0.85, handling: 0.9, weight: 2.3, size: 1.3, dirt: 1.22, glide: 0.88 },
   mikeneko: { topSpeed: 1.01, accel: 1.07, handling: 1.12, weight: 0.88, size: 0.96, dirt: 1.04, glide: 1.0 },
   yukiusagi: { topSpeed: 1.0, accel: 1.13, handling: 1.12, weight: 0.76, size: 0.94, dirt: 0.92, glide: 1.12 },
   shimarisu: { topSpeed: 1.018, accel: 1.16, handling: 1.15, weight: 0.7, size: 0.92, dirt: 1.0, glide: 1.02 },
