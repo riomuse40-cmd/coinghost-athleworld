@@ -4,8 +4,8 @@
 // ユーザー指摘「左側アスレが透明化している」「狐の種類を
 // 区別する」「蛍が気持ち悪い」「キャラモデルが似すぎている」
 // の是正を判定する。左側の画廊・登り棚（雲棚含む）は全品質で
-// 不透明に描かれ、壁の向こう遮蔽は壁の向こうだけに効いて
-// プレイヤーがいる側の棚を隠さないこと。狐は種類ごとに
+// 不透明に描かれ、遮蔽クリップはなく、壁の向こうはカメラの
+// 区画制限で映らないこと（2026-12-25）。狐は種類ごとに
 // 模様で区別でき、影狐は足元の輪で見分けられ、ほたるは
 // 脚・触角・縞の虫らしい描画でなく小さな光の姿であること。
 //
@@ -100,55 +100,36 @@ const G: any = await import("../client/src/game.ts");
 const scene = G.buildWorld();
 const FLOOR_Y = (id: number) => 700 - (id === 7 ? 7 : id - 1) * 1950;
 const OFF = (id: number) => (G.FLOOR_OFF[id] ?? 0) + (id === 1 ? 1400 : 0);
-const inPoly = (pt: { x: number; y: number }, poly: { x: number; y: number }[]) => {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i] as { x: number; y: number };
-    const b = poly[j] as { x: number; y: number };
-    if ((a.y > pt.y) !== (b.y > pt.y) &&
-        pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x)
-      inside = !inside;
-  }
-  return inside;
-};
-// 各階: 画廊（h285）の上に立った目から、左側の棚の中心が
-// 遮蔽ポリゴンの中（＝描かれる側）にあること。
+// 2026-12-25: 遮蔽クリップは廃止。左側の棚は不透明に
+// 描かれ、壁の向こうはカメラの区画制限で映らない。
 for (let id = 1; id <= 7; id++) {
   const F = FLOOR_Y(id), off = OFF(id);
-  const eye = { x: off + 360, y: F - 285 - 22 };
-  const view = { x: eye.x - 650, y: eye.y - 520, w: 1300, h: 1040 };
-  const occluders = G.wallOccluders(scene.solids, view, eye);
-  const poly = occluders.length
-    ? G.visibilityPolygon(eye, view, occluders) : null;
   const shelves = scene.solids.filter((s: any) => {
     const lx = s.x - off, h = F - s.y;
     return lx >= -60 && lx < 736 && h > 200 && h < 1600 &&
       (s.kind === "cloud" || s.kind === "platform" || s.kind === "ice");
   });
-  const hidden = shelves.filter((s: any) => {
-    const c = { x: s.x + s.w / 2, y: s.y + 4 };
-    if (c.x < view.x || c.x > view.x + view.w ||
-        c.y < view.y || c.y > view.y + view.h) return false;
-    return poly ? !inPoly(c, poly) : false;
-  });
-  check(`${id}F 画廊から左側の棚が遮蔽で隠れない`,
-    shelves.length > 0 && hidden.length === 0,
-    `shelves=${shelves.length} hidden=${hidden.length} occluders=${occluders.length}`);
+  const plan = G.terrainPaintPlan(shelves, []);
+  check(`${id}F 左側の棚が不透明に描かれる`,
+    shelves.length > 0 &&
+      plan.every((t: any) => t.opacity >= 1),
+    `shelves=${shelves.length}`);
 }
-// 壁の向こうは見えないまま: 封印壁の東に立った目から
-// 西側の画廊中心は見えず、東側の床は見える（代表1階・4階）。
+// 壁の向こうは映らないまま: 封印壁の東（封印内）に立つと
+// カメラ左端は封印西壁より西へ行かず、西の画廊は画面外。
 for (const id of [1, 4]) {
   const F = FLOOR_Y(id), off = OFF(id);
-  const eye = { x: off + 1500, y: F - 300 };
-  const view = { x: eye.x - 1300, y: eye.y - 520, w: 2600, h: 1040 };
-  const occluders = G.wallOccluders(scene.solids, view, eye);
-  const west = { x: off + 200, y: F - 285 };
-  const east = { x: off + 1450, y: F - 60 };
-  check(`${id}F 壁の向こう（西の画廊）は見えない`,
-    occluders.length > 0 && !G.pointVisible(eye, west, occluders),
-    `occluders=${occluders.length}`);
-  check(`${id}F 同じ側（東の床）は見える`,
-    G.pointVisible(eye, east, occluders));
+  const b = G.cameraCompartmentBounds({
+    districtId: id, px: off + 1500 - 17, py: F - 300 - 22,
+    inArena: false, inPractice: false });
+  const c = G.clampCameraToBounds(
+    off + 1500 - 290, F - 300 - 627, 580, 1255, b);
+  check(`${id}F 壁の向こう（西の画廊）は映らない`,
+    c.x >= off + 736 && off + 200 < c.x,
+    `camX=${Math.round(c.x)} 壁=${off + 736}`);
+  check(`${id}F 同じ側（封印内）は画面内`,
+    off + 1500 - c.x >= 0 && off + 1500 - c.x <= 580,
+    `画面x=${Math.round(off + 1500 - c.x)}`);
 }
 
 // ---- 狐の種類の区別 ----

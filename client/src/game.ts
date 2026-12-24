@@ -7276,153 +7276,134 @@ export const exploreTerrainOf = (floor: number): ExploreTerrainDef =>
   EXPLORE_TERRAIN.find((d) => d.floor === floor) ??
   (EXPLORE_TERRAIN[0] as ExploreTerrainDef);
 
-// 壁の向こうは見えない (2026-12-24): the wall-shadow
-// polygon is gone; what hides the far side of a wall now
-// is a visibility clip. From the fox's eyes, the seal
-// walls (the enclosure boundary) cast a sight boundary
-// and everything past it is simply not painted — the
-// backdrop sky shows there, never a black face. Brick
-// chimney and gate partitions never occlude: they are
-// part of the athletic being climbed, and hiding the
-// shelves behind them made the left athletic read as
-// transparent (user 2026-12-24 12:58). Floors, shelves
-// and one-way clouds never occlude either: they are
-// ground the fox stands on, not walls. Pure geometry,
-// so the sim can judge it without a canvas.
+// 透明化はしない (2026-12-25): the user judged the
+// left athletic still transparent in real play on
+// 2026-12-24 evening and directed removing every
+// transparency treatment and limiting camera movement
+// at walls instead. Terrain, walls and floors are
+// always painted opaque — no occlusion clip, no
+// distance fade, no proximity fade. What keeps the far
+// side of a wall out of sight is the camera: it never
+// moves to a position that shows the compartment past
+// the wall of the compartment the fox is in
+// (cameraCompartmentBounds / clampCameraToBounds).
+// Pure geometry and paint data, so the sim can judge
+// the actual opacity values and camera coordinates
+// without a canvas.
 export interface WallRect {
   x: number; y: number; w: number; h: number; kind?: string;
 }
-export function wallOccluders(
-  solids: readonly (WallRect & { kind: string; oneWay?: boolean })[],
-  view: WallRect, eye: { x: number; y: number },
-): WallRect[] {
-  const out: (WallRect & { d: number })[] = [];
-  for (const sol of solids) {
-    if (sol.oneWay || sol.h < 240 || sol.w > 180) continue;
-    if (sol.kind !== "seal") continue;
-    if (sol.x + sol.w < view.x || sol.x > view.x + view.w ||
-      sol.y + sol.h < view.y || sol.y > view.y + view.h) continue;
-    // a wall the eye is inside of occludes nothing
-    if (eye.x > sol.x && eye.x < sol.x + sol.w &&
-      eye.y > sol.y && eye.y < sol.y + sol.h) continue;
-    const dx = Math.max(sol.x - eye.x, 0, eye.x - (sol.x + sol.w));
-    const dy = Math.max(sol.y - eye.y, 0, eye.y - (sol.y + sol.h));
+// The paint plan for every terrain solid and fake wall:
+// one entry per piece of terrain, with the opacity it
+// is painted at. Always 1 — the draw sites for the
+// pieces that used to fade (star shelves, fake walls)
+// read their opacity from here, so the plan is the
+// real data the picture is painted from, not a copy.
+export interface TerrainPaint {
+  x: number; y: number; w: number; h: number;
+  kind: string; star: boolean; opacity: number;
+}
+export function terrainPaintPlan(
+  solids: readonly (WallRect & { kind: string; star?: boolean })[],
+  fakeWalls: readonly WallRect[],
+): TerrainPaint[] {
+  const out: TerrainPaint[] = [];
+  for (const sol of solids)
     out.push({ x: sol.x, y: sol.y, w: sol.w, h: sol.h,
-      kind: sol.kind, d: Math.hypot(dx, dy) });
-  }
-  out.sort((a, b) => a.d - b.d);
-  return out.slice(0, 10).map(({ x, y, w, h, kind }) =>
-    ({ x, y, w, h, kind }));
+      kind: sol.kind, star: !!sol.star, opacity: 1 });
+  for (const fw of fakeWalls)
+    out.push({ x: fw.x, y: fw.y, w: fw.w, h: fw.h,
+      kind: "fakewall", star: false, opacity: 1 });
+  return out;
 }
-// does the open segment eye->pt pass through a wall's
-// interior? Grazing a corner or running along a face
-// still counts as seeing.
-export function pointVisible(
-  eye: { x: number; y: number }, pt: { x: number; y: number },
-  walls: readonly WallRect[],
-): boolean {
-  const dx = pt.x - eye.x, dy = pt.y - eye.y;
-  for (const w of walls) {
-    let t0 = 0, t1 = 1;
-    // slab clip of the segment against the rect
-    if (Math.abs(dx) < 1e-9) {
-      if (eye.x <= w.x || eye.x >= w.x + w.w) continue;
-    } else {
-      let ta = (w.x - eye.x) / dx, tb = (w.x + w.w - eye.x) / dx;
-      if (ta > tb) { const t = ta; ta = tb; tb = t; }
-      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-    }
-    if (Math.abs(dy) < 1e-9) {
-      if (eye.y <= w.y || eye.y >= w.y + w.h) continue;
-    } else {
-      let ta = (w.y - eye.y) / dy, tb = (w.y + w.h - eye.y) / dy;
-      if (ta > tb) { const t = ta; ta = tb; tb = t; }
-      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-    }
-    if (t1 - t0 < 0.002) continue;
-    const tm = (t0 + t1) / 2;
-    if (tm <= 0.001 || tm >= 0.999) continue;
-    const mx = eye.x + dx * tm, my = eye.y + dy * tm;
-    if (mx > w.x + 0.5 && mx < w.x + w.w - 0.5 &&
-      my > w.y + 0.5 && my < w.y + w.h - 0.5) return false;
-  }
-  return true;
+// opacity a single piece of terrain is painted at
+export const terrainOpacity = (): number => 1;
+
+// The compartment the camera may show: the floor (or
+// summit, arena, practice garden) the fox is in, narrowed
+// by the seal walls when the fox is below the enclosure
+// roof — west of the west wall, inside the enclosure, or
+// east of the east wall. sealL/sealR mark an edge that is
+// a seal wall: the view never crosses that edge, even
+// when the view is wider than the compartment (the spare
+// width spills past the opposite, outer edge, which is
+// only sky). On the roof the whole floor width is one
+// compartment again, so the climb is never boxed in.
+export interface CameraBounds {
+  x0: number; x1: number; y0: number; y1: number;
+  sealL: boolean; sealR: boolean;
 }
-// the visible region inside `rect` from `eye`, as a
-// polygon in world coordinates (angular sweep over wall
-// corners, nearest hit per ray)
-export function visibilityPolygon(
-  eye: { x: number; y: number }, rect: WallRect,
-  walls: readonly WallRect[],
-): { x: number; y: number }[] {
-  const ex = Math.max(rect.x, Math.min(rect.x + rect.w, eye.x));
-  const ey = Math.max(rect.y, Math.min(rect.y + rect.h, eye.y));
-  type Seg = [number, number, number, number];
-  const segs: Seg[] = [];
-  const corners: [number, number][] = [
-    [rect.x, rect.y], [rect.x + rect.w, rect.y],
-    [rect.x + rect.w, rect.y + rect.h], [rect.x, rect.y + rect.h],
-  ];
-  for (let i = 0; i < 4; i++) {
-    const a = corners[i] as [number, number];
-    const b = corners[(i + 1) % 4] as [number, number];
-    segs.push([a[0], a[1], b[0], b[1]]);
-  }
-  const points: [number, number][] = [...corners];
-  for (const w of walls) {
-    const cs: [number, number][] = [
-      [w.x, w.y], [w.x + w.w, w.y],
-      [w.x + w.w, w.y + w.h], [w.x, w.y + w.h],
-    ];
-    for (let i = 0; i < 4; i++) {
-      const a = cs[i] as [number, number];
-      const b = cs[(i + 1) % 4] as [number, number];
-      segs.push([a[0], a[1], b[0], b[1]]);
-      // every wall corner casts a boundary ray, even one
-      // outside the view: a seal wall taller than the
-      // frame has its top corners above the rect, and
-      // without those rays the polygon edge cut straight
-      // from the frame corner to the wall face, clipping
-      // away shelves on the player's own side (the left
-      // athletic vanishing, user 2026-12-24 12:58)
-      points.push(a);
-    }
-  }
-  const cast = (ang: number): { x: number; y: number } => {
-    const dx = Math.cos(ang), dy = Math.sin(ang);
-    let best = Infinity;
-    for (const [x1, y1, x2, y2] of segs) {
-      const sx = x2 - x1, sy = y2 - y1;
-      const den = dx * sy - dy * sx;
-      if (Math.abs(den) < 1e-12) continue;
-      const t = ((x1 - ex) * sy - (y1 - ey) * sx) / den;
-      const u = ((x1 - ex) * dy - (y1 - ey) * dx) / den;
-      if (t > 0.01 && u >= -0.001 && u <= 1.001 && t < best) best = t;
-    }
-    if (!Number.isFinite(best)) best = Math.hypot(rect.w, rect.h);
-    return {
-      x: Math.max(rect.x, Math.min(rect.x + rect.w, ex + dx * best)),
-      y: Math.max(rect.y, Math.min(rect.y + rect.h, ey + dy * best)),
-    };
+export function cameraCompartmentBounds(args: {
+  districtId: number; px: number; py: number;
+  inArena: boolean; inPractice: boolean;
+}): CameraBounds {
+  if (args.inPractice)
+    return { x0: 0, x1: PRAC_W, y0: PRAC_Y - PRAC_H - 40,
+      y1: PRAC_Y + 330, sealL: false, sealR: false };
+  if (args.inArena)
+    return { x0: 0, x1: FLOOR_W, y0: ARENA_Y - FLOOR_H - 40,
+      y1: ARENA_Y + 330, sealL: false, sealR: false };
+  const id = args.districtId;
+  const F = id === 8 ? TOP_Y
+    : id === 7 ? HIDDEN_Y
+    : (STAGE_Y[Math.min(6, Math.max(1, id))] as number);
+  const off = floorOff(id);
+  const b: CameraBounds = {
+    // floor 1: hall west wing to the compact east
+    // alcove's outer wall; other floors authored width
+    x0: off,
+    x1: off + (id === 1 ? HALL_W + 1960 : FLOOR_W) + EXPLORE_W,
+    // seal ceiling is F-1062, glide ceilings F-1180:
+    // F-1400 keeps the whole climb in frame while
+    // the floor above (ground at F-1950) stays unseen
+    y0: F - 1400,
+    // the clamp may use the deep terrace slab
+    // (340px) but never reach the floor below
+    y1: F + 330,
+    sealL: false, sealR: false,
   };
-  const hits: { ang: number; x: number; y: number }[] = [];
-  for (const [px, py] of points) {
-    const base = Math.atan2(py - ey, px - ex);
-    for (const off of [-0.00012, 0, 0.00012]) {
-      const ang = base + off;
-      const hit = cast(ang);
-      hits.push({ ang, x: hit.x, y: hit.y });
+  // the summit has no enclosure; floors 1-7 do
+  if (id >= 1 && id <= 7 && args.py + PH > F - SEAL_TOP) {
+    const ox = off + (id === 1 ? HALL_W : 0);
+    const localX = args.px + PW / 2 - ox;
+    if (localX < SEAL_X0) {
+      b.x1 = ox + SEAL_X0 + SEAL_W; // west wall's east face
+      b.sealR = true;
+    } else if (localX < SEAL_X1 + SEAL_W) {
+      b.x0 = ox + SEAL_X0; // west wall's west face
+      b.x1 = ox + SEAL_X1 + SEAL_W; // east wall's east face
+      b.sealL = true; b.sealR = true;
+    } else {
+      b.x0 = ox + SEAL_X1; // east wall's west face
+      b.sealL = true;
     }
   }
-  hits.sort((a, b) => a.ang - b.ang);
-  const poly: { x: number; y: number }[] = [];
-  for (const hit of hits) {
-    const last = poly[poly.length - 1];
-    if (last && Math.hypot(hit.x - last.x, hit.y - last.y) < 0.75)
-      continue;
-    poly.push({ x: hit.x, y: hit.y });
-  }
-  return poly;
+  return b;
+}
+// Hold a camera position inside its compartment. A view
+// that fits is clamped inside; a wider view centres on
+// the compartment, except that a seal-wall edge is never
+// crossed — the spare width spills past the outer edge
+// instead. The fox stands inside the compartment, so the
+// fox stays on screen in every case (at worst on the
+// frame edge, against the wall).
+export function clampCameraToBounds(
+  camX: number, camY: number, viewW: number, viewH: number,
+  b: CameraBounds,
+): { x: number; y: number } {
+  let x: number;
+  if (b.x1 - b.x0 >= viewW)
+    x = Math.min(b.x1 - viewW, Math.max(b.x0, camX));
+  else if (b.sealR && !b.sealL)
+    x = b.x1 - viewW;
+  else if (b.sealL && !b.sealR)
+    x = b.x0;
+  else
+    x = (b.x0 + b.x1 - viewW) / 2;
+  const y = b.y1 - b.y0 < viewH
+    ? (b.y0 + b.y1 - viewH) / 2
+    : Math.min(b.y1 - viewH, Math.max(b.y0, camY));
+  return { x, y };
 }
 // floor arrival table, built once: the grounded check ran
 // COURSES.map + a fresh tuple array every frame
@@ -10237,7 +10218,15 @@ private bubbleCache: {
   private layerTerrainTx = "";
   private layerTerrainDx = 0;
   private layerTerrainDy = 0;
-  private occlusionClip = "";
+  // eased camera wall limits (2026-12-25): the seal-wall
+  // edges of the compartment the fox is in, gliding to
+  // their new positions when the fox crosses a gate or
+  // tops the roof, so the camera slides to the new
+  // compartment instead of jumping. NaN = not seated yet.
+  private camLimitL = NaN;
+  private camLimitR = NaN;
+  private camLimitPx = 0;
+  private camLimitPy = 0;
   private layerVisible = false;
   private layerRepaints = 0;
   // cg-hudavoid-0935: true while the cache layers
@@ -25709,43 +25698,41 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
     const targetX = focusX - viewW / 2 + (this.spectating ? 0 : lookX);
-    // The camera never leaves the area the fox is in: each
-    // floor (and the summit, arena and practice garden) is
-    // its own frame, so scrolling never reveals the next
-    // floor or a neighbouring area. Bounds are the area's
-    // own extent; a view wider/taller than the area centres
-    // on it instead of spilling over.
-    const area = this.inPractice
-      ? { x0: 0, x1: PRAC_W, y0: PRAC_Y - PRAC_H - 40, y1: PRAC_Y + 330 }
-      : this.inArena
-        ? { x0: 0, x1: FLOOR_W, y0: ARENA_Y - FLOOR_H - 40, y1: ARENA_Y + 330 }
-        : (() => {
-            const id = this.districtId;
-            const F = id === 8 ? TOP_Y
-              : id === 7 ? HIDDEN_Y
-              : (STAGE_Y[Math.min(6, Math.max(1, id))] as number);
-            const off = floorOff(id);
-            return {
-              // floor 1: hall west wing to the compact east
-              // alcove's outer wall; other floors authored width
-              x0: off,
-              x1: off + (id === 1 ? HALL_W + 1960 : FLOOR_W) + EXPLORE_W,
-              // seal ceiling is F-1062, glide ceilings F-1180:
-              // F-1400 keeps the whole climb in frame while
-              // the floor above (ground at F-1950) stays unseen
-              y0: F - 1400,
-              // the clamp may use the deep terrace slab
-              // (340px) but never reach the floor below:
-              // with the old F+80 the clamp shoved the
-              // camera up until the upper block row sat
-              // under the HUD; F+330 lets the framing
-              // target seat the fox instead
-              y1: F + 330,
-            };
-          })();
-    const clampedX = area.x1 - area.x0 < viewW
-      ? (area.x0 + area.x1 - viewW) / 2
-      : Math.min(area.x1 - viewW, Math.max(area.x0, targetX));
+    // The camera never leaves the compartment the fox is
+    // in (2026-12-25): each floor is its own frame, and
+    // below the enclosure roof the seal walls narrow it
+    // further — west of the west wall, inside the
+    // enclosure, or east of the east wall — so the frame
+    // never shows the compartment past a wall. No
+    // transparency or clipping hides the far side; the
+    // camera simply does not go there. The seal limits
+    // glide (720px/s) when the fox crosses the gate gap
+    // or tops the roof, so entering a new compartment
+    // slides the frame instead of jumping it; a teleport
+    // seats them at once.
+    const bounds = cameraCompartmentBounds({
+      districtId: this.districtId, px: this.px, py: this.py,
+      inArena: this.inArena, inPractice: this.inPractice,
+    });
+    if (!Number.isFinite(this.camLimitL) ||
+        Math.abs(this.px - this.camLimitPx) > viewW ||
+        Math.abs(this.py - this.camLimitPy) > viewH) {
+      this.camLimitL = bounds.x0;
+      this.camLimitR = bounds.x1;
+    } else {
+      const step = 720 * this.frameDt;
+      this.camLimitL += Math.max(-step,
+        Math.min(step, bounds.x0 - this.camLimitL));
+      this.camLimitR += Math.max(-step,
+        Math.min(step, bounds.x1 - this.camLimitR));
+    }
+    this.camLimitPx = this.px;
+    this.camLimitPy = this.py;
+    const effBounds: CameraBounds = {
+      x0: this.camLimitL, x1: this.camLimitR,
+      y0: bounds.y0, y1: bounds.y1,
+      sealL: bounds.sealL, sealR: bounds.sealR,
+    };
     // vertical look-ahead eases toward the velocity
     // target: reading vy raw made the whole frame jump
     // the instant a jump or fall changed vy (structures
@@ -25815,9 +25802,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     const targetY = this.spectating
       ? focusY - viewH * 0.56
       : this.py + PH / 2 - viewH * seat + lookY;
-    const clampedY = area.y1 - area.y0 < viewH
-      ? (area.y0 + area.y1 - viewH) / 2
-      : Math.min(area.y1 - viewH, Math.max(area.y0, targetY));
+    const clamped = clampCameraToBounds(
+      targetX, targetY, viewW, viewH, effBounds);
+    const clampedX = clamped.x;
+    const clampedY = clamped.y;
     // camera catch-up: at 23fps the old rates (10/9) left
     // the frame trailing ~3 frames behind the fox, which
     // reads as input lag even when physics answers at
@@ -25830,11 +25818,15 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.camY += (clampedY - this.camY) * ky;
     if (Math.abs(clampedX - this.camX) > viewW) this.camX = clampedX;
     if (Math.abs(clampedY - this.camY) > viewH) this.camY = clampedY;
-    // The fox is never off-screen. The area clamp keeps
-    // neighbouring floors out of view, but a glide, a fall
-    // between floors or a fast dash can carry the fox past
-    // the area's edge — then the frame follows just far
-    // enough to keep the fox inside a margin, and no more.
+    // The fox is never off-screen. The compartment clamp
+    // keeps neighbouring floors and the far side of a
+    // seal wall out of view, but a glide, a fall between
+    // floors or a fast dash can carry the fox past the
+    // compartment's edge — then the frame follows just
+    // far enough to keep the fox inside a margin, and
+    // the hard wall clamp below still has the last word
+    // at a seal wall (the fox then sits at the frame
+    // edge, against the wall, never off-screen).
     if (!this.spectating) {
       const fx = this.px + PW / 2, fy = this.py + PH / 2;
       // cg-main-goal-1259: a wider keep-in margin, so a dash
@@ -25865,6 +25857,28 @@ if ((this.save.quality === "auto" || this.normal) &&
       const quantum = 1 / (scale * dpr);
       this.camX = Math.round(this.camX / quantum) * quantum;
       this.camY = Math.round(this.camY / quantum) * quantum;
+    }
+    // hard wall limit, after smoothing, margin and snap:
+    // the frame edge never crosses a seal wall into the
+    // next compartment (spectating frames the arena,
+    // whose bounds carry no seal edge). The one thing
+    // that outranks the wall is the fox itself: a fall
+    // off the west edge or a dash over the roof can carry
+    // the fox outside the compartment the limits still
+    // describe, and then the frame follows just far
+    // enough to keep the fox on screen.
+    {
+      const held = clampCameraToBounds(
+        this.camX, this.camY, viewW, viewH, effBounds);
+      this.camX = held.x;
+      this.camY = held.y;
+      if (!this.spectating) {
+        const fx = this.px + PW / 2, fy = this.py + PH / 2;
+        if (fx < this.camX) this.camX = fx;
+        if (fx > this.camX + viewW) this.camX = fx - viewW;
+        if (fy < this.camY) this.camY = fy;
+        if (fy > this.camY + viewH) this.camY = fy - viewH;
+      }
     }
     // measured camera velocity -> this frame's cull lead.
     // A teleport (door, respawn, map jump) is not velocity:
@@ -26066,69 +26080,15 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
 
     profT[1] = performance.now();
-    // 壁の向こうは見えない: clip the world (and the baked
-    // terrain layer) to what the fox can actually see past
-    // tall narrow walls. The backdrop stays unclipped, so
-    // the far side of a wall shows sky, never a black face.
-    // Spectating eyes from the camera focus instead.
-    const eye = this.spectating
-      ? { x: focusX, y: focusY }
-      : { x: this.px + PW / 2, y: this.py + PH / 2 };
-    const viewRect = {
-      x: this.camX - shX, y: this.camY - shY, w: viewW, h: viewH,
-    };
-    // title backdrop stays whole: occlusion is a play
-    // rule, and the entrance sign clipped by it on the
-    // title screen read as a broken arch
-    const occluders = this.started
-      ? wallOccluders(this.scene.solids, viewRect, eye) : [];
-    let occlusionPoly: { x: number; y: number }[] | null = null;
-    if (occluders.length > 0) {
-      const poly = visibilityPolygon(eye, viewRect, occluders);
-      // only clip when a wall actually hides part of the
-      // view; a wall at the frame edge hides nothing
-      const hides = poly.some((pt) =>
-        pt.x > viewRect.x + 2 && pt.x < viewRect.x + viewRect.w - 2 &&
-        pt.y > viewRect.y + 2 && pt.y < viewRect.y + viewRect.h - 2);
-      if (hides) occlusionPoly = poly;
-    }
-    if (this.terrainLayer) {
-      // quantised to a 6px grid: the layer clip only
-      // restyles when the sight boundary really moves
-      const q6 = (v: number) => Math.round(v / 6) * 6;
-      const clip = occlusionPoly && layered
-        ? `polygon(${occlusionPoly.map((pt) =>
-            `${q6((pt.x - this.camX + shX) * scale + 72 -
-              this.layerTerrainDx)}px ` +
-            `${q6((pt.y - this.camY + shY) * scale + 48 -
-              this.layerTerrainDy)}px`).join(",")})`
-        : "";
-      if (clip !== this.occlusionClip) {
-        this.occlusionClip = clip;
-        this.terrainLayer.style.clipPath = clip;
-        // パフォーマンス bakes its white into the terrain
-        // layer; the clipped-away part must stay white, so
-        // the parent behind the layers takes the same fill
-        const parent = this.terrainLayer.parentElement;
-        if (parent)
-          parent.style.background = clip && this.perf
-            ? "#ffffff" : "";
-      }
-    }
+    // No transparency treatment (2026-12-25): the world
+    // is painted whole and opaque, terrain layer included.
+    // The far side of a wall stays out of sight because
+    // the camera is held inside the fox's compartment
+    // (cameraCompartmentBounds above), never because
+    // terrain was clipped or faded away.
+    if (this.terrainLayer && this.terrainLayer.style.clipPath)
+      this.terrainLayer.style.clipPath = "";
     ctx.save();
-    if (occlusionPoly) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.beginPath();
-      occlusionPoly.forEach((pt, i) => {
-        const sx = (pt.x - this.camX + shX) * scale;
-        const sy = (pt.y - this.camY + shY) * scale;
-        if (i === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      });
-      ctx.closePath();
-      ctx.clip();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
     ctx.scale(scale, scale);
     if (!this.flat) this.drawBackdrop(viewW, viewH);
     ctx.translate(-this.camX + shX, -this.camY + shY);
@@ -27131,13 +27091,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         continue;
       }
       if (s.star) {
-        if (staticOnly) continue; // proximity glow stays live
-        const known = s.starTo !== undefined && this.isDiscovered(s.starTo);
-        const dx = Math.max(s.x - (this.px + PW / 2), this.px + PW / 2 - (s.x + s.w), 0);
-        const dy = Math.abs(s.y - (this.py + PH / 2));
-        const near = Math.hypot(dx, dy);
+        if (staticOnly) continue; // painted live, opaque
         ctx.save();
-        ctx.globalAlpha = known ? 1 : 0.14 + 0.5 * Math.max(0, 1 - near / 420);
+        ctx.globalAlpha = terrainOpacity();
         ctx.fillStyle = this.perf ? "#b8860b" : "#e3c565";
         ctx.fillRect(s.x, s.y, s.w, 6);
         ctx.restore();
@@ -27214,22 +27170,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
   }
 
-  // star shelves glow by proximity, so they alone paint
-  // live over the cached terrain tiles in 軽量/パフォーマンス
+  // star shelves paint live over the cached terrain
+  // tiles in 軽量/パフォーマンス, opaque like all terrain
   private drawStarSolids() {
     if (!this.starSolidsCache)
       this.starSolidsCache = this.scene.solids.filter((s) => s.star);
     const ctx = this.ctx;
     for (const s of this.starSolidsCache) {
       if (!this.hystRect(s, s.x, s.y, s.w, s.h, 80)) continue;
-      const known = s.starTo !== undefined && this.isDiscovered(s.starTo);
-      const dx = Math.max(s.x - (this.px + PW / 2),
-        this.px + PW / 2 - (s.x + s.w), 0);
-      const dy = Math.abs(s.y - (this.py + PH / 2));
-      const near = Math.hypot(dx, dy);
       ctx.save();
-      ctx.globalAlpha = known ? 1
-        : 0.14 + 0.5 * Math.max(0, 1 - near / 420);
+      ctx.globalAlpha = terrainOpacity();
       ctx.fillStyle = this.perf ? "#b8860b" : "#e3c565";
       ctx.fillRect(s.x, s.y, s.w, 6);
       ctx.restore();
@@ -29355,23 +29305,17 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillStyle = "rgba(0,0,0,0.35)";
         ctx.fillRect(gx0, s.y + s.h - 12, gx1 - gx0, 12);
       } else if (s.star) {
-        // barely there while the area above is still hidden —
-        // a rumour of a shelf that only resolves as the fox
-        // gets close — and glowing once that climb has been
-        // cleared and the way is known. Baked tiles (staticOnly)
-        // paint the far alpha; the proximity sparkle in
-        // drawProps is what gives the route away up close.
+        // a solid dark shelf with a pale top, opaque at
+        // every distance (2026-12-25: no transparency
+        // treatment on terrain). The star marks still only
+        // show once the climb is known or the fox is close.
         ctx.save();
         const known =
           s.starTo !== undefined && this.isDiscovered(s.starTo);
         const dx = Math.max(s.x - (this.px + PW / 2), this.px + PW / 2 - (s.x + s.w), 0);
         const dy = Math.abs(s.y - (this.py + PH / 2));
         const near = Math.hypot(dx, dy);
-        ctx.globalAlpha = known
-          ? 0.95
-          : staticOnly
-            ? 0.16
-            : 0.14 + 0.5 * Math.max(0, 1 - near / 420);
+        ctx.globalAlpha = terrainOpacity();
         ctx.fillStyle = "#2a2138";
         roundRect(ctx, s.x, s.y, s.w, 15, 4);
         ctx.fill();
@@ -31085,8 +31029,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     // fake walls: brick to look at, air to walk through. A
     // hairline crack runs down the panel and a sparkle blinks
-    // at its foot now and then; while the fox is inside the
-    // panel it goes translucent so the alcove reads clearly.
+    // at its foot now and then. The panel stays opaque even
+    // while the fox is inside it (2026-12-25); the fox and
+    // the alcove's finds paint over it, so nothing is hidden.
     const [fwa, fwb] = this.win(this.idxFakeWallsX, left - 300, right + 180);
     for (let fwi = fwa; fwi < fwb; fwi++) {
       const fw = this.idxFakeWalls[fwi] as Scene["fakeWalls"][number];
@@ -31097,7 +31042,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.px + PW > fw.x && this.px < fw.x + fw.w &&
         this.py + PH > fw.y && this.py < fw.y + fw.h;
       ctx.save();
-      ctx.globalAlpha = inside ? 0.32 : 1;
+      ctx.globalAlpha = terrainOpacity();
       ctx.fillStyle = this.perf ? "#232c44" : "#39434f";
       ctx.fillRect(fw.x, fw.y, fw.w, fw.h);
       if (this.perf) { ctx.restore(); continue; }

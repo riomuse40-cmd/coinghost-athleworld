@@ -618,15 +618,21 @@ const scene = G.buildWorld();
     `stair=(${stair?.x},${stair?.y})`);
   check("黒ポリゴン遮蔽が復活していない",
     !/wallShadow|shadowPolygon|黒い多角形/.test(gameSrc));
-  // 壁の向こうは見えず、同じ側は見える（描画計画）
-  const eye = { x: 1400 + 1500, y: 700 - 300 };
-  const view = { x: eye.x - 1300, y: eye.y - 520, w: 2600, h: 1040 };
-  const occ = G.wallOccluders(scene.solids, view, eye);
-  check("壁の向こう（西の画廊）は描画計画で隠れる",
-    occ.length > 0 &&
-    !G.pointVisible(eye, { x: 1400 + 200, y: 700 - 285 }, occ) &&
-    G.pointVisible(eye, { x: 1400 + 1450, y: 700 - 60 }, occ),
-    `occluders=${occ.length}`);
+  // 壁の向こうは映らない（2026-12-25: 遮蔽クリップ廃止、
+  // カメラの区画制限）。封印内に立つとカメラ左端は封印
+  // 西壁より西へ行かず、西の画廊は画面外で、狐は画面内。
+  const b = G.cameraCompartmentBounds({
+    districtId: 1, px: 1400 + 1500 - 17, py: 700 - 300 - 22,
+    inArena: false, inPractice: false });
+  const c = G.clampCameraToBounds(
+    1400 + 1500 - 290, 700 - 300 - 627, 580, 1255, b);
+  check("壁の向こう（西の画廊）はカメラ制限で映らない",
+    c.x >= 1400 + 736 && 1400 + 200 < c.x &&
+      1400 + 1500 - c.x >= 0 && 1400 + 1500 - c.x <= 580,
+    `camX=${Math.round(c.x)} 画面x=${Math.round(1400 + 1500 - c.x)}`);
+  check("遮蔽クリップの関数が残っていない",
+    G.wallOccluders === undefined &&
+      G.visibilityPolygon === undefined);
 }
 
 // ----- 新規状態: 実キー保持で1階アスレを通る -----

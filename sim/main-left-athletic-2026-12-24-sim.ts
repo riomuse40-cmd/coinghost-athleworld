@@ -575,66 +575,31 @@ for (let id = 1; id <= 7; id++) {
     `x=${Math.round(p.cx())} h=${Math.round(p.h())}`);
 }
 
-// ---------- 壁の向こう遮蔽（可視ポリゴン） ----------
+// ---------- 壁の向こうはカメラ制限（2026-12-25） ----------
+// 遮蔽クリップ（可視ポリゴン）は廃止。地形は不透明に描かれ、
+// カメラは現在区画の壁を越えて先の区画を映さない。
 {
-  const vis = G.visibilityPolygon as any;
-  const visible = G.pointVisible as any;
-  const occludersOf = G.wallOccluders as any;
-  check("可視ポリゴン関数がある",
-    typeof vis === "function" && typeof visible === "function" &&
-    typeof occludersOf === "function");
-  if (typeof vis === "function" && typeof visible === "function") {
-    // 封印壁（x736..758, h220..1062）の西に立つ目
-    const F = FLOOR_Y(1), off = OFF(1);
-    const wall = { x: off + 736, y: F - 1062, w: 22, h: 842 };
-    const eye = { x: off + 500, y: F - 320 };
-    const rect = { x: off, y: F - 1400, w: 1600, h: 1730 };
-    const poly = vis(eye, rect, [wall]);
-    const inPoly = (pt: { x: number; y: number }) => {
-      let inside = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const a = poly[i], b = poly[j];
-        if ((a.y > pt.y) !== (b.y > pt.y) &&
-          pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x)
-          inside = !inside;
-      }
-      return inside;
-    };
-    const east = { x: off + 1100, y: F - 320 };
-    const west = { x: off + 300, y: F - 320 };
-    const underGap = { x: off + 1100, y: F - 60 };
-    console.log("遮蔽", JSON.stringify({
-      points: poly.length,
-      eastVisible: visible(eye, east, [wall]),
-      westVisible: visible(eye, west, [wall]),
-      eastInPoly: inPoly(east), westInPoly: inPoly(west),
-    }));
-    check("壁の向こう（東）は見えない",
-      visible(eye, east, [wall]) === false && !inPoly(east));
-    check("壁の手前（西）は見える",
-      visible(eye, west, [wall]) === true && inPoly(west));
-    check("壁下の隙間を通る視線は見える",
-      visible(eye, underGap, [wall]) === true);
-    check("可視ポリゴンは画面矩形内に収まる",
-      poly.length >= 4 && poly.every((pt: any) =>
-        pt.x >= rect.x - 1 && pt.x <= rect.x + rect.w + 1 &&
-        pt.y >= rect.y - 1 && pt.y <= rect.y + rect.h + 1));
-  }
-  if (typeof occludersOf === "function") {
-    const F = FLOOR_Y(1), off = OFF(1);
-    const view = { x: off, y: F - 1400, w: 1600, h: 1730 };
-    const occ = occludersOf(scene.solids, view, { x: off + 500, y: F - 320 });
-    const kinds = new Set(occ.map((s: any) => s.kind));
-    console.log("遮蔽物", occ.map((s: any) =>
-      `${s.kind}:${s.x - off},${F - s.y},${s.w}x${s.h}`).join(" / "));
-    check("遮蔽物は高い狭い壁だけ（床・雲・一方通行を含まない）",
-      occ.length > 0 && occ.every((s: any) =>
-        !s.oneWay && s.h >= 240 && s.w <= 180 &&
-        s.kind !== "ground" && s.kind !== "cloud" && s.kind !== "platform"),
-      `kinds=${[...kinds].join(",")}`);
-    check("封印壁が遮蔽物に入る",
-      occ.some((s: any) => s.kind === "seal" && s.x - off === 736));
-  }
+  check("遮蔽クリップの関数が残っていない",
+    G.wallOccluders === undefined &&
+      G.visibilityPolygon === undefined &&
+      G.pointVisible === undefined);
+  const plan = G.terrainPaintPlan(scene.solids, scene.fakeWalls);
+  check("地形・壁・床・偽壁の不透明度が全て1",
+    plan.length > 0 && plan.every((t: any) => t.opacity >= 1),
+    `計画=${plan.length}件`);
+  // 封印西壁の西（画廊）に立つ: カメラ右端は壁の東面まで
+  const F = FLOOR_Y(1), off = OFF(1);
+  const b = G.cameraCompartmentBounds({
+    districtId: 1, px: off + 700 - 17, py: F - 285 - 22,
+    inArena: false, inPractice: false });
+  const c = G.clampCameraToBounds(
+    off + 700 - 290, F - 285 - 627, 580, 1255, b);
+  check("壁の向こう（封印内）は映らない",
+    c.x + 580 <= off + 758,
+    `右端=${Math.round(c.x + 580)} 壁東面=${off + 758}`);
+  check("壁の手前（画廊の狐）は画面内",
+    off + 700 - c.x >= 0 && off + 700 - c.x <= 580,
+    `画面x=${Math.round(off + 700 - c.x)}`);
 }
 
 console.log(failures === 0 ? "ALL PASS" : `${failures} FAILURES`);
