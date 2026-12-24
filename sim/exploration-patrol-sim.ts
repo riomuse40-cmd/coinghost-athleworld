@@ -506,6 +506,72 @@ function driveGlideGate(
   return { ok: false, maxCx };
 }
 
+// high finds (upper cache, technique find, shard,
+// lookout): climb the shelf steps toward the find the
+// way a player does — pick the lowest shelf above the
+// feet on the way to the find, jump/air-jump onto it,
+// repeat. The generic driveTo pilot penalises height
+// and never climbs a shelf route on purpose, so without
+// this the rebuilt per-floor terrain (2026-12-24) could
+// not be proven reachable even where its steps are
+// plain. Reach conditions themselves are unchanged.
+function climbFind(
+  g: any, F: number, targetX: number, targetY: number,
+  until: () => boolean, ledger?: Grant[],
+): { ok: boolean } {
+  const targetH = F - targetY;
+  const climbTo = (tx: number, ty: number, sec: number) => {
+    let jumpHold = 0, tapCd = 0;
+    for (let i = 0; i < 60 * sec; i++) {
+      if (until()) return true;
+      const cx = g.px + 17, feet = g.py + 44;
+      if (g.grounded && Math.abs(feet - ty) < 8 &&
+          Math.abs(cx - tx) < 110) return true;
+      const dir = Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx);
+      let jump = false;
+      if (tapCd > 0) tapCd--;
+      if (g.grounded && feet > ty + 40 && jumpHold === 0)
+        jumpHold = 16;
+      if (jumpHold > 0) {
+        jump = true; jumpHold--;
+        if (jumpHold === 0) tapCd = 5;
+      } else if (!g.grounded && g.vy > -60 && feet > ty + 30 &&
+          tapCd === 0) {
+        jump = true; tapCd = 9;
+      }
+      const run = () => step(g, {
+        left: dir < 0, right: dir > 0, jump,
+      });
+      if (ledger) watchGrants(g, ledger, run); else run();
+    }
+    return until();
+  };
+  for (let hop = 0; hop < 14 && !until(); hop++) {
+    const cx = g.px + 17, feetH = F - (g.py + 44);
+    // the lowest shelf above the feet: stepping stones
+    // in order up to the find's own shelf
+    const candidates = g.scene.solids
+      .filter((sol: any) => sol.oneWay &&
+        ["cloud", "platform", "ice"].includes(sol.kind) &&
+        F - sol.y > feetH + 70 &&
+        F - sol.y <= targetH + 90 &&
+        sol.x + sol.w > cx - 500 && sol.x < targetX + 250 &&
+        sol.y <= F && sol.y > F - 1700)
+      .sort((a: any, b: any) => (F - a.y) - (F - b.y));
+    const shelf = candidates[0];
+    if (process.env.SIM_DEBUG)
+      console.error("hop", hop, "cx", Math.round(cx), "feetH",
+        Math.round(feetH), "shelf", shelf &&
+        [shelf.x, F - shelf.y, shelf.w, shelf.kind]);
+    if (!shelf) break;
+    climbTo(Math.min(Math.max(targetX, shelf.x + 40),
+      shelf.x + shelf.w - 40), shelf.y, 25);
+  }
+  if (!until())
+    climbTo(targetX, targetY + 22, 25);
+  return { ok: until() };
+}
+
 const world = G.buildWorld();
 const appSrc = readFileSync("client/src/App.tsx", "utf8");
 
@@ -575,7 +641,8 @@ for (const f of FLOORS) {
   }
   // east field targets in x order: caches, shard, far
   // signpost, far cache, far east end
-  const targets: { label: string; x: number; until?: () => boolean }[] = [];
+  const targets: { label: string; x: number; y: number;
+    until?: () => boolean }[] = [];
   const caches = world.caches
     .filter((x: any) => new RegExp(`^explore-c${f.id}-[1-4]$`).test(x.id))
     .sort((a: any, b: any) => a.x - b.x);
@@ -584,15 +651,15 @@ for (const f of FLOORS) {
   const rewards = G.EXPLORE_REWARDS.filter((x: any) => x.floor === f.id);
   const shard = world.shards.find((x: any) => x.id === `explore-s${f.id}`);
   for (const c of [...caches, ...extraCaches])
-    targets.push({ label: c.id, x: c.x,
+    targets.push({ label: c.id, x: c.x, y: c.y,
       until: () => g.save.caches.includes(c.id) });
   for (const r of rewards)
-    targets.push({ label: r.id, x: r.x,
+    targets.push({ label: r.id, x: r.x, y: r.y,
       until: () => g.save.exploreRewards.includes(r.id) });
-  targets.push({ label: shard.id, x: shard.x,
+  targets.push({ label: shard.id, x: shard.x, y: shard.y,
     until: () => g.save.starShards.includes(shard.id) });
-  targets.push({ label: `explore-${f.id}-far`, x: f.S + 20800 });
-  targets.push({ label: "奥の東端", x: f.S + G.EXPLORE_W - 500 });
+  targets.push({ label: `explore-${f.id}-far`, x: f.S + 20800, y: f.F });
+  targets.push({ label: "奥の東端", x: f.S + G.EXPLORE_W - 500, y: f.F });
   targets.sort((a, b) => a.x - b.x);
   // each find is proven from the ground route west of it
   // with real inputs (the same segmented proof the gate
@@ -601,8 +668,14 @@ for (const f of FLOORS) {
   const missed: string[] = [];
   for (const t of targets) {
     place(g, Math.max(f.S + 100, t.x - 1400), f.F);
-    const r = driveTo(g, f.F, t.x, 90, t.until, ledger);
+    const r = t.until && t.y < f.F - 300
+      ? climbFind(g, f.F, t.x, t.y, t.until, ledger)
+      : driveTo(g, f.F, t.x, 90, t.until, ledger);
     if (!r.ok) missed.push(t.label);
+    if (process.env.SIM_DEBUG && !r.ok)
+      console.error("missed", t.label, "cx",
+        Math.round(g.px + 17 - f.S),
+        "h", Math.round(f.F - (g.py + 44)));
   }
   check(`${f.id}階 探索洞窟の全地点に到達（隠し6・かけら1・特殊報酬3・奥の東端）`,
     missed.length === 0,
@@ -617,9 +690,79 @@ for (const f of FLOORS) {
   const eastWalk = driveTo(g, f.F, f.S + G.EXPLORE_W - 500, 240);
   check(`${f.id}階 探索洞窟を西から奥の東端まで歩き通せる`,
     eastWalk.ok, `${eastWalk.sec.toFixed(1)}s`);
-  const back = driveTo(g, f.F, f.S + 1200, 240);
+  let back = driveTo(g, f.F, f.S + 1200, 240);
+  if (!back.ok && f.id === 4) {
+    // 滑空の門の帰りは地上では塞がれている: 門の東の
+    // 段々を登って着地棚へ戻り、滑空で西へ渡る実経路
+    // (main-explore-competition-traversal と同じ操縦)
+    place(g, f.S + 4600, f.F);
+    g.airJumps = 0; g.gliding = false;
+    g.ropeAnchor = null; g.dashTime = 0;
+    const Gt = f.S + 3600;
+    const climbStep = (tx: number, ty: number) => {
+      let jumpHold = 0, tapCd = 0;
+      for (let i = 0; i < 60 * 25; i++) {
+        const cx = g.px + 17, feet = g.py + 44;
+        if (g.grounded && Math.abs(feet - ty) < 8 &&
+            Math.abs(cx - tx) < 100) return true;
+        const dir = Math.abs(tx - cx) < 12 ? 0
+          : Math.sign(tx - cx);
+        let jump = false;
+        if (tapCd > 0) tapCd--;
+        if (g.grounded && feet > ty + 40 && jumpHold === 0)
+          jumpHold = 16;
+        if (jumpHold > 0) {
+          jump = true; jumpHold--;
+          if (jumpHold === 0) tapCd = 5;
+        } else if (!g.grounded && g.vy > -60 &&
+            feet > ty + 30 && tapCd === 0) {
+          jump = true; tapCd = 9;
+        }
+        step(g, { left: dir < 0, right: dir > 0, jump });
+      }
+      return false;
+    };
+    const up = climbStep(Gt + 560, f.F - 260) &&
+      climbStep(Gt + 400, f.F - 520) &&
+      climbStep(Gt + 200, f.F - 700);
+    let tapCd = 0, jumpHold = 14, minCx = 1e9;
+    for (let i = 0; i < 60 * 25 && minCx > -700; i++) {
+      let jump = false;
+      if (tapCd > 0) tapCd--;
+      if (g.grounded && jumpHold === 0 && g.px + 17 < Gt + 200)
+        jumpHold = 14;
+      if (jumpHold > 0) {
+        jump = true; jumpHold--;
+        if (jumpHold === 0) tapCd = 5;
+      } else if (!g.grounded && g.vy > -60 && tapCd === 0 &&
+          g.airJumps < 2) {
+        jump = true; tapCd = 9;
+      } else if (!g.grounded) jump = true;
+      step(g, { left: true, jump, dash: !g.grounded && i % 90 === 0 });
+      minCx = Math.min(minCx, g.px + 17 - Gt);
+    }
+    // glide out west of the gate and land on the ground
+    // route before walking home, so the generic pilot
+    // does not circle back over the gate shelves
+    for (let i = 0; i < 60 * 40; i++) {
+      if (g.grounded && g.px + 17 < Gt - 500 &&
+          f.F - (g.py + 44) < 160) break;
+      step(g, { left: true, jump: !g.grounded });
+    }
+    if (process.env.SIM_DEBUG)
+      console.error("4F back up", up, "minCx", Math.round(minCx),
+        "cx", Math.round(g.px + 17 - f.S),
+        "h", Math.round(f.F - (g.py + 44)));
+    const west = driveTo(g, f.F, f.S + 1200, 120);
+    if (process.env.SIM_DEBUG)
+      console.error("4F west", west.ok,
+        "cx", Math.round(g.px + 17 - f.S));
+    back = { ok: up && minCx < -700 && west.ok,
+      maxCx: back.maxCx, sec: back.sec + west.sec };
+  }
   check(`${f.id}階 探索洞窟の奥から西側へ歩いて帰還`, back.ok,
-    `${back.sec.toFixed(1)}s`);
+    `${back.sec.toFixed(1)}s cx=${Math.round(g.px + 17 - f.S)} ` +
+    `h=${Math.round(f.F - (g.py + 44))}`);
   // re-touching taken finds grants nothing twice
   const purseBefore = g.purse();
   const cacheCount = g.save.caches.length;
