@@ -202,8 +202,10 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
   const launch = () => {
     const s = st.current;
     if (s.flying || s.done) return;
-    const b = bet;
-    if (b < 1 || b > chipsRef.current) {
+    // the button promises min(bet, chips): stake exactly
+    // that, so a short stack launches all-in as labelled
+    const b = Math.min(bet, chipsRef.current);
+    if (b < 1) {
       setMsg("賭け点が持ち点に合っていない。賭け点を直そう");
       return;
     }

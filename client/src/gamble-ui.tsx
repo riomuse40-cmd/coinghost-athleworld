@@ -908,7 +908,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>持ち点 {chips.toLocaleString("ja-JP")}点</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
-      <div className="mt-3 grid gap-2" role="group" aria-label="出走する狐と配当">
+      <div className="mt-3 grid gap-2" role="group" aria-label="出走する動物と配当">
         {RACERS.map((r, i) => (
           <button
             key={r.name}

@@ -164,10 +164,11 @@ check("精算後すぐもう1回回せる",
     mismatches === 0 && wins > 0 && losses > 0,
     `settled=${settled} wins=${wins} losses=${losses} mismatches=${mismatches}`);
 }
-check("1枚ベットでも増減表示が出る（log 0 を隠さない）",
-  hall.includes("shownWinLog >= 0 && shownNetSign > 0") &&
-  hall.includes("shownWinLog >= 0 && shownNetSign < 0") &&
-  hall.includes("sessionSign !== 0 && sessionNetLog >= 0") &&
+check("1枚ベットでも増減表示が出る（1枚未満も隠さない）",
+  hall.includes("shownNetSign > 0 ? (") &&
+  hall.includes("shownNetSign < 0 ? (") &&
+  hall.includes("sessionSign !== 0 && (") &&
+  hall.includes("fmtNetLog") &&
   !hall.includes("shownWinLog > 0"));
 check("回転開始で前回の増減表示が消える",
   hall.includes("setShownWinLog(-1);\n    setShownNetSign(0);\n    animateLever();"));
