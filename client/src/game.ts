@@ -6735,6 +6735,20 @@ const glideDashVertical = 2.6;
 // dive bank ceiling: a long dive stores more height
 // for the climb that follows (return stays <= spent)
 const GLIDE_BANK_CAP = 2400;
+// cg-glide-overdraft-1225: ↑ right after opening the
+// wings (or right after the bank is spent) used to climb
+// 0px plain / 13px dashing — the bank was empty, so the
+// vertical answer the user kept asking for never came
+// (2026-12-24 evening real play). The bank may now go
+// this far into debt: the first ↑ climb answers at once,
+// and cruise sink / dives repay the debt before the next
+// climb, so no cycle net-climbs a technique gate. The
+// amount is gate-sized: 45 and 140 both let a beam
+// search climb the 6F chimney without the rope (full
+// check 2026-12-25), 20 keeps every gate shut while
+// still answering ↑ at once (plain +17px, dash +35px
+// from a standing glide, measured in the direct sim).
+const GLIDE_OVERDRAFT = 20;
 // 自動 quality aims at about 45fps on its own: the
 // governor sheds until frame time fits this budget
 const AUTO_TARGET_FRAME = 1 / 45;
@@ -9740,6 +9754,13 @@ export class Game {
   // the dive that paid for it, short or long, and repeated
   // dive/flare cycles can never net height (see step)
   private glideEnergy = 0;
+  // actual horizontal travel speed (px/s, smoothed):
+  // the overdraft climb is wing lift, so it only answers
+  // while the body really moves forward — pressed
+  // against a chimney wall it lends nothing, which keeps
+  // the rope gate shut (full check 2026-12-25)
+  private glideAirflow = 0;
+  private prevFramePx = 0;
   private glideEntryBanked = false; // entry-speed deposit: once per airborne spell
   // body pitch while gliding: nose-down in a dive, nose-up
   // through a flare climb, eased so the turn reads as one
@@ -22469,7 +22490,17 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
 
   // ----- update -----
+  private glideOverdraft() {
+    return this.glideAirflow >= 260 ? GLIDE_OVERDRAFT : 0;
+  }
+
   private update(dt: number) {
+    if (dt > 0) {
+      const travel = Math.abs(this.px - this.prevFramePx) / dt;
+      this.glideAirflow += (travel - this.glideAirflow) *
+        Math.min(1, dt * 8);
+      this.prevFramePx = this.px;
+    }
     this.pollPad();
     if (this.hallAt > 0 && this.time >= this.hallAt) this.flyToHall();
     if (this.paused || !this.started) {
@@ -23533,10 +23564,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         // clearly after any descent, yet repeated dash
         // cycles can never net-climb a gate wall
         // (cg-gate-seal-1326/1410 keep holding).
-        if (this.glideEnergy > 0) {
+        if (this.glideEnergy > -this.glideOverdraft()) {
           this.vy = Math.max(-1980, this.vy - 5200 * glideDashVertical * dt);
           if (this.vy < 0)
-            this.glideEnergy = Math.max(0,
+            this.glideEnergy = Math.max(-this.glideOverdraft(),
               this.glideEnergy + this.vy * dt);
         } else {
           // bank empty: no residual climb momentum. Letting
@@ -23577,9 +23608,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       // for free and clear the 2F/3F jump walls with the
       // jump techniques missing (full check 2026-12-22).
       if (this.glideDash && dashDir !== -1 && this.vy < 0) {
-        this.glideEnergy = Math.max(-10,
+        this.glideEnergy = Math.max(-this.glideOverdraft(),
           this.glideEnergy + this.vy * dt);
-        if (this.glideEnergy <= -10) this.vy = Math.max(this.vy, 0);
+        if (this.glideEnergy <= -this.glideOverdraft()) this.vy = Math.max(this.vy, 0);
       }
       if (Math.random() < 0.4)
         this.spawn({
@@ -23672,7 +23703,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           // because the first climb step empties it and
           // the residual momentum is cut.
           const spend = this.glideDashDir === -1
-            ? Math.min(this.glideEnergy, 560) : 0;
+            ? Math.max(0, Math.min(
+                this.glideEnergy + this.glideOverdraft(), 560)) : 0;
           if (this.glideDashDir === -1) {
             // cg-glide-dash-dir-1953: the hop reverses a
             // dive outright instead of only capping a
@@ -23812,7 +23844,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.glideEnergy = Math.min(GLIDE_BANK_CAP,
             this.glideEnergy + this.vy * dt * 0.96);
       } else if (flaring) {
-        if (this.glideEnergy > 1) {
+        if (this.glideEnergy + this.glideOverdraft() > 1) {
           // spend the bank as climb: the fuller the bank,
           // the harder the rise, tapering as it empties so
           // the top of the climb settles into cruise
@@ -23824,7 +23856,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           // plain glide dashes climbed the floor-5 chimney
           // with no wall kick. Now a small bank rises
           // slowly and the total climb stays the bank.
-          vyTarget = -Math.min(1150, this.glideEnergy * 2.5);
+          vyTarget = -Math.min(1150,
+            (this.glideEnergy + this.glideOverdraft()) * 2.5);
           this.glideSpeed = Math.max(330,
             this.glideSpeed + vyTarget * 0.28 * dt);
         } else {
@@ -23862,9 +23895,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         // overdraft so the top of a flare settles instead
         // of stopping dead; past that, residual upward
         // momentum is height nobody paid for.
-        this.glideEnergy = Math.max(-10,
+        this.glideEnergy = Math.max(-this.glideOverdraft(),
           this.glideEnergy + this.vy * dt);
-        if (this.glideEnergy <= -10) this.vy = Math.max(this.vy, 0);
+        if (this.glideEnergy <= -this.glideOverdraft()) this.vy = Math.max(this.vy, 0);
       }
       const glideTarget = glideDir * this.glideSpeed *
         this.exploreTechMul("glide");

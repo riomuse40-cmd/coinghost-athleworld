@@ -669,7 +669,11 @@ if (!ONLY || ONLY === "goal") {
         g.save.stats.clears === 1 && paid > 0 && g.purse() - purse0 === paid,
         `frames=${frames} paid=${fmt(paid)}`);
     }
-    // glide pass at pole height
+    // glide pass at pole height: cruise (no ↑ held).
+    // Holding ↑ now climbs at once even with an empty
+    // dive bank (cg-glide-overdraft-1225), so a flaring
+    // pass rises over the pole — that is the 誤判定なし
+    // flag-top case below, not a missed goal判定.
     {
       const g = lapGame(f);
       for (const a of G.ABILITIES) g.save.upgrades[a.id] = 1;
@@ -677,7 +681,7 @@ if (!ONLY || ONLY === "goal") {
       g.gliding = true;
       let frames = 0;
       while (g.save.stats.clears === 0 && frames < 90) {
-        step(g, { right: true, jump: true }); frames++;
+        step(g, { right: true }); frames++;
       }
       check(`${f}F 滑空通過でゴール判定`, g.save.stats.clears === 1,
         `frames=${frames}`);
