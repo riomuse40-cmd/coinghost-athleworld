@@ -1635,6 +1635,26 @@ const detailFor = (quality: RaceQuality): number =>
   : quality === "light" || quality === "auto" ? 1
   : quality === "pretty" ? 3 : 2;
 
+// ソフトウェア描画（画素をCPUで描く端末）かどうか。
+// 描画先を作る前に分かる形にして、最高画質でも
+// 固まらない画素数・詳細・縁取りを選べるようにする。
+// 強い端末では最高（4K）のまま何も落とさない。
+const isSoftwareRenderer = (): boolean => {
+  try {
+    const probe = document.createElement("canvas")
+      .getContext("webgl") as WebGLRenderingContext | null;
+    if (!probe) return true;
+    const dbg = probe.getExtension("WEBGL_debug_renderer_info");
+    const name = dbg
+      ? String(probe.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? "")
+      : "";
+    probe.getExtension("WEBGL_lose_context")?.loseContext();
+    return /swiftshader|llvmpipe|software|basic render/i.test(name);
+  } catch {
+    return true;
+  }
+};
+
 export class Race3D {
   private gl: WebGLRenderingContext;
   private prog: WebGLProgram;
@@ -1642,6 +1662,11 @@ export class Race3D {
   private ptProg: WebGLProgram;
   private quality: RaceQuality;
   private detail: number;
+  // 描画先の一辺上限とソフトウェア描画かどうか。
+  // 最高（4K）の描画計画が、作れない大きさの描画先や
+  // 固まる画素数を選ばないために走行画面へ渡す。
+  readonly maxDim: number;
+  readonly softwareRenderer: boolean;
   camY = Number.NaN; // smoothed camera height
   private rollSmooth = 0;
   // cached attribute/uniform locations: string lookups
@@ -1711,11 +1736,14 @@ export class Race3D {
   private shadowData = new Float32Array(8 * 12 * 10);
 
   constructor(canvas: HTMLCanvasElement, quality: RaceQuality) {
+    const software = isSoftwareRenderer();
     const gl = canvas.getContext("webgl", {
       // antialiasing on everywhere except performance:
       // jagged edges were half of "the picture is bad",
-      // and the adaptive resolution defends frame rate
-      antialias: quality !== "performance",
+      // and the adaptive resolution defends frame rate.
+      // Software rendering skips it too: multisampling
+      // every pixel on the CPU froze the race screen.
+      antialias: quality !== "performance" && !software,
       alpha: false,
       depth: true,
       stencil: false,
@@ -1726,7 +1754,14 @@ export class Race3D {
     if (!gl) throw new Error("no webgl");
     this.gl = gl;
     this.quality = quality;
-    this.detail = detailFor(quality);
+    this.softwareRenderer = software;
+    // ソフトウェア描画では最高詳細の地形が重すぎて
+    // 走行画面が固まる。詳細だけ一段抑え、火花や
+    // 走行表示はそのまま出す。
+    this.detail = Math.min(detailFor(quality), software ? 2 : 3);
+    this.maxDim = Math.min(
+      Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 4096,
+      Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096);
     this.prog = this.makeProgram(VERT, FRAG);
     this.skyProg = this.makeProgram(SKY_VERT, SKY_FRAG);
     this.ptProg = this.makeProgram(PT_VERT, PT_FRAG);
@@ -1769,7 +1804,8 @@ export class Race3D {
   setQuality(quality: RaceQuality) {
     if (quality === this.quality) return;
     this.quality = quality;
-    this.detail = detailFor(quality);
+    this.detail = Math.min(detailFor(quality),
+      this.softwareRenderer ? 2 : 3);
     this.worldDetail = -1;
     this.kartDetail = -1;
     this.pMaxLife.fill(0);

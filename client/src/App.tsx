@@ -5612,7 +5612,7 @@ export function App() {
         {settings && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 pt-0 ">
-              <div className="cg-settings-head sticky top-0 z-10 -mx-6 flex items-center justify-between gap-3 bg-white/97 px-6 pb-2 pt-5">
+              <div className="cg-settings-head sticky top-0 z-10 -mx-6 flex items-center justify-between gap-3 bg-white px-6 pb-2 pt-5">
                 <div className="font-display text-[24px] font-black text-[#1d2b45]">設定</div>
                 <button
                   type="button"

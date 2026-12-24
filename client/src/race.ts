@@ -2168,16 +2168,28 @@ export interface KartRenderPlan {
 export function kartRenderPlan(
   setting: KartQuality, global: RaceQuality,
   cssW: number, cssH: number, deviceDpr: number, weakCpu: boolean,
+  limits?: { maxDim?: number; software?: boolean },
 ): KartRenderPlan {
   const w = Math.max(2, cssW), h = Math.max(2, cssH);
   const dpr = Math.max(1, deviceDpr || 1);
   const fixed = (targetPixels: number): KartRenderPlan => {
     // 目標画素数ちょうどまで上げる。窓がそれより大きければ
-    // 等倍（端末の画素数）を下回らない。
-    const scale = Math.max(dpr, Math.sqrt(targetPixels / (w * h)));
+    // 等倍（端末の画素数）を下回らない。ただし描画先の
+    // 一辺上限（縦長390幅では最高で4237になり、一辺4096
+    // までの端末では走行画面を作れない）と、ソフトウェア
+    // 描画（画素をCPUで描く端末では最高の画素数で画面が
+    // 固まって戻れない）だけは守る。強い端末では
+    // 3840×2160相当固定のまま解像度を落とさない。
+    let scale = Math.max(dpr, Math.sqrt(targetPixels / (w * h)));
+    if (limits?.software)
+      scale = Math.min(scale,
+        Math.sqrt(Math.min(targetPixels, 960 * 540) / (w * h)));
+    if (limits?.maxDim && limits.maxDim > 0)
+      scale = Math.min(scale, limits.maxDim / Math.max(w, h));
     return {
       quality: "pretty", scale,
-      width: Math.round(w * scale), height: Math.round(h * scale),
+      width: Math.max(2, Math.floor(w * scale)),
+      height: Math.max(2, Math.floor(h * scale)),
       pixelBudget: Infinity, prCap: scale, prFloor: scale,
       adaptive: false,
     };
