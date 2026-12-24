@@ -394,6 +394,7 @@ function ItemIcon({
 // a shortfall, or the equipped badge.
 function GearCard({
   name, desc, stats, price, owned, selected, coins, onPick, children,
+  showName, badge,
 }: {
   name: string;
   desc: string;
@@ -404,9 +405,13 @@ function GearCard({
   coins: number;
   onPick: () => void;
   children: React.ReactNode;
+  // 期間限定の目玉品は買う前から名前・説明・姿を見せる
+  // （棚の先頭に並んでも？？？では目玉にならない）
+  showName?: boolean;
+  badge?: string;
 }) {
   const afford = owned || coins >= price;
-  const hidden = !owned && price > 0;
+  const hidden = !owned && price > 0 && !showName;
   return (
     <button
       type="button"
@@ -415,7 +420,9 @@ function GearCard({
       aria-label={
         owned
           ? `${name}にする`
-          : `？？？をコイン${fmtPrice(price)}枚で買う（買うと名前が分かる）`
+          : showName
+            ? `${badge ? `${badge}の` : ""}${name}をコイン${fmtPrice(price)}枚で買う`
+            : `？？？をコイン${fmtPrice(price)}枚で買う（買うと名前が分かる）`
       }
       disabled={!afford}
       onClick={onPick}
@@ -425,6 +432,11 @@ function GearCard({
           : "bg-[#eceff1] ring-2 ring-transparent"
       }`}
     >
+      {badge && (
+        <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-[#b71c1c] px-2 py-0.5 text-[11.5px] font-black text-white ring-1 ring-[#ffd54f]">
+          ★ {badge}
+        </span>
+      )}
       <span className={`relative mx-auto flex h-16 w-16 items-center justify-center ${hidden ? "opacity-45 saturate-0" : ""}`}>
         {children}
         {hidden && (
@@ -7744,6 +7756,8 @@ export function App() {
                     owned={hud?.ownedPets.includes(pet.id) ?? pet.price === 0}
                     selected={(hud?.pet ?? "none") === pet.id}
                     coins={hud?.coins ?? 0}
+                    showName={!!pet.season}
+                    badge={pet.season ? SEASON_LABEL[pet.season] : undefined}
                     onPick={() => gameRef.current?.buyPet(pet.id)}
                   >
                     {pet.id === "none" ? (
@@ -7819,6 +7833,8 @@ export function App() {
                     owned={hud?.ownedHats.includes(hat.id) ?? hat.price === 0}
                     selected={(hud?.hat ?? "none") === hat.id}
                     coins={hud?.coins ?? 0}
+                    showName={!!hat.season}
+                    badge={hat.season ? SEASON_LABEL[hat.season] : undefined}
                     onPick={() =>
                       (hud?.ownedHats.includes(hat.id) ?? hat.price === 0)
                         ? gameRef.current?.setHat(hat.id)
@@ -7855,6 +7871,8 @@ export function App() {
                     owned={hud?.ownedOutfits.includes(outfit.id) ?? outfit.price === 0}
                     selected={(hud?.outfit ?? "none") === outfit.id}
                     coins={hud?.coins ?? 0}
+                    showName={!!outfit.season}
+                    badge={outfit.season ? SEASON_LABEL[outfit.season] : undefined}
                     onPick={() =>
                       (hud?.ownedOutfits.includes(outfit.id) ?? outfit.price === 0)
                         ? gameRef.current?.setOutfit(outfit.id)
