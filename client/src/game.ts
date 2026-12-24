@@ -6612,14 +6612,14 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
 export const FLOOR_BRANCHES: {
   floor: number; name: string; pastGate: boolean;
 }[] = [
-  { floor: 1, name: "翡翠の上の棚の道", pastGate: true },
-  { floor: 2, name: "黄昏の上の棚の道", pastGate: true },
-  { floor: 3, name: "蒼氷の上の棚の道", pastGate: true },
-  { floor: 4, name: "深淵の上の棚の道", pastGate: true },
-  { floor: 5, name: "紫苑の上の棚の道", pastGate: true },
-  { floor: 6, name: "星冠の上の棚の道", pastGate: true },
-  { floor: 7, name: "秘回廊の上の棚の道", pastGate: true },
-  { floor: 8, name: "頂上の上の棚の道", pastGate: true },
+  { floor: 1, name: "翡翠の石段丘の道", pastGate: true },
+  { floor: 2, name: "黄昏の雲跳び石の道", pastGate: true },
+  { floor: 3, name: "蒼氷の氷橋の道", pastGate: true },
+  { floor: 4, name: "深淵の下り雲の道", pastGate: true },
+  { floor: 5, name: "紫苑の柱と休み雲の道", pastGate: true },
+  { floor: 6, name: "星冠の煙突と氷橋の道", pastGate: true },
+  { floor: 7, name: "秘回廊の雲回廊の道", pastGate: true },
+  { floor: 8, name: "頂上の星冠段丘の道", pastGate: true },
 ];
 const DOOR_RETURN_X = 72; // far-left move door: back, always open
 // floor 3 only: the duel gate, in the door row east of the
@@ -6851,6 +6851,323 @@ export const UPPER_ATHLETIC: UpperAthleticDef[] = [
 export const upperAthleticOf = (floor: number): UpperAthleticDef =>
   UPPER_ATHLETIC.find((d) => d.floor === floor) ??
   (UPPER_ATHLETIC[0] as UpperAthleticDef);
+
+
+// 探索地形 (2026-12-24 作り直し): each floor's right-hand
+// field — from the old outer wall to the far east end — is
+// authored here as data, one shape per floor, built by
+// buildWorld from this table alone. Coordinates are offsets
+// east of the field start S and heights above the floor.
+// The ground route runs unbroken under everything (the way
+// home is walked), the technique gate band (2600..5200)
+// stays bare of shelves so no branch hops a gate, and the
+// finds keep their long-standing spots: hidden room near
+// 9500, upper cache at 10980, technique find at 16050,
+// shard at 16920, lookout at 21580. What changes per floor
+// is the terrain itself: wide stone terraces climbed with
+// the double jump on 1F, narrow cloud stepping stones for
+// the triple jump on 2F, long ice bridges crossed with the
+// dash on 3F, high launch clouds and descending glide
+// shelves on 4F, crystal pillars and rest clouds for the
+// rope on 5F, the chimney plus ice bridges on 6F, a cloud
+// corridor on 7F and crown terraces on the summit. No
+// springs, no doors, no invisible walls: fake walls mark
+// the two hidden rooms, hanging pillars only support
+// bridges or carry rope crystals, and low ground steps
+// stay walkable.
+export type ExploreShelf = [number, number, number,
+  "cloud" | "platform" | "ice"];
+export interface ExploreTerrainDef {
+  floor: number;
+  move: string; // the movement this floor's field asks for
+  shelves: ExploreShelf[]; // [x, h, w, kind], one-way
+  // [x, topH, bottomH, w, ropeCrystal?] hanging pillars
+  pillars: [number, number, number, number, boolean?][];
+  steps: [number, number, number][]; // [x, h, w] low ground steps
+  fake: [number, number][]; // [x, h] hidden-room fake walls
+  movers: [number, number, number, number, number, number,
+    number][]; // [x, h, dx, dy, w, period, phase]
+}
+export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
+  { floor: 1, move: "広い石の段丘を二段ジャンプで登る",
+    shelves: [
+      [300, 150, 420, "platform"], [900, 260, 380, "platform"],
+      [1500, 150, 420, "cloud"],
+      [5400, 240, 460, "platform"], [6100, 480, 420, "platform"],
+      [6800, 240, 460, "cloud"], [7500, 500, 400, "platform"],
+      [8200, 260, 440, "platform"],
+      [9160, 282, 720, "platform"], [10300, 360, 360, "platform"],
+      [10700, 669, 560, "platform"], [11400, 420, 380, "cloud"],
+      [12100, 660, 400, "platform"], [12800, 300, 440, "platform"],
+      [13500, 540, 420, "platform"], [14200, 280, 460, "cloud"],
+      [14900, 560, 400, "platform"], [15780, 322, 340, "platform"],
+      [15880, 800, 420, "platform"], [16480, 240, 300, "platform"],
+      [16660, 420, 280, "cloud"], [16800, 560, 300, "platform"],
+      [17300, 300, 420, "cloud"],
+      [18000, 560, 420, "platform"], [18700, 300, 440, "platform"],
+      [19400, 580, 400, "cloud"], [20100, 320, 440, "platform"],
+      [20780, 300, 340, "platform"], [20960, 560, 300, "cloud"],
+      [21080, 820, 320, "platform"], [21400, 1080, 420, "platform"],
+      [22100, 420, 380, "cloud"], [22600, 200, 360, "platform"],
+      [5750, 360, 340, "platform"], [7150, 360, 340, "cloud"],
+      [8550, 420, 320, "platform"], [11750, 540, 320, "platform"],
+      [13850, 420, 340, "cloud"], [15250, 400, 320, "platform"],
+      [18350, 420, 340, "cloud"], [19750, 440, 320, "platform"],
+      [10420, 240, 320, "platform"], [10620, 460, 300, "cloud"],
+      [15480, 260, 320, "platform"], [15660, 520, 300, "platform"],
+      [16670, 420, 280, "cloud"], [20120, 870, 720, "platform"],
+    ],
+    pillars: [[6320, 480, 300, 44], [7720, 500, 320, 44],
+      [12320, 660, 380, 44], [15120, 560, 340, 44],
+      [19620, 580, 360, 44]],
+    steps: [[5800, 80, 200], [9000, 70, 180], [13200, 85, 220],
+      [17700, 75, 200], [20500, 80, 180]],
+    fake: [[9180, 260], [9820, 260], [15800, 300]],
+    movers: [[15000, 880, 800, 0, 190, 5.2, 0.7]] },
+  { floor: 2, move: "狭い雲の跳び石を三段ジャンプで渡る",
+    shelves: [
+      [260, 140, 260, "cloud"], [760, 280, 220, "cloud"],
+      [1280, 140, 260, "cloud"], [1800, 260, 200, "platform"],
+      [5450, 380, 200, "cloud"], [6000, 760, 180, "cloud"],
+      [6550, 400, 200, "cloud"], [7100, 800, 180, "cloud"],
+      [7650, 430, 200, "platform"], [8200, 820, 190, "cloud"],
+      [8750, 380, 210, "cloud"],
+      [9230, 322, 580, "cloud"], [10250, 420, 190, "cloud"],
+      [10860, 730, 300, "cloud"], [11500, 380, 200, "cloud"],
+      [12050, 780, 180, "cloud"], [12600, 420, 200, "platform"],
+      [13200, 820, 190, "cloud"], [13750, 440, 200, "cloud"],
+      [14250, 840, 180, "cloud"], [14800, 460, 200, "cloud"],
+      [15350, 860, 190, "cloud"], [15800, 282, 360, "cloud"],
+      [15920, 820, 300, "cloud"], [16520, 300, 200, "cloud"],
+      [16720, 560, 320, "cloud"], [17400, 420, 200, "cloud"],
+      [17950, 840, 190, "cloud"], [18500, 450, 210, "cloud"],
+      [19050, 860, 180, "cloud"], [19600, 470, 200, "platform"],
+      [20150, 880, 190, "cloud"],
+      [20860, 300, 220, "cloud"], [21020, 560, 220, "cloud"],
+      [21140, 820, 220, "cloud"], [21460, 1080, 300, "cloud"],
+      [22150, 500, 220, "cloud"], [22700, 220, 240, "cloud"],
+      [5720, 560, 170, "cloud"], [6820, 600, 170, "cloud"],
+      [7920, 620, 170, "cloud"], [11200, 560, 180, "cloud"],
+      [12320, 600, 170, "cloud"], [14020, 640, 170, "cloud"],
+      [15620, 660, 170, "cloud"], [18220, 640, 170, "cloud"],
+      [19320, 660, 170, "cloud"],
+      [10460, 260, 200, "cloud"], [10640, 500, 190, "cloud"],
+      [15490, 280, 200, "cloud"], [15670, 540, 190, "cloud"],
+      [16680, 430, 200, "cloud"], [20160, 880, 560, "cloud"],
+    ],
+    pillars: [[6080, 760, 420, 36], [7180, 800, 440, 36],
+      [12130, 780, 420, 36], [19130, 860, 480, 36]],
+    steps: [[5700, 70, 160], [9000, 80, 180], [13000, 70, 160],
+      [17600, 85, 180], [20400, 75, 170]],
+    fake: [[9250, 300], [9750, 300], [15820, 260]],
+    movers: [[15200, 900, 0, -260, 170, 4.6, 1.1]] },
+  { floor: 3, move: "長い氷の橋をダッシュで渡る",
+    shelves: [
+      [240, 130, 520, "ice"], [1100, 240, 420, "ice"],
+      [1750, 130, 380, "platform"],
+      [5350, 260, 900, "ice"], [6900, 520, 760, "ice"],
+      [8300, 280, 880, "ice"],
+      [9180, 262, 720, "ice"], [10200, 300, 640, "ice"],
+      [10680, 611, 700, "ice"], [11800, 320, 760, "ice"],
+      [12900, 560, 640, "platform"],
+      [13900, 300, 880, "ice"], [15100, 580, 700, "ice"],
+      [15820, 302, 380, "ice"], [15780, 800, 560, "ice"],
+      [16460, 260, 340, "ice"], [16780, 560, 340, "ice"],
+      [17500, 320, 760, "ice"],
+      [18600, 600, 680, "ice"], [19650, 340, 840, "ice"],
+      [20760, 300, 380, "platform"], [20880, 560, 420, "platform"],
+      [20980, 820, 460, "platform"], [21460, 1080, 380, "platform"],
+      [22100, 380, 620, "ice"], [22800, 180, 420, "platform"],
+      [6100, 400, 520, "ice"], [7650, 400, 520, "ice"],
+      [11250, 460, 560, "ice"], [12400, 420, 520, "ice"],
+      [14550, 440, 560, "ice"], [18050, 460, 560, "ice"],
+      [20250, 500, 520, "ice"],
+      [10400, 230, 420, "ice"], [10610, 450, 400, "ice"],
+      [15460, 250, 420, "ice"], [15650, 510, 400, "ice"],
+      [16660, 410, 340, "ice"], [20080, 860, 760, "ice"],
+    ],
+    pillars: [[7250, 520, 300, 48], [12150, 320, 120, 48],
+      [15450, 580, 340, 48], [18950, 600, 360, 48]],
+    steps: [[6500, 60, 240], [9000, 70, 200], [13600, 65, 220],
+      [18300, 70, 200]],
+    fake: [[9200, 240], [9840, 240], [15840, 280]],
+    movers: [[14600, 860, 1100, 0, 200, 6.0, 0.3]] },
+  { floor: 4, move: "高い雲棚から滑空で下り棚へ渡る",
+    shelves: [
+      [300, 160, 380, "cloud"], [1000, 300, 320, "cloud"],
+      [1650, 160, 360, "platform"],
+      [5400, 980, 420, "cloud"], [6300, 820, 380, "cloud"],
+      [7150, 660, 380, "cloud"], [8000, 500, 400, "cloud"],
+      [8750, 320, 380, "platform"],
+      [9200, 342, 640, "cloud"], [10150, 380, 300, "cloud"],
+      [10450, 560, 300, "cloud"], [10760, 672, 480, "cloud"],
+      [11600, 1020, 400, "cloud"], [12500, 840, 360, "cloud"],
+      [13300, 640, 360, "cloud"],
+      [14050, 440, 380, "cloud"], [14750, 700, 340, "cloud"],
+      [15350, 940, 360, "cloud"], [15840, 322, 360, "cloud"],
+      [15890, 820, 380, "cloud"], [16480, 300, 280, "cloud"],
+      [16760, 560, 360, "cloud"], [17600, 1040, 420, "cloud"],
+      [18550, 860, 380, "cloud"], [19350, 680, 380, "cloud"],
+      [20100, 500, 400, "cloud"],
+      [20820, 300, 300, "cloud"], [20980, 560, 280, "cloud"],
+      [21100, 820, 300, "cloud"], [21420, 1080, 400, "cloud"],
+      [22200, 640, 360, "cloud"], [22800, 340, 340, "platform"],
+      [5850, 900, 340, "cloud"], [6720, 740, 340, "cloud"],
+      [7570, 580, 340, "cloud"], [12050, 930, 340, "cloud"],
+      [14400, 580, 340, "cloud"], [18050, 950, 340, "cloud"],
+      [18950, 770, 340, "cloud"], [19750, 590, 340, "cloud"],
+      [10430, 250, 300, "cloud"], [10630, 470, 290, "cloud"],
+      [15470, 270, 300, "cloud"], [15660, 530, 290, "cloud"],
+      [16670, 430, 290, "cloud"], [20140, 890, 640, "cloud"],
+    ],
+    pillars: [[5580, 980, 560, 40], [11780, 1020, 600, 40],
+      [15520, 940, 540, 40], [17780, 1040, 620, 40]],
+    steps: [[5900, 70, 180], [9100, 80, 200], [13700, 70, 180],
+      [18200, 75, 190]],
+    fake: [[9220, 320], [9800, 320], [15860, 300]],
+    movers: [[15050, 760, 0, -340, 180, 4.2, 0.9]] },
+  { floor: 5, move: "高い柱の結晶へ星屑ロープを掛けて休み雲へ登る",
+    shelves: [
+      [280, 150, 360, "cloud"], [920, 280, 300, "platform"],
+      [1550, 150, 340, "cloud"],
+      [5400, 300, 340, "platform"], [6050, 620, 300, "cloud"],
+      [6700, 980, 280, "cloud"], [7350, 560, 320, "platform"],
+      [8000, 920, 280, "cloud"], [8650, 420, 340, "platform"],
+      [9160, 302, 720, "platform"], [10280, 440, 300, "cloud"],
+      [10740, 733, 520, "cloud"], [11500, 460, 320, "platform"],
+      [12150, 1020, 280, "cloud"], [12800, 520, 340, "platform"],
+      [13450, 900, 300, "cloud"], [14100, 480, 340, "platform"],
+      [14750, 1060, 280, "cloud"], [15350, 620, 320, "cloud"],
+      [15810, 342, 380, "platform"], [15900, 810, 380, "cloud"],
+      [16500, 280, 260, "platform"], [16790, 560, 320, "cloud"],
+      [17450, 980, 300, "cloud"],
+      [18100, 540, 340, "platform"], [18750, 1020, 280, "cloud"],
+      [19400, 580, 340, "cloud"], [20050, 940, 300, "cloud"],
+      [20840, 300, 280, "platform"], [20990, 560, 260, "cloud"],
+      [21110, 820, 280, "cloud"], [21440, 1080, 380, "cloud"],
+      [22180, 560, 320, "cloud"], [22750, 260, 320, "platform"],
+      [5720, 460, 300, "cloud"], [6370, 800, 280, "cloud"],
+      [7670, 740, 300, "cloud"], [8320, 680, 280, "cloud"],
+      [11820, 740, 300, "cloud"], [13120, 720, 300, "cloud"],
+      [14420, 760, 300, "cloud"], [18420, 780, 300, "cloud"],
+      [19720, 760, 300, "cloud"],
+      [10410, 240, 300, "cloud"], [10620, 460, 290, "platform"],
+      [15470, 260, 300, "cloud"], [15660, 520, 290, "cloud"],
+      [16670, 420, 280, "platform"], [20130, 875, 600, "cloud"],
+    ],
+    pillars: [[6520, 1250, 650, 44, true],
+      [12480, 1280, 680, 44, true], [15080, 1300, 660, 44, true],
+      [19080, 1260, 640, 44, true], [6170, 620, 340, 40],
+      [8120, 920, 520, 40]],
+    steps: [[5750, 80, 190], [9050, 70, 180], [13150, 85, 200],
+      [17800, 75, 190], [20450, 80, 180]],
+    fake: [[9180, 280], [9840, 280], [15830, 320]],
+    movers: [[15250, 900, 700, 0, 180, 5.6, 1.4]] },
+  { floor: 6, move: "煙突を星屑ロープで越えて氷の橋をダッシュで渡る",
+    shelves: [
+      [260, 140, 400, "platform"], [980, 270, 340, "ice"],
+      [1620, 140, 360, "platform"],
+      [5380, 280, 760, "ice"], [6500, 560, 620, "platform"],
+      [7450, 300, 800, "ice"], [8550, 620, 560, "platform"],
+      [9220, 282, 600, "platform"], [10180, 380, 520, "ice"],
+      [10690, 614, 620, "platform"], [12400, 420, 560, "ice"],
+      [13200, 880, 300, "cloud"],
+      [13850, 460, 640, "ice"], [14700, 760, 520, "platform"],
+      [15400, 420, 560, "ice"], [15830, 302, 360, "platform"],
+      [15885, 805, 400, "platform"], [16490, 260, 280, "ice"],
+      [16785, 560, 330, "cloud"], [17500, 900, 320, "cloud"],
+      [18150, 500, 680, "ice"], [19050, 820, 520, "platform"],
+      [19850, 460, 720, "ice"],
+      [20800, 300, 320, "platform"], [20970, 560, 300, "ice"],
+      [21090, 820, 300, "platform"], [21410, 1080, 420, "cloud"],
+      [22150, 480, 520, "ice"], [22820, 200, 360, "platform"],
+      [5950, 420, 520, "platform"], [7000, 440, 520, "ice"],
+      [8000, 460, 520, "platform"], [12800, 640, 420, "platform"],
+      [14250, 620, 480, "ice"], [15700, 600, 420, "platform"],
+      [18550, 660, 480, "ice"], [19450, 640, 460, "platform"],
+      [10440, 250, 340, "ice"], [10630, 470, 320, "platform"],
+      [15480, 270, 340, "ice"], [15660, 530, 320, "platform"],
+      [16670, 430, 300, "ice"], [20150, 865, 660, "platform"],
+    ],
+    pillars: [[13380, 880, 440, 44],
+      [17820, 1280, 680, 44, true], [19380, 1220, 640, 44, true],
+      [6780, 560, 320, 44], [8790, 620, 360, 44],
+      [14950, 760, 440, 44]],
+    steps: [[6100, 70, 200], [9050, 80, 190], [13960, 75, 200],
+      [18400, 80, 210]],
+    fake: [[9240, 260], [9780, 260], [15850, 280]],
+    movers: [[15100, 920, 0, -300, 180, 4.8, 0.5]] },
+  { floor: 7, move: "雲の回廊を歩いて滑空で下り棚へ渡る",
+    shelves: [
+      [300, 170, 420, "cloud"], [1050, 320, 340, "cloud"],
+      [1700, 170, 380, "cloud"],
+      [5450, 420, 460, "cloud"], [6250, 780, 400, "cloud"],
+      [7050, 460, 440, "cloud"], [7850, 840, 380, "cloud"],
+      [8600, 500, 420, "platform"],
+      [9180, 362, 700, "cloud"], [10260, 520, 360, "cloud"],
+      [10730, 675, 540, "cloud"], [11550, 1080, 380, "cloud"],
+      [12450, 880, 360, "cloud"], [13250, 660, 380, "cloud"],
+      [14000, 460, 420, "platform"], [14750, 820, 380, "cloud"],
+      [15400, 520, 400, "cloud"], [15820, 362, 380, "cloud"],
+      [15895, 815, 390, "cloud"], [16485, 320, 280, "cloud"],
+      [16795, 560, 330, "cloud"], [17550, 1020, 400, "cloud"],
+      [18450, 820, 380, "cloud"], [19250, 620, 400, "cloud"],
+      [20000, 440, 420, "platform"],
+      [20830, 300, 300, "cloud"], [20985, 560, 270, "cloud"],
+      [21105, 820, 290, "cloud"], [21430, 1080, 400, "cloud"],
+      [22200, 700, 360, "cloud"], [22800, 380, 340, "cloud"],
+      [5850, 600, 380, "cloud"], [6650, 620, 380, "cloud"],
+      [7450, 640, 380, "cloud"], [12000, 980, 340, "cloud"],
+      [14350, 640, 380, "cloud"], [17950, 920, 340, "cloud"],
+      [18850, 720, 360, "cloud"], [19650, 540, 380, "cloud"],
+      [10420, 260, 320, "cloud"], [10620, 480, 300, "cloud"],
+      [15480, 280, 320, "cloud"], [15660, 540, 300, "cloud"],
+      [16670, 440, 290, "cloud"], [20130, 895, 620, "cloud"],
+    ],
+    pillars: [[6430, 780, 440, 40], [8030, 840, 500, 40],
+      [11730, 1080, 640, 40, true], [17730, 1020, 600, 40, true]],
+    steps: [[5850, 75, 190], [9050, 80, 200], [13650, 70, 190],
+      [18050, 80, 200]],
+    fake: [[9200, 340], [9820, 340], [15840, 340]],
+    movers: [[14900, 940, 900, 0, 190, 5.4, 1.9]] },
+  { floor: 8, move: "星冠の段丘と柱の結晶を星屑ロープで登る",
+    shelves: [
+      [280, 160, 400, "platform"], [980, 300, 340, "cloud"],
+      [1600, 160, 380, "platform"],
+      [5420, 340, 480, "platform"], [6220, 700, 420, "cloud"],
+      [7020, 380, 460, "platform"], [7820, 760, 400, "cloud"],
+      [8580, 440, 440, "platform"],
+      [9190, 322, 660, "platform"], [10240, 480, 380, "cloud"],
+      [10720, 736, 560, "cloud"], [11580, 1120, 360, "cloud"],
+      [12480, 900, 380, "cloud"], [13280, 640, 400, "platform"],
+      [14020, 420, 440, "cloud"], [14780, 860, 380, "cloud"],
+      [15420, 540, 420, "platform"], [15825, 322, 370, "platform"],
+      [15890, 810, 400, "cloud"], [16490, 300, 280, "platform"],
+      [16790, 560, 340, "cloud"], [17580, 1080, 380, "cloud"],
+      [18480, 860, 380, "cloud"], [19280, 640, 400, "platform"],
+      [20050, 460, 440, "cloud"],
+      [20850, 300, 280, "platform"], [21000, 560, 260, "cloud"],
+      [21120, 820, 280, "platform"], [21450, 1080, 380, "cloud"],
+      [22210, 620, 340, "cloud"], [22780, 300, 340, "platform"],
+      [5820, 520, 400, "cloud"], [6620, 540, 400, "platform"],
+      [7420, 560, 400, "cloud"], [11980, 1010, 340, "cloud"],
+      [14380, 640, 400, "cloud"], [17980, 970, 340, "cloud"],
+      [18880, 750, 360, "cloud"], [19680, 550, 400, "cloud"],
+      [10430, 250, 320, "platform"], [10630, 470, 300, "cloud"],
+      [15470, 270, 320, "platform"], [15660, 530, 300, "cloud"],
+      [16670, 430, 290, "platform"], [20140, 885, 640, "cloud"],
+    ],
+    pillars: [[6400, 1180, 640, 44, true],
+      [11760, 1320, 700, 44, true], [17760, 1300, 680, 44, true],
+      [8000, 760, 440, 44], [14960, 860, 500, 44]],
+    steps: [[5800, 80, 200], [9050, 75, 190], [13680, 80, 200],
+      [18100, 75, 190]],
+    fake: [[9210, 300], [9810, 300], [15845, 300]],
+    movers: [[15080, 940, 0, -320, 180, 4.4, 2.3]] },
+];
+export const exploreTerrainOf = (floor: number): ExploreTerrainDef =>
+  EXPLORE_TERRAIN.find((d) => d.floor === floor) ??
+  (EXPLORE_TERRAIN[0] as ExploreTerrainDef);
 
 // 壁の向こうは見えない (2026-12-24): the wall-shadow
 // polygon is gone; what hides the far side of a wall now
@@ -8030,15 +8347,15 @@ export function buildWorld(): Scene {
   // no catch cloud floats over the shaft.
 
   // 探索の野: the walkable field east of a floor's old
-  // outer wall. Low density on purpose — a signpost, a
-  // shelf, a spring and a return door every old-floor
-  // width, hidden caches and one star shard further east,
-  // and (floors 1-6) the technique gate this floor teaches
-  // with a weapon pedestal behind it. The ground runs the
-  // whole way, so the field is walked, never teleported
-  // into; return doors and the pause returns keep every
-  // stretch escapable, and a miss at a gate lands on the
-  // field floor to try again.
+  // outer wall, rebuilt per floor as EXPLORE_TERRAIN data
+  // (2026-12-24). The space to the far east end is itself
+  // the exploration: branches, hidden rooms, technique
+  // shortcuts and discovery finds at cave-like density in
+  // the field, low density elsewhere, and (floors 1-6)
+  // the technique gate this floor teaches with a weapon
+  // pedestal behind it. The ground runs the whole way, so
+  // the field is walked, never teleported into, and a
+  // miss at a gate lands on the field floor to try again.
   const exploreWing = (F: number, id: number, base: number, S: number) => {
     const E = S + EXPLORE_W;
     const drop = EXPLORE_DROPS.find((d) => d.floor === id);
@@ -8049,123 +8366,50 @@ export function buildWorld(): Scene {
     }); // far outer wall of the field
     // no return doors in the field (2026-12-23): the ground
     // runs unbroken the whole way, so the way back west is
-    // walked — ground route under every gate, westward
-    // springs over ground already crossed, and the map's
-    // workshop spot for a fox in a hurry
-    // shelves and springs, one set per old-floor width;
-    // the gate stretch (second segment) stays bare so no
-    // shelf can be used to hop a technique gate
-    const shelfH = [260, 420, 300, 520, 340, 460, 300, 420, 260];
-    for (let k = 0; k < 9; k++) {
-      if (k === 1) continue;
-      const sx = S + 900 + k * 2600;
-      const sh = shelfH[k] as number;
-      plat(sx, F - sh, 280, k % 2 ? "platform" : "cloud", true);
-      // 棚へは段々で登る（ジャンプ台は置かない）
-      plat(sx - 300, F - Math.round(sh / 3), 220, "platform", true);
-      plat(sx - 150, F - Math.round(sh * 2 / 3), 220, "cloud", true);
-    }
+    // walked — ground route under every gate, the upper
+    // branch road back over ground already crossed, and
+    // the map's workshop spot for a fox in a hurry
+    // 地形は EXPLORE_TERRAIN 表から階ごとに作る
+    // (2026-12-24 作り直し)。地上の帰り道は常に開き、
+    // 上の道は分岐・隠し部屋・技近道を持つ。技ゲート帯
+    // (2600..5200) には棚を置かないので、どの分岐も
+    // 技の壁を迂回しない。
+    const terrain = exploreTerrainOf(id);
+    for (const [x, h, w, kind] of terrain.shelves)
+      plat(S + x, F - h, w, kind, true);
+    for (const [x, topH, bottomH, w, crystal] of terrain.pillars)
+      solids.push({
+        x: S + x, y: F - topH, w, h: topH - bottomH,
+        kind: "brick", ...(crystal ? { icon: "wallkick" } : {}),
+      });
+    for (const [x, h, w] of terrain.steps)
+      solids.push({ x: S + x, y: F - h, w, h, kind: "brick" });
+    for (const [x, h] of terrain.fake)
+      fakeWalls.push({ x: S + x, y: F - h, w: 44, h });
+    for (const [x, h, dx, dy, w, period, phase] of terrain.movers)
+      patrol(S + x, F - h, dx, dy, w, period, phase);
     // hidden caches, richer the further east they sleep;
-    // one star shard on a high shelf near the far end
+    // one star shard on a high shelf near the far end.
+    // Spots and ids are long-standing save keys: the
+    // terrain around them was rebuilt, the finds stay.
     caches.push(
       { id: `explore-c${id}-1`, x: S + 6500, y: F - 38, base: base * 2 },
       { id: `explore-c${id}-2`, x: S + 14300, y: F - 38, base: base * 4 },
       { id: `explore-c${id}-3`, x: S + 19500, y: F - 38, base: base * 8 },
       { id: `explore-c${id}-4`, x: E - 900, y: F - 38, base: base * 16 },
     );
-    plat(S + 16800, F - 560, 240, "cloud", true);
-    plat(S + 16480, F - 200, 220, "platform", true);
-    plat(S + 16640, F - 380, 220, "cloud", true);
     shards.push({ id: `explore-s${id}`, x: S + 16920, y: F - 600, base });
-    // branching structure (2026-12-22): an upper shelf
-    // route runs over the ground route in every segment
-    // east of the technique gate, with a connecting step
-    // down between segments, so the field reads as two
-    // routes that cross — stay high for the lookout
-    // line, drop to the ground for doors and caches.
-    // The gate segment (k=1) stays bare: no shelf may
-    // hop a technique gate.
-    for (let k = 2; k <= 8; k++) {
-      const uh = 600 + ((k * 137 + id * 61) % 180);
-      plat(S + 300 + k * 2600, F - uh, 560,
-        k % 2 ? "cloud" : "platform", true);
-      plat(S + 1020 + k * 2600, F - (uh - 210), 320, "cloud", true);
-      // 上の道へは段々で登る
-      plat(S + 60 + k * 2600, F - 210, 220, "platform", true);
-      plat(S + 200 + k * 2600, F - 420, 220, "cloud", true);
-    }
-    // a find on the upper route itself (2026-12-22): the
-    // shelf road east of the technique gate carries its
-    // own hidden coins, so choosing the high branch over
-    // the ground road pays in discovery, not only in the
-    // view. Same size as the mid-field ground cache —
-    // the field's reward range does not move, and the
-    // spot sits far east of the gate, so no shelf here
-    // can hop a technique wall.
+    // a find on the upper route itself: the shelf road
+    // east of the technique gate carries its own hidden
+    // coins, so choosing the high branch over the ground
+    // road pays in discovery, not only in the view
     const upperUh = 600 + ((4 * 137 + id * 61) % 180);
     caches.push({
       id: `explore-upper${id}`, x: S + 10980, y: F - upperUh - 38,
       base: base * 4,
     });
-    // 各階右端の探索地形（2026-12-24）: 天井で閉じず、
-    // 段丘・橋・縦穴状の分岐で複雑にする。地上の帰り道は
-    // 常に開き、上の道は段々と橋でつながり、技で開く近道は
-    // 各階の技の門の先にある。隠し部屋は偽壁の奥。
-    for (let k = 0; k < 6; k++) {
-      const cx = S + 5800 + k * 2600;
-      const chimneySeg = id === 6 && k === 2;
-      // 段丘: 低い石段から高い棚へ、向きを変えながら登る
-      plat(cx, F - 240, 340, "platform", true);
-      plat(cx + 420, F - 470, 320, "cloud", true);
-      plat(cx + (chimneySeg ? 120 : 820), F - 700, 340, "platform", true);
-      plat(cx + 1180, F - 930, 300, "cloud", true);
-      // 橋: 次の段丘へ渡る細い橋（下は地上の帰り道）
-      plat(cx + 1560, F - 930, 760, "platform", true);
-      // 石の柱は橋の支えとしてだけ置き、頭上は塞がない
-      solids.push({ x: cx + 1880, y: F - 930, w: 44, h: 620, kind: "brick" });
-      // 低い石段で地上の単調さを崩す（歩いて越えられる）
-      solids.push({
-        x: cx + (chimneySeg ? 120 : 760), y: F - 90, w: 180, h: 90,
-        kind: "brick",
-      });
-    }
-    // a stair tower in the middle stretch: four shelves
-    // climbing to a lookout, the slow way up beside the
-    // springs; the drop back east is the fast way down
-    for (let i = 0; i < 4; i++)
-      plat(S + 13400 + i * 340, F - (300 + i * 220), 280,
-        i % 2 ? "platform" : "cloud", true);
-    // hidden room: fake walls both sides under a stone
-    // roof, a keepsake inside; the ground route walks
-    // straight through once the wall is suspected
-    fakeWalls.push({ x: S + 9200, y: F - 260, w: 44, h: 260 });
-    fakeWalls.push({ x: S + 9800, y: F - 260, w: 44, h: 260 });
-    plat(S + 9180, F - 282, 690, "platform");
-    // 高い分岐: 段々で登る棚の道と、偽壁の奥の隠し部屋。
-    // 帰りは棚を西へ歩いて地上へ降りる。
-    for (let k = 0; k < 3; k++) {
-      const bx = S + 11200 + k * 1500;
-      plat(bx, F - 300, 300, "platform", true);
-      plat(bx + 360, F - 560, 320, k % 2 ? "cloud" : "platform", true);
-      plat(bx + 760, F - 820, 340, "platform", true);
-    }
-    fakeWalls.push({ x: S + 15800, y: F - 300, w: 44, h: 300 });
-    plat(S + 15780, F - 322, 340, "platform");
+    // the second hidden room's cache, behind its fake wall
     caches.push({ id: `explore-cave${id}`, x: S + 16100, y: F - 38, base: base * 6 });
-    plat(S + 16260, F - 260, 300, "cloud", true);
-    plat(S + 16020, F - 520, 300, "platform", true);
-    // a patrol ferry on the upper route and a westward
-    // spring far east: the shortcut back over ground
-    // already walked, earned by reaching the deep field
-    patrol(S + 15400, F - 860, 900, -140, 190, 5.2, id * 0.7);
-    // 帰りの棚: 深部から西へ歩いて帰れる高い道
-    plat(S + 20200, F - 300, 340, "platform", true);
-    plat(S + 20560, F - 560, 340, "cloud", true);
-    // far lookout: 段々で登る最深部の見晴らし棚
-    plat(S + 21400, F - 1080, 380, "cloud", true);
-    plat(S + 21060, F - 820, 280, "platform", true);
-    plat(S + 20820, F - 300, 260, "platform", true);
-    plat(S + 20980, F - 560, 260, "cloud", true);
     for (const r of EXPLORE_REWARDS.filter((d) => d.floor === id))
       rewards.push({
         id: r.id,
