@@ -57,10 +57,12 @@ seasonalVisible,
 seasonNow,
 SEASON_LABEL,
 EMOTE_SHOP,
+PRACTICE_ZONES,
 onlineRetryDelay,
 onlineStatusText,
 } from "./game";
 import { RaceScreen } from "./race-ui";
+import { KART_QUALITY_OPTIONS } from "./race";
 import { PlayScreen } from "./play-ui";
 import { GambleHall } from "./gamble-hall-ui";
 import { DeliveryScreen } from "./delivery-ui";
@@ -1583,6 +1585,7 @@ export function App() {
     "weapon" | "skin" | "pet" | "effect" | "hat" | "outfit" | "emote"
   >("weapon");
   const [emoteWheel, setEmoteWheel] = useState(false);
+  const [practicePanel, setPracticePanel] = useState(false);
   const [lockerPanel, setLockerPanel] = useState(false);
   const [lockerSlot, setLockerSlot] = useState(0);
   const [lockerTab, setLockerTab] = useState<
@@ -4649,6 +4652,111 @@ export function App() {
           </div>
         )}
 
+        {/* 試し跳びの庭の道具（2026-12-24 便利化）: 庭の中
+            だけで出る。武器一覧・技の入切・練習場所への
+            移動・帰還が、入って2手以内で全部届く。 */}
+        {started && !panelOpen && hud?.inPractice && (
+          <button
+            type="button"
+            aria-label="試し跳びの庭の武器と技と場所を開く"
+            onClick={() => setPracticePanel(true)}
+            className={`absolute ${isMobileKeys ? "bottom-[11.75rem]" : "bottom-24"} left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-700/90 px-5 py-3 text-[15.5px] font-black text-white ring-1 ring-white/40 active:bg-emerald-700`}
+          >
+            武器と技と場所
+          </button>
+        )}
+        {hud?.inPractice && practicePanel && (
+          <div className="absolute inset-0 z-50 flex items-end justify-center bg-[#1d2b45]/45 p-3 pb-safe sm:items-center" role="dialog" aria-label="試し跳びの庭の武器と技と場所">
+            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[1.6rem] bg-white/97 p-4">
+              <div className="text-[18px] font-black text-[#1d2b45]">
+                試し跳びの庭
+              </div>
+              <p className="mt-0.5 text-[14px] font-bold leading-snug text-[#607d8b]">
+                武器も技も全部試せる。コインも所持状態も変わらない。
+              </p>
+              <div className="mt-3 text-[15.5px] font-black text-[#37474f]">
+                庭で試す技（押すと入切が変わる）
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {(hud?.abilities ?? []).map((a) => (
+                  <button key={a.id} type="button"
+                    aria-label={`技「${a.name}」は${a.on ? "ON" : "OFF"}。押すと切り替え`}
+                    aria-pressed={a.on}
+                    className={`rounded-full px-3.5 py-2 text-[14.5px] font-black active:scale-[0.97] ${a.on ? "bg-[#ffd93b] text-[#5d4037]" : "bg-[#eceff1] text-[#90a4ae] line-through"}`}
+                    onClick={() => gameRef.current?.toggleTech(a.id)}>
+                    {a.name} {a.on ? "ON" : "OFF"}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-4 text-[15.5px] font-black text-[#37474f]">
+                練習場所へ移動
+              </div>
+              <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {PRACTICE_ZONES.map((z) => (
+                  <button key={z.id} type="button"
+                    aria-label={`練習場所「${z.name}」へ移動する`}
+                    className="rounded-2xl bg-[#e0f2f1] px-3 py-2 text-left text-[14.5px] font-black leading-tight text-[#1d2b45] active:scale-[0.98]"
+                    onClick={() => {
+                      gameRef.current?.warpPracticeZone(z.id);
+                      setPracticePanel(false);
+                    }}>
+                    {z.name}
+                    <span className="block text-[12.5px] font-bold text-[#607d8b]">
+                      {z.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button type="button" aria-label="庭の入口へ戻る"
+                  className="rounded-full bg-[#37474f] py-3 text-[15px] font-black text-white active:scale-[0.98]"
+                  onClick={() => {
+                    gameRef.current?.resetPractice();
+                    setPracticePanel(false);
+                  }}>
+                  庭の入口へ戻る
+                </button>
+                <button type="button" aria-label="集いの広間へ戻る"
+                  className="rounded-full bg-emerald-700 py-3 text-[15px] font-black text-white active:scale-[0.98]"
+                  onClick={() => {
+                    gameRef.current?.returnToWorkshop();
+                    setPracticePanel(false);
+                  }}>
+                  集いの広間へ戻る
+                </button>
+              </div>
+              <div className="mt-4 text-[15.5px] font-black text-[#37474f]">
+                武器を試す（押すとすぐ手に持つ）
+              </div>
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                {WEAPONS.map((w) => {
+                  const current = hud?.weapon === w.id;
+                  const owned = hud?.ownedWeapons.includes(w.id) ?? false;
+                  return (
+                    <button key={w.id} type="button"
+                      aria-label={`武器「${w.name}」を試し使いする`}
+                      className={`rounded-2xl px-3 py-2 text-left text-[14.5px] font-black leading-tight text-[#1d2b45] active:scale-[0.98] ${current ? "bg-emerald-700 text-white" : "bg-[#eceff1]"}`}
+                      onClick={() => {
+                        gameRef.current?.trialEquipWeapon(w.id);
+                        setPracticePanel(false);
+                      }}>
+                      {w.name}
+                      <span className={`block text-[12.5px] font-bold ${current ? "text-white/85" : "text-[#607d8b]"}`}>
+                        {current ? "試し使い中" : owned ? "所持" : "未所持・無料で試せる"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" aria-label="試し跳びの庭のパネルを閉じる"
+                className="mt-2 w-full rounded-full bg-[#eceff1] py-3 text-[15px] font-black text-[#37474f] active:scale-[0.98]"
+                onClick={() => setPracticePanel(false)}>
+                閉じる
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* bulk buying by the speech bubble: x10 / x100 /
             as many as affordable, each with its exact
             sequential total and the next price, then a
@@ -5737,6 +5845,37 @@ export function App() {
                       aria-checked={selected}
                       aria-label={`画質を${q.name}にする`}
                       onClick={() => gameRef.current?.setQuality(q.id)}
+                      className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
+                        selected
+                          ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                          : "bg-[#eceff1] text-[#37474f]"
+                      }`}
+                    >
+                      <span className="block text-[17px] font-black">{q.name}</span>
+                      <span className={`mt-0.5 block text-[12.5px] font-bold leading-snug ${selected ? "text-white/75" : "text-[#78909c]"}`}>
+                        {q.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-4 text-[17px] font-black text-[#37474f]">
+                カートの画質
+              </div>
+              <p className="mt-0.5 text-[14px] font-bold leading-snug text-[#78909c]">
+                星屑グランプリだけの画質。最高（4K）は3840×2160相当の画素数で描き、解像度を落とさない。
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="カートの画質">
+                {KART_QUALITY_OPTIONS.map((q) => {
+                  const selected = (hud?.kartQuality ?? "follow") === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={`カートの画質を${q.name}にする`}
+                      onClick={() => gameRef.current?.setKartQuality(q.id)}
                       className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
                         selected
                           ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
@@ -8370,6 +8509,7 @@ export function App() {
             playerSkin={hud?.skin ?? "akagitsune"}
             playerName={playerName}
             quality={hud?.quality ?? "auto"}
+            kartQuality={hud?.kartQuality ?? "follow"}
             clearedCount={hud?.cleared.length ?? 0}
             coins={hud?.coins ?? 0}
             ownedSkins={hud?.ownedSkins ?? ["akagitsune"]}

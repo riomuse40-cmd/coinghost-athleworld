@@ -14,12 +14,14 @@ RACE_LAPS,
 createRace,
 drawRace,
 drawRaceHud,
+kartRenderPlan,
 raceReward,
 raceTimeLimit,
 standings,
 stepRace,
 taBestUpdate,
 trackById,
+type KartQuality,
 type RaceInput,
 type RaceState,
 type RacerLook,
@@ -319,6 +321,7 @@ export function RaceScreen(props: {
   playerSkin: string;
   playerName: string;
   quality: QualityMode;
+  kartQuality: KartQuality;
   clearedCount: number;
   coins: number;
   ownedSkins: string[];
@@ -547,17 +550,19 @@ export function RaceScreen(props: {
     if (!canvas || !hudCanvas) return;
     const hudCtx = hudCanvas.getContext("2d");
     if (!hudCtx) return;
-    // effective quality for this race: "auto" starts at
-    // light (it used to mean normal detail + a 2.6M pixel
-    // budget — the reported kart lag on weak devices),
-    // and the frame loop drops it a step at a time if
-    // frames keep missing. きれいMAX never drops.
-    // 自動 starts at normal detail and only steps down
-    // under sustained load (below): starting at light
-    // made every race look soft on a device that could
-    // have held normal (user: グラフィックがぼやけている)
-    let effQuality: QualityMode =
-      props.quality === "auto" ? "normal" : props.quality;
+    // カート画質設定（2026-12-24）: 設定画面で選んだ
+    // カートだけの画質を描画計画に変える。高画質・最高
+    // （4K）は画素数を固定して解像度を落とさず、軽量側は
+    // 全体がきれいMAXでも軽いまま。"follow" は従来どおり
+    // 全体設定（自動は普通から始めて重ければ下げる）。
+    const weakCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
+    const planFor = (w: number, h: number) => kartRenderPlan(
+      props.kartQuality, props.quality, w, h,
+      window.devicePixelRatio || 1, weakCpu);
+    const firstPlan = planFor(
+      canvas.parentElement?.clientWidth ?? window.innerWidth,
+      canvas.parentElement?.clientHeight ?? window.innerHeight);
+    let effQuality: QualityMode = firstPlan.quality;
     let renderer: Race3D | null = createRace3D(canvas, effQuality);
     const fallbackCtx = renderer ? null : canvas.getContext("2d");
     let raf = 0;
@@ -567,55 +572,8 @@ export function RaceScreen(props: {
     let fpsEma = 60;
     let frameMsEma = 16.7;
     let adaptCooldown = 0;
-    // render resolution: a hard pixel budget per quality
-    // (a big window must not multiply the fill cost),
-    // adapted down fast when frames miss and back up
-    // only after seconds of headroom. Text lives on the
-    // HUD canvas at CSS size, so it stays big and crisp
-    // however far the 3D target shrinks. きれいMAX is
-    // exempt, as everywhere.
-    // budgets raised across the board (the old caps —
-    // 340k/560k/950k pixels, floors near 0.35x — were
-    // judged simply bad-looking): every mode now starts
-    // sharp and the adaptive step below only trims when
-    // frames actually miss, never into mush. きれいMAX
-    // never drops: full device pixels plus supersampling.
-    const dpr = window.devicePixelRatio || 1;
-    // raised again ("画質をもっとよく"): normal mode now
-    // renders at up to 1.5x with a 2.6M pixel budget so
-    // edges and paint stay crisp on a big window, light
-    // gets a little more headroom, and きれいMAX
-    // supersamples harder (1.5x device pixels, cap 3)
-    // and never drops. Performance stays lean as before.
-    // Sharpness floors (user: 4K以外画質が悪すぎて字が
-    // 読めない / ぼやけている / 中途半端にFPSもでない):
-    // resolution never falls into mush to chase 60fps.
-    // A stable, sharp 30-45fps beats a blurry 50: the
-    // target only shrinks when frames pass ~24ms, and
-    // never below 0.95x in normal, 0.85x in light.
-    // Geometry detail steps down before pixels do.
-    const weakCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
-    const budgetsFor = (q: QualityMode) => ({
-      pixelBudget:
-        q === "performance" ? 560_000
-        : q === "light" || q === "auto"
-          ? (weakCpu ? 800_000 : 1_700_000)
-        : q === "pretty" ? Infinity
-        : (weakCpu ? 1_300_000 : 2_800_000),
-      prCap:
-        q === "performance" ? 1.0
-        : q === "light" || q === "auto"
-          ? Math.min(Math.max(dpr, 1) * 1.1, 1.35)
-        : q === "pretty"
-          ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-        : Math.min(Math.max(dpr, 1) * 1.25, 1.75),
-      prFloor:
-        q === "pretty" ? Math.min(Math.max(dpr, 1) * 1.5, 3.0)
-        : q === "performance" ? 0.45
-        : q === "light" || q === "auto" ? (weakCpu ? 0.55 : 0.85)
-        : (weakCpu ? 0.65 : 0.8),
-    });
-    let { pixelBudget, prCap, prFloor } = budgetsFor(effQuality);
+    let { pixelBudget, prCap, prFloor } = firstPlan;
+    const adaptive = firstPlan.adaptive;
     let renderScale = prCap;
     let headroomT = 0;
     let slowT = 0;
@@ -629,6 +587,13 @@ export function RaceScreen(props: {
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
       const h = parent?.clientHeight ?? window.innerHeight;
+      if (!adaptive) {
+        // 高画質・最高（4K）: 窓の大きさが変わっても
+        // 目標画素数で描き直す（解像度を落とさない）
+        const plan = planFor(w, h);
+        renderScale = plan.scale;
+        prCap = plan.prCap; prFloor = plan.prFloor;
+      }
       const budgetScale = Math.sqrt(pixelBudget / Math.max(1, w * h));
       const effScale = Math.min(renderScale, budgetScale);
       effScaleCur = effScale;
@@ -636,6 +601,9 @@ export function RaceScreen(props: {
       canvas.height = Math.max(2, Math.round(h * effScale));
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
+      canvas.dataset.kartQuality = props.kartQuality;
+      canvas.dataset.renderW = String(canvas.width);
+      canvas.dataset.renderH = String(canvas.height);
       // HUD text is always rendered at (near) device
       // resolution so it stays big and crisp in every
       // quality mode, however the 3D target adapts
@@ -684,7 +652,7 @@ export function RaceScreen(props: {
       adaptCooldown -= Math.min(rawDt, 0.5);
       if (frameMsEma < 12.5) headroomT += dt;
       else headroomT = 0;
-      if (adaptCooldown <= 0 && prFloor < prCap) {
+      if (adaptive && adaptCooldown <= 0 && prFloor < prCap) {
         const missMs = effQuality === "performance" ||
           effQuality === "light" ? 17.5 : 19;
         if (frameMsEma > missMs && renderScale > prFloor) {
@@ -709,7 +677,7 @@ export function RaceScreen(props: {
       // enough on weak GPUs (vertex-bound), so sustained
       // missed frames also drop the detail level for the
       // rest of this race — normal -> light -> performance
-      if (effQuality !== "pretty" && effQuality !== "performance") {
+      if (adaptive && effQuality !== "pretty" && effQuality !== "performance") {
         // 30fps floor: sustained frames past ~26ms drop
         // a geometry level quickly, never sit under 30
         if (frameMsEma > 26) slowT += dt * 3;
@@ -718,7 +686,13 @@ export function RaceScreen(props: {
         if (slowT > 0.8) {
           slowT = 0;
           effQuality = effQuality === "normal" ? "light" : "performance";
-          ({ pixelBudget, prCap, prFloor } = budgetsFor(effQuality));
+          const dropped = kartRenderPlan(
+            effQuality === "light" ? "light" : "follow",
+            effQuality,
+            canvas.parentElement?.clientWidth ?? window.innerWidth,
+            canvas.parentElement?.clientHeight ?? window.innerHeight,
+            window.devicePixelRatio || 1, weakCpu);
+          ({ pixelBudget, prCap, prFloor } = dropped);
           renderScale = Math.min(renderScale, prCap);
           renderer?.setQuality(effQuality);
           resize();
@@ -906,7 +880,7 @@ export function RaceScreen(props: {
     // the loop restarts when quality changes so the
     // resolution cap and antialiasing follow it
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.quality]);
+  }, [props.quality, props.kartQuality]);
 
   // garage 3D preview: the selected character + kart +
   // tires + kite as one rotatable model. Small canvas,
@@ -922,10 +896,13 @@ export function RaceScreen(props: {
       const w = canvas.parentElement?.clientWidth ?? 560;
       // cg-normal-actor-kart-0618: 普通・軽量 preview at
       // near-CSS pixels; きれいMAX keeps its 1.8x model
-      const scale = propsRef.current.quality === "performance" ? 0.85
-        : propsRef.current.quality === "light" ? 0.95
-        : propsRef.current.quality === "pretty" ? 1.8
-        : propsRef.current.quality === "normal" ? 1.1 : 1.35;
+      const previewQuality = kartRenderPlan(
+        propsRef.current.kartQuality, propsRef.current.quality,
+        620, 230, window.devicePixelRatio || 1, false).quality;
+      const scale = previewQuality === "performance" ? 0.85
+        : previewQuality === "light" ? 0.95
+        : previewQuality === "pretty" ? 1.8
+        : previewQuality === "normal" ? 1.1 : 1.35;
       canvas.width = Math.round(Math.min(w, 620) * scale);
       canvas.height = Math.round(230 * scale);
       canvas.style.width = "100%";
@@ -947,7 +924,9 @@ export function RaceScreen(props: {
       // model far below the fold; rendering it unseen
       // was the garage's whole frame cost in 普通
       if (!visible) { last = now; return; }
-      const frameMs = propsRef.current.quality === "pretty" ? 33
+      const frameMs = propsRef.current.kartQuality === "high" ||
+          propsRef.current.kartQuality === "max4k" ||
+          propsRef.current.quality === "pretty" ? 33
         : propsRef.current.quality === "performance" ||
           propsRef.current.quality === "light" ? 66 : 50;
       if (now - last < frameMs) return;
@@ -959,7 +938,9 @@ export function RaceScreen(props: {
       const look = buildLooks(pr.playerSkin, pr.playerName, 1, {
         kart: pr.raceKart, tire: pr.raceTire, kite: pr.raceKite,
       })[0] as RacerLook;
-      preview.setLook(look, pr.quality);
+      preview.setLook(look, kartRenderPlan(
+        pr.kartQuality, pr.quality, 620, 230,
+        window.devicePixelRatio || 1, false).quality);
       preview.render(view.yaw, view.pitch);
     };
     raf = requestAnimationFrame(frame);

@@ -132,6 +132,8 @@ type PlayKind,
 import {
   settleGhostIncome, settleOfflineGhostIncomeAsync,
 } from "./ghost-settle";
+import type { KartQuality } from "./race";
+export type { KartQuality } from "./race";
 
 export interface BestRecord {
   time: number;
@@ -1202,18 +1204,21 @@ export interface EmoteShopDef {
   id: string; name: string; desc: string;
   price: number; duration: number;
 }
+// 名前は真面目で普通の言葉にし、動きが名前どおりに
+// なるようにする（2026-12-24）。番号（id）はセーブ互換の
+// ため変えない。
 export const EMOTE_SHOP: EmoteShopDef[] = [
-  { id: "beckon", name: "手招き", desc: "片手でくいくい招く", price: 120000, duration: 2.2 },
-  { id: "shrug-dance", name: "肩すくめ踊り", desc: "肩をすくめて左右に揺れる", price: 450000, duration: 2.6 },
-  { id: "doya-hop", name: "どや跳び", desc: "胸を張って大きく跳ぶ", price: 900000, duration: 2.4 },
-  { id: "hoshi-jump", name: "星跳び", desc: "星の形に跳ね回る", price: 300000, duration: 2.6 },
-  { id: "kurukuru", name: "くるくる回転", desc: "その場で何度も回る", price: 800000, duration: 2.8 },
+  { id: "beckon", name: "手招き", desc: "前へ出て片手で招く", price: 120000, duration: 2.2 },
+  { id: "shrug-dance", name: "肩すくめ", desc: "肩をすくめて左右に揺れる", price: 450000, duration: 2.6 },
+  { id: "doya-hop", name: "高く跳ぶ", desc: "胸を張って高く跳び上がる", price: 900000, duration: 2.4 },
+  { id: "hoshi-jump", name: "回って跳ぶ", desc: "横へ跳びながら一回転する", price: 300000, duration: 2.6 },
+  { id: "kurukuru", name: "その場で回る", desc: "その場で何度も回る", price: 800000, duration: 2.8 },
   { id: "ojigi", name: "深いおじぎ", desc: "ゆっくり深く頭を下げる", price: 1500000, duration: 3.0 },
-  { id: "hanabi-dance", name: "花火踊り", desc: "花火みたいに弾けて跳ぶ", price: 3000000, duration: 3.0 },
-  { id: "tsuki-waltz", name: "月夜のワルツ", desc: "円を描いて優雅に回る", price: 6000000, duration: 3.4 },
-  { id: "ryusei-spin", name: "流星スピン", desc: "流星みたいに速く回って跳ぶ", price: 12000000, duration: 2.8 },
-  { id: "seiza-bow", name: "星座の礼", desc: "星座を描いて礼をする", price: 20000000, duration: 3.6 },
-  { id: "ginga-finale", name: "銀河フィナーレ", desc: "銀河の渦みたいに大きく舞う", price: 30000000, duration: 3.8 },
+  { id: "hanabi-dance", name: "両手を広げて跳ぶ", desc: "両手を広げて大きく跳ねる", price: 3000000, duration: 3.0 },
+  { id: "tsuki-waltz", name: "円を描いて回る", desc: "大きな円を描いて回る", price: 6000000, duration: 3.4 },
+  { id: "ryusei-spin", name: "速く回って跳ぶ", desc: "速く回りながら跳び上がる", price: 12000000, duration: 2.8 },
+  { id: "seiza-bow", name: "回っておじぎ", desc: "小さく回ってから深くおじぎする", price: 20000000, duration: 3.6 },
+  { id: "ginga-finale", name: "大きく舞う", desc: "大きく回って舞い上がる", price: 30000000, duration: 3.8 },
 ];
 export const emoteShopById = (id: string): EmoteShopDef | undefined =>
   EMOTE_SHOP.find((d) => d.id === id);
@@ -1271,40 +1276,43 @@ export interface EmoteFrame {
   pet: EmotePetFrame;
 }
 
+// あいさつの動きの名前も、見たままの普通の言葉にする
+// （2026-12-24）。動き自体は下の型どおり。
 const EMOTE_SKIN: Record<string, string> = {
-  akagitsune: "二回転バックフリップ",
-  yukigistune: "雪面カービング",
-  midorineko: "とびかかり前転",
-  sakurausagi: "三段うさぎ跳び",
-  yorugitsune: "月夜の逆さ浮遊",
-  hoshipanda: "ころころ大回転",
-  kuroneko: "影ふみジグザグ",
-  kingitsune: "黄金ワルツ",
-  tanuki: "ぽんぽこ腹太鼓ステップ",
-  risu: "くるくる螺旋のぼり",
-  shika: "跳ねて角のおじぎ",
-  pengin: "よちよち往復ステップ",
-  fukurou: "首かしげ振り子ホバー",
-  ookami: "遠吠えリープ",
-  racerfox: "チェッカーフラッグ・スピン",
-  gigagame: "甲羅ドンドン大地踏み",
-  kuma: "森の力自慢ステップ", hayabusa: "急降下ターン", kirin: "星空おじぎ",
-  zou: "鼻シャワー行進", same: "海面ジャンプ回転", uma: "たてがみ疾走ステップ",
+  akagitsune: "後ろへ二回転して跳ぶ",
+  yukigistune: "低く円を描いて回る",
+  midorineko: "跳びかかって前転する",
+  sakurausagi: "三回続けて跳ぶ",
+  yorugitsune: "逆さになって浮かぶ",
+  hoshipanda: "転がって回る",
+  kuroneko: "左右に素早く動く",
+  kingitsune: "大きく円を描いて回る",
+  tanuki: "その場で足踏みする",
+  risu: "八の字に飛び回る",
+  shika: "跳ねておじぎする",
+  pengin: "左右に揺れて歩く",
+  fukurou: "浮かんで左右に揺れる",
+  ookami: "大きく跳び上がる",
+  racerfox: "前へ回って跳ぶ",
+  gigagame: "その場で強く足踏みする",
+  kuma: "左右に揺れて立つ", hayabusa: "急いで向きを変えて跳ぶ",
+  kirin: "おじぎする",
+  zou: "ゆっくり歩く", same: "跳んで回る", uma: "速く走る",
 };
 const EMOTE_PET: Record<string, string> = {
-  none: "ひとりで四つの型",
-  hiyoko: "頭のまわりを三周",
-  yukiusagi: "向かいでシーソー跳び",
-  koneko: "足もと八の字じゃれ",
-  dragon: "頭上で宙返り二周",
-  kujira: "頭上を大きく泳ぐ",
-  kintori: "大回りして頭に着地",
-  mimizuku: "向かい合って首かしげ",
-  kurage: "横で浮き沈みエレベーター",
-  kame: "足もとをのんびり一周",
-  minikart: "旗を翻して周回ドリフト",
-  hotaru: "光を脈打たせて螺旋飛行",
-  kageko: "しっぽを振って跳びかかり",
+  none: "ひとりで動く",
+  hiyoko: "頭のまわりを回る",
+  yukiusagi: "向かいで跳ぶ",
+  koneko: "足もとを八の字に動く",
+  dragon: "頭上で回る",
+  kujira: "頭上を泳ぐ",
+  kintori: "大きく回って頭に止まる",
+  mimizuku: "向かい合って首をかしげる",
+  kurage: "横で浮き沈みする",
+  kame: "足もとを一周する",
+  minikart: "まわりを一周する",
+  hotaru: "光りながら回って飛ぶ",
+  kageko: "しっぽを振って跳ぶ",
 };
 const EMOTE_FX: Record<string, [string, string]> = {
   akagitsune: ["star", "#ffb74d"],
@@ -1408,8 +1416,8 @@ export function emoteFor(skinId: string, petId: string): EmoteDef {
   const seed = si * PETS.length + pi;
   const skin = skinById(skinId);
   const pet = petById(petId);
-  const motion = EMOTE_SKIN[skin.id] ?? "二回転バックフリップ";
-  const answer = EMOTE_PET[pet.id] ?? "ぴょん跳ね";
+  const motion = EMOTE_SKIN[skin.id] ?? "後ろへ回って跳ぶ";
+  const answer = EMOTE_PET[pet.id] ?? "跳ぶ";
   const [fxShape, fxColor] = EMOTE_FX[skin.id] ?? ["star", "#ffd93b"];
   return {
     name: pet.id === "none"
@@ -1776,71 +1784,77 @@ export function emoteChoreography(
     const w = Math.sin(TAU * t * 3);
     switch (emoteId) {
       case "beckon": // 手招き: 前へ出て、くいくい招く
-        player.dx = 34 * e + 10 * Math.max(0, w) * e;
-        player.dy = -4 * Math.abs(w) * e;
-        player.rot = 0.28 * e + 0.12 * w * e;
+        player.dx = 54 * e + 14 * Math.max(0, w) * e;
+        player.dy = -10 * Math.abs(w) * e;
+        player.rot = 0.14 * e + 0.16 * w * e;
         player.pose = "crouch";
         break;
-      case "shrug-dance": // 肩すくめ踊り: 肩をすくめて左右に揺れる
+      case "shrug-dance": // 肩すくめ: 肩をすくめて左右に揺れる
         player.dx = 26 * Math.sin(TAU * t * 2) * e;
         player.dy = -10 * Math.abs(Math.sin(TAU * t * 2)) * e;
         player.rot = 0.3 * Math.sin(TAU * t * 2) * e;
         player.sy = 1 - 0.12 * Math.abs(w) * e;
         player.pose = "idle";
         break;
-      case "doya-hop": // どや跳び: 胸を張って大きく跳ぶ
-        player.dx = 12 * e;
-        player.dy = -95 * Math.abs(Math.sin(Math.PI * t * 3)) * e;
+      case "doya-hop": // 高く跳ぶ: 胸を張って高く跳び上がる
+        player.dx = 0;
+        player.dy = -112 * Math.abs(Math.sin(Math.PI * t * 3)) * e;
         player.rot = -0.22 * e;
-        player.sx = 1.12;
+        player.sx = 0.92;
+        player.sy = 1.14;
         player.pose = "jump";
         break;
-      case "hoshi-jump": // 星跳び: 星の形に跳ね回る
+      case "hoshi-jump": // 回って跳ぶ: 横へ跳びながら一回転
         player.dx = 52 * Math.sin(TAU * t * 2) * e;
         player.dy = -70 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
         player.rot = TAU * easeIO(t) * e;
         player.pose = "double";
         break;
-      case "kurukuru": // くるくる回転: その場で何度も回る
+      case "kurukuru": // その場で回る: その場で何度も回る
         player.dx = 0;
         player.dy = -14 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
         player.rot = TAU * 3 * easeIO(t);
         player.pose = "double";
         break;
       case "ojigi": // 深いおじぎ: ゆっくり深く頭を下げる
-        player.dx = 8 * e;
-        player.dy = 12 * e;
-        player.rot = 0.95 * Math.pow(e, 1.2);
+        player.dx = 0;
+        player.dy = 16 * e;
+        player.rot = 1.15 * Math.pow(e, 1.2);
+        player.sy = 1 - 0.16 * e;
         player.pose = "crouch";
         break;
-      case "hanabi-dance": // 花火踊り: 弾けて跳ぶ
-        player.dx = 40 * Math.sin(TAU * t * 3) * e;
-        player.dy = -105 * Math.pow(Math.abs(Math.sin(Math.PI * t * 3)), 0.7) * e;
-        player.rot = 0.5 * Math.sin(TAU * t * 3) * e;
-        player.sx = 1 + 0.25 * e;
+      case "hanabi-dance": // 両手を広げて跳ぶ: 大きく跳ねる
+        player.dx = 66 * Math.sin(TAU * t * 3) * e;
+        player.dy = -96 * Math.pow(Math.abs(Math.sin(Math.PI * t * 3)), 0.7) * e;
+        player.rot = 0.65 * Math.sin(TAU * t * 3) * e;
+        player.sx = 1 + 0.45 * e;
         player.pose = "triple";
         break;
-      case "tsuki-waltz": // 月夜のワルツ: 円を描いて回る
-        player.dx = 58 * Math.sin(TAU * t) * e;
-        player.dy = -26 * (1 - Math.cos(TAU * t)) / 2 * e -
-          18 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
+      case "tsuki-waltz": // 円を描いて回る: 大きな円を描く
+        player.dx = 76 * Math.sin(TAU * t) * e;
+        player.dy = -64 * (1 - Math.cos(TAU * t)) / 2 * e -
+          10 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
         player.rot = 0.35 * Math.sin(TAU * t) * e;
+        player.sx = 1 + 0.18 * e;
         player.flip = Math.cos(TAU * t) < 0;
         player.pose = "glide";
         break;
-      case "ryusei-spin": // 流星スピン: 速く回って跳ぶ
+      case "ryusei-spin": // 速く回って跳ぶ:
         player.dx = 44 * Math.sin(TAU * t * 2) * e;
         player.dy = -85 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
         player.rot = TAU * 2.5 * easeIO(t);
         player.pose = "dash";
         break;
-      case "seiza-bow": // 星座の礼: 円を描いて礼をする
-        player.dx = 36 * Math.sin(TAU * t) * e;
-        player.dy = -30 * Math.abs(Math.sin(Math.PI * t)) * e;
-        player.rot = 0.8 * Math.pow(bump(seg(t, 0.45, 1)), 1.1);
-        player.pose = "crouch";
+      case "seiza-bow": // 回っておじぎ: 一回転してから深くおじぎ
+        player.dx = 20 * Math.sin(TAU * t) * e;
+        player.dy = -26 * Math.abs(Math.sin(Math.PI * seg(t, 0, 0.4))) +
+          10 * Math.pow(bump(seg(t, 0.45, 1)), 1.1);
+        player.rot = TAU * easeIO(seg(t, 0, 0.4)) +
+          1.1 * Math.pow(bump(seg(t, 0.45, 1)), 0.9);
+        player.sy = 1 - 0.14 * Math.pow(bump(seg(t, 0.45, 1)), 1.1);
+        player.pose = t < 0.45 ? "double" : "crouch";
         break;
-      case "ginga-finale": // 銀河フィナーレ: 大きく舞う
+      case "ginga-finale": // 大きく舞う: 大きく回って舞い上がる
         player.dx = 72 * Math.sin(TAU * t * 2) * e;
         player.dy = -80 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
         player.rot = TAU * 2 * easeIO(t);
@@ -3236,6 +3250,9 @@ export interface SaveData {
   gambleDuelPity: { slot: number; pachinko: number };
   gambleWonLog: number; // biggest hall win log10
   quality: QualityMode; // render quality / lag setting
+  // カートだけの画質設定（2026-12-24追加キー。既存キーは
+  // 変更・削除しない）
+  kartQuality: KartQuality;
   // internal resolution for きれいMAX: fixed supersampling,
   // never learned down (see PRETTY_SCALE)
   prettyScale: number;
@@ -3710,6 +3727,7 @@ export function defaultSave(): SaveData {
     gambleDuelPity: { slot: 0, pachinko: 0 },
     gambleWonLog: 0,
     quality: "auto",
+    kartQuality: "follow",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
     ghostRate: 0,
@@ -4944,6 +4962,11 @@ export function normalizeSave(raw: unknown): SaveData {
         : (r.quality as string) === "standard"
           ? "normal" // the old 標準 returns as 普通
           : "auto",
+    kartQuality:
+      r.kartQuality === "light" || r.kartQuality === "normal" ||
+        r.kartQuality === "high" || r.kartQuality === "max4k"
+        ? r.kartQuality
+        : "follow",
     // any scale learned under the old adaptive policy is
     // discarded: きれいMAX always supersamples at full strength
     prettyScale: PRETTY_SCALE,
@@ -5215,6 +5238,7 @@ export interface HudState {
   respawnIn: number; // seconds until revival, 0 while alive
   arenaCount: number; // fighters in the arena right now
   quality: QualityMode;
+  kartQuality: KartQuality;
   fps: number; // measured frame rate while playing (0 before start)
   inputMs: number; // press->pixels latency EMA, 0 before first press
   inputMaxMs: number; // worst recent press->pixels sample (decaying)
@@ -6276,6 +6300,28 @@ const HIDDEN_Y = TOP_Y - FLOOR_H; // 星屑の隠し回廊, above the summit
 const ARENA_Y = HUB_Y + FLOOR_H; // 決闘場, one floor below the tower foot
 const PRAC_H = 4550; // practice garden height: room to dive,
 const PRAC_Y = ARENA_Y + PRAC_H; // flare, glide-dash and fall safely
+// 試し跳びの庭の練習場所（2026-12-24 便利化）: 庭のパネル
+// から1手で移動できる。x は庭の中の位置、up は庭の地面
+// からの高さ。名前と説明で「何を試す場所か」が分かる。
+export interface PracticeZone {
+  id: string; name: string; desc: string; x: number; up: number;
+}
+export const PRACTICE_ZONES: PracticeZone[] = [
+  { id: "targets", name: "武器の的", x: 300, up: 0,
+    desc: "東の的で武器の間合いと威力を試す" },
+  { id: "jump", name: "跳躍の階段", x: 340, up: 0,
+    desc: "二段・三段ジャンプで雲の階段を登る" },
+  { id: "dash", name: "ダッシュの床", x: 1200, up: 0,
+    desc: "棘の床をダッシュで越える" },
+  { id: "wallkick", name: "壁キックの塔", x: 2380, up: 0,
+    desc: "壁と壁のあいだを壁キックで登る" },
+  { id: "glide", name: "滑空の海", x: 3180, up: 0,
+    desc: "ばねで上がって滑空と急降下を試す" },
+  { id: "rope", name: "ロープの煙突", x: 5500, up: 0,
+    desc: "星屑ロープで高い煙突を登る" },
+  { id: "sky", name: "空の棚", x: 5150, up: 4000,
+    desc: "高い棚から長く滑空して降りる" },
+];
 export const ARENA_SPAWNS = [240, 900, 1700, 2360];
 // spawn candidates across the whole colosseum — ground,
 // tiers and centre clouds, each on a real foothold (never on
@@ -15475,6 +15521,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const granted = normalizeSave(raw);
     const keep = {
       quality: this.save.quality,
+      kartQuality: this.save.kartQuality,
       techOff: this.save.techOff,
     };
     this.save = { ...granted, ...keep };
@@ -15488,6 +15535,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.petX = this.px - this.facing * 52;
     this.petY = this.py - 6;
     this.petFacing = this.facing;
+  }
+  // カートだけの画質設定。塔の描画には触らない。
+  setKartQuality(q: KartQuality) {
+    if (this.save.kartQuality === q) return;
+    this.save.kartQuality = q;
+    this.dirty();
+    this.emitHud();
   }
   setQuality(q: QualityMode) {
     if (this.save.quality === q) return;
@@ -20070,6 +20124,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // render-quality setting stays
     const keep = {
       quality: this.save.quality,
+      kartQuality: this.save.kartQuality,
       prettyScale: this.save.prettyScale,
     };
     this.save = { ...defaultSave(), ...keep };
@@ -20311,6 +20366,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       gambleDuelPity: this.save.gambleDuelPity,
       gambleWonLog: this.save.gambleWonLog,
       quality: this.save.quality,
+      kartQuality: this.save.kartQuality,
       prettyScale: this.save.prettyScale,
       stats: this.save.stats,
     };
@@ -20456,6 +20512,25 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.toast("試し跳びの庭の入口に戻った");
     this.sfx("ghost");
     this.emitHud();
+  }
+  // 庭のパネルから練習場所へ1手で移動する。歩いて探す
+  // 手間をなくし、着いたら何を試す場所かを知らせる。
+  warpPracticeZone(id: string): boolean {
+    if (!this.inPractice) return false;
+    const zone = PRACTICE_ZONES.find((z) => z.id === id);
+    if (!zone) return false;
+    this.state = "play";
+    this.facing = 1;
+    this.projectiles = [];
+    this.swings = [];
+    this.moveTo(zone.x, PRAC_Y - zone.up);
+    this.inPractice = true; // moveTo clears it off the garden floor
+    this.banner = zone.name;
+    this.bannerUntil = this.time + 1.6;
+    this.toast(`${zone.name}：${zone.desc}`);
+    this.sfx("ghost");
+    this.emitHud();
+    return true;
   }
   private perk(id: string) {
     return this.save.perks[id] ?? 0;
@@ -24991,6 +25066,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           : [...this.pvpFighters.values()]
               .filter((f) => this.fighterOnMyMap(f.mode)).length + 1,
       quality: this.save.quality,
+      kartQuality: this.save.kartQuality,
       fps: this.started ? Math.round(1 / Math.max(0.001, this.frameEma)) : 0,
       inputMs: this.inputSamples ? Math.round(this.inputLatencyEma) : 0,
       // cg-input-max-2355: average alone hides the spikes a
@@ -25102,7 +25178,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           hud.bulk.options.map((o) =>
             `${o.count}@${Math.round(o.totalLog * 1e6)}`).join(",")
         : "",
-      hud.altarLv, hud.quality,
+      hud.altarLv, hud.quality, hud.kartQuality,
+      hud.inPractice ? 1 : 0,
       // cg-hudemit-0601: flat modes quantize the noisy
       // telemetry buckets far coarser — fps/input/drawMs
       // jitter alone used to defeat the dedupe and
@@ -31142,6 +31219,11 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.restore();
         if (!down) {
           this.drawHpBar(t.x, PRAC_Y - 66, t.hp, 100);
+          // 入口（x=300）からの距離。40px=1メートルで、
+          // 武器の射程表示と同じ物差しで間合いが分かる
+          this.drawTextSign(
+            `入口から${Math.round((t.x - 300) / 40)}メートル先の的`,
+            t.x, PRAC_Y - 92);
         } else {
           this.drawTextSign("復活待ち", t.x, PRAC_Y - 66);
         }

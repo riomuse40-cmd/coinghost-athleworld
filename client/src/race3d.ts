@@ -18,7 +18,7 @@
 // full resolution.
 import {
 COIN_RESPAWN, GLIDE_PAD_LEN, GLIDE_PAD_LIFT, MAX_SPEED, ROAD_HALF,
-SEG_LEN, chargeTier, frameAt, frameAtInto, ghostAt, glidePadEnd,
+SEG_LEN, chargeTier, driftSparkStyle, frameAt, frameAtInto, ghostAt, glidePadEnd,
 type RaceQuality, type RaceState, type RacerLook,
 type TrackData, type TrackFrame,
 } from "./race";
@@ -1873,13 +1873,18 @@ export class Race3D {
   }
 
   private particleCap(): number {
-    return this.detail === 0 ? 0
+    // パフォーマンスでもドリフトの火花だけは出す（段階は
+    // 走りの情報）。上限を小さくして軽さは守る。
+    return this.detail === 0 ? 90
       : this.detail === 1 ? 200
       : this.detail === 3 ? Race3D.MAXP : 360;
   }
 
   private spawn(pos: V3, vel: V3, hex: string, size: number,
-    life: number, grow: number, alpha: number) {
+    life: number, grow: number, alpha: number, essential = false) {
+    // essential = ドリフトの火花。パフォーマンスでは
+    // それ以外を一切出さない。
+    if (this.detail === 0 && !essential) return;
     const cap = this.particleCap();
     if (cap === 0) return;
     const i = this.pHead % cap;
@@ -2338,19 +2343,21 @@ export class Race3D {
       const player = racers[0] as RacerDraw;
       if (p.drifting && s.phase === "racing") {
         const tier = chargeTier(p.charge);
-        const tierCols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
+        const spark = driftSparkStyle(tier);
         for (const side of [-1, 1]) {
           if (Math.random() < 0.9 * spawnScale)
             this.spawn(rear(player, side),
               [(Math.random() - 0.5) * 3 - pf.tx * 4, 1.6 + Math.random() * 2,
                (Math.random() - 0.5) * 3 - pf.tz * 4],
               "#eceff1", 1.5 + Math.random(), 0.55, 3.2, 0.4);
-          if (tier > 0 && Math.random() < 0.95 * spawnScale)
-            this.spawn(rear(player, side),
-              [(Math.random() - 0.5) * 7 - pf.tx * 7, 2 + Math.random() * 4,
-               (Math.random() - 0.5) * 7 - pf.tz * 7],
-              tierCols[tier] as string,
-              0.45 + tier * 0.22, 0.38, 0.4, 0.95);
+          if (tier > 0)
+            for (let i = 0; i < spark.count; i++)
+              if (Math.random() < 0.95)
+                this.spawn(rear(player, side),
+                  [(Math.random() - 0.5) * 7 - pf.tx * 7 * (0.8 + tier * 0.3),
+                   2 + Math.random() * 4 * (0.8 + tier * 0.35),
+                   (Math.random() - 0.5) * 7 - pf.tz * 7 * (0.8 + tier * 0.3)],
+                  spark.color, spark.size, spark.life, 0.4, 0.95, true);
         }
       }
       if (p.boostT > 0) {
@@ -2442,31 +2449,33 @@ export class Race3D {
           0.55, 0.5, 0.2, 0.95);
       // CPU drift smoke + tier sparks + boost flame,
       // only near the camera — so a rival's charge and
-      // boost read like the player's own
-      if (this.detail >= 1)
-        s.cpus.forEach((c, ci) => {
-          if (!c.drifting && c.boostT <= 0) return;
-          const r = racers[ci + 1] as RacerDraw;
-          if (!r.visible) return;
-          const d = Math.hypot(r.pos[0] - camPos[0], r.pos[2] - camPos[2]);
-          if (d > 150) return;
-          if (c.drifting && Math.random() < 0.5) {
-            const tier = chargeTier(c.charge);
-            const tierCols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
-            this.spawn(rear(r, Math.random() < 0.5 ? -1 : 1),
-              [0, 1.5, 0],
-              tier > 0 && Math.random() < 0.6
-                ? (tierCols[tier] as string) : "#eceff1",
-              tier > 0 ? 0.6 : 1.4, 0.45, tier > 0 ? 0.3 : 3, 0.5);
-          }
-          if (c.boostT > 0 && Math.random() < 0.8) {
-            const cols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
-            const f = r.frame;
-            this.spawn(rear(r, Math.random() < 0.5 ? -0.55 : 0.55),
-              [-f.tx * 15, 0.4, -f.tz * 15],
-              cols[c.boostTier] || "#ffa726", 1.05, 0.3, -1.4, 0.85);
-          }
-        });
+      // boost read like the player's own. In
+      // パフォーマンス only the sparks pass spawn().
+      s.cpus.forEach((c, ci) => {
+        if (!c.drifting && c.boostT <= 0) return;
+        const r = racers[ci + 1] as RacerDraw;
+        if (!r.visible) return;
+        const d = Math.hypot(r.pos[0] - camPos[0], r.pos[2] - camPos[2]);
+        if (d > 150) return;
+        if (c.drifting && Math.random() < 0.5) {
+          const tier = chargeTier(c.charge);
+          const spark = driftSparkStyle(tier);
+          this.spawn(rear(r, Math.random() < 0.5 ? -1 : 1),
+            [0, 1.5, 0],
+            tier > 0 && Math.random() < 0.75
+              ? spark.color : "#eceff1",
+            tier > 0 ? spark.size * 0.8 : 1.4,
+            tier > 0 ? spark.life : 0.45,
+            tier > 0 ? 0.3 : 3, tier > 0 ? 0.9 : 0.5, tier > 0);
+        }
+        if (c.boostT > 0 && Math.random() < 0.8) {
+          const cols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
+          const f = r.frame;
+          this.spawn(rear(r, Math.random() < 0.5 ? -0.55 : 0.55),
+            [-f.tx * 15, 0.4, -f.tz * 15],
+            cols[c.boostTier] || "#ffa726", 1.05, 0.3, -1.4, 0.85);
+        }
+      });
     }
     // update + draw particles (preallocated upload)
     if (cap > 0) {

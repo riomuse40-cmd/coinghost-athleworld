@@ -2137,6 +2137,97 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
 
 export type RaceQuality = "performance" | "light" | "normal" | "auto" | "pretty";
 
+// カートだけの画質設定（2026-12-24）: 設定画面から選ぶ。
+// "follow" は全体の画質設定どおり。"high" は
+// 2560x1440相当、"max4k" は3840x2160相当の画素数で
+// 描き、どちらも解像度を落として妥協しない（自動調整
+// なし）。軽量側は全体がきれいMAXでも軽いまま。
+export type KartQuality = "follow" | "light" | "normal" | "high" | "max4k";
+export const KART_QUALITY_OPTIONS: {
+  id: KartQuality; name: string; desc: string;
+}[] = [
+  { id: "follow", name: "全体設定に従う",
+    desc: "塔全体の画質設定と同じにする" },
+  { id: "light", name: "軽量",
+    desc: "カートだけ軽く描く。弱い端末向け" },
+  { id: "normal", name: "普通",
+    desc: "重いときだけ解像度を少し落としてなめらかさを守る" },
+  { id: "high", name: "高画質",
+    desc: "2560×1440相当の画素数で固定して描く。解像度は落とさない" },
+  { id: "max4k", name: "最高（4K）",
+    desc: "3840×2160相当の画素数で固定して描く。解像度は落とさない。強いパソコン向け" },
+];
+export interface KartRenderPlan {
+  quality: RaceQuality; // geometry/effects detail to render with
+  scale: number; // canvas pixels per CSS pixel
+  width: number; height: number; // canvas size in pixels
+  pixelBudget: number; // hard cap the adaptive step may use
+  prCap: number; prFloor: number; // adaptive scale range
+  adaptive: boolean; // false = never drop resolution
+}
+export function kartRenderPlan(
+  setting: KartQuality, global: RaceQuality,
+  cssW: number, cssH: number, deviceDpr: number, weakCpu: boolean,
+): KartRenderPlan {
+  const w = Math.max(2, cssW), h = Math.max(2, cssH);
+  const dpr = Math.max(1, deviceDpr || 1);
+  const fixed = (targetPixels: number): KartRenderPlan => {
+    // 目標画素数ちょうどまで上げる。窓がそれより大きければ
+    // 等倍（端末の画素数）を下回らない。
+    const scale = Math.max(dpr, Math.sqrt(targetPixels / (w * h)));
+    return {
+      quality: "pretty", scale,
+      width: Math.round(w * scale), height: Math.round(h * scale),
+      pixelBudget: Infinity, prCap: scale, prFloor: scale,
+      adaptive: false,
+    };
+  };
+  if (setting === "max4k") return fixed(3840 * 2160);
+  if (setting === "high") return fixed(2560 * 1440);
+  const q: RaceQuality =
+    setting === "light" ? "light"
+    : setting === "normal" ? "normal"
+    : global === "auto" ? "normal" : global;
+  const pixelBudget =
+    q === "performance" ? 560_000
+    : q === "light" ? (weakCpu ? 800_000 : 1_700_000)
+    : q === "pretty" ? Infinity
+    : (weakCpu ? 1_300_000 : 2_800_000);
+  const prCap =
+    q === "performance" ? 1.0
+    : q === "light" ? Math.min(dpr * 1.1, 1.35)
+    : q === "pretty" ? Math.min(dpr * 1.5, 3.0)
+    : Math.min(dpr * 1.25, 1.75);
+  const prFloor =
+    q === "pretty" ? prCap
+    : q === "performance" ? 0.45
+    : q === "light" ? (weakCpu ? 0.55 : 0.85)
+    : (weakCpu ? 0.65 : 0.8);
+  const budgetScale = Math.sqrt(pixelBudget / (w * h));
+  const scale = Math.min(prCap, budgetScale);
+  return {
+    quality: q, scale,
+    width: Math.max(2, Math.round(w * scale)),
+    height: Math.max(2, Math.round(h * scale)),
+    pixelBudget, prCap, prFloor,
+    adaptive: q !== "pretty",
+  };
+}
+
+// ドリフトの火花（2026-12-24）: 溜まり具合の段階ごとに
+// 色・大きさ・量を変えて、段階が一目で分かる形にする。
+// 1段目=青く小さく少なく、2段目=橙で大きく多く、
+// 3段目=紫でいちばん大きく多い。軽量側でも出す
+// （段階は走りの情報なので、飾りとして消さない）。
+export interface DriftSparkStyle {
+  color: string; size: number; count: number; life: number;
+}
+export function driftSparkStyle(tier: number): DriftSparkStyle {
+  if (tier >= 3) return { color: "#ba68c8", size: 1.9, count: 4, life: 0.5 };
+  if (tier === 2) return { color: "#ffa726", size: 1.35, count: 3, life: 0.44 };
+  return { color: "#42a5f5", size: 0.9, count: 2, life: 0.38 };
+}
+
 interface Fx {
   x: number; y: number; vx: number; vy: number;
   life: number; maxLife: number; size: number;
@@ -3637,31 +3728,40 @@ export function drawRace(
   const kartLift = p.height * viewH * 0.16 +
     (p.hopT > 0 ? Math.sin((1 - p.hopT / 0.22) * Math.PI) * viewH * 0.018 : 0);
 
-  // drift smoke + tier sparks from the rear tyres
-  if (!perf && s.phase !== "countdown") {
+  // drift smoke + tier sparks from the rear tyres. The
+  // sparks carry the charge stage, so they show in every
+  // quality (パフォーマンス included); only the smoke and
+  // the other dressing stay off on the light side.
+  if (s.phase !== "countdown") {
     if (p.drifting) {
       const tier = chargeTier(p.charge);
+      const spark = driftSparkStyle(tier);
       for (const side of [-1, 1]) {
-        fxPool.push({
-          x: kartX + side * kartW * 0.42 - p.angle * kartW * 0.3,
-          y: kartY - kartW * 0.05,
-          vx: -p.driftDir * (60 + Math.random() * 90),
-          vy: -40 - Math.random() * 70,
-          life: 0, maxLife: 0.6, size: kartW * (0.1 + Math.random() * 0.09),
-          color: "rgba(236,239,241,0.55)", kind: "smoke", rot: 0,
-        });
-        if (tier > 0 && Math.random() < 0.85)
+        if (!perf)
           fxPool.push({
-            x: kartX + side * kartW * 0.44 - p.angle * kartW * 0.3,
-            y: kartY - kartW * 0.04,
-            vx: -p.driftDir * (140 + Math.random() * 220),
-            vy: -60 - Math.random() * 160,
-            life: 0, maxLife: 0.38, size: 3 + Math.random() * 4,
-            color: TIER_COLORS[tier] as string, kind: "spark", rot: 0,
+            x: kartX + side * kartW * 0.42 - p.angle * kartW * 0.3,
+            y: kartY - kartW * 0.05,
+            vx: -p.driftDir * (60 + Math.random() * 90),
+            vy: -40 - Math.random() * 70,
+            life: 0, maxLife: 0.6, size: kartW * (0.1 + Math.random() * 0.09),
+            color: "rgba(236,239,241,0.55)", kind: "smoke", rot: 0,
           });
+        if (tier > 0)
+          for (let i = 0; i < spark.count; i++)
+            if (Math.random() < 0.9)
+              fxPool.push({
+                x: kartX + side * kartW * 0.44 - p.angle * kartW * 0.3,
+                y: kartY - kartW * 0.04,
+                vx: -p.driftDir * (140 + Math.random() * 220) *
+                  (0.8 + tier * 0.25),
+                vy: -60 - Math.random() * 160 * (0.8 + tier * 0.3),
+                life: 0, maxLife: spark.life,
+                size: (3 + Math.random() * 4) * spark.size,
+                color: spark.color, kind: "spark", rot: 0,
+              });
       }
     }
-    if (p.offroad && p.speed > 900 && Math.random() < 0.8)
+    if (!perf && p.offroad && p.speed > 900 && Math.random() < 0.8)
       fxPool.push({
         x: kartX + (Math.random() - 0.5) * kartW * 0.8,
         y: kartY - 4,
@@ -3669,7 +3769,7 @@ export function drawRace(
         life: 0, maxLife: 0.5, size: kartW * 0.07,
         color: "rgba(165,214,167,0.6)", kind: "dust", rot: 0,
       });
-    if (s.phase === "finished" && Math.random() < 0.5)
+    if (!perf && s.phase === "finished" && Math.random() < 0.5)
       fxPool.push({
         x: Math.random() * viewW, y: -10,
         vx: (Math.random() - 0.5) * 60, vy: 90 + Math.random() * 120,
@@ -4194,8 +4294,20 @@ export function drawRaceHud(
     rr(ctx, bx, by + 2, bw, 14, 7);
     ctx.fill();
     if (p.charge > 0) {
-      ctx.fillStyle = tier > 0 ? (TIER_COLORS[tier] as string) : "#90caf9";
+      ctx.fillStyle = tier > 0 ? driftSparkStyle(tier).color : "#90caf9";
       rr(ctx, bx, by + 2, (bw * p.charge) / 3, 14, 7);
+      ctx.fill();
+    }
+    // 段階の目盛り: 青・橙・紫に届く位置へ印を付け、
+    // 届いた段階は火花と同じ色で光らせる
+    for (const [th, tt] of [[0.45, 1], [1.05, 2], [1.9, 3]] as const) {
+      const tx = bx + (bw * th) / 3;
+      ctx.fillStyle = tier >= tt
+        ? driftSparkStyle(tt).color
+        : perf ? "#78909c" : "rgba(255,255,255,0.85)";
+      ctx.fillRect(tx - 1.5, by - 1, 3, 20);
+      ctx.beginPath();
+      ctx.arc(tx, by + 9, tier >= tt ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
     for (const th of [0.45, 1.05, 1.9]) {
