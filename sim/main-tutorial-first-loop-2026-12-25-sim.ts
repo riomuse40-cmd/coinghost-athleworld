@@ -16,6 +16,10 @@
 //   bun sim/main-tutorial-first-loop-2026-12-25-sim.ts
 import { readFileSync } from "node:fs";
 import { G, makeGame, step, check, finish } from "./main-slice-harness.ts";
+import {
+  guideEntries, shownGuideEntries, guideCloseDecision,
+  type GuideAction,
+} from "../client/src/guide-entries.ts";
 
 const appSrc = readFileSync("client/src/App.tsx", "utf8");
 const FORBIDDEN = ["決闘", "転生", "試し跳びの庭"];
@@ -100,20 +104,25 @@ function walkTo(g: any, tx: number, maxSec = 25) {
     (appSrc.match(/visiblePlaceFor\(/g) ?? []).length >= 2 &&
     !appSrc.includes("{p.place ||") &&
     !appSrc.includes("（{pl.place}）"), "");
-  // guide panel entries are gated by the same flags
-  const guide = appSrc.slice(appSrc.indexOf("{guidePanel && ("),
-    appSrc.indexOf("{lobbyPanel === \"shop\""));
   check("設定・手引き・地図の未開放節は開放条件の内側",
     appSrc.includes("{hud && hud.rebirthUnlocked && (") &&
     appSrc.includes("{hud?.rebirthUnlocked && (") &&
     (appSrc.match(/\{hud\?\.practiceUnlocked && \(/g) ?? []).length >= 3,
     "");
-  check("案内広場の案内は開放済みだけ並ぶ",
-    guide.includes('name: "決闘場"') &&
-    guide.includes("show: !!hud?.duelFound") &&
-    guide.includes("show: shopUnlocked") &&
-    guide.includes("show: !!hud?.practiceUnlocked") &&
-    guide.includes(".filter((g) => g.show)"), "");
+  // 案内一覧そのものを実行して列挙する: 新規状態の実フラグ
+  // では常時開放の3件だけが並び、未開放3件は並ばない
+  const freshFlags = {
+    duelFound: g.duelFound(), shopUnlocked: g.shopUnlocked(),
+    practiceUnlocked: g.practiceUnlocked(),
+  };
+  const freshShown = shownGuideEntries(freshFlags);
+  check("新規状態の案内広場は開放済み3件だけ並ぶ",
+    freshShown.map((e) => e.name).join("・") ===
+      "星屑グランプリ・遊び広場・ギャンブルホール" &&
+    guideEntries(freshFlags).filter((e) => !e.show)
+      .map((e) => e.name).join("・") ===
+      "決闘場・ショップ・試し跳びの庭",
+    freshShown.map((e) => e.name).join("・"));
 }
 
 // ---------- guide plaza: start each entry, return to guide ----------
@@ -129,22 +138,83 @@ function walkTo(g: any, tx: number, maxSec = 25) {
     walked && nearLabel === "案内広場" &&
     seen.panels.includes("guide"),
     `cx=${Math.round(cx(g))} near=${nearLabel} panels=${seen.panels}`);
-  // each fresh entry's play button starts the real screen,
-  // and closing that screen returns to the guide panel
-  const guide = appSrc.slice(appSrc.indexOf("{guidePanel && ("),
-    appSrc.indexOf("{lobbyPanel === \"shop\""));
-  check("案内の開始操作は実画面を開く（レース・遊び・賭け場）",
-    guide.includes("play: () => openRace()") &&
-    guide.includes("play: () => openPlay()") &&
-    guide.includes("play: () => openGamble()") &&
-    guide.includes("ゲームを遊ぶ"), "");
-  check("案内から始めた遊びを閉じると案内広場へ戻る",
-    appSrc.includes("guideReturnRef") &&
-    /const closeRace[\s\S]{0,400}reopenGuide\(\)/.test(appSrc) &&
-    /const closePlay[\s\S]{0,400}reopenGuide\(\)/.test(appSrc) &&
-    /const closeGamble[\s\S]{0,400}reopenGuide\(\)/.test(appSrc) &&
-    /const closeLobby[\s\S]{0,400}reopenGuide\(\)/.test(appSrc),
-    "guideReturnRef の配線");
+  // 全案内を列挙し、開始操作と閉じる・退出の復帰判定を
+  // 直接実行する。画面そのものの開閉は実画面（390幅・
+  // 通常幅）で全件クリックして固定する（evidence参照）。
+  // ここでは案内一覧・復帰判定の実装と、ゲーム側の開始・
+  // 退出操作（決闘入場・庭の入退場・ショップ開放）を実行
+  // して画面状態に相当する状態遷移をassertする。
+  const idle = { inMatch: false, spectating: false };
+  const all = makeGame();
+  all.save.duelFoundEver = true;
+  all.save.cleared = [1, 2, 3];
+  all.save.crown = true;
+  const allFlags = {
+    duelFound: all.duelFound(), shopUnlocked: all.shopUnlocked(),
+    practiceUnlocked: all.practiceUnlocked(),
+  };
+  const shown = shownGuideEntries(allFlags);
+  check("全開放状態の案内広場は6件すべて並ぶ",
+    shown.map((e) => e.name).join("・") ===
+      "星屑グランプリ・遊び広場・ギャンブルホール・決闘場・ショップ・試し跳びの庭",
+    shown.map((e) => e.name).join("・"));
+  for (const e of shown) {
+    check(`案内「${e.name}」を閉じる・退出すると案内広場へ戻る`,
+      guideCloseDecision(e.action, e.action, idle) === "reopen",
+      `action=${e.action} decision=${guideCloseDecision(e.action, e.action, idle)}`);
+  }
+  // 決闘: 試合・観戦へ入るためのロビー閉じでは戻りを保留し、
+  // 試合を出てロビーを閉じたときに案内広場へ戻る
+  check("決闘の試合開始・観戦開始では案内への戻りを保留する",
+    guideCloseDecision("arena", "arena",
+      { inMatch: true, spectating: false }) === "defer" &&
+    guideCloseDecision("arena", "arena",
+      { inMatch: false, spectating: true }) === "defer" &&
+    guideCloseDecision("arena", "arena", idle) === "reopen",
+    "");
+  // 案内から始めていない閉じ方・別の画面の閉じ方では戻らない
+  const actions = shown.map((e) => e.action) as GuideAction[];
+  check("案内から始めていない画面を閉じても案内広場は開かない",
+    actions.every((a) => guideCloseDecision(null, a, idle) === "none") &&
+    actions.every((a) => actions
+      .filter((b) => b !== a)
+      .every((b) => guideCloseDecision(a, b, idle) === "none")),
+    "");
+  // 決闘場の開始操作: 開放後は機械戦へ実際に入場でき、
+  // 退出で試合状態が解ける（未開放の拒否は上の新規状態）
+  const arenaIn = all.enterCpuArena(1, "cpu", 2, "all", 0);
+  const inMatchNow = all.inMatch();
+  const deferNow = guideCloseDecision("arena", "arena",
+    { inMatch: inMatchNow, spectating: all.isSpectating() });
+  all.leaveArena();
+  check("決闘場の開始操作で試合へ入り退出で解ける",
+    arenaIn === true && inMatchNow === true &&
+    deferNow === "defer" && all.inMatch() === false &&
+    guideCloseDecision("arena", "arena",
+      { inMatch: all.inMatch(),
+        spectating: all.isSpectating() }) === "reopen",
+    `入場=${arenaIn} 試合中=${inMatchNow}`);
+  // 試し跳びの庭の開始・退出操作: 開放後は実際に入れて、
+  // 集いの広間へ戻る操作で庭状態が解ける
+  const allSeen = capture(all);
+  // emitHud は実時間160ms間引き。simでは dirty() と同じ
+  // 強制フラグで表示状態を読み直す
+  const readHud = () => {
+    all.lastHudAt = 0;
+    all.emitHud();
+    return allSeen.hud;
+  };
+  all.enterPractice();
+  const inPracticeNow = readHud()?.inPractice === true;
+  all.returnToWorkshop();
+  readHud();
+  check("試し跳びの庭の開始操作で入り退出で集いの広間へ戻る",
+    inPracticeNow && allSeen.hud?.inPractice === false,
+    `入場=${inPracticeNow} 退出後=${allSeen.hud?.inPractice}`);
+  // ショップの開始条件: 2階クリア前は閉じ、クリア後は開く
+  check("ショップは2階クリアで開放され開始できる",
+    g.shopUnlocked() === false && all.shopUnlocked() === true,
+    "");
 }
 
 // ---------- first lap: displayed breakdown = purse delta ----------
