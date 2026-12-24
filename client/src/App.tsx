@@ -1056,6 +1056,7 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackState, setFeedbackState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [feedbackReason, setFeedbackReason] = useState("");
   const [settingsFrom, setSettingsFrom] = useState<"hud" | "pause" | "title">("hud");
   const [measurementOn, setMeasurementOn] = useState(false);
   const [measurementReport, setMeasurementReport] =
@@ -6253,7 +6254,7 @@ export function App() {
                   </>
                 )}
               </div>
-              <div className="mt-5 rounded-2xl bg-white/8 px-4 py-3 ring-1 ring-[#c9a227]/60">
+              <div className="mt-5 rounded-2xl bg-[#141b3d] px-4 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="text-[17px] font-black text-[#e3c565]">フィードバック</div>
                 <p className="mt-0.5 text-[14px] font-bold leading-relaxed text-white/70">
                   バグ・気になった点・ほしい遊びを書いて送れる。名前は表示名だけ一緒に送られる。
@@ -6277,12 +6278,15 @@ export function App() {
                   className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white active:scale-[0.98] disabled:opacity-40"
                   onClick={() => {
                     setFeedbackState("sending");
+                    setFeedbackReason("");
                     void api.sendFeedback({
+                      playerId: playerIdRef.current,
+                      secret: secretRef.current,
                       name: playerNameRef.current,
                       text: feedbackText.trim(),
                     }).then((r) => {
                       if (r.ok) { setFeedbackState("sent"); setFeedbackText(""); }
-                      else setFeedbackState("error");
+                      else { setFeedbackState("error"); setFeedbackReason(r.reason); }
                     }).catch(() => setFeedbackState("error"));
                   }}
                 >
@@ -6295,7 +6299,7 @@ export function App() {
                 )}
                 {feedbackState === "error" && (
                   <p role="status" className="mt-1.5 text-[14.5px] font-black text-[#ff8a80]">
-                    送信できなかった。少し待ってからもう一度送ってほしい
+                    {feedbackReason || "フィードバックを送信できなかった。少し待ってからもう一度送ってほしい"}
                   </p>
                 )}
               </div>

@@ -3235,19 +3235,80 @@ export const Actions = {
     description:
       "Stores a free-text feedback report from the settings screen of コインゴースト アスレワールド so the developer can read what players found.",
     request: z.object({
+      playerId: playerIdSchema.optional(),
+      secret: secretSchema.optional(),
       name: z.string().max(16).default(""),
       text: z.string().trim().min(1).max(1000),
     }),
-    response: z.object({ ok: z.boolean() }),
+    response: z.object({ ok: z.boolean(), reason: z.string() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
+      // Display name follows the same rule as chat/presence
+      // (cleanName: control chars stripped, 12-char cap, empty
+      // falls back to 名無しの狐) instead of storing the raw
+      // client claim. One send per sender per 30s: long enough
+      // to stop flooding the feedback list, short enough that a
+      // player who spots a second bug right after sending is
+      // only briefly held. Senders without a playerId are held
+      // by their cleaned display name.
+      const name = cleanName(args.name);
+      const playerId = args.playerId ?? "";
+      // A claimed playerId must prove itself with the device
+      // secret when that identity is already registered, so
+      // feedback cannot be filed under another fox's name or
+      // used to spend their 30s slot.
+      if (playerId && !args.secret)
+        return {
+          ok: false,
+          reason:
+            "フィードバックの送信者を確認できなかった。塔へ入り直してからもう一度送ってほしい",
+        };
+      if (playerId && args.secret) {
+        const playerRows = await db
+          .select()
+          .from(schema.onlinePlayers)
+          .where(eq(schema.onlinePlayers.id, playerId))
+          .limit(1);
+        const verdict = await secretVerdict(
+          ctx,
+          playerRows[0],
+          playerId,
+          args.secret,
+        );
+        if (verdict === "bad")
+          return {
+            ok: false,
+            reason:
+              "フィードバックの送信者を確認できなかった。塔へ入り直してからもう一度送ってほしい",
+          };
+      }
+      const now = Date.now();
+      const recent = await db
+        .select()
+        .from(schema.feedback)
+        .where(
+          playerId
+            ? eq(schema.feedback.playerId, playerId)
+            : and(
+                eq(schema.feedback.playerId, ""),
+                eq(schema.feedback.name, name),
+              ),
+        )
+        .orderBy(desc(schema.feedback.at))
+        .limit(1);
+      if (recent[0] && now - recent[0].at < 30_000)
+        return {
+          ok: false,
+          reason:
+            "フィードバックは30秒に1回まで送れる。少し待ってからもう一度送ってほしい",
+        };
       await db.insert(schema.feedback).values({
-        playerId: "",
-        name: args.name,
+        playerId,
+        name,
         text: args.text,
-        at: Date.now(),
+        at: now,
       });
-      return { ok: true };
+      return { ok: true, reason: "" };
     },
   }),
 
