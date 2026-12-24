@@ -16319,7 +16319,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     return this.duelFound() || this.save.rebirths > 0;
   }
   private duelLockedToast() {
-    this.toast("決闘場は3ステージに着いてから。まずは左の工房から右へ登ろう");
+    // no duel wording here: this refusal can be reached
+    // before discovery, and the name itself stays hidden
+    this.toast("3ステージに着いてから。まずは左の工房から右へ登ろう");
     this.sfx("deny");
   }
   // fit the two held weapons to the duel's weapon rule:
@@ -17118,7 +17120,8 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   // a match ends at the target KO count: back to the duel
   // lobby (the panel), not another silent respawn loop
-  private endMatch(won: boolean, detail: string) {
+  private endMatch(won: boolean, detail: string,
+      winnerName?: string) {
     if (this.matchOver) return;
     this.matchOver = true;
     if (this.ratedCpuFallback() && !this.ratedCpuResult) {
@@ -17137,12 +17140,25 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.earnCoins(reward);
       void reward; // cg-no-earn-display: purse total only
     }
-    // who won, written out, held on screen a few seconds —
-    // then the fox flies to the gathering hall (the lobby)
+    // who won, written out with the winner's name, held on
+    // screen a few seconds — then the fox flies to the
+    // gathering hall (the lobby). The result line bypasses
+    // the toast pace: the final KO's own toast lands the
+    // same tick and used to swallow the winner display.
+    const winner = winnerName ?? (won
+      ? (this.save.playerName || skinById(this.save.skin).name)
+      : this.arenaMode === "cpu" ? this.bots[0]?.name
+      : this.arenaMode === "teamCpu"
+        ? this.bots.filter((b) => b.team === 1)
+            .map((b) => b.name).join("・")
+        : this.opponentName || undefined);
     this.banner = won ? "勝利！" : "敗北…";
     this.bannerUntil = this.time + 3.2;
     this.sfx(won ? "clear" : "die");
-    this.toast(`${detail} 集いの広間へ戻るよ`);
+    this.toastCd = 0;
+    this.toast(winner
+      ? `${winner}の勝利！ ${detail} 集いの広間へ戻るよ`
+      : `${detail} 集いの広間へ戻るよ`);
     this.hallAt = this.time + 3.0;
     this.emitHud();
   }
@@ -17172,6 +17188,15 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.bannerUntil = this.time + 1.8;
     this.emitHud();
   }
+  // the names on one CPU side, for the winner display
+  private cpuTeamNames(team: number): string {
+    const names = this.bots.filter((b) => b.team === team)
+      .map((b) => b.name.replace("（味方）", ""));
+    if (team === 0)
+      names.unshift(this.save.playerName ||
+        skinById(this.save.skin).name);
+    return names.join("・");
+  }
   private checkCpuMatchEnd() {
     if (!this.cpuMode() || this.matchOver) return;
     const target = this.matchTarget();
@@ -17181,7 +17206,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         const champ = [...this.bots].sort((a, b) =>
           b.kills - a.kills)[0];
         if (champ && champ.kills > this.myMatchKills)
-          this.endMatch(false, `時間切れ。${champ.name}が${champ.kills}回倒して勝った`);
+          this.endMatch(false,
+            `時間切れ。${champ.name}が${champ.kills}回倒して勝った`,
+            champ.name);
         else
           this.endMatch(true, `時間切れ。${this.myMatchKills}回倒して勝った！`);
         return;
@@ -17192,9 +17219,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       const enemy = this.bots.filter((b) => b.team === 1)
         .reduce((a, b) => a + b.kills, 0);
       if (enemy > ally)
-        this.endMatch(false, `時間切れ。${ally} - ${enemy} で負けた`);
+        this.endMatch(false, `時間切れ。${ally} - ${enemy} で負けた`,
+          this.cpuTeamNames(1));
       else
-        this.endMatch(true, `時間切れ。${ally} - ${enemy} で勝った！`);
+        this.endMatch(true, `時間切れ。${ally} - ${enemy} で勝った！`,
+          this.cpuTeamNames(0));
       return;
     }
     if (this.arenaMode === "ffaCpu") {
@@ -17202,7 +17231,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.endMatch(true, `8人乱戦で勝った！ ${this.myMatchKills}回倒した`);
       else {
         const champ = this.bots.find((b) => b.kills >= target);
-        if (champ) this.endMatch(false, `${champ.name}が${champ.kills}回倒して勝った`);
+        if (champ) this.endMatch(false,
+          `${champ.name}が${champ.kills}回倒して勝った`, champ.name);
       }
       return;
     }
@@ -17211,9 +17241,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     const enemy = this.bots.filter((b) => b.team === 1)
       .reduce((a, b) => a + b.kills, 0);
     if (ally >= target)
-      this.endMatch(true, `${ally} - ${enemy} で勝った！`);
+      this.endMatch(true, `${ally} - ${enemy} で勝った！`,
+        this.cpuTeamNames(0));
     else if (enemy >= target)
-      this.endMatch(false, `${ally} - ${enemy} で負けた`);
+      this.endMatch(false, `${ally} - ${enemy} で負けた`,
+        this.cpuTeamNames(1));
   }
   private checkOnlineMatchEnd(actorId: string, actorName: string) {
     if (!this.onlineMode() || this.matchOver) return;
@@ -17229,9 +17261,20 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (team === this.myTeam) mine += k;
         else theirs += k;
       }
-      if (mine >= target) this.endMatch(true, `${mine} - ${theirs} で勝った！`);
+      const teamNames = (team: number) => [
+        ...(team === this.myTeam
+          ? [this.save.playerName ||
+             skinById(this.save.skin).name] : []),
+        ...[...this.pvpFighters.values()]
+          .filter((f) => f.team === team && f.id !== this.myPlayerId)
+          .map((f) => f.name),
+      ].join("・");
+      if (mine >= target)
+        this.endMatch(true, `${mine} - ${theirs} で勝った！`,
+          teamNames(this.myTeam));
       else if (theirs >= target)
-        this.endMatch(false, `${mine} - ${theirs} で負けた`);
+        this.endMatch(false, `${mine} - ${theirs} で負けた`,
+          teamNames(1 - this.myTeam));
       return;
     }
     const k = this.matchKills.get(actorId) ?? 0;
@@ -17239,7 +17282,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (actorId === this.myPlayerId)
       this.endMatch(true, `${k}回倒して勝った！`);
     else
-      this.endMatch(false, `${actorName}が${k}回倒して勝った`);
+      this.endMatch(false, `${actorName}が${k}回倒して勝った`,
+        actorName);
   }
   private spawnBots() {
     const diff = this.cpuDifficulty;
