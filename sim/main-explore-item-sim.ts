@@ -11,7 +11,7 @@ const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), 
 {
   const floorTech: Record<number, string> = {
     1: "double", 2: "triple", 3: "dash", 4: "glide",
-    5: "wallkick", 6: "wallkick", 7: "glide", 8: "wallkick",
+    5: "rope", 6: "rope", 7: "glide", 8: "rope",
   };
   const tier2 = G.EXPLORE_REWARDS.filter((d: any) => d.tier === 2);
   check("探索の技強化はその階の技まで",
@@ -25,7 +25,7 @@ const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), 
     typeof g.exploreTechMul === "function" &&
     g.exploreTechMul("double") >= 1.08 &&
     g.exploreTechMul("dash") >= 1.08 &&
-    g.exploreTechMul("wallkick") >= 1.08,
+    g.exploreTechMul("rope") >= 1.08,
     `coin=${g.exploreRewardMul()} tech=${typeof g.exploreTechMul === "function" ? g.exploreTechMul("dash") : "なし"}`);
 }
 
@@ -44,11 +44,15 @@ const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), 
 
 // 3. 壁キックはどこの壁でも可能（刻み壁でない通常の壁で成立）
 {
-  const g = makeGame(["double", "triple", "dash", "glide", "wallkick"]);
+  const g = makeGame(["double", "triple", "dash", "glide", "rope"]);
   // 1階工房の西壁（通常の壁・刻みなし）の東面に張り付いて跳ぶ
   const wall = g.scene.solids.find((s: any) =>
     s.x === 0 && s.h > 1000 && !s.icon);
+  // 滑空が開くと壁キックより滑空が優先される仕様のため、
+  // 壁キック単体を測るこの検査では滑空を切っておく
+  g.save.glideAuto = false;
   g.px = wall.x + wall.w + 2; g.py = wall.y + 600;
+  g.airStartY = g.py;
   g.vx = 0; g.vy = 200; g.grounded = false; g.facing = -1; g.airJumps = 2;
   const vyBefore = g.vy;
   step(g, { left: true, jump: true });
