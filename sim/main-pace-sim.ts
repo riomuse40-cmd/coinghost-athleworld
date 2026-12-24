@@ -1117,6 +1117,7 @@ if (!ONLY || ONLY === "cause") {
       `技なし・OFFで迂回できないことは techgate-sim の6F煙突で別途実証。` +
       `購入順末尾=${r.floors.find((f: any) => f.floor === 5)?.purchases.slice(-1)[0] ?? ""}) ` +
       `報酬間隔最大${r.rewardGapMax.toFixed(1)}秒`);
+    console.log(`自動通し回復: ${JSON.stringify(r.recovered ?? [])}`);
     check("自動通し 詰まりなしで頂上到達",
       r.ok === true && r.stuck === null, `stuck=${r.stuck}`);
     check("自動通し 二段ジャンプ25〜35分",
