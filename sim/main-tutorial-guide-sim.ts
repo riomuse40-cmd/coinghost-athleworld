@@ -31,17 +31,19 @@ const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), 
     `guide=${JSON.stringify(guide.map((d: any) => [d.x, d.y, d.label]))}`);
   check("案内広場パネルに体験入口がある",
     app.includes("案内広場") && app.includes("guidePanel") &&
-    app.includes("星屑グランプリを体験する") &&
-    app.includes("遊び広場を体験する") &&
-    app.includes("ギャンブルホールを体験する"),
+    app.includes("ゲームを遊ぶ") &&
+    app.includes("play: () => openRace()") &&
+    app.includes("play: () => openPlay()") &&
+    app.includes("play: () => openGamble()"),
     "案内広場パネルと体験ボタンの有無");
 }
 
 // 3. 未開放機能は案内広場でも表示しない
 check("未開放の決闘・ショップ・庭は案内広場に出ない",
-  app.includes("hud?.duelFound && (") &&
-  /guidePanel[\s\S]{0,4000}shopUnlocked && \(/.test(app) &&
-  /guidePanel[\s\S]{0,6000}hud\?\.crown && \(/.test(app),
+  app.includes("show: !!hud?.duelFound") &&
+  app.includes("show: shopUnlocked") &&
+  app.includes("show: !!hud?.practiceUnlocked") &&
+  app.includes(".filter((g) => g.show)"),
   "案内広場の開放条件分岐を確認");
 
 coreRegression();

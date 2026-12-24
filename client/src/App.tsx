@@ -60,6 +60,7 @@ EMOTE_SHOP,
 PRACTICE_ZONES,
 onlineRetryDelay,
 onlineStatusText,
+visiblePlaceFor,
 } from "./game";
 import { RaceScreen } from "./race-ui";
 import { KART_QUALITY_OPTIONS } from "./race";
@@ -1604,6 +1605,18 @@ export function App() {
     "skin" | "pet" | "hat" | "outfit" | "weapon" | "effect" | "emote"
   >("skin");
   const lobbyPausedRef = useRef(false);
+  // a game started from the guide plaza returns to the
+  // guide panel when it closes (cg-tutorial-first-loop-1225)
+  const guideReturnRef = useRef(false);
+  const reopenGuide = useCallback(() => {
+    if (!guideReturnRef.current) return;
+    guideReturnRef.current = false;
+    setGuidePanel(true);
+    if (startedRef.current && gameRef.current) {
+      gameRef.current.setPaused(true);
+      lobbyPausedRef.current = true;
+    }
+  }, []);
   type TradeState = ApiResponse<typeof api, "tradeSync">;
   const [trade, setTrade] = useState<TradeState | null>(null);
   const [tradeBusy, setTradeBusy] = useState(false);
@@ -3930,7 +3943,8 @@ export function App() {
       racePausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-  }, []);
+    reopenGuide();
+  }, [reopenGuide]);
   const openPlay = useCallback((versusFirst = false) => {
     if (gameRef.current?.inMatch()) {
       showToast("決闘の試合中は遊び広場に行けない。決着がついてからね");
@@ -3949,7 +3963,8 @@ export function App() {
       playPausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-  }, []);
+    reopenGuide();
+  }, [reopenGuide]);
   const openGamble = useCallback(() => {
     if (gameRef.current?.inMatch()) {
       showToast("決闘の試合中はギャンブルホールに行けない。決着がついてからね");
@@ -3985,7 +4000,8 @@ export function App() {
       gamblePausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-  }, []);
+    reopenGuide();
+  }, [reopenGuide]);
   const openLobby = useCallback(
     (kind: "shop" | "trade" | "wardrobe" | "arena" | "race" | "play" | "gamble" | "guide") => {
       if (kind === "race") {
@@ -4043,7 +4059,8 @@ export function App() {
       lobbyPausedRef.current = false;
       gameRef.current?.setPaused(false);
     }
-  }, []);
+    reopenGuide();
+  }, [reopenGuide]);
   // ショップは2階クリアで開放され、開放後はどこからでも:
   // title, pause, settings, map, online, help, trade,
   // mid-course — one door, B key too. Before the unlock and
@@ -5319,7 +5336,7 @@ export function App() {
             <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 ">
               <div className="text-[28px] font-black tracking-wide text-[#1d2b45]">ポーズ</div>
               <p className="mt-1 text-[16px] font-bold leading-relaxed text-[#607d8b]">
-                {hud ? `${hud.place} ・ ${hud.objective}` : ""}
+                {hud ? hud.place + (hud.objective ? ` ・ ${hud.objective}` : "") : ""}
               </p>
               {/* stuck escape first: visible without scrolling */}
               <button
@@ -6977,7 +6994,7 @@ export function App() {
                               {p.crown ? " ★" : ""}
                             </span>
                             <span className="block text-[13.5px] font-bold text-[#607d8b]">
-                              {p.place || "塔のどこか"} ・ 紋章{p.emblems}/6
+                              {visiblePlaceFor(p.place, !!hud?.duelFound, !!hud?.practiceUnlocked)} ・ 紋章{p.emblems}/6
                               {p.emote && p.emote !== "\u0001" ? ` ・ 「${p.emote}」` : ""}
                             </span>
                           </span>
@@ -7575,7 +7592,7 @@ export function App() {
                     <p className="mt-0.5 text-[14.5px] font-bold leading-relaxed text-white/85">{g.guideDesc}</p>
                     <button type="button" aria-label={`${g.name}のゲームを遊ぶ`}
                       className="mt-2 rounded-full bg-white px-5 py-2.5 text-[16px] font-black text-[#1d2b45] active:scale-[0.98]"
-                      onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } g.play(); }}>
+                      onClick={() => { setGuidePanel(false); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } guideReturnRef.current = ["星屑グランプリ", "遊び広場", "ギャンブルホール", "ショップ"].includes(g.name); g.play(); }}>
                       ゲームを遊ぶ
                     </button>
                   </div>
@@ -8061,7 +8078,7 @@ export function App() {
                       .filter((pl) => pl.id !== playerId)
                       .map((pl) => (
                         <option key={pl.id} value={pl.id}>
-                          {pl.name}（{pl.place}）
+                          {pl.name}（{visiblePlaceFor(pl.place, !!hud?.duelFound, !!hud?.practiceUnlocked)}）
                         </option>
                       ))}
                   </select>
