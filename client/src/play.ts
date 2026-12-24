@@ -3242,6 +3242,92 @@ export const GAMBLE_ITEMS: GambleItemDef[] = GAMBLE_ITEM_NAMES.flatMap(
 );
 export const gambleItemBonus = (distinctOwned: number): number =>
   1 + Math.min(GAMBLE_ITEMS.length, Math.max(0, distinctOwned)) * 0.003;
+
+// One plaza round's settlement, as a pure function of the
+// score and the bonuses in force (2026-12-25: lifted out
+// of the plaza screen so the shipped arithmetic itself is
+// what the reloop sim asserts; every constant is the one
+// the screen already used). The bonus stack (rival win
+// multiplier, streak, collection, gamble items, gear,
+// featured day) caps at 1.18x — or the rival multiplier
+// itself when that is larger — and a loss or draw never
+// returns the fee or more, however much is stacked. The
+// reward moves in log space, so a huge all-in fee settles
+// at the same multiplier as a 100-coin one.
+export interface PlaySettlement {
+  outcome: "win" | "lose" | "draw";
+  rewardMult: number;
+  rewardLog: number; // -1 = nothing comes back
+  streakAfter: number;
+  streakBonus: number;
+  collectionBonus: number;
+  bonusRaw: number;
+  bonusCap: number;
+}
+export function playSettlement(args: {
+  score: number;
+  rivalScore: number;
+  rivalWinMul: number;
+  feeLog: number;
+  streakBefore: number;
+  gearPower: number;
+  collectionCount: number;
+  gambleItemCount: number;
+  featured: boolean;
+}): PlaySettlement {
+  const outcome = args.score > args.rivalScore ? "win"
+    : args.score < args.rivalScore ? "lose" : "draw";
+  const streakAfter = outcome === "win" ? args.streakBefore + 1 : 0;
+  const streakBonus = outcome === "win"
+    ? Math.min(0.16, Math.max(0, streakAfter - 1) * 0.04) : 0;
+  const collectionBonus = playCollectionBonus(args.collectionCount) *
+    gambleItemBonus(args.gambleItemCount);
+  const winMul = outcome === "win" ? args.rivalWinMul
+    : outcome === "draw" ? 1.05 : 1;
+  const bonusRaw = winMul * (1 + streakBonus) * collectionBonus *
+    playGearRewardBonus(args.gearPower) *
+    (args.featured ? PLAY_FEATURED_BONUS : 1);
+  const bonusCap = Math.max(1.18, winMul);
+  const outcomeCap = outcome === "win" ? PLAY_MAX_MULT
+    : outcome === "draw" ? 0.98 : 0.92;
+  const rewardMult = Math.min(outcomeCap,
+    playMatchRewardMult(args.score, args.rivalScore) *
+    Math.min(bonusCap, bonusRaw));
+  return {
+    outcome, rewardMult,
+    rewardLog: rewardMult > 0
+      ? args.feeLog + Math.log10(rewardMult) : -1,
+    streakAfter, streakBonus, collectionBonus, bonusRaw, bonusCap,
+  };
+}
+
+// One live plaza session at a time, settled exactly once.
+// The screen's finish path had no such gate: a game that
+// reported its end twice before the next render would
+// have been paid twice, and a double-tapped start would
+// have charged the fee twice. begin/settle/cancel answer
+// whether the caller may proceed; identity is the session
+// object itself, so a stale finish from a previous round
+// can never settle the current one.
+export class PlaySessionGate {
+  private active: object | null = null;
+  canBegin(): boolean { return this.active === null; }
+  begin(session: object): boolean {
+    if (this.active !== null) return false;
+    this.active = session;
+    return true;
+  }
+  settle(session: object | null): boolean {
+    if (session === null || this.active !== session) return false;
+    this.active = null;
+    return true;
+  }
+  cancel(session: object | null): boolean {
+    if (session === null || this.active !== session) return false;
+    this.active = null;
+    return true;
+  }
+}
 // 星屑クラッシュの墜落点。10%は打ち上げ直後に墜落し、
 // 残りは1.06/(1-v) で引く: P(墜落点>m)=0.9 (m<1.06)、
 // 0.954/m (m>=1.06)。降りる倍率によらず還元率は

@@ -41,11 +41,10 @@ import {
 PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_PUBLISHED, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
-PLAY_RIVAL_TARGET, gambleItemBonus, gambleItemValueLog, gearEffectText,
-playCollectionBonus, playMatchRewardMult, playFeaturedKind,
+PLAY_RIVAL_TARGET, PlaySessionGate, gambleItemValueLog, gearEffectText,
+playSettlement, playFeaturedKind,
 playRivalRatingFactor,
-PLAY_FEATURED_BONUS,
-playGearById, playGearRewardBonus,
+playGearById,
 playLeague, PUTT_TOURS, PUTT_UPGRADES, puttCalmMul, puttChargeMul,
 FISH_DEFS, FISH_SPOTS, FISH_UPGRADES, FISH_PATTERN_NAME, FISH_RARITY_NAME,
 fishCatchPts, fishConvertScore, fishFightStart, fishFightStep,
@@ -365,10 +364,15 @@ export function PlayScreen(props: PlayScreenProps) {
   const gearId = props.playGear[tab] ?? "";
   const gear = playGearById(gearId);
 
+  // one live session, settled exactly once (play.ts gate):
+  // a double-tapped start must not charge the fee twice and
+  // a game reporting its end twice must not be paid twice
+  const gateRef = useRef(new PlaySessionGate());
   const start = (feeOverrideLog?: number) => {
     // quality gate: unpublished games cannot start, even
     // if some stale tab state points at one
     if (!PLAY_PUBLISHED.has(tab)) return;
+    if (!gateRef.current.canBegin()) return;
     if (feeOverrideLog === undefined && fee === "all" && !allInAsk) {
       setAllInAsk(true);
       return;
@@ -425,7 +429,9 @@ export function PlayScreen(props: PlayScreenProps) {
     setResult(null);
     setQuitAsk(false);
     setAllInAsk(false);
-    setSession({ kind: tab, feeLog: paidLog, rival });
+    const nextSession = { kind: tab, feeLog: paidLog, rival };
+    if (!gateRef.current.begin(nextSession)) return;
+    setSession(nextSession);
   };
   const startRef = useRef(start);
   startRef.current = start;
@@ -435,46 +441,29 @@ export function PlayScreen(props: PlayScreenProps) {
   sessionRef.current = session;
   const finish = useCallback(
     (kind: PlayKind, sessionFeeLog: number, score: number, ratio: number, note: string) => {
-      const rival = sessionRef.current?.rival;
-      const outcome: "win" | "lose" | "draw" = !rival ? "draw"
-        : score > rival.score ? "win"
-        : score < rival.score ? "lose" : "draw";
+      // settle exactly once: only the live session of this
+      // kind may finish, and the gate closes behind it, so
+      // a duplicate end report can never pay twice
+      const live = sessionRef.current;
+      if (!live || live.kind !== kind) return;
+      if (!gateRef.current.settle(live)) return;
+      const rival = live.rival;
       const gearPower = playGearById(
         propsRef.current.playGear[kind] ?? "").power;
       void ratio; // per-game ratio no longer settles pay
-      const baseMult = playMatchRewardMult(
-        score, rival?.score ?? 0);
-      const streakAfter = outcome === "win"
-        ? propsRef.current.playStreak + 1 : 0;
-      const streakBonus = outcome === "win"
-        ? Math.min(0.16, Math.max(0, streakAfter - 1) * 0.04) : 0;
-      const collectionBonus = playCollectionBonus(
-        propsRef.current.ownedPlayCollection.length) *
-        gambleItemBonus(
-          Object.keys(propsRef.current.gambleItems).length);
+      const featured = kind === playFeaturedKind();
+      const settled = playSettlement({
+        score, rivalScore: rival.score, rivalWinMul: rival.winMul,
+        feeLog: sessionFeeLog,
+        streakBefore: propsRef.current.playStreak, gearPower,
+        collectionCount: propsRef.current.ownedPlayCollection.length,
+        gambleItemCount: Object.keys(propsRef.current.gambleItems).length,
+        featured,
+      });
+      const { outcome, streakAfter, streakBonus,
+        collectionBonus, bonusRaw, bonusCap, rewardLog } = settled;
       const drops = PLAY_GAMBLE_KINDS.includes(kind)
         ? propsRef.current.onGambleDrop(outcome, ratio) : [];
-      const featured = kind === playFeaturedKind();
-      // Bonus stack cap (2026-12-20): gear, streak,
-      // collection, gamble items and the featured bonus
-      // together may tilt a session but never erase
-      // losing — the whole product caps at 1.18x (or the
-      // rival win multiplier itself when that is larger,
-      // so beating a stronger rival still pays its rate).
-      const winMul = outcome === "win" ? (rival?.winMul ?? 1.15)
-        : outcome === "draw" ? 1.05 : 1;
-      const bonusRaw = winMul * (1 + streakBonus) *
-        collectionBonus * playGearRewardBonus(gearPower) *
-        (featured ? PLAY_FEATURED_BONUS : 1);
-      const bonusCap = Math.max(1.18, winMul);
-      // a loss or draw never returns the fee or more,
-      // however much gear/collection bonus is stacked
-      const outcomeCap = outcome === "win" ? PLAY_MAX_MULT
-        : outcome === "draw" ? 0.98 : 0.92;
-      const rewardMult = Math.min(
-        outcomeCap, baseMult * Math.min(bonusCap, bonusRaw));
-      const rewardLog = rewardMult > 0
-        ? sessionFeeLog + Math.log10(rewardMult) : -1;
       const best = score > (propsRef.current.playBest[kind] ?? 0) && score > 0;
       const delta = propsRef.current.onReward(kind, score, rewardLog, {
         outcome, rivalRating: rival?.rating ?? 1500,
@@ -599,7 +588,10 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="本当にやめて遊び広場へ戻る"
                 className="rounded-full bg-[#c62828] px-4 py-2 text-[17px] font-black text-white"
-                onClick={() => { setSession(null); setQuitAsk(false); }}
+                onClick={() => {
+                  gateRef.current.cancel(sessionRef.current);
+                  setSession(null); setQuitAsk(false);
+                }}
               >
                 やめる
               </button>
