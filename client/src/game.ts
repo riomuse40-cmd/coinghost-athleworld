@@ -7303,14 +7303,29 @@ export interface TerrainPaint {
   x: number; y: number; w: number; h: number;
   kind: string; star: boolean; opacity: number;
 }
+// A tall pillar or seal wall: painted after the shelves
+// (2026-12-25) so a shelf that meets or crosses its span
+// ends at the pillar's faces instead of running through
+// the pillar in the picture (user screenshot judgement
+// 「足場も柱を貫通して見える」). drawSolids paints in
+// exactly this order: everything else first, tall
+// pillars and seal walls last.
+export const isTallPillar = (
+  s: WallRect & { kind: string },
+): boolean =>
+  (s.kind === "brick" || s.kind === "seal") &&
+  s.h >= 100 && s.w <= 90;
 export function terrainPaintPlan(
   solids: readonly (WallRect & { kind: string; star?: boolean })[],
   fakeWalls: readonly WallRect[],
 ): TerrainPaint[] {
   const out: TerrainPaint[] = [];
-  for (const sol of solids)
-    out.push({ x: sol.x, y: sol.y, w: sol.w, h: sol.h,
-      kind: sol.kind, star: !!sol.star, opacity: 1 });
+  for (const pass of [0, 1])
+    for (const sol of solids) {
+      if ((isTallPillar(sol) ? 1 : 0) !== pass) continue;
+      out.push({ x: sol.x, y: sol.y, w: sol.w, h: sol.h,
+        kind: sol.kind, star: !!sol.star, opacity: 1 });
+    }
   for (const fw of fakeWalls)
     out.push({ x: fw.x, y: fw.y, w: fw.w, h: fw.h,
       kind: "fakewall", star: false, opacity: 1 });
@@ -23524,6 +23539,52 @@ if ((this.save.quality === "auto" || this.normal) &&
     return best;
   }
 
+  // The body's picture is wider than its collision box:
+  // the tail plume reaches ~24px behind the box and the
+  // face ~12px in front, the ears ~16px over the top.
+  // Pressed against a pillar the collision box stops at
+  // the face (measured: penetration 0 from every side)
+  // but the picture sank into the stone — the user's
+  // 2026-12-25 screenshot judgement 「壁を貫通している」.
+  // The drawing (never the physics) shifts away from a
+  // tall wall face by exactly the picture's overhang,
+  // easing in as the gap closes and fading at the
+  // wall's top and bottom edges so passing a corner
+  // never pops. Away from walls the offset is 0 and the
+  // picture sits exactly on the box.
+  private wallDrawOffset(): { x: number; y: number } {
+    let ox = 0, oy = 0;
+    const behind = 24, front = 12;
+    const extL = this.facing === 1 ? behind : front;
+    const extR = this.facing === 1 ? front : behind;
+    for (const sol of this.nearSolids()) {
+      if (sol.oneWay || !this.solidLive(sol)) continue;
+      if (!isTallPillar(sol)) continue;
+      // vertical overlap of the body with the wall,
+      // ramped over 24px at its top and bottom edges
+      const vOver = Math.min(this.py + PH, sol.y + sol.h) -
+        Math.max(this.py, sol.y);
+      if (vOver > 0) {
+        const ramp = Math.min(1, vOver / 24);
+        const gapL = this.px - (sol.x + sol.w); // wall left
+        const gapR = sol.x - (this.px + PW); // wall right
+        if (gapL >= -2 && gapL < extL)
+          ox = Math.max(ox, (extL - Math.max(0, gapL)) * ramp);
+        if (gapR >= -2 && gapR < extR)
+          ox = Math.min(ox, -(extR - Math.max(0, gapR)) * ramp);
+      }
+      // ears against an underside: shift the picture
+      // down by the ear overhang as the gap closes
+      const hOver = Math.min(this.px + PW, sol.x + sol.w) -
+        Math.max(this.px, sol.x);
+      const gapTop = this.py - (sol.y + sol.h);
+      if (hOver > 0 && gapTop >= -2 && gapTop < 16)
+        oy = Math.max(oy,
+          (16 - Math.max(0, gapTop)) * Math.min(1, hOver / 24));
+    }
+    return { x: ox, y: oy };
+  }
+
   private step(dt: number) {
     const [msa, msb] = this.win(
       this.idxMoversX, this.camX - 1000 - this.cullLeadL,
@@ -24490,6 +24551,19 @@ if ((this.save.quality === "auto" || this.normal) &&
         const m = this.idxMovers[mi] as Mover;
         collideY({ x: m.cx, y: m.cy, w: m.w, h: m.h, kind: "platform", oneWay: true });
       }
+    }
+    // Final push-out from tall pillars and seal walls
+    // (2026-12-25): resolving one solid can shove the
+    // body a few px into a pillar at a corner (a shelf
+    // landing beside a pillar face, a corner-correction
+    // nudge). The step never ends with the body inside
+    // a pillar or seal wall; the exit is the smallest
+    // penetration, never across the wall.
+    for (const s of candidates) {
+      if (!isTallPillar(s) || s.oneWay || !this.solidLive(s))
+        continue;
+      if (dropThrough(s)) continue;
+      if (this.overlap(s)) resolveDeep(s);
     }
     if (this.grounded) {
       this.airJumps = 0;
@@ -25936,11 +26010,70 @@ if ((this.save.quality === "auto" || this.normal) &&
     // and is still smooth at 60; the fox-margin clamp
     // below remains the hard guarantee.
     const kx = 1 - Math.exp(-this.frameDt * 15);
-    const ky = 1 - Math.exp(-this.frameDt * 13);
     this.camX += (clampedX - this.camX) * kx;
-    this.camY += (clampedY - this.camY) * ky;
     if (Math.abs(clampedX - this.camX) > viewW) this.camX = clampedX;
-    if (Math.abs(clampedY - this.camY) > viewH) this.camY = clampedY;
+    if (this.spectating || this.inArena) {
+      const ky = 1 - Math.exp(-this.frameDt * 13);
+      this.camY += (clampedY - this.camY) * ky;
+      if (Math.abs(clampedY - this.camY) > viewH) this.camY = clampedY;
+    } else if (Math.abs(clampedY - this.camY) > viewH) {
+      this.camY = clampedY; // teleport: seat at once
+    } else {
+      // Vertical dead zone (2026-12-25): the camera used to
+      // chase the fox's height at rate 13/s, so every jump
+      // in the gathering hall dragged the ground and the
+      // facilities up and down by the jump's whole height
+      // (measured: 192px for a plain jump, 459px for a
+      // triple, 51px in one 50ms frame — the user's video
+      // judgement 「揺れてるのわかる？」). Now the fox
+      // jumps inside a tall band and the frame does not
+      // move at all; only the part of a climb or fall that
+      // leaves the band pulls the camera, gently and with
+      // a per-second speed cap, and standing on the ground
+      // eases the frame back to its seat at the same gentle
+      // rate — landing never snaps it. The fox-margin and
+      // wall clamps below remain the hard guarantees.
+      const fy = this.py + PH / 2;
+      // the band hangs around the seat: ~300px of rise
+      // (a plain jump and most of a double) never moves
+      // the frame, and the fall back to the seat level
+      // does not either
+      const seatY = viewH * seat;
+      const topBand = Math.max(150, seatY - 300);
+      const botBand = Math.max(seatY + 24,
+        Math.min(seatY + 72, viewH - 140));
+      let wantY = this.camY;
+      // grounded: back to the seat, without the velocity
+      // look-ahead — reading lookY here dragged the frame
+      // down by the fall speed on the landing frame and
+      // back up as it decayed
+      if (this.grounded)
+        wantY = this.py + PH / 2 - viewH * seat;
+      else {
+        // look a couple of frames ahead: at low frame
+        // rates the fox rises ~45px a frame, and a pull
+        // that only starts at the band edge falls behind
+        // until the hard margin snaps the frame. The
+        // prediction starts the same gentle pull earlier;
+        // a plain jump's predicted apex stays in the band,
+        // so it still never moves the frame.
+        const predY = fy + this.vy *
+          Math.max(0.08, this.frameDt * 2.2);
+        if (predY < this.camY + topBand) wantY = predY - topBand;
+        else if (predY > this.camY + botBand)
+          wantY = predY - botBand;
+      }
+      // the band pull never leaves the compartment either
+      wantY = clampCameraToBounds(
+        this.camX, wantY, viewW, viewH, effBounds).y;
+      // slow enough that a jump arc is over before the
+      // frame has travelled far: the fox comes back into
+      // the band and the pull simply stops
+      const k = 1 - Math.exp(-this.frameDt * 2.2);
+      const cap = 420 * this.frameDt;
+      const dy = (wantY - this.camY) * k;
+      this.camY += Math.max(-cap, Math.min(cap, dy));
+    }
     // The fox is never off-screen. The compartment clamp
     // keeps neighbouring floors and the far side of a
     // seal wall out of view, but a glide, a fall between
@@ -25956,7 +26089,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       // or glide never pins the fox against the frame edge
       // while the smoothing catches up
       const mx = Math.min(140, viewW * 0.26);
-      const my = Math.min(120, viewH * 0.22);
+      // 64, not 120: the margin is the hard guarantee
+      // behind the dead zone's band (top edge 150), and
+      // at 120 it sat inside the gallery seat (fox centre
+      // 0.8 of the view), hard-moving the frame on every
+      // gallery jump the band was meant to absorb. At 64
+      // the band's gentle pull has room to work before
+      // the hard margin ever engages on a jump.
+      const my = Math.min(64, viewH * 0.12);
       if (fx < this.camX + mx) this.camX = fx - mx;
       if (fx > this.camX + viewW - mx) this.camX = fx - viewW + mx;
       if (fy < this.camY + my) this.camY = fy - my;
@@ -27198,7 +27338,12 @@ if ((this.save.quality === "auto" || this.normal) &&
         for (const sol of bucket)
           if (sol.stamp !== stamp) { sol.stamp = stamp; visible.push(sol); }
       }
-    visible.sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0));
+    // tall pillars and seal walls paint last (see
+    // isTallPillar): a shelf meeting a pillar ends at
+    // its faces instead of crossing it in the picture
+    visible.sort((a, b) =>
+      (isTallPillar(a) ? 1 : 0) - (isTallPillar(b) ? 1 : 0) ||
+      (a.idx ?? 0) - (b.idx ?? 0));
     for (const s of visible) {
       if (s.x + s.w < left || s.x > right || s.y > bottom || s.y + s.h < top) continue;
       if (!this.solidLive(s)) continue;
@@ -29286,7 +29431,12 @@ if ((this.save.quality === "auto" || this.normal) &&
         for (const sol of bucket)
           if (sol.stamp !== stamp) { sol.stamp = stamp; visible.push(sol); }
       }
-    visible.sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0));
+    // tall pillars and seal walls paint last (see
+    // isTallPillar): a shelf meeting a pillar ends at
+    // its faces instead of crossing it in the picture
+    visible.sort((a, b) =>
+      (isTallPillar(a) ? 1 : 0) - (isTallPillar(b) ? 1 : 0) ||
+      (a.idx ?? 0) - (b.idx ?? 0));
     for (const s of visible) {
       if (s.x + s.w < left || s.x > right || s.y > bottom || s.y + s.h < top) continue;
       if (!this.solidLive(s)) continue;
@@ -29532,15 +29682,20 @@ if ((this.save.quality === "auto" || this.normal) &&
             star4(ctx, s.x + s.w / 2, gy, 6);
           }
         }
-        const capGrad = ctx.createLinearGradient(0, s.y - 9, 0, s.y + 9);
+        // the cap stays inside the collision box
+        // (2026-12-25): it used to overhang 3px each side
+        // and 9px over the top, so feet standing on the
+        // pillar sank into its cap and a body pressed to
+        // its face overlapped the stone in the picture
+        const capGrad = ctx.createLinearGradient(0, s.y, 0, s.y + 12);
         capGrad.addColorStop(0, theme.trim);
         capGrad.addColorStop(0.55, theme.accent);
         capGrad.addColorStop(1, theme.deep);
         ctx.fillStyle = capGrad;
-        roundRect(ctx, s.x - 3, s.y - 9, s.w + 6, 17, 6);
+        roundRect(ctx, s.x, s.y, s.w, 12, 5);
         ctx.fill();
         ctx.fillStyle = "rgba(255,255,255,0.45)";
-        ctx.fillRect(s.x, s.y - 9, s.w, 3);
+        ctx.fillRect(s.x + 2, s.y, Math.max(0, s.w - 4), 3);
         if (s.icon && this.iconVisible(s.icon)) {
           // the technique that passes here, carved into the stone
           // (spelled out in パフォーマンス)
@@ -34095,6 +34250,11 @@ if ((this.save.quality === "auto" || this.normal) &&
   private drawPlayer() {
     if (this.invuln > 0 && Math.floor(this.time * 14) % 2 === 0) return;
     const ctx = this.ctx;
+    // the picture shifts off tall wall faces (see
+    // wallDrawOffset); physics never sees this
+    const wallOff = this.wallDrawOffset();
+    ctx.save();
+    ctx.translate(wallOff.x, wallOff.y);
     const arenaDead = this.inArena && this.pvpDead();
     if (arenaDead) ctx.globalAlpha = 0.35;
     const eframe = this.emoteFrame();
@@ -34540,6 +34700,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.drawHpBar(this.px + PW / 2, this.py - 16, this.pvpHp, this.myMaxHp(), true);
     }
     if (arenaDead) ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   private drawHpBar(
