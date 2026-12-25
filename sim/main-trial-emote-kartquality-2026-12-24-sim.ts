@@ -153,8 +153,11 @@ function hudOf(g: any) {
   check("おじぎは深く頭を下げる（回転が大きく跳ばない）",
     peak("ojigi", (p) => p.rot) > 0.8 &&
     peak("ojigi", (p) => -p.dy) < 20, "");
+  // その場で回るは縦軸回転 (2026-12-25): sxが細くなって反転し、
+  // 後ろ回転（rotの大回転）はしない
   check("その場回転は回り続けて横へ動かない",
-    peak("kurukuru", (p) => Math.abs(p.rot)) > Math.PI * 4 &&
+    peak("kurukuru", (p) => -p.sx) > -0.35 &&
+    peak("kurukuru", (p) => Math.abs(p.rot)) < 0.4 &&
     peak("kurukuru", (p) => Math.abs(p.dx)) < 12, "");
   check("手招きは前へ出て跳ばない",
     peak("beckon", (p) => p.dx) > 25 &&
