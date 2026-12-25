@@ -19,6 +19,7 @@ import {
 C4_COLS, C4_ROWS, c4BestCol, c4DropRow, c4RankedCols,
 c4WinCells, c4Winner, type C4Cell,
 } from "./versus-connect4";
+import { hbAllCandidates, hbFeedback, hbSecret } from "./versus-hitblow";
 import {
 boxAnswerCost, boxAnswerMul, boxBreakdown, boxFeintChance,
 boxGuardChance,
@@ -8224,36 +8225,6 @@ export function SkiGame({ light, perf, power, fee, onFinish }: CardGameProps) {
 }
 
 // ---------- 星屑数当て対決 ----------
-
-function hbFeedback(secret: number[], guess: number[]): { hit: number; blow: number } {
-  let hit = 0;
-  let blow = 0;
-  for (let i = 0; i < 4; i++) {
-    if (guess[i] === secret[i]) hit += 1;
-    else if (secret.includes(guess[i] as number)) blow += 1;
-  }
-  return { hit, blow };
-}
-function hbSecret(): number[] {
-  const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-  const out: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const idx = Math.floor(Math.random() * digits.length);
-    out.push(digits.splice(idx, 1)[0] as number);
-  }
-  return out;
-}
-function hbAllCandidates(): number[][] {
-  const out: number[][] = [];
-  for (let a = 0; a < 10; a++)
-    for (let b = 0; b < 10; b++)
-      if (b !== a)
-        for (let c = 0; c < 10; c++)
-          if (c !== a && c !== b)
-            for (let d = 0; d < 10; d++)
-              if (d !== a && d !== b && d !== c) out.push([a, b, c, d]);
-  return out;
-}
 
 export function HitBlowGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [guess, setGuess] = useState<number[]>([]);
