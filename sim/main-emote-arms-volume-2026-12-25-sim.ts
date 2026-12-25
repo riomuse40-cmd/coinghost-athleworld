@@ -121,7 +121,7 @@ for (const id of SPIN) {
     }
   }
   check(`回転系「${id}」の厚み下限と陰影`,
-    minAbs >= G.EMOTE_SPIN_MIN_SX - 1e-9 && minAbs < 0.5 &&
+    minAbs >= G.EMOTE_SPIN_MIN_SX - 1e-9 && minAbs >= 0.6 &&
     maxShade > 0.9 && signs.has(1) && signs.has(-1),
     `min|sx|=${minAbs.toFixed(3)} 下限=${G.EMOTE_SPIN_MIN_SX} 陰影最大=${maxShade.toFixed(2)} 符号反転=${signs.size}種`);
 }
@@ -142,10 +142,10 @@ for (const id of nonSpin) {
     `min|sx|=${minAbs.toFixed(3)} 陰影最大=${maxShade.toFixed(2)}`);
 }
 
-// 影: 横向き（sx=下限）でも55%以上残り、正面では100%
+// 影: 横向き（sx=下限）でも70%以上残り、正面では100%
 check("回転中も影が残る",
   G.emoteShadowScale(G.EMOTE_SPIN_MIN_SX) >= 0.7 &&
-  G.emoteShadowScale(0) === 0.55 &&
+  G.emoteShadowScale(0) === 0.7 &&
   G.emoteShadowScale(1) === 1,
   `横向き影${(G.emoteShadowScale(G.EMOTE_SPIN_MIN_SX) * 100).toFixed(0)}% 正面${G.emoteShadowScale(1) * 100}%`);
 

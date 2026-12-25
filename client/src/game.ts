@@ -1027,9 +1027,10 @@ export const ARM_SHOULDER_F = { x: 9.5, y: 1.5 };
 export const ARM_SHOULDER_B = { x: -7, y: 1.5 };
 // 縦軸回転の横スケール下限 (2026-12-25): cos そのままだと
 // 横向きの瞬間に幅0まで潰れて紙のようにペラペラに見えた。
-// 向きの反転（符号）は保ち、厚みは最低42%残す。横向きに
-// 近いほど側面の陰影（shade）を濃くして立体感を出す。
-export const EMOTE_SPIN_MIN_SX = 0.42;
+// 42%でもまだ薄いと判定されたため、向きの反転（符号）は
+// 保ちつつ厚みは最低62%残す。横向きに近いほど側面の陰影
+// （shade）を濃くして立体感を出す。
+export const EMOTE_SPIN_MIN_SX = 0.62;
 export function spinSx(angle: number): number {
   const c = Math.cos(angle);
   const mag = EMOTE_SPIN_MIN_SX +
@@ -1040,9 +1041,9 @@ export const spinShadeOf = (sx: number): number =>
   Math.max(0, Math.min(1, (1 - Math.abs(sx)) /
     (1 - EMOTE_SPIN_MIN_SX)));
 // 回転中も地面の影は消さない: 横幅は体の厚みに追随するが
-// 最低55%残す。
+// 最低70%残す。
 export const emoteShadowScale = (sx: number): number =>
-  0.55 + 0.45 * Math.min(1, Math.abs(sx));
+  0.7 + 0.3 * Math.min(1, Math.abs(sx));
 
 export function petSkeletonOf(petId: string): PetSkeleton {
   let k = petSkeletonCache.get(petId);
@@ -1338,6 +1339,36 @@ export interface EmoteFrame {
   player: EmoteBody;
   pet: EmotePetFrame;
 }
+// 足元の床面 (2026-12-25): エモートで床を貫通して見えたのは、
+// おじぎ等の dy が正（下向き）のまま、中心回転で足裏が床面
+// より下へ出ていたため。姿勢ごとの足裏ローカルy（drawCharacter
+// の脚の長さ・開き・沈み込み込み）と体の半幅から最下点を
+// 求め、床面（中心から24px、通常時の足裏23.8px）より下へ
+// 出る分だけ体を持ち上げる。跳躍・回転の見た目はそのまま。
+export const EMOTE_FLOOR_Y = 24;
+const footLocalOf = (pose: EmotePose): number =>
+  pose === "crouch" ? 25.8
+  : pose === "land" ? 26.3
+  : pose === "jump" ? 21.7
+  : pose === "double" || pose === "triple" ? 16.5
+  : pose === "glide" ? 17.5
+  : 23.8;
+export function emoteFootBottom(skinId: string, p: EmoteBody): number {
+  const scale = skinById(skinId).scale ?? 1;
+  const foot = 22 + (footLocalOf(p.pose) - 22) * scale;
+  const halfW = 16.8 * skeletonOf(skinId).bodyW * scale;
+  const top = 22 + 12 * scale; // 耳先までの上方向の張り出し
+  const b = Math.cos(p.rot) >= 0 ? foot : top;
+  const extent = Math.sqrt(
+    Math.pow(halfW * Math.abs(p.sx) * Math.sin(p.rot), 2) +
+    Math.pow(b * p.sy * Math.cos(p.rot), 2));
+  return p.dy + extent;
+}
+export function clampEmoteFloor(skinId: string, p: EmoteBody): EmoteBody {
+  const over = emoteFootBottom(skinId, p) - (EMOTE_FLOOR_Y - 0.05);
+  if (over > 0) p.dy -= over;
+  return p;
+}
 
 const EMOTE_FX: Record<string, [string, string]> = {
   akagitsune: ["star", "#ffb74d"],
@@ -1623,7 +1654,7 @@ export function emoteChoreography(
   else if (g.turn === "backflip")
     rot = -TAU * Math.max(1, Math.round(tempo / 2)) * easeIO(t) * env;
   else if (g.turn === "yaw") {
-    sx = Math.cos(TAU * tempo * t + phase * TAU);
+    sx = spinSx(TAU * tempo * t + phase * TAU);
     rot = 0.16 * Math.sin(TAU * beat) * env;
   } else if (g.turn === "bow")
     rot = keys(t, [0, -0.5, 0.75, -0.35, 0.9, 0]) * env;
@@ -1652,14 +1683,14 @@ export function emoteChoreography(
     dx: mirror * dx * amp * env,
     dy: dy * amp,
     rot: mirror * rot,
-    sx: Math.max(0.24, sx) * (mirror < 0 ? 1 : 1),
+    sx,
     sy,
     pose: dy < -34 ? (g.pose === "land" || g.pose === "run" ? "jump" : g.pose)
       : g.pose,
     flip,
     armF: null,
     armB: null,
-    shade: 0,
+    shade: spinShadeOf(sx),
   };
   // 武器はエモートの姿勢を変えない (2026-12-25): 以前は武器
   // ごとに体が浮いたり回ったりし、剣がくるくる回って見えた。
@@ -1677,6 +1708,7 @@ export function emoteChoreography(
     player.sy = 1 - 0.05 * bow;
     player.pose = bow > 0.35 ? "crouch" : "idle";
     player.flip = false;
+    player.shade = 0;
     // 前側の腕を真上近くまで上げて左右に大きく振る
     const raised = -1.85 + 0.62 * Math.sin(TAU * t * 3.2);
     player.armF = raised * wave +
@@ -1695,6 +1727,7 @@ export function emoteChoreography(
     player.flip = false;
     player.sx = 1;
     player.sy = 1;
+    player.shade = 0;
     switch (emoteId) {
       case "beckon": // 手招き: 前へ一歩出て、前腕をくいくい招く
         player.dx = 42 * hold;
@@ -1830,6 +1863,7 @@ export function emoteChoreography(
         rot: Math.max(-0.4, Math.min(0.4, player.rot * 0.35)),
         sx: 1, sy: 1, facing: -1,
       };
+  clampEmoteFloor(skinId, player);
   return { segment, figure: def.figures[segment] as number, player, pet };
 }
 
@@ -1853,16 +1887,38 @@ export interface BondFrame {
   player: EmoteBody;
   pet: EmotePetFrame;
 }
-// しゃがみ姿勢は作り替え (2026-12-25): 前へ傾いて沈み、
-// 膝を曲げて両手を前に下ろした姿勢のまま、しゃがみ中は
-// 体が揺れて動かない。体を潰す伸縮（以前は sy 0.58 まで
-// 潰れ、位置も最大53px揺れた）はやめ、sy 0.9・前傾で
-// しゃがみと分かる形にする。足の位置は通常時とほぼ同じ
-// 高さに残るよう dy で合わせる。動くのはペットだけ。
+// しゃがみ姿勢 (2026-12-25): 前傾0.22radが斜めに見えたため、
+// 傾きはゼロで体をまっすぐ低くする（sy 0.88・sx 1.06）。
+// 足裏は床面の同じ高さに残るよう dy で合わせる
+// （足裏ローカル25.8px × sy + dy = 23.2px）。
 export const crouchPosture = (): EmoteBody => ({
-  dx: 0, dy: -2.6, rot: 0.22, sx: 1.04, sy: 0.9,
-  pose: "crouch", flip: false, armF: null, armB: null, shade: 0,
+  dx: 0, dy: 23.2 - 25.8 * 0.88, rot: 0, sx: 1.06, sy: 0.88,
+  pose: "crouch", flip: false, armF: 1.05, armB: 2.0, shade: 0,
 });
+// 馴れ合いのキャラ側モーション (2026-12-25): ペットだけが
+// 動いてキャラが固まっていたため、段階ごとに腕の姿勢で
+// 表す。体の横位置・足元・傾きは一切揺らさない（sy が
+// 変わる分は dy で相殺し、足裏の高さを一定に保つ）。
+// 段階: 1=手を伸ばして招く 2=両手でなでる 3=交互に
+// たたいて遊ぶ 4=腕をたたんで寄り添って眠る。
+function bondPlayerPose(stage: number, t: number):
+  { armF: number; armB: number; sy: number } {
+  switch (stage) {
+    case 1: return {
+      armF: 0.55 + 0.25 * Math.sin(t * 2.2),
+      armB: 1.9, sy: 0.88 };
+    case 2: return {
+      armF: 0.35 + 0.18 * Math.sin(t * 1.6),
+      armB: 0.9 + 0.15 * Math.sin(t * 1.6 + 1), sy: 0.87 };
+    case 3: return {
+      armF: 0.2 + 0.55 * Math.sin(t * 3.4),
+      armB: 2.6 - 0.55 * Math.sin(t * 3.4), sy: 0.89 };
+    case 4: return {
+      armF: 1.25 + 0.05 * Math.sin(t * 1.2),
+      armB: 1.85 + 0.05 * Math.sin(t * 1.2 + 0.6), sy: 0.85 };
+    default: return { armF: 1.05, armB: 2.0, sy: 0.88 };
+  }
+}
 // where the pet settles at each stage, and how it moves
 // there: come over, snuggle, play, sleep
 const BOND_ANCHOR: [number, number][] = [
@@ -2010,11 +2066,21 @@ function bondPet(petId: string, t: number, stage: number): EmotePetFrame {
 export function bondChoreography(
   skinId: string, petId: string, t: number,
 ): BondFrame {
-  void skinId;
   const stage = bondStageAt(t);
-  // しゃがみ中、体は静止したまま。ペットだけが種類ごとの
-  // 馴れ合いモーションで近づき、遊び、寄り添って眠る。
+  // しゃがみ中、体の位置は揺らさない。ペットは種類ごとの
+  // 馴れ合いモーションで近づき、キャラ側も段階ごとの腕の
+  // 姿勢モーションで応える。段階の切り替わりは0.9秒かけて
+  // なめらかにつなぐ。
   const player = crouchPosture();
+  const at = BOND_STAGE_AT[stage] as number;
+  const blend = stage === 0 ? 1 : easeIO(seg(t, at, at + 0.9));
+  const prev = bondPlayerPose(Math.max(0, stage - 1), t);
+  const cur = bondPlayerPose(stage, t);
+  player.armF = prev.armF + (cur.armF - prev.armF) * blend;
+  player.armB = prev.armB + (cur.armB - prev.armB) * blend;
+  player.sy = prev.sy + (cur.sy - prev.sy) * blend;
+  player.dy = 23.2 - 25.8 * player.sy; // 足裏の高さは一定
+  clampEmoteFloor(skinId, player);
   const pet = bondPet(petId, t, stage);
   return { stage, player, pet };
 }
@@ -18621,12 +18687,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     const ctx = this.ctx;
     const side = body.sx < 0 ? -1 : 1;
     ctx.save();
-    ctx.fillStyle = `rgba(16,20,38,${(body.shade * 0.34).toFixed(3)})`;
+    ctx.fillStyle = `rgba(16,20,38,${(body.shade * 0.52).toFixed(3)})`;
     ctx.beginPath();
     ctx.ellipse(cx + side * 7, cy + 1, 14, 24, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle =
-      `rgba(255,248,225,${(body.shade * 0.5).toFixed(3)})`;
+      `rgba(255,248,225,${(body.shade * 0.65).toFixed(3)})`;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.ellipse(cx - side * 2, cy, 15, 25, 0,
@@ -29440,16 +29506,18 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.blitSprite(
           this.charSprite(
             pose, pose === "glide", skin, faceEff, p.hat, p.outfit,
-            !!(eframe && eframe.player.armF !== null),
+            !!((eframe ?? bframe) &&
+              (eframe ?? bframe)!.player.armF !== null),
           ),
           p.cx + PW / 2 - 80, p.cy + PH / 2 - 80, 160, 160,
         );
       }
       if (eframe)
         this.drawSpinVolume(p.cx + PW / 2, p.cy + PH / 2, eframe.player);
-      if (eframe && eframe.player.armF !== null)
+      const remoteArmFrame = eframe ?? bframe;
+      if (remoteArmFrame && remoteArmFrame.player.armF !== null)
         this.drawEmoteArms(p.cx + PW / 2, p.cy + PH / 2, faceEff,
-          eframe.player, skin, p.outfit);
+          remoteArmFrame.player, skin, p.outfit);
       ctx.restore();
       // a small ring underfoot marks a real player, never a
       // shadow fox; in the arena it carries the affiliation
@@ -34751,7 +34819,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.blitSprite(
         this.charSprite(pose, gliding, undefined, faceEff,
           undefined, undefined,
-          !!(eframe && eframe.player.armF !== null)),
+          !!((eframe ?? bframe) && (eframe ?? bframe)!.player.armF !== null)),
         PW / 2 - 80, PH / 2 - 80, 160, 160,
       );
     } else if (!this.flat) {
@@ -34759,14 +34827,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.drawCharacter(
         0, 0, faceEff, this.runPhase, skinById(this.save.skin),
         pose, gliding, this.save.hat, this.save.outfit,
-        !!(eframe && eframe.player.armF !== null),
+        !!((eframe ?? bframe) && (eframe ?? bframe)!.player.armF !== null),
       );
     }
-    // 購入エモートの腕: 全画質で上描きする（軽量のキャッシュ
-    // 絵でも手招き・肩すくめ・両手を広げるが読めるように）
+    // エモート・馴れ合いの腕: 全画質で上描きする（軽量の
+    // キャッシュ絵でも手招き・なでる動きが読めるように）
     if (eframe) this.drawSpinVolume(PW / 2, PH / 2, eframe.player);
-    if (eframe && eframe.player.armF !== null)
-      this.drawEmoteArms(PW / 2, PH / 2, faceEff, eframe.player,
+    const armFrame = eframe ?? bframe;
+    if (armFrame && armFrame.player.armF !== null)
+      this.drawEmoteArms(PW / 2, PH / 2, faceEff, armFrame.player,
         skinById(this.save.skin), this.save.outfit);
     ctx.restore();
     const heldDef = weaponById(this.heldWeaponId());
@@ -35049,7 +35118,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const bob = running ? Math.abs(Math.sin(runPhase)) * -2.4 * mo.bob
       : pose === "idle" ? Math.sin(swayT * mo.idle) * 0.8 * mo.squash
       : pose === "land" ? 2.6 * mo.squash
-      : pose === "crouch" ? 5.5 // しゃがみは沈んだまま静止
+      : pose === "crouch" ? 2.0 // しゃがみはまっすぐ低く静止（足裏が床へ沈まない沈み込み）
       : pose === "skid" ? 1.4 : 0;
     ctx.translate(0, bob);
     // each character's gait: lean and waddle while running,
@@ -35329,8 +35398,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       const kick = Math.sin(swayT * 13) * 0.3;
       leg(-11, 1, kick); leg(3, 2, -kick); // paddling in the fall
     } else if (pose === "skid") { leg(6, 0, -0.65); leg(-12, 0, 0.4); }
-    else if (pose === "land" || pose === "crouch") {
+    else if (pose === "land") {
       leg(-14, 0, 0.45); leg(7, 0, -0.45); // 膝を曲げて開く
+    }
+    else if (pose === "crouch") {
+      leg(-13, 0, 0.28); leg(6, 0, -0.28); // 膝を曲げるが斜めに開かない
     }
     else if (pose === "attack") { leg(-13, 0, 0.55); leg(6, 3, -0.7); }
     else if (pose === "hurt") { leg(-12, 2, -0.5); leg(4, 0, 0.65); }
@@ -35405,12 +35477,28 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fillStyle = bg;
     } else ctx.fillStyle = skin.body;
     ctx.beginPath();
-    ctx.ellipse(0, 4, 15.5 * sk.bodyW, 14.5 * sk.bodyH, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 4, 16.8 * sk.bodyW, 14.5 * sk.bodyH, 0, 0, Math.PI * 2);
     ctx.fill(); outline();
     ctx.fillStyle = skin.cream;
     ctx.beginPath();
-    ctx.ellipse(4.5 * sk.bodyW, 8.5, 8.5 * sk.bodyW, 9 * sk.bodyH, 0, 0, Math.PI * 2);
+    ctx.ellipse(5 * sk.bodyW, 8.5, 9.2 * sk.bodyW, 9 * sk.bodyH, 0, 0, Math.PI * 2);
     ctx.fill();
+    // 体の厚み (2026-12-25): 通常時も背中側を暗く落とし、
+    // 前縁に明かりを残して、紙のように薄く見えない立体感に
+    // する。体の輪郭で切り抜くので形からはみ出さない。
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 16.8 * sk.bodyW, 14.5 * sk.bodyH, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = "rgba(16,20,38,0.20)";
+    ctx.beginPath();
+    ctx.ellipse(-12 * sk.bodyW, 6, 10 * sk.bodyW, 15 * sk.bodyH, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,248,225,0.20)";
+    ctx.beginPath();
+    ctx.ellipse(13 * sk.bodyW, 0, 6 * sk.bodyW, 13 * sk.bodyH, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     if (skin.ear === "panda") {
       ctx.fillStyle = skin.dark;
       ctx.beginPath();

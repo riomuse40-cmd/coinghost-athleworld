@@ -242,30 +242,37 @@ check("手が腕の先につながる（浮き・伸びなし）",
     `残った通常前足の最大数=${worst}`);
 }
 
-// ---- 2) しゃがみ中は体が揺れない・潰れない ----
+// ---- 2) しゃがみ中は体の位置が揺れない・斜めでない ----
+// (2026-12-25更新: 前傾は斜めに見えたため傾きゼロ。馴れ合い
+// ではキャラ側の腕が姿勢モーションするが、横位置・傾き・
+// 横幅は揺らさない。syの段階変化はdyで相殺される。)
 {
-  let worstVar = 0, minSy = 9, maxSx = 0, minRot = 9, badPose = 0;
+  let worstVar = 0, minSy = 9, maxSx = 0, rotMax = 0, badPose = 0;
+  let armRange = 0;
   for (const s of skins) {
     for (const petId of ["none", "hiyoko", "kame"]) {
       const first = G.bondChoreography(s.id, petId, 0).player;
+      const arms: number[] = [];
       for (let t = 0; t <= 12; t += 0.05) {
         const p = G.bondChoreography(s.id, petId, t).player;
         worstVar = Math.max(worstVar,
-          Math.abs(p.dx - first.dx), Math.abs(p.dy - first.dy),
-          Math.abs(p.rot - first.rot), Math.abs(p.sx - first.sx),
-          Math.abs(p.sy - first.sy));
+          Math.abs(p.dx - first.dx),
+          Math.abs(p.rot - first.rot), Math.abs(p.sx - first.sx));
         minSy = Math.min(minSy, p.sy);
         maxSx = Math.max(maxSx, p.sx);
-        minRot = Math.min(minRot, p.rot);
+        rotMax = Math.max(rotMax, Math.abs(p.rot));
+        if (p.armF !== null) arms.push(p.armF);
         if (p.pose !== "crouch") badPose++;
       }
+      armRange = Math.max(armRange, Math.max(...arms) - Math.min(...arms));
     }
   }
-  check("しゃがみ中の体の位置・大きさ・傾きが時間で揺れない",
+  check("しゃがみ中の体の横位置・傾き・横幅が時間で揺れない",
     worstVar < 1e-9, `最大変動=${worstVar.toFixed(4)}`);
-  check("しゃがみで体が潰れず、姿勢が分かる",
-    minSy >= 0.88 && maxSx <= 1.08 && minRot >= 0.12 && badPose === 0,
-    `最小sy=${minSy.toFixed(2)} 最大sx=${maxSx.toFixed(2)} 前傾=${minRot.toFixed(2)}rad`);
+  check("しゃがみが斜めでなくまっすぐ低く、馴れ合いで腕が動く",
+    minSy >= 0.84 && maxSx <= 1.08 && rotMax < 0.01 &&
+    badPose === 0 && armRange > 0.5,
+    `最小sy=${minSy.toFixed(2)} 最大sx=${maxSx.toFixed(2)} 傾き最大=${rotMax.toFixed(3)}rad 腕振れ幅=${armRange.toFixed(2)}rad`);
 }
 
 // しゃがみ姿勢の実描画も時刻で動かない（前足・後足の位置）
