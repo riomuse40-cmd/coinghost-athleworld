@@ -7405,6 +7405,55 @@ export function clampCameraToBounds(
     : Math.min(b.y1 - viewH, Math.max(b.y0, camY));
   return { x, y };
 }
+// Ease the effective camera limits toward the current
+// compartment's bounds (2026-12-25): only a widening
+// limit glides (720px/s, so topping the roof or entering
+// a wider compartment slides the frame open), while a
+// narrowing limit cuts in at once — the frame never
+// shows the compartment past a wall, not even for the
+// frames right after crossing a gate or dropping off
+// the roof. The earlier both-ways glide let the old
+// compartment stay in frame for up to a second after a
+// gate crossing (and far longer after a roof drop,
+// where the far limit had tens of thousands of px to
+// travel). When the cut leaves the effective span
+// narrower than the view, the still-gliding (widening)
+// side gives way first, expanding inside the current
+// bounds just enough to fit the view; a compartment
+// narrower than the view itself keeps its exact bounds
+// and the clamp centres the minimal spill. The price is
+// a one-frame camera cut at a gate (the frame was pinned
+// against the wall's far face, then against its near
+// face — at least viewW minus the wall thickness, which
+// no anticipation inside the wall limit can shrink);
+// wall occlusion outranks the jump, per the user.
+// Pure geometry, so the sim can judge the transition
+// frame by frame in real coordinates.
+export function easeCameraLimits(
+  prevL: number, prevR: number, b: CameraBounds,
+  viewW: number, dt: number,
+): { x0: number; x1: number } {
+  const step = 720 * Math.max(0, dt);
+  let x0 = b.x0 < prevL
+    ? Math.max(b.x0, prevL - step) // widening: glide
+    : b.x0; // narrowing: cut at once
+  let x1 = b.x1 > prevR
+    ? Math.min(b.x1, prevR + step) // widening: glide
+    : b.x1; // narrowing: cut at once
+  if (x1 - x0 < viewW) {
+    if (b.x1 - b.x0 >= viewW) {
+      let deficit = viewW - (x1 - x0);
+      const growR = Math.min(deficit, b.x1 - x1);
+      x1 += growR; deficit -= growR;
+      const growL = Math.min(deficit, x0 - b.x0);
+      x0 -= growL; deficit -= growL;
+    } else {
+      x0 = b.x0;
+      x1 = b.x1;
+    }
+  }
+  return { x0, x1 };
+}
 // floor arrival table, built once: the grounded check ran
 // COURSES.map + a fresh tuple array every frame
 const FLOOR_ARRIVAL: [number, number, string][] = [
@@ -10219,10 +10268,11 @@ private bubbleCache: {
   private layerTerrainDx = 0;
   private layerTerrainDy = 0;
   // eased camera wall limits (2026-12-25): the seal-wall
-  // edges of the compartment the fox is in, gliding to
-  // their new positions when the fox crosses a gate or
-  // tops the roof, so the camera slides to the new
-  // compartment instead of jumping. NaN = not seated yet.
+  // edges of the compartment the fox is in. A widening
+  // edge glides open; a narrowing edge cuts in at once
+  // so the far side of a wall never shows during a
+  // compartment change (easeCameraLimits). NaN = not
+  // seated yet.
   private camLimitL = NaN;
   private camLimitR = NaN;
   private camLimitPx = 0;
@@ -25638,8 +25688,23 @@ if ((this.save.quality === "auto" || this.normal) &&
       q === "pretty" ? "high" : q === "auto" ? "medium" : "low";
     // a closer camera than before: the fox is big enough to read on a
     // phone, and the roomy stages scroll past instead of shrinking
-    const scale = viewScale(cssW, cssH) *
+    // The compartment the fox is in, needed before the
+    // scale: inside the seal enclosure (both edges are
+    // seal walls, 902px wide) a wide window's view would
+    // be wider than the compartment and spill past both
+    // walls, so the scale rises just enough for the view
+    // to fit the compartment exactly — the frame then
+    // never crosses a seal wall at any window size, with
+    // no spill exception. At 1280 wide that is a 1.4%
+    // zoom; the gate crossing already cuts the frame.
+    const bounds = cameraCompartmentBounds({
+      districtId: this.districtId, px: this.px, py: this.py,
+      inArena: this.inArena, inPractice: this.inPractice,
+    });
+    let scale = viewScale(cssW, cssH) *
       (this.spectating ? this.specZoom : 1);
+    if (!this.spectating && bounds.sealL && bounds.sealR)
+      scale = Math.max(scale, cssW / (bounds.x1 - bounds.x0));
     this.drawScaleCur = scale;
     const viewW = cssW / scale;
     const viewH = cssH / scale;
@@ -25705,26 +25770,25 @@ if ((this.save.quality === "auto" || this.normal) &&
     // enclosure, or east of the east wall — so the frame
     // never shows the compartment past a wall. No
     // transparency or clipping hides the far side; the
-    // camera simply does not go there. The seal limits
-    // glide (720px/s) when the fox crosses the gate gap
-    // or tops the roof, so entering a new compartment
-    // slides the frame instead of jumping it; a teleport
-    // seats them at once.
-    const bounds = cameraCompartmentBounds({
-      districtId: this.districtId, px: this.px, py: this.py,
-      inArena: this.inArena, inPractice: this.inPractice,
-    });
+    // camera simply does not go there. A widening limit
+    // glides open (720px/s) when the fox tops the roof,
+    // but a narrowing limit cuts in at once: gliding it
+    // left the old compartment in frame right after a
+    // gate crossing, which is the far side of the wall
+    // showing. The gate crossing therefore cuts the
+    // frame in one step (measured in the camera-wall
+    // sim); a teleport seats the limits at once.
     if (!Number.isFinite(this.camLimitL) ||
         Math.abs(this.px - this.camLimitPx) > viewW ||
         Math.abs(this.py - this.camLimitPy) > viewH) {
       this.camLimitL = bounds.x0;
       this.camLimitR = bounds.x1;
     } else {
-      const step = 720 * this.frameDt;
-      this.camLimitL += Math.max(-step,
-        Math.min(step, bounds.x0 - this.camLimitL));
-      this.camLimitR += Math.max(-step,
-        Math.min(step, bounds.x1 - this.camLimitR));
+      const eased = easeCameraLimits(
+        this.camLimitL, this.camLimitR, bounds,
+        viewW, this.frameDt);
+      this.camLimitL = eased.x0;
+      this.camLimitR = eased.x1;
     }
     this.camLimitPx = this.px;
     this.camLimitPy = this.py;
