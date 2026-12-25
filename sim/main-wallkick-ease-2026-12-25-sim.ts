@@ -13,12 +13,12 @@
 // つまり二段ジャンプを買った後、意図したタップでは
 // 壁キックが一切出なかったのが「とても難しい」の実体。
 //
-// 是正: 壁へ押し込む入力 (または壁滑り中の無入力) の
-// ジャンプは二段・三段・滑空より壁キックを優先し、
-// 接触の約120ms前までの入力は予約されて接触時に発動
-// する。壁から離れる向きの入力は従来どおり空中ジャンプ
-// 優先。高度上限・同じ壁面ロックは不変で壁上りと
-// 技ゲート迂回はできない。
+// 2026-12-26更新 (ユーザー明示条件): 壁キックは三段
+// ジャンプを使い切った後、壁接触中に空中でジャンプ
+// キーを押し直したときだけ発動する。空中ジャンプ残り
+// ありの押下は二段・三段として消費され、接触前の押下・
+// 長押し・接触のみでは発動しない。高度上限・同じ壁面
+// ロックは不変で壁上りと技ゲート迂回はできない。
 //
 //   bun sim/main-wallkick-ease-2026-12-25-sim.ts
 import { check, finish, makeGame, step, coreRegression }
@@ -93,9 +93,9 @@ function trial(techs: string[], side: 1 | -1, offMs: number,
     `techOn=${g.techOn("wallkick")}`);
 }
 
-// 接触前後±120ms: タップ/長押し × 技の所持状態すべてで
-// 発動し、壁から離れる水平速度と上向き速度が出る。
-// 空中ジャンプは消費されない。
+// 接触前後±120ms: 発動するのは「空中ジャンプを使い
+// 切っている (または未所持) かつ接触後に押し直した」
+// 場合だけ。残りありでは空中ジャンプが消費される。
 for (const [label, techs, spent] of [
   ["購入なし", [], 0],
   ["二段所持", ["double"], 0],
@@ -106,41 +106,49 @@ for (const [label, techs, spent] of [
   for (const hold of [false, true]) {
     const rows: string[] = [];
     let ok = true;
+    const maxAir = techs.includes("triple") ? 2
+      : techs.includes("double") ? 1 : 0;
     for (const off of [-120, -60, 0, 60, 120]) {
       const r = trial([...techs], 1, off, hold, spent);
-      const fired = r.kickOffMs >= off - 10 && r.kickOffMs <= 140 &&
-        r.kvx < -200 && r.kvy < -500 &&
-        r.airJumps === spent && !r.gliding;
+      const expectKick = spent >= maxAir && off >= 60;
+      const fired = expectKick
+        ? r.kickOffMs >= off - 10 && r.kickOffMs <= 140 &&
+          r.kvx < -200 && r.kvy < -500 &&
+          r.airJumps === spent && !r.gliding
+        : r.kickOffMs === -9999 &&
+          (spent < maxAir ? r.airJumps === spent + 1
+            : r.airJumps === spent);
       ok = ok && fired;
       rows.push(`${off}ms→${r.kickOffMs}ms vx=${Math.round(r.kvx)} ` +
         `vy=${Math.round(r.kvy)} 空中J=${r.airJumps}`);
     }
-    check(`右壁 ${label} ${hold ? "長押し" : "タップ"} ±120ms全発動`,
+    check(`右壁 ${label} ${hold ? "長押し" : "タップ"} 条件どおり発動/不発動`,
       ok, rows.join(" / "));
   }
 }
-// 左壁でも同じ (二段所持タップ)
+// 左壁でも同じ (二段残りありは不発動で空中ジャンプ消費)
 {
   const rows: string[] = [];
   let ok = true;
   for (const off of [-120, -60, 0, 60, 120]) {
     const r = trial(["double"], -1, off, false);
-    ok = ok && r.kickOffMs >= off - 10 && r.kickOffMs <= 140 &&
-      r.kvx > 200 && r.kvy < -500 && r.airJumps === 0;
+    ok = ok && r.kickOffMs === -9999 && r.airJumps === 1;
     rows.push(`${off}ms→${r.kickOffMs}ms vx=${Math.round(r.kvx)} ` +
       `vy=${Math.round(r.kvy)}`);
   }
-  check("左壁 二段所持タップ ±120ms全発動", ok, rows.join(" / "));
+  check("左壁 二段残りありタップは壁キックしない", ok, rows.join(" / "));
 }
 
-// 壁滑り落下中のタップ: 押し込み・無入力とも左右で発動
+// 壁滑り落下中のタップ: 二段残りありは空中ジャンプ、
+// 使い切り後は押し込み・無入力とも左右で壁キック
 for (const side of [1, -1] as const) {
   for (const neutral of [false, true]) {
+   for (const spent of [0, 1]) {
     const g = makeGame(["double"]);
     const wall = tallWall(g);
     g.px = side > 0 ? wall.x - 36 : wall.x + wall.w + 2;
     g.py = wall.y + 300; g.vx = 0; g.vy = 400;
-    g.grounded = false; g.airJumps = 0; g.airKicks = 0;
+    g.grounded = false; g.airJumps = spent; g.airKicks = 0;
     g.airStartY = g.py;
     g.lastKickSol = null; g.lastKickLock = 0; g.wallCoyote = 0;
     g.gliding = false; g.dashTime = 0;
@@ -151,11 +159,15 @@ for (const side of [1, -1] as const) {
     const vySlide = g.vy;
     stepMs(g, { ...(neutral ? {} : into), jump: true });
     check(`壁滑り落下タップ ${side > 0 ? "右壁" : "左壁"}` +
-        `${neutral ? "・無入力" : "・押し込み"}`,
-      g.airKicks === 1 && Math.sign(g.vx) === -side &&
-        Math.abs(g.vx) > 200 && g.vy < -500 && g.airJumps === 0,
+        `${neutral ? "・無入力" : "・押し込み"}` +
+        `${spent ? "・二段使用済み" : "・二段残り"}`,
+      spent
+        ? g.airKicks === 1 && Math.sign(g.vx) === -side &&
+          Math.abs(g.vx) > 200 && g.vy < -500 && g.airJumps === 1
+        : g.airKicks === 0 && g.airJumps === 1 && g.vy < -500,
       `滑りvy=${Math.round(vySlide)} vx=${Math.round(g.vx)} ` +
         `vy=${Math.round(g.vy)} 空中J=${g.airJumps}`);
+   }
   }
 }
 
