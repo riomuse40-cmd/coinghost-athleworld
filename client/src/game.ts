@@ -6682,12 +6682,22 @@ const spawnXFor = (id: number) =>
 // stay a side dish (caches). All survive rebirth.
 export interface ExploreReward {
   id: string; floor: number; tier: 1 | 2 | 3;
-  kind: "keepsake" | "technique" | "lookout";
+  kind: "keepsake" | "technique" | "lookout" | "weapon";
   // tier 2 strengthens only the technique that floor
   // itself teaches (never a technique not yet known)
   tech?: string;
+  // 区間報酬 (2026-12-25): the dead end of an exploration
+  // section holds a strengthening stone for that floor's
+  // pedestal weapon — taking it raises the weapon's level
+  // at once, so the find is usable in the duel arena and
+  // the practice garden, and it never touches coin income
+  weaponId?: string;
+  weaponLv?: number;
   name: string; desc: string;
   x: number; y: number; // world position of the find
+  // offset east of the field start / height over the
+  // floor, for finds placed by the section table
+  xOff?: number; h?: number;
 }
 const EXPLORE_REWARD_NAMES: Record<number, [string, string, string]> = {
   1: ["翡翠の小鈴", "若葉の羽根飾り", "翡翠の星冠飾り"],
@@ -6719,6 +6729,30 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
       { id: `explore-r${id}-3`, floor: id, tier: 3, kind: "lookout",
         name: names[2], desc: "すべてのコイン +7%",
         x: S + 21580, y: F - 1120 },
+    );
+    // 区間報酬: two strengthening stones per floor, at the
+    // dead ends of the second and third exploration
+    // sections (see EXPLORE_SECTIONS). Floors 7 and the
+    // summit have no pedestal of their own, so their
+    // stones strengthen the crown sword from floor 6.
+    const drop = EXPLORE_DROPS.find((d) => d.floor === id);
+    const weaponId = drop ? drop.weaponId : "oukanken";
+    const weaponName = {
+      hisuiyabuki: "緑の吹き矢", tasogarehou: "夕方の散弾砲",
+      souhyoujuu: "氷の連射銃", shinenhou: "渦の砲",
+      shionhou: "紫の星砲", oukanken: "冠の大剣",
+    }[weaponId] as string;
+    out.push(
+      { id: `explore-w${id}-1`, floor: id, tier: 2, kind: "weapon",
+        weaponId, weaponLv: 3,
+        name: `${weaponName}の強化石`,
+        desc: `${weaponName}の段階 +3`,
+        x: S + 11470, y: F - 1020, xOff: 11470, h: 1020 },
+      { id: `explore-w${id}-2`, floor: id, tier: 2, kind: "weapon",
+        weaponId, weaponLv: 3,
+        name: `${weaponName}の大きな強化石`,
+        desc: `${weaponName}の段階 +3`,
+        x: S + 17370, y: F - 1060, xOff: 17370, h: 1060 },
     );
   }
   return out;
@@ -6880,10 +6914,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   { floor: 3, move: "氷の画廊から段を上がってダッシュで天井下を渡る",
     gallery: [{ x: 24, w: 700, kind: "ice" }],
     shelves: [
-      { x: 24, h: 540, w: 140, kind: "platform" },
-      { x: 110, h: 620, w: 140, kind: "platform" },
-      { x: 520, h: 620, w: 200, kind: "platform", oneWay: false },
-      { x: 500, h: 980, w: 220, kind: "platform" },
+      { x: 24, h: 540, w: 140, kind: "ice" },
+      { x: 110, h: 620, w: 140, kind: "ice" },
+      { x: 520, h: 620, w: 200, kind: "ice", oneWay: false },
+      { x: 500, h: 980, w: 220, kind: "ice" },
     ], movers: [] },
   { floor: 4, move: "上下する雲から滑空で深い垂れ壁の下を潜る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
@@ -7018,9 +7052,9 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     shelves: [
       { x: 100, h: 1150, w: 240, kind: "platform" },
       { x: -180, h: 1280, w: 220, kind: "platform" },
-      { x: -430, h: 1400, w: 220, kind: "cloud" },
+      { x: -430, h: 1400, w: 220, kind: "platform" },
       { x: -640, h: 1520, w: 200, kind: "platform" },
-      { x: -780, h: 1680, w: 160, kind: "cloud" },
+      { x: -780, h: 1680, w: 160, kind: "platform" },
       { x: -780, h: 1830, w: 160, kind: "platform" },
     ],
     route: [[528, 428], [522, 720], [320, 850], [164, 970],
@@ -7043,7 +7077,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     shelves: [
       { x: 880, h: 1270, w: 320, kind: "ice" },
       { x: 1060, h: 1450, w: 130, kind: "ice" },
-      { x: 900, h: 1620, w: 170, kind: "platform" },
+      { x: 900, h: 1620, w: 170, kind: "ice" },
       { x: 1030, h: 1800, w: 170, kind: "ice" },
     ],
     route: [[180, 620], [620, 620, "dash"], [610, 980],
@@ -7056,7 +7090,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       { x: 730, h: 1310, w: 210, kind: "cloud" },
       { x: 1040, h: 1480, w: 190, kind: "cloud" },
       { x: 880, h: 1650, w: 150, kind: "cloud" },
-      { x: 1020, h: 1820, w: 180, kind: "platform" },
+      { x: 1020, h: 1820, w: 180, kind: "cloud" },
     ],
     route: [[64, 1080], [668, 980, "glide4"], [800, 1062, "stepup"],
       [862, 1280], [1020, 1200], [1150, 1120], [835, 1310],
@@ -7067,7 +7101,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     shelves: [
       { x: 860, h: 1350, w: 230, kind: "cloud" },
       { x: 1050, h: 1560, w: 140, kind: "cloud" },
-      { x: 920, h: 1740, w: 130, kind: "platform" },
+      { x: 920, h: 1740, w: 130, kind: "cloud" },
       { x: 1050, h: 1880, w: 140, kind: "cloud" },
     ],
     route: [[389, 620], [240, 1520, "chimney5"], [700, 1480],
@@ -7078,8 +7112,8 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     sections: 6, gate: [660, 620],
     shelves: [
       { x: 880, h: 1310, w: 200, kind: "platform" },
-      { x: 1070, h: 1470, w: 120, kind: "ice" },
-      { x: 910, h: 1640, w: 160, kind: "cloud" },
+      { x: 1070, h: 1470, w: 120, kind: "platform" },
+      { x: 910, h: 1640, w: 160, kind: "platform" },
       { x: 1040, h: 1810, w: 170, kind: "platform" },
     ],
     route: [[220, 620], [660, 620, "dash"], [620, 1080],
@@ -7140,34 +7174,32 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
   { floor: 1, move: "広い石の段丘を二段ジャンプで登る",
     shelves: [
       [300, 150, 420, "platform"], [900, 260, 380, "platform"],
-      [1500, 150, 420, "cloud"],
+      [1500, 150, 420, "platform"],
       [5400, 240, 460, "platform"], [6100, 480, 420, "platform"],
-      [6800, 240, 460, "cloud"], [7500, 500, 400, "platform"],
+      [6800, 240, 460, "platform"], [7500, 500, 400, "platform"],
       [8200, 260, 440, "platform"],
       [9160, 282, 720, "platform"], [10300, 360, 360, "platform"],
-      [10700, 669, 560, "platform"], [11400, 420, 380, "cloud"],
+      [10700, 669, 560, "platform"], [11400, 420, 380, "platform"],
       [12100, 660, 400, "platform"], [12800, 300, 440, "platform"],
-      [13500, 540, 420, "platform"], [14200, 280, 460, "cloud"],
+      [13500, 540, 420, "platform"], [14200, 280, 460, "platform"],
       [14900, 560, 400, "platform"], [15780, 322, 340, "platform"],
       [15880, 800, 420, "platform"], [16480, 240, 300, "platform"],
-      [16660, 420, 280, "cloud"], [16800, 560, 300, "platform"],
-      [17300, 300, 420, "cloud"],
+      [16660, 420, 280, "platform"], [16800, 560, 300, "platform"],
+      [17300, 300, 420, "platform"],
       [18000, 560, 420, "platform"], [18700, 300, 440, "platform"],
-      [19400, 580, 400, "cloud"], [20100, 320, 440, "platform"],
-      [20780, 300, 340, "platform"], [20960, 560, 300, "cloud"],
+      [19400, 580, 400, "platform"], [20100, 320, 440, "platform"],
+      [20780, 300, 340, "platform"], [20960, 560, 300, "platform"],
       [21080, 820, 320, "platform"], [21400, 1080, 420, "platform"],
-      [22100, 420, 380, "cloud"], [22600, 200, 360, "platform"],
-      [5750, 360, 340, "platform"], [7150, 360, 340, "cloud"],
+      [22100, 420, 380, "platform"], [22600, 200, 360, "platform"],
+      [5750, 360, 340, "platform"], [7150, 360, 340, "platform"],
       [8550, 420, 320, "platform"], [11750, 540, 320, "platform"],
-      [13850, 420, 340, "cloud"], [15250, 400, 320, "platform"],
-      [18350, 420, 340, "cloud"], [19750, 440, 320, "platform"],
-      [10420, 240, 320, "platform"], [10620, 460, 300, "cloud"],
+      [13850, 420, 340, "platform"], [15250, 400, 320, "platform"],
+      [18350, 420, 340, "platform"], [19750, 440, 320, "platform"],
+      [10420, 240, 320, "platform"], [10620, 460, 300, "platform"],
       [15480, 260, 320, "platform"], [15660, 520, 300, "platform"],
       [20120, 870, 720, "platform"],
     ],
-    pillars: [[6320, 480, 300, 44], [7720, 500, 320, 44],
-      [12320, 660, 380, 44], [15120, 560, 340, 44],
-      [19620, 580, 360, 44]],
+    pillars: [],
     steps: [[5800, 80, 200], [9000, 70, 180], [13200, 85, 220],
       [17700, 75, 200], [20500, 80, 180]],
     fake: [[9180, 260], [9820, 260], [15800, 300]],
@@ -7175,21 +7207,21 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
   { floor: 2, move: "狭い雲の跳び石を三段ジャンプで渡る",
     shelves: [
       [260, 140, 260, "cloud"], [760, 280, 220, "cloud"],
-      [1280, 140, 260, "cloud"], [1800, 260, 200, "platform"],
+      [1280, 140, 260, "cloud"], [1800, 260, 200, "cloud"],
       [5450, 380, 200, "cloud"], [6000, 760, 180, "cloud"],
       [6550, 400, 200, "cloud"], [7100, 800, 180, "cloud"],
-      [7650, 430, 200, "platform"], [8200, 820, 190, "cloud"],
+      [7650, 430, 200, "cloud"], [8200, 820, 190, "cloud"],
       [8750, 380, 210, "cloud"],
       [9230, 322, 580, "cloud"], [10250, 420, 190, "cloud"],
       [10860, 730, 300, "cloud"], [11500, 380, 200, "cloud"],
-      [12050, 780, 180, "cloud"], [12600, 420, 200, "platform"],
+      [12050, 780, 180, "cloud"], [12600, 420, 200, "cloud"],
       [13200, 820, 190, "cloud"], [13750, 440, 200, "cloud"],
       [14250, 840, 180, "cloud"], [14800, 460, 200, "cloud"],
       [15350, 860, 190, "cloud"], [15800, 282, 360, "cloud"],
       [15920, 820, 300, "cloud"], [16520, 300, 200, "cloud"],
       [16720, 560, 320, "cloud"], [17400, 420, 200, "cloud"],
       [17950, 840, 190, "cloud"], [18500, 450, 210, "cloud"],
-      [19050, 860, 180, "cloud"], [19600, 470, 200, "platform"],
+      [19050, 860, 180, "cloud"], [19600, 470, 200, "cloud"],
       [20860, 300, 220, "cloud"], [21020, 560, 220, "cloud"],
       [21140, 820, 220, "cloud"], [21460, 1080, 300, "cloud"],
       [22150, 500, 220, "cloud"], [22700, 220, 240, "cloud"],
@@ -7202,8 +7234,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [15490, 280, 200, "cloud"], [15670, 540, 190, "cloud"],
       [16680, 430, 200, "cloud"], [20160, 880, 560, "cloud"],
     ],
-    pillars: [[6080, 760, 420, 36], [7180, 800, 440, 36],
-      [12130, 780, 420, 36], [19130, 860, 480, 36]],
+    pillars: [],
     steps: [[5700, 70, 160], [9000, 80, 180], [13000, 70, 160],
       [17600, 85, 180], [20400, 75, 170]],
     fake: [[9250, 300], [9750, 300], [15820, 260]],
@@ -7211,20 +7242,20 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
   { floor: 3, move: "長い氷の橋をダッシュで渡る",
     shelves: [
       [240, 130, 520, "ice"], [1100, 240, 420, "ice"],
-      [1750, 130, 380, "platform"],
+      [1750, 130, 380, "ice"],
       [5350, 260, 900, "ice"], [6900, 520, 760, "ice"],
       [8300, 280, 880, "ice"],
       [9180, 262, 720, "ice"], [10200, 300, 640, "ice"],
       [10680, 611, 700, "ice"], [11800, 320, 760, "ice"],
-      [12900, 560, 640, "platform"],
+      [12900, 560, 640, "ice"],
       [13900, 300, 880, "ice"], [15100, 580, 700, "ice"],
       [15820, 302, 380, "ice"], [15780, 800, 560, "ice"],
       [16460, 260, 340, "ice"], [16780, 560, 340, "ice"],
       [17500, 320, 760, "ice"],
       [18600, 600, 680, "ice"], [19650, 340, 840, "ice"],
-      [20760, 300, 380, "platform"], [20880, 560, 420, "platform"],
-      [20980, 820, 460, "platform"], [21460, 1080, 380, "platform"],
-      [22100, 380, 620, "ice"], [22800, 180, 420, "platform"],
+      [20760, 300, 380, "ice"], [20880, 560, 420, "ice"],
+      [20980, 820, 460, "ice"], [21460, 1080, 380, "ice"],
+      [22100, 380, 620, "ice"], [22800, 180, 420, "ice"],
       [6100, 400, 520, "ice"], [7650, 400, 520, "ice"],
       [11250, 460, 560, "ice"], [12400, 420, 520, "ice"],
       [14550, 440, 560, "ice"], [18050, 460, 560, "ice"],
@@ -7233,8 +7264,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [15460, 250, 420, "ice"], [15650, 510, 400, "ice"],
       [16660, 410, 340, "ice"], [20080, 860, 760, "ice"],
     ],
-    pillars: [[7250, 520, 300, 48], [12150, 320, 120, 48],
-      [15450, 580, 340, 48], [18950, 600, 360, 48]],
+    pillars: [],
     steps: [[6500, 60, 240], [9000, 70, 200], [13600, 65, 220],
       [18300, 70, 200]],
     fake: [[9200, 240], [9840, 240], [15840, 280]],
@@ -7242,10 +7272,10 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
   { floor: 4, move: "高い雲棚から滑空で下り棚へ渡る",
     shelves: [
       [300, 160, 380, "cloud"], [1000, 300, 320, "cloud"],
-      [1650, 160, 360, "platform"],
+      [1650, 160, 360, "cloud"],
       [5400, 980, 420, "cloud"], [6300, 820, 380, "cloud"],
       [7150, 660, 380, "cloud"], [8000, 500, 400, "cloud"],
-      [8750, 320, 380, "platform"],
+      [8750, 320, 380, "cloud"],
       [9200, 342, 640, "cloud"], [10150, 380, 300, "cloud"],
       [10450, 560, 300, "cloud"], [10760, 672, 480, "cloud"],
       [11600, 1020, 400, "cloud"], [12500, 840, 360, "cloud"],
@@ -7258,7 +7288,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [20100, 500, 400, "cloud"],
       [20820, 300, 300, "cloud"], [20980, 560, 280, "cloud"],
       [21100, 820, 300, "cloud"], [21420, 1080, 400, "cloud"],
-      [22200, 640, 360, "cloud"], [22800, 340, 340, "platform"],
+      [22200, 640, 360, "cloud"], [22800, 340, 340, "cloud"],
       [5850, 900, 340, "cloud"], [6720, 740, 340, "cloud"],
       [7570, 580, 340, "cloud"], [12050, 930, 340, "cloud"],
       [14400, 580, 340, "cloud"], [18050, 950, 340, "cloud"],
@@ -7267,79 +7297,72 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [15470, 270, 300, "cloud"], [15660, 530, 290, "cloud"],
       [16670, 430, 290, "cloud"], [20140, 890, 640, "cloud"],
     ],
-    pillars: [[5580, 980, 560, 40], [11780, 1020, 600, 40],
-      [15520, 940, 540, 40], [17780, 1040, 620, 40]],
+    pillars: [],
     steps: [[5900, 70, 180], [9100, 80, 200], [13700, 70, 180],
       [18200, 75, 190]],
     fake: [[9220, 320], [9800, 320], [15860, 300]],
     movers: [[15050, 760, 0, -340, 180, 4.2, 0.9]] },
   { floor: 5, move: "高い柱の結晶へ星屑ロープを掛けて休み雲へ登る",
     shelves: [
-      [280, 150, 360, "cloud"], [920, 280, 300, "platform"],
+      [280, 150, 360, "cloud"], [920, 280, 300, "cloud"],
       [1550, 150, 340, "cloud"],
-      [5400, 300, 340, "platform"], [6050, 620, 300, "cloud"],
-      [6700, 980, 280, "cloud"], [7350, 560, 320, "platform"],
-      [8000, 920, 280, "cloud"], [8650, 420, 340, "platform"],
-      [9160, 302, 720, "platform"], [10280, 440, 300, "cloud"],
-      [10740, 733, 520, "cloud"], [11500, 460, 320, "platform"],
-      [12150, 1020, 280, "cloud"], [12800, 520, 340, "platform"],
-      [13450, 900, 300, "cloud"], [14100, 480, 340, "platform"],
+      [5400, 300, 340, "cloud"], [6050, 620, 300, "cloud"],
+      [6700, 980, 280, "cloud"], [7350, 560, 320, "cloud"],
+      [8000, 920, 280, "cloud"], [8650, 420, 340, "cloud"],
+      [9160, 302, 720, "cloud"], [10280, 440, 300, "cloud"],
+      [10740, 733, 520, "cloud"], [11500, 460, 320, "cloud"],
+      [12150, 1020, 280, "cloud"], [12800, 520, 340, "cloud"],
+      [13450, 900, 300, "cloud"], [14100, 480, 340, "cloud"],
       [14750, 1060, 280, "cloud"], [15350, 620, 320, "cloud"],
-      [15810, 342, 380, "platform"], [15900, 810, 380, "cloud"],
-      [16500, 280, 260, "platform"], [16790, 560, 320, "cloud"],
+      [15810, 342, 380, "cloud"], [15900, 810, 380, "cloud"],
+      [16500, 280, 260, "cloud"], [16790, 560, 320, "cloud"],
       [17450, 980, 300, "cloud"],
-      [18100, 540, 340, "platform"], [18750, 1020, 280, "cloud"],
+      [18100, 540, 340, "cloud"], [18750, 1020, 280, "cloud"],
       [19400, 580, 340, "cloud"], [20050, 940, 300, "cloud"],
-      [20840, 300, 280, "platform"], [20990, 560, 260, "cloud"],
+      [20840, 300, 280, "cloud"], [20990, 560, 260, "cloud"],
       [21110, 820, 280, "cloud"], [21440, 1080, 380, "cloud"],
-      [22180, 560, 320, "cloud"], [22750, 260, 320, "platform"],
+      [22180, 560, 320, "cloud"], [22750, 260, 320, "cloud"],
       [5720, 460, 300, "cloud"], [6370, 800, 280, "cloud"],
       [7670, 740, 300, "cloud"], [8320, 680, 280, "cloud"],
       [11820, 740, 300, "cloud"], [13120, 720, 300, "cloud"],
       [14420, 760, 300, "cloud"], [18420, 780, 300, "cloud"],
       [19720, 760, 300, "cloud"],
-      [10410, 240, 300, "cloud"], [10620, 460, 290, "platform"],
+      [10410, 240, 300, "cloud"], [10620, 460, 290, "cloud"],
       [15470, 260, 300, "cloud"], [15660, 520, 290, "cloud"],
-      [16670, 420, 280, "platform"], [20130, 875, 600, "cloud"],
+      [16670, 420, 280, "cloud"], [20130, 875, 600, "cloud"],
     ],
-    pillars: [[6520, 1250, 650, 44, true],
-      [12480, 1280, 680, 44, true], [15080, 1300, 660, 44, true],
-      [19080, 1260, 640, 44, true], [6170, 620, 340, 40],
-      [8120, 920, 520, 40]],
+    pillars: [[6520, 1250, 650, 44, true], [12480, 1280, 680, 44, true], [15080, 1300, 660, 44, true], [19080, 1260, 640, 44, true]],
     steps: [[5750, 80, 190], [9050, 70, 180], [13150, 85, 200],
       [17800, 75, 190], [20450, 80, 180]],
     fake: [[9180, 280], [9840, 280], [15830, 320]],
     movers: [[15250, 900, 700, 0, 180, 5.6, 1.4]] },
   { floor: 6, move: "煙突を星屑ロープで越えて氷の橋をダッシュで渡る",
     shelves: [
-      [260, 140, 400, "platform"], [980, 270, 340, "ice"],
+      [260, 140, 400, "platform"], [980, 270, 340, "platform"],
       [1620, 140, 360, "platform"],
-      [5380, 280, 760, "ice"], [6500, 560, 620, "platform"],
-      [7450, 300, 800, "ice"], [8550, 620, 560, "platform"],
-      [9220, 282, 600, "platform"], [10180, 380, 520, "ice"],
-      [10690, 614, 620, "platform"], [12400, 420, 560, "ice"],
-      [13200, 880, 300, "cloud"],
-      [13850, 460, 640, "ice"], [14700, 760, 520, "platform"],
-      [15400, 420, 560, "ice"], [15830, 302, 360, "platform"],
-      [15885, 805, 400, "platform"], [16490, 260, 280, "ice"],
-      [16785, 560, 330, "cloud"], [17500, 900, 320, "cloud"],
-      [18150, 500, 680, "ice"], [19050, 820, 520, "platform"],
-      [19850, 460, 720, "ice"],
-      [20800, 300, 320, "platform"], [20970, 560, 300, "ice"],
-      [21090, 820, 300, "platform"], [21410, 1080, 420, "cloud"],
-      [22150, 480, 520, "ice"], [22820, 200, 360, "platform"],
-      [5950, 420, 520, "platform"], [7000, 440, 520, "ice"],
+      [5380, 280, 760, "platform"], [6500, 560, 620, "platform"],
+      [7450, 300, 800, "platform"], [8550, 620, 560, "platform"],
+      [9220, 282, 600, "platform"], [10180, 380, 520, "platform"],
+      [10690, 614, 620, "platform"], [12400, 420, 560, "platform"],
+      [13200, 880, 300, "platform"],
+      [13850, 460, 640, "platform"], [14700, 760, 520, "platform"],
+      [15400, 420, 560, "platform"], [15830, 302, 360, "platform"],
+      [15885, 805, 400, "platform"], [16490, 260, 280, "platform"],
+      [16785, 560, 330, "platform"], [17500, 900, 320, "platform"],
+      [18150, 500, 680, "platform"], [19050, 820, 520, "platform"],
+      [19850, 460, 720, "platform"],
+      [20800, 300, 320, "platform"], [20970, 560, 300, "platform"],
+      [21090, 820, 300, "platform"], [21410, 1080, 420, "platform"],
+      [22150, 480, 520, "platform"], [22820, 200, 360, "platform"],
+      [5950, 420, 520, "platform"], [7000, 440, 520, "platform"],
       [8000, 460, 520, "platform"], [12800, 640, 420, "platform"],
-      [14250, 620, 480, "ice"], [15700, 600, 420, "platform"],
-      [18550, 660, 480, "ice"], [19450, 640, 460, "platform"],
-      [10440, 250, 340, "ice"], [10630, 470, 320, "platform"],
-      [15480, 270, 340, "ice"], [15660, 530, 320, "platform"],
-      [16670, 430, 300, "ice"], [20150, 865, 660, "platform"],
+      [14250, 620, 480, "platform"], [15700, 600, 420, "platform"],
+      [18550, 660, 480, "platform"], [19450, 640, 460, "platform"],
+      [10440, 250, 340, "platform"], [10630, 470, 320, "platform"],
+      [15480, 270, 340, "platform"], [15660, 530, 320, "platform"],
+      [16670, 430, 300, "platform"], [20150, 865, 660, "platform"],
     ],
-    pillars: [[13380, 880, 440, 44],
-      [17820, 1280, 680, 44, true], [19380, 1220, 640, 44, true],
-      [6780, 560, 320, 44], [8790, 620, 360, 44],
-      [14950, 760, 440, 44]],
+    pillars: [[17820, 1280, 680, 44, true], [19380, 1220, 640, 44, true]],
     steps: [[6100, 70, 200], [9050, 80, 190], [13960, 75, 200],
       [18400, 80, 210]],
     fake: [[9240, 260], [9780, 260], [15850, 280]],
@@ -7350,16 +7373,16 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [1700, 170, 380, "cloud"],
       [5450, 420, 460, "cloud"], [6250, 780, 400, "cloud"],
       [7050, 460, 440, "cloud"], [7850, 840, 380, "cloud"],
-      [8600, 500, 420, "platform"],
+      [8600, 500, 420, "cloud"],
       [9180, 362, 700, "cloud"], [10260, 520, 360, "cloud"],
       [10730, 675, 540, "cloud"], [11550, 1080, 380, "cloud"],
       [12450, 880, 360, "cloud"], [13250, 660, 380, "cloud"],
-      [14000, 460, 420, "platform"], [14750, 820, 380, "cloud"],
+      [14000, 460, 420, "cloud"], [14750, 820, 380, "cloud"],
       [15400, 520, 400, "cloud"], [15820, 362, 380, "cloud"],
       [15895, 815, 390, "cloud"], [16485, 320, 280, "cloud"],
       [16795, 560, 330, "cloud"], [17550, 1020, 400, "cloud"],
       [18450, 820, 380, "cloud"], [19250, 620, 400, "cloud"],
-      [20000, 440, 420, "platform"],
+      [20000, 440, 420, "cloud"],
       [20830, 300, 300, "cloud"], [20985, 560, 270, "cloud"],
       [21105, 820, 290, "cloud"], [21430, 1080, 400, "cloud"],
       [22200, 700, 360, "cloud"], [22800, 380, 340, "cloud"],
@@ -7371,42 +7394,39 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [15480, 280, 320, "cloud"],
       [16670, 440, 290, "cloud"], [20130, 895, 620, "cloud"],
     ],
-    pillars: [[6430, 780, 440, 40], [8030, 840, 500, 40],
-      [11730, 1080, 640, 40, true], [17730, 1020, 600, 40, true]],
+    pillars: [[11730, 1080, 640, 40, true], [17730, 1020, 600, 40, true]],
     steps: [[5850, 75, 190], [9050, 80, 200], [13650, 70, 190],
       [18050, 80, 200]],
     fake: [[9200, 340], [9820, 340], [15840, 340]],
     movers: [[14900, 940, 900, 0, 190, 5.4, 1.9]] },
   { floor: 8, move: "星冠の段丘と柱の結晶を星屑ロープで登る",
     shelves: [
-      [280, 160, 400, "platform"], [980, 300, 340, "cloud"],
+      [280, 160, 400, "platform"], [980, 300, 340, "platform"],
       [1600, 160, 380, "platform"],
-      [5420, 340, 480, "platform"], [6220, 700, 420, "cloud"],
-      [7020, 380, 460, "platform"], [7820, 760, 400, "cloud"],
+      [5420, 340, 480, "platform"], [6220, 700, 420, "platform"],
+      [7020, 380, 460, "platform"], [7820, 760, 400, "platform"],
       [8580, 440, 440, "platform"],
-      [9190, 322, 660, "platform"], [10240, 480, 380, "cloud"],
-      [10720, 736, 560, "cloud"], [11580, 1120, 360, "cloud"],
-      [12480, 900, 380, "cloud"], [13280, 640, 400, "platform"],
-      [14020, 420, 440, "cloud"], [14780, 860, 380, "cloud"],
+      [9190, 322, 660, "platform"], [10240, 480, 380, "platform"],
+      [10720, 736, 560, "platform"], [11580, 1120, 360, "platform"],
+      [12480, 900, 380, "platform"], [13280, 640, 400, "platform"],
+      [14020, 420, 440, "platform"], [14780, 860, 380, "platform"],
       [15420, 540, 420, "platform"], [15825, 322, 370, "platform"],
-      [15890, 810, 400, "cloud"], [16490, 300, 280, "platform"],
-      [16790, 560, 340, "cloud"], [17580, 1080, 380, "cloud"],
-      [18480, 860, 380, "cloud"], [19280, 640, 400, "platform"],
-      [20050, 460, 440, "cloud"],
-      [20850, 300, 280, "platform"], [21000, 560, 260, "cloud"],
-      [21120, 820, 280, "platform"], [21450, 1080, 380, "cloud"],
-      [22210, 620, 340, "cloud"], [22780, 300, 340, "platform"],
-      [5820, 520, 400, "cloud"], [6620, 540, 400, "platform"],
-      [7420, 560, 400, "cloud"], [11980, 1010, 340, "cloud"],
-      [14380, 640, 400, "cloud"], [17980, 970, 340, "cloud"],
-      [18880, 750, 360, "cloud"], [19680, 550, 400, "cloud"],
-      [10430, 250, 320, "platform"], [10630, 470, 300, "cloud"],
+      [15890, 810, 400, "platform"], [16490, 300, 280, "platform"],
+      [16790, 560, 340, "platform"], [17580, 1080, 380, "platform"],
+      [18480, 860, 380, "platform"], [19280, 640, 400, "platform"],
+      [20050, 460, 440, "platform"],
+      [20850, 300, 280, "platform"], [21000, 560, 260, "platform"],
+      [21120, 820, 280, "platform"], [21450, 1080, 380, "platform"],
+      [22210, 620, 340, "platform"], [22780, 300, 340, "platform"],
+      [5820, 520, 400, "platform"], [6620, 540, 400, "platform"],
+      [7420, 560, 400, "platform"], [11980, 1010, 340, "platform"],
+      [14380, 640, 400, "platform"], [17980, 970, 340, "platform"],
+      [18880, 750, 360, "platform"], [19680, 550, 400, "platform"],
+      [10430, 250, 320, "platform"], [10630, 470, 300, "platform"],
       [15470, 270, 320, "platform"],
-      [16670, 430, 290, "platform"], [20140, 885, 640, "cloud"],
+      [16670, 430, 290, "platform"], [20140, 885, 640, "platform"],
     ],
-    pillars: [[6400, 1180, 640, 44, true],
-      [11760, 1320, 700, 44, true], [17760, 1300, 680, 44, true],
-      [8000, 760, 440, 44], [14960, 860, 500, 44]],
+    pillars: [[6400, 1180, 640, 44, true], [11760, 1320, 700, 44, true], [17760, 1300, 680, 44, true]],
     steps: [[5800, 80, 200], [9050, 75, 190], [13680, 80, 200],
       [18100, 75, 190]],
     fake: [[9210, 300], [9810, 300], [15845, 300]],
@@ -7415,6 +7435,300 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
 export const exploreTerrainOf = (floor: number): ExploreTerrainDef =>
   EXPLORE_TERRAIN.find((d) => d.floor === floor) ??
   (EXPLORE_TERRAIN[0] as ExploreTerrainDef);
+
+// 探索区間 (2026-12-25 作り直し): each floor's eastern
+// field is four independent athletic sections, counted
+// here as data — entry, branch lane, dead end, reward
+// and the walked return lane of every section. Section 1
+// is the technique gate and its weapon pedestal (floors
+// 7 and the summit, which teach no technique, run an
+// open shelf lane to a hidden coin cache instead);
+// section 2 ends at the keepsake's hidden room with a
+// weapon strengthening stone on its dead-end spur;
+// section 3 climbs to the technique find with a second
+// stone on its spur; section 4 ends at the lookout.
+// Every section also carries a low return lane of
+// one-way shelves descending westward over the ground
+// road, so the way home is walked and hopped, never a
+// teleport. Branch shelves fill the old empty stretches
+// (the gate band's approach and descent included) at
+// heights that cannot hop the technique gate: west of
+// the gate every added shelf stays at or under h260 and
+// ends well west of the wall, and the ground steps are
+// h60. One shelf material per floor, the floor's own.
+export interface ExploreSectionDef {
+  floor: number;
+  index: number;
+  name: string;
+  x0: number; x1: number;
+  rewardId: string;
+  rewardName: string;
+  entry: [number, number]; // [x offset, h]
+  mid: [number, number];
+  reward: [number, number];
+  returnTo: [number, number];
+  branch: ExploreShelf[];
+  deadEnd: ExploreShelf[];
+  returnLane: ExploreShelf[];
+  steps: [number, number, number][];
+  movers: ExploreTerrainDef["movers"];
+}
+const SECTION_STYLE: Record<number, {
+  kind: ExploreShelf[3]; w: number; mid: number; high: number;
+  prefix: string;
+}> = {
+  1: { kind: "platform", w: 380, mid: 520, high: 800, prefix: "翡翠の石段" },
+  2: { kind: "cloud", w: 190, mid: 560, high: 840, prefix: "黄昏の雲跳び石" },
+  3: { kind: "ice", w: 560, mid: 460, high: 760, prefix: "蒼氷の氷橋" },
+  4: { kind: "cloud", w: 340, mid: 620, high: 900, prefix: "深淵の下り雲" },
+  5: { kind: "cloud", w: 280, mid: 600, high: 940, prefix: "紫苑の休み雲" },
+  6: { kind: "platform", w: 420, mid: 540, high: 860, prefix: "星冠の段丘" },
+  7: { kind: "cloud", w: 380, mid: 580, high: 880, prefix: "秘回廊の雲回廊" },
+  8: { kind: "platform", w: 360, mid: 560, high: 900, prefix: "頂上の星冠段丘" },
+};
+export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
+  const out: ExploreSectionDef[] = [];
+  const bounds: [number, number][] = [
+    [0, 5200], [5200, 11800], [11800, 17600], [17600, EXPLORE_W],
+  ];
+  const suffix = ["技の壁の区間", "隠し部屋の区間",
+    "高い棚の区間", "見晴らしの区間"];
+  const weaponName: Record<number, string> = {
+    1: "緑の吹き矢", 2: "夕方の散弾砲", 3: "氷の連射銃",
+    4: "渦の砲", 5: "紫の星砲", 6: "冠の大剣",
+  };
+  for (let id = 1; id <= 8; id++) {
+    const st = SECTION_STYLE[id] as typeof SECTION_STYLE[number];
+    const sh = (x: number, h: number, w = st.w): ExploreShelf =>
+      [x, h, w, st.kind];
+    for (let index = 0; index < 4; index++) {
+      const [x0, x1] = bounds[index] as [number, number];
+      let branch: ExploreShelf[] = [];
+      let deadEnd: ExploreShelf[] = [];
+      let returnLane: ExploreShelf[] = [];
+      let steps: [number, number, number][] = [];
+      let movers: ExploreTerrainDef["movers"] = [];
+      if (index === 0) {
+        if (id >= 7) {
+          // no technique gate: an open shelf lane the
+          // whole way, rising and falling
+          branch = [
+            sh(2150, 220), sh(2550, 340), sh(2950, 240),
+            sh(3350, 380), sh(3750, 260), sh(4150, 400),
+            sh(4550, 280),
+          ];
+          returnLane = [sh(1750, 300), sh(1150, 200)];
+        } else {
+          // low approach shelves west of the gate and a
+          // descent east of the pedestal: the gate band
+          // is walked as athletics, never hopped over
+          branch = [
+            sh(1750, 120), sh(2050, 150), sh(2320, 210,
+              Math.round(st.w * 0.8)),
+          ];
+          returnLane = id === 6
+            ? [sh(4950, 200), sh(5300, 240)]
+            : [sh(4780, id === 4 ? 300 : 230), sh(5080, 160)];
+        }
+        steps = id === 6
+          ? [[2100, 60, 200], [2600, 60, 200], [3100, 60, 200],
+            [4150, 60, 160]]
+          : [[2100, 60, 200], [2600, 60, 200], [3100, 60, 200],
+            [4300, 60, 200], [4750, 60, 180]];
+      } else {
+        // branch lane: a mid shelf, a high shelf and a
+        // second mid shelf, staggered against the field's
+        // own shelves so the section reads as two lanes
+        // (floor 4 descends, as its glide shelves do)
+        branch = id === 4
+          ? [sh(x0 + 900, st.high), sh(x0 + 2400, st.mid + 80),
+            sh(x0 + 3900, st.mid - 40)]
+          : [sh(x0 + 900, st.mid), sh(x0 + 2400, st.high),
+            sh(x0 + 3900, st.mid + 60)];
+        returnLane = [
+          sh(x0 + 1700, 300, Math.round(st.w * 0.9)),
+          sh(x0 + 3300, 220, Math.round(st.w * 0.9)),
+        ];
+        steps = [[x0 + 600, 70, 200], [x0 + 3000, 70, 200]];
+        if (index === 1) {
+          deadEnd = [
+            sh(11050, 760, Math.round(st.w * 0.7)),
+            sh(11350, 980, Math.round(st.w * 0.65)),
+          ];
+          movers = [[x0 + 3000, 900, 520, 0, 180, 5.0, 0.3]];
+        } else if (index === 2) {
+          deadEnd = [
+            sh(16950, 800, Math.round(st.w * 0.7)),
+            sh(17250, 1020, Math.round(st.w * 0.65)),
+          ];
+        } else {
+          deadEnd = [
+            sh(22450, 860, Math.round(st.w * 0.7)),
+            sh(22750, 640, Math.round(st.w * 0.65)),
+          ];
+          movers = [[x0 + 1500, 960, 520, 0, 180, 5.4, 1.1]];
+        }
+      }
+      const rewardId = index === 0
+        ? (id <= 6 ? `explore-ped-${id}` : `explore-section${id}-0`)
+        : index === 1 ? `explore-r${id}-1`
+        : index === 2 ? `explore-r${id}-2`
+        : `explore-r${id}-3`;
+      const rewardName = index === 0
+        ? (id <= 6 ? (weaponName[id] as string) : "隠しコインの山")
+        : index === 1
+          ? (EXPLORE_REWARD_NAMES[id] as [string, string, string])[0]
+          : index === 2
+            ? (EXPLORE_REWARD_NAMES[id] as [string, string, string])[1]
+            : (EXPLORE_REWARD_NAMES[id] as [string, string, string])[2];
+      const reward: [number, number] = index === 0
+        ? [id === 6 ? 5100 : 4500, 40]
+        : index === 1 ? [9500, 40]
+        : index === 2 ? [16050, 830]
+        : [21580, 1120];
+      out.push({
+        floor: id, index,
+        name: `${st.prefix}・${id >= 7 && index === 0
+          ? "入口の区間" : suffix[index]}`,
+        x0, x1, rewardId, rewardName,
+        entry: [x0 + 300, 300],
+        mid: [x0 + 2400, st.high],
+        reward,
+        returnTo: [x0 + 300, 140],
+        branch, deadEnd, returnLane, steps, movers,
+      });
+    }
+  }
+  return out;
+})();
+export const exploreSectionsOf = (floor: number): ExploreSectionDef[] =>
+  EXPLORE_SECTIONS.filter((s) => s.floor === floor);
+
+// 登り分岐 (2026-12-25 作り直し): the climb from the
+// workshop to the next floor is no longer one line of a
+// few shelves. West of the enclosure a branch lane rises
+// over the workshop to a dead end holding a hidden coin
+// cache, with a moving shelf lifting beside it toward
+// the roof. The west lane hugs the seal wall (x500..730)
+// so a fox dropping off the floor above's west edge
+// falls clear of it to the gallery; east of the roof a
+// second lane climbs beside
+// the main shelves (staying under the floor above's slab)
+// and rejoins them. Both
+// lanes start past this floor's technique gate (the west
+// lane's first shelf sits over the gallery, far past a
+// jump chain from it; the east lane is reached from the
+// roof), so no branch hops a gate, and a miss anywhere
+// lands on the gallery, the roof or the east room and
+// simply retries. One shelf material per floor.
+export interface ClimbBranchDef {
+  floor: number;
+  shelves: LeftShelf[];
+  deadEnds: LeftShelf[]; // the west lane's top shelf
+  movers: LeftAthleticDef["movers"];
+  cache: { x: number; h: number }; // on the dead end
+}
+export const CLIMB_BRANCHES: ClimbBranchDef[] = [
+  { floor: 1,
+    shelves: [
+      { x: 500, h: 1160, w: 140, kind: "platform" },
+      { x: 590, h: 1300, w: 140, kind: "platform" },
+      { x: 500, h: 1440, w: 140, kind: "platform" },
+      { x: 590, h: 1580, w: 140, kind: "platform" },
+      { x: 1260, h: 1220, w: 210, kind: "platform" },
+      { x: 1330, h: 1420, w: 200, kind: "platform" },
+      { x: 1260, h: 1560, w: 210, kind: "platform" },
+      { x: 500, h: 1720, w: 140, kind: "platform" },
+      { x: 1440, h: 1150, w: 200, kind: "platform" },
+    ],
+    deadEnds: [{ x: 590, h: 1580, w: 140, kind: "platform" }],
+    movers: [{ x: 600, h: 1480, dx: 0, dy: -200, w: 120,
+      period: 3.6, phase: 0.2 }],
+    cache: { x: 570, h: 1618 } },
+  { floor: 2,
+    shelves: [
+      { x: 500, h: 1200, w: 140, kind: "cloud" },
+      { x: 590, h: 1340, w: 140, kind: "cloud" },
+      { x: 500, h: 1480, w: 140, kind: "cloud" },
+      { x: 590, h: 1620, w: 140, kind: "cloud" },
+      { x: 1280, h: 1240, w: 180, kind: "cloud" },
+      { x: 1350, h: 1440, w: 170, kind: "cloud" },
+      { x: 1280, h: 1570, w: 180, kind: "cloud" },
+      { x: 500, h: 1760, w: 140, kind: "cloud" },
+      { x: 1450, h: 1150, w: 170, kind: "cloud" },
+    ],
+    deadEnds: [{ x: 590, h: 1620, w: 140, kind: "cloud" }],
+    movers: [{ x: 600, h: 1500, dx: 0, dy: -200, w: 120,
+      period: 3.4, phase: 0.7 }],
+    cache: { x: 570, h: 1658 } },
+  { floor: 3,
+    shelves: [
+      { x: 500, h: 1180, w: 140, kind: "ice" },
+      { x: 590, h: 1320, w: 140, kind: "ice" },
+      { x: 500, h: 1460, w: 140, kind: "ice" },
+      { x: 590, h: 1600, w: 140, kind: "ice" },
+      { x: 1240, h: 1230, w: 260, kind: "ice" },
+      { x: 1320, h: 1430, w: 250, kind: "ice" },
+      { x: 1240, h: 1560, w: 260, kind: "ice" },
+      { x: 500, h: 1740, w: 140, kind: "ice" },
+      { x: 1430, h: 1150, w: 240, kind: "ice" },
+    ],
+    deadEnds: [{ x: 590, h: 1600, w: 140, kind: "ice" }],
+    movers: [{ x: 600, h: 1490, dx: 0, dy: -200, w: 120,
+      period: 3.8, phase: 0.4 }],
+    cache: { x: 570, h: 1638 } },
+  { floor: 4,
+    shelves: [
+      { x: 500, h: 1240, w: 140, kind: "cloud" },
+      { x: 590, h: 1380, w: 140, kind: "cloud" },
+      { x: 500, h: 1520, w: 140, kind: "cloud" },
+      { x: 590, h: 1660, w: 140, kind: "cloud" },
+      { x: 1270, h: 1250, w: 200, kind: "cloud" },
+      { x: 1340, h: 1450, w: 190, kind: "cloud" },
+      { x: 1270, h: 1580, w: 200, kind: "cloud" },
+      { x: 500, h: 1800, w: 140, kind: "cloud" },
+      { x: 1440, h: 1150, w: 190, kind: "cloud" },
+    ],
+    deadEnds: [{ x: 590, h: 1660, w: 140, kind: "cloud" }],
+    movers: [{ x: 600, h: 1520, dx: 0, dy: -200, w: 120,
+      period: 3.2, phase: 0.9 }],
+    cache: { x: 570, h: 1698 } },
+  { floor: 5,
+    shelves: [
+      { x: 500, h: 1620, w: 140, kind: "cloud" },
+      { x: 590, h: 1740, w: 140, kind: "cloud" },
+      { x: 500, h: 1860, w: 140, kind: "cloud" },
+      { x: 1260, h: 1240, w: 200, kind: "cloud" },
+      { x: 1330, h: 1440, w: 190, kind: "cloud" },
+      { x: 1260, h: 1570, w: 200, kind: "cloud" },
+      { x: 1180, h: 1560, w: 190, kind: "cloud" },
+      { x: 1500, h: 900, w: 180, kind: "cloud" },
+      { x: 1440, h: 1150, w: 190, kind: "cloud" },
+    ],
+    deadEnds: [{ x: 500, h: 1860, w: 140, kind: "cloud" }],
+    movers: [{ x: 600, h: 1680, dx: 0, dy: -160, w: 120,
+      period: 3.6, phase: 0.5 }],
+    cache: { x: 570, h: 1898 } },
+  { floor: 6,
+    shelves: [
+      { x: 500, h: 1170, w: 140, kind: "platform" },
+      { x: 590, h: 1310, w: 140, kind: "platform" },
+      { x: 500, h: 1450, w: 140, kind: "platform" },
+      { x: 590, h: 1590, w: 140, kind: "platform" },
+      { x: 1250, h: 1230, w: 220, kind: "platform" },
+      { x: 1330, h: 1430, w: 210, kind: "platform" },
+      { x: 1250, h: 1560, w: 220, kind: "platform" },
+      { x: 500, h: 1730, w: 140, kind: "platform" },
+      { x: 1440, h: 1150, w: 210, kind: "platform" },
+    ],
+    deadEnds: [{ x: 590, h: 1590, w: 140, kind: "platform" }],
+    movers: [{ x: 600, h: 1480, dx: 0, dy: -200, w: 120,
+      period: 3.4, phase: 0.1 }],
+    cache: { x: 570, h: 1628 } },
+];
+export const climbBranchOf = (floor: number): ClimbBranchDef =>
+  CLIMB_BRANCHES.find((d) => d.floor === floor) ??
+  (CLIMB_BRANCHES[0] as ClimbBranchDef);
 
 // 透明化はしない (2026-12-25): the user judged the
 // left athletic still transparent in real play on
@@ -7976,7 +8290,7 @@ const blk = (
 // static scenery tiles, so the frame cost never changes.
 // 星屑の塔: every floor is an open terrace of one great
 // tower — ivory marble and antique gold under a jewel-
-// coloured sky, floating islands and a sea of clouds
+// coloured sky, far ridges and a sea of clouds
 // below. The sky is the landscape.
 const HUB_THEME: Theme = {
   skyTop: "#0d3b4c", skyBot: "#2e7d6b", flat: "#12332f", far: "#17453d",
@@ -8703,8 +9017,8 @@ export function buildWorld(): Scene {
     // 地形は EXPLORE_TERRAIN 表から階ごとに作る
     // (2026-12-24 作り直し)。地上の帰り道は常に開き、
     // 上の道は分岐・隠し部屋・技近道を持つ。技ゲート帯
-    // (2600..5200) には棚を置かないので、どの分岐も
-    // 技の壁を迂回しない。
+    // (2600..5200) の棚は区間表の低い接近棚と台座の先の
+    // 下り棚だけで、どの分岐も技の壁を迂回しない。
     const terrain = exploreTerrainOf(id);
     for (const [x, h, w, kind] of terrain.shelves)
       plat(S + x, F - h, w, kind, true);
@@ -8719,6 +9033,26 @@ export function buildWorld(): Scene {
       fakeWalls.push({ x: S + x, y: F - h, w: 44, h });
     for (const [x, h, dx, dy, w, period, phase] of terrain.movers)
       patrol(S + x, F - h, dx, dy, w, period, phase);
+    // 探索区間 (2026-12-25): branch lane, dead-end spur,
+    // low return lane, ground steps and the section's
+    // moving shelf, from the section table
+    for (const sec of exploreSectionsOf(id)) {
+      for (const [x, h, w, kind] of
+        [...sec.branch, ...sec.deadEnd, ...sec.returnLane])
+        plat(S + x, F - h, w, kind, true);
+      for (const [x, h, w] of sec.steps)
+        solids.push({ x: S + x, y: F - h, w, h, kind: "brick" });
+      for (const [x, h, dx, dy, w, period, phase] of sec.movers)
+        patrol(S + x, F - h, dx, dy, w, period, phase);
+    }
+    if (id >= 7)
+      // 入口の区間の報酬: floors 7 and the summit teach
+      // no technique and hold no pedestal, so the first
+      // section's shelf lane ends at a hidden coin cache
+      caches.push({
+        id: `explore-section${id}-0`, x: S + 4700, y: F - 318,
+        base: base * 6,
+      });
     // hidden caches, richer the further east they sleep;
     // one star shard on a high shelf near the far end.
     // Spots and ids are long-standing save keys: the
@@ -8744,8 +9078,8 @@ export function buildWorld(): Scene {
     for (const r of EXPLORE_REWARDS.filter((d) => d.floor === id))
       rewards.push({
         id: r.id,
-        x: S + (r.tier === 1 ? 9500 : r.tier === 2 ? 16050 : 21580),
-        y: F - (r.tier === 1 ? 40 : r.tier === 2 ? 830 : 1120),
+        x: S + (r.xOff ?? (r.tier === 1 ? 9500 : r.tier === 2 ? 16050 : 21580)),
+        y: F - (r.h ?? (r.tier === 1 ? 40 : r.tier === 2 ? 830 : 1120)),
       });
     if (id === 6) {
       // a tall carved chimney in the middle stretch: its
@@ -9565,6 +9899,21 @@ export function buildWorld(): Scene {
       // the way up, and a miss falls to the roof
       for (const sh of climbAthleticOf(c.id).shelves)
         plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
+      // 登り分岐 (2026-12-25): the west branch lane over
+      // the workshop to its dead-end cache, the east lane
+      // beside the main shelves, and the moving shelf
+      // lifting beside the west lane — all past this
+      // floor's technique gate
+      const branch = climbBranchOf(c.id);
+      for (const sh of branch.shelves)
+        plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
+      for (const m of branch.movers)
+        patrol(m.x, F - m.h, m.dx, m.dy, m.w, m.period, m.phase);
+      caches.push({
+        id: `climb-branch-c${c.id}`, x: branch.cache.x,
+        y: F - branch.cache.h,
+        base: (COURSES[c.id - 1] as CourseDef).base * 2,
+      });
     }
     if (c.id === 3) {
       // the duel gate, in floor 3's door row only: the
@@ -9891,6 +10240,24 @@ const PH = 44;
 const viewScale = (cssW: number, cssH: number) =>
   Math.min(1.4, Math.max(0.5, Math.min(cssW / 580, cssH / 540)));
 
+// 区画に合わせる倍率 (2026-12-25): below the enclosure
+// roof the seal walls narrow the frame to one compartment
+// (west room 758px, enclosure 902px, east room 962px).
+// A wide window's ordinary view is wider than the west
+// room, and clamping alone pinned the frame's right edge
+// to the seal wall, pushing the fox into the right edge
+// under the minimap. So in any seal compartment the scale
+// rises just enough for the view to fit the compartment:
+// the frame never crosses a seal wall and the fox stays
+// in the middle band of the screen at any window size.
+export function cameraViewScale(
+  cssW: number, cssH: number, compWidth: number,
+): number {
+  const base = viewScale(cssW, cssH);
+  if (!Number.isFinite(compWidth) || compWidth <= 0) return base;
+  return Math.max(base, cssW / compWidth);
+}
+
 // Every action has its own motion now: a tucked jump, a
 // backflip on the second jump, a star-spin on the third, a
 // horizontal dash lean with afterimages, spread-wing glide, a
@@ -10081,6 +10448,10 @@ export class Game {
   // smoothed horizontal look-ahead, starting at the
   // spawn facing bias so the opening frame is unchanged
   private camLookX = 72;
+  // eased camera scale: crossing into a narrower seal
+  // compartment zooms in over ~0.3s instead of jumping
+  // in one frame (0 = snap on the first frame)
+  private camScaleCur = 0;
   private camSeat = -1; // smoothed seat fraction (-1 = snap first frame)
   private shakePhase = 0; // deterministic shake wave, never random jitter
   private camY = 0;
@@ -10283,6 +10654,10 @@ export class Game {
   }
   private shake = 0;
   private district = districtAt(HUB_Y).name;
+  // 場所名の屋根判定は接地でだけ切り替える: falling or
+  // jumping across the height line used to flip the HUD
+  // name back and forth mid-air (2026-12-25 video)
+  private placeRoof = false;
   private districtId = 1; // sticky: the staircase overlaps the
   // floor above, so east of the seal the district only
   // changes by door / teleport, never by height alone
@@ -23572,6 +23947,11 @@ if ((this.save.quality === "auto" || this.normal) &&
   // one, only while the player is in the workshop half of a floor
   private nearestBlock(): BlockEnt | null {
     if (this.time < this.bubbleSuppressUntil) return null;
+    // 買い物の吹き出しとまとめ買いパネルは、工房の床か
+    // 画廊に立っているときだけ: climbing the left shelves
+    // or jumping past a block used to summon the panel
+    // into the middle of the athletics (2026-12-25 video)
+    if (!this.grounded) return null;
     // floor-local x: floor 1's workshop sits east of the
     // gathering hall (HALL_W), so without that shift every
     // floor-1 block read as "past the workshop" and its
@@ -23587,9 +23967,15 @@ if ((this.save.quality === "auto" || this.normal) &&
     let best = 185 * 185;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
     const [ba, bb] = this.win(this.idxBlocksX, cx - 240, cx + 240);
+    const feet = this.py + PH;
     for (let bi = ba; bi < bb; bi++) {
       const b = this.idxBlocks[bi] as BlockEnt;
       if (b.kind === "rebirth" && !this.rebirthUnlocked()) continue;
+      // standing band of this block's floor: the workshop
+      // ground (feet at floorY) or its gallery (285 up);
+      // a climb shelf far above either is athletics, not
+      // shopping, however close the block looks
+      if (feet > b.floorY + 10 || feet < b.floorY - 340) continue;
       const dx = cx - (b.x + BLOCK / 2);
       if (dx > 185 || dx < -185) continue;
       const dy = cy - (b.y + BLOCK / 2);
@@ -25073,9 +25459,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       (this.districtId === 1 ? HALL_W : 0);
     const fieldX = (this.districtId === 1 ? 1960 + HALL_W : FLOOR_W) +
       floorOff(this.districtId);
+    // 屋根の名前は接地した高さでだけ切り替わる: enter
+    // the roof name standing above h980, leave it
+    // standing below h820, and keep the last name while
+    // airborne between them — no flip-flop on a fall
+    if (this.grounded) {
+      if (feet < floorY - 980) this.placeRoof = true;
+      else if (feet > floorY - 820) this.placeRoof = false;
+    }
     if (this.px + PW / 2 > fieldX)
       return `${districtName}・東の野`;
-    if (feet < floorY - 900) return `${districtName}・アスレの屋根`;
+    if (this.placeRoof) return `${districtName}・アスレの屋根`;
     if (this.districtId === 1 && this.px + PW / 2 < HALL_W && feet > floorY - 300)
       return "集いの広間";
     if (this.px + PW / 2 > eastRoomX)
@@ -25158,6 +25552,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       const def = EXPLORE_REWARDS.find((d) => d.id === rw.id);
       if (!def) continue;
       this.save.exploreRewards.push(rw.id);
+      // 区間報酬の強化石: the weapon's level rises on the
+      // spot (kept even before the pedestal weapon itself
+      // is taken, so the stone is never wasted)
+      if (def.weaponId && def.weaponLv)
+        this.save.weaponLv[def.weaponId] =
+          (this.save.weaponLv[def.weaponId] ?? 0) + def.weaponLv;
       this.popup(rw.x, rw.y - 70, `${def.name}を手に入れた`,
         "#69f0ae", 26);
       this.toast(`${def.name}：${def.desc}`);
@@ -25959,22 +26359,34 @@ if ((this.save.quality === "auto" || this.normal) &&
     // a closer camera than before: the fox is big enough to read on a
     // phone, and the roomy stages scroll past instead of shrinking
     // The compartment the fox is in, needed before the
-    // scale: inside the seal enclosure (both edges are
-    // seal walls, 902px wide) a wide window's view would
-    // be wider than the compartment and spill past both
-    // walls, so the scale rises just enough for the view
-    // to fit the compartment exactly — the frame then
-    // never crosses a seal wall at any window size, with
-    // no spill exception. At 1280 wide that is a 1.4%
-    // zoom; the gate crossing already cuts the frame.
+    // scale: in any seal compartment (west room 758px,
+    // enclosure 902px, east room 962px) a wide window's
+    // view would be wider than the compartment, and
+    // clamping alone pinned the fox against the screen
+    // edge under the minimap. The scale rises just enough
+    // for the view to fit the compartment exactly — the
+    // frame then never crosses a seal wall at any window
+    // size and the fox stays in the middle band.
     const bounds = cameraCompartmentBounds({
       districtId: this.districtId, px: this.px, py: this.py,
       inArena: this.inArena, inPractice: this.inPractice,
     });
     let scale = viewScale(cssW, cssH) *
       (this.spectating ? this.specZoom : 1);
-    if (!this.spectating && bounds.sealL && bounds.sealR)
-      scale = Math.max(scale, cssW / (bounds.x1 - bounds.x0));
+    // any seal compartment (west room, enclosure, east
+    // room) fits the view inside its walls; the scale
+    // eases toward that fit so a compartment switch
+    // glides instead of jumping, and while it eases the
+    // clamp below still keeps the seal edge uncrossed
+    if (!this.spectating && (bounds.sealL || bounds.sealR))
+      scale = cameraViewScale(cssW, cssH, bounds.x1 - bounds.x0);
+    if (this.camScaleCur <= 0 ||
+        Math.abs(scale - this.camScaleCur) > 0.6)
+      this.camScaleCur = scale;
+    else
+      this.camScaleCur += (scale - this.camScaleCur) *
+        (1 - Math.exp(-this.frameDt * 7));
+    scale = this.camScaleCur;
     this.drawScaleCur = scale;
     const viewW = cssW / scale;
     const viewH = cssH / scale;
@@ -26954,7 +27366,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     g.scale(tw2 / 1024, tw2 / 1024);
     // 星屑の塔の空: no walls — each floor is an open terrace
     // of the tower, looking out over a sea of clouds, drifting
-    // floating islands and far mountain silhouettes, lit by
+    // far mountain silhouettes, lit by
     // this floor's jewel colour. Painted once per theme; a
     // frame pays one blit.
     const sky = g.createLinearGradient(0, 0, 0, 512);
@@ -27009,60 +27421,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     };
     ridge(430, 190, hexA(theme.far, 0.75), 1.7, hexA(theme.accent, 0.35));
     ridge(478, 130, hexA(theme.deep, 0.85), 4.2, hexA(theme.trim, 0.3));
-    // floating islands with trees and waterfalls
-    const island = (cx: number, cy: number, w: number, seed: number) => {
-      const h = w * 0.42;
-      // rock underside, shaded facets
-      g.fillStyle = hexA(theme.deep, 0.92);
-      g.beginPath();
-      g.moveTo(cx - w / 2, cy);
-      g.lineTo(cx - w * 0.18, cy + h);
-      g.lineTo(cx + w * 0.06, cy + h * 0.72);
-      g.lineTo(cx + w * 0.3, cy + h * 0.9);
-      g.lineTo(cx + w / 2, cy);
-      g.closePath(); g.fill();
-      g.fillStyle = "rgba(255,255,255,0.1)";
-      g.beginPath();
-      g.moveTo(cx - w / 2, cy);
-      g.lineTo(cx - w * 0.18, cy + h);
-      g.lineTo(cx - w * 0.02, cy);
-      g.closePath(); g.fill();
-      // grassy cap in the floor's accent
-      g.fillStyle = hexA(theme.accent, 0.9);
-      g.beginPath();
-      g.ellipse(cx, cy, w / 2, w * 0.11, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = "rgba(255,255,255,0.35)";
-      g.beginPath();
-      g.ellipse(cx - w * 0.12, cy - w * 0.03, w * 0.3, w * 0.05, 0, 0, Math.PI * 2);
-      g.fill();
-      // trees: round canopies on thin trunks
-      const trees = 2 + Math.floor(rand(seed) * 3);
-      for (let i = 0; i < trees; i++) {
-        const tx = cx - w * 0.32 + rand(seed + i * 7) * w * 0.64;
-        const th = 16 + rand(seed + i * 13) * 22;
-        g.strokeStyle = hexA(theme.deep, 0.95);
-        g.lineWidth = 3;
-        g.beginPath(); g.moveTo(tx, cy - 2); g.lineTo(tx, cy - th); g.stroke();
-        g.fillStyle = hexA(theme.accent, 0.95);
-        g.beginPath(); g.arc(tx, cy - th - 8, 10 + rand(seed + i) * 8, 0, Math.PI * 2); g.fill();
-        g.fillStyle = "rgba(255,255,255,0.3)";
-        g.beginPath(); g.arc(tx - 4, cy - th - 13, 5, 0, Math.PI * 2); g.fill();
-      }
-      // waterfall spilling off one edge
-      const wx = cx + w * 0.34;
-      const fall = g.createLinearGradient(0, cy, 0, cy + h * 1.7);
-      fall.addColorStop(0, "rgba(200,235,255,0.75)");
-      fall.addColorStop(1, "rgba(200,235,255,0)");
-      g.fillStyle = fall;
-      g.fillRect(wx, cy, 7, h * 1.7);
-      g.fillRect(wx + 10, cy + 4, 3.4, h * 1.35);
-    };
-    island(150, 300, 190, 11);
-    island(512, 248, 130, 23);
-    island(868, 312, 210, 37);
-    island(330, 392, 110, 41);
-    island(700, 404, 96, 53);
     // cloud sea along the foot, layered puffs with lit tops
     for (let layer = 0; layer < 3; layer++) {
       const cy = 452 + layer * 26;
@@ -27193,40 +27551,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
     ctx.globalAlpha = 1;
-    // drifting floating islands in mid-parallax, bobbing
-    // on their own clock, tinted by the floor's jewel colour
-    for (let i = 0; i < 5; i++) {
-      const w = 90 + rand(i * 19) * 130;
-      const ix = mod(i * 397 - this.camX * 0.22 - t * (4 + i * 1.6), viewW + 420) - 210;
-      const iy = viewH * (0.34 + rand(i * 23) * 0.3) + Math.sin(t * 0.5 + i * 2.1) * 9;
-      ctx.fillStyle = hexA(theme.deep, 0.55);
-      ctx.beginPath();
-      ctx.moveTo(ix - w / 2, iy);
-      ctx.lineTo(ix - w * 0.16, iy + w * 0.4);
-      ctx.lineTo(ix + w * 0.08, iy + w * 0.28);
-      ctx.lineTo(ix + w * 0.32, iy + w * 0.36);
-      ctx.lineTo(ix + w / 2, iy);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = hexA(theme.accent, 0.65);
-      ctx.beginPath();
-      ctx.ellipse(ix, iy, w / 2, w * 0.09, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // a tree or two on top
-      for (let j = 0; j < 2; j++) {
-        const tx = ix - w * 0.22 + j * w * 0.34 + rand(i * 7 + j) * 14;
-        ctx.strokeStyle = hexA(theme.deep, 0.8);
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(tx, iy - 2); ctx.lineTo(tx, iy - 20); ctx.stroke();
-        ctx.fillStyle = hexA(theme.accent, 0.8);
-        ctx.beginPath(); ctx.arc(tx, iy - 28, 11, 0, Math.PI * 2); ctx.fill();
-      }
-      // waterfall thread: two flat translucent strands,
-      // no gradient allocated per island per frame
-      ctx.fillStyle = "rgba(200,235,255,0.34)";
-      ctx.fillRect(ix + w * 0.3, iy, 4.5, w * 0.85);
-      ctx.fillStyle = "rgba(255,255,255,0.4)";
-      ctx.fillRect(ix + w * 0.3 + 1.4, iy, 1.6, w * 0.6);
-    }
     // slow cloud bands crossing the view
     for (let i = 0; i < 6; i++) {
       const cx = mod(i * 317 - this.camX * 0.3 - t * (7 + i * 2.4), viewW + 460) - 230;
@@ -27436,22 +27760,6 @@ if ((this.save.quality === "auto" || this.normal) &&
   // turns a drop-through shelf into a gold slab that
   // looks like stone. One fresh ↓ press still drops
   // exactly one shelf, so the fox never plunges a stage.
-  private drawDropMarks(
-    x: number, y: number, w: number, color: string, step = 46,
-  ) {
-    const ctx = this.ctx;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    const n = Math.max(1, Math.floor((w - 16) / step));
-    for (let i = 0; i < n; i++) {
-      const cx = x + ((i + 0.5) / n) * w;
-      ctx.moveTo(cx - 9, y);
-      ctx.lineTo(cx + 9, y);
-      ctx.lineTo(cx, y + 10);
-      ctx.closePath();
-    }
-    ctx.fill();
-  }
 
   // パフォーマンス terrain: bare collision shapes on the
   // void. Solid ground is a dark slab with a bright top
@@ -27527,11 +27835,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillRect(s.x, s.y, s.w, 8);
         ctx.fillStyle = this.perf ? "#01579b" : "#ffffff";
         ctx.fillRect(s.x, s.y, s.w, 3);
-        this.drawDropMarks(
-          s.x, s.y + 10, s.w,
-          s.climb ? (this.perf ? "#b8860b" : "#e3c565")
-            : (this.perf ? "#0277bd" : "#35b6e8"),
-        );
         continue;
       }
       // ground / brick / platform / ice: THICK opaque stone
@@ -27550,10 +27853,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillStyle = "rgba(0,0,0,0.45)";
         ctx.fillRect(s.x, s.y + s.h - 6, s.w, 6);
       }
-      if (s.oneWay) this.drawDropMarks(
-        s.x, s.y + s.h + 2, s.w,
-        s.climb ? "#b8860b" : "#0277bd",
-      );
     }
     // warp pads, spelled out
     for (const pad of this.arenaMap().pads) {
@@ -27827,7 +28126,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(m.cx, m.cy, m.w, 4);
-      this.drawDropMarks(m.cx, m.cy + 14, m.w, "#35b6e8");
     }
   }
 
@@ -29741,9 +30039,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         for (let mx = s.x + 34; mx < s.x + s.w - 12; mx += 46)
           ctx.rect(mx, s.y + 3, 2.4, 8);
         ctx.fill();
-        this.drawDropMarks(
-          s.x, s.y + 15, s.w, s.climb ? "#e3c565" : "#35b6e8",
-        );
         if (s.climb) {
           ctx.fillStyle = "#8a6d1c";
           for (let sx = s.x + 30; sx < s.x + s.w - 12; sx += 52)
@@ -29835,10 +30130,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         // cloud, whatever their material, so pass-through
         // reads the same everywhere; solid shelves have
         // none. Nothing paints outside the collision box.
-        if (s.oneWay) this.drawDropMarks(
-          s.x, s.y + s.h + 2, s.w,
-          s.climb ? "#e3c565" : "#35b6e8",
-        );
       }
     }
     if (staticOnly) return; // lifts move: never baked into a tile
@@ -29863,7 +30154,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       ctx.fillStyle = "#bdf0ff";
       ctx.fillRect(m.cx, m.cy, m.w, 4);
-      this.drawDropMarks(m.cx, m.cy + 14, m.w, "#35b6e8");
     }
   }
 
