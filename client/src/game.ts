@@ -6504,53 +6504,25 @@ export function homingTurn(
     Math.min(HOMING_TURN_RATE * dt, diff));
   return Math.max(-budget, Math.min(budget, step));
 }
-// Goal touch, judged against everything that is drawn
-// as the goal (see drawGoalFlag): the pole
-// (gx-4..gx+4, gy-210..gy), the cloth east of it
-// (gx+4..gx+92, gy-208..gy-162), the gold ball on top,
-// the 「ゴール」 label pill under the cloth
-// (gx-52..gx+52, gy-158..gy-122) and the checker strip
-// at the pole's foot (gx-66..gx+66, gy-12..gy). The
-// fox's whole body rect (34x44), swept from the last
-// step to this one, overlapping any of those counts —
-// the label and checker used to be drawn but not
-// judged, so brushing them read as a miss. Landing on
-// the goal ledge counts the moment the feet reach its
-// top anywhere along it, edge included, without
-// waiting for the grounded flag a frame later.
-// Under the bridge never counts: if the feet stayed
-// more than 2px below the ledge top for the whole
-// step, the fox is under the bridge however close its
-// head pokes to the flag's foot. Pure, so geometry
-// can be checked.
+// Lap end, judged against the goal ledge itself
+// (2026-12-25: the flag and its label are gone, so
+// nothing invisible counts): landing on the ledge
+// counts the moment the feet reach its top anywhere
+// along it, edge included, without waiting for the
+// grounded flag a frame later. Under the bridge never
+// counts. Pure, so geometry can be checked.
 export function goalTouched(
   prevCx: number, cx: number, prevPy: number, py: number,
   grounded: boolean,
   goalX: number, goalY: number, ledgeMinX: number, ledgeMaxX: number,
 ): boolean {
+  void prevCx; void goalX;
   const feet = py + 44; // PH, declared below
   const prevFeet = prevPy + 44;
   const bodyOnLedgeX = cx + 17 >= ledgeMinX && cx - 17 <= ledgeMaxX;
-  const onLedge = bodyOnLedgeX && (
+  return bodyOnLedgeX && (
     (grounded && Math.abs(feet - goalY) < 24) ||
-    // feet arriving at the ledge top this step, from
-    // above: the landing itself, grounded or not yet
     (prevFeet <= goalY + 2 && feet >= goalY - 28 && feet <= goalY + 2)
-  );
-  if (onLedge) return true;
-  if (Math.min(feet, prevFeet) > goalY + 2) return false;
-  const lo = Math.min(prevCx, cx) - 17;
-  const hi = Math.max(prevCx, cx) + 17;
-  const top = Math.min(prevPy, py);
-  const bottom = Math.max(feet, prevFeet);
-  const hit = (x0: number, x1: number, y0: number, y1: number) =>
-    hi >= x0 && lo <= x1 && bottom >= y0 && top <= y1;
-  return (
-    hit(goalX - 4, goalX + 4, goalY - 210, goalY) ||
-    hit(goalX + 4, goalX + 92, goalY - 208, goalY - 162) ||
-    hit(goalX - 11, goalX + 11, goalY - 231, goalY - 209) ||
-    hit(goalX - 52, goalX + 52, goalY - 158, goalY - 122) ||
-    hit(goalX - 66, goalX + 66, goalY - 12, goalY)
   );
 }
 // who a fighter is to me, for the arena markers: colour
@@ -6825,8 +6797,7 @@ export interface LeftAthleticDef {
 }
 export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   { floor: 1, move: "広い石段を二段ジャンプで登る",
-    gallery: [{ x: 24, w: 320, kind: "platform" },
-      { x: 392, w: 332, kind: "platform" }],
+    gallery: [{ x: 24, w: 700, kind: "platform" }],
     shelves: [
       { x: 460, h: 720, w: 124, kind: "platform" },
       { x: 170, h: 850, w: 300, kind: "platform" },
@@ -6834,9 +6805,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 330, h: 1030, w: 250, kind: "platform" },
     ], movers: [] },
   { floor: 2, move: "狭い雲棚と渡し雲を三段ジャンプで登る",
-    gallery: [{ x: 24, w: 220, kind: "cloud" },
-      { x: 292, w: 220, kind: "cloud" },
-      { x: 560, w: 164, kind: "cloud" }],
+    gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
       { x: 540, h: 880, w: 180, kind: "cloud" },
       { x: 300, h: 990, w: 160, kind: "cloud" },
@@ -6845,8 +6814,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     movers: [{ x: 90, h: 1080, dx: 170, dy: 0, w: 150,
       period: 3.4, phase: 0.4 }] },
   { floor: 3, move: "氷の画廊から段を上がってダッシュで天井下を渡る",
-    gallery: [{ x: 24, w: 356, kind: "ice" },
-      { x: 428, w: 296, kind: "ice" }],
+    gallery: [{ x: 24, w: 700, kind: "ice" }],
     shelves: [
       { x: 24, h: 540, w: 140, kind: "platform" },
       { x: 110, h: 620, w: 140, kind: "platform" },
@@ -6854,8 +6822,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 500, h: 980, w: 220, kind: "platform" },
     ], movers: [] },
   { floor: 4, move: "上下する雲から滑空で深い垂れ壁の下を潜る",
-    gallery: [{ x: 24, w: 176, kind: "cloud" },
-      { x: 248, w: 476, kind: "cloud" }],
+    gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
       { x: 24, h: 620, w: 130, kind: "cloud" },
       { x: 24, h: 1080, w: 80, kind: "cloud" },
@@ -6864,18 +6831,16 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     movers: [{ x: 24, h: 760, dx: 0, dy: -140, w: 130,
       period: 3, phase: 0.2 }] },
   { floor: 5, move: "煙突の休み雲を星屑ロープで登る",
-    gallery: [{ x: 24, w: 456, kind: "cloud" },
-      { x: 552, w: 172, kind: "cloud" }],
+    gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
       { x: 24, h: 620, w: 180, kind: "cloud" },
       { x: 300, h: 620, w: 178, kind: "cloud" },
-      { x: 324, h: 1200, w: 110, kind: "cloud" },
-      { x: 24, h: 1400, w: 410, kind: "cloud" },
+      { x: 324, h: 1320, w: 110, kind: "cloud" },
+      { x: 24, h: 1520, w: 410, kind: "cloud" },
       { x: 600, h: 1480, w: 200, kind: "cloud" },
     ], movers: [] },
   { floor: 6, move: "広い段を上がってダッシュと三段ジャンプで登る",
-    gallery: [{ x: 24, w: 240, kind: "platform" },
-      { x: 312, w: 412, kind: "platform" }],
+    gallery: [{ x: 24, w: 700, kind: "platform" }],
     shelves: [
       { x: 24, h: 500, w: 160, kind: "platform" },
       { x: 140, h: 620, w: 160, kind: "platform" },
@@ -6883,8 +6848,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 520, h: 1080, w: 200, kind: "platform" },
     ], movers: [] },
   { floor: 7, move: "雲の回廊を歩く",
-    gallery: [{ x: 24, w: 300, kind: "cloud" },
-      { x: 348, w: 376, kind: "cloud" }],
+    gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [], movers: [] },
 ];
 export const leftAthleticOf = (floor: number): LeftAthleticDef =>
@@ -6959,6 +6923,119 @@ export const upperAthleticOf = (floor: number): UpperAthleticDef =>
   UPPER_ATHLETIC.find((d) => d.floor === floor) ??
   (UPPER_ATHLETIC[0] as UpperAthleticDef);
 
+// 上階への登りアスレ (2026-12-25 作り直し): the climb does
+// not end at a stair that moves the fox. From the stage
+// top (the enclosure roof and its shelves) the athletic
+// continues up through an opening in the next floor's
+// ground slab — a cloud shelf flush with that ground, so
+// the workshop floor above walks unbroken and the climb
+// rises through it — and lands on the next floor itself.
+// Floor 1 is the exception in shape only: its hall shifts
+// the authored floor east, so its climb runs west over
+// the gathering hall and up through floor 2's workshop
+// opening. Shelves here are the part above the roof
+// (floor 1: west of the workshop); route is the whole
+// line from the climb entry to the next floor's ground
+// (h1950), gate is the first technique-gated landing,
+// sections counts the movement sections of the climb.
+// A miss anywhere falls to the previous shelf or the
+// roof and simply retries. No sign, no flag, no move.
+export interface ClimbAthleticDef {
+  floor: number;
+  move: string;
+  sections: number;
+  gate: [number, number]; // first technique-gated landing [cx, h]
+  shelves: LeftShelf[];
+  route: [number, number, string?][];
+}
+export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
+  { floor: 1, move: "石段を二段ジャンプで登り広間の上を西へ渡って上がる",
+    sections: 3, gate: [522, 720],
+    shelves: [
+      { x: 100, h: 1150, w: 240, kind: "platform" },
+      { x: -180, h: 1280, w: 220, kind: "platform" },
+      { x: -430, h: 1400, w: 220, kind: "cloud" },
+      { x: -640, h: 1520, w: 200, kind: "platform" },
+      { x: -780, h: 1680, w: 160, kind: "cloud" },
+      { x: -780, h: 1830, w: 160, kind: "platform" },
+    ],
+    route: [[528, 428], [522, 720], [320, 850], [164, 970],
+      [455, 1030], [220, 1150], [-70, 1280], [-320, 1400],
+      [-540, 1520], [-700, 1680], [-700, 1830], [-700, 1950]] },
+  { floor: 2, move: "狭い雲棚を三段ジャンプで登り続ける",
+    sections: 4, gate: [620, 880],
+    shelves: [
+      { x: 920, h: 1340, w: 130, kind: "cloud" },
+      { x: 1070, h: 1500, w: 120, kind: "cloud" },
+      { x: 930, h: 1660, w: 140, kind: "cloud" },
+      { x: 1040, h: 1820, w: 150, kind: "cloud" },
+    ],
+    route: [[600, 428, "blocktop"], [620, 880], [380, 990],
+      [525, 1120], [800, 1062], [870, 1330], [995, 1260],
+      [1135, 1180], [985, 1340], [1130, 1500], [1000, 1660],
+      [1115, 1820], [1100, 1950]] },
+  { floor: 3, move: "氷の橋をダッシュで渡って登り口へ入る",
+    sections: 4, gate: [620, 620],
+    shelves: [
+      { x: 880, h: 1270, w: 320, kind: "ice" },
+      { x: 1060, h: 1450, w: 130, kind: "ice" },
+      { x: 900, h: 1620, w: 170, kind: "platform" },
+      { x: 1030, h: 1800, w: 170, kind: "ice" },
+    ],
+    route: [[180, 620], [620, 620, "dash"], [610, 980],
+      [800, 1062], [838, 1180], [1040, 1110], [1040, 1270],
+      [1125, 1450, "dash"], [985, 1620], [1115, 1800],
+      [1100, 1950]] },
+  { floor: 4, move: "雲棚から滑空で登り口へ渡る",
+    sections: 5, gate: [668, 980],
+    shelves: [
+      { x: 730, h: 1310, w: 210, kind: "cloud" },
+      { x: 1040, h: 1480, w: 190, kind: "cloud" },
+      { x: 880, h: 1650, w: 150, kind: "cloud" },
+      { x: 1020, h: 1820, w: 180, kind: "platform" },
+    ],
+    route: [[64, 1080], [668, 980, "glide4"], [800, 1062, "stepup"],
+      [862, 1280], [1020, 1200], [1150, 1120], [835, 1310],
+      [1135, 1480, "glide"], [955, 1650], [1110, 1820],
+      [1100, 1950]] },
+  { floor: 5, move: "煙突を星屑ロープで登り登り口の雲を上がる",
+    sections: 5, gate: [240, 1520],
+    shelves: [
+      { x: 860, h: 1350, w: 230, kind: "cloud" },
+      { x: 1050, h: 1560, w: 140, kind: "cloud" },
+      { x: 920, h: 1740, w: 130, kind: "platform" },
+      { x: 1050, h: 1880, w: 140, kind: "cloud" },
+    ],
+    route: [[389, 620], [240, 1520, "chimney5"], [700, 1480],
+      [884, 1540], [1020, 1380], [1160, 1200], [975, 1350],
+      [1120, 1560, "rope"], [985, 1740, "rope"],
+      [1120, 1880], [1100, 1950]] },
+  { floor: 6, move: "ダッシュと滑空と星屑ロープを順に使う",
+    sections: 6, gate: [660, 620],
+    shelves: [
+      { x: 880, h: 1310, w: 200, kind: "platform" },
+      { x: 1070, h: 1470, w: 120, kind: "ice" },
+      { x: 910, h: 1640, w: 160, kind: "cloud" },
+      { x: 1040, h: 1810, w: 170, kind: "platform" },
+    ],
+    route: [[220, 620], [660, 620, "dash"], [620, 1080],
+      [800, 1062], [852, 1360], [1005, 1270], [1165, 1160],
+      [980, 1310], [1130, 1470, "dash"], [990, 1640, "glide"],
+      [1125, 1810, "rope"], [1100, 1950]] },
+];
+export const climbAthleticOf = (floor: number): ClimbAthleticDef =>
+  CLIMB_ATHLETIC.find((d) => d.floor === floor) ??
+  (CLIMB_ATHLETIC[0] as ClimbAthleticDef);
+// the opening in a destination floor's ground slab that
+// the climb from below rises through, floor-local x span;
+// a cloud shelf flush with the ground covers it, so the
+// floor above walks unbroken and ↓ drops back down the
+// climb. Floor 2's opening sits over floor 1's hall.
+export const CLIMB_OPENING: Record<number, [number, number]> = {
+  2: [160, 320], 3: [560, 720], 4: [560, 720], 5: [560, 720],
+  6: [560, 720], 7: [560, 720], 8: [560, 720],
+};
+
 
 // 探索地形 (2026-12-24 作り直し): each floor's right-hand
 // field — from the old outer wall to the far east end — is
@@ -7022,7 +7099,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [18350, 420, 340, "cloud"], [19750, 440, 320, "platform"],
       [10420, 240, 320, "platform"], [10620, 460, 300, "cloud"],
       [15480, 260, 320, "platform"], [15660, 520, 300, "platform"],
-      [16670, 420, 280, "cloud"], [20120, 870, 720, "platform"],
+      [20120, 870, 720, "platform"],
     ],
     pillars: [[6320, 480, 300, 44], [7720, 500, 320, 44],
       [12320, 660, 380, 44], [15120, 560, 340, 44],
@@ -7049,7 +7126,6 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [16720, 560, 320, "cloud"], [17400, 420, 200, "cloud"],
       [17950, 840, 190, "cloud"], [18500, 450, 210, "cloud"],
       [19050, 860, 180, "cloud"], [19600, 470, 200, "platform"],
-      [20150, 880, 190, "cloud"],
       [20860, 300, 220, "cloud"], [21020, 560, 220, "cloud"],
       [21140, 820, 220, "cloud"], [21460, 1080, 300, "cloud"],
       [22150, 500, 220, "cloud"], [22700, 220, 240, "cloud"],
@@ -7228,7 +7304,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [14350, 640, 380, "cloud"], [17950, 920, 340, "cloud"],
       [18850, 720, 360, "cloud"], [19650, 540, 380, "cloud"],
       [10420, 260, 320, "cloud"], [10620, 480, 300, "cloud"],
-      [15480, 280, 320, "cloud"], [15660, 540, 300, "cloud"],
+      [15480, 280, 320, "cloud"],
       [16670, 440, 290, "cloud"], [20130, 895, 620, "cloud"],
     ],
     pillars: [[6430, 780, 440, 40], [8030, 840, 500, 40],
@@ -7261,7 +7337,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
       [14380, 640, 400, "cloud"], [17980, 970, 340, "cloud"],
       [18880, 750, 360, "cloud"], [19680, 550, 400, "cloud"],
       [10430, 250, 320, "platform"], [10630, 470, 300, "cloud"],
-      [15470, 270, 320, "platform"], [15660, 530, 300, "cloud"],
+      [15470, 270, 320, "platform"],
       [16670, 430, 290, "platform"], [20140, 885, 640, "cloud"],
     ],
     pillars: [[6400, 1180, 640, 44, true],
@@ -7369,9 +7445,12 @@ export function cameraCompartmentBounds(args: {
     x0: off,
     x1: off + (id === 1 ? HALL_W + 1960 : FLOOR_W) + EXPLORE_W,
     // seal ceiling is F-1062, glide ceilings F-1180:
-    // F-1400 keeps the whole climb in frame while
-    // the floor above (ground at F-1950) stays unseen
-    y0: F - 1400,
+    // F-1400 keeps the whole climb in frame while the
+    // floor above (ground at F-1950) stays unseen —
+    // until the fox itself is up the climb shaft past
+    // F-1400, when the frame follows it to the next
+    // floor's ground and gallery (2026-12-25)
+    y0: args.py + PH < F - 1400 ? F - 2350 : F - 1400,
     // the clamp may use the deep terrace slab
     // (340px) but never reach the floor below
     y1: F + 330,
@@ -7790,7 +7869,7 @@ export interface DoorEnt {
   y: number; // feet level it stands on
   label: string; // sign over it
   prompt: string; // interact prompt
-  kind: "stair" | "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble" | "guide";
+  kind: "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble" | "guide";
   toX?: number;
   toFloorY?: number;
   locked?: string; // shown instead of opening (duel gate)
@@ -8397,6 +8476,19 @@ export function buildWorld(): Scene {
   ) => solids.push({ x, y, w, h: 22, kind, oneWay, climb });
   const wall = (x: number, floorY: number, h: number, icon?: string) =>
     solids.push({ x, y: floorY - h, w: 44, h, kind: "brick", icon });
+  // a floor's ground, split around the climb opening from
+  // below (2026-12-25): the opening is covered by a cloud
+  // shelf flush with the ground top, so this floor walks
+  // unbroken, the climb rises through the cloud, and ↓ on
+  // the cloud drops back down the climb. Floors without
+  // an opening (1F) keep one whole slab.
+  const floorGround = (F: number, id: number, east: number) => {
+    const open = CLIMB_OPENING[id];
+    if (!open) { ground(0, F, east); return; }
+    ground(0, F, open[0]);
+    plat(open[0], F, open[1] - open[0], "cloud", true);
+    ground(open[1], F, east - open[1]);
+  };
   // staircase shift: everything authored for one floor is
   // built floor-local, then moved east by that floor's
   // offset. Door destinations shift by the destination
@@ -8882,7 +8974,7 @@ export function buildWorld(): Scene {
       // into a spring, then wide marble steps zigzag up
       // to the goal bridge. No spikes, no ferry, no pit —
       // the first lap teaches spring and steps.
-      ground(0, F, EAST_X);
+      floorGround(F, c.id, EAST_X);
       spring(1150, F, 1340);
       // wide shelves with generous overlap at every turn
       // (the old 300-320px shelves left only ~30px of
@@ -8918,7 +9010,7 @@ export function buildWorld(): Scene {
       // (plain jump ~187, ~202 at full jump gear; a double
       // tops ~346). Flat runway to its foot, wide
       // one-way steps home. No pit, spikes or ferry before it.
-      ground(0, F, EAST_X);
+      floorGround(F, c.id, EAST_X);
       wall(1380, F, 300, "double");
       step(1424, 300, 116);
       step(1100, 430, 300);
@@ -8934,7 +9026,7 @@ export function buildWorld(): Scene {
       // wall (double tops ~346, triple ~505). No spring
       // before it, so nothing but the third jump clears it;
       // the ice steps home are wide and one-way home.
-      ground(0, F, EAST_X);
+      floorGround(F, c.id, EAST_X);
       wall(1380, F, 450, "triple");
       step(1424, 450, 116, "ice");
       step(1100, 570, 300, "ice");
@@ -8956,7 +9048,7 @@ export function buildWorld(): Scene {
       // threads it. Flat
       // runway in, flat landing out, a lift to the altar
       // shelf and a flat run east into the goal.
-      ground(0, F, EAST_X);
+      floorGround(F, c.id, EAST_X);
       spikes.push({ x: 920, y: F - 26, w: 420, h: 26 });
       solids.push({
         x: 830, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 130,
@@ -9012,7 +9104,7 @@ export function buildWorld(): Scene {
       // the lip over the landing bonks a jump chain
       // climbing its face, exactly as on the floor-4
       // climb. Only the banked dive pays for the flare.
-      ground(0, F, EAST_X);
+      floorGround(F, c.id, EAST_X);
       // the lift rises west of the cloud; its top (F-900)
       // is a short hop under the one-way cloud (F-960)
       movers.push({
@@ -9087,7 +9179,7 @@ export function buildWorld(): Scene {
       // 200px over the floor so the fox walks in under it
       // and kicks between the two walls, the same shape the
       // practice garden teaches; wide clouds step home.
-      ground(0, F, EAST_X);
+      floorGround(F, c.id, EAST_X);
       // the chimney walls now run all the way to the goal
       // ledge (900), past the rest cloud (590): the first
       // climb after learning the kick is a long one, and
@@ -9121,7 +9213,7 @@ export function buildWorld(): Scene {
       // 星屑の秘回廊: spring, spring, spring — wide
       // clouds and a short hop home. The richest short lap,
       // and the easiest ride in the tower.
-      ground(0, F, EAST_X);
+      floorGround(F, c.id, EAST_X);
       spring(1150, F, 1340);
       plat(1020, F - 240, 300, "cloud");
       spring(1170, F - 240, 1220);
@@ -9234,8 +9326,8 @@ export function buildWorld(): Scene {
         // at the ceiling each hop — three hops fall far
         // short of the 296px gap. A flat dash at shelf
         // height crosses clean over the spikes.
-        solids.push({ x: 224, y: F - 560, w: 296, h: 38, kind: "brick" });
-        spikes.push({ x: 224, y: F - 586, w: 296, h: 26 });
+        solids.push({ x: 224, y: F - 560, w: 512, h: 38, kind: "brick" });
+        spikes.push({ x: 224, y: F - 618, w: 512, h: 58 });
       } else if (c.id === 4) {
         // 滑空 mandatory (2026-12-24 redesign): climb the
         // west shelves to the 1080 launch shelf, spend the
@@ -9307,9 +9399,10 @@ export function buildWorld(): Scene {
         // taller chimney is only a few more kicks.
         wall(280, F - 700, 720, "wallkick"); // entry gap under the west wall
         wall(434, F - 620, 800, "wallkick");
-        // entry shelves, the 1200 rest cloud inside the
-        // chimney (past a triple chain from the 620 entry,
-        // so only the rope rests there), the 1400 top shelf
+        // entry shelves, the 1320 rest cloud inside the
+        // chimney (past a triple + dash + glide flare from
+        // the 620 entry, which tops out near 1230, so only
+        // the rope rests there), the 1520 top shelf
         // and the 1480 east shelf come from the table
       } else {
         // 卒業: dash a 376px gap under a ceiling (jump
@@ -9341,8 +9434,11 @@ export function buildWorld(): Scene {
         // cg-gate-seal-1326: same spiked slab under the
         // graduation tunnel as floor 3 — no block-top arc
         // under the ceiling, no bonk-hop across the spikes
-        solids.push({ x: 224, y: F - 560, w: 376, h: 38, kind: "brick" });
-        spikes.push({ x: 224, y: F - 586, w: 376, h: 26 });
+        solids.push({ x: 224, y: F - 560, w: 512, h: 38, kind: "brick" });
+        // tall spikes fill the tunnel under the shelves:
+        // a glide sinks onto them, only the flat dash at
+        // shelf height crosses (2026-12-25)
+        spikes.push({ x: 224, y: F - 618, w: 512, h: 58 });
       }
       // over the enclosure roof: a stone pillar at its west
       // end (its top is past every earlier technique's reach
@@ -9385,18 +9481,13 @@ export function buildWorld(): Scene {
       });
       for (const sh of upper.shelves)
         plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
-      doors.push({
-        x: 1150, y: F - SEAL_TOP,
-        label: "",
-        prompt: "",
-        kind: "stair",
-        toX: DOOR_RETURN_X + 76,
-        toFloorY: c.id < 6 ? F - FLOOR_H : TOP_Y,
-        opensWhenCleared: c.id,
-        lockedHint: soldHere
-          ? `${soldHere.name}を覚えると開く`
-          : "階を一周クリアすると開く",
-      });
+      // the climb continues from the roof shelves up
+      // through the next floor's ground opening and lands
+      // on that floor (2026-12-25): no stair, no move,
+      // no screen change — the shelves themselves are
+      // the way up, and a miss falls to the roof
+      for (const sh of climbAthleticOf(c.id).shelves)
+        plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
     }
     if (c.id === 3) {
       // the duel gate, in floor 3's door row only: the
@@ -9486,7 +9577,7 @@ export function buildWorld(): Scene {
   // the summit floor is whole: the stage-6 forward door
   // arrives here directly, nothing emerges through the slab
   const summitMark = marks();
-  ground(0, TOP_Y, FLOOR_W);
+  floorGround(TOP_Y, 8, FLOOR_W);
   exploreWing(TOP_Y, 8, 36000, FLOOR_W);
   shards.push({ id: "s8-crown", x: 900, y: TOP_Y - 330, base: 36000 });
   // the staircase tops out at +360: the camera shows
@@ -9501,15 +9592,17 @@ export function buildWorld(): Scene {
   shards.push({ id: "s8-edge", x: 2020, y: TOP_Y - 168, base: 36000 });
   fakeWalls.push({ x: 1960, y: TOP_Y - 218, w: 40, h: 218 });
   caches.push({ id: "c8-alcove", x: 2020, y: TOP_Y - 38, base: 36000 });
-  // the staircase east of the crown tops out in plain
-  // stone steps: standing on the top step continues into
-  // the hidden corridor, the same shape as every floor's
-  // way up — no door, no plate. Down from the summit is
-  // the west edge, onto floor 6's workshop.
-  doors.push({
-    x: 2490, y: TOP_Y - 360, label: "", prompt: "",
-    kind: "stair", toX: DOOR_RETURN_X + 76, toFloorY: HIDDEN_Y,
-  });
+  // the way to the hidden corridor is a climb like
+  // every floor's (2026-12-25): shelves over the summit
+  // rise through the hidden floor's ground opening and
+  // land on its workshop gallery — no stair, no move.
+  // Down from the summit is the west edge, onto floor
+  // 6's workshop, or ↓ on the opening cloud.
+  for (const [sx, sh, sw] of [
+    [820, 300, 220], [980, 620, 200], [900, 940, 200],
+    [1020, 1240, 160], [1020, 1520, 160], [1020, 1780, 160],
+  ] as [number, number, number][])
+    plat(sx, TOP_Y - sh, sw, "cloud", true, true);
   shiftFrom(summitMark, FLOOR_OFF[8] as number);
 
   // ----- 決闘場 (arena), one floor below the tower foot.
@@ -10087,8 +10180,6 @@ export class Game {
   private idxBlocksX: number[] = [];
   private idxMovers: Mover[] = [];
   private idxMoversX: number[] = [];
-  private idxSigns: Scene["signs"] = [];
-  private idxSignsX: number[] = [];
   private idxFakeWalls: Scene["fakeWalls"] = [];
   private idxFakeWallsX: number[] = [];
   private idxPedestals: Scene["pedestals"] = [];
@@ -11403,7 +11494,8 @@ private bubbleCache: {
       if ((this.grounded &&
           ((Math.abs(cx - wp[0]) < advanceR &&
             Math.abs(h - wp[1]) < 60) ||
-           (cx > wp[0] + 30 && h > wp[1] - 70))) ||
+           (cx > wp[0] + 30 && cx < wp[0] + 260 && h > wp[1] - 70) ||
+           (Math.abs(h - wp[1]) < 35 && Math.abs(cx - wp[0]) < 230))) ||
           // a held jump bounces on the block top, so the
           // grounded sample may never land; being centred
           // at block-top height is arrival enough
@@ -11425,8 +11517,14 @@ private bubbleCache: {
     let right = dx > 10;
     if (a.rel > 0) a.rel -= 1;
     if (mode === "dash") {
-      right = true; left = false;
-      if (this.grounded && !a.dashed && cx > tx - 430) {
+      right = dx > -10; left = dx < -60;
+      if (this.grounded && dh > 45) jump = true;
+      else if (!this.grounded && dh > dhAir && this.vy > -60 &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (a.held && !this.grounded && this.vy < -150 && dh > 0)
+        jump = true;
+      if (this.grounded && !a.dashed && cx > tx - 440 && cx < tx - 300) {
         dash = true;
         a.dashed = true;
       }
@@ -11485,7 +11583,7 @@ private bubbleCache: {
     } else if (mode === "chimney5") {
       // 5F climb chimney by 星屑ロープ: crystals chain up
       // the walls to the 1400 landing
-      return this.autoRopeInput(cx, h, 379, 1400);
+      return this.autoRopeInput(cx, h, 379, 1520);
     } else if (mode === "walk") {
       // plain walking along the gallery: jumping here only
       // bonks the slabs and blocks overhead
@@ -11502,7 +11600,7 @@ private bubbleCache: {
       if (mode === "stepup" && this.grounded && dh > 10 &&
           Math.abs(dx) < 420) jump = true;
       else if (mode !== "spring" && this.grounded && dh > 45 &&
-          dh <= 560 && Math.abs(dx) < 420) jump = true;
+          dh <= 650 && Math.abs(dx) < 420) jump = true;
       // cg-device-report-1222: on a big rise the air jump
       // fires earlier (vy > -220), so coarse input sampling
       // cannot miss the apex window and waste the jump
@@ -11733,11 +11831,21 @@ private bubbleCache: {
           attack = a.rel === 0;
           if (attack) a.rel = 8;
           jump = false;
+        } else if (h > topH - 170) {
+          // top crystal: release and air-jump onto the
+          // landing shelf above the chimney walls
+          attack = a.rel === 0;
+          if (attack) a.rel = 8;
         }
       }
     } else if (this.grounded) {
       jump = true;
       right = cx < centerX - 30; left = cx > centerX + 30;
+    } else if (h > topH - 170) {
+      // released at the top crystal: air-jump onto the
+      // landing instead of re-throwing the rope
+      jump = true;
+      left = cx > centerX - 60; right = cx < centerX - 140;
     } else {
       attack = a.rel === 0;
       if (attack) a.rel = 8;
@@ -11759,38 +11867,24 @@ private bubbleCache: {
 
   private autoClimbInput(): Partial<AutoInput> {
     const a = this.auto as AutoState;
-    const cx = this.autoLocalX(a.floor);
-    const h = this.autoHeight(a.floor);
-    if (this.grounded &&
-        Math.abs(cx - 1150) < 50 && Math.abs(h - 1062) < 90) {
-      this.autoSetPhase(
-        "door", a.floor >= 6 ? "頂上へのドアを開けている"
-          : `${a.floor + 1}階へのドアを開けている`);
-      return {};
-    }
-    // routes follow LEFT_ATHLETIC + UPPER_ATHLETIC
-    // (2026-12-24 rebuild)
-    const upperRoute = (id: number): AutoWp[] =>
-      upperAthleticOf(id).route.map(
-        (wp) => [wp[0], wp[1]] as AutoWp);
-    const routes: Record<number, AutoWp[]> = {
-      1: [[420, 285], [528, 428], [522, 720], [320, 850],
-        [164, 970], [455, 1030], [800, 1062],
-        ...upperRoute(1)],
-      2: [[500, 285], [600, 428, "blocktop"], [620, 880],
-        [380, 990], [525, 1120], [800, 1062],
-        ...upperRoute(2)],
-      3: [[94, 540], [180, 620], [620, 620, "dash"], [610, 980],
-        [800, 1062], ...upperRoute(3)],
-      4: [[120, 285, "walk"], [89, 620], [89, 800], [64, 1080], [668, 980, "glide4"],
-        [800, 1062, "stepup"],
-        ...upperRoute(4)],
-      5: [[114, 620], [389, 620], [240, 1400, "chimney5"],
-        ...upperRoute(5)],
-      6: [[104, 500], [220, 620], [660, 620, "dash"], [620, 1080],
-        [800, 1062], ...upperRoute(6)],
+    // the climb is physical all the way to the next
+    // floor's ground (2026-12-25): follow CLIMB_ATHLETIC
+    // route from the workshop entry; arrival is the
+    // district change on landing there
+    const entry: Record<number, AutoWp[]> = {
+      1: [[420, 285]],
+      2: [[500, 285]],
+      3: [[94, 540]],
+      4: [[120, 285, "walk"], [89, 620], [89, 800]],
+      5: [[114, 620]],
+      6: [[104, 500]],
     };
-    return this.autoWaypointInput(routes[a.floor] as AutoWp[], 50, 30);
+    const route = [
+      ...(entry[a.floor] ?? []),
+      ...climbAthleticOf(a.floor).route.map(
+        (wp) => [wp[0], wp[1], wp[2]] as AutoWp),
+    ];
+    return this.autoWaypointInput(route, 50, 30);
   }
 
   // Real-time sample scenes for frame rate and input
@@ -12366,7 +12460,6 @@ private bubbleCache: {
       ]).then(() => {
         this.tagSprites.clear();
         this.blockCardSprites.clear();
-        this.goalSprites.clear();
         this.gateSprites.clear();
         this.textWidths.clear();
         this.legendWidths.clear();
@@ -13088,20 +13181,6 @@ if ((this.save.quality === "auto" || this.normal) &&
           kind: "入口の札", dom: false,
           x: (d.x - this.camX) * sc - w / 2,
           y: (plateYOf(d) - this.camY) * sc - h / 2, w, h,
-        });
-      }
-      for (const sign of this.scene.signs) {
-        if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
-        if (!this.iconVisible(sign.icon)) continue;
-        if (Math.abs(sign.x - this.camX - this.viewW / 2) > this.viewW / 2 + 120) continue;
-        if (Math.abs(sign.y - this.camY - this.viewH / 2) > this.viewH / 2 + 120) continue;
-        const text = this.iconLabel(sign.icon);
-        const w = (this.textW(text, `900 ${this.perf ? 22 : this.flat ? 20 : 22}px ${FONT}`) + 38) * sc;
-        const h = (this.flat ? 42 : 46) * sc;
-        out.push({
-          kind: "看板", dom: false,
-          x: (sign.x - this.camX) * sc - w / 2,
-          y: (sign.y + 50 - this.camY) * sc - h / 2, w, h,
         });
       }
       return out.filter((r) => r.x + r.w > 0 && r.y + r.h > 0 && r.x < this.cssW && r.y < this.cssH);
@@ -15652,7 +15731,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     // flair, so they repaint on a quality switch too
     this.charSprites.clear();
     this.petSprites.clear();
-    this.goalSprites.clear();
     this.gateSprites.clear();
     this.textWidths.clear();
     this.prettyTiles.clear();
@@ -15988,9 +16066,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       const d = this.idxDoors[di] as DoorEnt;
       if (d.hallDuel && !this.duelFound()) continue;
       if (d.kind === "practice" && !this.practiceUnlocked()) continue;
-      // stair steps: standing on the top step (60px over
-      // the roof) still counts as reaching the way up
-      if (Math.abs(feet - d.y) > (d.kind === "stair" ? 84 : 40)) continue;
+      if (Math.abs(feet - d.y) > 40) continue;
       const dist = Math.abs(cx - d.x);
       if (dist < bestD) {
         bestD = dist;
@@ -16007,27 +16083,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     return best;
   }
-  // the way up is a staircase, not a door: standing on its
-  // top step (or pressing interact there) climbs to the next
-  // floor once this floor is cleared; before that the steps
-  // simply do not lead anywhere yet
-  tryStair(door: DoorEnt) {
-    if (door.kind !== "stair") return;
-    if (this.doorLocked(door)) {
-      this.toast(door.lockedHint ?? "まだ登れない");
-      return;
-    }
-    this.activeCourseId = 0;
-    this.state = "play";
-    this.facing = 1;
-    this.moveTo(door.toX ?? spawnXFor(1), door.toFloorY ?? HUB_Y);
-    this.sfx("ghost");
-    this.banner = this.district;
-    this.bannerUntil = this.time + 1.8;
-    this.emitHud();
-  }
   private useDoor(door: DoorEnt) {
-    if (door.kind === "stair") { this.tryStair(door); return; }
     this.unlockAudio();
     if (this.doorLocked(door)) {
       this.sfx("deny");
@@ -16489,7 +16545,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     [this.idxBlocks, this.idxBlocksX] = sorted(this.scene.blocks, (d) => d.x);
     [this.idxMovers, this.idxMoversX] =
       sorted(this.scene.movers, (d) => Math.min(d.x0, d.x0 + d.dx));
-    [this.idxSigns, this.idxSignsX] = sorted(this.scene.signs, (d) => d.x);
     [this.idxFakeWalls, this.idxFakeWallsX] =
       sorted(this.scene.fakeWalls, (d) => d.x);
     [this.idxPedestals, this.idxPedestalsX] =
@@ -20135,10 +20190,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     const missing = this.missingForNext(this.courseId);
     this.toast(
       missing
-        ? `${missing.name}を覚えると、囲いの屋根の上の階段が登れる。まずはコインを貯めよう`
+        ? `${missing.name}を覚えると、囲いの屋根の上から次の階へ登れる。まずはコインを貯めよう`
         : this.courseId === 7
           ? "西の端から降りると頂上へ戻れる"
-          : "囲いの屋根の上の階段を登ると、次の階へ行ける",
+          : "囲いの屋根の上から登り続けると、次の階へ着く",
     );
     this.emitHud();
   }
@@ -21117,15 +21172,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       return "短い周回で星屑を集める";
     if (district.stageId === 8)
       return !this.save.crown
-        ? "頂上のゴールで星冠を受け取る"
-        : "ゴールで頂上報酬を受け取る";
+        ? "頂上で星冠を受け取る"
+        : "頂上で報酬を受け取る";
     const c = courseById(district.stageId);
     if (this.save.crown && this.emblems() === 6) {
       if (this.sealsTotal() < 18)
         return `印を集める（${this.sealsTotal()}/18）`;
       return this.rebirthUnlocked()
         ? `星屑の祭壇へ捧げる（段階${this.save.altarLv}）`
-        : "頂上のゴールで星冠を受け取る";
+        : "頂上で星冠を受け取る";
     }
     if (!this.save.cleared.includes(c.id)) {
       // not cleared yet: floors 1-5 clear by taking the
@@ -22764,9 +22819,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.nearDoor = doorNow;
       this.emitHud();
     }
-    if (doorNow && doorNow.kind === "stair" && this.grounded &&
-        !this.doorLocked(doorNow))
-      this.tryStair(doorNow);
     this.updateFx(dt);
     // bubble pop-in animation follows the nearest workshop block
     const near = this.frameParity ? this.nearestBlock() : this.nearBlock;
@@ -25746,7 +25798,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         // on the dynamic canvas.
         this.drawDoors(expW, true);
         this.drawKartDisplay(expW, true);
-        this.drawSigns(expW);
         this.drawGates(expW);
       } finally {
         this.cullPainting = false;
@@ -27350,12 +27401,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (s.kind === "block") continue; // blocks draw live with their tags
       if (s.kind === "barrier") {
         if (!this.barrierActive(s)) continue;
-        // no boundary wall or outline is drawn — only the
-        // sign naming what opens the way stays
-        this.drawTextSign(
-          s.icon && this.iconVisible(s.icon) ? this.iconLabel(s.icon) : "紋章",
-          s.x + s.w / 2, Math.min(s.y + 40, s.y + s.h / 2),
-        );
+        // a plain stone slab: visible exactly where it
+        // blocks, with no sign naming a technique
+        ctx.fillStyle = "#2b3448";
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.fillStyle = "#e8ddc4";
+        ctx.fillRect(s.x, s.y, s.w, 4);
         continue;
       }
       if (s.star) {
@@ -27395,7 +27446,6 @@ if ((this.save.quality === "auto" || this.normal) &&
           s.climb ? (this.perf ? "#b8860b" : "#e3c565")
             : (this.perf ? "#0277bd" : "#35b6e8"),
         );
-        if (s.entry) this.drawTextSign("↓おりる", s.x + s.w / 2, s.y + 34);
         continue;
       }
       // ground / brick / platform / ice: THICK opaque stone
@@ -27414,12 +27464,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillStyle = "rgba(0,0,0,0.45)";
         ctx.fillRect(s.x, s.y + s.h - 6, s.w, 6);
       }
-      if (s.icon && this.iconVisible(s.icon)) {
-        const gx = s.x + s.w / 2;
-        const gy = s.h > 200 ? s.y + s.h - 72
-          : s.h > 120 ? s.y + 58 : s.y + s.h / 2;
-        this.drawTextSign(this.iconLabel(s.icon), gx, gy);
-      }
+      if (s.oneWay) this.drawDropMarks(
+        s.x, s.y + s.h + 2, s.w,
+        s.climb ? "#b8860b" : "#0277bd",
+      );
     }
     // warp pads, spelled out
     for (const pad of this.arenaMap().pads) {
@@ -27428,13 +27476,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fillRect(pad.x - 34, pad.y - 6, 68, 6);
       this.drawTextSign("転送", pad.x, pad.y - 30);
     }
-    // the star crown, spelled out
+    // the star crown itself, no words over it
     if (TOP_Y > top - 300 && TOP_Y < bottom + 300) {
       ctx.fillStyle = this.save.crown ? "#8a6d1c" : "#e3c565";
       ctx.fillRect(SUMMIT_GOAL_X + -40, TOP_Y - 60, 80, 26);
-      this.drawTextSign(
-        this.save.crown ? "星冠（頂上クリア済み）" : "星冠に触れると頂上クリア",
-        SUMMIT_GOAL_X, TOP_Y - 84);
     }
   }
 
@@ -27828,21 +27873,6 @@ if ((this.save.quality === "auto" || this.normal) &&
   // large labels in パフォーマンス.
   private doorSprites = new Map<string, HTMLCanvasElement>();
   private drawDoorBody(d: DoorEnt, near: boolean) {
-    if (d.kind === "stair") {
-      const ctx = this.ctx;
-      const locked = this.doorLocked(d);
-      ctx.save();
-      // plain stone steps only: no sign, frame or lock
-      for (let i = 0; i < 5; i++) {
-        const w = 96 - i * 14, y = d.y - i * 22;
-        ctx.fillStyle = locked ? "#546e7a" : i % 2 ? "#8d9bb5" : "#aebbd2";
-        ctx.fillRect(d.x - w / 2, y - 20, w, 20);
-        ctx.fillStyle = "rgba(29,43,69,0.35)";
-        ctx.fillRect(d.x - w / 2, y - 4, w, 4);
-      }
-      ctx.restore();
-      return;
-    }
     const ctx = this.ctx;
     ctx.save();
     if (this.perf) {
@@ -28169,10 +28199,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the duel gate already wears its lock on the gate
       // itself; a 🔒 in its plate widened it into the dash
       // block's card beside it
-      if (d.kind !== "stair" && (!this.layeredNow || layerStatic)) this.drawTextSign(
+      if (!this.layeredNow || layerStatic) this.drawTextSign(
         this.doorLocked(d) && d.kind !== "arena"
           ? `🔒 ${d.label}` : d.label, d.x, plateY);
-      if (near && d.kind !== "stair") {
+      if (near) {
         // the prompt itself lives on the DOM button (bottom
         // right, always clear of the touch controls); in the
         // world a gold frame marks the door in reach, so no
@@ -29447,24 +29477,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       if (s.kind === "barrier") {
         if (!this.barrierActive(s)) continue;
-        // no boundary wall or outline is drawn — only the
-        // icon naming what opens the way stays
-        if (s.icon) {
-          if (this.perf) this.drawTextSign(this.iconLabel(s.icon), s.x + s.w / 2, s.y + 36);
-          else drawIcon(ctx, s.icon, s.x + s.w / 2, s.y + 36, 30, "#0d3b4c", "#039be5");
-        } else if (this.perf && s.h >= 40) {
-          this.drawTextSign("紋章", s.x + s.w / 2, s.y + s.h / 2);
-        } else if (s.h >= 40) {
-          // emblem seal: shut until this stage is cleared and the next technique is owned
-          for (const gy of [s.y + s.h / 2, s.y + s.h - 70]) {
-            if (gy < s.y + 30) continue;
-            ctx.fillStyle = "#ffd93b";
-            ctx.beginPath();
-            ctx.arc(s.x + s.w / 2, gy, 13, 0, Math.PI * 2);
-            ctx.fill();
-            drawIcon(ctx, "emblem", s.x + s.w / 2, gy, 21, "#5d4037", "#f57c00");
-          }
-        }
+        // a plain stone slab, visible exactly where it
+        // blocks, with no sign naming a technique
+        ctx.fillStyle = theme.plat;
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.fillStyle = theme.platTop;
+        ctx.fillRect(s.x, s.y, s.w, 6);
         continue;
       }
       if (s.kind === "seal") {
@@ -29561,12 +29579,16 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
         ctx.stroke();
         // walking surface: pale stone with a grassy accent lip
+        // the walking surface stays inside the collision
+        // box (2026-12-25): it used to paint 8px over the
+        // top, so feet standing on the ground sank into
+        // the picture and the shelf read as broken
         ctx.fillStyle = theme.groundTop;
-        ctx.fillRect(gx0, s.y - 8, gx1 - gx0, 20);
+        ctx.fillRect(gx0, s.y, gx1 - gx0, 12);
         ctx.fillStyle = hexA(theme.accent, 0.85);
-        ctx.fillRect(gx0, s.y - 8, gx1 - gx0, 6);
+        ctx.fillRect(gx0, s.y, gx1 - gx0, 5);
         ctx.fillStyle = "rgba(255,255,255,0.55)";
-        ctx.fillRect(gx0, s.y - 8, gx1 - gx0, 2.4);
+        ctx.fillRect(gx0, s.y, gx1 - gx0, 2.4);
         // stone speckle on the surface band
         ctx.fillStyle = "rgba(0,0,0,0.16)";
         ctx.beginPath();
@@ -29696,31 +29718,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill();
         ctx.fillStyle = "rgba(255,255,255,0.45)";
         ctx.fillRect(s.x + 2, s.y, Math.max(0, s.w - 4), 3);
-        if (s.icon && this.iconVisible(s.icon)) {
-          // the technique that passes here, carved into the stone
-          // (spelled out in パフォーマンス)
-          const gx = s.x + s.w / 2;
-          // tall rock (tunnel slabs, chimneys): the carving
-          // sits near its foot, where the technique is used,
-          // not up past the floor overhead
-          const gy = s.h > 200 ? s.y + s.h - 72
-            : s.h > 120 ? s.y + 58 : s.y + s.h / 2;
-          if (this.perf) this.drawTextSign(this.iconLabel(s.icon), gx, gy);
-          else ctx.drawImage(this.iconSprite(s.icon), gx - 22, gy - 22, 44, 44);
-          if (s.icon === "wallkick") {
-            // upward chevrons carved up the face: this wall
-            // is for kicking up, all the way
-            ctx.fillStyle = "rgba(227,197,101,0.85)";
-            ctx.beginPath();
-            for (let cy = s.y + 46; cy < s.y + s.h - 24; cy += 92) {
-              ctx.moveTo(gx - 10, cy + 8);
-              ctx.lineTo(gx + 10, cy + 8);
-              ctx.lineTo(gx, cy - 8);
-              ctx.closePath();
-            }
-            ctx.fill();
-          }
-        }
       } else {
         // Solid floor ↓ cannot drop through: a THICK opaque
         // marble slab — warm ivory top, dark stone body and
@@ -29745,27 +29742,14 @@ if ((this.save.quality === "auto" || this.normal) &&
         for (let px2 = s.x + 46; px2 < s.x + s.w - 14; px2 += 62)
           ctx.rect(px2, s.y + 11, 2.6, s.h - 12);
         ctx.fill();
-        if (s.kind === "ice") {
-          ctx.fillStyle = hexA(theme.accent, 0.5);
-          ctx.beginPath();
-          for (let px2 = s.x + 22; px2 < s.x + s.w - 10; px2 += 52) {
-            ctx.moveTo(px2 - 6, s.y);
-            ctx.lineTo(px2, s.y - 13);
-            ctx.lineTo(px2 + 6, s.y);
-            ctx.closePath();
-          }
-          ctx.fill();
-        }
-        ctx.fillStyle = theme.deep;
-        ctx.beginPath();
-        for (const bx of [s.x + 18, s.x + s.w - 18]) {
-          ctx.moveTo(bx - 10, s.y + s.h);
-          ctx.lineTo(bx + 10, s.y + s.h);
-          ctx.quadraticCurveTo(bx + 4, s.y + s.h + 12, bx, s.y + s.h + 18);
-          ctx.quadraticCurveTo(bx - 4, s.y + s.h + 12, bx - 10, s.y + s.h);
-          ctx.closePath();
-        }
-        ctx.fill();
+        // one-way shelves wear the same downward marks as
+        // cloud, whatever their material, so pass-through
+        // reads the same everywhere; solid shelves have
+        // none. Nothing paints outside the collision box.
+        if (s.oneWay) this.drawDropMarks(
+          s.x, s.y + s.h + 2, s.w,
+          s.climb ? "#e3c565" : "#35b6e8",
+        );
       }
     }
     if (staticOnly) return; // lifts move: never baked into a tile
@@ -30032,30 +30016,6 @@ if ((this.save.quality === "auto" || this.normal) &&
   // blitted after — fillText every frame for every visible block
   // was a steady tax on weak GPUs
   private tagSprites = new Map<string, { c: HTMLCanvasElement; w: number; h: number; s: number }>();
-  // technique medallions (carved into walls, floating as route
-  // signs) are painted once per icon and blitted — their paths
-  // were redrawn every frame for every visible wall and sign
-  private iconSprites = new Map<string, HTMLCanvasElement>();
-  private iconSprite(icon: string): HTMLCanvasElement {
-    let sprite = this.iconSprites.get(icon);
-    if (!sprite) {
-      const [c, g] = makeCanvas(192, 192);
-      g.scale(4, 4);
-      g.fillStyle = "rgba(255,243,196,0.95)";
-      g.beginPath();
-      g.arc(24, 24, 21, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = "rgba(93,64,55,0.65)";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(24, 24, 21, 0, Math.PI * 2);
-      g.stroke();
-      drawIcon(g, icon, 24, 24, 32, "#5d4037", "#f57c00");
-      sprite = c;
-      this.iconSprites.set(icon, sprite);
-    }
-    return sprite;
-  }
   private tagSprite(key: string, paint: (ctx: CanvasRenderingContext2D) => [number, number]) {
     const qkey = `${this.save.quality}|${key}`;
     let hit = this.tagSprites.get(qkey);
@@ -30814,24 +30774,6 @@ if ((this.save.quality === "auto" || this.normal) &&
           w: pw, h: 52 * scale, weight: phone ? 120 : 60,
         });
       }
-      const [asa, asb] = this.win(
-        this.idxSignsX, this.camX - 320, this.camX + this.viewW + 320);
-      for (let asi = asa; asi < asb; asi++) {
-        const sign = this.idxSigns[asi] as Scene["signs"][number];
-        if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
-        const cx = (sign.x - this.camX) * scale;
-        const cy = (sign.y + 50 - this.camY) * scale;
-        if (cx < -110 || cx > cssW + 110 || cy < -60 || cy > cssH + 60) continue;
-        const pw = (this.textW(
-          this.iconLabel(sign.icon),
-          `900 ${this.perf ? 22 : this.flat ? 20 : 22}px ${FONT}`,
-        ) + 38) * scale;
-        const ph = (this.flat ? 42 : 46) * scale;
-        avoid.push({
-          x: cx - pw / 2, y: cy - ph / 2,
-          w: pw, h: ph, weight: phone ? 120 : 60,
-        });
-      }
       // score tiers: counted overlap first, fox overlap
       // second, distance to the block last. The 4px inflation
       // keeps a real margin between the bubble and every
@@ -31071,24 +31013,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     // nothing. One plain blit, identical picture.
     ctx.drawImage(this.bubbleSprite.c, bx, by, bw, bh);
     ctx.restore();
-  }
-
-  // wall-kick signs/carvings stay hidden until the kick is
-  // learned: floors before it teach their own technique,
-  // and a shortcut sign for a move the fox does not have
-  // reads as a required route
-  private iconVisible(icon: string | undefined): boolean {
-    return icon !== "wallkick" || (this.save.upgrades.wallkick ?? 0) > 0;
-  }
-
-  private iconLabel(icon: string): string {
-    return icon === "triple" ? "三段ジャンプ"
-      : icon === "double" ? "二段ジャンプ"
-      : icon === "dash" ? "ダッシュ"
-      : icon === "glide" ? "滑空"
-      : icon === "wall" || icon === "wallkick" ? "壁キック"
-      : icon === "emblem" ? "紋章"
-      : "技"; // never leak a raw English icon id onto a sign
   }
 
   // route sign: words on a plain pill, painted once per
@@ -31511,31 +31435,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
   }
 
-  // route signs are still pictures (icon + name plate):
-  // baked into the terrain layer in flat modes, drawn
-  // live only in きれいMAX / unlayered fallback
-  private drawSigns(viewW: number) {
-    const ctx = this.ctx;
-    const left = this.cullLeft(140);
-    const right = this.cullRight(viewW, 140);
-    const [sga, sgb] = this.win(this.idxSignsX, left - 180, right + 180);
-    for (let sgi = sga; sgi < sgb; sgi++) {
-      const sign = this.idxSigns[sgi] as Scene["signs"][number];
-      if (sign.to !== undefined && !this.isDiscovered(sign.to)) continue;
-      if (!this.iconVisible(sign.icon)) continue;
-      if (!this.hystPoint(sign, sign.x, sign.y, 140, 160)) continue;
-      if (this.perf) {
-        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y);
-      } else if (!this.flat) {
-        ctx.drawImage(this.iconSprite(sign.icon), sign.x - 27, sign.y - 27, 54, 54);
-        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 48);
-      } else {
-        this.blitSprite(this.iconSprite(sign.icon), sign.x - 24, sign.y - 24, 48, 48);
-        this.drawTextSign(this.iconLabel(sign.icon), sign.x, sign.y + 50);
-      }
-    }
-  }
-
   private drawProps(viewW: number) {
     const ctx = this.ctx;
     const left = this.cullLeft(140);
@@ -31642,20 +31541,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       star4(ctx, sp.x, sp.y - hgt - 5, 6);
       ctx.restore();
     }
-    if (!this.layeredNow) this.drawSigns(viewW);
     if (!this.layeredNow) this.drawGates(viewW);
-    for (const cs of this.scene.courseStarts) {
-      // only this floor's goal flag: another floor's flag
-      // seen through a slab / from the enclosure roof
-      // read as a mysterious goal floating on the roof
-      // (user: 屋上に謎のゴールがある)
-      if (cs.courseId !== this.districtId &&
-          cs.courseId !== this.activeCourseId) continue;
-      // the flag stands 232 above its base point: cull on
-      // the flag, or its top pops in from below the frame
-      if (this.hystRect(cs, cs.goalX - 80, cs.goalY - 232, 160, 240, 64))
-        this.drawGoalFlag(cs.goalX, cs.goalY, "#e53935", "ゴール");
-    }
     const spikeSeen: Scene["spikes"] = [];
     {
       const [ska, skb] = this.win(this.idxSpikesX, left - 880, right + 180);
@@ -31753,125 +31639,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
       }
       ctx.fill();
-    }
-  }
-
-  private goalSprites = new Map<string, HTMLCanvasElement>();
-  private drawGoalFlag(gx: number, gy: number, color: string, label: string) {
-    const ctx = this.ctx;
-    if (this.perf) {
-      ctx.fillStyle = "#37474f";
-      ctx.fillRect(gx - 4, gy - 210, 8, 210);
-      ctx.fillStyle = color;
-      ctx.fillRect(gx + 4, gy - 208, 88, 46);
-      ctx.font = `900 22px ${FONT}`;
-      const tw = this.textW(label, `900 22px ${FONT}`) + 36;
-      ctx.fillStyle = "rgba(255,255,255,0.96)";
-      roundRect(ctx, gx - tw / 2, gy - 156, tw, 38, 19);
-      ctx.fill();
-      ctx.fillStyle = "#1d2b45";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, gx, gy - 136);
-      return;
-    }
-    // flag, checker strip and label painted once per wave
-    // frame and blitted; きれい still waves, at 12fps buckets
-    const waveBucket = this.flat ? 0 : Math.floor(this.time * 24) % 24;
-    const wave = this.flat ? 0 : Math.sin((waveBucket / 24) * Math.PI * 2) * 6;
-    const key = `${this.save.quality}|${color}|${label}|${waveBucket}`;
-    let sprite = this.goalSprites.get(key);
-    if (!sprite) {
-      if (this.goalSprites.size > 64) this.goalSprites.clear();
-      const gs = this.flat ? 2 : 4;
-      const [c, g] = makeCanvas(160 * gs, 240 * gs);
-      g.scale(gs, gs);
-      g.translate(80, 232); // origin: (0,0) = (gx, gy)
-      g.fillStyle = "#37474f";
-      g.fillRect(-4, -210, 8, 210);
-      g.fillStyle = "#ffd93b";
-      g.beginPath();
-      g.arc(0, -220, 11, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(4, -208);
-      g.quadraticCurveTo(52, -198 + wave, 92, -206 + wave);
-      g.lineTo(92, -162 + wave);
-      g.quadraticCurveTo(52, -170 + wave, 4, -162);
-      g.closePath();
-      g.fill();
-      g.fillStyle = "#ffffff";
-      star4(g, 48, -185 + wave * 0.6, 13);
-      for (let i = 0; i < 6; i++) {
-        g.fillStyle = i % 2 ? "#263238" : "#ffffff";
-        g.fillRect(-66 + i * 22, -12, 22, 12);
-      }
-      g.font = this.flat ? `800 18px ${FONT}` : `900 20px ${FONT}`;
-      const tw = g.measureText(label).width + 34;
-      g.fillStyle = "rgba(255,255,255,0.96)";
-      roundRect(g, -tw / 2, -158, tw, 36, 18);
-      g.fill();
-      g.strokeStyle = "rgba(198,40,40,0.5)";
-      g.lineWidth = 1.6;
-      roundRect(g, -tw / 2 + 0.8, -157.2, tw - 1.6, 34.4, 17);
-      g.stroke();
-      g.fillStyle = "#1d2b45";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText(label, 0, -139);
-      sprite = c;
-      this.goalSprites.set(key, sprite);
-    }
-    if (this.pretty) {
-      // cg-pretty-rays-0601: きれいMAX only — slow light
-      // rays and a breathing halo behind the goal finial,
-      // painted live at supersampled resolution. Flat
-      // modes never enter here, so their frame cost and
-      // picture are unchanged.
-      ctx.save();
-      const cx = gx, cy = gy - 220;
-      const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 92);
-      halo.addColorStop(0, "rgba(255,243,196,0.55)");
-      halo.addColorStop(0.45, "rgba(255,217,59,0.20)");
-      halo.addColorStop(1, "rgba(255,217,59,0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 92, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.translate(cx, cy);
-      ctx.rotate(this.time * 0.07);
-      ctx.fillStyle = "rgba(255,236,170,0.13)";
-      for (let i = 0; i < 8; i++) {
-        ctx.rotate(Math.PI / 4);
-        ctx.beginPath();
-        ctx.moveTo(14, -5);
-        ctx.lineTo(88, -13);
-        ctx.lineTo(88, 13);
-        ctx.lineTo(14, 5);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    if (this.flat)
-      this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
-        gx - 80, gy - 232, 160, 240, 32);
-    else ctx.drawImage(sprite, gx - 80, gy - 232, 160, 240);
-    if (!this.flat) {
-      // きれいMAX only (cg-draw-parts-0506): gold dust
-      // spirals up the goal pole and bursts softly at the
-      // finial — flat modes never pay for it
-      ctx.save();
-      for (let i = 0; i < 9; i++) {
-        const k = (this.time * 0.22 + i / 9) % 1;
-        const a = k * Math.PI * 5 + i;
-        ctx.globalAlpha = 0.75 * (1 - k);
-        ctx.fillStyle = i % 3 === 0 ? "#fff3c4" : "#ffd93b";
-        star4(ctx, gx + Math.cos(a) * (16 - k * 8),
-          gy - 8 - k * 204, 2.2 + (1 - k) * 2.6);
-      }
-      ctx.restore();
     }
   }
 
