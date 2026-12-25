@@ -93,12 +93,16 @@ const fund = (g: any, coins: number) => {
       raceUi.includes("kt.color") &&
       raceUi.includes("選択中の組み合わせの3Dモデル"),
     "棚ごとに絵があり装備が3Dモデルへ反映");
-  const ANIMALS = new Set(["きつね", "ねこ", "うさぎ", "ぱんだ", "たぬき",
+  const ANIMALS = new Set(["きつね", "ぎつね", "ねこ", "うさぎ", "ぱんだ", "たぬき",
     "りす", "しか", "ぺんぎん", "ふくろう", "おおかみ", "くま",
     "はやぶさ", "きりん", "ぞう", "さめ", "うま", "かめ",
     "れっさーぱんだ", "こあら", "ふらみんご", "いるか", "しまうま", "かば"]);
-  check("キャラ名は動物の名前だけ",
-    G.SKINS.every((s: any) => ANIMALS.has(s.name)),
+// 2026-12-25 同名区別: 普通の言葉＋動物の名前も可
+const isAnimalName = (n: string) =>
+  [...ANIMALS].some((a) => n.replace("（味方）", "").endsWith(a)) &&
+  /^[ぁ-んー]+$/.test(n.replace("（味方）", ""));
+  check("キャラ名は普通の言葉＋動物の名前",
+    G.SKINS.every((s: any) => isAnimalName(s.name)),
     `全${G.SKINS.length}体`);
   // fastest money build: top-speed advantage within band
   const stdTop = G.raceStatsOf(G.SKINS[0]).topSpeed * G.RACE_TIRES[0].top;

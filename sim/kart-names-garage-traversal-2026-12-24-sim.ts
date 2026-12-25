@@ -19,18 +19,22 @@ const R: any = await import("../client/src/race.ts");
 const raceUi = readFileSync("client/src/race-ui.tsx", "utf8");
 
 // ---------- names ----------
-const ANIMALS = new Set(["きつね", "ねこ", "うさぎ", "ぱんだ", "たぬき",
+const ANIMALS = new Set(["きつね", "ぎつね", "ねこ", "うさぎ", "ぱんだ", "たぬき",
   "りす", "しか", "ぺんぎん", "ふくろう", "おおかみ", "くま",
   "はやぶさ", "きりん", "ぞう", "さめ", "うま", "かめ",
   "れっさーぱんだ", "こあら", "ふらみんご", "いるか", "しまうま", "かば"]);
+// 2026-12-25 同名区別: 普通の言葉＋動物の名前も可
+const isAnimalName = (n: string) =>
+  [...ANIMALS].some((a) => n.replace("（味方）", "").endsWith(a)) &&
+  /^[ぁ-んー]+$/.test(n.replace("（味方）", ""));
 check("ガレージ品数 キャラ40・カート11・タイヤ6・カイト6",
   G.SKINS.length === 40 && G.RACE_KARTS.length === 11 &&
     G.RACE_TIRES.length === 6 && G.RACE_KITES.length === 6,
   `skins=${G.SKINS.length} karts=${G.RACE_KARTS.length} ` +
   `tires=${G.RACE_TIRES.length} kites=${G.RACE_KITES.length}`);
-const badChars = G.SKINS.filter((s: any) => !ANIMALS.has(s.name));
-check("キャラ名は動物の名前だけ", badChars.length === 0,
-  badChars.map((s: any) => s.name).join(",") || "全40体が動物名");
+const badChars = G.SKINS.filter((s: any) => !isAnimalName(s.name));
+check("キャラ名は普通の言葉＋動物の名前", badChars.length === 0,
+  badChars.map((s: any) => s.name).join(",") || "全40体が区別名");
 // coined/fancy words the main-side rename already banned,
 // plus the kart shelves' own fancy coinages
 const FANCY = ["翡翠", "蒼氷", "紫苑", "黒曜", "星冠", "星屑", "真紅",
@@ -55,8 +59,9 @@ const raceUiShown = raceUi.replace(/\/\/[^\n]*/g, "")
 check("ガレージ文に英字略号TAが残っていない",
   !/(?<![A-Za-z_])TA(?![A-Za-z_])/.test(raceUiShown),
   "表示文はタイムアタックと書く");
-check("ガレージ文に旧キャラ名が残っていない",
-  !raceUi.includes("あかぎつね"), "無料のきつねと書く");
+check("ガレージ文は区別名で書く（同名の裸のきつねなし）",
+  raceUi.includes("無料のあかぎつね") &&
+  !raceUi.includes("無料のきつねは"), "無料のあかぎつねと書く");
 check("隠し技のヒントを表示しない",
   !raceUiShown.includes("SJ") && !raceUiShown.includes("JA") &&
     !raceUiShown.includes("スライドジャンプ"), "");

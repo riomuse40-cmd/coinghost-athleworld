@@ -147,10 +147,16 @@ const ghosts = sliceBetween(game, "private drawGhosts()", "private drawSolids(")
 check("影狐に足元の輪がある（水色）",
   /ellipse\(pos\.x \+ PW \/ 2, pos\.y \+ PH \+ 6/.test(ghosts) &&
     ghosts.includes("#7fd4ff"));
-// キャラ名は動物の名前だけ（きつね系は全員「きつね」）
-check("きつね系の名前は動物の名前だけ",
-  G.SKINS.filter((s: any) => s.ear === "fox")
-    .every((s: any) => s.name === "きつね"));
+// キャラ名は普通の言葉＋動物の名前（きつね系は全員
+// 「〜きつね」で、互いに重ならない。2026-12-25 同名区別）
+{
+  const foxes = G.SKINS.filter((s: any) => s.ear === "fox");
+  check("きつね系の名前は区別できる普通の言葉＋きつね",
+    foxes.every((s: any) => /(きつね|ぎつね)$/.test(s.name) &&
+      /^[ぁ-んー]+$/.test(s.name)) &&
+    new Set(foxes.map((s: any) => s.name)).size === foxes.length,
+    foxes.map((s: any) => s.name).join("・"));
+}
 // 種族ごとに骨格が違う（似すぎ対策の土台が生きている）
 const ears = [...new Set(G.SKINS.map((s: any) => s.ear as string))];
 const skels = ears.map((e: string) => {

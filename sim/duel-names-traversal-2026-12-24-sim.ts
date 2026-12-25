@@ -56,15 +56,19 @@ const stripFloors = (s: string) =>
     G.ARENA_MAPS.map((m: any) => m.name).join("・"));
 }
 // ---------- names: CPU fighters are animal names only ----------
-const ANIMALS = new Set(["きつね", "ねこ", "うさぎ", "ぱんだ",
+const ANIMALS = new Set(["きつね", "ぎつね", "ねこ", "うさぎ", "ぱんだ",
   "たぬき", "りす", "しか", "ぺんぎん", "ふくろう", "おおかみ",
   "くま", "はやぶさ", "きりん", "ぞう", "さめ", "うま", "かめ"]);
+// 2026-12-25 同名区別: 普通の言葉＋動物の名前も可
+const isAnimalName = (n: string) =>
+  [...ANIMALS].some((a) => n.replace("（味方）", "").endsWith(a)) &&
+  /^[ぁ-んー]+$/.test(n.replace("（味方）", ""));
 {
   const roster = [...gameCode.matchAll(
     /\["([^"]+)",\s*"([a-z]+)",\s*"([a-z-]+)",\s*"([a-z-]+)"\]/g)]
     .filter((m) => G.WEAPONS.some((w: any) => w.id === m[3]));
-  const bad = roster.filter((m) => !ANIMALS.has(m[1] as string));
-  check("機械の対戦相手は動物の名前だけ",
+  const bad = roster.filter((m) => !isAnimalName(m[1] as string));
+  check("機械の対戦相手は普通の言葉＋動物の名前",
     roster.length === 12 && bad.length === 0,
     bad.map((m) => m[1]).join("、") ||
     roster.map((m) => m[1]).join("・"));
@@ -140,7 +144,7 @@ function waitHall(g: any) {
   check("発見済みで決闘入口が開く", g.duelUnlocked() === true, "");
   const entered = g.enterCpuArena(1, "cpu", 2, "all", 0);
   check("決闘入口から対戦開始", entered && g.inArena &&
-    g.bots.length === 1 && ANIMALS.has(g.bots[0].name),
+    g.bots.length === 1 && isAnimalName(g.bots[0].name),
     `相手=${g.bots[0]?.name}`);
   const over = idleUntilOver(g);
   check("放置相手でも機械が決着する", over,

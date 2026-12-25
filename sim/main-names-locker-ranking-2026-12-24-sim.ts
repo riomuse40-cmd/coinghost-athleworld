@@ -2,16 +2,20 @@ import { readFileSync } from "node:fs";
 import { G, check, finish } from "./main-slice-harness.ts";
 const appSrc = readFileSync("client/src/App.tsx", "utf8");
 
-const ANIMALS = new Set(["きつね", "ねこ", "うさぎ", "ぱんだ", "たぬき", "りす",
+const ANIMALS = new Set(["きつね", "ぎつね", "ねこ", "うさぎ", "ぱんだ", "たぬき", "りす",
   "しか", "ぺんぎん", "ふくろう", "おおかみ", "くま", "はやぶさ", "きりん",
   "ぞう", "さめ", "うま", "かめ", "れっさーぱんだ", "こあら", "ふらみんご",
   "いるか", "しまうま", "かば", "ひよこ", "こねこ", "りゅう", "くじら",
   "とり", "みみずく", "かーと", "くらげ", "ほたる", "こじか", "こうもり", "なし"]);
-const badSkins = G.SKINS.filter((s: any) => !ANIMALS.has(s.name));
-check("キャラ名は動物の名前だけ", badSkins.length === 0,
+// 2026-12-25 同名区別: 普通の言葉＋動物の名前も可
+const isAnimalName = (n: string) =>
+  [...ANIMALS].some((a) => n.replace("（味方）", "").endsWith(a)) &&
+  /^[ぁ-んー]+$/.test(n.replace("（味方）", ""));
+const badSkins = G.SKINS.filter((s: any) => !isAnimalName(s.name));
+check("キャラ名は普通の言葉＋動物の名前", badSkins.length === 0,
   badSkins.map((s: any) => s.name).join(","));
-const badPets = G.PETS.filter((s: any) => !ANIMALS.has(s.name));
-check("ペット名も動物の名前だけ", badPets.length === 0,
+const badPets = G.PETS.filter((s: any) => !isAnimalName(s.name));
+check("ペット名も普通の言葉＋動物の名前", badPets.length === 0,
   badPets.map((s: any) => s.name).join(","));
 const WEIRD = ["終焉", "蒼氷", "星海", "極星", "始まりの星剣", "双星", "竜鱗",
   "紫苑", "深淵", "黄昏", "翡翠", "月影", "影縫い", "極光", "天の川"];
@@ -33,18 +37,24 @@ check("ロッカーは390幅で2列・大きい文字",
 // エモート: 名前とモーション一致
 const frame = (id: string, u: number) =>
   G.emoteChoreography("akagitsune", "none", u, "", id).player;
-let ojigiRot = 0, kuruRot = 0, doyaDy = 0, beckonDx = 0, beckonDy = 0;
+let ojigiRot = 0, kuruSxMin = 1, kuruSxMax = -1, doyaDy = 0, beckonDx = 0, beckonDy = 0;
 for (let i = 0; i <= 40; i++) {
   const u = i / 40;
   ojigiRot = Math.max(ojigiRot, frame("ojigi", u).rot);
-  kuruRot = Math.max(kuruRot, Math.abs(frame("kurukuru", u).rot));
+  const kuruSx = frame("kurukuru", u).sx ?? 1;
+  kuruSxMin = Math.min(kuruSxMin, kuruSx);
+  kuruSxMax = Math.max(kuruSxMax, kuruSx);
   doyaDy = Math.min(doyaDy, frame("doya-hop", u).dy);
   const b = frame("beckon", u);
   beckonDx = Math.max(beckonDx, Math.abs(b.dx));
   beckonDy = Math.min(beckonDy, b.dy);
 }
 check("深いおじぎは深く頭を下げる", ojigiRot > 0.55, `rot=${ojigiRot.toFixed(2)}`);
-check("くるくる回転は回り続ける", kuruRot > Math.PI * 2, `rot=${kuruRot.toFixed(2)}`);
+// その場で回るは縦軸回転（横スケールが正負を行き来し、
+// 紙のように潰れない下限0.62を保つ）
+check("その場で回るは縦軸で回り続ける",
+  kuruSxMin < -0.6 && kuruSxMax > 0.6,
+  `sx=${kuruSxMin.toFixed(2)}..${kuruSxMax.toFixed(2)}`);
 check("どや跳びは大きく跳ぶ", doyaDy < -60, `dy=${Math.round(doyaDy)}`);
 check("手招きは前に出て招く（跳ばない）",
   beckonDx > 18 && beckonDy > -25, `dx=${Math.round(beckonDx)} dy=${Math.round(beckonDy)}`);

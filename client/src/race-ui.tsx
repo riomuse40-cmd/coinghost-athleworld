@@ -1660,7 +1660,7 @@ export function RaceScreen(props: {
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">キャラクター（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
               全員に得意と苦手がある（最高速・加速・曲がり・重さ・ダート・滑空）。
-              買えるキャラは少し強いくらい。無料のきつねは弱点なしの万能型で十分勝てる。
+              買えるキャラは少し強いくらい。無料のあかぎつねは弱点なしの万能型で十分勝てる。
               買ったキャラは塔でも使えて、{props.rebirthUnlocked ? "転生しても消えない" : "消えない"}。選ぶと上の3Dモデルに反映される。
             </p>
             <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="重量クラスで絞り込む">
