@@ -26350,7 +26350,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ? 0.66
       : viewH >= 760
         ? 500 / viewH
-        : Math.max(0.42, Math.min(0.64, 314 / viewH))) + CAMERA_SEAT_BOOST;
+        : Math.max(0.42, Math.min(0.64, 384 / viewH))) + CAMERA_SEAT_BOOST;
     // On the workshop gallery or the climb itself, seat the
     // fox low so the next gold shelf — and the enclosure
     // roof beyond it — is actually in frame: the climb used
@@ -36996,7 +36996,7 @@ const fmtExact = (n: number) => Math.round(n).toLocaleString("ja-JP");
 // into a wall of digits that covered half the screen and
 // buried the price tags and HUD under it.
 export const fmtShort = (n: number): string => {
-  if (Number.isNaN(n)) return "0";
+  if (typeof n !== "number" || Number.isNaN(n)) return "0";
   if (!Number.isFinite(n)) return fmtShort(n > 0 ? COIN_CAP : -COIN_CAP);
   const sign = n < 0 ? "-" : "";
   const a = Math.abs(n);
@@ -37074,7 +37074,7 @@ export const fmtLog10 = (log: number): string => {
 
 // a multiplier (×1.35 while small, ×12.3万 once it is not)
 export const fmtMul = (n: number): string =>
-  `×${n < 100 ? n.toFixed(2).replace(/\.?0+$/, "") : fmtShort(n)}`;
+  `×${typeof n === "number" && Number.isFinite(n) && n < 100 ? n.toFixed(2).replace(/\.?0+$/, "") : fmtShort(n)}`;
 
 // a coins-per-minute rate, floored so the written number never
 // promises more than the foxes actually bring in; one decimal

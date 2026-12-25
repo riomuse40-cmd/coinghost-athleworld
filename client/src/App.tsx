@@ -103,6 +103,9 @@ class SettingsBoundary extends Component<
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  override componentDidCatch(error: unknown) {
+    console.error("settings render failed", error);
+  }
   render() {
     if (!this.state.failed) return this.props.children;
     return (
@@ -4912,7 +4915,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[6.3rem] w-36 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:h-36 sm:w-52 [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-32"
+          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[6.3rem] w-36 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:h-36 sm:w-52 lg:bottom-40 lg:top-auto [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-32"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -4957,7 +4960,7 @@ export function App() {
             onClick={() => (hud?.ownedEmotes.length ?? 0) > 0
               ? setEmoteWheel(true)
               : gameRef.current?.playEmote()}
-            className={`cg-emote absolute ${bulk ? "hidden" : isMobileKeys ? "bottom-[11.75rem]" : "bottom-24"} left-3 flex h-14 items-center gap-1.5 rounded-full bg-[#00695c]/78 px-4 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
+            className={`cg-emote absolute ${bulk ? "hidden" : isMobileKeys ? `${hud?.interact ? "bottom-[15.75rem]" : "bottom-[14.25rem]"} left-[62%] h-11 -translate-x-1/2 px-3` : "bottom-24 left-3 h-14 px-4"} flex items-center gap-1.5 rounded-full bg-[#00695c]/78 text-[14.5px] font-black text-white ring-1 ring-white/40 active:bg-[#00695c]`}
           >
             <span aria-hidden="true" className="text-lg leading-none text-[#ffd93b]">★</span>
             エモート
@@ -5102,29 +5105,29 @@ export function App() {
             sequential total and the next price, then a
             confirm step before anything is spent */}
         {bulk && (
-          <div className={`cg-bulk absolute ${isMobileKeys ? "bottom-[11.75rem] px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
-            <div className={`flex flex-wrap items-center justify-between gap-x-2 ${isMobileKeys ? "gap-y-0" : "gap-y-1"}`}>
-              <span className={`flex flex-wrap items-center gap-1.5 font-black text-[#ffe082] ${isMobileKeys ? "text-[12.5px]" : "text-[14.5px]"}`}>
-                まとめ買い ・ {bulk.title}
+          <div className={`cg-bulk absolute ${isMobileKeys ? "bottom-[11.75rem] flex items-center gap-1.5 px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
+            <div className={`flex items-center justify-between gap-x-2 ${isMobileKeys ? "min-w-0 shrink gap-y-0" : "flex-wrap gap-y-1"}`}>
+              <span className={`flex items-center gap-1.5 font-black text-[#ffe082] ${isMobileKeys ? "min-w-0 text-[12.5px]" : "flex-wrap text-[14.5px]"}`}>
+                <span className={isMobileKeys ? "max-w-[6rem] truncate" : undefined}>{isMobileKeys ? bulk.title : `まとめ買い ・ ${bulk.title}`}</span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[12.5px] font-black text-white ring-1 ring-white/70 ${bulk.scope === "all" ? "bg-[#1b5e20]" : "bg-[#01579b]"}`}
+                  className={`${isMobileKeys ? "hidden" : ""} rounded-full px-2 py-0.5 text-[12.5px] font-black text-white ring-1 ring-white/70 ${bulk.scope === "all" ? "bg-[#1b5e20]" : "bg-[#01579b]"}`}
                 >
                   {bulk.scopeLabel}
                 </span>
               </span>
-              <span className="text-[13px] font-bold tabular-nums text-white/70">
+              <span className={`${isMobileKeys ? "hidden" : ""} text-[13px] font-bold tabular-nums text-white/70`}>
                 所持 {fmtLog10(bulk.purseLog)}枚
               </span>
             </div>
             {bulkSel ? (
-              <div className="mt-1.5">
+              <div className={isMobileKeys ? "flex min-w-0 flex-1 items-center gap-1.5" : "mt-1.5"}>
                 <div className="text-[14.5px] font-black leading-tight">
                   ×{fmtCoins(bulkSel.count)} 合計{fmtLog10(bulkSel.totalLog)}枚で買う？
                   <span className="ml-1.5 text-[13px] font-bold tabular-nums text-white/70">
                     次は{fmtLog10(bulkSel.nextLog)}枚
                   </span>
                 </div>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                <div className={isMobileKeys ? "grid shrink-0 grid-cols-2 gap-1.5" : "mt-1.5 grid grid-cols-2 gap-2"}>
                   <button
                     type="button"
                     aria-label="まとめ買いをやめる"
@@ -5147,7 +5150,7 @@ export function App() {
                 </div>
               </div>
             ) : (
-              <div className="mt-1 grid grid-cols-3 gap-1.5">
+              <div className={`${isMobileKeys ? "min-w-0 flex-1" : "mt-1"} grid grid-cols-3 gap-1.5`}>
                 {bulk.options.map((o, oi) => {
                   const isMax = oi === bulk.options.length - 1;
                   const label = isMax
@@ -5166,10 +5169,10 @@ export function App() {
                           totalLog: o.totalLog, nextLog: o.nextLog,
                         })
                       }
-                      className={`rounded-xl bg-[#f57c00]/90 px-2 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45 ${isMobileKeys ? "py-1" : "py-1.5"}`}
+                      className={`rounded-xl bg-[#f57c00]/90 leading-tight text-white active:scale-[0.98] disabled:bg-white/12 disabled:text-white/45 ${isMobileKeys ? "px-0.5 py-1" : "px-2 py-1.5"}`}
                     >
-                      <span className={`block font-black ${isMobileKeys ? "text-[13px]" : "text-[15px]"}`}>{label}</span>
-                      <span className={`block font-bold tabular-nums opacity-90 ${isMobileKeys ? "text-[11px]" : "text-[12.5px]"}`}>
+                      <span className={`block font-black ${isMobileKeys ? "whitespace-nowrap text-[12px]" : "text-[15px]"}`}>{label}</span>
+                      <span className={`block font-bold tabular-nums opacity-90 ${isMobileKeys ? "whitespace-nowrap text-[10.5px]" : "text-[12.5px]"}`}>
                         合計{fmtLog10(o.totalLog)}枚
                       </span>
                       <span className={`font-bold tabular-nums opacity-75 ${isMobileKeys ? "hidden" : "block text-[12px]"}`}>
@@ -6234,10 +6237,10 @@ export function App() {
               <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
                 {hud && hud.fps > 0 ? `いま毎秒約${hud.fps}コマ。` : ""}
                 {hud
-                  ? `内部解像度${Math.round((hud.renderScale ?? 0) * 100)}%・描画${(hud.drawMs ?? 0).toFixed(1)}ミリ秒（背景/地形/小物/狐/吹き出し ${hud.drawParts}ミリ秒）・更新${(hud.updateMs ?? 0).toFixed(1)}ミリ秒・静止画キャッシュ${hud.cacheTiles}枚。${hud.rawPct}。`
+                  ? `内部解像度${Math.round((hud.renderScale ?? 0) * 100)}%・描画${(hud.drawMs ?? 0).toFixed(1)}ミリ秒（背景/地形/小物/狐/吹き出し ${hud.drawParts ?? ""}ミリ秒）・更新${(hud.updateMs ?? 0).toFixed(1)}ミリ秒・静止画キャッシュ${hud.cacheTiles ?? 0}枚。${hud.rawPct ?? ""}。`
                   : ""}
                 {hud && hud.inputSamples > 0
-                  ? `入力遅延 平均${hud.inputMs}ミリ秒（最大${hud.inputMaxMs}ミリ秒・${hud.inputSamples}回）＝キュー${hud.inputQueueMs}＋フレーム待ち${hud.inputWaitMs}＋更新${hud.inputUpdateMs}＋描画${hud.inputDrawMs}ミリ秒。`
+                  ? `入力遅延 平均${hud.inputMs ?? 0}ミリ秒（最大${hud.inputMaxMs ?? 0}ミリ秒・${hud.inputSamples}回）＝キュー${hud.inputQueueMs ?? 0}＋フレーム待ち${hud.inputWaitMs ?? 0}＋更新${hud.inputUpdateMs ?? 0}＋描画${hud.inputDrawMs ?? 0}ミリ秒。`
                   : ""}
                 影狐の稼ぎと留守中の持ち帰りはサーバーで計算して保存するので、端末は描画と操作に集中できる。
                 低性能な端末では「軽量」か「パフォーマンス」がおすすめ。静止画はキャッシュ描画で、
@@ -6395,7 +6398,7 @@ export function App() {
                     軽さが要る端末では「軽量」か「パフォーマンス」を選んでね。
                     いま内部解像度{Math.round((hud.renderScale ?? 0) * 100)}%・
                     描画{(hud.drawMs ?? 0).toFixed(1)}ミリ秒・更新{(hud.updateMs ?? 0).toFixed(1)}ミリ秒・
-                    静止画キャッシュ{hud.cacheTiles}枚。
+                    静止画キャッシュ{hud.cacheTiles ?? 0}枚。
                   </p>
                   <button
                     type="button"
