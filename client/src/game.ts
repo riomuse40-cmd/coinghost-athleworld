@@ -7424,6 +7424,19 @@ export function terrainPaintPlan(
 // opacity a single piece of terrain is painted at
 export const terrainOpacity = (): number => 1;
 
+// Popup text is centred on its world spot; near a frame
+// edge the readout ran off the phone screen and the
+// reward name was cut (real-screen check 2026-12-25,
+// exploration finds at 390px). Keep the whole line inside
+// the view: the centre moves only as far as it must.
+export function clampPopupX(
+  x: number, textW: number, camX: number, viewW: number,
+): number {
+  const half = textW / 2 + 16;
+  if (half * 2 >= viewW) return camX + viewW / 2;
+  return Math.min(camX + viewW - half, Math.max(camX + half, x));
+}
+
 // The compartment the camera may show: the floor (or
 // summit, arena, practice garden) the fox is in, narrowed
 // by the seal walls when the fox is below the enclosure
@@ -24972,18 +24985,27 @@ if ((this.save.quality === "auto" || this.normal) &&
     const floorY = this.districtId === 8 ? TOP_Y
       : this.districtId === 7 ? HIDDEN_Y
       : courseById(Math.min(6, Math.max(1, this.districtId))).floorY;
-    if (feet < floorY - 900) return `${this.district}・アスレの屋根`;
-    if (this.districtId === 1 && this.px + PW / 2 < HALL_W && feet > floorY - 300)
-      return "集いの広間";
+    // The name comes from the sticky district, never the
+    // height-derived one: on a high exploration shelf (or
+    // the climb) the height alone already belongs to the
+    // floor above, and the HUD named that floor's roof
+    // while the fox stood in this floor's east field
+    // (real-screen check 2026-12-25, all floors).
+    const districtName = this.districtId === 8 ? "頂上"
+      : this.districtId === 7 ? HIDDEN_COURSE.name
+      : courseById(Math.min(6, Math.max(1, this.districtId))).name;
     const eastRoomX = EAST_X + floorOff(this.districtId) +
       (this.districtId === 1 ? HALL_W : 0);
     const fieldX = (this.districtId === 1 ? 1960 + HALL_W : FLOOR_W) +
       floorOff(this.districtId);
     if (this.px + PW / 2 > fieldX)
-      return `${this.district}・東の野`;
+      return `${districtName}・東の野`;
+    if (feet < floorY - 900) return `${districtName}・アスレの屋根`;
+    if (this.districtId === 1 && this.px + PW / 2 < HALL_W && feet > floorY - 300)
+      return "集いの広間";
     if (this.px + PW / 2 > eastRoomX)
-      return `${this.district}・東の間`;
-    return this.district;
+      return `${districtName}・東の間`;
+    return districtName;
   }
 
   // hidden finds and riddle signposts, checked once per step:
@@ -36686,8 +36708,22 @@ if ((this.save.quality === "auto" || this.normal) &&
         continue;
       }
       ctx.globalAlpha = Math.min(1, p.life / 0.5);
-      const px = Math.round(p.size * popupTextScale(this.save.quality));
+      let px = Math.round(p.size * popupTextScale(this.save.quality));
       ctx.font = `900 ${px}px ${FONT_DISPLAY}`;
+      // a long reward name at phone width is wider than
+      // the view itself; shrink the line to fit rather
+      // than letting both ends run off the frame
+      // measured width alone under-read the rendered
+      // line on the phone capture (font swap), so the
+      // per-glyph estimate floors it
+      let rawW = Math.max(ctx.measureText(p.text).width,
+        [...p.text].length * px * 1.12);
+      if (rawW > this.viewW - 48) {
+        px = Math.max(16, Math.floor(px * (this.viewW - 48) / rawW));
+        ctx.font = `900 ${px}px ${FONT_DISPLAY}`;
+        rawW = Math.max(ctx.measureText(p.text).width,
+          [...p.text].length * px * 1.12);
+      }
       ctx.lineWidth = this.flat ? 6 : 8;
       ctx.lineJoin = "round";
       ctx.strokeStyle = "rgba(90,45,0,0.85)";
@@ -36695,9 +36731,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.shadowColor = "rgba(255,183,77,0.8)";
         ctx.shadowBlur = 12;
       }
-      ctx.strokeText(p.text, p.x, p.y);
+      const drawX = clampPopupX(p.x, rawW, this.camX, this.viewW);
+      ctx.strokeText(p.text, drawX, p.y);
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, p.y);
+      ctx.fillText(p.text, drawX, p.y);
       ctx.shadowBlur = 0;
     }
     ctx.globalAlpha = 1;
