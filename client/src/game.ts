@@ -6999,7 +6999,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       { x: 930, h: 1660, w: 140, kind: "cloud" },
       { x: 1040, h: 1820, w: 150, kind: "cloud" },
     ],
-    route: [[600, 428, "blocktop"], [620, 880], [380, 990],
+    route: [[660, 428, "blocktop"], [620, 880], [380, 990],
       [525, 1120], [800, 1062], [870, 1330], [995, 1260],
       [1135, 1180], [985, 1340], [1130, 1500], [1000, 1660],
       [1115, 1820], [1100, 1950]] },
@@ -7877,12 +7877,14 @@ export function clampCameraToBounds(
 // side gives way first, expanding inside the current
 // bounds just enough to fit the view; a compartment
 // narrower than the view itself keeps its exact bounds
-// and the clamp centres the minimal spill. The price is
-// a one-frame camera cut at a gate (the frame was pinned
-// against the wall's far face, then against its near
-// face — at least viewW minus the wall thickness, which
-// no anticipation inside the wall limit can shrink);
-// wall occlusion outranks the jump, per the user.
+// and the clamp centres the minimal spill. These limits
+// name where the frame settles; since 2026-12-26 the
+// frame itself reaches a narrowed limit by a capped pan
+// (CAMERA_STEP_EXCESS in draw), not by the one-frame cut
+// of at least viewW minus the wall thickness that the
+// gate crossing used to force — the user judged that
+// jump worse than the brief pan across the gate opening
+// while the fox is passing through it.
 // Pure geometry, so the sim can judge the transition
 // frame by frame in real coordinates.
 export function easeCameraLimits(
@@ -10233,23 +10235,40 @@ const PH = 44;
 const viewScale = (cssW: number, cssH: number) =>
   Math.min(1.4, Math.max(0.5, Math.min(cssW / 580, cssH / 540)));
 
-// 区画に合わせる倍率 (2026-12-25): below the enclosure
-// roof the seal walls narrow the frame to one compartment
-// (west room 758px, enclosure 902px, east room 962px).
-// A wide window's ordinary view is wider than the west
-// room, and clamping alone pinned the frame's right edge
-// to the seal wall, pushing the fox into the right edge
-// under the minimap. So in any seal compartment the scale
-// rises just enough for the view to fit the compartment:
-// the frame never crosses a seal wall and the fox stays
-// in the middle band of the screen at any window size.
+// 本編カメラ倍率は大きい方で一定 (2026-12-26): the
+// scale used to rise inside seal compartments (west room
+// 758px, enclosure 902px) and fall back on the roof and
+// in the east room, so the whole picture breathed in and
+// out while walking and climbing — measured 1.400..1.689
+// at 1280x800, a 0.270 swing (user: 「カメラがクソ気持ち
+// 悪い」「視点はずっと大きい方で一定」). The main camera
+// now holds the larger of the two scales everywhere: the
+// ordinary view scale, or the scale that fits the
+// narrowest seal compartment (the 758px west room),
+// whichever is larger, at every place, wall and floor.
+// The compartment width no longer enters the scale at
+// all; the argument stays only so older callers keep
+// compiling. Duel, spectate and the practice garden keep
+// their own framing (viewScale / specZoom) untouched.
 export function cameraViewScale(
-  cssW: number, cssH: number, compWidth: number,
+  cssW: number, cssH: number, _compWidth?: number,
 ): number {
-  const base = viewScale(cssW, cssH);
-  if (!Number.isFinite(compWidth) || compWidth <= 0) return base;
-  return Math.max(base, cssW / compWidth);
+  return Math.max(viewScale(cssW, cssH),
+    cssW / (SEAL_X0 + SEAL_W));
 }
+// Per-frame camera travel cap in the main tower
+// (2026-12-26): the camera may move at most the fox's
+// own displacement that frame plus this excess rate
+// (720px/s = 12px per 60Hz frame, the long-standing
+// camera-jump criterion). A gate crossing used to cut
+// the frame 558px in one frame at 390px wide (861.5px
+// at 1280 wide, where the scale also eased); now the
+// frame pans to the new compartment at this capped
+// rate instead, monotonically, and settles exactly
+// inside the seal walls. Fast falls and glide dives
+// still track, because the fox's own travel is in the
+// budget; only the excess — the jump — is capped.
+export const CAMERA_STEP_EXCESS = 720;
 
 // Every action has its own motion now: a tucked jump, a
 // backflip on the second jump, a star-spin on the third, a
@@ -10441,9 +10460,9 @@ export class Game {
   // smoothed horizontal look-ahead, starting at the
   // spawn facing bias so the opening frame is unchanged
   private camLookX = 72;
-  // eased camera scale: crossing into a narrower seal
-  // compartment zooms in over ~0.3s instead of jumping
-  // in one frame (0 = snap on the first frame)
+  // current camera scale: constant at the larger scale
+  // in the main tower (2026-12-26), eased only between
+  // arena/spectate/practice framings (0 = first frame)
   private camScaleCur = 0;
   private camSeat = -1; // smoothed seat fraction (-1 = snap first frame)
   private shakePhase = 0; // deterministic shake wave, never random jitter
@@ -11943,11 +11962,14 @@ private bubbleCache: {
             Math.abs(h - wp[1]) < 60) ||
            (cx > wp[0] + 30 && cx < wp[0] + 260 && h > wp[1] - 70) ||
            (Math.abs(h - wp[1]) < 35 && Math.abs(cx - wp[0]) < 230))) ||
-          // a held jump bounces on the block top, so the
-          // grounded sample may never land; being centred
-          // at block-top height is arrival enough
-          (wp[2] === "blocktop" &&
-           Math.abs(cx - wp[0]) < 40 && h >= wp[1] - 15)) {
+          // a block top is arrival only on the grounded
+          // sample (2026-12-26: advancing while passing
+          // block-top height in the air left the pilot
+          // triple-jumping from the gallery below at a
+          // shelf it could only reach from the block top)
+          (wp[2] === "blocktop" && this.grounded &&
+           Math.abs(cx - wp[0]) < 40 &&
+           Math.abs(h - wp[1]) < 35)) {
         a.wi += 1;
         a.dashed = false;
       } else break;
@@ -11976,7 +11998,13 @@ private bubbleCache: {
         a.dashed = true;
       }
     } else if (mode === "blocktop") {
-      if (this.grounded && dh > 45) jump = true;
+      // jumping from directly under the block bonks its
+      // underside forever (the 2F route centres on the
+      // block since 2026-12-26): walk back west first and
+      // jump from beside the block, steering over its top
+      if (this.grounded && dh > 45 && Math.abs(dx) < 75) {
+        left = true; right = false;
+      } else if (this.grounded && dh > 45) jump = true;
       else if (!this.grounded && this.vy > -60 && dh > 60 &&
           this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
@@ -11998,7 +12026,16 @@ private bubbleCache: {
       // it; without wings the same drop leaves the landing
       // past a saved triple jump plus a wall kick.
       right = true; left = false;
-      if (this.grounded && h > 1000) {
+      if (!this.grounded && cx > 690 &&
+          this.airJumps >= this.airJumpMax) {
+        // against the east wall with the air jumps spent:
+        // release and press again for the wall kick back
+        // onto the landing (2026-12-26: a held jump no
+        // longer kicks, and the glide alone sinks short
+        // of the 980 landing, looping under it forever)
+        jump = !a.held;
+        down = false;
+      } else if (this.grounded && h > 1000) {
         // run east off the shelf
       } else if (!this.grounded && !this.gliding && this.vy > 120 &&
           h < 1125 && cx > 60 && this.airJumps < this.airJumpMax) {
@@ -12007,25 +12044,30 @@ private bubbleCache: {
           this.airJumps >= this.airJumpMax && this.vy > 160) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (this.gliding) {
-        const alt = a.recoveries % 2 === 1;
-        down = cx < (alt ? 460 : 490) ? h > 460 : false;
-        if (cx >= 490) {
-          // flare onto the landing centre; holding east
-          // until then also turns the wings east after the
-          // westward climb up the shelves
-          jump = h < (alt ? 985 : 1005) && !down;
+        // the sim pilot's working line, tuned for the
+        // 30Hz auto input (2026-12-26): dive under the fin
+        // with no sideways input (east input built too
+        // much speed and hit the fin's west face), jump
+        // held through the dive so the flare is not a
+        // fresh press near the fin, flare from h500
+        // (h460 grounded before the wings lifted), dash
+        // stacked on the flare; at the east wall release
+        // and press again for the wall kick.
+        if (cx < 520 && h > 500) {
+          down = true;
+          jump = true;
+          left = false;
+          right = cx >= 430;
+        } else if (h < 975) {
+          jump = cx > 690 ? !a.held : true;
           left = cx > 658;
           right = cx < 638;
-          if (cx >= 590 && h > 975) { down = true; jump = false; }
-        }
-        // pressed against the fin's west face above its
-        // underside: back off west and dive under instead
-        // of flaring into the wall
-        if (cx > 475 && cx < 522 && h > 530) {
+          a.sub += 1;
+          if (cx <= 690 && a.sub % 8 === 0) dash = true;
+        } else {
           down = true;
-          jump = false;
-          left = true;
-          right = false;
+          right = cx < 690;
+          left = cx > 720;
         }
       } else if (a.held && !this.grounded && this.vy < -200) jump = true;
     } else if (mode === "chimney5") {
@@ -24113,17 +24155,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     return out;
   }
 
-  // cg-wallkick-ease-1225: the nearest kickable wall face
-  // in the direction the hands are pressing (or either
-  // side at clinging distance when neutral), with its gap.
-  // Pure peek, no side effects: the jump logic uses it to
-  // tell a wall-kick attempt — pressing into a wall that
-  // contact is about to reach — from a plain air jump or
-  // glide opening, which used to eat the tap whole once
-  // 二段ジャンプ／滑空 were bought, so the kick the player
-  // meant never fired at any timing (user 2026-12-24
-  // 「壁キックがとても難しい」; measured: tap at contact
-  // ±120ms fired 0/5 with 二段, 0/3 with 滑空).
+  // The nearest kickable wall face at clinging distance
+  // (either side when neutral), with its gap. Pure peek,
+  // no side effects: the jump logic uses it to tell a
+  // press that will actually wall-kick (contact, air
+  // jumps spent, fresh press — 2026-12-26) from one that
+  // should open the wings instead.
   private wallKickPeek(move: number): { dir: number; gap: number } | null {
     if (this.grounded || !this.has("wallkick")) return null;
     let best: { dir: number; gap: number } | null = null;
@@ -24508,19 +24545,25 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.glideEnergy = 0;
       this.glideEntryBanked = false;
     }
-    // cg-wallkick-ease-1225: pressing into a wall that
-    // contact reaches within ~120ms is a wall-kick
-    // attempt: the tap is reserved for the kick (the jump
-    // buffer carries it to contact) instead of opening the
-    // wings or spending 二段・三段 on the way in. Neutral
-    // hands count only at clinging distance (wall slide).
-    const wkPeek = this.wallKickPeek(move);
-    const wkClosing = wkPeek
-      ? Math.max(this.vx * wkPeek.dir, move === wkPeek.dir ? 240 : 0)
-      : 0;
-    const wkZone = !!wkPeek &&
-      wkPeek.gap <= 12 + Math.min(100, wkClosing * 0.13) &&
-      (move === wkPeek.dir || (move === 0 && wkPeek.gap <= 12));
+    // 壁キックの発動条件 (2026-12-26): a wall kick fires
+    // only when every condition holds at the press —
+    // airborne, in contact with a wall face (gap <= 12px,
+    // the wall-slide distance), every owned air jump
+    // already spent （二段・三段を使い切った後; with none
+    // owned that is true from the start, so the kick is
+    // usable from the beginning as before), and a fresh
+    // jump press in that state. Wall contact alone, a
+    // held jump key, air jumps still in hand, or standing
+    // on the ground never kick (measured before: a fresh
+    // press with 三段 still in hand kicked and ate the
+    // air jumps, and holding ↑ against a wall auto-kicked
+    // repeatedly — 「壁に触れただけで勝手に壁キックする」).
+    // Only a press that will actually kick is kept from
+    // opening the wings here; every other press keeps
+    // its ordinary meaning （二段・三段・滑空）.
+    const wkPeek = this.wallKickPeek(0);
+    const wkZone = !!wkPeek && wkPeek.gap <= 12 &&
+      this.airJumps >= this.airJumpMax;
     if (!wkZone && shouldOpenGlide({
       gliding: this.gliding,
       glideAuto: this.save.glideAuto,
@@ -24813,33 +24856,23 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.sfx("jump");
         this.burst(this.px + PW / 2, this.py + PH, "#ffffff", 6, 120);
       } else if (
-        this.has("wallkick") && kickWallDir !== 0 &&
-        // every wall face can be kicked; technique gates
-        // hold by their shape (overhang lips, ceilings,
-        // distance), never by an unkickeable face. Nearness and the
-        // coyote grace count, not just overlap.
-        // A fresh press always kicks; a held ↑ keeps
-        // kicking once the rise has mostly spent itself,
-        // so holding ↑ and leaning into the wall climbs
-        // steadily without timing each kick.
-        (freshJump || this.vy >= -280) &&
-        // cg-wallkick-ease-1225: a fresh press pressing
-        // INTO the wall (or neutral while clinging to it in
-        // a slide) is a kick attempt and outranks 二段・
-        // 三段 — before, the air jump ate every tap once
-        // bought and the kick only answered a long hold
-        // after the rise spent itself, which read as
-        // 「とても難しい」. Pressing AWAY from the wall
-        // still spends the air jump first, so climb routes
-        // that jump off beside a wall keep their jumps;
-        // the height caps below are unchanged, so no wall
-        // is climbed and no technique gate is bypassed.
-        !(freshJump && this.airJumps < this.airJumpMax &&
-          move !== kickWallDir &&
-          !(move === 0 && this.wallNearDir === kickWallDir)) &&
-        // gliding past a wall with ↑ held is a flare, not
-        // a kick: the kick never cancels the wings
-        !this.gliding
+        this.has("wallkick") && !this.grounded &&
+        // 壁キックの発動条件 (2026-12-26), all of them:
+        // in contact with a wall face right now
+        // (wallNearDir, gap <= 12px — the coyote grace
+        // after leaving a wall is not contact), every
+        // owned air jump spent （三段ジャンプ使い切り後),
+        // and a fresh jump press this step while airborne.
+        // A held ↑, a buffered press from before contact,
+        // wall contact by itself, or air jumps still in
+        // hand never kick; those presses keep their
+        // ordinary meaning below （二段・三段・滑空・張り
+        // 上がり). Every wall face can be kicked once the
+        // conditions hold; technique gates hold by their
+        // shape and by the height caps below, unchanged.
+        this.wallNearDir !== 0 &&
+        this.airJumps >= this.airJumpMax &&
+        this.jumpPressed
       ) {
         this.dashTime = 0;
         this.gliding = false;
@@ -24888,12 +24921,10 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.py + PH - 6, "#ffe082", 7, 150,
         );
         this.sfx("djump");
-      } else if (freshJump && this.airJumps < this.airJumpMax &&
-          // cg-wallkick-ease-1225: a press into a wall that
-          // contact is about to reach stays in the jump
-          // buffer and fires the kick at contact, instead
-          // of spending the air jump a hair before the wall
-          !(wkZone && !this.gliding)) {
+      } else if (freshJump && this.airJumps < this.airJumpMax) {
+        // air jumps still in hand: the press spends one,
+        // even against a wall — the wall kick waits until
+        // 二段・三段 are spent (2026-12-26)
         // air jumps answer to a fresh press only, so holding ↑
         // never spends 二段・三段 by itself and the fall can glide
         this.airJumps += 1;
@@ -26448,52 +26479,27 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.imageSmoothingQuality =
       q === "pretty" ? "high" : q === "auto" ? "medium" : "low";
     // a closer camera than before: the fox is big enough to read on a
-    // phone, and the roomy stages scroll past instead of shrinking
-    // The compartment the fox is in, needed before the
-    // scale: in any seal compartment (west room 758px,
-    // enclosure 902px, east room 962px) a wide window's
-    // view would be wider than the compartment, and
-    // clamping alone pinned the fox against the screen
-    // edge under the minimap. The scale rises just enough
-    // for the view to fit the compartment exactly — the
-    // frame then never crosses a seal wall at any window
-    // size and the fox stays in the middle band.
+    // phone, and the roomy stages scroll past instead of shrinking.
+    // The compartment the fox is in bounds where the frame
+    // may settle; the scale itself is constant (below).
     const bounds = cameraCompartmentBounds({
       districtId: this.districtId, px: this.px, py: this.py,
       inArena: this.inArena, inPractice: this.inPractice,
     });
-    let scale = viewScale(cssW, cssH) *
-      (this.spectating ? this.specZoom : 1);
-    // any seal compartment (west room, enclosure, east
-    // room) fits the view inside its walls; the scale
-    // eases toward that fit so a compartment switch
-    // glides instead of jumping, and while it eases the
-    // clamp below still keeps the seal edge uncrossed.
-    // The fit width comes from the seal geometry, not
-    // the bounds span (2026-12-25): a one-seal room's
-    // bounds run to the floor edge, so the old span
-    // never zoomed the west room in at wide windows and
-    // the frame spilled 5.5px past both enclosure walls
-    // while the zoom eased after a gate crossing. The
-    // fit also anticipates within 200px over the roof,
-    // so the zoom has eased in before the exact seal
-    // edge cuts in 90px below the roof (the clamp
-    // snapped 136px in one frame at 1280x800 otherwise).
-    if (!this.spectating && !this.inArena && !this.inPractice &&
-        this.districtId >= 1 && this.districtId <= 7) {
-      const F = this.districtId === 7 ? HIDDEN_Y
-        : (STAGE_Y[this.districtId] as number);
-      if (this.py + PH > F - SEAL_TOP - 200) {
-        const ox = floorOff(this.districtId) +
-          (this.districtId === 1 ? HALL_W : 0);
-        const localX = this.px + PW / 2 - ox;
-        const compW = localX < SEAL_X0 ? SEAL_X0 + SEAL_W
-          : localX < SEAL_X1 + SEAL_W ? SEAL_X1 + SEAL_W - SEAL_X0
-          : FLOOR_W - SEAL_X1;
-        scale = cameraViewScale(cssW, cssH, compW);
-      }
-    }
-    if (this.camScaleCur <= 0 ||
+    // 本編の倍率は大きい方で一定 (2026-12-26): one fixed
+    // scale for the whole main tower — workshop, seal
+    // compartments, roof, climb, exploration, summit —
+    // taken directly every frame, never eased toward a
+    // compartment fit, so the variation while playing is
+    // exactly 0. The arena, spectate and practice garden
+    // keep their previous framing and easing untouched.
+    const mainCamera = !this.spectating && !this.inArena &&
+      !this.inPractice;
+    let scale = mainCamera
+      ? cameraViewScale(cssW, cssH)
+      : viewScale(cssW, cssH) *
+        (this.spectating ? this.specZoom : 1);
+    if (mainCamera || this.camScaleCur <= 0 ||
         Math.abs(scale - this.camScaleCur) > 0.6)
       this.camScaleCur = scale;
     else
@@ -26505,6 +26511,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     const viewH = cssH / scale;
     this.viewW = viewW;
     this.viewH = viewH;
+    // 1フレーム移動上限の基準 (2026-12-26): where the
+    // camera and the fox stood at the previous draw. The
+    // final displacement this frame is capped at the
+    // fox's own travel plus CAMERA_STEP_EXCESS (below),
+    // so a compartment change pans instead of cutting.
+    // A teleport (door, respawn, map jump — the fox moved
+    // more than a frame) seats at once, as before.
+    const camStartX = this.camX, camStartY = this.camY;
+    const foxStepX = this.px - this.camLimitPx;
+    const foxStepY = this.py - this.camLimitPy;
+    const camTeleport = !Number.isFinite(this.camLimitL) ||
+      Math.abs(foxStepX) > viewW || Math.abs(foxStepY) > viewH;
 
     // lookahead follows velocity (not facing, which flips), and the
     // smoothing is time-based so it feels the same at any refresh
@@ -26558,21 +26576,19 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
     const targetX = focusX - viewW / 2 + (this.spectating ? 0 : lookX);
-    // The camera never leaves the compartment the fox is
-    // in (2026-12-25): each floor is its own frame, and
+    // The settled camera never leaves the compartment
+    // the fox is in: each floor is its own frame, and
     // below the enclosure roof the seal walls narrow it
     // further — west of the west wall, inside the
-    // enclosure, or east of the east wall — so the frame
-    // never shows the compartment past a wall. No
+    // enclosure, or east of the east wall. No
     // transparency or clipping hides the far side; the
-    // camera simply does not go there. A widening limit
-    // glides open (720px/s) when the fox tops the roof,
-    // but a narrowing limit cuts in at once: gliding it
-    // left the old compartment in frame right after a
-    // gate crossing, which is the far side of the wall
-    // showing. The gate crossing therefore cuts the
-    // frame in one step (measured in the camera-wall
-    // sim); a teleport seats the limits at once.
+    // camera simply does not settle there. A widening
+    // limit glides open (720px/s) when the fox tops the
+    // roof, and a narrowing limit names the new settled
+    // frame at once — but since 2026-12-26 the frame
+    // travels to it under the per-frame cap below, a
+    // short pan through the gate opening instead of the
+    // old one-frame cut; a teleport seats at once.
     if (!Number.isFinite(this.camLimitL) ||
         Math.abs(this.px - this.camLimitPx) > viewW ||
         Math.abs(this.py - this.camLimitPy) > viewH) {
@@ -26646,11 +26662,15 @@ if ((this.save.quality === "auto" || this.normal) &&
     // CAMERA_SEAT_BOOST: the camera sits higher than before
     // (fox lower in frame, more of the route above visible)
     const CAMERA_SEAT_BOOST = 0.06;
+    // short views (the constant larger scale on a wide
+    // window, viewH ~474) seat at 0.75 since 2026-12-26:
+    // at 0.70 the workshop's upper price tags peeked
+    // clipped along the top edge under the HUD buttons
     let seat = (viewH > 920
       ? 0.66
       : viewH >= 760
         ? 500 / viewH
-        : Math.max(0.42, Math.min(0.64, 384 / viewH))) + CAMERA_SEAT_BOOST;
+        : Math.max(0.42, Math.min(0.69, 384 / viewH))) + CAMERA_SEAT_BOOST;
     // On the workshop gallery or the climb itself, seat the
     // fox low so the next gold shelf — and the enclosure
     // roof beyond it — is actually in frame: the climb used
@@ -26724,14 +26744,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       // rate — landing never snaps it. The fox-margin and
       // wall clamps below remain the hard guarantees.
       const fy = this.py + PH / 2;
-      // the band hangs around the seat: ~300px of rise
+      // the band hangs around the seat: ~360px of rise
       // (a plain jump and most of a double) never moves
       // the frame, and the fall back to the seat level
-      // does not either
+      // does not either. The band edges keep an 84px
+      // margin from the frame edges instead of the old
+      // fixed 150px top edge (2026-12-26): at the
+      // constant larger scale a wide window's view is
+      // ~474px tall, where a 150px top edge left only
+      // ~180px of rise before the pull and a triple jump
+      // dragged the ground 150px with a 17px frame step.
       const seatY = viewH * seat;
-      const topBand = Math.max(150, seatY - 300);
-      const botBand = Math.max(seatY + 24,
-        Math.min(seatY + 72, viewH - 140));
+      const topBand = Math.max(84, seatY - 360);
+      const botBand = Math.max(seatY + 11,
+        Math.min(seatY + 110, viewH - 84));
       let wantY = this.camY;
       // grounded: back to the seat, without the velocity
       // look-ahead — reading lookY here dragged the frame
@@ -26748,7 +26774,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // a plain jump's predicted apex stays in the band,
         // so it still never moves the frame.
         const predY = fy + this.vy *
-          Math.max(0.08, this.frameDt * 2.2);
+          Math.max(0.12, this.frameDt * 2.6);
         if (predY < this.camY + topBand) wantY = predY - topBand;
         else if (predY > this.camY + botBand)
           wantY = predY - botBand;
@@ -26759,8 +26785,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       // slow enough that a jump arc is over before the
       // frame has travelled far: the fox comes back into
       // the band and the pull simply stops
-      const k = 1 - Math.exp(-this.frameDt * 2.2);
-      const cap = 420 * this.frameDt;
+      // a glide flare rises ~950px/s: at the gentle rate
+      // the fox left the top of a short view (2026-12-26
+      // upper-athletic sim, screenY 0.00), so fast
+      // vertical travel pulls harder; a plain jump keeps
+      // the gentle rate and the frame stays still
+      const fastY = this.gliding && Math.abs(this.vy) > 700;
+      const k = 1 - Math.exp(-this.frameDt * (fastY ? 3.2 : 2.3));
+      const cap = (fastY ? 900 : 540) * this.frameDt;
       const dy = (wantY - this.camY) * k;
       this.camY += Math.max(-cap, Math.min(cap, dy));
     }
@@ -26782,20 +26814,24 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the margin correction itself is speed-capped
       // (2026-12-25): releasing a seal pin at the roof
       // hysteresis line snapped the frame 102px in one
-      // frame to restore the margin. 1080px/s still
-      // outruns a dash (780) and a fall (1320 with the
-      // dead-zone pull), so the fox stays in frame.
-      const marginStep = 1080 * Math.max(0, this.frameDt);
+      // frame to restore the margin. Since 2026-12-26 it
+      // moves at the same 720px/s excess rate as the
+      // per-frame cap below, on top of the smoothing and
+      // dead-zone pull, so the fox stays in frame without
+      // the correction itself reading as a jump.
+      const marginStep = 720 * Math.max(0, this.frameDt);
       const toward = (cur: number, want: number) =>
         cur + Math.max(-marginStep, Math.min(marginStep, want - cur));
-      // 64, not 120: the margin is the hard guarantee
-      // behind the dead zone's band (top edge 150), and
+      // 48, not 120: the margin is the hard guarantee
+      // behind the dead zone's band (top edge 84), and
       // at 120 it sat inside the gallery seat (fox centre
       // 0.8 of the view), hard-moving the frame on every
-      // gallery jump the band was meant to absorb. At 64
+      // gallery jump the band was meant to absorb. At 48
       // the band's gentle pull has room to work before
-      // the hard margin ever engages on a jump.
-      const my = Math.min(64, viewH * 0.12);
+      // the hard margin ever engages on a jump, and the
+      // fox's picture (ears ~38px over its centre) still
+      // stays inside the frame.
+      const my = Math.min(48, viewH * 0.12);
       if (fx < this.camX + mx) this.camX = toward(this.camX, fx - mx);
       if (fx > this.camX + viewW - mx)
         this.camX = toward(this.camX, fx - viewW + mx);
@@ -26822,8 +26858,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.camX = Math.round(this.camX / quantum) * quantum;
       this.camY = Math.round(this.camY / quantum) * quantum;
     }
-    // hard wall limit, after smoothing, margin and snap:
-    // the frame edge never crosses a seal wall into the
+    // Wall limit, after smoothing, margin and snap: the
+    // settled frame never crosses a seal wall into the
     // next compartment (spectating frames the arena,
     // whose bounds carry no seal edge). The one thing
     // that outranks the wall is the fox itself: a fall
@@ -26839,8 +26875,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // had pushed it past a still-gliding limit
       // (178-209px on floor arrival, 2026-12-25), while
       // the real y bounds flip by a floor at a time and
-      // hard-clamping to them snapped 545-902px. The seal
-      // edges in the real x bounds still cut at once.
+      // hard-clamping to them snapped 545-902px.
       const held = clampCameraToBounds(
         this.camX, this.camY, viewW, viewH,
         { ...bounds, y0: this.camLimitT, y1: this.camLimitB });
@@ -26853,6 +26888,35 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (fy < this.camY) this.camY = fy;
         if (fy > this.camY + viewH) this.camY = fy - viewH;
       }
+    }
+    // 1フレーム移動上限 (2026-12-26): in the main tower
+    // the frame's total travel this draw is capped at
+    // the fox's own travel plus CAMERA_STEP_EXCESS, in
+    // the direction the smoothing/clamp asked for. The
+    // seal clamp above still names the settled position
+    // exactly inside the walls, but reaching it after a
+    // gate crossing or a roof drop is a capped pan over
+    // a few tenths of a second — never the 558px
+    // one-frame cut measured before, and never a
+    // back-and-forth shake, because the desired position
+    // stays on the same side until the pan arrives. The
+    // fox stays on screen throughout: it was on screen
+    // last frame, and the budget includes its full step
+    // toward the frame edge plus the excess. Teleports
+    // seat at once; arena/spectate/practice are untouched.
+    if (mainCamera && !camTeleport) {
+      // per axis, so a fast fall cannot lend its budget
+      // to a sideways snap (or the reverse)
+      const excess = CAMERA_STEP_EXCESS *
+        Math.max(0, this.frameDt) + 1 / (scale * dpr);
+      const capAxis = (want: number, foxStep: number) => {
+        const allowed = Math.abs(foxStep) + excess;
+        return Math.max(-allowed, Math.min(allowed, want));
+      };
+      this.camX = camStartX +
+        capAxis(this.camX - camStartX, foxStepX);
+      this.camY = camStartY +
+        capAxis(this.camY - camStartY, foxStepY);
     }
     // measured camera velocity -> this frame's cull lead.
     // A teleport (door, respawn, map jump) is not velocity:
