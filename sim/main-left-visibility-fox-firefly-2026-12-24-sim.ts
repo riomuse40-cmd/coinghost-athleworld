@@ -49,7 +49,7 @@ check("軽量・パフォーマンス側の雲棚本体が不透明",
 // 動く棚（渡し雲）も同じ
 const mover = sliceBetween(game,
   "// drop-through cloud, same language as every shelf",
-  "this.drawDropMarks(m.cx");
+  "Everything a block sells");
 check("動く雲棚本体が不透明",
   mover.length > 0 && alphasOf(mover).every((a) => a >= 0.95),
   `alphas=${alphasOf(mover).join(",")}`);

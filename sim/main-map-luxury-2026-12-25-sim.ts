@@ -138,13 +138,14 @@ check("地図の工房印だけが移動を持つ",
 const miniCls = appSrc.match(/cg-minimap[^"]*/)?.[0] ?? "";
 check("ミニマップ配置が固定されている",
   miniCls.includes("right-2.5") && miniCls.includes("top-[10.75rem]") &&
-  miniCls.includes("w-44") && miniCls.includes("sm:w-52"),
+  miniCls.includes("w-36") && miniCls.includes("sm:w-52"),
   miniCls.slice(0, 110));
-// 390幅: 左端=390-10-176=204。HUD情報列は最大
+// 390幅: 左端=390-10-144=236（2026-12-25に小型化、
+// 狐や棚へ被りにくくした）。HUD情報列は最大
 // min(46vw,14.5rem)=179px＋左余白16px=195pxまで。
 check("390幅でミニマップがHUD情報列と重ならない",
-  390 - 10 - 176 > Math.min(0.46 * 390, 232) + 16,
-  `ミニマップ左端${390 - 10 - 176}px 情報列右端${Math.round(Math.min(0.46 * 390, 232) + 16)}px`);
+  390 - 10 - 144 > Math.min(0.46 * 390, 232) + 16,
+  `ミニマップ左端${390 - 10 - 144}px 情報列右端${Math.round(Math.min(0.46 * 390, 232) + 16)}px`);
 // 上部ボタン列（施設ボタン2段）は約164pxまで。
 // ミニマップ上端は10.75rem=172px。
 check("ミニマップが上部ボタン列の下にある", 10.75 * 16 > 164,

@@ -1,0 +1,385 @@
+// 上階への登りアスレと右端探索地形の作り直し
+// (2026-12-25, SPEC-2026-12-24.2, packet
+// main-terrain-rebuild-2026-12-25)。
+// 階段接触の移動・誘導札・旗表示が無く、全階で登りアスレを
+// 物理的に登って次階の床へ着地でき、技なし・対象技OFF・
+// 最大装備では登り入口の技ゲートを越えられず、右端探索に
+// 分岐・隠し部屋・報酬・帰り道があり、足場の見た目と判定が
+// 一致し、低FPSでも壁をすり抜けないことを、出荷Gameの
+// 実物理への実キー駆動と実シーン幾何で直接判定する。
+//
+//   bun sim/main-terrain-rebuild-2026-12-25-sim.ts
+import { readFileSync } from "node:fs";
+const grad = { addColorStop() {} };
+const ctxStub: any = new Proxy({}, {
+  get(_t, p) {
+    if (p === "measureText") return (s: string) => ({ width: String(s).length * 10 });
+    if (p === "createLinearGradient" || p === "createRadialGradient" || p === "createPattern")
+      return () => grad;
+    if (p === "getImageData") return () => ({ data: new Uint8ClampedArray(4) });
+    if (p === "canvas") return canvasStub;
+    return (..._a: any[]) => undefined;
+  },
+  set() { return true; },
+});
+const canvasStub: any = {
+  width: 390, height: 844, style: {}, parentElement: null,
+  getContext: () => ctxStub,
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }),
+  addEventListener() {}, removeEventListener() {}, setAttribute() {},
+};
+(globalThis as any).window = {
+  innerWidth: 390, innerHeight: 844,
+  addEventListener() {}, removeEventListener() {},
+  devicePixelRatio: 1, matchMedia: () => ({ matches: false, addEventListener() {} }),
+};
+(globalThis as any).document = {
+  createElement: () => ({ ...canvasStub, style: {} }),
+  fonts: undefined, hidden: false, addEventListener() {},
+};
+Object.defineProperty(globalThis, "navigator", {
+  value: { hardwareConcurrency: 8, userAgent: "sim" }, configurable: true,
+});
+(globalThis as any).localStorage = {
+  getItem: () => null, setItem() {}, removeItem() {},
+};
+(globalThis as any).requestAnimationFrame = () => 0;
+(globalThis as any).cancelAnimationFrame = () => {};
+
+const G: any = await import("../client/src/game.ts");
+const src = readFileSync(new URL("../client/src/game.ts", import.meta.url), "utf8");
+const cb = { onHud() {}, onToast() {}, onSave() {}, onOffline() {}, onOpenRebirth() {} };
+let failures = 0;
+function check(name: string, cond: boolean, detail = "") {
+  console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail ? " " + detail : ""}`);
+  if (!cond) failures += 1;
+}
+const FLOOR_Y = (id: number) =>
+  700 - (id === 8 ? 6 : id === 7 ? 7 : id - 1) * 1950;
+const OFF = (id: number) => (G.FLOOR_OFF[id] ?? 0) + (id === 1 ? 1400 : 0);
+const scene = G.buildWorld();
+const ALL = ["double", "triple", "dash", "glide", "rope"];
+const FLOOR_TECHS: Record<number, string[]> = {
+  1: ["double"], 2: ["double", "triple"],
+  3: ["double", "triple", "dash"],
+  4: ["double", "triple", "dash", "glide"], 5: ALL, 6: ALL,
+};
+const GATE_TECH: Record<number, string> = {
+  1: "double", 2: "triple", 3: "dash", 4: "glide", 5: "rope", 6: "dash",
+};
+
+// ---------- 誘導札・旗・階段移動の不在 ----------
+const stairs = scene.doors.filter((d: any) => d.kind === "stair");
+check("階段接触で移動する扉が無い", stairs.length === 0,
+  `stair doors=${stairs.length}`);
+check("旗表示の描画呼び出しが無い",
+  !src.includes('drawGoalFlag(cs.goalX') && !src.includes('"ゴール")'),
+  "drawGoalFlag call / ゴール label");
+check("技名の誘導札描画が無い",
+  !src.includes("drawTextSign(this.iconLabel") &&
+  !src.includes("drawImage(this.iconSprite(s.icon)"),
+  "icon sign / carving draw");
+check("登り・探索の看板が無い", scene.signs.length === 0,
+  `signs=${scene.signs.length}`);
+
+// ---------- 登り地形表: 階ごとの区間と次階到達点 ----------
+const climb = G.CLIMB_ATHLETIC as any[] | undefined;
+check("登り地形表 CLIMB_ATHLETIC がある（1〜6階）",
+  Array.isArray(climb) && climb.length === 6,
+  climb ? climb.map((t) => `${t.floor}F:${t.sections}区間`).join(" ") : "なし");
+if (climb) {
+  const wantSections = [3, 4, 4, 5, 5, 6];
+  check("区間数が階ごとに設計どおり（3/4/4/5/5/6）",
+    climb.every((t, i) => t.sections === wantSections[i]),
+    climb.map((t) => t.sections).join("/"));
+  check("登り方（move）が階ごとに違う",
+    new Set(climb.map((t) => t.move)).size === 6);
+  check("登り棚の形が階ごとに違う",
+    new Set(climb.map((t) =>
+      t.shelves.map((s: any) => `${s.x}:${s.h}:${s.w}:${s.kind}`).join("|"))).size === 6);
+  // 次階の床（h1950）へ届く棚が登りの最後にある
+  for (const t of climb) {
+    const top = Math.max(...t.shelves.map((s: any) => s.h));
+    check(`${t.floor}F 登りが次階の床の高さまで続く`,
+      top >= 1780 && t.route[t.route.length - 1][1] >= 1950,
+      `topShelf=${top} routeEnd=${JSON.stringify(t.route[t.route.length - 1])}`);
+  }
+}
+
+// ---------- 工房ギャラリーの連続性（足場が途切れて見えない） ----------
+for (let id = 1; id <= 7; id++) {
+  const F = FLOOR_Y(id);
+  const segs = scene.solids
+    .filter((s: any) => Math.abs(F - s.y - 285) < 2 &&
+      s.x - OFF(id) >= -60 && s.x - OFF(id) < 736)
+    .map((s: any) => [s.x - OFF(id), s.x - OFF(id) + s.w] as [number, number])
+    .sort((a: any, b: any) => a[0] - b[0]);
+  let gap = 0, cover = segs.length ? (segs[0] as any)[1] : 0;
+  for (const [x0, x1] of segs.slice(1)) {
+    gap = Math.max(gap, x0 - cover); cover = Math.max(cover, x1);
+  }
+  check(`${id}F 工房ギャラリーに隙間がない`, segs.length > 0 && gap <= 0,
+    `segs=${segs.map((s: any) => s.join("..")).join(",")} maxGap=${gap}`);
+}
+// 地面の描画が判定箱の上へはみ出さない
+check("地面の上面描画が判定と一致する（s.y-8 のはみ出しなし）",
+  !src.includes("ctx.fillRect(gx0, s.y - 8,"));
+// 一方向棚の下向き三角印は2026-12-25の動画判定で
+// 「意味のない飾り」として削除した（薄い棚の形で読む）
+check("一方向棚の下に三角印がない",
+  !src.includes("drawDropMarks"));
+
+// ---------- 右端探索: 分岐・隠し部屋・報酬・帰り道 ----------
+for (let id = 1; id <= 8; id++) {
+  const F = FLOOR_Y(id);
+  const S = OFF(id) + (id === 1 ? 1960 : 2600);
+  const terrain = G.exploreTerrainOf(id);
+  const shelves = terrain.shelves as any[];
+  const upper = shelves.filter((s) => s[1] >= 500);
+  const lower = shelves.filter((s) => s[1] < 500);
+  const rewards = scene.rewards.filter((r: any) =>
+    r.x >= S && r.x < S + G.EXPLORE_W && Math.abs(r.y - F) < 1300);
+  const fake = scene.fakeWalls.filter((w: any) =>
+    w.x >= S && w.x < S + G.EXPLORE_W && Math.abs(w.y + w.h - F) < 1300);
+  // 帰り道: 地面が探索全幅に途切れなくある
+  const grounds = scene.solids
+    .filter((s: any) => s.kind === "ground" && Math.abs(s.y - F) < 2 &&
+      s.x + s.w > S && s.x < S + G.EXPLORE_W)
+    .map((s: any) => [Math.max(s.x, S), Math.min(s.x + s.w, S + G.EXPLORE_W)] as [number, number])
+    .sort((a: any, b: any) => a[0] - b[0]);
+  let cover = S, groundGap = 0;
+  for (const [x0, x1] of grounds) {
+    if (x0 > cover) groundGap = Math.max(groundGap, x0 - cover);
+    cover = Math.max(cover, x1);
+  }
+  // 登り口の雲棚（次階床と面一）だけは地面の代わりに歩ける
+  const cloudCover = scene.solids.some((s: any) =>
+    s.kind === "cloud" && s.oneWay && Math.abs(s.y - F) < 2 && s.w >= 120);
+  check(`${id}F 右端探索に上回り・下回り・隠し部屋・報酬・帰り道がある`,
+    upper.length >= 8 && lower.length >= 8 && fake.length >= 2 &&
+    rewards.length >= 3 && (groundGap === 0 || cloudCover),
+    `upper=${upper.length} lower=${lower.length} fake=${fake.length} rewards=${rewards.length} groundGap=${groundGap}`);
+  // 探索棚同士が重なって団子になっていない
+  let overlaps = 0;
+  for (let i = 0; i < shelves.length; i++)
+    for (let j = i + 1; j < shelves.length; j++) {
+      const a = shelves[i], b = shelves[j];
+      if (Math.abs(a[1] - b[1]) < 24 && a[0] < b[0] + b[2] && b[0] < a[0] + a[2])
+        overlaps += 1;
+    }
+  check(`${id}F 探索棚が重なっていない`, overlaps === 0, `overlaps=${overlaps}`);
+}
+// 報酬はその階の身体強化の強化まで（最強級でない）
+check("探索報酬が身体強化の範囲内",
+  G.EXPLORE_REWARDS.every((r: any) =>
+    r.tier !== 2 || ["double", "triple", "dash", "glide", "rope"].includes(r.tech)));
+
+// ---------- 実入力の土台 ----------
+function makeGame(opts: { techs?: string[]; techOff?: string[]; maxGear?: boolean } = {}) {
+  const save = G.defaultSave();
+  save.quality = "normal";
+  save.muted = true;
+  for (const t of opts.techs ?? []) save.upgrades[t] = 1;
+  save.techOff = opts.techOff ?? [];
+  if (save.techOff.includes("glide")) save.glideAuto = false;
+  if (opts.maxGear) {
+    save.hat = "pirate"; save.outfit = "ninja"; save.effect = "crownlight";
+    save.ownedHats = ["pirate"]; save.ownedOutfits = ["ninja"];
+    save.ownedEffects = ["crownlight"];
+  }
+  const g: any = new G.Game(canvasStub, save, cb);
+  g.started = true;
+  return g;
+}
+function step(g: any, inp: Partial<Record<string, boolean>>, dt = 1 / 60) {
+  const prev = g.input;
+  const next = { left: false, right: false, down: false, jump: false, dash: false, attack: false, ...inp };
+  g.input = next;
+  if (next.jump && !prev.jump) g.jumpPressed = true;
+  if (next.dash && !prev.dash) g.dashPressed = true;
+  if (next.down && !prev.down) g.downPressed = true;
+  if (next.attack && !prev.attack) g.tryFire?.();
+  g.update(dt);
+  g.jumpPressed = false; g.dashPressed = false; g.downPressed = false;
+  if (g.particles.length > 400) g.particles = [];
+}
+function place(g: any, floor: number, cx: number, h: number) {
+  const F = FLOOR_Y(floor);
+  g.px = OFF(floor) + cx - 17; g.py = F - h - 44; g.vx = 0; g.vy = 0;
+  g.facing = 1; g.grounded = true; g.districtId = floor;
+  g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
+  g.lastSafe = { x: g.px, y: g.py };
+  return { cx: () => g.px + 17 - OFF(floor), h: () => F - (g.py + 44) };
+}
+
+// ---------- 探索の身体強化報酬を取得できる ----------
+for (let id = 1; id <= 8; id++) {
+  const def = G.EXPLORE_REWARDS.find(
+    (d: any) => d.floor === id && d.tier === 2);
+  const rw = scene.rewards.find((r: any) => r.id === def.id);
+  const g = makeGame({ techs: FLOOR_TECHS[Math.min(id,6)] });
+  g.state = "play"; g.activeCourseId = 0;
+  g.px = rw.x - 17; g.py = rw.y - 44;
+  g.vx = 0; g.vy = 0; g.grounded = true;
+  g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
+  g.lastSafe = { x: g.px, y: g.py };
+  for (let i = 0; i < 90; i++) step(g, {});
+  check(`${id}F 探索の身体強化報酬を取得できる`,
+    g.save.exploreRewards.includes(def.id),
+    `${def.name} ${def.desc}`);
+}
+
+// ---------- 登り入口から次階到達まで実キー駆動 ----------
+function climbPilot(id: number) {
+  const def = climb?.find((t: any) => t.floor === id);
+  if (!def) return { ok: false, detail: "登り表なし" };
+  const g = makeGame({ techs: FLOOR_TECHS[id] });
+  g.save.cleared = [1, 2, 3, 4, 5, 6];
+  g.save.discovered = [1, 2, 3, 4, 5, 6, 7, 8];
+  const route: [number, number, string?][] = def.route;
+  const start = route[0] as [number, number];
+  const p = place(g, id, start[0], start[1]);
+  let wi = 1, held = false, maxH = 0, teleports = 0, dashedWi = -1;
+  let prevX = g.px, prevY = g.py;
+  for (let i = 0; i < 60 * 40; i++) {
+    while (wi < route.length - 1) {
+      const wp = route[wi] as [number, number];
+      if (g.grounded &&
+          ((Math.abs(p.cx() - wp[0]) < 55 && Math.abs(p.h() - wp[1]) < 80) ||
+           (Math.abs(p.h() - wp[1]) < 35 && Math.abs(p.cx() - wp[0]) < 230) ||
+           (p.h() > wp[1] - 60 && Math.abs(p.cx() - wp[0]) < 130))) wi += 1;
+      else break;
+    }
+    const wp = route[Math.min(wi, route.length - 1)] as [number, number, string?];
+    const dx = wp[0] - p.cx(), dh = wp[1] - p.h();
+    let jump = false, dash = false, attack = false, down = false;
+    const mode = wp[2] ?? "";
+    if (mode === "dash" && g.grounded && dx > 60 &&
+        dx < 440 && dashedWi !== wi) { dash = true; dashedWi = wi; }
+    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80) attack = true;
+    if (mode === "chimney5") {
+      // rope chimney: throw, hold jump to climb, re-throw
+      // higher, settle on the top shelf
+      if (g.ropeAnchor) {
+        jump = true;
+        if (g.ropeLen <= 45 && p.h() < wp[1] - 120) {
+          attack = true; jump = false;
+        }
+      } else if (g.grounded && p.h() < wp[1] - 60) jump = true;
+      else if (!g.grounded && g.vy > -80) attack = true;
+    }
+    if (mode === "glide" && !g.grounded && g.airJumps >= g.airJumpMax) jump = true;
+    if (mode === "glide4") {
+      // 4F: run east off the launch shelf, spend air jumps,
+      // glide, dive under the fin, flare onto the landing
+      if (!g.grounded && !g.gliding && g.vy > 120 &&
+          p.h() < 1125 && p.cx() > 60 && g.airJumps < g.airJumpMax)
+        jump = !held;
+      else if (!g.grounded && !g.gliding &&
+          g.airJumps >= g.airJumpMax && g.vy > 160) jump = !held;
+      else if (g.gliding) {
+        down = p.cx() < 470 ? p.h() > 380 : false;
+        if (p.cx() >= 470) jump = p.cx() < 560 && p.h() < 992 && !down;
+      }
+    }
+    if (mode === "dive" && !g.grounded) down = true;
+    if (g.grounded && dh > 40 && Math.abs(dx) < 460) jump = true;
+    else if (!g.grounded && !g.gliding && dh > 24 && g.vy > -60 &&
+        g.airJumps < g.airJumpMax) jump = !held;
+    else if (held && !g.grounded && g.vy < -150 && dh > 0) jump = true;
+    held = jump;
+    step(g, { left: mode === "glide4" ? p.cx() > 658 && p.cx() >= 470 : dx < -10,
+      right: mode === "glide4" ? !(p.cx() > 658 && p.cx() >= 470) : dx > 10,
+      jump, dash, attack, down });
+    if (Math.abs(g.px - prevX) > 260 || Math.abs(g.py - prevY) > 260)
+      teleports += 1;
+    prevX = g.px; prevY = g.py;
+    maxH = Math.max(maxH, p.h());
+    // 次階の床（h1950）か、そのギャラリー（h1950+285）に接地
+    if (g.grounded && p.h() >= 1920) {
+      return { ok: teleports === 0, detail:
+        `到達 h=${Math.round(p.h())} cx=${Math.round(p.cx())} district=${g.districtId} teleports=${teleports} frames=${i}` };
+    }
+  }
+  return { ok: false, detail:
+    `未到達 maxH=${Math.round(maxH)} cx=${Math.round(p.cx())} h=${Math.round(p.h())} wp=${wi}/${route.length}` };
+}
+if (climb) for (let id = 1; id <= 6; id++) {
+  const r = climbPilot(id);
+  check(`${id}F 登り入口から次階の床へ実キーで到達（移動なし）`, r.ok, r.detail);
+}
+
+// ---------- 技ゲート: 技なし・OFF・最大装備では入口を越えられない ----------
+// 入口ゲート棚（登り表の gateH）へ、最大装備+他全技で
+// 壁キック繰り返しを含め届かないことを高さ上限で判定する。
+// 実物理の到達高さは入口足場から跳び続けて測る。
+function gateAttempt(id: number, techs: string[], techOff: string[] = []) {
+  const def = climb?.find((t: any) => t.floor === id);
+  const g = makeGame({ techs, techOff, maxGear: true });
+  const entry = def.route[0] as [number, number];
+  const gate = def.gate as [number, number];
+  const p = place(g, id, entry[0], entry[1]);
+  let maxH = p.h(), held = false, reached = false;
+  // 入口からゲート地点へ跳び続け、壁キック・ダッシュ・
+  // ロープも試す（12秒）。ゲート棚に接地したら到達。
+  for (let i = 0; i < 60 * 12; i++) {
+    const dx = gate[0] - p.cx();
+    let jump = false;
+    if (g.grounded) jump = true;
+    else if (!g.gliding && g.vy > -60 && g.airJumps < g.airJumpMax) jump = !held;
+    else if (held && g.vy < -150) jump = true;
+    held = jump;
+    step(g, { left: dx < -10, right: dx > 10, jump,
+      dash: i % 90 === 0, attack: i % 120 === 0 });
+    maxH = Math.max(maxH, p.h());
+    if (g.grounded && Math.abs(p.cx() - gate[0]) < 75 &&
+        Math.abs(p.h() - gate[1]) < 45) reached = true;
+    if (p.cx() < -900 || p.cx() > 1800 || p.h() < -200) break;
+  }
+  return { reached, maxH };
+}
+if (climb) for (let id = 1; id <= 6; id++) {
+  const def = climb.find((t: any) => t.floor === id);
+  const gate = GATE_TECH[id] as string;
+  const heldBefore = (FLOOR_TECHS[id] as string[]).filter((t) => t !== gate);
+  const no = gateAttempt(id, heldBefore);
+  const off = gateAttempt(id, FLOOR_TECHS[id] as string[], [gate]);
+  check(`${id}F 技なし・最大装備で登り入口ゲートを越えられない`,
+    !no.reached, `maxH=${Math.round(no.maxH)} gate=${JSON.stringify(def.gate)}`);
+  check(`${id}F 対象技OFF・最大装備で登り入口ゲートを越えられない`,
+    !off.reached, `maxH=${Math.round(off.maxH)} gate=${JSON.stringify(def.gate)}`);
+}
+
+// ---------- 壁貫通: 低FPS（20fps相当）で壁へ押し続けても入り込まない ----------
+{
+  const g = makeGame({ techs: ALL });
+  // 1F 封印東壁（x1616..1638）の東面へ西向きに押し付ける
+  const p = place(g, 1, 1700, 0);
+  let maxPen = 0;
+  for (let i = 0; i < 20 * 6; i++) {
+    step(g, { left: true, jump: i % 20 === 0, dash: i % 40 === 0 }, 1 / 20);
+    if (p.h() < 1000) maxPen = Math.max(maxPen, 1638 - (p.cx() - 17));
+  }
+  check("低FPSでも封印壁へ体が入り込まない", maxPen <= 1,
+    `maxPen=${maxPen.toFixed(2)} cx=${Math.round(p.cx())} h=${Math.round(p.h())}`);
+}
+// 柱への押し付け（探索の柱）
+{
+  const g = makeGame({ techs: ALL });
+  // 役割のない柱は2026-12-25に削除し、結晶柱だけが残る
+  const terrain = G.exploreTerrainOf(5);
+  const pillar = terrain.pillars[0];
+  const S = OFF(5) + 2600;
+  const p = place(g, 5, S + pillar[0] - 60, 0);
+  let maxPen = 0;
+  for (let i = 0; i < 20 * 6; i++) {
+    step(g, { right: true, jump: i % 20 === 10, dash: i % 40 === 0 }, 1 / 20);
+    if (p.h() > pillar[2] && p.h() < pillar[1])
+      maxPen = Math.max(maxPen, p.cx() + 17 - (S + pillar[0]));
+  }
+  check("低FPSでも探索の柱へ体が入り込まない", maxPen <= 1,
+    `maxPen=${maxPen.toFixed(2)}`);
+}
+
+console.log(failures === 0 ? "ALL PASS" : `${failures} FAIL`);
+process.exit(failures === 0 ? 0 : 1);

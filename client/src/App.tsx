@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Component, useCallback, useEffect, useRef, useState,
+  type ReactNode,
+} from "react";
 import { OneScreen } from "@hatch/space-sdk/client";
 import { api, type ApiResponse } from "./api";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -84,6 +87,57 @@ type GuideFlowState,
 } from "./guide-entries";
 
 const FIELDS = actionFields<typeof Actions>();
+
+// 設定画面だけの表示失敗受け皿 (2026-12-25): settings
+// reads many live numbers (account, render stats, save
+// slots), and one missing value used to take the whole
+// game screen down with it — the player saw only
+// 「表示できない」. A failure inside settings now stops
+// at this panel: the game and the save stay alive behind
+// it, and the player can close it or try opening again.
+class SettingsBoundary extends Component<
+  { onClose: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+        <div className="w-full max-w-md rounded-[2rem] bg-white/97 p-6 text-center">
+          <div className="font-display text-[22px] font-black text-[#1d2b45]">
+            設定の表示でつまずいた
+          </div>
+          <p className="mt-3 text-[15px] font-bold leading-relaxed text-[#455a64]">
+            セーブは消えていないよ。閉じてゲームに戻るか、
+            もう一度開いてみてね。
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-label="設定を閉じてゲームに戻る"
+              className="rounded-full bg-[#f57c00] px-5 py-3 text-[16px] font-black text-white active:scale-[0.97]"
+              onClick={this.props.onClose}
+            >
+              閉じる
+            </button>
+            <button
+              type="button"
+              aria-label="設定をもう一度開く"
+              className="rounded-full bg-[#1d2b45] px-5 py-3 text-[16px] font-black text-white active:scale-[0.97]"
+              onClick={() => this.setState({ failed: false })}
+            >
+              もう一度開く
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}
 
 const fmtTime = (t: number) => {
   const m = Math.floor(t / 60);
@@ -4858,7 +4912,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[7.7rem] w-44 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:h-36 sm:w-52 [@media(max-height:720px)]:h-28 [@media(max-height:720px)]:w-40"
+          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[6.3rem] w-36 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:h-36 sm:w-52 [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-32"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -5896,6 +5950,7 @@ export function App() {
 
         {/* settings: skins / pets / effects for coins, render quality, sound */}
         {settings && (
+          <SettingsBoundary onClose={closeSettings}>
           <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 pt-0 ">
               <div className="cg-settings-head sticky top-0 z-10 -mx-6 flex items-center justify-between gap-3 bg-white px-6 pb-2 pt-5">
@@ -5977,7 +6032,7 @@ export function App() {
                   再読み込み・再入場しても同じアカウントで戻れる。
                 </p>
                 <p className="mt-1 text-[14px] font-bold tabular-nums text-[#8a7a4a]">
-                  公開ID {playerId.slice(0, 8)}…
+                  公開ID {String(playerId ?? "").slice(0, 8)}…
                   {accountInfo
                     ? ` ・ レート ${hud?.rating ?? accountInfo.rating}（${hud?.ratedWins ?? accountInfo.ratedWins}勝${hud?.ratedLosses ?? accountInfo.ratedLosses}敗） ・ 取引所 ${fmtCoins(accountInfo.wallet)}枚`
                     : " ・ サーバーと照合中…"}
@@ -6179,7 +6234,7 @@ export function App() {
               <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
                 {hud && hud.fps > 0 ? `いま毎秒約${hud.fps}コマ。` : ""}
                 {hud
-                  ? `内部解像度${Math.round(hud.renderScale * 100)}%・描画${hud.drawMs.toFixed(1)}ミリ秒（背景/地形/小物/狐/吹き出し ${hud.drawParts}ミリ秒）・更新${hud.updateMs.toFixed(1)}ミリ秒・静止画キャッシュ${hud.cacheTiles}枚。${hud.rawPct}。`
+                  ? `内部解像度${Math.round((hud.renderScale ?? 0) * 100)}%・描画${(hud.drawMs ?? 0).toFixed(1)}ミリ秒（背景/地形/小物/狐/吹き出し ${hud.drawParts}ミリ秒）・更新${(hud.updateMs ?? 0).toFixed(1)}ミリ秒・静止画キャッシュ${hud.cacheTiles}枚。${hud.rawPct}。`
                   : ""}
                 {hud && hud.inputSamples > 0
                   ? `入力遅延 平均${hud.inputMs}ミリ秒（最大${hud.inputMaxMs}ミリ秒・${hud.inputSamples}回）＝キュー${hud.inputQueueMs}＋フレーム待ち${hud.inputWaitMs}＋更新${hud.inputUpdateMs}＋描画${hud.inputDrawMs}ミリ秒。`
@@ -6338,8 +6393,8 @@ export function App() {
                     流れ星・オーロラ・光の筋まで全部動き、粒子・雲・影狐も
                     一切削らない。重くても画質は落とさないので、ゲーミングパソコン向け。
                     軽さが要る端末では「軽量」か「パフォーマンス」を選んでね。
-                    いま内部解像度{Math.round(hud.renderScale * 100)}%・
-                    描画{hud.drawMs.toFixed(1)}ミリ秒・更新{hud.updateMs.toFixed(1)}ミリ秒・
+                    いま内部解像度{Math.round((hud.renderScale ?? 0) * 100)}%・
+                    描画{(hud.drawMs ?? 0).toFixed(1)}ミリ秒・更新{(hud.updateMs ?? 0).toFixed(1)}ミリ秒・
                     静止画キャッシュ{hud.cacheTiles}枚。
                   </p>
                   <button
@@ -6523,6 +6578,7 @@ export function App() {
               </button>
             </div>
           </div>
+          </SettingsBoundary>
         )}
 
         {/* online: presence, rankings, rival ghosts, chat */}
