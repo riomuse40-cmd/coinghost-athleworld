@@ -76,8 +76,12 @@ const galleries = [1, 2, 3, 4, 5, 6, 7].map((id) => scene.solids
     Math.abs(FLOOR_Y(id) - s.y - 285) < 2)
   .map((s: any) => `${s.kind}:${s.x - OFF(id)}+${s.w}`).sort().join("|"));
 console.log("ギャラリー", galleries.map((g, i) => `${i + 1}F=${g}`).join(" "));
-check("ギャラリーの形・素材が階ごとに違う",
-  new Set(galleries).size >= 6, `distinct=${new Set(galleries).size}/7`);
+// 2026-12-25: ギャラリーは途切れない一枚棚（足場が
+// 途切れて見える指摘への是正）。素材は階で変わる。
+check("ギャラリーが途切れず素材が階で変わる",
+  galleries.every((g) => g.split("|").length === 1 &&
+    /\+700$/.test(g)) && new Set(galleries).size >= 3,
+  `distinct=${new Set(galleries).size}/7 ${galleries.join(" ")}`);
 // 地形表が公開され、階ごとの使う動きが明記されていること
 const table = G.LEFT_ATHLETIC as any[] | undefined;
 check("左側地形表 LEFT_ATHLETIC がある（1〜7階）",
@@ -353,16 +357,15 @@ check("登階地形表にばね・扉・階段の物体がない",
   !!upperTable && upperTable.every((t) =>
     (t.shelves ?? []).every((s: any) =>
       ["cloud", "platform", "ice"].includes(s.kind))));
-// 石段は無地で、扉の形・札・誘導文字を持たない
+// 登りは接触移動の階段ではなく、次階の床まで続く
+// アスレ地形そのもの（2026-12-25）
 for (let id = 1; id <= 6; id++) {
-  const F = FLOOR_Y(id);
-  const stair = scene.doors.filter((d: any) =>
-    d.kind === "stair" && Math.abs(d.y - (F - 1062)) < 2 &&
-    d.x - OFF(id) > 900 && d.x - OFF(id) < 1400);
-  check(`${id}F 登階は石段のみ（札・誘導文字なし、クリアで開く）`,
-    stair.length === 1 && stair[0].label === "" &&
-    stair[0].prompt === "" && stair[0].opensWhenCleared === id,
-    `doors=${stair.length}`);
+  const stair = scene.doors.filter((d: any) => d.kind === "stair");
+  const climb = (G.CLIMB_ATHLETIC ?? []).find((t: any) => t.floor === id);
+  check(`${id}F 登りは次階まで続くアスレ（階段接触移動なし）`,
+    stair.length === 0 && !!climb &&
+    climb.route[climb.route.length - 1][1] >= 1950,
+    `stairDoors=${stair.length} routeEnd=${climb?.route?.at(-1)}`);
 }
 // ミニマップ/M地図は実地形 solids から作られ登階・4F垂れ壁を含む
 {
@@ -381,8 +384,10 @@ for (let id = 1; id <= 6; id++) {
   const t4 = g.miniTerrain(4) as any[];
   const F4 = FLOOR_Y(4);
   check("4F 地図地形に垂れ壁と着地棚が入る",
-    t4.some((t: any) => t.x - OFF(4) === 480 && F4 - t.y === 1160) &&
-    t4.some((t: any) => t.x - OFF(4) === 600 && F4 - t.y === 980));
+    // fin eased to x500 and the landing shelf widened
+    // west to x560 on 2026-12-25 (upper-athletic bugs)
+    t4.some((t: any) => t.x - OFF(4) === 500 && F4 - t.y === 1160) &&
+    t4.some((t: any) => t.x - OFF(4) === 560 && F4 - t.y === 980));
 }
 
 // ---------- 登階を通常装備の実入力で渡る ----------

@@ -331,7 +331,7 @@ if (typeof G.cameraCompartmentBounds === "function" &&
         rec.firstBad.push(
           `${label} f${rec.frames} 越え=${over.toFixed(1)}px ` +
           `cam=[${g.camX.toFixed(1)},${(g.camX + vw).toFixed(1)}] ` +
-          `区画=[${b.x0},${b.x1}] 狐x=${fx.toFixed(1)}`);
+          `区画=[${b.x0},${b.x1}] 狐x=${fx.toFixed(1)} scale=${g.drawScaleCur} css=${g.cssW}x${g.cssH} view=${vw}x${vh}`);
     }
     if (rec.prevCam && rec.prevFox) {
       const dx = Math.abs(g.camX - rec.prevCam[0]);

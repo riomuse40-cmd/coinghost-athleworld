@@ -6018,28 +6018,28 @@ export const ABILITIES: AbilityDef[] = [
     cost: 900000, soldAt: 1, requiredFor: 2,
     desc: "空中でもう一度跳べる",
     how: "空中で↑をもう一度",
-    where: "覚えると屋根の階段が登れる。次の高い壁は二段で越える",
+    where: "覚えると工房の棚から屋根を登って次の階へ進める。次の高い壁は二段で越える",
   },
   {
     id: "triple", name: "三段ジャンプ", short: "三段",
     cost: 2650000, soldAt: 2, requiredFor: 3,
     desc: "空中で合計2回跳べる",
     how: "空中で↑を2回",
-    where: "覚えると屋根の階段が登れる。次の結晶の壁は三段で越える",
+    where: "覚えると工房の棚から屋根を登って次の階へ進める。次の結晶の壁は三段で越える",
   },
   {
     id: "dash", name: "ダッシュ", short: "ダッシュ",
     cost: 3100000, soldAt: 3, requiredFor: 4,
     desc: "横へ一気に飛び出す",
     how: "Shift／ダッシュボタン",
-    where: "覚えると屋根の階段が登れる。次の長いトゲ床はダッシュで渡る",
+    where: "覚えると工房の棚から屋根を登って次の階へ進める。次の長いトゲ床はダッシュで渡る",
   },
   {
     id: "glide", name: "滑空", short: "滑空",
     cost: 7200000, soldAt: 4, requiredFor: 5,
     desc: "翼で滑り、急降下を上昇に変える",
     how: "落下中に↑、↓で急降下、↑で上昇",
-    where: "覚えると屋根の階段が登れる。次のトゲの海を滑って渡る",
+    where: "覚えると工房の棚から屋根を登って次の階へ進める。次のトゲの海を滑って渡る",
   },
   {
     id: "rope", name: "星屑ロープ", short: "ロープ",
@@ -6781,7 +6781,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     shelves: [
       { x: 24, h: 620, w: 130, kind: "cloud" },
       { x: 24, h: 1080, w: 80, kind: "cloud" },
-      { x: 600, h: 980, w: 136, kind: "cloud" },
+      { x: 560, h: 980, w: 176, kind: "cloud" },
     ],
     movers: [{ x: 24, h: 760, dx: 0, dy: -140, w: 130,
       period: 3, phase: 0.2 }] },
@@ -7694,18 +7694,30 @@ export function cameraCompartmentBounds(args: {
     x1: off + (id === 1 ? HALL_W + 1960 : FLOOR_W) + EXPLORE_W,
     // seal ceiling is F-1062, glide ceilings F-1180:
     // F-1400 keeps the whole climb in frame while the
-    // floor above (ground at F-1950) stays unseen —
-    // until the fox itself is up the climb shaft past
-    // F-1400, when the frame follows it to the next
-    // floor's ground and gallery (2026-12-25)
-    y0: args.py + PH < F - 1400 ? F - 2350 : F - 1400,
+    // floor above (ground at F-1950) stays unseen. The
+    // top limit then rises continuously with the fox
+    // (2026-12-25): the old step at h1400 pinned the
+    // fox's centre to the frame's top edge for the
+    // whole h1250..1400 stretch of every climb
+    // (measured screenY=0.00 on all six floors), and
+    // the eased limit could not catch up after the
+    // step. Slope 3 reaches the old F-2350 cap by
+    // h1417, so the shaft framing is unchanged there.
+    y0: F - 1400 - Math.max(0, Math.min(950,
+      (F - (args.py + PH) - 1150) * 3)),
     // the clamp may use the deep terrace slab
     // (340px) but never reach the floor below
     y1: F + 330,
     sealL: false, sealR: false,
   };
-  // the summit has no enclosure; floors 1-7 do
-  if (id >= 1 && id <= 7 && args.py + PH > F - SEAL_TOP) {
+  // the summit has no enclosure; floors 1-7 do. The seal
+  // narrowing starts 90px below the roof, not at the roof
+  // line: a jump arc on the roof bobs across h1062 and
+  // each crossing flipped the compartment, snapping the
+  // frame by up to 306px in one frame (2026-12-25
+  // measured on the 2F climb). Well inside a compartment
+  // the seal edge still cuts at once.
+  if (id >= 1 && id <= 7 && args.py + PH > F - SEAL_TOP + 90) {
     const ox = off + (id === 1 ? HALL_W : 0);
     const localX = args.px + PW / 2 - ox;
     if (localX < SEAL_X0) {
@@ -7717,6 +7729,34 @@ export function cameraCompartmentBounds(args: {
       b.sealL = true; b.sealR = true;
     } else {
       b.x0 = ox + SEAL_X1; // east wall's west face
+      b.sealL = true;
+    }
+  }
+  // Upper climb (2026-12-25): past h1400 the frame is
+  // already framing the next floor's ground, so its
+  // compartment is anticipated here — the seal edges of
+  // the compartment the fox will land in, relaxed by the
+  // height still to climb. The relaxation shrinks to
+  // zero exactly at the next floor's ground, so landing
+  // (and the district flip) changes nothing and the
+  // frame never snaps sideways on arrival (measured
+  // 142-209px before), while at the landing itself the
+  // seal edge is exact again.
+  if (id >= 1 && id <= 6 && args.py + PH < F - 1400) {
+    const nid = id === 6 ? 8 : id + 1;
+    const nF = F - FLOOR_H;
+    const noff = floorOff(nid);
+    const relax = Math.max(0, args.py + PH - nF);
+    const nLocalX = args.px + PW / 2 - noff;
+    if (nid <= 7 && nLocalX < SEAL_X0) {
+      b.x1 = noff + SEAL_X0 + SEAL_W + relax;
+      b.sealR = true;
+    } else if (nid <= 7 && nLocalX < SEAL_X1 + SEAL_W) {
+      b.x0 = noff + SEAL_X0 - relax;
+      b.x1 = noff + SEAL_X1 + SEAL_W + relax;
+      b.sealL = true; b.sealR = true;
+    } else if (nid <= 7) {
+      b.x0 = noff + SEAL_X1 - relax;
       b.sealL = true;
     }
   }
@@ -7776,12 +7816,18 @@ export function easeCameraLimits(
   viewW: number, dt: number,
 ): { x0: number; x1: number } {
   const step = 720 * Math.max(0, dt);
+  // a narrowing edge with no seal wall behind it (the
+  // district shift on landing on the next floor) glides
+  // too: cutting it snapped the frame sideways on every
+  // floor arrival (2026-12-25 upper-athletic bugs)
+  const narrowStep = (b.sealL || b.sealR)
+    ? Infinity : 1500 * Math.max(0, dt);
   let x0 = b.x0 < prevL
     ? Math.max(b.x0, prevL - step) // widening: glide
-    : b.x0; // narrowing: cut at once
+    : Math.min(b.x0, prevL + narrowStep); // narrowing
   let x1 = b.x1 > prevR
     ? Math.min(b.x1, prevR + step) // widening: glide
-    : b.x1; // narrowing: cut at once
+    : Math.max(b.x1, prevR - narrowStep); // narrowing
   if (x1 - x0 < viewW) {
     if (b.x1 - b.x0 >= viewW) {
       let deficit = viewW - (x1 - x0);
@@ -9464,8 +9510,14 @@ export function buildWorld(): Scene {
       // reached from the chimney rest ledge, never from the
       // ground — triple+glide+wall-kick bonks the rock, so
       // 星屑ロープ stays the only way up the chimney
+      // the lintel ends at x1180, west of the 720 cloud:
+      // at w344 it hung over the whole cloud and every
+      // jump from the cloud bonked its underside, so the
+      // cloud route home could never be climbed
+      // (2026-12-25 measured). East of x1180 a triple
+      // jump still tops out ~545, short of the 680 cloud.
       solids.push({
-        x: 1000, y: F - 792, w: 344, h: 26, kind: "brick", icon: "rope",
+        x: 1000, y: F - 792, w: 180, h: 26, kind: "brick", icon: "rope",
       });
       // floor 6's own move (2026-12-23): a spring on the
       // first cloud home throws the fox east and up to
@@ -9475,7 +9527,11 @@ export function buildWorld(): Scene {
       // substitutes for the kick that reaches the ledge,
       // and it stands clear of the chimney climb line
       // (spring removed: it let ground routes skip the rope)
-      plat(1180, F - 770, 120, "cloud");
+      // 720, not 770: the lintel above occupies h766..792,
+      // so a 770 cloud top stood inside the rock and the
+      // fox could never stand on it (2026-12-25 measured:
+      // the landing looped against the lintel's east face)
+      plat(1180, F - 720, 120, "cloud");
       plat(1400, F - 900, 216, "platform", true);
     } else {
       // 星屑の秘回廊: spring, spring, spring — wide
@@ -9628,8 +9684,14 @@ export function buildWorld(): Scene {
         });
         solids.push({ x: 124, y: F - 1750, w: 22, h: 590, kind: "brick" });
         spikes.push({ x: 124, y: F - 1776, w: 22, h: 26 }); // wall top is not a floor
-        // fin x480, band 524..1160
-        solids.push({ x: 480, y: F - 1160, w: 22, h: 636, kind: "brick" });
+        // fin x500, band 560..1160 (2026-12-25 eased: at
+        // x480/524 a generic real-input pilot from the
+        // workshop ground hit the fin or fell short of the
+        // landing on every attempt variant; the landing
+        // shelf also widened west to x560. The no-glide
+        // beam search in the upper-athletic sim still
+        // cannot reach the landing.)
+        solids.push({ x: 500, y: F - 1160, w: 22, h: 600, kind: "brick" });
         // overhang lip west of the fin: alternating kicks
         // bonk it; the glide dive passes far below it
         solids.push({ x: 416, y: F - 860, w: 64, h: 22, kind: "brick" });
@@ -10690,6 +10752,8 @@ private bubbleCache: {
   // seated yet.
   private camLimitL = NaN;
   private camLimitR = NaN;
+  private camLimitT = NaN;
+  private camLimitB = NaN;
   private camLimitPx = 0;
   private camLimitPy = 0;
   private layerVisible = false;
@@ -11853,8 +11917,9 @@ private bubbleCache: {
       }
     } else if (mode === "glide4") {
       // 4F climb: run east off the 1080 shelf, spend the air
-      // jumps under the ceiling, glide, dive deep under the
-      // fin (underside 524) and flare onto the 980 landing.
+      // jumps under the ceiling, glide, dive under the fin
+      // (x500, underside 560 since 2026-12-25) and flare
+      // onto the 980 landing (widened west to x560).
       // The dive banks the whole drop, so the flare repays
       // it; without wings the same drop leaves the landing
       // past a saved triple jump plus a wall kick.
@@ -11869,8 +11934,8 @@ private bubbleCache: {
         if (a.held) a.rel = 2; else jump = true;
       } else if (this.gliding) {
         const alt = a.recoveries % 2 === 1;
-        down = cx < (alt ? 440 : 470) ? h > 380 : false;
-        if (cx >= 470) {
+        down = cx < (alt ? 460 : 490) ? h > 460 : false;
+        if (cx >= 490) {
           // flare onto the landing centre; holding east
           // until then also turns the wings east after the
           // westward climb up the shelves
@@ -11882,7 +11947,7 @@ private bubbleCache: {
         // pressed against the fin's west face above its
         // underside: back off west and dive under instead
         // of flaring into the wall
-        if (cx > 455 && cx < 500 && h > 500) {
+        if (cx > 475 && cx < 522 && h > 530) {
           down = true;
           jump = false;
           left = true;
@@ -21591,8 +21656,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       return "アスレを1周クリアする";
     }
     if (c.id < 6)
-      return `金棚から屋根を登り「${courseById(c.id + 1).name}」への階段へ`;
-    return "金棚から屋根を登り頂上への階段へ";
+      return `金棚から棚を登り屋根を渡って「${courseById(c.id + 1).name}」の床へ上がる`;
+    return "金棚から棚を登り屋根を渡って頂上の床へ上がる";
   }
   private courseStart(courseId: number): CourseStart {
     return (
@@ -22375,7 +22440,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.buyFx(b, "#ffd93b");
       this.itemPop(b, def.id);
       this.confetti(b.x + BLOCK / 2, b.y, 60);
-      this.toast(`${def.name}を覚えた（全階で使える）。技を覚えた階はクリア扱いで、囲いの屋根の上の階段が登れるようになった。地図からいつでも戻れる`);
+      this.toast(`${def.name}を覚えた（全階で使える）。技を覚えた階はクリア扱いで、工房の棚から屋根を登って次の階へ進めるようになった。地図からいつでも戻れる`);
       this.sfx("buy");
       this.dirty();
       this.emitHud();
@@ -25220,7 +25285,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.px + PW / 2 > SEAL_X0 + floorOff(cs.courseId)
       ) {
         this.activeCourseId = 0;
-        this.toast("アスレの屋根に出た。金棚から登り直して、屋根の階段へ進もう");
+        this.toast("アスレの屋根に出た。屋根の棚を登り続けて次の階の床へ上がろう");
         this.emitHud();
       }
     }
@@ -26311,9 +26376,31 @@ if ((this.save.quality === "auto" || this.normal) &&
     // room) fits the view inside its walls; the scale
     // eases toward that fit so a compartment switch
     // glides instead of jumping, and while it eases the
-    // clamp below still keeps the seal edge uncrossed
-    if (!this.spectating && (bounds.sealL || bounds.sealR))
-      scale = cameraViewScale(cssW, cssH, bounds.x1 - bounds.x0);
+    // clamp below still keeps the seal edge uncrossed.
+    // The fit width comes from the seal geometry, not
+    // the bounds span (2026-12-25): a one-seal room's
+    // bounds run to the floor edge, so the old span
+    // never zoomed the west room in at wide windows and
+    // the frame spilled 5.5px past both enclosure walls
+    // while the zoom eased after a gate crossing. The
+    // fit also anticipates within 200px over the roof,
+    // so the zoom has eased in before the exact seal
+    // edge cuts in 90px below the roof (the clamp
+    // snapped 136px in one frame at 1280x800 otherwise).
+    if (!this.spectating && !this.inArena && !this.inPractice &&
+        this.districtId >= 1 && this.districtId <= 7) {
+      const F = this.districtId === 7 ? HIDDEN_Y
+        : (STAGE_Y[this.districtId] as number);
+      if (this.py + PH > F - SEAL_TOP - 200) {
+        const ox = floorOff(this.districtId) +
+          (this.districtId === 1 ? HALL_W : 0);
+        const localX = this.px + PW / 2 - ox;
+        const compW = localX < SEAL_X0 ? SEAL_X0 + SEAL_W
+          : localX < SEAL_X1 + SEAL_W ? SEAL_X1 + SEAL_W - SEAL_X0
+          : FLOOR_W - SEAL_X1;
+        scale = cameraViewScale(cssW, cssH, compW);
+      }
+    }
     if (this.camScaleCur <= 0 ||
         Math.abs(scale - this.camScaleCur) > 0.6)
       this.camScaleCur = scale;
@@ -26399,18 +26486,46 @@ if ((this.save.quality === "auto" || this.normal) &&
         Math.abs(this.py - this.camLimitPy) > viewH) {
       this.camLimitL = bounds.x0;
       this.camLimitR = bounds.x1;
+      this.camLimitT = bounds.y0;
+      this.camLimitB = bounds.y1;
     } else {
       const eased = easeCameraLimits(
         this.camLimitL, this.camLimitR, bounds,
         viewW, this.frameDt);
       this.camLimitL = eased.x0;
       this.camLimitR = eased.x1;
+      // The vertical limits ease both ways (2026-12-25):
+      // y0 flips by 950px when the fox crosses h1400 on
+      // the climb and y1 by a whole floor on landing on
+      // the next floor, and the hard clamp turned each
+      // flip into a one-frame camera jump of 545-902px
+      // (measured in the upper-athletic bugs sim). The
+      // limits glide at 1500px/s instead; no wall stands
+      // behind a vertical edge, so nothing beyond a wall
+      // is shown by the glide — only the climb shaft the
+      // fox just came up, for a fraction of a second.
+      const vStep = 1500 * Math.max(0, this.frameDt);
+      // y0 itself moves at 3x the fox's vertical speed on
+      // the climb (continuous top limit above), so a
+      // falling fox drags y0 down faster than 1500px/s
+      // and the lagging limit let the frame cross y0 by
+      // up to 5.5px for 74 frames (camera-wall sim). The
+      // narrowing direction keeps pace with the fall;
+      // the camera is following the fox down anyway.
+      const vStepDown = Math.max(1500, 3.2 * Math.max(0, this.vy)) *
+        Math.max(0, this.frameDt);
+      this.camLimitT = bounds.y0 < this.camLimitT
+        ? Math.max(bounds.y0, this.camLimitT - vStep)
+        : Math.min(bounds.y0, this.camLimitT + vStepDown);
+      this.camLimitB = bounds.y1 > this.camLimitB
+        ? Math.min(bounds.y1, this.camLimitB + vStep)
+        : Math.max(bounds.y1, this.camLimitB - vStep);
     }
     this.camLimitPx = this.px;
     this.camLimitPy = this.py;
     const effBounds: CameraBounds = {
       x0: this.camLimitL, x1: this.camLimitR,
-      y0: bounds.y0, y1: bounds.y1,
+      y0: this.camLimitT, y1: this.camLimitB,
       sealL: bounds.sealL, sealR: bounds.sealR,
     };
     // vertical look-ahead eases toward the velocity
@@ -26572,6 +26687,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       // or glide never pins the fox against the frame edge
       // while the smoothing catches up
       const mx = Math.min(140, viewW * 0.26);
+      // the margin correction itself is speed-capped
+      // (2026-12-25): releasing a seal pin at the roof
+      // hysteresis line snapped the frame 102px in one
+      // frame to restore the margin. 1080px/s still
+      // outruns a dash (780) and a fall (1320 with the
+      // dead-zone pull), so the fox stays in frame.
+      const marginStep = 1080 * Math.max(0, this.frameDt);
+      const toward = (cur: number, want: number) =>
+        cur + Math.max(-marginStep, Math.min(marginStep, want - cur));
       // 64, not 120: the margin is the hard guarantee
       // behind the dead zone's band (top edge 150), and
       // at 120 it sat inside the gallery seat (fox centre
@@ -26580,10 +26704,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the band's gentle pull has room to work before
       // the hard margin ever engages on a jump.
       const my = Math.min(64, viewH * 0.12);
-      if (fx < this.camX + mx) this.camX = fx - mx;
-      if (fx > this.camX + viewW - mx) this.camX = fx - viewW + mx;
-      if (fy < this.camY + my) this.camY = fy - my;
-      if (fy > this.camY + viewH - my) this.camY = fy - viewH + my;
+      if (fx < this.camX + mx) this.camX = toward(this.camX, fx - mx);
+      if (fx > this.camX + viewW - mx)
+        this.camX = toward(this.camX, fx - viewW + mx);
+      if (fy < this.camY + my) this.camY = toward(this.camY, fy - my);
+      if (fy > this.camY + viewH - my)
+        this.camY = toward(this.camY, fy - viewH + my);
     }
     // cg-cullpop-1221: snap the draw camera to the device
     // pixel grid. The static cache layers move by a CSS
@@ -26614,8 +26740,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     // describe, and then the frame follows just far
     // enough to keep the fox on screen.
     {
+      // clamp x against the real compartment and y
+      // against the eased limits: the eased x limits
+      // guide the target, and hard-clamping to them
+      // snapped the frame back whenever the fox margin
+      // had pushed it past a still-gliding limit
+      // (178-209px on floor arrival, 2026-12-25), while
+      // the real y bounds flip by a floor at a time and
+      // hard-clamping to them snapped 545-902px. The seal
+      // edges in the real x bounds still cut at once.
       const held = clampCameraToBounds(
-        this.camX, this.camY, viewW, viewH, effBounds);
+        this.camX, this.camY, viewW, viewH,
+        { ...bounds, y0: this.camLimitT, y1: this.camLimitB });
       this.camX = held.x;
       this.camY = held.y;
       if (!this.spectating) {
@@ -28145,8 +28281,11 @@ if ((this.save.quality === "auto" || this.normal) &&
   // The course boundary itself is never drawn: no crimson
   // walls, no corner pillars, no leading, no trim line, in
   // any quality mode. The solids still block movement
-  // exactly as before; the only guidance that stays is the
-  // small 入口 plaque at the west foot, where the way in is.
+  // exactly as before. Guidance that stays: the small 入口
+  // plaque at the west foot, and the goal flag on each
+  // course's goal ledge (2026-12-25: the flag had been
+  // removed and the user reported the athletic goal was
+  // gone — the ledge alone did not read as a finish).
   private drawSealHall(viewW: number) {
     if (this.inArena) return;
     const ctx = this.ctx;
@@ -28180,6 +28319,36 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.textBaseline = "middle";
         ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 242);
       }
+    }
+    // goal flags: pole, pennant and a ゴール plaque on
+    // every course's goal ledge, at the judged spot
+    for (const cs of this.scene.courseStarts) {
+      if (!this.hystRect(`goal:${cs.courseId}`,
+          cs.goalX - 90, cs.goalY - 190, 180, 190, 80)) continue;
+      const gx = cs.goalX, gy = cs.goalY;
+      ctx.fillStyle = "#37474f";
+      ctx.fillRect(gx - 3, gy - 132, 6, 132);
+      ctx.fillStyle = "#e3c565";
+      ctx.beginPath();
+      ctx.arc(gx, gy - 138, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#c62828";
+      ctx.beginPath();
+      ctx.moveTo(gx + 3, gy - 130);
+      ctx.lineTo(gx + 62, gy - 112);
+      ctx.lineTo(gx + 3, gy - 94);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = `900 ${this.perf ? 23 : 21}px ${FONT}`;
+      const label = "ゴール";
+      const lw = this.textW(label, ctx.font) + 34;
+      ctx.fillStyle = "rgba(29,43,69,0.82)";
+      roundRect(ctx, gx - lw / 2, gy - 190, lw, 38, 19);
+      ctx.fill();
+      ctx.fillStyle = "#ffd54f";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, gx, gy - 170);
     }
     ctx.restore();
   }

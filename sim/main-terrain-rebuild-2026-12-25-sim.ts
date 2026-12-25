@@ -278,8 +278,10 @@ function climbPilot(id: number) {
       else if (!g.grounded && !g.gliding &&
           g.airJumps >= g.airJumpMax && g.vy > 160) jump = !held;
       else if (g.gliding) {
-        down = p.cx() < 470 ? p.h() > 380 : false;
-        if (p.cx() >= 470) jump = p.cx() < 560 && p.h() < 992 && !down;
+        // fin eased to x500 / underside h560 and the
+        // landing widened west to x560 on 2026-12-25
+        down = p.cx() < 490 ? p.h() > 460 : false;
+        if (p.cx() >= 490) jump = p.cx() < 620 && p.h() < 992 && !down;
       }
     }
     if (mode === "dive" && !g.grounded) down = true;
@@ -288,8 +290,8 @@ function climbPilot(id: number) {
         g.airJumps < g.airJumpMax) jump = !held;
     else if (held && !g.grounded && g.vy < -150 && dh > 0) jump = true;
     held = jump;
-    step(g, { left: mode === "glide4" ? p.cx() > 658 && p.cx() >= 470 : dx < -10,
-      right: mode === "glide4" ? !(p.cx() > 658 && p.cx() >= 470) : dx > 10,
+    step(g, { left: mode === "glide4" ? p.cx() > 658 && p.cx() >= 490 : dx < -10,
+      right: mode === "glide4" ? !(p.cx() > 658 && p.cx() >= 490) : dx > 10,
       jump, dash, attack, down });
     if (Math.abs(g.px - prevX) > 260 || Math.abs(g.py - prevY) > 260)
       teleports += 1;
