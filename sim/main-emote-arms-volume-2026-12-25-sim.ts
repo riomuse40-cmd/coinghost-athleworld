@@ -27,34 +27,71 @@ check(`全${skins.length}スキンのエモート腕が通常腕と同寸`,
 // 代表スキン（緑のねこ含む）の実描画: 肩から手までの距離と
 // 線の太さを記録ctxで測る
 function recordedArm(skinId: string) {
+  // 手は通常時の前足と同じ形 (2026-12-25): 暗い腕の先に
+  // 幅7・長さ4のクリーム色の前足。変換込みで実描画を測る。
   const g: any = makeGame();
-  const rec: any = { moves: [], arcs: [], widths: [], quads: [] };
+  const skin = G.skinById(skinId);
+  const shapes: { style: string; pts: [number, number][] }[] = [];
+  let m = [1, 0, 0, 1, 0, 0];
+  const stack: number[][] = [];
+  let path: [number, number][] = [];
+  const props: Record<string, any> = {};
+  const apply = (x: number, y: number): [number, number] => [
+    m[0]! * x + m[2]! * y + m[4]!, m[1]! * x + m[3]! * y + m[5]!,
+  ];
+  const mul = (n: number[]) => {
+    m = [m[0]! * n[0]! + m[2]! * n[1]!, m[1]! * n[0]! + m[3]! * n[1]!,
+      m[0]! * n[2]! + m[2]! * n[3]!, m[1]! * n[2]! + m[3]! * n[3]!,
+      m[0]! * n[4]! + m[2]! * n[5]! + m[4]!,
+      m[1]! * n[4]! + m[3]! * n[5]! + m[5]!];
+  };
   g.ctx = new Proxy({}, {
-    get(_t, p) {
-      if (p === "moveTo") return (x: number, y: number) => rec.moves.push([x, y]);
-      if (p === "arc") return (x: number, y: number, r: number) => rec.arcs.push([x, y, r]);
-      if (p === "quadraticCurveTo")
-        return (_cx: number, _cy: number, x: number, y: number) =>
-          rec.quads.push({ from: rec.moves[rec.moves.length - 1], to: [x, y] });
-      return () => undefined;
+    get(_t, p: string) {
+      switch (p) {
+        case "save": return () => stack.push([...m]);
+        case "restore": return () => { m = stack.pop() ?? m; };
+        case "translate": return (x: number, y: number) => mul([1, 0, 0, 1, x, y]);
+        case "rotate": return (a: number) =>
+          mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0]);
+        case "scale": return (x: number, y: number) => mul([x, 0, 0, y, 0, 0]);
+        case "beginPath": return () => { path = []; };
+        case "moveTo": case "lineTo":
+          return (x: number, y: number) => path.push(apply(x, y));
+        case "arcTo":
+          return (x1: number, y1: number, x2: number, y2: number) => {
+            path.push(apply(x1, y1), apply(x2, y2));
+          };
+        case "ellipse":
+          return (x: number, y: number, rx: number, ry: number) => {
+            path.push(apply(x - rx, y - ry), apply(x + rx, y + ry));
+          };
+        case "fill": return () => shapes.push({
+          style: String(props.fillStyle), pts: [...path],
+        });
+        case "createLinearGradient": case "createRadialGradient":
+          return () => ({ addColorStop() {} });
+        default:
+          if (p in props) return props[p];
+          return () => undefined;
+      }
     },
-    set(_t, p, v) {
-      if (p === "lineWidth") rec.widths.push(v);
-      return true;
-    },
+    set(_t, p: string, v: any) { props[p] = v; return true; },
   });
   const body = G.emoteChoreography(skinId, "none", 0.5, "", "hanabi-dance").player;
-  g.drawEmoteArms(100, 100, 1, body, G.skinById(skinId));
-  // 前腕: 最後のquadratic（肩→手）と最後のarc（手）
-  const q = rec.quads[rec.quads.length - 1];
-  const [sx, sy] = q.from;
-  const [gx, gy] = q.to;
-  const pawR = rec.arcs[rec.arcs.length - 1][2];
-  return {
-    len: Math.hypot(gx - sx, gy - sy),
-    width: Math.max(...rec.widths.filter((w: number) => w < 9)),
-    pawR,
+  g.drawEmoteArms(100, 100, 1, body, skin, "none");
+  const extent = (pts: [number, number][], ang: number) => {
+    const along = pts.map((q) => q[0] * Math.cos(ang) + q[1] * Math.sin(ang));
+    const perp = pts.map((q) => -q[0] * Math.sin(ang) + q[1] * Math.cos(ang));
+    return {
+      along: Math.max(...along) - Math.min(...along),
+      perp: Math.max(...perp) - Math.min(...perp),
+    };
   };
+  const arms = shapes.filter((sh) => sh.style === skin.dark);
+  const paws = shapes.filter((sh) => sh.style === skin.cream);
+  const ae = extent((arms[arms.length - 1] as any).pts, body.armF);
+  const pe = extent((paws[paws.length - 1] as any).pts, body.armF);
+  return { len: ae.along, width: ae.perp, pawW: pe.perp, pawL: pe.along };
 }
 for (const id of ["midorineko", "akagitsune", "hoshipanda", "gigagame", "pengin"]) {
   const s = G.skinById(id);
@@ -64,8 +101,9 @@ for (const id of ["midorineko", "akagitsune", "hoshipanda", "gigagame", "pengin"
   check(`実描画の腕寸法 ${id}`,
     Math.abs(r.len - normalLen) < 0.6 &&
     Math.abs(r.width - 7 * scale) < 0.01 &&
-    Math.abs(r.pawR - 3.5 * scale) < 0.01,
-    `描画長${r.len.toFixed(2)} 通常${normalLen.toFixed(2)} 太さ${r.width.toFixed(2)} 手半径${r.pawR.toFixed(2)}`);
+    Math.abs(r.pawW - 7 * scale) < 0.01 &&
+    Math.abs(r.pawL - 4 * scale) < 0.01,
+    `描画長${r.len.toFixed(2)} 通常${normalLen.toFixed(2)} 太さ${r.width.toFixed(2)} 前足${r.pawW.toFixed(2)}x${r.pawL.toFixed(2)}`);
 }
 
 // 回転系: 横スケールが下限で止まり、符号反転（回って見える）と

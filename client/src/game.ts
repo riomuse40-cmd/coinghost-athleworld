@@ -1004,6 +1004,27 @@ export function bodyArmSize(skinId: string): ArmSize {
 }
 export const emoteArmSize = (skinId: string): ArmSize =>
   bodyArmSize(skinId);
+// 前足（手）の形も通常時とエモートで共通 (2026-12-25):
+// 通常時の前足は腕と同じ幅7で、腕先から3.5手前から始まる
+// 長さ4のクリーム色の先端。エモートだけ丸い手に指の線が
+// 付いて気持ち悪かったため、同じ形を腕の先につなげる。
+export const BODY_PAW_WIDTH = 7;
+export const BODY_PAW_LENGTH = 4;
+export const BODY_PAW_TIP = 3.5; // 腕先から前足の付け根まで
+export interface PawSize { width: number; length: number; tip: number }
+export function bodyPawSize(skinId: string): PawSize {
+  const scale = skinById(skinId).scale ?? 1;
+  return {
+    width: BODY_PAW_WIDTH * scale,
+    length: BODY_PAW_LENGTH * scale,
+    tip: BODY_PAW_TIP * scale,
+  };
+}
+export const emotePawSize = (skinId: string): PawSize =>
+  bodyPawSize(skinId);
+// 肩の位置も通常時と共通（前腕・後腕）
+export const ARM_SHOULDER_F = { x: 9.5, y: 1.5 };
+export const ARM_SHOULDER_B = { x: -7, y: 1.5 };
 // 縦軸回転の横スケール下限 (2026-12-25): cos そのままだと
 // 横向きの瞬間に幅0まで潰れて紙のようにペラペラに見えた。
 // 向きの反転（符号）は保ち、厚みは最低42%残す。横向きに
@@ -1832,69 +1853,16 @@ export interface BondFrame {
   player: EmoteBody;
   pet: EmotePetFrame;
 }
-// each character's way of being low: a gesture only it does
-function bondGesture(si: number, t: number, amp: number): EmoteBody {
-  const base: EmoteBody = {
-    dx: 0, dy: 8, rot: 0, sx: 1.1, sy: 0.82, pose: "crouch",
-    flip: false, armF: null, armB: null, shade: 0,
-  };
-  const s2 = Math.sin(t * 4.3);
-  switch (si % 14) {
-    case 0: // paw taps the ground, inviting, tail swishing
-      return { ...base, dx: 9 * Math.sin(t * 3.4) * amp,
-        dy: 8 - Math.abs(Math.cos(t * 3.4)) * 5 * amp,
-        rot: 0.24 * Math.sin(t * 3.4) * amp };
-    case 1: // slow head-tilt sway, snow-fox calm
-      return { ...base, dx: 6 * Math.sin(t * 1.3) * amp,
-        rot: 0.26 * Math.sin(t * 1.3) * amp, sy: 0.86 };
-    case 2: // pounce wiggle, rear up, ready to spring
-      return { ...base, dx: 11 * Math.sin(t * 6.1) * amp,
-        dy: 10 - Math.abs(Math.sin(t * 6.1)) * 5 * amp,
-        rot: -0.18 + 0.12 * s2 * amp, sy: 0.78 };
-    case 3: // ear-flop hops, drifting side to side
-      return { ...base, dx: 12 * Math.sin(t * 1.3) * amp,
-        dy: 8 - Math.abs(Math.sin(t * 2.6)) * 15 * amp,
-        sy: 0.82 + Math.abs(Math.cos(t * 2.6)) * -0.14 * amp,
-        sx: 1.1 + Math.abs(Math.cos(t * 2.6)) * 0.12 * amp };
-    case 4: // drowsy levitating bob, half asleep already
-      return { ...base, dy: 4 + Math.sin(t * 1.1) * 7 * amp,
-        rot: -0.16 + 0.08 * Math.sin(t * 0.9) * amp, sy: 0.9 };
-    case 5: // rolls shoulder to shoulder
-      return { ...base, dx: 15 * Math.sin(t * 1.7) * amp,
-        rot: 0.52 * Math.sin(t * 1.7) * amp, sy: 0.8 };
-    case 6: // shadow darts: quick low zigzags
-      return { ...base,
-        dx: keys((t * 0.55) % 1, [0, -20, 18, -10, 0]) * amp,
-        dy: 9 - Math.abs(Math.sin(t * 5.2)) * 6 * amp,
-        rot: 0.2 * s2 * amp, sx: 1.18, sy: 0.76 };
-    case 7: // waltz sway, grand even crouched
-      return { ...base, dx: 17 * Math.sin(t * 1.9) * amp,
-        dy: 8 - Math.abs(Math.cos(t * 1.9)) * 6 * amp,
-        rot: 0.22 * Math.cos(t * 1.9) * amp };
-    case 8: // belly pats, squash on the beat
-      return { ...base, dx: 7 * Math.sin(t * 3.8) * amp,
-        sy: 0.82 - Math.abs(Math.cos(t * 3.8)) * 0.16 * amp,
-        sx: 1.1 + Math.abs(Math.cos(t * 3.8)) * 0.18 * amp };
-    case 9: // spiral bobbing, nose tracing circles
-      return { ...base, dx: 13 * Math.sin(t * 3.1) * amp,
-        dy: 8 - Math.abs(Math.cos(t * 3.1)) * 11 * amp,
-        rot: 0.3 * Math.sin(t * 3.1) * amp };
-    case 10: // bowing nods, antlers dipping
-      return { ...base,
-        dy: 8 + bump((t * 0.42) % 1) * 7 * amp,
-        rot: 0.48 * bump((t * 0.42) % 1) * amp, sy: 0.84 };
-    case 11: // waddling in a small circle
-      return { ...base, dx: 19 * Math.sin(t * 2.4) * amp,
-        dy: 9 - Math.abs(Math.sin(t * 4.8)) * 4 * amp,
-        rot: 0.34 * Math.sin(t * 4.8) * amp };
-    case 12: // pendulum head, owl-wise
-      return { ...base, dx: 11 * Math.sin(t * 1.6) * amp,
-        rot: 0.44 * Math.sin(t * 1.6) * amp, sy: 0.88 };
-    default: // leans back, soft howl posture
-      return { ...base, dy: 8 - bump((t * 0.3) % 1) * 9 * amp,
-        rot: -0.42 * bump((t * 0.3) % 1) * amp, sy: 0.9 };
-  }
-}
+// しゃがみ姿勢は作り替え (2026-12-25): 前へ傾いて沈み、
+// 膝を曲げて両手を前に下ろした姿勢のまま、しゃがみ中は
+// 体が揺れて動かない。体を潰す伸縮（以前は sy 0.58 まで
+// 潰れ、位置も最大53px揺れた）はやめ、sy 0.9・前傾で
+// しゃがみと分かる形にする。足の位置は通常時とほぼ同じ
+// 高さに残るよう dy で合わせる。動くのはペットだけ。
+export const crouchPosture = (): EmoteBody => ({
+  dx: 0, dy: -2.6, rot: 0.22, sx: 1.04, sy: 0.9,
+  pose: "crouch", flip: false, armF: null, armB: null, shade: 0,
+});
 // where the pet settles at each stage, and how it moves
 // there: come over, snuggle, play, sleep
 const BOND_ANCHOR: [number, number][] = [
@@ -1993,6 +1961,38 @@ function bondPet(petId: string, t: number, stage: number): EmotePetFrame {
       sy = 1 - Math.abs(Math.cos(t * 5.8)) * 0.14 * play;
       facing = Math.cos(t * 2.9) >= 0 ? 1 : -1;
       break;
+    case "seiyakoji": // 小さく跳ねて頭を下げる、鈴の首輪のこじか
+      dx += Math.sin(t * 2.0) * 15 * play;
+      dy += -Math.abs(Math.sin(t * 4.0)) * 13 * play + 7;
+      rot = 0.3 * Math.max(0, Math.sin(t * 2.0)) * play;
+      facing = Math.cos(t * 2.0) >= 0 ? 1 : -1;
+      break;
+    case "kabocha-koumori": // 羽ばたきながら顔のまわりを回る
+      dx += Math.cos(t * 3.7) * 19 * play;
+      dy += -24 * play + Math.sin(t * 7.4) * 7 * play;
+      rot = 0.32 * Math.sin(t * 3.7) * play;
+      sx = 1 + Math.sin(t * 14.8) * 0.18 * play;
+      facing = Math.sin(t * 3.7) >= 0 ? 1 : -1;
+      break;
+    case "kagamimochi-usagi": // 重くゆっくり弾んで潰れる
+      dx += Math.sin(t * 1.5) * 10 * play;
+      dy += -Math.abs(Math.sin(t * 3.0)) * 9 * play + 10;
+      sy = 1 - Math.abs(Math.cos(t * 3.0)) * 0.24 * play;
+      sx = 1 + Math.abs(Math.cos(t * 3.0)) * 0.16 * play;
+      break;
+    case "sakura-koneko": // 大きく跳びかかっては戻る
+      dx += Math.sin(t * 2.5) * 27 * play;
+      dy += -Math.abs(Math.sin(t * 2.5)) * 20 * play + 8;
+      rot = -0.3 * Math.cos(t * 2.5) * play;
+      facing = Math.cos(t * 2.5) >= 0 ? 1 : -1;
+      break;
+    case "seiza-ryu": // 高く大きく円を描いて舞う
+      dx += Math.cos(t * 1.25) * 31 * play - 4;
+      dy += -38 * play + Math.sin(t * 2.5) * 12 * play;
+      rot = stage === 3 ? Math.sin(t * 1.25) * 0.7
+        : 0.26 * Math.sin(t * 1.25);
+      facing = Math.sin(t * 1.25) >= 0 ? 1 : -1;
+      break;
     default:
       dy += Math.sin(t * 2) * 6 * play;
   }
@@ -2010,36 +2010,12 @@ function bondPet(petId: string, t: number, stage: number): EmotePetFrame {
 export function bondChoreography(
   skinId: string, petId: string, t: number,
 ): BondFrame {
-  const si = Math.max(0, SKINS.findIndex((x) => x.id === skinId));
+  void skinId;
   const stage = bondStageAt(t);
-  const amp = [0.7, 1, 1.2, 1.5, 0.45][stage] as number;
-  const player = bondGesture(si, t, amp);
-  player.dx *= 1.55;
-  player.dy = 8 + (player.dy - 8) * 1.55;
-  player.rot *= 1.45;
+  // しゃがみ中、体は静止したまま。ペットだけが種類ごとの
+  // 馴れ合いモーションで近づき、遊び、寄り添って眠る。
+  const player = crouchPosture();
   const pet = bondPet(petId, t, stage);
-  if (pet.visible) {
-    // the fox leans toward wherever the pet has settled,
-    // more as the stages deepen; the pet answers the
-    // fox's gesture a little in return
-    const lean = 0.04 + stage * 0.02;
-    player.dx += pet.dx * lean;
-    player.rot += (pet.dx > 0 ? 1 : -1) * 0.03 * stage;
-    pet.dx += player.dx * 0.25;
-    pet.dy += (player.dy - 8) * 0.3;
-  } else {
-    // alone: stretch, dig, look around, lie down, sleep
-    if (stage === 1) { player.sx *= 1.16; player.dy -= 3; }
-    if (stage === 2) {
-      player.dx += Math.sin(t * 9) * 4;
-      player.dy += Math.abs(Math.sin(t * 9)) * 3;
-    }
-    if (stage === 3) player.rot += 0.3 * Math.sin(t * 1.2);
-    if (stage === 4) {
-      player.sy *= 0.78; player.dy += 5;
-      player.rot += 0.16 + Math.sin(t * 1.2) * 0.03;
-    }
-  }
   return { stage, player, pet };
 }
 // (no stage labels: bonding is shown by the action and
@@ -18499,32 +18475,76 @@ if ((this.save.quality === "auto" || this.normal) &&
       return 0;
     return Math.sin(progress * Math.PI) * wm.charge;
   }
-  // 購入エモートの両腕: 肩から手の方向へ描く。角度は向き基準
-  // (0=前, -π/2=真上)。体の変換（移動・回転・伸縮）の中で
-  // 呼ぶので、衣装・帽子と同じ変換に乗る。
+  // 腕1本の形（肩が原点、+yが腕の先への向き）: 通常時も
+  // エモートもこの同じ形を描く。暗い色の腕の先に、同じ幅の
+  // クリーム色の前足がつながる。袖は衣装に合わせて巻く。
+  private drawArmShape(skin: SkinDef, outfitId: string) {
+    const ctx = this.ctx;
+    const sk = skeletonOf(skin.id);
+    const armOutfit = outfitById(outfitId);
+    const outline = (w = 2.2) => {
+      ctx.strokeStyle = skin.outline;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = w;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    };
+    ctx.fillStyle = skin.dark;
+    roundRect(ctx, -3.2, 0, BODY_ARM_WIDTH, 13 * sk.arm, 3.5);
+    ctx.fill(); outline(1.7);
+    if (armOutfit.id !== "none") {
+      const sg = ctx.createLinearGradient(-3.4, 0, 3.8, 9);
+      sg.addColorStop(0, this.shade(armOutfit.main, 0.2));
+      sg.addColorStop(1, this.shade(armOutfit.main, -0.34));
+      ctx.fillStyle = sg;
+      const sleeve = (armOutfit.id === "dress" ? 5
+        : armOutfit.id === "vest" ? 4 : 8.6) * sk.arm;
+      roundRect(ctx, -3.9, -1.6, 8.4, sleeve + 1.6, 3.8);
+      ctx.fill(); outline(1.4);
+      ctx.fillStyle = armOutfit.accent;
+      ctx.fillRect(-3.9, sleeve - 1.4, 8.4, 2.1);
+      if (!this.flat) {
+        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([2, 1.8]);
+        ctx.beginPath();
+        ctx.moveTo(-3.2, sleeve - 3.4);
+        ctx.lineTo(3.8, sleeve - 3.4);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = this.shade(armOutfit.main, -0.08);
+      ctx.beginPath();
+      ctx.ellipse(0.3, -1.4, 5.2, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill(); outline(1.3);
+    }
+    ctx.fillStyle = skin.cream;
+    roundRect(ctx, -3.2, 13 * sk.arm - BODY_PAW_TIP,
+      BODY_PAW_WIDTH, BODY_PAW_LENGTH, 2);
+    ctx.fill();
+  }
+  // エモートの両腕: 肩の位置・腕の長さと太さ・前足の形は
+  // 通常時と同じで、角度だけがエモートの姿勢になる
+  // (2026-12-25)。角度は向き基準 (0=前, -π/2=真上)。
   private drawEmoteArms(
     cx: number, cy: number, facing: 1 | -1,
-    body: EmoteBody, skin: SkinDef,
+    body: EmoteBody, skin: SkinDef, outfitId = "none",
   ) {
-    // 腕の長さ・太さ・肩の位置は通常時の体と同じ
-    // (drawCharacter の前腕 9.5,1.5 / 後腕 -7,1.5)。
-    // 角度だけがエモートの姿勢になる。
-    const size = emoteArmSize(skin.id);
+    const ctx = this.ctx;
     const scale = skin.scale ?? 1;
-    const arm = (shoulderX: number, ang: number | null) => {
+    const arm = (shoulder: { x: number; y: number },
+      ang: number | null) => {
       if (ang === null) return;
-      const sx0 = shoulderX * scale;
-      this.drawArm(
-        cx + facing * sx0, cy + 1.5 * scale,
-        cx + facing * (sx0 + Math.cos(ang) * size.len),
-        cy + 1.5 * scale + Math.sin(ang) * size.len,
-        skin, facing,
-        { width: size.width, pawR: size.width / 2,
-          elbow: size.len * 0.16 },
-      );
+      ctx.save();
+      ctx.translate(cx + facing * shoulder.x * scale,
+        cy + shoulder.y * scale);
+      ctx.scale(facing * scale, scale);
+      ctx.rotate(ang - Math.PI / 2);
+      this.drawArmShape(skin, outfitId);
+      ctx.restore();
     };
-    arm(-7, body.armB);
-    arm(9.5, body.armF);
+    arm(ARM_SHOULDER_B, body.armB);
+    arm(ARM_SHOULDER_F, body.armF);
   }
   // 縦軸回転の側面陰影: 横向きに近いほど体の後ろ半分を
   // 暗く、前縁に細い明かりを残して厚みを見せる。体の
@@ -29251,6 +29271,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.blitSprite(
           this.charSprite(
             pose, pose === "glide", skin, faceEff, p.hat, p.outfit,
+            !!(eframe && eframe.player.armF !== null),
           ),
           p.cx + PW / 2 - 80, p.cy + PH / 2 - 80, 160, 160,
         );
@@ -29259,7 +29280,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.drawSpinVolume(p.cx + PW / 2, p.cy + PH / 2, eframe.player);
       if (eframe && eframe.player.armF !== null)
         this.drawEmoteArms(p.cx + PW / 2, p.cy + PH / 2, faceEff,
-          eframe.player, skin);
+          eframe.player, skin, p.outfit);
       ctx.restore();
       // a small ring underfoot marks a real player, never a
       // shadow fox; in the arena it carries the affiliation
@@ -32099,6 +32120,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     pose: Pose, gliding: boolean,
     skinOverride?: SkinDef, facingOverride?: 1 | -1,
     hatOverride?: string, outfitOverride?: string,
+    hideArms = false,
   ): HTMLCanvasElement {
     const skin = skinOverride ?? skinById(this.save.skin);
     const facing = facingOverride ?? this.facing;
@@ -32157,7 +32179,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         Math.max(1, this.lastDpr || 1) * 1.15 / 32) * 32));
     const key =
       `4|${spritePx}|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
-      `${runBucket}|${timeBucket}|${hat}|${outfit}`;
+      `${runBucket}|${timeBucket}|${hat}|${outfit}|${hideArms ? 1 : 0}`;
     let sprite = this.charSprites.get(key);
     if (!sprite) {
       if (this.charSprites.size > 420) this.charSprites.clear();
@@ -32172,7 +32194,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.drawCharacter(
         63, 58, facing,
         runBucket * ((Math.PI * 2) / runSteps),
-        skin, pose, gliding, hat, outfit,
+        skin, pose, gliding, hat, outfit, hideArms,
       );
       this.ctx = realCtx;
       this.time = realTime;
@@ -34558,7 +34580,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       // cached character sprite: one blit, full illustration,
       // at auto/light/performance alike
       this.blitSprite(
-        this.charSprite(pose, gliding, undefined, faceEff),
+        this.charSprite(pose, gliding, undefined, faceEff,
+          undefined, undefined,
+          !!(eframe && eframe.player.armF !== null)),
         PW / 2 - 80, PH / 2 - 80, 160, 160,
       );
     } else if (!this.flat) {
@@ -34566,6 +34590,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.drawCharacter(
         0, 0, faceEff, this.runPhase, skinById(this.save.skin),
         pose, gliding, this.save.hat, this.save.outfit,
+        !!(eframe && eframe.player.armF !== null),
       );
     }
     // 購入エモートの腕: 全画質で上描きする（軽量のキャッシュ
@@ -34573,7 +34598,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (eframe) this.drawSpinVolume(PW / 2, PH / 2, eframe.player);
     if (eframe && eframe.player.armF !== null)
       this.drawEmoteArms(PW / 2, PH / 2, faceEff, eframe.player,
-        skinById(this.save.skin));
+        skinById(this.save.skin), this.save.outfit);
     ctx.restore();
     const heldDef = weaponById(this.heldWeaponId());
     // a melee weapon emanates from the body at all times —
@@ -34829,8 +34854,12 @@ if ((this.save.quality === "auto" || this.normal) &&
   private drawCharacter(
     x: number, y: number, facing: 1 | -1, runPhase: number,
     skin: SkinDef, pose: Pose, gliding = false,
-    hatId = "none", outfitId = "none",
+    hatId = "none", outfitId = "none", hideArms = false,
   ) {
+    // しゃがみ中は体を揺らさない (2026-12-25): 尻尾・耳・
+    // 飾りの時刻揺れも止め、姿勢そのものを静止させる。
+    // 時刻1.0は瞬きの外なので目も開いたまま止まる。
+    const swayT = pose === "crouch" ? 1.0 : this.time;
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(x + PW / 2, y + PH / 2);
@@ -34849,10 +34878,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     const mo = motionOf(skin.id);
     const sk = skeletonOf(skin.id);
     const bob = running ? Math.abs(Math.sin(runPhase)) * -2.4 * mo.bob
-      : pose === "idle" ? Math.sin(this.time * mo.idle) * 0.8 * mo.squash
+      : pose === "idle" ? Math.sin(swayT * mo.idle) * 0.8 * mo.squash
       : pose === "land" ? 2.6 * mo.squash
-      : pose === "crouch"
-        ? 5.5 + Math.sin(this.time * mo.idle * 0.8) * 0.9 * mo.squash
+      : pose === "crouch" ? 5.5 // しゃがみは沈んだまま静止
       : pose === "skid" ? 1.4 : 0;
     ctx.translate(0, bob);
     // each character's gait: lean and waddle while running,
@@ -34860,7 +34888,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (running)
       ctx.rotate(mo.lean + sk.lean * 0.6 + Math.sin(runPhase) * mo.sway);
     else if (pose === "idle" || pose === "taunt" || pose === "victory")
-      ctx.rotate(sk.lean + Math.sin(this.time * mo.idle * 0.7) * mo.sway * 0.7);
+      ctx.rotate(sk.lean + Math.sin(swayT * mo.idle * 0.7) * mo.sway * 0.7);
     else if (airborne)
       ctx.rotate(sk.lean * 0.5);
     const line = skin.outline;
@@ -34880,7 +34908,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // a huge plume curled up over the back
       ctx.translate(-12, 10);
       ctx.rotate(-0.25 + (running ? Math.sin(runPhase) * 0.14
-        : Math.sin(this.time * 2.6) * 0.08));
+        : Math.sin(swayT * 2.6) * 0.08));
       ctx.fillStyle = skin.body;
       ctx.beginPath();
       ctx.ellipse(-9, -13, 10, 19, 0.35, 0, Math.PI * 2);
@@ -34892,7 +34920,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     } else if (skin.ear === "tanuki") {
       // striped plume
       ctx.translate(-13, 8);
-      ctx.rotate(0.6 + Math.sin(this.time * 2.2) * 0.08);
+      ctx.rotate(0.6 + Math.sin(swayT * 2.2) * 0.08);
       ctx.fillStyle = skin.body;
       ctx.beginPath();
       ctx.ellipse(-10, 0, 15, 8.5, 0, 0, Math.PI * 2);
@@ -34923,7 +34951,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.rotate(-0.5 + (running ? Math.sin(runPhase) * 0.18
         : pose === "dash" || pose === "glide" ? 0.85
         : pose === "fall" ? -0.45
-        : Math.sin(this.time * 2.2) * 0.1));
+        : Math.sin(swayT * 2.2) * 0.1));
       ctx.strokeStyle = skin.body;
       ctx.lineWidth = 7;
       ctx.beginPath();
@@ -34956,7 +34984,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     } else if (skin.ear === "shark") {
       // crescent tail fin, swaying like swimming
       ctx.translate(-13, 8);
-      ctx.rotate(Math.sin(this.time * 5) * 0.16);
+      ctx.rotate(Math.sin(swayT * 5) * 0.16);
       ctx.fillStyle = skin.dark;
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -34967,7 +34995,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fill(); outline();
     } else if (skin.ear === "horse") {
       ctx.translate(-13, 6);
-      ctx.rotate(0.5 + Math.sin(this.time * 4) * 0.12);
+      ctx.rotate(0.5 + Math.sin(swayT * 4) * 0.12);
       ctx.fillStyle = skin.dark;
       ctx.beginPath();
       ctx.ellipse(-8, 4, 6, 13, 0.35, 0, Math.PI * 2);
@@ -34991,7 +35019,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     } else if (skin.ear === "falcon") {
       // folded wing feathers streaming behind
       ctx.translate(-11, 2);
-      ctx.rotate(0.35 + (running ? Math.sin(runPhase) * 0.1 : Math.sin(this.time * 3) * 0.06));
+      ctx.rotate(0.35 + (running ? Math.sin(runPhase) * 0.1 : Math.sin(swayT * 3) * 0.06));
       ctx.fillStyle = skin.dark;
       ctx.beginPath();
       ctx.moveTo(0, -6);
@@ -35018,7 +35046,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         : pose === "glide" ? -0.3
         : pose === "fall" ? 0.55 // blown upward in a fall
         : pose === "double" || pose === "triple" ? 0.35
-        : Math.sin(this.time * 2.4) * 0.09));
+        : Math.sin(swayT * 2.4) * 0.09));
       ctx.fillStyle = skin.body;
       ctx.beginPath();
       ctx.ellipse(-10, 0, 16, 8, 0, 0, Math.PI * 2);
@@ -35033,7 +35061,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // glide wings: a darker far wing and a bright near wing,
     // both beating slowly against the wind
     if (gliding || pose === "glide") {
-      const flap = Math.sin(this.time * 8) * 0.1;
+      const flap = Math.sin(swayT * 8) * 0.1;
       for (const far of [true, false]) {
         ctx.save();
         ctx.translate(far ? -2 : -6, far ? -8 : -4);
@@ -35129,18 +35157,20 @@ if ((this.save.quality === "auto" || this.normal) &&
     else if (pose === "wallslide") { leg(4, 8, -0.5); leg(-11, 1, 0.25); }
     else if (pose === "jump") { leg(-11, 2, 0.35); leg(4, 8, -0.55); }
     else if (pose === "fall") {
-      const kick = Math.sin(this.time * 13) * 0.3;
+      const kick = Math.sin(swayT * 13) * 0.3;
       leg(-11, 1, kick); leg(3, 2, -kick); // paddling in the fall
     } else if (pose === "skid") { leg(6, 0, -0.65); leg(-12, 0, 0.4); }
-    else if (pose === "land") { leg(-14, 0, 0.45); leg(7, 0, -0.45); }
+    else if (pose === "land" || pose === "crouch") {
+      leg(-14, 0, 0.45); leg(7, 0, -0.45); // 膝を曲げて開く
+    }
     else if (pose === "attack") { leg(-13, 0, 0.55); leg(6, 3, -0.7); }
     else if (pose === "hurt") { leg(-12, 2, -0.5); leg(4, 0, 0.65); }
     else if (pose === "victory") {
-      const hop = Math.abs(Math.sin(this.time * 9)) * 5;
+      const hop = Math.abs(Math.sin(swayT * 9)) * 5;
       leg(-9, hop, 0.25); leg(2, hop, -0.25);
     }
     else if (pose === "taunt") {
-      const tap = Math.sin(this.time * 10) * 2.5;
+      const tap = Math.sin(swayT * 10) * 2.5;
       leg(-11, 0, 0.3); leg(3, Math.max(0, tap), -0.45);
     }
     else if (airborne) { leg(-11, 3); leg(3, 5); }
@@ -35278,7 +35308,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.rotate(
       (pose === "dash" ? 0.05 : pose === "glide" ? 0.25
         : pose === "fall" ? 1.25 : 0.55) +
-      Math.sin(this.time * (running || pose === "dash" ? 13 : 4)) * 0.14,
+      Math.sin(swayT * (running || pose === "dash" ? 13 : 4)) * 0.14,
     );
     roundRect(ctx, -15, -3.2, 16, 6.4, 3.2);
     ctx.fill(); outline(1.6);
@@ -35332,7 +35362,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.translate(ex, -18);
         ctx.rotate((ex < 0 ? -0.22 : 0.12) +
           (pose === "fall" ? -0.5 : pose === "dash" ? 0.55
-            : pose === "jump" ? 0.3 : Math.sin(this.time * 3 + ex) * 0.05));
+            : pose === "jump" ? 0.3 : Math.sin(swayT * 3 + ex) * 0.05));
         ctx.beginPath();
         ctx.ellipse(0, -11, 5, 14, 0, 0, Math.PI * 2);
         ctx.fill(); outline();
@@ -35392,7 +35422,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // one huge flapping ear behind the head
       ctx.save();
       ctx.translate(-7, -13);
-      ctx.rotate(Math.sin(this.time * 2.6) * 0.1 - 0.15);
+      ctx.rotate(Math.sin(swayT * 2.6) * 0.1 - 0.15);
       ctx.fillStyle = skin.dark;
       ctx.beginPath();
       ctx.ellipse(-4, 2, 10.5, 13, 0.25, 0, Math.PI * 2);
@@ -35608,7 +35638,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.lineWidth = 7.5;
       ctx.beginPath();
       ctx.moveTo(13, -5);
-      ctx.quadraticCurveTo(21, 1, 19, 10 + Math.sin(this.time * 2.6) * 1.6);
+      ctx.quadraticCurveTo(21, 1, 19, 10 + Math.sin(swayT * 2.6) * 1.6);
       ctx.stroke();
       ctx.strokeStyle = skin.dark;
       ctx.lineWidth = 1.6;
@@ -35662,7 +35692,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.globalAlpha = 1;
     }
     // eye, with a blink
-    const blink = this.time % 3.4 < 0.12 && !airborne;
+    const blink = swayT % 3.4 < 0.12 && !airborne;
     if (blink) {
       ctx.strokeStyle = "#263238";
       ctx.lineWidth = 2;
@@ -35853,54 +35883,21 @@ if ((this.save.quality === "auto" || this.normal) &&
 
     // arms, posed per action (a second arm joins for the
     // spread poses: glide, fall, triple star-spin)
-    const armOutfit = outfitById(outfitId);
     const arm = (ax: number, ay: number, rot: number) => {
-      ctx.fillStyle = skin.dark;
       ctx.save();
       ctx.translate(ax, ay);
       ctx.rotate(rot);
-      roundRect(ctx, -3.2, 0, BODY_ARM_WIDTH, 13 * sk.arm, 3.5);
-      ctx.fill(); outline(1.7);
-      // sleeve + cuff wrapped on the arm, so a raised paw,
-      // a glide spread and a duel swing all carry the cloth
-      if (armOutfit.id !== "none") {
-        const sg = ctx.createLinearGradient(-3.4, 0, 3.8, 9);
-        sg.addColorStop(0, this.shade(armOutfit.main, 0.2));
-        sg.addColorStop(1, this.shade(armOutfit.main, -0.34));
-        ctx.fillStyle = sg;
-        const sleeve = (armOutfit.id === "dress" ? 5
-          : armOutfit.id === "vest" ? 4 : 8.6) * sk.arm;
-        roundRect(ctx, -3.9, -1.6, 8.4, sleeve + 1.6, 3.8);
-        ctx.fill(); outline(1.4);
-        ctx.fillStyle = armOutfit.accent;
-        ctx.fillRect(-3.9, sleeve - 1.4, 8.4, 2.1);
-        if (!this.flat) {
-          ctx.strokeStyle = "rgba(255,255,255,0.4)";
-          ctx.lineWidth = 1.1;
-          ctx.setLineDash([2, 1.8]);
-          ctx.beginPath();
-          ctx.moveTo(-3.2, sleeve - 3.4);
-          ctx.lineTo(3.8, sleeve - 3.4);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-        // shoulder cap where sleeve meets torso
-        ctx.fillStyle = this.shade(armOutfit.main, -0.08);
-        ctx.beginPath();
-        ctx.ellipse(0.3, -1.4, 5.2, 4.2, 0, 0, Math.PI * 2);
-        ctx.fill(); outline(1.3);
-      }
-      ctx.fillStyle = skin.cream;
-      roundRect(ctx, -3.2, 13 * sk.arm - 3.5, BODY_ARM_WIDTH, 4, 2);
-      ctx.fill();
+      this.drawArmShape(skin, outfitId);
       ctx.restore();
     };
     // outfit torso first: the arms (with sleeves) draw over
     // it, so paws and sleeves stay visible instead of the
     // garment swallowing the limbs
     this.drawWardrobe(hatId, outfitId, outline, pose, runPhase, skin, "outfit");
-    const wave = Math.sin(this.time * 11) * 0.25;
-    switch (pose) {
+    const wave = Math.sin(swayT * 11) * 0.25;
+    // エモート中はエモートの腕だけを描く（通常時の腕と
+    // 重なって腕が増えて見えたため、2026-12-25）
+    if (!hideArms) switch (pose) {
       case "dash": arm(9.5, 1.5, 1.5); break; // swept straight back
       case "glide": arm(9.5, 1.5, -1.9 + wave * 0.4); arm(-6, 2, 1.9); break;
       case "fall": arm(9.5, 1.5, -2.7 + wave); arm(-7, 1.5, 2.7 - wave); break;
@@ -35911,8 +35908,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       case "wallkick": arm(9.5, 1.5, -2.2); arm(-7, 1.5, 1.2); break;
       case "skid": arm(9.5, 1.5, -1.1); arm(-7, 1.5, 0.9); break;
       case "land": arm(11, 3, -0.5); arm(-9, 3, 0.5); break; // hands down
+      case "crouch": // 両手を前に下ろして静止
+        arm(11, 3, -0.5); arm(-9, 3, 0.5); break;
       case "attack": // full swing across the body
-        arm(9.5, 1.5, -2.6 + Math.sin(this.time * 22) * 1.5);
+        arm(9.5, 1.5, -2.6 + Math.sin(swayT * 22) * 1.5);
         arm(-7, 2, 1.1);
         break;
       case "hurt": // both paws flung up, reeling
@@ -35922,7 +35921,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         arm(9.5, 1.5, -3.0 + wave * 0.6); arm(-7, 1.5, 3.0 - wave * 0.6);
         break;
       case "taunt": // beckoning paw, other paw on the hip
-        arm(9.5, 1.5, -1.7 + Math.sin(this.time * 12) * 0.55);
+        arm(9.5, 1.5, -1.7 + Math.sin(swayT * 12) * 0.55);
         arm(-7, 2.5, 0.95);
         break;
       case "run": arm(9.5, 1.5, Math.sin(runPhase) * 0.85 * mo.arm); break;
@@ -35930,13 +35929,13 @@ if ((this.save.quality === "auto" || this.normal) &&
         // きれいMAX idle life: every few seconds the fox
         // lifts a paw and waves it (the penguin flippers,
         // the owl tilts into it) — same character, awake
-        const cycle = this.flat ? 99 : (this.time + skin.id.length) % 7;
+        const cycle = this.flat ? 99 : (swayT + skin.id.length) % 7;
         if (cycle < 1.4 && pose === "idle") {
           const env = Math.sin((cycle / 1.4) * Math.PI);
-          arm(9.5, 1.5, -2.5 * env + Math.sin(this.time * 9) * 0.35 * env);
+          arm(9.5, 1.5, -2.5 * env + Math.sin(swayT * 9) * 0.35 * env);
           arm(-7, 1.5, 0.4 * env);
         } else {
-          arm(9.5, 1.5, 0.3 + Math.sin(this.time * mo.idle) * 0.08 * mo.arm);
+          arm(9.5, 1.5, 0.3 + Math.sin(swayT * mo.idle) * 0.08 * mo.arm);
         }
       }
     }
@@ -35966,9 +35965,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillStyle = flairColor;
         if (pose === "idle" && tier >= 3) {
           for (let i = 0; i < n + 1; i++) {
-            const a = this.time * (1.6 + tier * 0.22) +
+            const a = swayT * (1.6 + tier * 0.22) +
               (i / (n + 1)) * Math.PI * 2;
-            ctx.globalAlpha = 0.45 + 0.4 * Math.sin(this.time * 4 + i * 1.8);
+            ctx.globalAlpha = 0.45 + 0.4 * Math.sin(swayT * 4 + i * 1.8);
             star4(ctx, Math.cos(a) * 27, -2 + Math.sin(a) * 21,
               3.6 + tier * 0.7);
           }
@@ -35977,7 +35976,7 @@ if ((this.save.quality === "auto" || this.normal) &&
             ctx.strokeStyle = tier >= 5 ? "#ffd93b" : flairColor;
             ctx.lineWidth = 2.2;
             ctx.beginPath();
-            ctx.ellipse(0, 23, 21 + Math.sin(this.time * 3) * 2.4,
+            ctx.ellipse(0, 23, 21 + Math.sin(swayT * 3) * 2.4,
               5.4, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
@@ -35989,7 +35988,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           }
         } else if (pose === "glide" || gliding) {
           for (let i = 0; i < n + 1; i++) {
-            const ph = (this.time * 1.7 + i / (n + 1)) % 1;
+            const ph = (swayT * 1.7 + i / (n + 1)) % 1;
             ctx.globalAlpha = (1 - ph) * 0.85;
             star4(ctx, -24 - ph * 26, -8 + ph * 17, 3.4 + tier * 0.7);
           }
@@ -36008,8 +36007,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           for (let i = 0; i < n; i++) {
             const y = -13 + i * (26 / Math.max(1, n - 1 || 1));
             const len = 15 + tier * 4 +
-              Math.sin(this.time * 26 + i * 2.4) * 5;
-            ctx.globalAlpha = 0.5 + 0.35 * Math.sin(this.time * 20 + i);
+              Math.sin(swayT * 26 + i * 2.4) * 5;
+            ctx.globalAlpha = 0.5 + 0.35 * Math.sin(swayT * 20 + i);
             ctx.beginPath();
             ctx.moveTo(-19, y);
             ctx.lineTo(-19 - len, y);
@@ -36021,20 +36020,20 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.lineWidth = 2.6;
           const rr = 25 + tier * 1.6;
           for (let i = 0; i < 3; i++) {
-            const a0 = this.time * 9 + i * (Math.PI * 2 / 3);
+            const a0 = swayT * 9 + i * (Math.PI * 2 / 3);
             ctx.beginPath();
             ctx.arc(0, 0, rr, a0, a0 + 1.15);
             ctx.stroke();
           }
           for (let i = 0; i < n; i++) {
-            const a = this.time * 7 + (i / n) * Math.PI * 2;
+            const a = swayT * 7 + (i / n) * Math.PI * 2;
             ctx.globalAlpha = 0.8;
             star4(ctx, Math.cos(a) * rr, Math.sin(a) * rr,
               3.4 + tier * 0.6);
           }
         } else if (pose === "wallslide" || pose === "wallkick") {
           for (let i = 0; i < n; i++) {
-            const ph = (this.time * 2.6 + i / n) % 1;
+            const ph = (swayT * 2.6 + i / n) % 1;
             ctx.globalAlpha = (1 - ph) * 0.9;
             star4(ctx, 19 + ph * 7, -8 + ph * 24, 3.2 + tier * 0.6);
           }
@@ -36043,11 +36042,11 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.strokeStyle = flairColor;
           ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.ellipse(2, 22, 23 + Math.sin(this.time * 3.4) * 2,
+          ctx.ellipse(2, 22, 23 + Math.sin(swayT * 3.4) * 2,
             5.6, 0, 0, Math.PI * 2);
           ctx.stroke();
           for (let i = 0; i < n; i++) {
-            const ph = (this.time * 0.8 + i / n) % 1;
+            const ph = (swayT * 0.8 + i / n) % 1;
             ctx.globalAlpha = (1 - ph) * 0.75;
             star4(ctx, -16 + i * (34 / Math.max(1, n - 1 || 1)),
               16 - ph * 26, 3.2 + tier * 0.55);
@@ -36061,7 +36060,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.stroke();
         } else if (pose === "jump" || pose === "fall") {
           for (let i = 0; i < n; i++) {
-            const ph = (this.time * 2.2 + i / n) % 1;
+            const ph = (swayT * 2.2 + i / n) % 1;
             ctx.globalAlpha = (1 - ph) * 0.7;
             star4(ctx, -14 + i * (26 / Math.max(1, n - 1 || 1)),
               20 - ph * (pose === "jump" ? 8 : -14), 3 + tier * 0.55);
@@ -36106,9 +36105,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     const lift = pose === "fall" ? -9 : pose === "dash" ? -4
       : pose === "glide" ? -6 : pose === "land" ? 3
       : pose === "crouch" ? 4 : pose === "double" || pose === "triple" ? -7 : 0;
-    const sway = Math.sin(this.time * (pose === "run" ? 11 : 5.2)) *
-      (pose === "run" ? 3.4 : 2.4) +
-      (this.flat ? 0 : Math.sin(this.time * 8.7) * 1.1);
+    const sway = pose === "crouch" ? 0
+      : Math.sin(this.time * (pose === "run" ? 11 : 5.2)) *
+        (pose === "run" ? 3.4 : 2.4) +
+        (this.flat ? 0 : Math.sin(this.time * 8.7) * 1.1);
     ctx.save();
     const grad = ctx.createLinearGradient(-24, -6, 8, 24);
     grad.addColorStop(0, this.shade(outfit.main, 0.12));
@@ -36239,6 +36239,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // a crouch/landing, stretched in a dash, arched in a
     // glide, lifted in a fall, swaying against the stride
     const sway = pose === "run" ? Math.sin(runPhase) * 1.6
+      : pose === "crouch" ? 0
       : Math.sin(this.time * 4.6) * 0.7;
     const wsk = skin ? skeletonOf(skin.id) : null;
     const torsoBase = pose === "crouch"
