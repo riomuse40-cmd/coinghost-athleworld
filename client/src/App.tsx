@@ -66,7 +66,6 @@ import { RaceScreen } from "./race-ui";
 import { KART_QUALITY_OPTIONS } from "./race";
 import { PlayScreen } from "./play-ui";
 import { GambleHall } from "./gamble-hall-ui";
-import { DeliveryScreen } from "./delivery-ui";
 import {
 decodeSaveCode,
 encodeSaveCode,
@@ -1603,8 +1602,6 @@ export function App() {
   const [gambleOpen, setGambleOpen] = useState(false);
   const [guideFlow, setGuideFlow] = useState<GuideFlowState>(initialGuideFlow);
   const guidePanel = guideFlow.guidePanel;
-  const [deliveryOpen, setDeliveryOpen] = useState(false);
-  const deliveryPausedRef = useRef(false);
   const playPausedRef = useRef(false);
   const gamblePausedRef = useRef(false);
   const [shopTab, setShopTab] = useState<
@@ -3539,7 +3536,6 @@ export function App() {
       : raceOpen ? "星屑グランプリ"
       : playOpen ? "遊び広場"
       : gambleOpen ? "ギャンブルホール"
-      : deliveryOpen ? "配達便"
       : lobbyPanel === "shop" ? "ショップ"
       : lobbyPanel === "trade" ? "取引所"
       : onlinePanel ? "オンライン"
@@ -3548,7 +3544,7 @@ export function App() {
     gameRef.current?.setMeasurementScreen(screen);
   }, [
     settings, paused, help, started, raceOpen, playOpen,
-    gambleOpen, deliveryOpen, lobbyPanel, onlinePanel, mapPanel,
+    gambleOpen, lobbyPanel, onlinePanel, mapPanel,
   ]);
 
   useEffect(() => {
@@ -4022,24 +4018,6 @@ export function App() {
       gamblePausedRef.current = true;
     }
   }, [showToast]);
-  const openDelivery = useCallback(() => {
-    if (gameRef.current?.inMatch()) {
-      showToast("決闘の試合中は配達便に行けない。決着がついてからね");
-      return;
-    }
-    setDeliveryOpen(true);
-    if (gameRef.current) {
-      gameRef.current.setPaused(true);
-      deliveryPausedRef.current = true;
-    }
-  }, [showToast]);
-  const closeDelivery = useCallback(() => {
-    setDeliveryOpen(false);
-    if (deliveryPausedRef.current) {
-      deliveryPausedRef.current = false;
-      gameRef.current?.setPaused(false);
-    }
-  }, []);
   const closeGamble = useCallback(() => {
     setGambleOpen(false);
     if (gamblePausedRef.current) {
@@ -4451,14 +4429,6 @@ export function App() {
                 onClick={openGamble}
               >
                 賭け場
-              </button>
-              <button
-                type="button"
-                aria-label="月夜の配達便（参加費を払って配達員と回る勝負。負けても参加費の半分が戻る）へ行く"
-                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#00838f]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#b2ebf2]/70 active:bg-[#006064]"
-                onClick={openDelivery}
-              >
-                配達便
               </button>
           </div>
           <div className={`cg-hud-info flex max-w-[min(46vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
@@ -8799,16 +8769,6 @@ export function App() {
             onDuelDrop={(source) =>
               gameRef.current?.rollGambleDuelDrop(source) ?? null}
             onClose={closeGamble}
-          />
-        )}
-        {deliveryOpen && (
-          <DeliveryScreen
-            perf={hud?.quality === "performance"}
-            purseText={hud?.purseText ?? fmtCoinsExp(hud?.coins ?? 0, hud?.coinExp ?? 0)}
-            purseLog={hud?.purseLog ?? -Infinity}
-            onPay={(feeLog) => gameRef.current?.payDeliveryFeeLog10(feeLog) ?? -1}
-            onReward={(rewardLog) => gameRef.current?.grantDeliveryRewardLog10(rewardLog)}
-            onClose={closeDelivery}
           />
         )}
       </OneScreen.Fill>

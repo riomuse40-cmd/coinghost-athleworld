@@ -15162,42 +15162,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.emitHud();
     return stakeLog;
   }
-  // 月夜の配達便: the fee is a share of the purse chosen
-  // in the panel, spent in log space at exactly the shown
-  // size (huge purses included); the return lands the
-  // same way. Returns the fee actually spent, -1 refused.
-  payDeliveryFeeLog10(feeLogIn: number): number {
-    const feeLog = feeLogIn < 15
-      ? Math.log10(Math.max(1, Math.floor(Math.pow(10, feeLogIn))))
-      : feeLogIn;
-    if (!Number.isFinite(feeLog) || feeLog < 0) {
-      this.toast("コインが0枚では参加できない");
-      return -1;
-    }
-    if (this.purseLog10() < feeLog - 1e-9) {
-      this.toast(`参加費が足りない（参加費 ${fmtLog10(feeLog)}枚）`);
-      return -1;
-    }
-    this.settlePendingLog();
-    if (this.ghostPending > 0) {
-      this.earnCoins(Math.floor(this.ghostPending), false);
-      this.ghostSpent = clampCoin(
-        this.ghostSpent + Math.floor(this.ghostPending));
-      this.ghostPending = 0;
-    }
-    const next = spendCoinsLog10From(
-      { coins: this.save.coins, coinExp: this.save.coinExp ?? 0 }, feeLog);
-    this.save.coins = next.coins;
-    this.save.coinExp = next.coinExp;
-    this.dirty();
-    this.emitHud();
-    return feeLog;
-  }
-  grantDeliveryRewardLog10(rewardLog: number) {
-    if (rewardLog >= 0) this.earnCoinsLog10(rewardLog);
-    this.dirty();
-    this.emitHud();
-  }
   // prize money at the end of a round: real income like a
   // lap payout, and the best score is kept for the board
   grantPlayRewardLog10(
