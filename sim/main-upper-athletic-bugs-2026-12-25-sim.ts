@@ -201,7 +201,9 @@ function pilot(g: any, floor: number,
     if (mode === "dashjump" && g.dashTime > 0 && g.dashTime < 0.2 && g.grounded)
       jump = true;
     if (mode === "blocktop" && !g.grounded && p.h() < wp[1] - 30) {
-      left = dx < -58; right = dx > 58;
+      // ブロック上面の中心へ寄せる (2026-12-26: 壁キックの
+      // 救済に頼らず上面へ着地する操作)
+      left = dx < -10; right = dx > 10;
     }
     if (mode === "blocktop" && g.grounded && Math.abs(dx) < 48 && dh > 40) {
       // ブロック真下では頭を打つだけなので、横へ出てから跳ぶ
@@ -212,6 +214,9 @@ function pilot(g: any, floor: number,
       if (g.ropeAnchor) {
         jump = true;
         if (g.ropeLen <= 45 && p.h() < wp[1] - 120) { attack = true; jump = false; }
+        // ロープ上端では離して押し直し、棚へ跳び移る
+        // (2026-12-26: 押し続けの壁キック救済はもうない)
+        else if (p.h() > wp[1] - 90) jump = !held;
       } else if (g.grounded && p.h() < wp[1] - 60) jump = true;
       else if (!g.grounded && g.vy > -80) attack = true;
     }
@@ -223,9 +228,9 @@ function pilot(g: any, floor: number,
       if (g.grounded && p.h() > 1000 && !wasGroundedHigh && i > 400)
         glideAttempt += 1;
       if (g.grounded && p.h() > 1000) wasGroundedHigh = true;
-      const airAt = [60, 100, 140, 180, 220][glideAttempt % 5] as number;
-      const diveTo = [380, 420, 460, 500][Math.floor(glideAttempt / 5) % 4] as number;
-      const flareAt = [380, 430, 480][Math.floor(glideAttempt / 20) % 3] as number;
+      const airAt = [60, 100, 140][glideAttempt % 3] as number;
+      const diveTo = [460, 420, 380, 340][glideAttempt % 4] as number;
+      const flareAt = [430, 380, 340][Math.floor(glideAttempt / 4) % 3] as number;
       if (g.grounded && p.h() > 1000) jump = false;
       else if (g.grounded && p.h() < 1000) jump = true;
       else if (!g.grounded && !g.gliding && g.vy < -60) jump = true;
@@ -235,12 +240,19 @@ function pilot(g: any, floor: number,
           g.airJumps >= g.airJumpMax && g.vy > 140) jump = !held;
       else if (g.gliding) {
         if (p.cx() < 520 && p.h() > diveTo) {
+          // 東へ潜り続ける (2026-12-26: 潜行中に西へ寄せると
+          // 西側の棘棚へ落ちて勢いが消える)
           down = g.vy < 650;
-          left = p.cx() > 360 && p.cx() < flareAt && p.h() > 620;
-          right = !left;
+          left = false;
+          right = true;
         } else if (p.h() < 975) {
-          jump = true;
+          // 東壁に触れたら離して押し直す: 三段使い切り後の
+          // 壁キックで棚へ戻る (2026-12-26)。壁から離れて
+          // いる間は押し続けて張り上がる。
+          jump = p.cx() > 690 ? !held : true;
           left = p.cx() > 658; right = p.cx() < 638;
+          // 張り上がり中に滑空ダッシュを重ねる
+          if (p.cx() <= 690 && i % 16 === 0) dash = true;
         } else { down = true; right = p.cx() < 690; left = p.cx() > 720; }
       }
       if (!g.gliding) { left = false; right = true; }
@@ -342,6 +354,16 @@ function pilot(g: any, floor: number,
         g.airJumps < g.airJumpMax && mode !== "glide4" && mode !== "glide5" &&
         mode !== "dashbed4" && mode !== "lift5" && mode !== "lift4")
       jump = !held;
+    // 空中ジャンプを使い切って落ち始めたら押し直す
+    // (2026-12-26): 壁に触れていれば壁キック、滑空が
+    // あれば翼が開く。滑空中は押し続けて張り上がる。
+    else if (!g.grounded && dh > 24 && g.vy > 140 &&
+        g.airJumps >= g.airJumpMax && mode !== "glide4" &&
+        mode !== "glide5" && mode !== "dashbed4" &&
+        mode !== "lift5" && mode !== "lift4" &&
+        mode !== "rope" && mode !== "chimney5" &&
+        mode !== "chimney6" && mode !== "glide")
+      jump = g.gliding ? true : !held;
     else if (held && !g.grounded && g.vy < -150 && dh > 0 &&
         mode !== "glide4" && mode !== "glide5" &&
         mode !== "dashbed4" && mode !== "lift5" && mode !== "lift4") jump = true;
@@ -377,7 +399,9 @@ function pilot(g: any, floor: number,
         "cam", Math.round(g.camX), Math.round(g.camY),
         "view", Math.round(g.viewW), Math.round(g.viewH),
         "vy", Math.round(g.vy), "gr", g.grounded, "wi", wi,
-        "district", g.districtId, "seat", g.camSeat?.toFixed(2));
+        "district", g.districtId, "seat", g.camSeat?.toFixed(2),
+        "kicks", g.airKicks, "glide", g.gliding,
+        "airJ", g.airJumps, "/", g.airJumpMax);
     if (opts.done?.(p.cx(), p.h()))
       return { ok: true, frames: i, maxPen, penWhat, maxCamJump, camJumpAt,
         districtSeq, placeSeq, minScreenX: minSX, maxScreenX: maxSX,
