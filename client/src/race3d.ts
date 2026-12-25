@@ -20,7 +20,8 @@ import {
 COIN_RESPAWN, DRIFT_SPARK_MAX_DIAM_FRAC, DRIFT_SPARK_NEAR_FADE,
 DRIFT_SPARK_SPAWN_P, GLIDE_PAD_LEN, GLIDE_PAD_LIFT, MAX_SPEED, ROAD_HALF,
 SEG_LEN, chargeTier, driftSparkStyle, driftSparkVelocity, frameAt,
-frameAtInto, ghostAt, glidePadEnd,
+frameAtInto, ghostAt, glidePadEnd, kartDetailFor,
+rendererNameIsSoftware,
 type RaceQuality, type RaceState, type RacerLook,
 type TrackData, type TrackFrame,
 } from "./race";
@@ -1639,34 +1640,28 @@ const blankFrame = (): TrackFrame => ({
 // to performance if frames still miss. きれいMAX (3)
 // is never reduced.
 const detailFor = (quality: RaceQuality): number =>
-  quality === "performance" ? 0
-  : quality === "light" || quality === "auto" ? 1
-  : quality === "pretty" ? 3 : 2;
+  kartDetailFor(quality, false, false);
 
 // ソフトウェア描画（画素をCPUで描く端末）かどうか。
-// 描画先を作る前に分かる形にして、最高画質でも
-// 固まらない画素数・詳細・縁取りを選べるようにする。
-// 強い端末では最高（4K）のまま何も落とさない。
+// 名前が明示している場合だけ真にする。描画器名が空・
+// 取得不可の端末はソフトウェア描画とは判定しない
+// （2026-12-26: 名前不明を理由に最高（4K）の画素数を
+// 960x540相当まで抑え、描き込み段階も落としていた）。
+// 最高（4K）の計画維持は race.ts の kartRenderPlan と
+// kartDetailFor が持ち、ここは名前の取得だけを行う。
 const isSoftwareRenderer = (): boolean => {
   try {
     const probe = document.createElement("canvas")
       .getContext("webgl") as WebGLRenderingContext | null;
-    if (!probe) return true;
+    if (!probe) return false;
     const dbg = probe.getExtension("WEBGL_debug_renderer_info");
     const name = dbg
       ? String(probe.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? "")
       : "";
     probe.getExtension("WEBGL_lose_context")?.loseContext();
-    // 描画器の名前が取れない端末は、強い描画器だと
-    // 確かめられない。最高（4K）の画素数で固まるより、
-    // ソフトウェア描画として画素数だけ抑える。実物の
-    // 描画器名が取れる端末では最高のまま何も落とさない
-    // （2026-12-26: 名前が取れない環境で最高のレース
-    // 開始が固まった）。
-    if (!name) return true;
-    return /swiftshader|llvmpipe|software|basic render/i.test(name);
+    return rendererNameIsSoftware(name);
   } catch {
-    return true;
+    return false;
   }
 };
 
@@ -1677,6 +1672,9 @@ export class Race3D {
   private ptProg: WebGLProgram;
   private quality: RaceQuality;
   private detail: number;
+  // 最高（4K）選択時は描画器名によらず描き込み段階を
+  // 最上段に維持する（kartDetailFor の keepMax）。
+  private keepMaxDetail: boolean;
   // 描画先の一辺上限とソフトウェア描画かどうか。
   // 最高（4K）の描画計画が、作れない大きさの描画先や
   // 固まる画素数を選ばないために走行画面へ渡す。
@@ -1752,7 +1750,11 @@ export class Race3D {
   }));
   private shadowData = new Float32Array(8 * 12 * 10);
 
-  constructor(canvas: HTMLCanvasElement, quality: RaceQuality) {
+  constructor(
+    canvas: HTMLCanvasElement, quality: RaceQuality,
+    keepMaxDetail = false,
+  ) {
+    this.keepMaxDetail = keepMaxDetail;
     const software = isSoftwareRenderer();
     const gl = canvas.getContext("webgl", {
       // antialiasing on everywhere except performance:
@@ -1772,10 +1774,10 @@ export class Race3D {
     this.gl = gl;
     this.quality = quality;
     this.softwareRenderer = software;
-    // ソフトウェア描画では最高詳細の地形が重すぎて
-    // 走行画面が固まる。詳細だけ一段抑え、火花や
-    // 走行表示はそのまま出す。
-    this.detail = Math.min(detailFor(quality), software ? 2 : 3);
+    // 最高（4K）では描画器名が不明でも明示ソフトウェア
+    // 描画でも描き込み段階を落とさない。最高以外は
+    // ソフトウェア描画で詳細を一段抑える守りを残す。
+    this.detail = kartDetailFor(quality, software, keepMaxDetail);
     this.maxDim = Math.min(
       Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 4096,
       Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096);
@@ -1823,8 +1825,8 @@ export class Race3D {
   setQuality(quality: RaceQuality) {
     if (quality === this.quality) return;
     this.quality = quality;
-    this.detail = Math.min(detailFor(quality),
-      this.softwareRenderer ? 2 : 3);
+    this.detail = kartDetailFor(quality,
+      this.softwareRenderer, this.keepMaxDetail);
     this.worldDetail = -1;
     this.kartDetail = -1;
     this.pMaxLife.fill(0);
@@ -2625,9 +2627,10 @@ export class Race3D {
 
 export function createRace3D(
   canvas: HTMLCanvasElement, quality: RaceQuality,
+  keepMaxDetail = false,
 ): Race3D | null {
   try {
-    return new Race3D(canvas, quality);
+    return new Race3D(canvas, quality, keepMaxDetail);
   } catch {
     return null;
   }

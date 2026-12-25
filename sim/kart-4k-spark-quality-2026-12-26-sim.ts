@@ -131,8 +131,14 @@ for (const tier of [1, 2, 3]) {
     phone.adaptive === false && phone.quality === "pretty" &&
     phone.width * phone.height > 3840 * 2160 * 0.85,
     `${phone.width}x${phone.height}`);
-  check("描画器名が取れない端末は固まらない側に倒す",
-    race3dSrc.includes("if (!name) return true;"), "");
+  // 2026-12-26後続是正: 名前不明をソフトウェア描画と
+  // みなして最高の画素数を抑える判定は廃止。名前不明でも
+  // 最高は3840x2160相当・詳細最上段を維持する
+  // （詳細は kart-4k-renderer-unknown-2026-12-26-sim）。
+  check("描画器名が取れない端末でも最高の計画を落とさない",
+    R.rendererNameIsSoftware("") === false &&
+    !race3dSrc.includes("if (!name) return true;") &&
+    R.kartDetailFor("pretty", true, true) === 3, "");
   check("走行画面は最高で段階下げを働かせない",
     raceUiSrc.includes("kartScaleStep(") &&
     raceUiSrc.includes('props.kartQuality === "max4k"') &&

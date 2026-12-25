@@ -624,8 +624,9 @@ export function RaceScreen(props: {
     const provisional = planFor(
       canvas.parentElement?.clientWidth ?? window.innerWidth,
       canvas.parentElement?.clientHeight ?? window.innerHeight);
-    let renderer: Race3D | null =
-      createRace3D(canvas, provisional.quality);
+    let renderer: Race3D | null = createRace3D(
+      canvas, provisional.quality,
+      props.kartQuality === "max4k");
     limits = renderer
       ? { maxDim: renderer.maxDim, software: renderer.softwareRenderer }
       : { software: true };

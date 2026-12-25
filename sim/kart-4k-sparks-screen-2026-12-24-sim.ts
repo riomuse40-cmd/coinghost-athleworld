@@ -52,18 +52,26 @@ const plan = R.kartRenderPlan;
   check("390幅の最高も画素数は4K相当に近い",
     phone.width * phone.height > 3840 * 2160 * 0.85,
     `${phone.width}x${phone.height}=${phone.width * phone.height}`);
-  // ソフトウェア描画: 固まらない画素数まで抑え、詳細は最高のまま
+  // 2026-12-26後続是正: 最高（4K）は明示ソフトウェア
+  // 描画でも名前不明でも計画解像度を落とさない（固まる
+  // 端末向けの救済は軽量側設定の役割）。高画質だけは
+  // ソフトウェア描画の守りを残す。
   const soft = plan("max4k", "normal", 390, 844, 1, false,
     { maxDim: 4096, software: true });
-  check("ソフトウェア描画では固まらない画素数に抑える",
-    soft.width * soft.height <= 960 * 540 &&
+  check("最高はソフトウェア描画でも計画解像度を落とさない",
+    soft.width * soft.height > 3840 * 2160 * 0.85 &&
     soft.quality === "pretty" && soft.adaptive === false,
     `${soft.width}x${soft.height} ${soft.quality}`);
   const softDesk = plan("max4k", "normal", 3840, 2160, 1, false,
     { maxDim: 8192, software: true });
-  check("ソフトウェア描画の大きな窓でも画素数を抑える",
-    softDesk.width * softDesk.height <= 960 * 540,
+  check("最高はソフトウェア描画の大きな窓でも落とさない",
+    softDesk.width >= 3840 && softDesk.height >= 2160,
     `${softDesk.width}x${softDesk.height}`);
+  const highSoft = plan("high", "normal", 1920, 1080, 1, false,
+    { maxDim: 8192, software: true });
+  check("高画質のソフトウェア描画の守りは残る",
+    highSoft.width * highSoft.height <= 960 * 540,
+    `${highSoft.width}x${highSoft.height}`);
   const high = plan("high", "normal", 1920, 1080, 1, false);
   check("高画質は2560x1440相当で固定のまま",
     Math.abs(high.width * high.height - 2560 * 1440) <
@@ -83,7 +91,8 @@ const plan = R.kartRenderPlan;
   check("走行画面が描画先の上限とソフトウェア描画を計画へ渡す",
     raceUiSrc.includes("maxDim") && raceUiSrc.includes("software") &&
     race3dSrc.includes("MAX_RENDERBUFFER_SIZE") &&
-    /swiftshader|llvmpipe/i.test(race3dSrc), "");
+    race3dSrc.includes("rendererNameIsSoftware") &&
+    /swiftshader\|llvmpipe/i.test(raceSrc), "");
 }
 
 // ---------- 軽量側は軽いまま ----------

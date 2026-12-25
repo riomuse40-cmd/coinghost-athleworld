@@ -2194,6 +2194,32 @@ export interface KartRenderPlan {
   prCap: number; prFloor: number; // adaptive scale range
   adaptive: boolean; // false = never drop resolution
 }
+// 描画器名がソフトウェア描画（画素をCPUで描く端末）を
+// 明示しているかどうか（2026-12-26）。名前が空・取得
+// 不可の端末はソフトウェア描画とは判定しない: 名前が
+// 取れないことを理由に最高（4K）の画素数を抑えると、
+// 「最高では自動で解像度・描き込みを落とさない」約束に
+// 反する。既知のソフトウェア描画名だけを拾う。
+export function rendererNameIsSoftware(
+  name: string | null | undefined,
+): boolean {
+  if (!name || !name.trim()) return false;
+  return /swiftshader|llvmpipe|software|basic render/i.test(name);
+}
+
+// 描き込み段階。最高（4K）では描画器名によらず最上段を
+// 維持する（keepMax）。最高以外は従来どおり、ソフト
+// ウェア描画では詳細を一段抑える守りを残す。
+export function kartDetailFor(
+  quality: RaceQuality, software: boolean, keepMax: boolean,
+): number {
+  const base = quality === "performance" ? 0
+    : quality === "light" || quality === "auto" ? 1
+    : quality === "pretty" ? 3 : 2;
+  if (keepMax) return base;
+  return Math.min(base, software ? 2 : 3);
+}
+
 export function kartRenderPlan(
   setting: KartQuality, global: RaceQuality,
   cssW: number, cssH: number, deviceDpr: number, weakCpu: boolean,
@@ -2201,16 +2227,20 @@ export function kartRenderPlan(
 ): KartRenderPlan {
   const w = Math.max(2, cssW), h = Math.max(2, cssH);
   const dpr = Math.max(1, deviceDpr || 1);
-  const fixed = (targetPixels: number): KartRenderPlan => {
+  const fixed = (
+    targetPixels: number, keepOnSoftware: boolean,
+  ): KartRenderPlan => {
     // 目標画素数ちょうどまで上げる。窓がそれより大きければ
-    // 等倍（端末の画素数）を下回らない。ただし描画先の
-    // 一辺上限（縦長390幅では最高で4237になり、一辺4096
-    // までの端末では走行画面を作れない）と、ソフトウェア
-    // 描画（画素をCPUで描く端末では最高の画素数で画面が
-    // 固まって戻れない）だけは守る。強い端末では
-    // 3840×2160相当固定のまま解像度を落とさない。
+    // 等倍（端末の画素数）を下回らない。描画先の一辺上限
+    // （縦長390幅では最高で4237になり、一辺4096までの
+    // 端末では走行画面を作れない）だけは守る。最高（4K）は
+    // 描画器名が不明でも明示ソフトウェア描画でも計画
+    // 解像度を落とさない（2026-12-26: 名前不明をソフト
+    // ウェア描画とみなして960x540相当まで抑えていた）。
+    // 固まる端末向けの救済は軽量側設定の役割で、高画質
+    // だけはソフトウェア描画の守りを従来どおり残す。
     let scale = Math.max(dpr, Math.sqrt(targetPixels / (w * h)));
-    if (limits?.software)
+    if (limits?.software && !keepOnSoftware)
       scale = Math.min(scale,
         Math.sqrt(Math.min(targetPixels, 960 * 540) / (w * h)));
     if (limits?.maxDim && limits.maxDim > 0)
@@ -2223,8 +2253,8 @@ export function kartRenderPlan(
       adaptive: false,
     };
   };
-  if (setting === "max4k") return fixed(3840 * 2160);
-  if (setting === "high") return fixed(2560 * 1440);
+  if (setting === "max4k") return fixed(3840 * 2160, true);
+  if (setting === "high") return fixed(2560 * 1440, false);
   const q: RaceQuality =
     setting === "light" ? "light"
     : setting === "normal" ? "normal"
