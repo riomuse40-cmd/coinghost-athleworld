@@ -1282,44 +1282,6 @@ export interface EmoteFrame {
   pet: EmotePetFrame;
 }
 
-// あいさつの動きの名前も、見たままの普通の言葉にする
-// （2026-12-24）。動き自体は下の型どおり。
-const EMOTE_SKIN: Record<string, string> = {
-  akagitsune: "後ろへ二回転して跳ぶ",
-  yukigistune: "低く円を描いて回る",
-  midorineko: "跳びかかって前転する",
-  sakurausagi: "三回続けて跳ぶ",
-  yorugitsune: "逆さになって浮かぶ",
-  hoshipanda: "転がって回る",
-  kuroneko: "左右に素早く動く",
-  kingitsune: "大きく円を描いて回る",
-  tanuki: "その場で足踏みする",
-  risu: "八の字に飛び回る",
-  shika: "跳ねておじぎする",
-  pengin: "左右に揺れて歩く",
-  fukurou: "浮かんで左右に揺れる",
-  ookami: "大きく跳び上がる",
-  racerfox: "前へ回って跳ぶ",
-  gigagame: "その場で強く足踏みする",
-  kuma: "左右に揺れて立つ", hayabusa: "急いで向きを変えて跳ぶ",
-  kirin: "おじぎする",
-  zou: "ゆっくり歩く", same: "跳んで回る", uma: "速く走る",
-};
-const EMOTE_PET: Record<string, string> = {
-  none: "ひとりで動く",
-  hiyoko: "頭のまわりを回る",
-  yukiusagi: "向かいで跳ぶ",
-  koneko: "足もとを八の字に動く",
-  dragon: "頭上で回る",
-  kujira: "頭上を泳ぐ",
-  kintori: "大きく回って頭に止まる",
-  mimizuku: "向かい合って首をかしげる",
-  kurage: "横で浮き沈みする",
-  kame: "足もとを一周する",
-  minikart: "まわりを一周する",
-  hotaru: "光りながら回って飛ぶ",
-  kageko: "しっぽを振って跳ぶ",
-};
 const EMOTE_FX: Record<string, [string, string]> = {
   akagitsune: ["star", "#ffb74d"],
   yukigistune: ["snow", "#b3e5fc"],
@@ -1422,13 +1384,14 @@ export function emoteFor(skinId: string, petId: string): EmoteDef {
   const seed = si * PETS.length + pi;
   const skin = skinById(skinId);
   const pet = petById(petId);
-  const motion = EMOTE_SKIN[skin.id] ?? "後ろへ回って跳ぶ";
-  const answer = EMOTE_PET[pet.id] ?? "跳ぶ";
   const [fxShape, fxColor] = EMOTE_FX[skin.id] ?? ["star", "#ffd93b"];
   return {
+    // いつものあいさつは全キャラ共通で「立ったまま片手を
+    // 上げて振り、軽く頭を下げる」動き (2026-12-25)。名前も
+    // そのままの言葉にする。
     name: pet.id === "none"
-      ? `${skin.name}の${motion}`
-      : `${skin.name}と${pet.name}の${motion}・${answer}`,
+      ? `${skin.name}の手を振るあいさつ`
+      : `${skin.name}と${pet.name}の手を振るあいさつ`,
     seed,
     duration: 3.0 + (seed % 4) * 0.2,
     figures: [si, pi, seed % 20, (si + pi) % 20],
@@ -1520,114 +1483,6 @@ function keys(v: number, stops: number[]): number {
   const b = stops[i + 1] as number;
   return a + (b - a) * easeIO(at - i);
 }
-
-// The pet's own formation around the fox, before coupling.
-// u runs over the whole routine; the caller warps u by the
-// character's tempo and the pair's phase, so the same pet
-// dances differently beside every character.
-function emotePetFormation(petId: string, u: number): EmotePetFrame {
-  const b = bump(u);
-  const base: EmotePetFrame = {
-    visible: true, dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, facing: 1,
-  };
-  switch (petId) {
-    case "none":
-      return { ...base, visible: false };
-    case "hiyoko": {
-      const a = TAU * 3 * u;
-      return { ...base, dx: 48 * Math.cos(a),
-        dy: -60 + 22 * Math.sin(a), rot: 0.32 * Math.sin(a),
-        sy: 1 + 0.16 * Math.sin(TAU * 6 * u),
-        facing: Math.sin(a) > 0 ? -1 : 1 };
-    }
-    case "yukiusagi":
-      return { ...base,
-        dx: -66 + 132 * easeIO(seg(u, 0.72, 0.96)),
-        dy: -66 * Math.abs(Math.sin(Math.PI * 3 * u)),
-        rot: 0.3 * Math.cos(Math.PI * 3 * u),
-        sx: 0.92, sy: 1.14, facing: u > 0.72 ? 1 : -1 };
-    case "koneko": {
-      const a = TAU * 2 * u;
-      return { ...base, dx: 68 * Math.sin(a),
-        dy: 17 + 15 * Math.sin(2 * a),
-        rot: 0.42 * Math.cos(a),
-        facing: Math.cos(a) >= 0 ? 1 : -1 };
-    }
-    case "dragon": {
-      const a = TAU * 2 * u;
-      return { ...base, dx: 60 * Math.sin(a),
-        dy: -76 + 36 * (1 - Math.cos(a)) / 2,
-        rot: TAU * u, facing: Math.cos(a) >= 0 ? 1 : -1 };
-    }
-    case "kujira":
-      return { ...base, dx: -86 * Math.cos(TAU * u),
-        dy: -34 - 54 * Math.abs(Math.sin(Math.PI * u)),
-        rot: 0.52 * Math.sin(TAU * u), sx: 1.28, sy: 1.12,
-        facing: Math.sin(TAU * u) >= 0 ? 1 : -1 };
-    case "kintori": {
-      const a = TAU * 1.5 * u;
-      const land = easeIO(seg(u, 0.8, 0.97));
-      return { ...base,
-        dx: 80 * Math.cos(a) * (1 - land),
-        dy: (-44 + 40 * Math.sin(a)) * (1 - land) - 66 * land,
-        rot: 0.4 * Math.cos(a) * (1 - land),
-        facing: Math.sin(a) > 0 ? -1 : 1 };
-    }
-    case "mimizuku":
-      return { ...base, dx: 64,
-        dy: -36 + 17 * Math.sin(TAU * 2 * u),
-        rot: -0.48 * Math.sin(TAU * u), facing: -1 };
-    case "kurage":
-      return { ...base, dx: -60, dy: -74 * Math.pow(b, 0.8),
-        rot: 0.14 * Math.sin(TAU * 2 * u),
-        sx: 1 - 0.18 * Math.sin(TAU * 3 * u),
-        sy: 1 + 0.26 * Math.sin(TAU * 3 * u), facing: 1 };
-    case "minikart": {
-      // laps the fox, drifting wide at the corners,
-      // nose swinging into each turn
-      const a = TAU * 2 * u;
-      return { ...base, dx: 82 * Math.sin(a),
-        dy: 18 + 10 * Math.cos(a),
-        rot: 0.34 * Math.cos(a), sx: 1.12, sy: 0.94,
-        facing: Math.cos(a) >= 0 ? 1 : -1 };
-    }
-    case "hotaru": {
-      // a tightening spiral, light pulsing, wings a blur
-      const a = TAU * 4 * u;
-      const r = 66 - 34 * bump(u);
-      return { ...base, dx: r * Math.cos(a),
-        dy: -48 + r * 0.55 * Math.sin(a),
-        rot: 0.5 * Math.sin(a),
-        sx: 1 + 0.22 * Math.sin(TAU * 6 * u),
-        sy: 1 - 0.18 * Math.sin(TAU * 6 * u),
-        facing: Math.sin(a) > 0 ? -1 : 1 };
-    }
-    case "kageko": {
-      // pounce arcs: crouch low, leap over, land, turn
-      const leap = bump((u * 3) % 1);
-      return { ...base,
-        dx: -70 + 140 * easeIO(seg(u, 0.06, 0.94)),
-        dy: 16 - 58 * leap,
-        rot: -0.55 * Math.cos(Math.PI * ((u * 3) % 1)),
-        sx: 1 + 0.18 * leap, sy: 1 - 0.12 * leap,
-        facing: u > 0.94 ? -1 : 1 };
-    }
-    default: {
-      const a = TAU * u;
-      return { ...base, dx: 74 * Math.sin(a),
-        dy: 20 - 11 * Math.cos(a), rot: 0.16 * Math.sin(a),
-        sx: 1.12, sy: 0.94, facing: Math.cos(a) >= 0 ? 1 : -1 };
-    }
-  }
-}
-
-const EMOTE_COUPLING: Record<string, [number, number]> = {
-  hiyoko: [0.3, 0.5], yukiusagi: [-0.6, -0.45],
-  koneko: [0.8, 0], dragon: [-0.4, 0.3],
-  kujira: [0.2, -0.2], kintori: [-0.7, 0.6],
-  mimizuku: [0.5, 0.8], kurage: [0, 0.9], kame: [-0.3, 0],
-  minikart: [-0.5, 0.1], hotaru: [0.15, 0.65], kageko: [0.65, 0.35],
-};
 
 // The whole routine at progress u (0..1). Three acts: a
 // quiet intro at half size, the grammar at full stretch,
@@ -1748,42 +1603,27 @@ export function emoteChoreography(
     armF: null,
     armB: null,
   };
-  // the held weapon re-choreographs the body around it
-  if (weaponId) {
-    const wdef = weaponById(weaponId);
-    const wc = weaponEmoteClass(wdef);
-    const wm = weaponMotionOf(wdef);
-    const wEnv = bump(t) * wm.emoteAmp;
-    const wBeat = wm.emoteBeats;
-    if (wc === "blade") {
-      player.rot += Math.sin(TAU * wBeat * t + wm.emotePhase * TAU) * 0.34 * wEnv;
-      player.dy -= Math.abs(Math.sin(Math.PI * wBeat * t)) * 20 * wEnv;
-      player.pose = segment % 2 === 0 ? "dash" : "jump";
-    } else if (wc === "heavy") {
-      player.rot += keys(t, [0, -0.55, 0.7, -0.4, 0.55, 0]) * wEnv;
-      player.dx += Math.sin(TAU * t + wm.emotePhase * TAU) * 26 * wEnv;
-      player.sy *= 1 - 0.1 * Math.abs(Math.sin(Math.PI * 2 * t)) * wEnv;
-      player.pose = "land";
-    } else if (wc === "spear") {
-      player.dx += bump(seg(t, 0.05, 0.95)) * 44 * wEnv; player.rot += wm.stance * 0.4 * wEnv;
-      player.dy -= 26 * wEnv;
-      player.rot += 0.18 * Math.sin(TAU * 2 * t) * wEnv;
-      player.pose = "dash";
-    } else if (wc === "gun") {
-      player.dx += Math.sin(TAU * wBeat * t + wm.emotePhase * TAU) * 18 * wEnv;
-      player.dy -= Math.abs(Math.sin(Math.PI * wBeat * t)) * 14 * wEnv;
-      player.rot += 0.22 * Math.sin(TAU * wBeat * t) * wEnv;
-      player.pose = "run";
-    } else if (wc === "blast") {
-      player.dy -= Math.abs(Math.sin(Math.PI * Math.max(1, wBeat - 1) * t)) * 42 * wEnv;
-      player.rot += TAU * easeIO(seg(t, 0.55, 0.95)) * wEnv;
-      player.pose = "jump";
-    } else {
-      player.dy -= 38 * wEnv;
-      player.rot += 0.3 * Math.sin(TAU * Math.max(1, wBeat - 1) * t + wm.emotePhase * TAU) * wEnv;
-      player.sx *= 1 + 0.12 * wEnv;
-      player.pose = "glide";
-    }
+  // 武器はエモートの姿勢を変えない (2026-12-25): 以前は武器
+  // ごとに体が浮いたり回ったりし、剣がくるくる回って見えた。
+  // エモート中は武器そのものを描かない（drawPlayer 側）。
+  void weaponId;
+  if (!emoteId) {
+    // いつものあいさつ: 地面に立ったまま片手を上げて振り、
+    // 最後に軽く頭を下げる。浮遊・回転・横移動はしない。
+    const wave = seg(t, 0.06, 0.22) * (1 - seg(t, 0.6, 0.76));
+    const bow = seg(t, 0.64, 0.8) * (1 - seg(t, 0.9, 1));
+    player.dx = 0;
+    player.dy = 9 * bow;
+    player.rot = 0.05 * wave + 0.42 * bow;
+    player.sx = 1;
+    player.sy = 1 - 0.05 * bow;
+    player.pose = bow > 0.35 ? "crouch" : "idle";
+    player.flip = false;
+    // 前側の腕を真上近くまで上げて左右に大きく振る
+    const raised = -1.85 + 0.62 * Math.sin(TAU * t * 3.2);
+    player.armF = raised * wave +
+      (Math.PI / 2 - 0.35 * bow) * (1 - wave);
+    player.armB = Math.PI / 2 + 0.18 * bow;
   }
   // 購入エモートは名前どおりの動きにする (2026-12-25 是正):
   // 以前は体幹の移動・回転だけで、回転系が全部「後ろ回転＋跳躍」
@@ -1799,24 +1639,24 @@ export function emoteChoreography(
     player.sy = 1;
     switch (emoteId) {
       case "beckon": // 手招き: 前へ一歩出て、前腕をくいくい招く
-        player.dx = 34 * hold;
+        player.dx = 42 * hold;
         player.dy = 4 * hold - 3 * Math.abs(Math.sin(TAU * t * 3)) * hold;
         player.rot = 0.12 * hold;
         player.sy = 1 - 0.08 * hold;
         player.pose = "crouch";
-        player.armF = (-0.25 - 0.85 * Math.max(0, Math.sin(TAU * t * 3))) * hold
+        player.armF = (-0.1 - 1.05 * Math.max(0, Math.sin(TAU * t * 3))) * hold
           + (Math.PI / 2) * (1 - hold);
         player.armB = Math.PI / 2 + 0.25 * hold;
         break;
       case "shrug-dance": // 肩すくめ: その場で両腕を開き、肩をすくめて首をかしげる
         player.dx = 0;
         player.dy = 3 * hold;
-        player.rot = 0.34 * Math.sin(TAU * t * 2) * hold;
+        player.rot = 0.42 * Math.sin(TAU * t * 2) * hold;
         player.sy = 1 - 0.13 * hold;
         player.sx = 1 + 0.1 * hold;
         player.pose = "idle";
-        player.armF = -0.62 * hold + (Math.PI / 2) * (1 - hold);
-        player.armB = -2.52 * hold + (Math.PI / 2) * (1 - hold);
+        player.armF = -0.75 * hold + (Math.PI / 2) * (1 - hold);
+        player.armB = -2.39 * hold + (Math.PI / 2) * (1 - hold);
         break;
       case "doya-hop": { // 高く跳ぶ: ためて一度だけ一番高く、両腕真上
         const air = bump(seg(t, 0.18, 0.86));
@@ -1913,21 +1753,22 @@ export function emoteChoreography(
         break;
     }
   }
-  // the pet dances to the character's tempo, phase-shifted
-  // by the pair, so its formation is re-timed per partner
-  const petU = clamp01(
-    0.5 + (t - 0.5) * (0.8 + tempo / 14) + (phase - 0.5) * 0.14,
-  );
-  const pet = emotePetFormation(petId, petU);
-  if (pet.visible) {
-    const [cx, cy] = EMOTE_COUPLING[petId] ?? [0, 0];
-    pet.dx = mirror * (pet.dx * amp + player.dx * cx / Math.max(0.5, amp));
-    pet.dy = pet.dy * amp + player.dy * cy;
-    pet.sx *= 1 + 0.1 * Math.sin(TAU * beat);
-    pet.sy *= 1 - 0.08 * Math.sin(TAU * beat);
-    player.dx += pet.dx * 0.05 * bump(t);
-    player.rot += (pet.dx > 0 ? 1 : -1) * 0.04 * bump(t);
-  }
+  // ペットはエモート中、横の地面に立って小さく跳ねる・頭を
+  // 下げるだけにする (2026-12-25): 以前は頭のまわりを回る・
+  // 円軌道で、回らない名前のエモートまで回って見えた。
+  const pet: EmotePetFrame = petId === "none"
+    ? { visible: false, dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, facing: 1 }
+    : {
+        visible: true,
+        dx: 58,
+        dy: 16 - Math.min(24, Math.max(0, -player.dy) * 0.22) -
+          (!emoteId
+            ? 7 * seg(t, 0.06, 0.22) * (1 - seg(t, 0.6, 0.76)) *
+              Math.abs(Math.sin(TAU * t * 3.2))
+            : 0),
+        rot: Math.max(-0.4, Math.min(0.4, player.rot * 0.35)),
+        sx: 1, sy: 1, facing: -1,
+      };
   return { segment, figure: def.figures[segment] as number, player, pet };
 }
 
@@ -16457,7 +16298,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!this.emoteActive) return null;
     return emoteChoreography(
       this.save.skin, this.save.pet, this.emoteT / this.emoteDur,
-      this.heldWeaponId(), this.emoteVariant,
+      "", this.emoteVariant,
     );
   }
 
@@ -18627,7 +18468,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   ) {
     const arm = (shoulderX: number, ang: number | null) => {
       if (ang === null) return;
-      const len = 27;
+      const len = 36;
       this.drawArm(
         cx + facing * shoulderX, cy + 3,
         cx + facing * (shoulderX + Math.cos(ang) * len),
@@ -34650,8 +34491,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     // tower, arena, practice, mid-glide — never only for
     // the instant of the swing; a gun shows where it can
     // fire, and either dances during an emote
-    if (((this.inArena || this.inPractice) || eframe ||
+    // エモート再生中は武器を描かない (2026-12-25)。終了・
+    // 移動キャンセル後は元の表示に戻る。決闘中は変えない。
+    if (((this.inArena || this.inPractice) ||
         (isMelee(heldDef) && this.started)) &&
+        (!eframe || this.inArena) &&
         !this.spectating && !this.pvpDead()) {
       const def = heldDef;
       const recoil = Math.max(0, this.fireCd - def.cd + 0.12) * 40 *
