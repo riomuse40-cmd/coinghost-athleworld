@@ -781,18 +781,182 @@ function WeaponShop({
   );
 }
 
-// Terrain minimap: the current floor's real shape —
-// ground, shelves, clouds, walls and spike beds as
-// rectangles read off the scene (cached in the game, so
-// this only paints), windowed around the fox so it
-// follows movement and branches (upper shelves over the
-// ground route) stay readable. The workshop marker sits
-// at its true place; picking it moves the fox there.
+// ---- 地図の描画（ミニマップとMキー地図で共用） ----
+// 地形は実シーンの矩形そのもの、色はその階のテーマ
+// そのもの（空・遠景・地面の胴と象牙の上面・足場の
+// 胴と上面・金の縁）。抽象化した線画にはしない。
+// 縮小は縦横同率だけを使うので、形は地形と相似。
+type MapTheme = HudState["mini"]["theme"];
+type MapRect = { x: number; y: number; w: number; h: number; k: string };
+
+function mapPaint(k: string, t: MapTheme): { body: string; top: string } {
+  switch (k) {
+    case "ground": return { body: t.ground, top: t.groundTop };
+    case "platform": return { body: t.plat, top: t.platTop };
+    case "brick": return { body: t.deep, top: t.trim };
+    case "cloud": return { body: "#dceef7", top: "#ffffff" };
+    case "ice": return { body: "#a8d8ee", top: "#eaf9ff" };
+    case "block": return { body: "#a8841c", top: "#e3c565" };
+    case "seal": return { body: "#5d5344", top: "#9a8c74" };
+    default: return { body: t.plat, top: t.platTop };
+  }
+}
+
+// 空のグラデーション＋遠景色の下部フェード＋星屑。
+// 星屑の位置は階番号から決定的に作る（毎回同じ空）。
+function MapSky({ id, t, x, y, w, h, seed, dotR }: {
+  id: string; t: MapTheme; x: number; y: number;
+  w: number; h: number; seed: number; dotR: number;
+}) {
+  const stars: { cx: number; cy: number; r: number; o: number }[] = [];
+  let s = (seed * 2654435761) >>> 0;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 46; i++)
+    stars.push({
+      cx: x + rnd() * w, cy: y + rnd() * h * 0.72,
+      r: dotR * (0.6 + rnd() * 0.9), o: 0.25 + rnd() * 0.55,
+    });
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${id}Sky`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={t.skyTop} />
+          <stop offset="1" stopColor={t.skyBot} />
+        </linearGradient>
+        <linearGradient id={`${id}Far`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={t.far} stopOpacity="0" />
+          <stop offset="1" stopColor={t.far} stopOpacity="0.55" />
+        </linearGradient>
+      </defs>
+      <rect x={x} y={y} width={w} height={h} fill={`url(#${id}Sky)`} />
+      <rect x={x} y={y + h * 0.45} width={w} height={h * 0.55}
+        fill={`url(#${id}Far)`} />
+      {stars.map((st, i) => (
+        <circle key={i} cx={st.cx} cy={st.cy} r={st.r}
+          fill="#fff8e1" opacity={st.o} />
+      ))}
+    </>
+  );
+}
+
+// 地形矩形: 胴＋上面の帯＋右側の陰。棘は三角の列。
+function MapTerrain({ rects, t }: { rects: MapRect[]; t: MapTheme }) {
+  return (
+    <>
+      {rects.map((r, i) => {
+        if (r.k === "spike") {
+          const teeth: string[] = [];
+          const step = 64;
+          for (let tx = r.x; tx < r.x + r.w; tx += step)
+            teeth.push(
+              `${tx},${r.y + r.h} ${Math.min(tx + step / 2, r.x + r.w)},${r.y} ${Math.min(tx + step, r.x + r.w)},${r.y + r.h}`);
+          return (
+            <polygon key={i} points={teeth.join(" ")}
+              fill="#e57373" stroke="#b71c1c" strokeWidth="6" />
+          );
+        }
+        const p = mapPaint(r.k, t);
+        const topH = Math.min(30, Math.max(9, r.h * 0.3));
+        return (
+          <g key={i}>
+            <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={p.body} />
+            {r.h > 26 && (
+              <rect x={r.x} y={r.y} width={r.w} height={topH} fill={p.top} />
+            )}
+            {r.w > 150 && r.h > 90 && (
+              <rect x={r.x + r.w - Math.min(20, r.w * 0.07)} y={r.y + topH}
+                width={Math.min(20, r.w * 0.07)} height={r.h - topH}
+                fill={t.deep} opacity="0.45" />
+            )}
+            {r.k === "brick" && (
+              <rect x={r.x} y={r.y} width={r.w} height={Math.min(12, r.h)}
+                fill={t.trim} opacity="0.9" />
+            )}
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+// 現在地: 金の二重輪＋橙の菱形＋名札。scaleは表示倍率
+// の逆数側（全体図では大きく、詳細では小さく）。
+function MapHere({ x, y, s, label }: {
+  x: number; y: number; s: number; label?: boolean;
+}) {
+  const r = 92 * s;
+  return (
+    <g pointerEvents="none">
+      <circle cx={x} cy={y} r={r * 1.55} fill="none"
+        stroke="#e3c565" strokeWidth={13 * s} opacity="0.55" />
+      <circle cx={x} cy={y} r={r} fill="#f57c00"
+        stroke="#fff8e1" strokeWidth={20 * s} />
+      <polygon
+        points={`${x},${y - r * 0.52} ${x + r * 0.52},${y} ${x},${y + r * 0.52} ${x - r * 0.52},${y}`}
+        fill="#fff3d6" />
+      {label && (
+        <g>
+          <rect x={x - 215 * s} y={y - r * 2.9} width={430 * s}
+            height={128 * s} rx={64 * s} fill="#0d1230" opacity="0.88"
+            stroke="#c9a227" strokeWidth={8 * s} />
+          <text x={x} y={y - r * 2.9 + 90 * s} textAnchor="middle"
+            fontSize={88 * s} fontWeight="900" fill="#ffd98a">
+            いまここ
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
+
+// 工房の印: 金の菱形＋名札。到達済みの工房だけに出し、
+// 押すとその工房へ移動する（地図移動は工房のみ）。
+function MapWorkshop({ x, y, s, onPick, name, label = true, labelBelow }: {
+  x: number; y: number; s: number; name: string;
+  onPick?: () => void; label?: boolean; labelBelow?: boolean;
+}) {
+  const r = 78 * s;
+  return (
+    <g role={onPick ? "button" : undefined}
+      aria-label={onPick ? `${name}へ移動` : undefined}
+      style={onPick ? { cursor: "pointer" } : undefined}
+      onClick={onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
+      <circle cx={x} cy={y} r={r * 2.1} fill="transparent" />
+      <polygon
+        points={`${x},${y - r} ${x + r * 0.78},${y} ${x},${y + r} ${x - r * 0.78},${y}`}
+        fill="#e3c565" stroke="#7a5c10" strokeWidth={11 * s} />
+      <circle cx={x} cy={y} r={r * 0.3} fill="#0d1230" />
+      {label && (
+        <>
+          <rect x={x - 150 * s}
+            y={labelBelow ? y + r + 36 * s : y - r - 150 * s}
+            width={300 * s} height={118 * s} rx={59 * s}
+            fill="#0d1230" opacity="0.88"
+            stroke="#c9a227" strokeWidth={8 * s} />
+          <text x={x}
+            y={(labelBelow ? y + r + 36 * s : y - r - 150 * s) + 84 * s}
+            textAnchor="middle" fontSize={82 * s} fontWeight="900"
+            fill="#ffe9a8">
+            工房
+          </text>
+        </>
+      )}
+    </g>
+  );
+}
+
+// Terrain minimap: the current floor's real shape and
+// colours, windowed around the fox so it follows movement
+// and branches (upper shelves over the ground route) stay
+// readable. The workshop marker sits at its true place;
+// picking it moves the fox there. Unreached spots and
+// unopened features never appear.
 function MiniMap({ hud, tall, onSpot }: {
   hud: HudState | null; tall?: boolean;
   onSpot?: (kind: "workshop" | "door" | "explore", floorId: number) => void;
 }) {
   const mini = hud?.mini;
+  const gid = useRef(`mm${Math.random().toString(36).slice(2, 8)}`).current;
   // the fox dot and window glide between HUD samples
   // (requestAnimationFrame interpolation) instead of
   // stepping at the HUD emit rate — the old map juddered
@@ -822,25 +986,21 @@ function MiniMap({ hud, tall, onSpot }: {
   const spy = miniSmooth.current.init ? miniSmooth.current.y : mini.py;
   // uniform scale only: the window keeps the container's
   // aspect, so terrain is a true similar reduction. The
-  // window is wide (1600x1120 world px in a 160x112 box)
-  // so more of the floor reads left-to-right at once.
-  const VW = tall ? 3600 : 1600;
+  // window is wide (1600x1120 world px) so more of the
+  // floor reads left-to-right at once.
+  const VW = tall ? 5200 : 1600;
   const VH = tall ? mini.height : 1120;
   const vx = Math.max(mini.left,
     Math.min(mini.left + mini.width - VW, spx - VW / 2));
   const vy = Math.max(mini.top,
     Math.min(mini.top + mini.height - VH, spy - VH / 2));
-  const color: Record<string, string> = {
-    ...FLOOR_TONE, platform: "#d8cdb2", cloud: "#eaf6fb",
-    block: "#e3c565", ice: "#cfeefb", seal: "#8d8272",
-    spike: "#ef5350",
-  };
-  const sky = mini.floors.find((f) => f.id === mini.floorId);
-  const spots = mini.spots.filter((sp) => sp.floorId === mini.floorId);
+  const t = mini.theme;
+  const spots = mini.spots.filter(
+    (sp) => sp.floorId === mini.floorId && sp.reached);
   // 壁の向こうは見せない: 自分と地形の間に高い壁があれば隠す
   const walls = mini.terrain.filter((r) =>
     r.k === "brick" && r.h >= 300 && r.w <= 90);
-  const occludedByWall = (r: { x: number; y: number; w: number; h: number }) => {
+  const occludedByWall = (r: MapRect) => {
     const rcx = r.x + r.w / 2;
     if (Math.abs(rcx - spx) < 120) return false;
     return walls.some((w) => {
@@ -852,79 +1012,97 @@ function MiniMap({ hud, tall, onSpot }: {
   };
   return (
     <svg viewBox={`${vx} ${vy} ${VW} ${VH}`}
-      className={tall ? "h-44 w-full" : "h-full w-full"}
+      className={tall ? "mx-auto block h-44 max-w-full" : "h-full w-full"}
+      style={{
+        background: `linear-gradient(180deg, ${t.skyTop}, ${t.skyBot})`,
+        ...(tall ? { aspectRatio: `${VW} / ${VH}` } : {}),
+      }}
       preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="ミニマップ。地形の形と現在地、工房">
-      <defs>
-        <linearGradient id="miniSky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={sky?.skyTop ?? "#0d1230"} />
-          <stop offset="1" stopColor={sky?.skyBot ?? "#0d1230"} />
-        </linearGradient>
-      </defs>
-      <rect x={vx} y={vy} width={VW} height={VH} fill="url(#miniSky)" />
-      {mini.terrain
-        .filter((r) => r.x + r.w > vx && r.x < vx + VW && !occludedByWall(r))
-        .map((r, i) => (
-          <rect key={i} x={r.x} y={r.y} width={r.w}
-            height={r.h}
-            fill={color[r.k] ?? "#8d9bb5"}
-            opacity={r.k === "ground" ? 0.95 : 0.8} />
-        ))}
+      <MapSky id={gid} t={t} x={vx} y={vy} w={VW} h={VH}
+        seed={mini.floorId} dotR={tall ? 13 : 7} />
+      <MapTerrain t={t} rects={mini.terrain.filter(
+        (r) => r.x + r.w > vx && r.x < vx + VW && !occludedByWall(r))} />
       {spots.map((sp) => (
-        <g key={sp.kind} opacity={sp.reached ? 1 : 0.35}
-          role={sp.reached && onSpot ? "button" : undefined}
-          aria-label={sp.reached
-            ? `${sp.label}へ移動` : `${sp.label}は未到達`}
-          style={sp.reached && onSpot ? { cursor: "pointer" } : undefined}
-          onClick={sp.reached && onSpot ? (e) => {
-            e.stopPropagation();
-            onSpot(sp.kind, sp.floorId);
-          } : undefined}>
-          <circle cx={sp.x} cy={sp.y - 90} r="150" fill="transparent" />
-          <circle cx={sp.x} cy={sp.y - 90} r="52"
-            fill="#ffd93b"
-            stroke="#0d1230" strokeWidth="14" />
-          <text x={sp.x} y={sp.y - 150} textAnchor="middle"
-            fontSize="92" fontWeight="900" fill="#ffffff">
-            工房
-          </text>
-        </g>
+        <MapWorkshop key={sp.kind} x={sp.x} y={sp.y - 120}
+          s={tall ? 1.7 : 0.72} name={sp.label}
+          onPick={onSpot ? () => onSpot(sp.kind, sp.floorId) : undefined} />
       ))}
-      <circle cx={spx} cy={spy - 60} r="58"
-        fill="#f57c00" stroke="#ffffff" strokeWidth="18" />
+      <MapHere x={spx} y={spy - 60} s={tall ? 1.5 : 0.62} />
     </svg>
   );
 }
 
-// 星屑の塔の地図: the floor the fox is on fills the main
-// view, drawn from its real terrain rectangles over that
-// floor's real sky colours. Reached floors sit in a row
-// above it; picking one swaps the main view to that
-// floor's similar terrain, and the current floor's button
-// brings the view back. Unreached floors (and the duel
-// arena before it is found) never appear in the row.
-const FLOOR_TONE: Record<string, string> = {
-  ground: "#e8ddc4", platform: "#e8ddc4", brick: "#b8a888",
-};
+// 星屑の塔の地図: 現在の階がメイン。全体図は階の全幅を
+// 枠内に収めた正確な縮小（背景色・地形色まで実物）、
+// その下の詳細図は読みやすい倍率で横に辿れる。全体図
+// の金の窓が詳細図の表示範囲で、全体図を押すと詳細図
+// がその場所へ寄る。到達済みの階だけを選べ、未到達の
+// 階と未開放の要素はどこにも出ない。地図からの
+// 移動は工房の印だけ。
 function floorLabel(id: number) {
   return id === 8 ? "頂上・星冠" : id === 7 ? "星屑の秘回廊" : `${id}階`;
 }
-function CathedralMap({ hud }: { hud: HudState | null }) {
+const MAP_LEGEND: [string, string][] = [
+  ["ground", "地面"], ["platform", "足場"], ["cloud", "雲"],
+  ["ice", "氷"], ["brick", "壁"], ["block", "宝箱の棚"],
+  ["seal", "封印"], ["spike", "棘"],
+];
+function CathedralMap({ hud, onSpot }: {
+  hud: HudState | null;
+  onSpot?: (kind: "workshop" | "door" | "explore", floorId: number) => void;
+}) {
   const floors = [...(hud?.mini.floors ?? [])].sort((a, b) => a.id - b.id);
   const [picked, setPicked] = useState<number | null>(null);
-  const tone: Record<string, string> = {
-    ...FLOOR_TONE, platform: "#d8cdb2",
-    seal: "#8d8272", cloud: "#eaf6fb", ice: "#cfeefb",
-    block: "#e3c565", spike: "#ef5350",
-  };
-  if (!floors.length)
-    return <p className="text-[15px] font-bold text-white/70">地図は塔に入ると描かれる</p>;
+  const detailRef = useRef<HTMLDivElement | null>(null);
+  const windowRef = useRef<SVGRectElement | null>(null);
+  const gid = useRef(`cm${Math.random().toString(36).slice(2, 8)}`).current;
   const currentId = hud?.mini.floorId;
   const shown = floors.find((f) => f.id === picked)
     ?? floors.find((f) => f.id === currentId)
-    ?? floors[0]!;
+    ?? floors[0];
+  const shownId = shown?.id;
+  const isCurrent = !!shown && shown.id === currentId;
+  // 詳細図の初期位置: 現在の階は狐の場所、別の階は工房
+  useEffect(() => {
+    const el = detailRef.current;
+    if (!el || !shown) return;
+    const targetX = isCurrent && hud
+      ? hud.mini.px
+      : (hud?.mini.spots.find(
+          (sp) => sp.floorId === shown.id && sp.reached)?.x
+        ?? shown.left + shown.width * 0.08);
+    const frac = (targetX - shown.left) / shown.width;
+    el.scrollLeft = Math.max(0,
+      frac * el.scrollWidth - el.clientWidth / 2);
+    syncWindow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownId]);
+  if (!floors.length || !shown)
+    return <p className="text-[15px] font-bold text-white/70">地図は塔に入ると描かれる</p>;
+  const t: MapTheme = shown;
+  const workshop = hud?.mini.spots.find(
+    (sp) => sp.floorId === shown.id && sp.reached);
+  const kinds = new Set(shown.terrain.map((r) => r.k));
+  function syncWindow() {
+    const el = detailRef.current, win = windowRef.current;
+    if (!el || !win || !shown) return;
+    const frac = el.scrollWidth > 0 ? el.clientWidth / el.scrollWidth : 1;
+    const leftFrac = el.scrollWidth > 0 ? el.scrollLeft / el.scrollWidth : 0;
+    win.setAttribute("x", String(shown.left + leftFrac * shown.width));
+    win.setAttribute("width", String(Math.max(240, frac * shown.width)));
+  }
+  const jumpDetail = (e: React.MouseEvent<SVGSVGElement>) => {
+    const el = detailRef.current;
+    if (!el) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+    el.scrollLeft = Math.max(0,
+      frac * el.scrollWidth - el.clientWidth / 2);
+    syncWindow();
+  };
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2.5">
       <div className="flex flex-wrap items-center gap-1.5"
         role="group" aria-label="地図に表示する階">
         {floors.map((f) => (
@@ -933,12 +1111,16 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
             aria-pressed={shown.id === f.id}
             className={`h-10 rounded-full px-3.5 text-[14.5px] font-black ${
               shown.id === f.id
-                ? "bg-[#e3c565] text-[#3d2f08]"
+                ? "bg-gradient-to-b from-[#f2dd9a] to-[#c9a227] text-[#3d2f08] ring-1 ring-[#ffe9a8]"
                 : "bg-white/10 text-white ring-1 ring-[#c9a227]/60 active:bg-white/20"
             }`}
             onClick={() => setPicked(f.id === currentId ? null : f.id)}>
             {floorLabel(f.id)}
-            {f.id === currentId && <span className="ml-1 text-[12px]">いまここ</span>}
+            {f.id === currentId && (
+              <span className="ml-1.5 rounded-full bg-[#f57c00] px-1.5 py-0.5 text-[11px] text-white">
+                いまここ
+              </span>
+            )}
           </button>
         ))}
         {picked !== null && picked !== currentId && (
@@ -950,33 +1132,87 @@ function CathedralMap({ hud }: { hud: HudState | null }) {
           </button>
         )}
       </div>
-      <figure className="cg-map-frame overflow-hidden">
-        <div className="overflow-x-auto">
-        <svg viewBox={`${shown.left} ${shown.top} ${shown.width} ${shown.height}`}
-          className="block" style={{ height: "18rem", width: `max(100%, calc(18rem * ${shown.width} / ${shown.height}))` }} preserveAspectRatio="xMidYMid meet"
-          role="img"
-          aria-label={`${floorLabel(shown.id)}の地形と背景色をそのまま描いた地図`}>
-          <defs>
-            <linearGradient id={`floorSky${shown.id}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor={shown.skyTop} />
-              <stop offset="1" stopColor={shown.skyBot} />
-            </linearGradient>
-          </defs>
-          <rect x={shown.left} y={shown.top} width={shown.width} height={shown.height}
-            fill={`url(#floorSky${shown.id})`} />
-          {shown.terrain.map((r, i) => (
-            <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h}
-              fill={tone[r.k] ?? "#d8cdb2"} opacity={0.95} />
-          ))}
-          {hud && hud.mini.floorId === shown.id && (
-            <circle cx={hud.mini.px} cy={hud.mini.py - 60} r="90"
-              fill="#f57c00" stroke="#ffffff" strokeWidth="26" />
-          )}
-        </svg>
+      <figure className="cg-map-frame relative overflow-hidden bg-[#0a0f28] p-2">
+        <span aria-hidden className="pointer-events-none absolute left-1.5 top-1.5 z-10 h-2 w-2 rotate-45 bg-[#e3c565]" />
+        <span aria-hidden className="pointer-events-none absolute right-1.5 top-1.5 z-10 h-2 w-2 rotate-45 bg-[#e3c565]" />
+        <span aria-hidden className="pointer-events-none absolute bottom-1.5 left-1.5 z-10 h-2 w-2 rotate-45 bg-[#e3c565]" />
+        <span aria-hidden className="pointer-events-none absolute bottom-1.5 right-1.5 z-10 h-2 w-2 rotate-45 bg-[#e3c565]" />
+        <div className="flex items-baseline justify-between px-1 pb-1.5">
+          <span className="font-display text-[17px] font-black tracking-wide text-[#f2dd9a]">
+            {floorLabel(shown.id)}・全体図
+          </span>
+          <span className="text-[12.5px] font-bold text-white/60">
+            全体図を押すと詳細図が寄る
+          </span>
         </div>
-        <figcaption className="flex items-center justify-between bg-[#0d1230] px-2.5 py-1.5 text-[15px] font-black text-[#e8ddc4]">
-          <span>{floorLabel(shown.id)}</span>
-          {hud?.mini.floorId === shown.id && <span className="text-[#ffb74d]">いまここ</span>}
+        <svg viewBox={`${shown.left} ${shown.top} ${shown.width} ${shown.height}`}
+          className="block w-full cursor-pointer rounded-md ring-1 ring-[#c9a227]/50"
+          style={{
+            aspectRatio: `${shown.width} / ${shown.height}`,
+            background: `linear-gradient(180deg, ${t.skyTop}, ${t.skyBot})`,
+          }}
+          preserveAspectRatio="xMidYMid meet" role="img"
+          aria-label={`${floorLabel(shown.id)}の全体図。地形と背景色をそのまま縮小した同じ形`}
+          onClick={jumpDetail}>
+          <MapSky id={`${gid}o`} t={t} x={shown.left} y={shown.top}
+            w={shown.width} h={shown.height} seed={shown.id} dotR={26} />
+          <MapTerrain rects={shown.terrain} t={t} />
+          {workshop && (
+            <MapWorkshop x={workshop.x} y={workshop.y - 260} s={4.2}
+              name={workshop.label} label={false} />
+          )}
+          {isCurrent && hud && (
+            <MapHere x={hud.mini.px} y={hud.mini.py - 120} s={3.6} />
+          )}
+          <rect ref={windowRef} x={shown.left} y={shown.top + 30}
+            width={shown.width * 0.1} height={shown.height - 60}
+            fill="rgba(227,197,101,0.10)" stroke="#e3c565"
+            strokeWidth="34" rx="60" pointerEvents="none" />
+        </svg>
+        <div ref={detailRef} onScroll={syncWindow}
+          className="mt-2 overflow-x-auto rounded-md ring-1 ring-[#c9a227]/50">
+          <svg viewBox={`${shown.left} ${shown.top} ${shown.width} ${shown.height}`}
+            className="block" style={{
+              height: "16rem",
+              width: `max(100%, calc(16rem * ${shown.width} / ${shown.height}))`,
+              background: `linear-gradient(180deg, ${t.skyTop}, ${t.skyBot})`,
+            }}
+            preserveAspectRatio="xMidYMid meet" role="img"
+            aria-label={`${floorLabel(shown.id)}の詳細図。地形と背景色をそのまま描いた地図`}>
+            <MapSky id={`${gid}d`} t={t} x={shown.left} y={shown.top}
+              w={shown.width} h={shown.height} seed={shown.id} dotR={8} />
+            <MapTerrain rects={shown.terrain} t={t} />
+            {workshop && (
+              <MapWorkshop x={workshop.x} y={workshop.y - 150} s={1.15}
+                name={workshop.label}
+                label={!(isCurrent && hud &&
+                  Math.abs(hud.mini.px - workshop.x) < 760)}
+                onPick={onSpot
+                  ? () => onSpot("workshop", shown.id) : undefined} />
+            )}
+            {isCurrent && hud && (
+              <MapHere x={hud.mini.px} y={hud.mini.py - 70} s={1.05} label />
+            )}
+          </svg>
+        </div>
+        <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2">
+          <span className="font-display text-[16px] font-black text-[#e8ddc4]">
+            {floorLabel(shown.id)}
+          </span>
+          {isCurrent && (
+            <span className="rounded-full bg-[#f57c00] px-2 py-0.5 text-[12px] font-black text-white">
+              いまここ
+            </span>
+          )}
+          <span className="ml-auto flex flex-wrap gap-x-2.5 gap-y-0.5 text-[12px] font-bold text-white/65">
+            {MAP_LEGEND.filter(([k]) => kinds.has(k)).map(([k, label]) => (
+              <span key={k} className="inline-flex items-center gap-1">
+                <span aria-hidden className="inline-block h-2.5 w-3.5 rounded-[3px] ring-1 ring-white/30"
+                  style={{ background: k === "spike" ? "#e57373" : mapPaint(k, t).top }} />
+                {label}
+              </span>
+            ))}
+          </span>
         </figcaption>
       </figure>
       {hud?.duelFound && (
@@ -4617,7 +4853,7 @@ export function App() {
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
           style={started && !panelOpen ? undefined : { display: "none" }}
-          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[8.5rem] w-48 overflow-hidden bg-[#0d1230]/80 active:bg-[#0d1230] [@media(max-height:720px)]:h-28 [@media(max-height:720px)]:w-40"
+          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[7.7rem] w-44 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:h-36 sm:w-52 [@media(max-height:720px)]:h-28 [@media(max-height:720px)]:w-40"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -6326,7 +6562,7 @@ export function App() {
                 </button>
               </div>
               <div className="mt-3">
-                <CathedralMap hud={hud} />
+                <CathedralMap hud={hud} onSpot={teleportToSpot} />
               </div>
               <div className="mt-3 rounded-2xl bg-white/8 px-3.5 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="text-[17px] font-black text-[#e3c565]">ミニマップから移動</div>

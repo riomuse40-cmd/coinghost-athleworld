@@ -4999,12 +4999,26 @@ export interface HudState {
     px: number; py: number; floorId: number;
     left: number; top: number; width: number; height: number;
     terrain: { x: number; y: number; w: number; h: number; k: string }[];
-    // every discovered floor's real terrain and sky colours,
-    // for the M-key map (undiscovered floors are absent)
+    // the current floor's real theme colours, so the
+    // minimap is the terrain itself reduced — sky, far
+    // backdrop, ground body and its ivory top, platform
+    // body and top, gilded trim — never flat beige slabs
+    theme: {
+      skyTop: string; skyBot: string; far: string;
+      ground: string; groundTop: string;
+      plat: string; platTop: string;
+      accent: string; deep: string; trim: string;
+    };
+    // every discovered floor's real terrain and theme
+    // colours, for the M-key map (undiscovered floors
+    // are absent, so nothing unreached can leak)
     floors: {
       id: number; left: number; top: number;
       width: number; height: number;
-      skyTop: string; skyBot: string;
+      skyTop: string; skyBot: string; far: string;
+      ground: string; groundTop: string;
+      plat: string; platTop: string;
+      accent: string; deep: string; trim: string;
       terrain: { x: number; y: number; w: number; h: number; k: string }[];
     }[];
     spots: {
@@ -16257,14 +16271,25 @@ if ((this.save.quality === "auto" || this.normal) &&
         // inside the map, not clipped at its bottom edge
         height: FLOOR_H + 340,
         skyTop: theme.skyTop, skyBot: theme.skyBot,
+        far: theme.far, ground: theme.ground,
+        groundTop: theme.groundTop, plat: theme.plat,
+        platTop: theme.platTop, accent: theme.accent,
+        deep: theme.deep, trim: theme.trim,
         terrain: this.miniTerrain(fid),
       });
     }
+    const cur = themeAt(fy - 10);
     return {
       px: this.px + PW / 2, py: this.py + PH,
       floorId: id, left, top: fy - bandH,
       width, height: bandH + 340,
       terrain: this.miniTerrain(id), floors,
+      theme: {
+        skyTop: cur.skyTop, skyBot: cur.skyBot, far: cur.far,
+        ground: cur.ground, groundTop: cur.groundTop,
+        plat: cur.plat, platTop: cur.platTop,
+        accent: cur.accent, deep: cur.deep, trim: cur.trim,
+      },
       spots: this.miniSpots(),
     };
   }
