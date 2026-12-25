@@ -3002,6 +3002,9 @@ export interface SaveData {
     summons: number;
   };
   muted: boolean;
+  // 効果音の音量 0..1（消音とは独立。設定画面と
+  // カートのポーズ画面で同じ保存経路を使う）
+  volume: number;
   // glide auto-open switch (V key / HUD button / settings):
   // OFF means an airborne ↑ never opens the wings, so air
   // jumps and held-↑ bouncing stay exactly as they are
@@ -3567,6 +3570,7 @@ export function defaultSave(): SaveData {
     lifeEarned: 0,
     stats: { clears: 0, lowerClears: 0, earned: 0, bonks: 0, summons: 0 },
     muted: false,
+    volume: 1,
     glideAuto: true,
     techOff: [],
     skin: "akagitsune",
@@ -4421,6 +4425,9 @@ export function normalizeSave(raw: unknown): SaveData {
       summons: r.stats?.summons ?? 0,
     },
     muted: !!r.muted,
+    volume: typeof r.volume === "number" && Number.isFinite(r.volume)
+      ? Math.max(0, Math.min(1, r.volume))
+      : 1,
     glideAuto: r.glideAuto !== false, // old saves start ON
     techOff: Array.isArray(r.techOff)
       ? [...new Set((r.techOff as unknown[]).map((id) =>
@@ -5226,6 +5233,7 @@ export interface HudState {
   arenaCount: number; // fighters in the arena right now
   quality: QualityMode;
   kartQuality: KartQuality;
+  volume: number; // 効果音の音量 0..1
   fps: number; // measured frame rate while playing (0 before start)
   inputMs: number; // press->pixels latency EMA, 0 before first press
   inputMaxMs: number; // worst recent press->pixels sample (decaying)
@@ -16094,6 +16102,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const keep = {
       quality: this.save.quality,
       kartQuality: this.save.kartQuality,
+      volume: this.save.volume,
       techOff: this.save.techOff,
     };
     this.save = { ...granted, ...keep };
@@ -16269,6 +16278,17 @@ if ((this.save.quality === "auto" || this.normal) &&
   setMuted(m: boolean) {
     this.save.muted = m;
     this.dirty();
+  }
+
+  // 効果音の音量（設定画面とカートのポーズ画面で共通）。
+  // 消音とは独立で、0にしても消音の切替は変わらない。
+  setVolume(v: number) {
+    const next = Number.isFinite(v)
+      ? Math.max(0, Math.min(1, v)) : 1;
+    if (this.save.volume === next) return;
+    this.save.volume = next;
+    this.dirty();
+    this.emitHud();
   }
 
   // 滑空の自動発動 ON/OFF (V key, the HUD pill, settings).
@@ -20833,6 +20853,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const keep = {
       quality: this.save.quality,
       kartQuality: this.save.kartQuality,
+      volume: this.save.volume,
       prettyScale: this.save.prettyScale,
     };
     this.save = { ...defaultSave(), ...keep };
@@ -20946,6 +20967,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       totalShards: this.save.totalShards + gain,
       rebirthPerks: this.save.rebirthPerks,
       muted: this.save.muted,
+      volume: this.save.volume,
       glideAuto: this.save.glideAuto,
       techOff: this.save.techOff,
       skin: this.save.skin,
@@ -23054,14 +23076,14 @@ if ((this.save.quality === "auto" || this.normal) &&
 
   // ----- sound -----
   private tone(f0: number, f1: number, dur: number, type: OscillatorType, vol = 0.12, delay = 0) {
-    if (!this.audio || this.save.muted) return;
+    if (!this.audio || this.save.muted || this.save.volume <= 0) return;
     const t0 = this.audio.currentTime + delay;
     const osc = this.audio.createOscillator();
     const gain = this.audio.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(f0, t0);
     osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t0 + dur);
-    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.setValueAtTime(vol * this.save.volume, t0);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     osc.connect(gain).connect(this.audio.destination);
     osc.start(t0);
@@ -25936,6 +25958,7 @@ if ((this.save.quality === "auto" || this.normal) &&
               .filter((f) => this.fighterOnMyMap(f.mode)).length + 1,
       quality: this.save.quality,
       kartQuality: this.save.kartQuality,
+      volume: this.save.volume,
       fps: this.started ? Math.round(1 / Math.max(0.001, this.frameEma)) : 0,
       inputMs: this.inputSamples ? Math.round(this.inputLatencyEma) : 0,
       // cg-input-max-2355: average alone hides the spikes a
@@ -26047,7 +26070,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           hud.bulk.options.map((o) =>
             `${o.count}@${Math.round(o.totalLog * 1e6)}`).join(",")
         : "",
-      hud.altarLv, hud.quality, hud.kartQuality,
+      hud.altarLv, hud.quality, hud.kartQuality, hud.volume,
       hud.inPractice ? 1 : 0,
       // cg-hudemit-0601: flat modes quantize the noisy
       // telemetry buckets far coarser — fps/input/drawMs

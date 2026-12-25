@@ -6421,6 +6421,31 @@ export function App() {
                   {muted ? "消えている" : "出ている"}
                 </button>
               </div>
+              <div className="mt-3 rounded-2xl bg-[#eceff1] px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <label
+                    htmlFor="settings-volume"
+                    className="text-[16.5px] font-black text-[#37474f]"
+                  >
+                    音量
+                  </label>
+                  <span className="text-[16.5px] font-black tabular-nums text-[#37474f]">
+                    {Math.round((hud?.volume ?? 1) * 100)}%
+                  </span>
+                </div>
+                <input
+                  id="settings-volume"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round((hud?.volume ?? 1) * 100)}
+                  aria-label="効果音の音量"
+                  onChange={(e) =>
+                    gameRef.current?.setVolume(Number(e.target.value) / 100)}
+                  className="mt-1 w-full accent-[#f57c00]"
+                />
+              </div>
               <div className="mt-5 rounded-2xl bg-[#e8f5e9] p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[16.5px] font-black text-[#2e7d32]">
@@ -8850,6 +8875,9 @@ export function App() {
             playerName={playerName}
             quality={hud?.quality ?? "auto"}
             kartQuality={hud?.kartQuality ?? "follow"}
+            volume={hud?.volume ?? 1}
+            onSetKartQuality={(q) => gameRef.current?.setKartQuality(q)}
+            onSetVolume={(v) => gameRef.current?.setVolume(v)}
             clearedCount={hud?.cleared.length ?? 0}
             coins={hud?.coins ?? 0}
             ownedSkins={hud?.ownedSkins ?? ["akagitsune"]}

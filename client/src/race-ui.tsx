@@ -10,6 +10,7 @@ raceWeightClass, skinById, type RaceWeightClass,
 type QualityMode, type SkinDef,
 } from "./game";
 import {
+KART_QUALITY_OPTIONS,
 RACE_LAPS,
 createRace,
 drawRace,
@@ -17,6 +18,8 @@ drawRaceHud,
 kartRenderPlan,
 raceReward,
 raceTimeLimit,
+restartRace,
+setRacePaused,
 standings,
 stepRace,
 taBestUpdate,
@@ -322,6 +325,9 @@ export function RaceScreen(props: {
   playerName: string;
   quality: QualityMode;
   kartQuality: KartQuality;
+  volume: number;
+  onSetKartQuality: (q: KartQuality) => void;
+  onSetVolume: (v: number) => void;
   clearedCount: number;
   coins: number;
   ownedSkins: string[];
@@ -383,6 +389,53 @@ export function RaceScreen(props: {
   const propsRef = useRef(props);
   propsRef.current = props;
 
+  const [paused, setPausedState] = useState(false);
+  const pausedRef = useRef(false);
+  const setPaused = useCallback((v: boolean) => {
+    pausedRef.current = v;
+    setPausedState(v);
+  }, []);
+  const resultRef = useRef<typeof result>(null);
+  resultRef.current = result;
+  const clearInput = useCallback(() => {
+    inputRef.current = {
+      left: false, right: false, drift: false,
+      brake: false, trick: false,
+    };
+  }, []);
+  // escape-key pause: only while racing (after the
+  // countdown). The race state itself holds still
+  // (setRacePaused), held keys are dropped so nothing
+  // sticks on resume, and the frame loop keeps drawing
+  // the held scene so a quality change shows at once.
+  const openPause = useCallback(() => {
+    const s = stateRef.current;
+    if (!s || inGarageRef.current || s.phase === "finished" ||
+        resultRef.current) return false;
+    setRacePaused(s, true);
+    clearInput();
+    setPaused(true);
+    return true;
+  }, [clearInput, setPaused]);
+  const closePause = useCallback(() => {
+    const s = stateRef.current;
+    if (s) setRacePaused(s, false);
+    clearInput();
+    setPaused(false);
+  }, [clearInput, setPaused]);
+  // 最初からやり直す: same course, same field, same
+  // seed (restartRace). The dropped race never finished,
+  // so its record and reward were never claimed; the
+  // new race claims exactly once when it finishes.
+  const restartFromPause = useCallback(() => {
+    const s = stateRef.current;
+    if (!s) return;
+    stateRef.current = restartRace(s);
+    claimedRef.current = false;
+    setResult(null);
+    clearInput();
+    setPaused(false);
+  }, [clearInput, setPaused]);
   const [inGarage, setInGarageState] = useState(true);
   const setInGarage = useCallback((v: boolean) => {
     inGarageRef.current = v;
@@ -532,8 +585,9 @@ export function RaceScreen(props: {
     claimedRef.current = false;
     setResult(null);
     setStarting(false);
+    setPaused(false);
     setInGarage(false);
-  }, [fetchGhost, ghostChoice, ghostFromLocal, rivalTarget, setInGarage]);
+  }, [fetchGhost, ghostChoice, ghostFromLocal, rivalTarget, setInGarage, setPaused]);
 
   // animation loop: fixed-step physics at 60Hz, WebGL 3D
   // rendering with adaptive resolution under a hard
@@ -580,6 +634,7 @@ export function RaceScreen(props: {
     const fallbackCtx = renderer ? null : canvas.getContext("2d");
     let raf = 0;
     let last = performance.now();
+    let lastPausedRender = 0;
     let accumulator = 0;
     let hudTimer = 0;
     let fpsEma = 60;
@@ -671,6 +726,39 @@ export function RaceScreen(props: {
         if (preloadedTrack !== trackId) {
           preloadedTrack = trackId;
           renderer?.preload(trackById(trackId));
+        }
+        return;
+      }
+      if (pausedRef.current) {
+        // paused: draw the held scene (a quality change
+        // restarts this loop and must show at once) but
+        // advance nothing. `last` was already updated
+        // above, so resuming never sees the paused span
+        // as one long frame. The held scene is redrawn
+        // at most four times a second: repainting the
+        // full 3D scene and HUD every frame while paused
+        // saturates weak devices and starves the pause
+        // controls themselves (measured in the probe:
+        // the page stopped answering after a quality
+        // change inside the pause).
+        if (now - lastPausedRender < 250) return;
+        lastPausedRender = now;
+        const s = stateRef.current;
+        if (s && renderer) {
+          renderer.setQuality(effQuality);
+          renderer.render(s, 0);
+          const hudScale = Number(hudCanvas.dataset.scale ?? 1);
+          const w = Number(hudCanvas.dataset.w ?? hudCanvas.width);
+          const h = Number(hudCanvas.dataset.h ?? hudCanvas.height);
+          hudCtx.setTransform(hudScale, 0, 0, hudScale, 0, 0);
+          hudCtx.clearRect(0, 0, w, h);
+          drawRaceHud(hudCtx, w, h, s, effQuality === "performance",
+            s.time, fpsEma);
+        } else if (s && fallbackCtx) {
+          const w = canvas.parentElement?.clientWidth ?? window.innerWidth;
+          const h = canvas.parentElement?.clientHeight ?? window.innerHeight;
+          fallbackCtx.setTransform(effScaleCur, 0, 0, effScaleCur, 0, 0);
+          drawRace(fallbackCtx, w, h, s, effQuality, 0);
         }
         return;
       }
@@ -1032,15 +1120,26 @@ export function RaceScreen(props: {
       return true;
     };
     const onDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (e.key !== "Escape" && target &&
+          (target.tagName === "INPUT" || target.tagName === "SELECT" ||
+           target.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        propsRef.current.onClose();
+        // selection screen: back to the hall. Racing:
+        // open the pause. Paused: back to the race.
+        if (pausedRef.current) closePause();
+        else if (!openPause()) propsRef.current.onClose();
         return;
       }
-      if (set(e.key, true)) e.preventDefault();
+      if (!pausedRef.current && set(e.key, true)) e.preventDefault();
       e.stopPropagation();
     };
     const onUp = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target &&
+          (target.tagName === "INPUT" || target.tagName === "SELECT" ||
+           target.tagName === "TEXTAREA")) return;
       if (set(e.key, false)) e.preventDefault();
       e.stopPropagation();
     };
@@ -1058,7 +1157,7 @@ export function RaceScreen(props: {
       window.removeEventListener("keyup", onUp, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, []);
+  }, [closePause, openPause]);
 
   const bind = (key: keyof RaceInput) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -1086,25 +1185,151 @@ export function RaceScreen(props: {
         className="pointer-events-none absolute inset-0"
         aria-hidden="true"
       />
-      {!inGarage && (
+      {!inGarage && !paused && !result && (
+      <button
+        type="button"
+        aria-label="ポーズを開く"
+        onClick={openPause}
+        className="absolute left-3 top-[292px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+      >
+        ポーズ
+      </button>
+      )}
+      {!inGarage && !paused && (
       <button
         type="button"
         aria-label="レースをやめて集いの広間へ戻る"
         onClick={props.onClose}
-        className="absolute left-3 top-[292px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+        className="absolute left-3 top-[340px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
       >
         広間へ戻る
       </button>
       )}
-      {!inGarage && mode === "ta" && !result && (
+      {!inGarage && !paused && mode === "ta" && !result && (
         <button
           type="button"
           aria-label="タイムアタックを最初からやり直す"
-          onClick={() => void startRace("ta")}
-          className="absolute left-3 top-[340px] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+          onClick={restartFromPause}
+          className="absolute left-3 top-[388px] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[16px] font-black text-white active:scale-95"
         >
           最初からやり直す
         </button>
+      )}
+
+      {paused && (
+        <div
+          className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#0d1226]/80 p-4 pb-safe pt-safe"
+          role="dialog"
+          aria-label="レースのポーズ"
+        >
+          <div className="w-full max-w-[520px] rounded-3xl border-2 border-[#c9a227]/80 bg-[#141b3d] p-5 shadow-2xl">
+            <h2 className="text-center text-[26px] font-black text-[#f4ecd8]">
+              ポーズ
+            </h2>
+            <p className="mt-1 text-center text-[15px] font-bold text-white/80">
+              レースの時間は止まっている。画質と音量は変えた瞬間に反映されて保存される。
+            </p>
+            <div className="mt-4 text-[17px] font-black text-[#ffd54f]">
+              カートの画質
+            </div>
+            <div
+              className="mt-2 grid grid-cols-2 gap-2"
+              role="radiogroup"
+              aria-label="カートの画質"
+            >
+              {KART_QUALITY_OPTIONS.map((q) => {
+                const selected = props.kartQuality === q.id;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={`カートの画質を${q.name}にする`}
+                    onClick={() => props.onSetKartQuality(q.id)}
+                    className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
+                      selected
+                        ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                        : "bg-white/10 text-white/85"
+                    }`}
+                  >
+                    <span className="block text-[16.5px] font-black">{q.name}</span>
+                    <span className="mt-0.5 block text-[12.5px] font-bold leading-snug text-white/70">
+                      {q.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <label
+                htmlFor="kart-pause-volume"
+                className="text-[17px] font-black text-[#ffd54f]"
+              >
+                音量
+              </label>
+              <span className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="音量を下げる"
+                  onClick={() => props.onSetVolume(
+                    Math.max(0, Math.round(props.volume * 100 - 10) / 100))}
+                  className="rounded-full border border-white/40 bg-white/10 px-3.5 py-1 text-[17px] font-black text-white active:scale-95"
+                >
+                  −
+                </button>
+                <span className="min-w-[3.5rem] text-center text-[17px] font-black tabular-nums text-white">
+                  {Math.round(props.volume * 100)}%
+                </span>
+                <button
+                  type="button"
+                  aria-label="音量を上げる"
+                  onClick={() => props.onSetVolume(
+                    Math.min(1, Math.round(props.volume * 100 + 10) / 100))}
+                  className="rounded-full border border-white/40 bg-white/10 px-3.5 py-1 text-[17px] font-black text-white active:scale-95"
+                >
+                  ＋
+                </button>
+              </span>
+            </div>
+            <input
+              id="kart-pause-volume"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(props.volume * 100)}
+              aria-label="効果音の音量"
+              onChange={(e) =>
+                props.onSetVolume(Number(e.target.value) / 100)}
+              className="mt-1 w-full accent-[#ffd54f]"
+            />
+            <button
+              type="button"
+              aria-label="レースに戻る"
+              onClick={closePause}
+              className="mt-5 w-full rounded-3xl bg-[#c62828] py-3.5 text-[20px] font-black text-white active:scale-[0.98]"
+            >
+              レースに戻る
+            </button>
+            <button
+              type="button"
+              aria-label="最初からやり直す"
+              onClick={restartFromPause}
+              className="mt-2.5 w-full rounded-3xl bg-[#0277bd] py-3 text-[18px] font-black text-white active:scale-[0.98]"
+            >
+              最初からやり直す
+            </button>
+            <button
+              type="button"
+              aria-label="レースをやめて集いの広間へ戻る"
+              onClick={() => { closePause(); props.onClose(); }}
+              className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[17px] font-black text-white active:scale-[0.98]"
+            >
+              集いの広間へ戻る
+            </button>
+          </div>
+        </div>
       )}
       {/* the best/wins pill used to float here and cover
           the standings list mid-race; it lives in the

@@ -125,6 +125,11 @@ export interface RaceState {
   // widening with speed, pitch over hills
   cam: { x: number; roll: number; fov: number; pitch: number };
   phase: "countdown" | "racing" | "finished";
+  // escape-key pause: while true stepRace advances
+  // nothing -- race time, the player kart, every CPU
+  // and the standings all hold still, and resuming
+  // continues from the held state with no jump
+  paused: boolean;
   countT: number; // seconds left in the countdown
   time: number;
   lap: number; // current lap, 1-based
@@ -1004,6 +1009,7 @@ export function createRace(
     kite: opts.kite ?? { lift: 1, speed: 1.04, handling: 1 },
     cam: { x: 0, roll: 0, fov: 1, pitch: 0 },
     phase: "countdown",
+    paused: false,
     // 3-2-1 at 1.15s each (user: 始まりのカウントも
     // 早すぎる — the old 0.8s each rushed the start
     // dash timing): long enough to read each number
@@ -1039,6 +1045,28 @@ export function createRace(
     dnf: false,
     seed,
   };
+}
+
+// Escape-key pause on/off. Pausing holds the whole
+// race state; stepRace returns at once while paused,
+// so no time, position or standing can move, and the
+// first step after resuming is an ordinary step.
+export function setRacePaused(s: RaceState, paused: boolean) {
+  s.paused = paused;
+}
+
+// 最初からやり直す: a fresh race on the same course
+// with the same field, gear stats, ghost and seed.
+// The old state is dropped unclaimed (its finish never
+// happened), so no record or reward can be paid twice.
+export function restartRace(s: RaceState): RaceState {
+  return createRace(s.looks, s.seed, {
+    trackId: s.trackId,
+    tire: s.tire,
+    kite: s.kite,
+    mode: s.mode,
+    ghost: s.ghost,
+  });
 }
 
 export const chargeTier = (charge: number) =>
@@ -1228,6 +1256,7 @@ function dropCoins(s: RaceState, h: CoinHolder, count: number): number {
 }
 
 export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
+  if (s.paused) return;
   const dt = clamp(dtRaw, 0, 1 / 20);
   const p = s.player;
 
