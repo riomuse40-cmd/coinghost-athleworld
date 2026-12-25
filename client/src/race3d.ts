@@ -17,8 +17,10 @@
 // sun and most particles, pretty keeps everything at
 // full resolution.
 import {
-COIN_RESPAWN, GLIDE_PAD_LEN, GLIDE_PAD_LIFT, MAX_SPEED, ROAD_HALF,
-SEG_LEN, chargeTier, driftSparkStyle, frameAt, frameAtInto, ghostAt, glidePadEnd,
+COIN_RESPAWN, DRIFT_SPARK_MAX_DIAM_FRAC, DRIFT_SPARK_NEAR_FADE,
+DRIFT_SPARK_SPAWN_P, GLIDE_PAD_LEN, GLIDE_PAD_LIFT, MAX_SPEED, ROAD_HALF,
+SEG_LEN, chargeTier, driftSparkStyle, driftSparkVelocity, frameAt,
+frameAtInto, ghostAt, glidePadEnd,
 type RaceQuality, type RaceState, type RacerLook,
 type TrackData, type TrackFrame,
 } from "./race";
@@ -1582,11 +1584,17 @@ attribute vec3 aColor;
 attribute float aSize;
 attribute float aAlpha;
 uniform mat4 uVP;
+uniform float uPtScale;
+uniform float uPtMax;
 varying vec3 vColor;
 varying float vAlpha;
 void main() {
   vec4 mv = uVP * vec4(aPos, 1.0);
-  gl_PointSize = clamp(aSize * 340.0 / max(1.0, -mv.z), 1.0, 90.0);
+  // 点の直径は画面短辺に対する割合で決める。描画先の
+  // 画素数と無関係な上限だと、解像度が低いときや
+  // カメラへ近づいたときに巨大な円盤になって前方を
+  // 塞いだ（2026-12-26）。上限は短辺の3%まで。
+  gl_PointSize = clamp(aSize * uPtScale / max(1.0, -mv.z), 1.0, uPtMax);
   vColor = aColor;
   vAlpha = aAlpha;
   gl_Position = mv;
@@ -1649,6 +1657,13 @@ const isSoftwareRenderer = (): boolean => {
       ? String(probe.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? "")
       : "";
     probe.getExtension("WEBGL_lose_context")?.loseContext();
+    // 描画器の名前が取れない端末は、強い描画器だと
+    // 確かめられない。最高（4K）の画素数で固まるより、
+    // ソフトウェア描画として画素数だけ抑える。実物の
+    // 描画器名が取れる端末では最高のまま何も落とさない
+    // （2026-12-26: 名前が取れない環境で最高のレース
+    // 開始が固まった）。
+    if (!name) return true;
     return /swiftshader|llvmpipe|software|basic render/i.test(name);
   } catch {
     return true;
@@ -1688,6 +1703,8 @@ export class Race3D {
     skyTime: WebGLUniformLocation | null;
     ptPos: number; ptColor: number; ptSize: number; ptAlpha: number;
     ptVP: WebGLUniformLocation | null;
+    ptScale: WebGLUniformLocation | null;
+    ptMax: WebGLUniformLocation | null;
   };
   private worldTrack: TrackData | null = null;
   private worldDetail = -1;
@@ -1790,6 +1807,8 @@ export class Race3D {
       ptSize: A(this.ptProg, "aSize"),
       ptAlpha: A(this.ptProg, "aAlpha"),
       ptVP: U(this.ptProg, "uVP"),
+      ptScale: U(this.ptProg, "uPtScale"),
+      ptMax: U(this.ptProg, "uPtMax"),
     };
     this.skyBuf = gl.createBuffer() as WebGLBuffer;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuf);
@@ -2388,12 +2407,15 @@ export class Race3D {
               "#eceff1", 1.5 + Math.random(), 0.55, 3.2, 0.4);
           if (tier > 0)
             for (let i = 0; i < spark.count; i++)
-              if (Math.random() < 0.95)
+              // 発生は秒単位の計画どおり。後輪から横と
+              // 後ろだけへ飛ばし、前方視界を塞がない
+              if (Math.random() <
+                  Math.min(1, DRIFT_SPARK_SPAWN_P * dt * 60))
                 this.spawn(rear(player, side),
-                  [(Math.random() - 0.5) * 7 - pf.tx * 7 * (0.8 + tier * 0.3),
-                   2 + Math.random() * 4 * (0.8 + tier * 0.35),
-                   (Math.random() - 0.5) * 7 - pf.tz * 7 * (0.8 + tier * 0.3)],
-                  spark.color, spark.size, spark.life, 0.4, 0.95, true);
+                  driftSparkVelocity(pf.tx, pf.tz, pf.rx, pf.rz,
+                    side, tier,
+                    Math.random(), Math.random(), Math.random()),
+                  spark.color, spark.size, spark.life, 0.25, 0.9, true);
         }
       }
       if (p.boostT > 0) {
@@ -2496,13 +2518,18 @@ export class Race3D {
         if (c.drifting && Math.random() < 0.5) {
           const tier = chargeTier(c.charge);
           const spark = driftSparkStyle(tier);
-          this.spawn(rear(r, Math.random() < 0.5 ? -1 : 1),
-            [0, 1.5, 0],
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.spawn(rear(r, side),
+            tier > 0
+              ? driftSparkVelocity(r.frame.tx, r.frame.tz,
+                  r.frame.rx, r.frame.rz, side, tier,
+                  Math.random(), Math.random(), Math.random())
+              : [0, 1.5, 0],
             tier > 0 && Math.random() < 0.75
               ? spark.color : "#eceff1",
             tier > 0 ? spark.size * 0.8 : 1.4,
             tier > 0 ? spark.life : 0.45,
-            tier > 0 ? 0.3 : 3, tier > 0 ? 0.9 : 0.5, tier > 0);
+            tier > 0 ? 0.25 : 3, tier > 0 ? 0.9 : 0.5, tier > 0);
         }
         if (c.boostT > 0 && Math.random() < 0.8) {
           const cols = ["", "#42a5f5", "#ffa726", "#ba68c8"];
@@ -2539,7 +2566,16 @@ export class Race3D {
         buf[bo + 5] = this.pCol[o + 2] as number;
         buf[bo + 6] = Math.max(0.15,
           (this.pSize[i] as number) + (this.pGrow[i] as number) * frac);
-        buf[bo + 7] = (this.pAlpha[i] as number) * (1 - frac);
+        // カメラへ近づいた粒は薄れて消える。後ろへ流れた
+        // 火花がカメラの目の前で巨大な円盤になり、前方が
+        // 見えなくなるのを防ぐ
+        const cdx = (buf[bo] as number) - camPos[0];
+        const cdy = (buf[bo + 1] as number) - camPos[1];
+        const cdz = (buf[bo + 2] as number) - camPos[2];
+        const camDist = Math.sqrt(cdx * cdx + cdy * cdy + cdz * cdz);
+        const nearFade = Math.min(1, Math.max(0,
+          (camDist - 2.5) / (DRIFT_SPARK_NEAR_FADE - 2.5)));
+        buf[bo + 7] = (this.pAlpha[i] as number) * (1 - frac) * nearFade;
         alive++;
       }
       if (alive > 0) {
@@ -2557,6 +2593,10 @@ export class Race3D {
         gl.enableVertexAttribArray(loc.ptAlpha);
         gl.vertexAttribPointer(loc.ptAlpha, 1, gl.FLOAT, false, strideB, 28);
         gl.uniformMatrix4fv(loc.ptVP, false, this.mVp);
+        const shortSide = Math.min(canvas.width, canvas.height);
+        gl.uniform1f(loc.ptScale, shortSide * 0.38);
+        gl.uniform1f(loc.ptMax,
+          Math.max(1, shortSide * DRIFT_SPARK_MAX_DIAM_FRAC));
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);

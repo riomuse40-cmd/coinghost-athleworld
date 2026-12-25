@@ -2255,6 +2255,58 @@ export function kartRenderPlan(
   };
 }
 
+// 固定画質（高画質・最高）の倍率の時間変化
+// （2026-12-26）: 最高（4K）は開始直後から計画どおりの
+// 画素数で描き、どれだけ重いフレームが続いても解像度も
+// 描き込み段階も落とさない。以前は開始抑制（1920x1080
+// 相当）から上がる条件が厳しく、重い区間では段階的に
+// 下げて戻らなかったため、一定時間でモザイク状に粗く
+// なった。高画質だけは従来の守り（開始抑制・上昇・
+// 段階下げ）を残す。
+export interface KartScaleState {
+  renderScale: number;
+  emergencyFactor: number;
+  slowFrames: number;
+  fastT: number;
+  detailDropped: boolean; // 描き込み段階を落としたか
+}
+export function kartInitialScale(
+  setting: KartQuality, plan: KartRenderPlan,
+  cssW: number, cssH: number,
+): number {
+  if (setting === "max4k") return plan.scale;
+  return Math.min(plan.scale, Math.sqrt(1920 * 1080 /
+    Math.max(1, cssW * cssH)));
+}
+export function kartScaleStep(
+  setting: KartQuality, planScale: number,
+  st: KartScaleState, rawDt: number,
+): KartScaleState {
+  if (setting === "max4k")
+    return {
+      renderScale: planScale, emergencyFactor: 1,
+      slowFrames: 0, fastT: 0, detailDropped: false,
+    };
+  let { renderScale, emergencyFactor, slowFrames, fastT } = st;
+  let detailDropped = st.detailDropped;
+  if (rawDt > 0.12 && rawDt < 5) slowFrames++;
+  else if (rawDt > 0 && rawDt <= 0.05)
+    slowFrames = Math.max(0, slowFrames - 1);
+  if (rawDt > 0 && rawDt < 0.021) fastT += rawDt;
+  else fastT = 0;
+  if (slowFrames >= 3) {
+    slowFrames = 0;
+    emergencyFactor *= 0.55;
+    renderScale = Math.max(0.3, renderScale * 0.55);
+    if (emergencyFactor < 0.35) detailDropped = true;
+  } else if (emergencyFactor === 1 &&
+      renderScale < planScale && fastT > 0.8) {
+    fastT = 0;
+    renderScale = Math.min(planScale, renderScale * 1.6);
+  }
+  return { renderScale, emergencyFactor, slowFrames, fastT, detailDropped };
+}
+
 // ドリフトの火花（2026-12-24）: 溜まり具合の段階ごとに
 // 色・大きさ・量を変えて、段階が一目で分かる形にする。
 // 1段目=青く小さく少なく、2段目=橙で大きく多く、
@@ -2267,6 +2319,59 @@ export function driftSparkStyle(tier: number): DriftSparkStyle {
   if (tier >= 3) return { color: "#ba68c8", size: 1.9, count: 4, life: 0.5 };
   if (tier === 2) return { color: "#ffa726", size: 1.35, count: 3, life: 0.44 };
   return { color: "#42a5f5", size: 0.9, count: 2, life: 0.38 };
+}
+
+// 火花の描画計画（2026-12-26）: 最高（4K）で火花が画面
+// いっぱいに広がって前が見えない、という判定への是正。
+// 原因は三つ重なっていた。発生がフレーム単位で高fpsほど
+// 増えたこと、点の大きさが描画先の画素数と無関係な上限
+// （90画素）だったこと、後ろへ流れた火花がカメラへ近づく
+// ほど巨大な円盤になったこと。計画は実数値で持つ:
+// 発生は秒単位、直径は画面短辺の3%まで、カメラへ近づいた
+// 粒は消え、速度は後方±30度以内だけ。占有率の上限は
+// 全粒が最大直径で重ならずに並んだ最悪値で5%以下。
+export const DRIFT_SPARK_SPAWN_P = 0.32; // 60fps換算の発生確率
+export const DRIFT_SPARK_MAX_DIAM_FRAC = 0.03; // 短辺に対する直径上限
+export const DRIFT_SPARK_NEAR_FADE = 7; // カメラ距離がこれ未満で薄れる
+export interface DriftSparkPlan {
+  ratePerSec: number; // 両側合計の発生数/秒
+  maxAlive: number; // 同時に生きる上限（率×寿命）
+  maxDiamFrac: number; // 短辺に対する直径上限
+  coverageFrac: number; // 最悪占有率（縦長390x844・横長1920x1080の大きい方）
+  rearHalfAngleDeg: number; // 後方からの最大ずれ角
+}
+export function driftSparkPlan(tier: number): DriftSparkPlan {
+  const s = driftSparkStyle(tier);
+  const ratePerSec = 2 * s.count * DRIFT_SPARK_SPAWN_P * 60;
+  const maxAlive = ratePerSec * s.life;
+  const disc = Math.PI * (DRIFT_SPARK_MAX_DIAM_FRAC / 2) ** 2;
+  // 短辺基準の円盤面積を画面面積で割る。縦長は短辺=幅、
+  // 横長は短辺=高さなので、比は短辺/長辺になる
+  const coverageFrac = maxAlive * disc *
+    Math.max(390 / 844, 1080 / 1920);
+  return {
+    ratePerSec, maxAlive,
+    maxDiamFrac: DRIFT_SPARK_MAX_DIAM_FRAC,
+    coverageFrac,
+    rearHalfAngleDeg: Math.atan(0.5) * 180 / Math.PI,
+  };
+}
+// 火花の速度: 後輪から横と後ろだけへ飛ぶ。前方成分は
+// 常に負（後ろ向き）で、横成分は後方成分の半分まで
+// （後方±30度以内）。上向きは小さく抑えて、タイヤの
+// 高さから視界の真ん中へ上がらない。r1..r3は0..1の乱数。
+export function driftSparkVelocity(
+  tx: number, tz: number, rx: number, rz: number,
+  side: number, tier: number,
+  r1: number, r2: number, r3: number,
+): [number, number, number] {
+  const back = 7 * (0.8 + tier * 0.3) * (0.75 + 0.5 * r1);
+  const lat = side * back * 0.5 * r2;
+  return [
+    -tx * back + rx * lat,
+    0.8 + 1.6 * r3,
+    -tz * back + rz * lat,
+  ];
 }
 
 interface Fx {
@@ -3789,15 +3894,18 @@ export function drawRace(
           });
         if (tier > 0)
           for (let i = 0; i < spark.count; i++)
-            if (Math.random() < 0.9)
+            // 発生は秒単位の計画どおり（高fpsで増えない）。
+            // 横と後ろだけへ小さく飛ばし、前方を塞がない
+            if (Math.random() <
+                Math.min(1, DRIFT_SPARK_SPAWN_P * dt * 60))
               fxPool.push({
                 x: kartX + side * kartW * 0.44 - p.angle * kartW * 0.3,
                 y: kartY - kartW * 0.04,
-                vx: -p.driftDir * (140 + Math.random() * 220) *
+                vx: -p.driftDir * (90 + Math.random() * 130) *
                   (0.8 + tier * 0.25),
-                vy: -60 - Math.random() * 160 * (0.8 + tier * 0.3),
+                vy: -30 - Math.random() * 70 * (0.8 + tier * 0.3),
                 life: 0, maxLife: spark.life,
-                size: (3 + Math.random() * 4) * spark.size,
+                size: (2 + Math.random() * 2.5) * spark.size,
                 color: spark.color, kind: "spark", rot: 0,
               });
       }

@@ -136,7 +136,7 @@ function holdDrift(holdSec: number) {
 // ---------- パフォーマンスでも火花だけ出る ----------
 check("3Dはパフォーマンスで火花（essential）以外を出さない",
   /if \(this\.detail === 0 && !essential\) return;/.test(race3dSrc) &&
-  /spark\.color, spark\.size, spark\.life, 0\.4, 0\.95, true\)/.test(race3dSrc) &&
+  /spark\.color, spark\.size, spark\.life, 0\.25, 0\.9, true\)/.test(race3dSrc) &&
   /detail === 0 \? 90/.test(race3dSrc), "");
 check("3Dの火花はドリフト中・段階1以上で段階定義どおり出る",
   race3dSrc.includes('if (p.drifting && s.phase === "racing")') &&
@@ -144,7 +144,7 @@ check("3Dの火花はドリフト中・段階1以上で段階定義どおり出�
   /if \(tier > 0\)\s*\n\s*for \(let i = 0; i < spark\.count; i\+\+\)/.test(race3dSrc), "");
 check("2D予備もパフォーマンスで煙だけ止め、火花は出す",
   /if \(!perf\)\s*\n\s*fxPool\.push\(\{[\s\S]{0,600}kind: "smoke"/.test(raceSrc) &&
-  /if \(tier > 0\)[\s\S]{0,600}kind: "spark"/.test(raceSrc), "");
+  /if \(tier > 0\)[\s\S]{0,900}kind: "spark"/.test(raceSrc), "");
 
 // ---------- 溜めゲージ段階目盛り（実描画計画） ----------
 function hudDraw(viewW: number, viewH: number, charge: number, perf: boolean) {

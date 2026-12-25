@@ -69,10 +69,17 @@ const plan = R.kartRenderPlan;
     Math.abs(high.width * high.height - 2560 * 1440) <
       2560 * 1440 * 0.03 && high.adaptive === false,
     `${high.width}x${high.height}`);
-  check("最高でも固まらない守りがある（開始抑制・上昇・段階下げ）",
-    raceUiSrc.includes("emergencyFactor") &&
-    raceUiSrc.includes("1920 * 1080") &&
-    raceUiSrc.includes("planScale"), "");
+  // 2026-12-26判定で最高（4K）の開始抑制・段階下げは
+  // 廃止（一定時間でモザイク状に粗くなるため）。最高は
+  // 開始直後から計画どおりで落とさず、高画質だけ守りを残す
+  check("最高は開始直後から計画どおりで落とさない",
+    raceUiSrc.includes("kartScaleStep(") &&
+    raceUiSrc.includes("kartInitialScale(") &&
+    R.kartInitialScale("max4k", desk, 1920, 1080) === desk.scale,
+    "");
+  check("高画質の守り（開始抑制・上昇・段階下げ）は残る",
+    raceSrc.includes("emergencyFactor") &&
+    raceSrc.includes("1920 * 1080"), "");
   check("走行画面が描画先の上限とソフトウェア描画を計画へ渡す",
     raceUiSrc.includes("maxDim") && raceUiSrc.includes("software") &&
     race3dSrc.includes("MAX_RENDERBUFFER_SIZE") &&

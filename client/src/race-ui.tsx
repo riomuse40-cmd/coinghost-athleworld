@@ -15,7 +15,9 @@ RACE_LAPS,
 createRace,
 drawRace,
 drawRaceHud,
+kartInitialScale,
 kartRenderPlan,
+kartScaleStep,
 raceReward,
 raceTimeLimit,
 restartRace,
@@ -642,21 +644,21 @@ export function RaceScreen(props: {
     let adaptCooldown = 0;
     let { pixelBudget, prCap, prFloor } = firstPlan;
     const adaptive = firstPlan.adaptive;
-    // 高画質・最高（4K）の守り: 目標画素数でいきなり
-    // 描くと、描き切れない端末では走行画面が固まって
-    // 戻れない（実画面で確認）。開始直後だけ画素数を
-    // 抑え、なめらかならすぐ目標まで上げ、重ければ
-    // 段階的に下げて走行と退出を守る。強い端末では
-    // 目標画素数固定のまま解像度を落とさない。
+    // 最高（4K）は開始直後から計画どおりの画素数で描き、
+    // 時間が経っても解像度・描き込み段階を落とさない
+    // （2026-12-26判定: 一定時間でモザイク状に粗くなる）。
+    // 高画質だけは従来の守り（開始抑制・上昇・段階下げ）
+    // を残す。倍率の時間変化は kartScaleStep が持つ。
     let planScale = firstPlan.scale;
-    let emergencyFactor = 1;
-    let slowFrames = 0;
-    let fastT = 0;
+    let scaleState = {
+      renderScale: 0, emergencyFactor: 1,
+      slowFrames: 0, fastT: 0, detailDropped: false,
+    };
     let renderScale = adaptive ? prCap
-      : Math.min(planScale, Math.sqrt(1920 * 1080 /
-          Math.max(1,
-            (firstPlan.width / firstPlan.scale) *
-            (firstPlan.height / firstPlan.scale))));
+      : kartInitialScale(props.kartQuality, firstPlan,
+          firstPlan.width / firstPlan.scale,
+          firstPlan.height / firstPlan.scale);
+    scaleState.renderScale = renderScale;
     let headroomT = 0;
     let slowT = 0;
     let preloadedTrack = "";
@@ -672,12 +674,15 @@ export function RaceScreen(props: {
       if (!adaptive) {
         // 高画質・最高（4K）: 窓の大きさが変わっても
         // 目標画素数で描き直す（解像度を落とさない）。
-        // 開始直後の抑制と緊急の段階下げだけは守る。
+        // 最高は常に計画どおり、高画質だけ段階下げ分を守る。
         const plan = planFor(w, h);
         planScale = plan.scale;
         prCap = plan.prCap; prFloor = plan.prFloor;
-        renderScale = Math.min(renderScale,
-          planScale * emergencyFactor);
+        renderScale = props.kartQuality === "max4k"
+          ? planScale
+          : Math.min(renderScale,
+              planScale * scaleState.emergencyFactor);
+        scaleState.renderScale = renderScale;
       }
       const budgetScale = Math.sqrt(pixelBudget / Math.max(1, w * h));
       const effScale = Math.min(renderScale, budgetScale);
@@ -693,6 +698,7 @@ export function RaceScreen(props: {
       canvas.dataset.kartQuality = props.kartQuality;
       canvas.dataset.renderW = String(canvas.width);
       canvas.dataset.renderH = String(canvas.height);
+      canvas.dataset.qualityStage = effQuality;
       canvas.dataset.softwareRenderer =
         limits.software ? "1" : "0";
       // HUD text is always rendered at (near) device
@@ -797,30 +803,24 @@ export function RaceScreen(props: {
           headroomT = 0;
         }
       }
-      // 高画質・最高（4K）の守り（上の宣言参照）:
-      // なめらかなら目標画素数まで上げ、重い画面が
-      // 続く端末では段階的に下げて固まらせない。
+      // 固定画質の倍率（kartScaleStep）: 最高（4K）は
+      // 重いフレームが続いても計画どおりの画素数のまま
+      // で、描き込み段階も落とさない。高画質だけ従来の
+      // 上昇・段階下げが働く。
       if (!adaptive) {
-        if (rawDt > 0.12 && rawDt < 5) slowFrames++;
-        else if (rawDt > 0 && rawDt <= 0.05)
-          slowFrames = Math.max(0, slowFrames - 1);
-        if (rawDt > 0 && rawDt < 0.021) fastT += rawDt;
-        else fastT = 0;
-        if (slowFrames >= 3) {
-          slowFrames = 0;
-          emergencyFactor *= 0.55;
-          renderScale = Math.max(0.3, renderScale * 0.55);
-          if (emergencyFactor < 0.35)
-            renderer?.setQuality("normal");
-          canvas.dataset.emergencyFactor =
-            emergencyFactor.toFixed(2);
-          resize();
-        } else if (emergencyFactor === 1 &&
-            renderScale < planScale && fastT > 0.8) {
-          fastT = 0;
-          renderScale = Math.min(planScale, renderScale * 1.6);
-          resize();
+        const before = renderScale;
+        const wasDropped = scaleState.detailDropped;
+        scaleState = kartScaleStep(
+          props.kartQuality, planScale, scaleState, rawDt);
+        renderScale = scaleState.renderScale;
+        if (scaleState.detailDropped && !wasDropped &&
+            props.kartQuality !== "max4k") {
+          effQuality = "normal";
+          renderer?.setQuality("normal");
         }
+        canvas.dataset.emergencyFactor =
+          scaleState.emergencyFactor.toFixed(2);
+        if (renderScale !== before) resize();
       }
       // geometry downgrade: resolution alone was not
       // enough on weak GPUs (vertex-bound), so sustained
