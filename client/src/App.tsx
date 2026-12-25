@@ -859,7 +859,12 @@ function MapTerrain({ rects, t }: { rects: MapRect[]; t: MapTheme }) {
         const topH = Math.min(30, Math.max(9, r.h * 0.3));
         return (
           <g key={i}>
-            <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={p.body} />
+            {/* thin shelves (h20) vanish at minimap scale;
+                paint at least 34 world px thick, top edge
+                true, so the branch road reads on the map
+                (real-screen check 2026-12-25) */}
+            <rect x={r.x} y={r.y + r.h - Math.max(r.h, 34)}
+              width={r.w} height={Math.max(r.h, 34)} fill={p.body} />
             {r.h > 26 && (
               <rect x={r.x} y={r.y} width={r.w} height={topH} fill={p.top} />
             )}
@@ -4674,7 +4679,7 @@ export function App() {
               </span>
               {hud && hud.fps > 0 && (
                 <span
-                  className={`whitespace-nowrap font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px] text-white/75" : "text-[11px] text-white/45"}`}
+                  className={`font-bold tabular-nums ${hud?.quality === "performance" ? "text-[14px] text-white/75" : "text-[11px] text-white/45"}`}
                   aria-label={`フレームレート 毎秒${hud.fps}コマ、入力遅延 平均${hud.inputMs}ミリ秒 最大${hud.inputMaxMs}ミリ秒（${hud.inputSamples}回計測、内訳 キュー${hud.inputQueueMs}・フレーム待ち${hud.inputWaitMs}・更新${hud.inputUpdateMs}・描画${hud.inputDrawMs}ミリ秒）`}
                 >
                   {hud.fps}コマ/秒{hud.inputMs > 0 ? ` ・ 入力${hud.inputMs}ミリ秒（最大${hud.inputMaxMs}）` : ""}
