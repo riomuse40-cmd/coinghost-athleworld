@@ -54,6 +54,7 @@ fishShardGain, fishSpotTarget, fishStreakScore, fishStreakShardBonus,
 fishUpgradeCost, FISH_SHIN_SCORE_DIVISOR, FISH_SHIN_SHARD_MUL,
 fishUpgradeText, type FishDef, type FishFight, type FishSpotDef,
 puttCondMul, puttCupBonus, puttCupMul, puttGuideSec, puttHarvestMul,
+puttHeatEnvValues,
 puttParTotal, puttShardGain, puttSpinMul, puttTargetStrokes,
 puttUpgradeCost, puttUpgradeText, puttConvertScore,
 puttStreakScore, puttStreakShardBonus,
@@ -3354,34 +3355,44 @@ function GolfGame(props: GolfProps) {
   const modeRef = useRef(effMode);
   modeRef.current = effMode;
 
-  const envFor = useCallback((holeIdx: number): PuttEnv => {
+  // Heat is an explicit argument, read by every caller at
+  // call time (hole start, each rolling frame, each draw),
+  // so the memoised callback can never serve a stale stage:
+  // slope, grain, wind and cup size always match the heat
+  // shown on screen.
+  const envFor = useCallback((holeIdx: number, heat: number): PuttEnv => {
     const t = tourRef.current;
     const ci = t.courses[holeIdx] ?? 0;
     const lv = rematchRef.current;
     const cond = st.current.cond;
     const base = GOLF_EXTRAS[ci] ?? GOLF_EXTRAS[0]!;
-    const windA = (cond.windDeg * Math.PI) / 180;
-    const heatStage = playDepthStage(st.current.heat);
-    const heatMul = playDepthDifficulty(heatStage);
+    const heatEnv = puttHeatEnvValues({
+      heat,
+      baseSlopeAcc: base.slopeAcc, baseGrainAcc: base.grainAcc,
+      condSlopeMul: cond.slopeMul, condGrainMul: cond.grainMul,
+      windAcc: cond.windAcc, windDeg: cond.windDeg,
+      cupBaseR: (13 + power * 2.2 + puttCupBonus(up.cup ?? 0)) *
+        puttCupMul(lv),
+    });
     return {
       courseIdx: ci,
       course: GOLF_COURSES[ci] ?? GOLF_COURSES[0],
       extras: {
         ...base,
         slopeDeg: base.slopeDeg + cond.slopeTurn,
-        slopeAcc: base.slopeAcc * cond.slopeMul * heatMul,
+        slopeAcc: heatEnv.slopeAcc,
         grainDeg: base.grainDeg + cond.grainTurn,
-        grainAcc: base.grainAcc * cond.grainMul * heatMul,
+        grainAcc: heatEnv.grainAcc,
       },
       condMul: puttCondMul(lv),
       calmMul: puttCalmMul(up.calm ?? 0),
       spinMul: puttSpinMul(up.spin ?? 0),
       baseFriction: Math.max(96, 150 - power * 6) * cond.greenMul,
-      cupR: (13 + power * 2.2 + puttCupBonus(up.cup ?? 0)) * puttCupMul(lv) * (1 - 0.04 * heatStage),
+      cupR: heatEnv.cupR,
       captureSpeed: 245 + power * 9 +
         puttStanceMods(st.current.stance).captureAdd,
-      windAccX: Math.cos(windA) * cond.windAcc * heatMul,
-      windAccY: Math.sin(windA) * cond.windAcc * heatMul,
+      windAccX: heatEnv.windAccX,
+      windAccY: heatEnv.windAccY,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [power, up.calm, up.spin, up.cup]);
@@ -3474,7 +3485,7 @@ function GolfGame(props: GolfProps) {
     s.cond = puttCondForHole(Math.random);
     s.stance = "normal";
     s.lastStance = "normal";
-    const env = envFor(holeIdx);
+    const env = envFor(holeIdx, s.heat);
     s.holeIdx = holeIdx;
     s.strokes = 0;
     s.ball = {
@@ -3572,7 +3583,7 @@ function GolfGame(props: GolfProps) {
     const s = st.current;
     const t = tourRef.current;
     const par = t.pars[s.holeIdx] ?? 3;
-    const env = envFor(s.holeIdx);
+    const env = envFor(s.holeIdx, s.heat);
     if (sunk) {
       s.sunkHoles += 1;
       const bold = s.strokes <= par
@@ -3651,7 +3662,7 @@ function GolfGame(props: GolfProps) {
         if (s.timeLeft <= 0) {
           s.timeLeft = 0;
           if (!s.holeDone) {
-            const env = envFor(s.holeIdx);
+            const env = envFor(s.holeIdx, s.heat);
             const dist = Math.hypot(s.ball.x - env.course.hole[0],
               s.ball.y - env.course.hole[1]);
             if (s.total > 0) s.score += Math.max(0, Math.round(110 - dist * 0.32));
@@ -3673,7 +3684,7 @@ function GolfGame(props: GolfProps) {
         }
       }
       if (s.rolling) {
-        const env = envFor(s.holeIdx);
+        const env = envFor(s.holeIdx, s.heat);
         const steps = 8;
         const sdt = dt / steps;
         let event = "";
@@ -3705,7 +3716,7 @@ function GolfGame(props: GolfProps) {
           s.ball.vx = 0;
           s.ball.vy = 0;
           s.rolling = false;
-          const env2 = envFor(s.holeIdx);
+          const env2 = envFor(s.holeIdx, s.heat);
           s.angle = Math.atan2(env2.course.hole[1] - s.ball.y,
             env2.course.hole[0] - s.ball.x);
           if (s.strokes >= 6) endHole(false);
@@ -3729,11 +3740,11 @@ function GolfGame(props: GolfProps) {
       s.parts = s.parts.filter((p) => p.t < 0.9);
       if (s.phase === "play") {
         const gMods = puttStanceMods(s.stance);
-        drawPutt(canvasRef.current, envFor(s.holeIdx), s, light, perf,
+        drawPutt(canvasRef.current, envFor(s.holeIdx, s.heat), s, light, perf,
           Math.max(0.18, puttGuideSec(up.read ?? 0) * gMods.guideMul +
             gMods.guideAdd), nowMs / 1000);
       }
-      const key = `${s.phase}|${s.holeIdx}|${s.strokes}|${s.total}|${Math.round(s.charge)}|${s.msg}|${s.rolling}|${s.done}|${Math.ceil(s.timeLeft)}|${s.spinSel}|${s.musicOn}|${s.stance}`;
+      const key = `${s.phase}|${s.holeIdx}|${s.heat}|${s.strokes}|${s.total}|${Math.round(s.charge)}|${s.msg}|${s.rolling}|${s.done}|${Math.ceil(s.timeLeft)}|${s.spinSel}|${s.musicOn}|${s.stance}`;
       if (key !== hudKey.current) { hudKey.current = key; setTick((v) => v + 1); }
     };
     raf = requestAnimationFrame(loop);
@@ -3949,7 +3960,7 @@ function GolfGame(props: GolfProps) {
       </div>
     );
   }
-  const env = envFor(s.holeIdx);
+  const env = envFor(s.holeIdx, s.heat);
   const aimFromPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (s.rolling || s.charging || s.holeDone) return;
     const rect = e.currentTarget.getBoundingClientRect();

@@ -2650,6 +2650,36 @@ export const puttCondMul = (rematchLv: number): number =>
   1 + 0.22 * Math.max(0, rematchLv); // slope + grain strength
 export const puttCupMul = (rematchLv: number): number =>
   Math.max(0.42, 1 - 0.09 * Math.max(0, rematchLv));
+// 芝の熱 (heat stage 0..3) folded into the hole's actual
+// difficulty values: slope, grain and wind accel all scale
+// by the stage difficulty and the cup shrinks 4% a stage.
+// Pure and heat-explicit so the caller passes the heat it
+// holds right now (hole start, every rolling frame, every
+// draw) and the values can never lag the displayed stage
+// behind a memoised callback. Payouts never read this.
+export interface PuttHeatEnvValues {
+  heatStage: number; heatMul: number;
+  slopeAcc: number; grainAcc: number;
+  windAccX: number; windAccY: number; cupR: number;
+}
+export function puttHeatEnvValues(input: {
+  heat: number;
+  baseSlopeAcc: number; baseGrainAcc: number;
+  condSlopeMul: number; condGrainMul: number;
+  windAcc: number; windDeg: number; cupBaseR: number;
+}): PuttHeatEnvValues {
+  const heatStage = playDepthStage(input.heat);
+  const heatMul = playDepthDifficulty(heatStage);
+  const windA = (input.windDeg * Math.PI) / 180;
+  return {
+    heatStage, heatMul,
+    slopeAcc: input.baseSlopeAcc * input.condSlopeMul * heatMul,
+    grainAcc: input.baseGrainAcc * input.condGrainMul * heatMul,
+    windAccX: Math.cos(windA) * input.windAcc * heatMul,
+    windAccY: Math.sin(windA) * input.windAcc * heatMul,
+    cupR: input.cupBaseR * (1 - 0.04 * heatStage),
+  };
+}
 // 芝の星屑 carried home: a tour win pays by tier and
 // under-target margin, sunk holes pay a little in defeat,
 // idling (no stroke at all) pays zero.
