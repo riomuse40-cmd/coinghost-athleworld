@@ -1209,15 +1209,15 @@ export interface EmoteShopDef {
 // ため変えない。
 export const EMOTE_SHOP: EmoteShopDef[] = [
   { id: "beckon", name: "手招き", desc: "前へ出て片手で招く", price: 120000, duration: 2.2 },
-  { id: "shrug-dance", name: "肩すくめ", desc: "肩をすくめて左右に揺れる", price: 450000, duration: 2.6 },
+  { id: "shrug-dance", name: "肩すくめ", desc: "その場で肩をすくめて両腕を開く", price: 450000, duration: 2.6 },
   { id: "doya-hop", name: "高く跳ぶ", desc: "胸を張って高く跳び上がる", price: 900000, duration: 2.4 },
   { id: "hoshi-jump", name: "回って跳ぶ", desc: "横へ跳びながら一回転する", price: 300000, duration: 2.6 },
   { id: "kurukuru", name: "その場で回る", desc: "その場で何度も回る", price: 800000, duration: 2.8 },
   { id: "ojigi", name: "深いおじぎ", desc: "ゆっくり深く頭を下げる", price: 1500000, duration: 3.0 },
-  { id: "hanabi-dance", name: "両手を広げて跳ぶ", desc: "両手を広げて大きく跳ねる", price: 3000000, duration: 3.0 },
+  { id: "hanabi-dance", name: "両手を広げて跳ぶ", desc: "両腕を大きく広げて跳ねる", price: 3000000, duration: 3.0 },
   { id: "tsuki-waltz", name: "円を描いて回る", desc: "大きな円を描いて回る", price: 6000000, duration: 3.4 },
   { id: "ryusei-spin", name: "速く回って跳ぶ", desc: "速く回りながら跳び上がる", price: 12000000, duration: 2.8 },
-  { id: "seiza-bow", name: "回っておじぎ", desc: "小さく回ってから深くおじぎする", price: 20000000, duration: 3.6 },
+  { id: "seiza-bow", name: "回っておじぎ", desc: "回ってから深くおじぎする", price: 20000000, duration: 3.6 },
   { id: "ginga-finale", name: "大きく舞う", desc: "大きく回って舞い上がる", price: 30000000, duration: 3.8 },
 ];
 export const emoteShopById = (id: string): EmoteShopDef | undefined =>
@@ -1259,6 +1259,12 @@ export interface EmoteBody {
   sy: number;
   pose: EmotePose;
   flip: boolean; // sprite faces the other way this frame
+  // 腕の姿勢 (2026-12-25): 手の方向を向き基準の角度で持つ
+  // (0=前, -π/2=真上, π/2=真下, ±π=後ろ)。購入エモートは
+  // 名前の行動を腕で見せる（手招き・肩すくめ・両手を広げる等）。
+  // null は腕の上描きなし（あいさつ・なれ合い）。
+  armF: number | null; // 前側の腕
+  armB: number | null; // 後ろ側の腕
 }
 export interface EmotePetFrame {
   visible: boolean;
@@ -1739,6 +1745,8 @@ export function emoteChoreography(
     pose: dy < -34 ? (g.pose === "land" || g.pose === "run" ? "jump" : g.pose)
       : g.pose,
     flip,
+    armF: null,
+    armB: null,
   };
   // the held weapon re-choreographs the body around it
   if (weaponId) {
@@ -1777,89 +1785,131 @@ export function emoteChoreography(
       player.pose = "glide";
     }
   }
-  // 購入エモートは名前どおりの動きにする（2026-12-24）:
-  // 手招きは前に出て招き、おじぎは深く頭を下げ、回転は回り続ける
+  // 購入エモートは名前どおりの動きにする (2026-12-25 是正):
+  // 以前は体幹の移動・回転だけで、回転系が全部「後ろ回転＋跳躍」
+  // に見え、手招き・肩すくめ・両手を広げるは腕が無くて読めな
+  // かった。各エモートが全フィールド（sx/sy/flip/腕まで）を
+  // 自分で決め、キャラの踊りの型を引き継がない。
+  // 腕の角度: 0=前, -π/2=真上, π/2=真下, ±π=後ろ。
   if (emoteId) {
-    const e = bump(t);
-    const w = Math.sin(TAU * t * 3);
+    const e = bump(t); // 0→1→0 の山
+    const hold = seg(t, 0.12, 0.3) * (1 - seg(t, 0.82, 1)); // 保持
+    player.flip = false;
+    player.sx = 1;
+    player.sy = 1;
     switch (emoteId) {
-      case "beckon": // 手招き: 前へ出て、くいくい招く
-        player.dx = 54 * e + 14 * Math.max(0, w) * e;
-        player.dy = -10 * Math.abs(w) * e;
-        player.rot = 0.14 * e + 0.16 * w * e;
+      case "beckon": // 手招き: 前へ一歩出て、前腕をくいくい招く
+        player.dx = 34 * hold;
+        player.dy = 4 * hold - 3 * Math.abs(Math.sin(TAU * t * 3)) * hold;
+        player.rot = 0.12 * hold;
+        player.sy = 1 - 0.08 * hold;
         player.pose = "crouch";
+        player.armF = (-0.25 - 0.85 * Math.max(0, Math.sin(TAU * t * 3))) * hold
+          + (Math.PI / 2) * (1 - hold);
+        player.armB = Math.PI / 2 + 0.25 * hold;
         break;
-      case "shrug-dance": // 肩すくめ: 肩をすくめて左右に揺れる
-        player.dx = 26 * Math.sin(TAU * t * 2) * e;
-        player.dy = -10 * Math.abs(Math.sin(TAU * t * 2)) * e;
-        player.rot = 0.3 * Math.sin(TAU * t * 2) * e;
-        player.sy = 1 - 0.12 * Math.abs(w) * e;
+      case "shrug-dance": // 肩すくめ: その場で両腕を開き、肩をすくめて首をかしげる
+        player.dx = 0;
+        player.dy = 3 * hold;
+        player.rot = 0.34 * Math.sin(TAU * t * 2) * hold;
+        player.sy = 1 - 0.13 * hold;
+        player.sx = 1 + 0.1 * hold;
         player.pose = "idle";
+        player.armF = -0.62 * hold + (Math.PI / 2) * (1 - hold);
+        player.armB = -2.52 * hold + (Math.PI / 2) * (1 - hold);
         break;
-      case "doya-hop": // 高く跳ぶ: 胸を張って高く跳び上がる
+      case "doya-hop": { // 高く跳ぶ: ためて一度だけ一番高く、両腕真上
+        const air = bump(seg(t, 0.18, 0.86));
         player.dx = 0;
-        player.dy = -112 * Math.abs(Math.sin(Math.PI * t * 3)) * e;
-        player.rot = -0.22 * e;
-        player.sx = 0.92;
-        player.sy = 1.14;
-        player.pose = "jump";
+        player.dy = 8 * seg(t, 0, 0.18) * (1 - seg(t, 0.18, 0.3))
+          - 138 * Math.pow(air, 0.8);
+        player.rot = -0.14 * air;
+        player.sx = 1 - 0.1 * air;
+        player.sy = 1 + 0.16 * air;
+        player.pose = air > 0.12 ? "jump" : "crouch";
+        player.armF = -1.78 * air + (Math.PI / 2) * (1 - air);
+        player.armB = -1.38 * air + (Math.PI / 2) * (1 - air);
         break;
-      case "hoshi-jump": // 回って跳ぶ: 横へ跳びながら一回転
-        player.dx = 52 * Math.sin(TAU * t * 2) * e;
-        player.dy = -70 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
-        player.rot = TAU * easeIO(t) * e;
+      }
+      case "hoshi-jump": // 回って跳ぶ: 横へ跳びながら後ろへ一回転、着地で両腕を開く
+        player.dx = 58 * Math.sin(TAU * t) * e;
+        player.dy = -78 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
+        player.rot = TAU * easeIO(seg(t, 0.08, 0.92));
         player.pose = "double";
+        player.armF = -0.4 - 1.1 * e;
+        player.armB = 2.6 - 1.4 * e;
         break;
-      case "kurukuru": // その場で回る: その場で何度も回る
+      case "kurukuru": // その場で回る: 縦軸で何度も回る（後ろ回転ではない）
         player.dx = 0;
-        player.dy = -14 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
-        player.rot = TAU * 3 * easeIO(t);
-        player.pose = "double";
+        player.dy = -12 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
+        player.rot = 0.08 * Math.sin(TAU * t * 4) * e;
+        player.sx = Math.cos(TAU * 3 * easeIO(t));
+        player.pose = "idle";
+        player.armF = -0.12;
+        player.armB = Math.PI - 0.12;
         break;
-      case "ojigi": // 深いおじぎ: ゆっくり深く頭を下げる
+      case "ojigi": // 深いおじぎ: ゆっくり深く倒れて保持、腕は体に沿って下
         player.dx = 0;
-        player.dy = 16 * e;
-        player.rot = 1.15 * Math.pow(e, 1.2);
-        player.sy = 1 - 0.16 * e;
+        player.dy = 14 * hold;
+        player.rot = 1.18 * hold;
+        player.sy = 1 - 0.15 * hold;
         player.pose = "crouch";
+        player.armF = Math.PI / 2 + 0.15 * hold;
+        player.armB = Math.PI / 2 + 0.35 * hold;
         break;
-      case "hanabi-dance": // 両手を広げて跳ぶ: 大きく跳ねる
-        player.dx = 66 * Math.sin(TAU * t * 3) * e;
-        player.dy = -96 * Math.pow(Math.abs(Math.sin(Math.PI * t * 3)), 0.7) * e;
-        player.rot = 0.65 * Math.sin(TAU * t * 3) * e;
-        player.sx = 1 + 0.45 * e;
+      case "hanabi-dance": { // 両手を広げて跳ぶ: 両腕を大きく開いた星型で跳ねる
+        const hop = Math.abs(Math.sin(Math.PI * t * 3));
+        player.dx = 30 * Math.sin(TAU * t * 3) * e;
+        player.dy = -92 * Math.pow(hop, 0.75) * e;
+        player.rot = 0.18 * Math.sin(TAU * t * 3) * e;
+        player.sx = 1 + 0.38 * e;
         player.pose = "triple";
+        player.armF = -1.02;
+        player.armB = -2.12;
         break;
-      case "tsuki-waltz": // 円を描いて回る: 大きな円を描く
-        player.dx = 76 * Math.sin(TAU * t) * e;
-        player.dy = -64 * (1 - Math.cos(TAU * t)) / 2 * e -
-          10 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
-        player.rot = 0.35 * Math.sin(TAU * t) * e;
-        player.sx = 1 + 0.18 * e;
+      }
+      case "tsuki-waltz": // 円を描いて回る: 大きな円軌道、片腕を上げて向きが反転する
+        player.dx = 74 * Math.sin(TAU * t) * e;
+        player.dy = -66 * (1 - Math.cos(TAU * t)) / 2 * e;
+        player.rot = 0.3 * Math.sin(TAU * t) * e;
         player.flip = Math.cos(TAU * t) < 0;
         player.pose = "glide";
+        player.armF = -0.35;
+        player.armB = -2.45;
         break;
-      case "ryusei-spin": // 速く回って跳ぶ:
-        player.dx = 44 * Math.sin(TAU * t * 2) * e;
-        player.dy = -85 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
-        player.rot = TAU * 2.5 * easeIO(t);
-        player.pose = "dash";
-        break;
-      case "seiza-bow": // 回っておじぎ: 一回転してから深くおじぎ
+      case "ryusei-spin": // 速く回って跳ぶ: 縦軸で速く回りながら高く跳び上がる
         player.dx = 20 * Math.sin(TAU * t) * e;
-        player.dy = -26 * Math.abs(Math.sin(Math.PI * seg(t, 0, 0.4))) +
-          10 * Math.pow(bump(seg(t, 0.45, 1)), 1.1);
-        player.rot = TAU * easeIO(seg(t, 0, 0.4)) +
-          1.1 * Math.pow(bump(seg(t, 0.45, 1)), 0.9);
-        player.sy = 1 - 0.14 * Math.pow(bump(seg(t, 0.45, 1)), 1.1);
-        player.pose = t < 0.45 ? "double" : "crouch";
+        player.dy = -104 * Math.pow(e, 0.85);
+        player.rot = 0.1 * Math.sin(TAU * t * 5) * e;
+        player.sx = Math.cos(TAU * 5 * easeIO(t));
+        player.sy = 1 + 0.12 * e;
+        player.pose = "jump";
+        player.armF = -1.72;
+        player.armB = -1.45;
         break;
-      case "ginga-finale": // 大きく舞う: 大きく回って舞い上がる
-        player.dx = 72 * Math.sin(TAU * t * 2) * e;
-        player.dy = -80 * Math.abs(Math.sin(Math.PI * t * 2)) * e;
-        player.rot = TAU * 2 * easeIO(t);
-        player.sx = 1 + 0.3 * e;
+      case "seiza-bow": { // 回っておじぎ: 前半は縦軸回転、後半は深いおじぎ保持
+        const spin = seg(t, 0, 0.42);
+        const bow = seg(t, 0.5, 0.68) * (1 - seg(t, 0.88, 1));
+        player.dx = 0;
+        player.dy = -16 * Math.abs(Math.sin(Math.PI * spin * 2)) * (1 - bow)
+          + 12 * bow;
+        player.rot = 1.12 * bow;
+        player.sx = bow > 0.02 ? 1 : Math.cos(TAU * 2 * easeIO(spin));
+        player.sy = 1 - 0.14 * bow;
+        player.pose = bow > 0.3 ? "crouch" : "idle";
+        player.armF = -0.12 * (1 - bow) + (Math.PI / 2 + 0.15) * bow;
+        player.armB = (Math.PI - 0.12) * (1 - bow) + (Math.PI / 2 + 0.35) * bow;
+        break;
+      }
+      case "ginga-finale": // 大きく舞う: 大きく横へ舞い上がり、両腕が交互にうねる
+        player.dx = 78 * Math.sin(TAU * t * 2) * e;
+        player.dy = -88 * Math.abs(Math.sin(Math.PI * t * 2)) * e
+          - 18 * e;
+        player.rot = 0.5 * Math.sin(TAU * t * 2 + 0.8) * e;
+        player.sx = 1 + 0.22 * e;
         player.pose = "glide";
+        player.armF = -1.3 + 1.5 * Math.sin(TAU * t * 2);
+        player.armB = -1.85 - 1.5 * Math.sin(TAU * t * 2);
         break;
     }
   }
@@ -1905,7 +1955,7 @@ export interface BondFrame {
 function bondGesture(si: number, t: number, amp: number): EmoteBody {
   const base: EmoteBody = {
     dx: 0, dy: 8, rot: 0, sx: 1.1, sy: 0.82, pose: "crouch",
-    flip: false,
+    flip: false, armF: null, armB: null,
   };
   const s2 = Math.sin(t * 4.3);
   switch (si % 14) {
@@ -15979,6 +16029,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     this.startEmote("");
   }
+  // いつものあいさつ: 装備中エモートではなく挨拶そのものを再生
+  playGreeting() {
+    this.startEmote("");
+  }
   // a bought routine from the stock: unowned ids never play
   playEmoteById(id: string): boolean {
     if (!this.save.ownedEmotes.includes(id)) return false;
@@ -18189,6 +18243,27 @@ if ((this.save.quality === "auto" || this.normal) &&
       return 0;
     return Math.sin(progress * Math.PI) * wm.charge;
   }
+  // 購入エモートの両腕: 肩から手の方向へ描く。角度は向き基準
+  // (0=前, -π/2=真上)。体の変換（移動・回転・伸縮）の中で
+  // 呼ぶので、衣装・帽子と同じ変換に乗る。
+  private drawEmoteArms(
+    cx: number, cy: number, facing: 1 | -1,
+    body: EmoteBody, skin: SkinDef,
+  ) {
+    const arm = (shoulderX: number, ang: number | null) => {
+      if (ang === null) return;
+      const len = 27;
+      this.drawArm(
+        cx + facing * shoulderX, cy + 3,
+        cx + facing * (shoulderX + Math.cos(ang) * len),
+        cy + 3 + Math.sin(ang) * len,
+        skin, facing,
+      );
+    };
+    arm(-6, body.armB);
+    arm(7, body.armF);
+  }
+
   // the arm that holds the weapon: shoulder to grip with
   // a soft elbow, paw wrapped on the grip, so body, arm
   // and blade/gun move as one connected figure through
@@ -28962,6 +29037,9 @@ if ((this.save.quality === "auto" || this.normal) &&
           p.cx + PW / 2 - 80, p.cy + PH / 2 - 80, 160, 160,
         );
       }
+      if (eframe && eframe.player.armF !== null)
+        this.drawEmoteArms(p.cx + PW / 2, p.cy + PH / 2, faceEff,
+          eframe.player, skin);
       ctx.restore();
       // a small ring underfoot marks a real player, never a
       // shadow fox; in the arena it carries the affiliation
@@ -34271,6 +34349,11 @@ if ((this.save.quality === "auto" || this.normal) &&
         pose, gliding, this.save.hat, this.save.outfit,
       );
     }
+    // 購入エモートの腕: 全画質で上描きする（軽量のキャッシュ
+    // 絵でも手招き・肩すくめ・両手を広げるが読めるように）
+    if (eframe && eframe.player.armF !== null)
+      this.drawEmoteArms(PW / 2, PH / 2, faceEff, eframe.player,
+        skinById(this.save.skin));
     ctx.restore();
     const heldDef = weaponById(this.heldWeaponId());
     // a melee weapon emanates from the body at all times —

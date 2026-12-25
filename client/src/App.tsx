@@ -4918,7 +4918,7 @@ export function App() {
               <div className="mt-2.5 grid grid-cols-2 gap-2">
                 <button type="button" aria-label="いつものあいさつを発動"
                   className="rounded-2xl bg-[#eceff1] px-3 py-3 text-left text-[15.5px] font-black text-[#1d2b45] active:scale-[0.98]"
-                  onClick={() => { setEmoteWheel(false); gameRef.current?.playEmote(); }}>
+                  onClick={() => { setEmoteWheel(false); gameRef.current?.playGreeting(); }}>
                   ★ いつものあいさつ
                 </button>
                 {EMOTE_SHOP.filter((d) => (hud?.emoteSlots ?? []).includes(d.id)).map((d) => (
@@ -7783,6 +7783,7 @@ export function App() {
                             ? gameRef.current?.setEmoteSlot(lockerSlot, d.id)
                             : gameRef.current?.buyEmote(d.id)}>
                           ★ {d.name}
+                          <span className="block text-[12.5px] font-bold text-[#78909c]">{d.desc}</span>
                           <span className="block text-[13px] font-bold text-[#607d8b]">
                             {inSlot
                               ? `枠${lockerSlot + 1}に装備中`
