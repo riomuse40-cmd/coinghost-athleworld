@@ -23493,6 +23493,37 @@ if ((this.save.quality === "auto" || this.normal) &&
     return out;
   }
 
+  // cg-wallkick-ease-1225: the nearest kickable wall face
+  // in the direction the hands are pressing (or either
+  // side at clinging distance when neutral), with its gap.
+  // Pure peek, no side effects: the jump logic uses it to
+  // tell a wall-kick attempt — pressing into a wall that
+  // contact is about to reach — from a plain air jump or
+  // glide opening, which used to eat the tap whole once
+  // 二段ジャンプ／滑空 were bought, so the kick the player
+  // meant never fired at any timing (user 2026-12-24
+  // 「壁キックがとても難しい」; measured: tap at contact
+  // ±120ms fired 0/5 with 二段, 0/3 with 滑空).
+  private wallKickPeek(move: number): { dir: number; gap: number } | null {
+    if (this.grounded || !this.has("wallkick")) return null;
+    let best: { dir: number; gap: number } | null = null;
+    for (const sol of this.nearSolids()) {
+      if (sol.oneWay || sol.h < 44) continue;
+      if (sol === this.lastKickSol && this.lastKickLock > 0) continue;
+      if (this.py + PH - 8 <= sol.y || this.py + 8 >= sol.y + sol.h)
+        continue;
+      const gapR = sol.x - (this.px + PW); // wall on the right
+      const gapL = this.px - (sol.x + sol.w); // wall on the left
+      for (const [dir, gap] of [[1, gapR], [-1, gapL]] as const) {
+        if (gap < -2 || gap > 110) continue;
+        if (move !== 0 && dir !== move) continue;
+        if (move === 0 && gap > 12) continue;
+        if (!best || gap < best.gap) best = { dir, gap };
+      }
+    }
+    return best;
+  }
+
   private step(dt: number) {
     const [msa, msb] = this.win(
       this.idxMoversX, this.camX - 1000 - this.cullLeadL,
@@ -23811,7 +23842,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.glideEnergy = 0;
       this.glideEntryBanked = false;
     }
-    if (shouldOpenGlide({
+    // cg-wallkick-ease-1225: pressing into a wall that
+    // contact reaches within ~120ms is a wall-kick
+    // attempt: the tap is reserved for the kick (the jump
+    // buffer carries it to contact) instead of opening the
+    // wings or spending 二段・三段 on the way in. Neutral
+    // hands count only at clinging distance (wall slide).
+    const wkPeek = this.wallKickPeek(move);
+    const wkClosing = wkPeek
+      ? Math.max(this.vx * wkPeek.dir, move === wkPeek.dir ? 240 : 0)
+      : 0;
+    const wkZone = !!wkPeek &&
+      wkPeek.gap <= 12 + Math.min(100, wkClosing * 0.13) &&
+      (move === wkPeek.dir || (move === 0 && wkPeek.gap <= 12));
+    if (!wkZone && shouldOpenGlide({
       gliding: this.gliding,
       glideAuto: this.save.glideAuto,
       hasGlide: this.has("glide"),
@@ -24113,10 +24157,20 @@ if ((this.save.quality === "auto" || this.normal) &&
         // so holding ↑ and leaning into the wall climbs
         // steadily without timing each kick.
         (freshJump || this.vy >= -280) &&
-        // a fresh press with air jumps left is 二段・三段,
-        // never a kick: the initial wall kick must not
-        // steal the jumps every climb route is built on
-        !(freshJump && this.airJumps < this.airJumpMax) &&
+        // cg-wallkick-ease-1225: a fresh press pressing
+        // INTO the wall (or neutral while clinging to it in
+        // a slide) is a kick attempt and outranks 二段・
+        // 三段 — before, the air jump ate every tap once
+        // bought and the kick only answered a long hold
+        // after the rise spent itself, which read as
+        // 「とても難しい」. Pressing AWAY from the wall
+        // still spends the air jump first, so climb routes
+        // that jump off beside a wall keep their jumps;
+        // the height caps below are unchanged, so no wall
+        // is climbed and no technique gate is bypassed.
+        !(freshJump && this.airJumps < this.airJumpMax &&
+          move !== kickWallDir &&
+          !(move === 0 && this.wallNearDir === kickWallDir)) &&
         // gliding past a wall with ↑ held is a flare, not
         // a kick: the kick never cancels the wings
         !this.gliding
@@ -24168,7 +24222,12 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.py + PH - 6, "#ffe082", 7, 150,
         );
         this.sfx("djump");
-      } else if (freshJump && this.airJumps < this.airJumpMax) {
+      } else if (freshJump && this.airJumps < this.airJumpMax &&
+          // cg-wallkick-ease-1225: a press into a wall that
+          // contact is about to reach stays in the jump
+          // buffer and fires the kick at contact, instead
+          // of spending the air jump a hair before the wall
+          !(wkZone && !this.gliding)) {
         // air jumps answer to a fresh press only, so holding ↑
         // never spends 二段・三段 by itself and the fall can glide
         this.airJumps += 1;
