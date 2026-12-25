@@ -72,6 +72,9 @@ import { GambleHall } from "./gamble-hall-ui";
 import {
 decodeSaveCode,
 encodeSaveCode,
+judgeTransferImport,
+rollbackMessage,
+sameSaveContent,
 type DecodedTransfer,
 } from "./savecode";
 import {
@@ -1414,7 +1417,8 @@ export function App() {
   const saveWriteBlockedRef = useRef(false);
   const [slotList, setSlotList] = useState<
     { slot: number; exists: boolean; updatedAt: number | null;
-      coins: number; coinExp: number; rebirths: number; cleared: number; crown: boolean }[]
+      coins: number; coinExp: number; rebirths: number; cleared: number; crown: boolean;
+      recordGen: number }[]
   >([]);
   const [slotConfirm, setSlotConfirm] = useState<
     { slot: number; kind: "new" | "delete" } | null
@@ -1432,6 +1436,9 @@ export function App() {
   const [importDest, setImportDest] = useState(() => slotRef.current);
   const [importError, setImportError] = useState("");
   const [importPending, setImportPending] = useState<DecodedTransfer | null>(null);
+  // コードの内容が使用中スロットのセーブと実質同じか
+  // （同じコードの再読み込み判定。最終判定はサーバー）
+  const [importSameAsCurrent, setImportSameAsCurrent] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const importingRef = useRef(false);
   const exportCodeRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
@@ -1444,14 +1451,17 @@ export function App() {
           const raw = window.localStorage.getItem(`cg-save-local-${slot}`);
           if (!raw)
             return { slot, exists: false, updatedAt: null,
-              coins: 0, coinExp: 0, rebirths: 0, cleared: 0, crown: false };
+              coins: 0, coinExp: 0, rebirths: 0, cleared: 0, crown: false,
+              recordGen: 0 };
           const sv = normalizeSave(JSON.parse(raw) as unknown);
           return { slot, exists: true, updatedAt: sv.savedAt ?? null,
             coins: sv.coins, coinExp: sv.coinExp ?? 0, rebirths: sv.rebirths,
-            cleared: sv.cleared.length, crown: sv.crown };
+            cleared: sv.cleared.length, crown: sv.crown,
+            recordGen: sv.recordGen ?? 0 };
         } catch {
           return { slot, exists: false, updatedAt: null,
-            coins: 0, coinExp: 0, rebirths: 0, cleared: 0, crown: false };
+            coins: 0, coinExp: 0, rebirths: 0, cleared: 0, crown: false,
+            recordGen: 0 };
         }
       }));
       return;
@@ -1501,6 +1511,9 @@ export function App() {
     const gen = saveGen.current;
     const slot = slotRef.current;
     save.savedAt = Date.now();
+    // 世代記録: 保存のたびに進め、引き継ぎコードの
+    // 後戻り判定（transfer-judge.ts）に使う
+    save.recordGen = (save.recordGen ?? 0) + 1;
     const data = JSON.stringify(save);
     try {
       window.localStorage.setItem(`cg-save-local-${slot}`, data);
@@ -3437,6 +3450,10 @@ export function App() {
     setImportPending(null);
     try {
       const decoded = await decodeSaveCode(importText);
+      const game = gameRef.current;
+      setImportSameAsCurrent(
+        !!game && sameSaveContent(game.snapshotSave(), decoded.save),
+      );
       setImportPending(decoded);
       void refreshSlots();
     } catch (e) {
@@ -3467,37 +3484,101 @@ export function App() {
     importingRef.current = true;
     setImportError("");
     try {
+      // 後戻り判定は保存済みセーブとの照合で決まる。
+      // 使用中スロットでは未保存の変更（直前の負けを
+      // 含む）を先に保存してから照合し、保存済みより
+      // 古いコードではコイン・所持品・進行を戻さない。
+      // 拒否時は保存済みセーブも遊んでいるセーブも
+      // 変更しない。空きスロットと世代記録のない既存
+      // セーブへの初回読み込みは許可する。
+      let finalSave: SaveData | null = null;
       if (dest === slotRef.current) {
-        // overwriting the live slot: void every autosave of
-        // the old life first, like deletion does, so nothing
-        // queued can land after the import and undo it
+        if (pendingSave.current) {
+          if (saveTimer.current) window.clearTimeout(saveTimer.current);
+          const queued = pendingSave.current;
+          pendingSave.current = null;
+          await writeSave(queued, true);
+          await writeChain.current;
+        }
+        // void every autosave of the old life first, like
+        // deletion does, so nothing queued can land after
+        // the import and undo it
         deletingRef.current = true;
         saveGen.current += 1;
         if (saveTimer.current) window.clearTimeout(saveTimer.current);
         pendingSave.current = null;
         await Promise.allSettled([...saveInFlight.current]);
-        game.replaceSave(save);
+      }
+      if (shareModeRef.current) {
+        // 共有版: この端末の保存写しと照合する
+        let destSave: SaveData | null = null;
+        try {
+          const raw = window.localStorage.getItem(`cg-save-local-${dest}`);
+          if (raw) destSave = normalizeSave(JSON.parse(raw) as unknown);
+        } catch { destSave = null; }
+        const verdict = judgeTransferImport(
+          {
+            exists: !!destSave,
+            updatedAt: destSave ? destSave.savedAt : null,
+            recordGen: destSave ? destSave.recordGen ?? 0 : 0,
+            sameContent: destSave
+              ? sameSaveContent(destSave, save) : false,
+          },
+          {
+            exportedAt: pending.info.exportedAt,
+            recordGen: pending.info.recordGen,
+          },
+        );
+        if (!verdict.ok) {
+          deletingRef.current = false;
+          setImportError(rollbackMessage(dest));
+          void refreshSlots();
+          return;
+        }
+        save.recordGen = Math.max(
+          destSave ? destSave.recordGen ?? 0 : 0,
+          pending.info.recordGen,
+        ) + 1;
+        finalSave = save;
+        if (dest !== slotRef.current) {
+          try {
+            window.localStorage.setItem(
+              `cg-save-local-${dest}`, JSON.stringify(finalSave));
+          } catch { /* mirror is the save in share mode; retry below */ }
+        }
+      } else {
+        // サーバー記録済みセーブと照合してから書く。
+        // 拒否応答ではサーバー側は何も書かれていない
+        const res = await api.importTransferSave({
+          data: JSON.stringify(save),
+          slot: dest,
+          exportedAt: pending.info.exportedAt,
+          ownerSecret: secretRef.current,
+        });
+        if (!res.ok) {
+          deletingRef.current = false;
+          setImportError(res.reason === "rollback"
+            ? rollbackMessage(dest)
+            : "読み込みに失敗した。セーブは消えずに残っているよ。もう一度試してね。");
+          void refreshSlots();
+          return;
+        }
+        finalSave = normalizeSave(JSON.parse(res.data) as unknown);
+        try {
+          window.localStorage.setItem(`cg-save-local-${dest}`, res.data);
+        } catch { /* mirror is a fallback only */ }
+      }
+      if (dest === slotRef.current && finalSave) {
+        game.replaceSave(finalSave);
         deletingRef.current = false;
-        await writeSave(save);
+        if (shareModeRef.current) await writeSave(finalSave);
         setHasSave(true);
-        setMuted(save.muted);
+        setMuted(finalSave.muted);
+        setSaveStatus({ kind: "saved", at: Date.now() });
         startedRef.current = false;
         setStarted(false);
         setPaused(false);
         setSettings(false);
-      } else {
-        // another slot: write it where it will be read back
-        // from — the server first (share version: the local
-        // mirror is the save), so a failed write changes
-        // nothing at all
-        const data = JSON.stringify(save);
-        if (!shareModeRef.current)
-          await api.saveSave({
-            data, slot: dest, ownerSecret: secretRef.current,
-          });
-        try {
-          window.localStorage.setItem(`cg-save-local-${dest}`, data);
-        } catch { /* mirror is a fallback only */ }
       }
       setImportPending(null);
       setImportText("");
@@ -3514,6 +3595,25 @@ export function App() {
 
   const transferPanel = (dark: boolean) => {
     const destInfo = slotList.find((x) => x.slot === importDest);
+    // 確認画面での事前判定。保存済みセーブより古い
+    // コードは上書きボタンを出さず、理由と次の行動を
+    // 示す。読み込み先を空きスロットへ変えると判定も
+    // 変わる。最終判定は読み込み時のサーバー照合。
+    const importVerdict = importPending
+      ? judgeTransferImport(
+          {
+            exists: !!destInfo?.exists,
+            updatedAt: destInfo?.updatedAt ?? null,
+            recordGen: destInfo?.recordGen ?? 0,
+            sameContent:
+              importDest === saveSlot && importSameAsCurrent,
+          },
+          {
+            exportedAt: importPending.info.exportedAt,
+            recordGen: importPending.info.recordGen,
+          },
+        )
+      : null;
     const label = dark ? "text-[#f4ecd8]" : "text-[#263238]";
     const sub = dark ? "text-white/75" : "text-[#546e7a]";
     const field = dark
@@ -3655,6 +3755,20 @@ export function App() {
                 >
                   コードを確認する
                 </button>
+              ) : importVerdict && !importVerdict.ok ? (
+                <div className={`mt-2 rounded-xl p-3 ${dark ? "bg-white/10" : "bg-white/90"}`}>
+                  <p className="text-[14.5px] font-black leading-relaxed text-[#e53935]" role="alert">
+                    {rollbackMessage(importDest)}
+                  </p>
+                  <button
+                    type="button"
+                    className={`mt-2 w-full rounded-full py-3 text-[15.5px] font-black ring-1 active:scale-[0.98] ${dark ? "bg-white/15 text-white ring-white/25" : "bg-white text-[#37474f] ring-[#cfd8dc]"}`}
+                    disabled={importBusy}
+                    onClick={() => setImportPending(null)}
+                  >
+                    やめる
+                  </button>
+                </div>
               ) : (
                 <div className={`mt-2 rounded-xl p-3 ${dark ? "bg-white/10" : "bg-white/90"}`}>
                   <p className={`text-[14.5px] font-black leading-relaxed ${label}`}>

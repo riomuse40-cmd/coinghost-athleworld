@@ -1,6 +1,10 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { and, asc, desc, eq, gt, inArray, lt, ne, or } from "drizzle-orm";
 import * as schema from "./schema";
+import {
+  judgeTransferImport,
+  sameSaveContent,
+} from "./transfer-judge";
 
 // Shadow-fox income is settled here, on the server, instead of on
 // the player's device: the client reports its current coins-per-
@@ -858,6 +862,7 @@ export const Actions = {
         rebirths: z.number(),
         cleared: z.number(),
         crown: z.boolean(),
+        recordGen: z.number(),
       })),
     }),
     async handler(ctx, args) {
@@ -882,6 +887,7 @@ export const Actions = {
             cleared: save && Array.isArray(save.cleared)
               ? save.cleared.length : 0,
             crown: !!(save && save.crown),
+            recordGen: save ? num(save, "recordGen") : 0,
           };
         }),
       };
@@ -1119,6 +1125,77 @@ export const Actions = {
           set: { data: args.data, updatedAt: now },
         });
       return { ok: true, savedAt: now };
+    },
+  }),
+
+  // 引き継ぎコードの読み込み。サーバーに記録済みの
+  // セーブより古い内容（発行時刻・世代が前）では
+  // コイン・所持品・進行を後戻りさせない。拒否時は
+  // 保存済みセーブを一切変更しない。空きスロットと
+  // 世代記録のない既存セーブへの初回読み込みは許可
+  // し、読み込み後は世代を記録する。判定は
+  // transfer-judge.ts をクライアントと共有する。
+  importTransferSave: defineAction({
+    description:
+      "Imports a save-transfer code into a slot of コインゴースト アスレワールド, refusing a code older than the server-recorded save so coins, items and progress never roll back; an empty slot or a legacy save without a generation record accepts the import and records the generation from then on.",
+    request: z.object({
+      data: z.string().min(2).max(2_000_000),
+      slot: slotArg,
+      exportedAt: z.number().int().min(0),
+      ownerSecret: ownerSecretArg,
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      reason: z.string(),
+      data: z.string(),
+    }),
+    async handler(ctx, args) {
+      const incoming = parseSave(args.data);
+      if (!incoming ||
+          typeof incoming.coins !== "number" ||
+          !Number.isFinite(incoming.coins) || incoming.coins < 0 ||
+          !Array.isArray(incoming.cleared))
+        return { ok: false, reason: "broken", data: "" };
+      const db = ctx.db<typeof schema>();
+      const owner = await resolveSaveOwner(ctx, args.ownerSecret);
+      const rows = await db
+        .select()
+        .from(schema.saves)
+        .where(
+          and(eq(schema.saves.owner, owner), eq(schema.saves.id, args.slot)),
+        )
+        .limit(1);
+      const row = rows[0];
+      const dest = row ? parseSave(row.data) : null;
+      const verdict = judgeTransferImport(
+        {
+          exists: !!row,
+          updatedAt: row ? row.updatedAt : null,
+          recordGen: dest ? num(dest, "recordGen") : 0,
+          sameContent: dest ? sameSaveContent(dest, incoming) : false,
+        },
+        {
+          exportedAt: args.exportedAt,
+          recordGen: num(incoming, "recordGen"),
+        },
+      );
+      if (!verdict.ok)
+        return { ok: false, reason: verdict.reason, data: "" };
+      const now = Date.now();
+      incoming.recordGen = Math.max(
+        dest ? num(dest, "recordGen") : 0,
+        num(incoming, "recordGen"),
+      ) + 1;
+      incoming.savedAt = now;
+      const data = JSON.stringify(incoming);
+      await db
+        .insert(schema.saves)
+        .values({ owner, id: args.slot, data, updatedAt: now })
+        .onConflictDoUpdate({
+          target: [schema.saves.owner, schema.saves.id],
+          set: { data, updatedAt: now },
+        });
+      return { ok: true, reason: verdict.reason, data };
     },
   }),
 

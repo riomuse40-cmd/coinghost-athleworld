@@ -17,10 +17,20 @@
 import { bytesToBase64 } from "@hatch/space-sdk/client";
 import { normalizeSave, type SaveData } from "./game";
 
+// 後戻り判定はサーバーと共有する純粋関数を使う
+export {
+  judgeTransferImport,
+  rollbackMessage,
+  sameSaveContent,
+  type TransferVerdict,
+} from "../../server/src/transfer-judge";
+
 export interface TransferInfo {
   /** slot the code was exported from */
   slot: number;
   exportedAt: number;
+  /** 世代記録。世代記録のない旧コードは 0 */
+  recordGen: number;
   coins: number;
   coinExp: number;
   rebirths: number;
@@ -227,6 +237,7 @@ export async function decodeSaveCode(code: string): Promise<DecodedTransfer> {
     info: {
       slot,
       exportedAt: typeof parsed.exportedAt === "number" ? parsed.exportedAt : 0,
+      recordGen: save.recordGen ?? 0,
       coins: save.coins,
       coinExp: save.coinExp ?? 0,
       rebirths: save.rebirths,

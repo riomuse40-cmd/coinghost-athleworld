@@ -3233,6 +3233,11 @@ export interface SaveData {
   // never learned down (see PRETTY_SCALE)
   prettyScale: number;
   savedAt: number;
+  // 世代記録: 保存のたびに増える通し番号。引き継ぎ
+  // コードの後戻り判定に使う。世代記録のない既存
+  // セーブは 0 で、初回の読み込みを許可して以後は
+  // 記録される（server/src/transfer-judge.ts）。
+  recordGen: number;
   // shadow-fox income in coins per second at last save, so the
   // server can settle offline earnings on load without the
   // client having to stay awake to count them
@@ -3707,6 +3712,7 @@ export function defaultSave(): SaveData {
     kartQuality: "follow",
     prettyScale: PRETTY_SCALE,
     savedAt: 0,
+    recordGen: 0,
     ghostRate: 0,
     ghostRateLog10: -1,
   };
@@ -4951,6 +4957,10 @@ export function normalizeSave(raw: unknown): SaveData {
     // discarded: きれいMAX always supersamples at full strength
     prettyScale: PRETTY_SCALE,
     savedAt: typeof r.savedAt === "number" ? r.savedAt : 0,
+    recordGen:
+      typeof r.recordGen === "number" && Number.isFinite(r.recordGen)
+        ? Math.max(0, Math.floor(r.recordGen))
+        : 0,
     ghostRate:
       typeof r.ghostRate === "number" && Number.isFinite(r.ghostRate)
         ? clampCoin(r.ghostRate)
