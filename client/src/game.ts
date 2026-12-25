@@ -988,6 +988,41 @@ export function skeletonOf(skinId: string): SkeletonProfile {
 // per individual, applied in drawPet
 export interface PetSkeleton { bodyW: number; bodyH: number; lean: number }
 const petSkeletonCache = new Map<string, PetSkeleton>();
+
+// 腕の寸法は通常時とエモートで共通 (2026-12-25): 通常時の
+// 腕は drawCharacter の 13*骨格arm × 太さ7（体の拡大率込み）。
+// エモートの腕だけ 36px に伸びて細く見えたため、エモート側も
+// 同じ寸法を読み、角度だけを変える。
+export const BODY_ARM_WIDTH = 7;
+export interface ArmSize { len: number; width: number }
+export function bodyArmSize(skinId: string): ArmSize {
+  const scale = skinById(skinId).scale ?? 1;
+  return {
+    len: 13 * skeletonOf(skinId).arm * scale,
+    width: BODY_ARM_WIDTH * scale,
+  };
+}
+export const emoteArmSize = (skinId: string): ArmSize =>
+  bodyArmSize(skinId);
+// 縦軸回転の横スケール下限 (2026-12-25): cos そのままだと
+// 横向きの瞬間に幅0まで潰れて紙のようにペラペラに見えた。
+// 向きの反転（符号）は保ち、厚みは最低42%残す。横向きに
+// 近いほど側面の陰影（shade）を濃くして立体感を出す。
+export const EMOTE_SPIN_MIN_SX = 0.42;
+export function spinSx(angle: number): number {
+  const c = Math.cos(angle);
+  const mag = EMOTE_SPIN_MIN_SX +
+    (1 - EMOTE_SPIN_MIN_SX) * Math.abs(c);
+  return (c < 0 ? -1 : 1) * mag;
+}
+export const spinShadeOf = (sx: number): number =>
+  Math.max(0, Math.min(1, (1 - Math.abs(sx)) /
+    (1 - EMOTE_SPIN_MIN_SX)));
+// 回転中も地面の影は消さない: 横幅は体の厚みに追随するが
+// 最低55%残す。
+export const emoteShadowScale = (sx: number): number =>
+  0.55 + 0.45 * Math.min(1, Math.abs(sx));
+
 export function petSkeletonOf(petId: string): PetSkeleton {
   let k = petSkeletonCache.get(petId);
   if (k) return k;
@@ -1265,6 +1300,7 @@ export interface EmoteBody {
   // null は腕の上描きなし（あいさつ・なれ合い）。
   armF: number | null; // 前側の腕
   armB: number | null; // 後ろ側の腕
+  shade: number; // 縦軸回転の側面陰影 0..1（横向きで最大）
 }
 export interface EmotePetFrame {
   visible: boolean;
@@ -1602,6 +1638,7 @@ export function emoteChoreography(
     flip,
     armF: null,
     armB: null,
+    shade: 0,
   };
   // 武器はエモートの姿勢を変えない (2026-12-25): 以前は武器
   // ごとに体が浮いたり回ったりし、剣がくるくる回って見えた。
@@ -1683,7 +1720,8 @@ export function emoteChoreography(
         player.dx = 0;
         player.dy = -12 * Math.abs(Math.sin(Math.PI * t * 4)) * e;
         player.rot = 0.08 * Math.sin(TAU * t * 4) * e;
-        player.sx = Math.cos(TAU * 3 * easeIO(t));
+        player.sx = spinSx(TAU * 3 * easeIO(t));
+        player.shade = spinShadeOf(player.sx);
         player.pose = "idle";
         player.armF = -0.12;
         player.armB = Math.PI - 0.12;
@@ -1721,7 +1759,8 @@ export function emoteChoreography(
         player.dx = 20 * Math.sin(TAU * t) * e;
         player.dy = -104 * Math.pow(e, 0.85);
         player.rot = 0.1 * Math.sin(TAU * t * 5) * e;
-        player.sx = Math.cos(TAU * 5 * easeIO(t));
+        player.sx = spinSx(TAU * 5 * easeIO(t));
+        player.shade = spinShadeOf(player.sx);
         player.sy = 1 + 0.12 * e;
         player.pose = "jump";
         player.armF = -1.72;
@@ -1734,7 +1773,8 @@ export function emoteChoreography(
         player.dy = -16 * Math.abs(Math.sin(Math.PI * spin * 2)) * (1 - bow)
           + 12 * bow;
         player.rot = 1.12 * bow;
-        player.sx = bow > 0.02 ? 1 : Math.cos(TAU * 2 * easeIO(spin));
+        player.sx = bow > 0.02 ? 1 : spinSx(TAU * 2 * easeIO(spin));
+        player.shade = bow > 0.02 ? 0 : spinShadeOf(player.sx);
         player.sy = 1 - 0.14 * bow;
         player.pose = bow > 0.3 ? "crouch" : "idle";
         player.armF = -0.12 * (1 - bow) + (Math.PI / 2 + 0.15) * bow;
@@ -1796,7 +1836,7 @@ export interface BondFrame {
 function bondGesture(si: number, t: number, amp: number): EmoteBody {
   const base: EmoteBody = {
     dx: 0, dy: 8, rot: 0, sx: 1.1, sy: 0.82, pose: "crouch",
-    flip: false, armF: null, armB: null,
+    flip: false, armF: null, armB: null, shade: 0,
   };
   const s2 = Math.sin(t * 4.3);
   switch (si % 14) {
@@ -18466,18 +18506,49 @@ if ((this.save.quality === "auto" || this.normal) &&
     cx: number, cy: number, facing: 1 | -1,
     body: EmoteBody, skin: SkinDef,
   ) {
+    // 腕の長さ・太さ・肩の位置は通常時の体と同じ
+    // (drawCharacter の前腕 9.5,1.5 / 後腕 -7,1.5)。
+    // 角度だけがエモートの姿勢になる。
+    const size = emoteArmSize(skin.id);
+    const scale = skin.scale ?? 1;
     const arm = (shoulderX: number, ang: number | null) => {
       if (ang === null) return;
-      const len = 36;
+      const sx0 = shoulderX * scale;
       this.drawArm(
-        cx + facing * shoulderX, cy + 3,
-        cx + facing * (shoulderX + Math.cos(ang) * len),
-        cy + 3 + Math.sin(ang) * len,
+        cx + facing * sx0, cy + 1.5 * scale,
+        cx + facing * (sx0 + Math.cos(ang) * size.len),
+        cy + 1.5 * scale + Math.sin(ang) * size.len,
         skin, facing,
+        { width: size.width, pawR: size.width / 2,
+          elbow: size.len * 0.16 },
       );
     };
-    arm(-6, body.armB);
-    arm(7, body.armF);
+    arm(-7, body.armB);
+    arm(9.5, body.armF);
+  }
+  // 縦軸回転の側面陰影: 横向きに近いほど体の後ろ半分を
+  // 暗く、前縁に細い明かりを残して厚みを見せる。体の
+  // 変換（sx縮小）の中で描くので幅は自動で追随する。
+  private drawSpinVolume(
+    cx: number, cy: number, body: EmoteBody,
+  ) {
+    if (body.shade <= 0.02) return;
+    const ctx = this.ctx;
+    const side = body.sx < 0 ? -1 : 1;
+    ctx.save();
+    ctx.fillStyle = `rgba(16,20,38,${(body.shade * 0.34).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(cx + side * 7, cy + 1, 14, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle =
+      `rgba(255,248,225,${(body.shade * 0.5).toFixed(3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(cx - side * 2, cy, 15, 25, 0,
+      side > 0 ? Math.PI * 0.62 : -Math.PI * 0.38,
+      side > 0 ? Math.PI * 1.38 : Math.PI * 0.38);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // the arm that holds the weapon: shoulder to grip with
@@ -18487,23 +18558,25 @@ if ((this.save.quality === "auto" || this.normal) &&
   private drawArm(
     sx: number, sy: number, gx: number, gy: number,
     skin: SkinDef, facing: 1 | -1,
+    opts?: { width: number; pawR: number; elbow: number },
   ) {
     const ctx = this.ctx;
     const mx = (sx + gx) / 2;
-    const my = (sy + gy) / 2 + 7; // elbow drops below the line
+    // elbow drops below the line（エモート腕は短い分だけ浅く）
+    const my = (sy + gy) / 2 + (opts?.elbow ?? 7);
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     if (!this.perf) {
       ctx.strokeStyle = "rgba(29,43,69,0.55)";
-      ctx.lineWidth = 9.5;
+      ctx.lineWidth = opts ? opts.width + 2.5 : 9.5;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.quadraticCurveTo(mx, my, gx, gy);
       ctx.stroke();
     }
     ctx.strokeStyle = skin.body;
-    ctx.lineWidth = this.perf ? 5 : 7;
+    ctx.lineWidth = opts ? opts.width : this.perf ? 5 : 7;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.quadraticCurveTo(mx, my, gx, gy);
@@ -18511,7 +18584,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // the paw on the grip
     ctx.fillStyle = skin.cream;
     ctx.beginPath();
-    ctx.arc(gx, gy, this.perf ? 4.5 : 6, 0, Math.PI * 2);
+    ctx.arc(gx, gy, opts ? opts.pawR : this.perf ? 4.5 : 6, 0, Math.PI * 2);
     ctx.fill();
     if (!this.perf) {
       ctx.strokeStyle = "rgba(29,43,69,0.5)";
@@ -29085,10 +29158,16 @@ if ((this.save.quality === "auto" || this.normal) &&
         : facing;
       ctx.save();
       ctx.globalAlpha = alpha;
-      if (!this.flat) {
+      {
+        // 影は全画質で描く。回転エモート中も厚みに追随して
+        // 最低55%残り、体の位置が読める
+        const shScale = emoteShadowScale(eframe?.player.sx ?? 1);
+        const shCx = p.cx + PW / 2 +
+          (eframe ? facing * eframe.player.dx : 0);
         ctx.fillStyle = "rgba(0,0,0,0.18)";
         ctx.beginPath();
-        ctx.ellipse(p.cx + PW / 2, p.cy + PH + 5, 16, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(shCx, p.cy + PH + 5, 16 * shScale, 5,
+          0, 0, Math.PI * 2);
         ctx.fill();
       }
       const petFrame = eframe?.pet.visible ? eframe.pet
@@ -29176,6 +29255,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           p.cx + PW / 2 - 80, p.cy + PH / 2 - 80, 160, 160,
         );
       }
+      if (eframe)
+        this.drawSpinVolume(p.cx + PW / 2, p.cy + PH / 2, eframe.player);
       if (eframe && eframe.player.armF !== null)
         this.drawEmoteArms(p.cx + PW / 2, p.cy + PH / 2, faceEff,
           eframe.player, skin);
@@ -34326,9 +34407,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (!this.pretty) {
       // every mode below きれいMAX (自動・普通・軽量・
-      // パフォーマンス) keeps the one flat shadow bar
+      // パフォーマンス) keeps the one flat shadow bar;
+      // 回転エモート中も厚みに追随して最低55%残る
+      const shScale = emoteShadowScale(eframe?.player.sx ?? 1);
+      const shCx = this.px + PW / 2 +
+        (eframe ? this.facing * eframe.player.dx : 0);
       ctx.fillStyle = "rgba(0,0,0,0.2)";
-      ctx.fillRect(this.px + PW / 2 - 15, this.py + PH + 2, 30, 5);
+      ctx.fillRect(shCx - 15 * shScale, this.py + PH + 2,
+        30 * shScale, 5);
     } else {
       // きれいMAX: the shadow is projected onto the first
       // solid under the fox, shrinking and fading with
@@ -34358,8 +34444,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.save();
       ctx.globalAlpha = 0.34 * (1 - t * 0.72);
       ctx.fillStyle = "#0a0e22";
+      const shScale = emoteShadowScale(eframe?.player.sx ?? 1);
       ctx.beginPath();
-      ctx.ellipse(cx, groundY + 5, 19 * (1 - t * 0.45) + 4,
+      ctx.ellipse(cx, groundY + 5,
+        (19 * (1 - t * 0.45) + 4) * shScale,
         5.5 * (1 - t * 0.4), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 0.16 * (1 - t);
@@ -34482,6 +34570,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     // 購入エモートの腕: 全画質で上描きする（軽量のキャッシュ
     // 絵でも手招き・肩すくめ・両手を広げるが読めるように）
+    if (eframe) this.drawSpinVolume(PW / 2, PH / 2, eframe.player);
     if (eframe && eframe.player.armF !== null)
       this.drawEmoteArms(PW / 2, PH / 2, faceEff, eframe.player,
         skinById(this.save.skin));
@@ -35770,7 +35859,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.save();
       ctx.translate(ax, ay);
       ctx.rotate(rot);
-      roundRect(ctx, -3.2, 0, 7, 13 * sk.arm, 3.5);
+      roundRect(ctx, -3.2, 0, BODY_ARM_WIDTH, 13 * sk.arm, 3.5);
       ctx.fill(); outline(1.7);
       // sleeve + cuff wrapped on the arm, so a raised paw,
       // a glide spread and a duel swing all carry the cloth
@@ -35802,7 +35891,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill(); outline(1.3);
       }
       ctx.fillStyle = skin.cream;
-      roundRect(ctx, -3.2, 13 * sk.arm - 3.5, 7, 4, 2);
+      roundRect(ctx, -3.2, 13 * sk.arm - 3.5, BODY_ARM_WIDTH, 4, 2);
       ctx.fill();
       ctx.restore();
     };
