@@ -42,7 +42,8 @@ PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_PUBLISHED, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
 PLAY_RIVAL_TARGET, PlaySessionGate, gambleItemValueLog, gearEffectText,
-playSettlement, playFeaturedKind,
+playSettlement, playFeaturedKind, playDepthStage,
+playDepthDifficulty, playDepthPoints,
 playRivalRatingFactor,
 playGearById,
 playLeague, PUTT_TOURS, PUTT_UPGRADES, puttCalmMul, puttChargeMul,
@@ -1740,6 +1741,7 @@ function FishingGame(props: FishingProps) {
     caughtIds: [] as string[],
     caughtNames: [] as string[],
     rareCaught: 0,
+    heat: 0,
     fish: null as FishDef | null,
     fight: fishFightStart(0),
     biteAt: 0,
@@ -1939,7 +1941,8 @@ function FishingGame(props: FishingProps) {
     s.phaseT = now;
     s.holding = false;
     s.warn = "";
-    s.msg = msg;
+    s.heat = 0;
+    s.msg = `${msg}。潮の熱は冷めた。次の魚は引きが戻るので、合わせと張りの適正を狙い直そう`;
     tone(240, 0.3, 0.09, "triangle", -110);
   }, [tone]);
 
@@ -2005,18 +2008,28 @@ function FishingGame(props: FishingProps) {
           tone(1180, 0.1, 0.11, "square", 0, 0.13);
           splash(470, 218, 10);
         }
-      } else if (s.phase === "bite" && now - s.biteStart > parRef.current.windowSec) {
+      } else if (s.phase === "bite" && now - s.biteStart > parRef.current.windowSec / playDepthDifficulty(playDepthStage(s.heat))) {
         escape("合わせが遅れた…逃げられた", now);
       } else if (s.phase === "reel" && s.fish) {
         const pat = fishPatternAt(s.fish, s.fight.reelT, s.fight.seed);
         s.warn = pat.warn;
         s.warnActive = pat.active;
-        const ev = fishFightStep(s.fight, s.fish, parRef.current, s.holding, dt);
+        const ev = fishFightStep(s.fight, s.fish, {
+            ...parRef.current,
+            tensionMul: parRef.current.tensionMul *
+              playDepthDifficulty(playDepthStage(s.heat)),
+          }, s.holding, dt);
         if (ev === "caught") {
           const fish = s.fish;
-          const pts = fishCatchPts(fish, s.reaction,
+          const basePts = fishCatchPts(fish, s.reaction,
             parRef.current.windowSec, s.fight.goodT, s.fight.reelT);
+          const quality = s.reaction <= parRef.current.windowSec * 0.5 &&
+            s.fight.goodT >= s.fight.reelT * 0.5;
+          const depth = playDepthPoints("fishing", basePts,
+            playDepthStage(s.heat), quality);
+          const pts = depth.points;
           s.score += pts;
+          if (quality) s.heat += 1; else s.heat = 0;
           s.caughtIds.push(fish.id);
           s.caughtNames.push(fish.name);
           if (fish.rarity >= 2) s.rareCaught += 1;
@@ -2026,7 +2039,7 @@ function FishingGame(props: FishingProps) {
           s.warn = "";
           const isNew = !(props.fishDex[fish.id] ?? 0) &&
             s.caughtIds.filter((id) => id === fish.id).length === 1;
-          s.msg = `${fish.name}（${FISH_RARITY_NAME[fish.rarity]}）を釣り上げた！ +${pts}点${isNew ? " 図鑑に新しい魚！" : ""}`;
+          s.msg = `${fish.name}（${FISH_RARITY_NAME[fish.rarity]}）を釣り上げた！ +${pts}点${depth.bonus > 0 ? `（潮の熱の伸び+${depth.bonus}点）` : ""}${quality ? `。潮の熱は段階${playDepthStage(s.heat)}、次の魚は引きが${Math.round((playDepthDifficulty(playDepthStage(s.heat)) - 1) * 100)}%強い` : "。合わせか張りが荒く、潮の熱は冷めた"}${isNew ? " 図鑑に新しい魚！" : ""}`;
           const base = 523.25 * Math.pow(1.12, fish.rarity);
           tone(base, 0.22, 0.12, "triangle");
           tone(base * 1.25, 0.22, 0.12, "triangle", 0, 0.1);
@@ -2089,6 +2102,7 @@ function FishingGame(props: FishingProps) {
     s.caughtIds = [];
     s.caughtNames = [];
     s.rareCaught = 0;
+    s.heat = 0;
     s.timeLeft = 150;
     s.done = false;
     s.fish = null;
@@ -2322,6 +2336,7 @@ function FishingGame(props: FishingProps) {
         {runState.current.mode === "shin" && <span>真剣釣り</span>}
         <span>{spot.name} {Math.min(5, s.castIndex + 1)}匹目 / 5匹</span>
         <span>得点 {s.score} / 目標{effTarget}</span>
+        <span>潮の熱 段階{playDepthStage(s.heat)}（引き+{Math.round((playDepthDifficulty(playDepthStage(s.heat)) - 1) * 100)}%）</span>
         <span>残り{Math.ceil(s.timeLeft)}秒</span>
         <span>参加費 {fmtShort(fee)}枚</span>
         {!perf && !props.muted && (
@@ -3311,7 +3326,7 @@ function GolfGame(props: GolfProps) {
   });
   const st = useRef({
     phase: "select" as "select" | "play" | "choice",
-    holeIdx: 0, strokes: 0, total: 0, sunkHoles: 0, score: 0,
+    holeIdx: 0, strokes: 0, total: 0, sunkHoles: 0, score: 0, heat: 0,
     ball: { x: 0, y: 0, vx: 0, vy: 0, spin: 0, spinT: 0, lipWarned: false } as PuttBall,
     shotStart: { x: 0, y: 0 },
     angle: 0, spinSel: 0, charging: false, charge: 0, chargeDir: 1,
@@ -3346,25 +3361,27 @@ function GolfGame(props: GolfProps) {
     const cond = st.current.cond;
     const base = GOLF_EXTRAS[ci] ?? GOLF_EXTRAS[0]!;
     const windA = (cond.windDeg * Math.PI) / 180;
+    const heatStage = playDepthStage(st.current.heat);
+    const heatMul = playDepthDifficulty(heatStage);
     return {
       courseIdx: ci,
       course: GOLF_COURSES[ci] ?? GOLF_COURSES[0],
       extras: {
         ...base,
         slopeDeg: base.slopeDeg + cond.slopeTurn,
-        slopeAcc: base.slopeAcc * cond.slopeMul,
+        slopeAcc: base.slopeAcc * cond.slopeMul * heatMul,
         grainDeg: base.grainDeg + cond.grainTurn,
-        grainAcc: base.grainAcc * cond.grainMul,
+        grainAcc: base.grainAcc * cond.grainMul * heatMul,
       },
       condMul: puttCondMul(lv),
       calmMul: puttCalmMul(up.calm ?? 0),
       spinMul: puttSpinMul(up.spin ?? 0),
       baseFriction: Math.max(96, 150 - power * 6) * cond.greenMul,
-      cupR: (13 + power * 2.2 + puttCupBonus(up.cup ?? 0)) * puttCupMul(lv),
+      cupR: (13 + power * 2.2 + puttCupBonus(up.cup ?? 0)) * puttCupMul(lv) * (1 - 0.04 * heatStage),
       captureSpeed: 245 + power * 9 +
         puttStanceMods(st.current.stance).captureAdd,
-      windAccX: Math.cos(windA) * cond.windAcc,
-      windAccY: Math.sin(windA) * cond.windAcc,
+      windAccX: Math.cos(windA) * cond.windAcc * heatMul,
+      windAccY: Math.sin(windA) * cond.windAcc * heatMul,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [power, up.calm, up.spin, up.cup]);
@@ -3560,11 +3577,14 @@ function GolfGame(props: GolfProps) {
       s.sunkHoles += 1;
       const bold = s.strokes <= par
         ? puttStanceMods(s.lastStance).boldBonus : 0;
-      s.score += Math.max(45, 170 - (s.strokes - par) * 50 +
-        (s.strokes === 1 ? 40 : 0)) + bold;
-      s.msg = s.strokes === 1
-        ? "ホールインワン！"
-        : `${s.strokes}打でカップイン${bold > 0 ? `。一気に狙って決めたので得点+${bold}` : ""}`;
+      const quality = s.strokes <= par;
+      const depth = playDepthPoints("golf",
+        Math.max(45, 170 - (s.strokes - par) * 50 +
+          (s.strokes === 1 ? 40 : 0)) + bold,
+        playDepthStage(s.heat), quality);
+      s.score += depth.points;
+      if (quality) s.heat += 1; else s.heat = 0;
+      s.msg = `${s.strokes === 1 ? "ホールインワン！" : `${s.strokes}打でカップイン`}${bold > 0 ? `。一気に狙って決めたので得点+${bold}` : ""}${depth.bonus > 0 ? `。芝の熱の伸び+${depth.bonus}点` : ""}${quality ? `。芝の熱は段階${playDepthStage(s.heat)}、次のホールは傾斜と風が${Math.round((playDepthDifficulty(playDepthStage(s.heat)) - 1) * 100)}%強くカップも小さい` : "。基準打数を超えたので芝の熱は冷めた。次は安全に寄せて基準打数を狙おう"}`;
       noise(0.16, 0.16, 2600);
       tone(659.25, 0.22, 0.11, "triangle");
       tone(987.77, 0.34, 0.11, "triangle");
@@ -3582,8 +3602,11 @@ function GolfGame(props: GolfProps) {
     } else {
       const dist = Math.hypot(s.ball.x - env.course.hole[0],
         s.ball.y - env.course.hole[1]);
-      s.score += Math.max(0, Math.round(110 - dist * 0.32));
-      s.msg = "カップインならず";
+      s.score += playDepthPoints("golf",
+        Math.max(0, Math.round(110 - dist * 0.32)),
+        playDepthStage(s.heat), false).points;
+      s.heat = 0;
+      s.msg = "カップインならず。芝の熱は冷めた。次は安全に寄せる打ち方で距離を合わせよう";
     }
     s.holeDone = true;
     s.rolling = false;
@@ -3765,6 +3788,7 @@ function GolfGame(props: GolfProps) {
     s.total = 0;
     s.sunkHoles = 0;
     s.score = 0;
+    s.heat = 0;
     s.timeLeft = 150;
     s.done = false;
     s.charging = false;
@@ -3944,6 +3968,7 @@ function GolfGame(props: GolfProps) {
         {effMode === "shin" && <span>真剣巡り</span>}
         <span>{s.holeIdx + 1}/3ホール {env.course.name} 基準{tour.pars[s.holeIdx]}打</span>
         <span>合計{s.total}打/目標{target}打</span>
+        <span>芝の熱 段階{playDepthStage(s.heat)}（傾斜と風+{Math.round((playDepthDifficulty(playDepthStage(s.heat)) - 1) * 100)}%）</span>
         <span>残り{Math.ceil(s.timeLeft)}秒</span>
         {!perf && !props.muted && (
           <button

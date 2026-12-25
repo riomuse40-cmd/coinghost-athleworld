@@ -40,7 +40,8 @@ pkFeintWeak, pkConvertScore, pkStreakScore, pkStreakShardBonus,
 PK_SHIN_SCORE_DIVISOR, PK_SHIN_SHARD_MUL,
 pkShardGain, pkUpgradeCost, pkUpgradeText,
 pkAccuracyMul, pkPowerReachMul, pkReadHint, pkFeintMul, pkFocusMul,
-pkHarvestMul, type PkKeeperDef,
+pkHarvestMul, playDepthStage, playDepthDifficulty,
+playDepthPoints, type PkKeeperDef,
 type BattingPitchKind, type BattingPitcherDef,
 HOCKEY_OPPONENTS, HOCKEY_UPGRADES, hockeyAimErr, hockeyCalmMul,
 hockeyErr, hockeyFeint, hockeyGuardNarrow, hockeyHarvestMul,
@@ -3902,14 +3903,14 @@ export function SoccerPkGame(props: PkProps) {
   const musicOffRef = useRef(false);
   const [msg, setMsg] = useState("キーパーを選んで試合を始めよう");
   const [hud, setHud] = useState({
-    kick: 1, raw: 0, target: 1200, goals: 0, shards: 0,
+    kick: 1, raw: 0, target: 1200, goals: 0, shards: 0, heat: 0,
   });
   const doneRef = useRef(false);
   const sRef = useRef({
     phase: "aim" as "aim" | "power" | "flight",
     phaseAt: 0, clockMs: 0,
     aimX: W / 2 + 192, aimY: 99, hasAim: false,
-    powerVal: 0, kickNo: 0, goals: 0, corners: 0, raw: 0, combo: 0,
+    powerVal: 0, kickNo: 0, goals: 0, corners: 0, raw: 0, combo: 0, heat: 0,
     history: [] as { side: number; high: boolean }[],
     diveHist: [] as number[],
     feinted: false, leanSide: 0, bite: false,
@@ -3944,7 +3945,7 @@ export function SoccerPkGame(props: PkProps) {
     const keeper = PK_KEEPERS[boutTier - 1] as PkKeeperDef;
     s.keeper = keeper;
     s.kickNo = 0;
-    s.goals = 0; s.corners = 0; s.raw = 0; s.combo = 0;
+    s.goals = 0; s.corners = 0; s.raw = 0; s.combo = 0; s.heat = 0;
     s.history = []; s.diveHist = [];
     s.parts = []; s.popups = []; s.shake = 0; s.excite = 0;
     s.phase = "aim";
@@ -4178,6 +4179,7 @@ export function SoccerPkGame(props: PkProps) {
       setHud({
         kick: s.kickNo + 1, raw: Math.round(s.raw), target,
         goals: s.goals, shards: shardsNow(s.raw >= target),
+        heat: s.heat,
       });
       const counts = [-1, 0, 1].map(
         (v) => s.diveHist.filter((d) => d === v).length);
@@ -4233,13 +4235,14 @@ export function SoccerPkGame(props: PkProps) {
       let kx = W / 2 + diveSide * 182 * commit +
         (Math.random() - 0.5) * 44;
       let ky = (diveHigh ? 98 : 212) + (Math.random() - 0.5) * 36;
-      const react = reactBase *
+      const heatMul = playDepthDifficulty(playDepthStage(s.heat));
+      const react = reactBase * heatMul *
         (p > 88 ? 0.6 : p < 40 ? 1.5 : 1);
       kx += (bx - kx) * react;
       ky += (by - ky) * react;
       s.keeperTx = kx;
       s.keeperTy = ky;
-      const reach = reachBase * reachUpMul *
+      const reach = reachBase * reachUpMul * heatMul *
         (p < 40 ? 1.3 : p > 88 ? 0.85 : 1) -
         Math.min(40, power * 3);
       const dist = Math.hypot(bx - kx, by - ky);
@@ -4254,14 +4257,14 @@ export function SoccerPkGame(props: PkProps) {
       if (timedOut) {
         s.resultKind = "timeout";
         text = "時間切れ…蹴れなかった";
-        s.combo = 0;
+        s.combo = 0; s.heat = 0;
         tone(220, 0.2, 0.06, "square");
       } else if (outside) {
         s.resultKind = "outside";
         text = lateSwitch && !lateBite
           ? "方向変更で狙いが散って枠の外…"
           : p > 94 ? "強く蹴りすぎて枠の外！" : "狙いが散って枠の外…";
-        s.combo = 0;
+        s.combo = 0; s.heat = 0;
         noise(0.18, 0.05, 1200);
       } else if (dist < reach) {
         s.resultKind = "save";
@@ -4277,7 +4280,7 @@ export function SoccerPkGame(props: PkProps) {
           : p < 40
             ? "弱い球は届いて止められた！"
             : "伸びて止められた！";
-        s.combo = 0;
+        s.combo = 0; s.heat = 0;
         noise(0.22, 0.07, 700);
         tone(196, 0.18, 0.07, "sine", 98);
       } else {
@@ -4295,10 +4298,14 @@ export function SoccerPkGame(props: PkProps) {
         if (s.combo >= 2)
           pts += Math.min(50, (s.combo - 1) * 10 * focusMul);
         const isCorner = corner < 80;
+        const quality = isCorner || (p >= 70 && p <= 92);
+        const depth = playDepthPoints("soccerpk", pts,
+          playDepthStage(s.heat), quality);
+        pts = depth.points;
+        if (quality) s.heat += 1; else s.heat = 0;
         s.resultKind = isCorner ? "corner" : "goal";
         if (isCorner) s.corners += 1;
-        text = lateBite ? "直前の方向変更が決まった！！"
-          : isCorner ? "隅に決まった！！" : "ゴール！";
+        text = `${lateBite ? "直前の方向変更が決まった！！" : isCorner ? "隅に決まった！！" : "ゴール！"}${depth.bonus > 0 ? ` 蹴りの熱の伸び+${depth.bonus}点` : ""}${quality ? ` 蹴りの熱は段階${playDepthStage(s.heat)}、キーパーは${Math.round((playDepthDifficulty(playDepthStage(s.heat)) - 1) * 100)}%鋭い` : " 蹴りの熱は冷めた。次は隅か強さの真ん中を狙おう"}`;
         s.shake = isCorner ? 9 : 5;
         s.excite = 1;
         if (!light) burst(s.parts, bx, by, "#ffd54f", isCorner ? 60 : 36, 380);
@@ -4319,6 +4326,7 @@ export function SoccerPkGame(props: PkProps) {
       setHud({
         kick: s.kickNo + 1, raw: Math.round(s.raw), target,
         goals: s.goals, shards: shardsNow(s.raw >= target),
+        heat: s.heat,
       });
       s.phase = "flight";
       s.phaseAt = now;
@@ -4373,7 +4381,7 @@ export function SoccerPkGame(props: PkProps) {
       }
     };
     setHud({
-      kick: 1, raw: 0, target, goals: 0, shards: 0,
+      kick: 1, raw: 0, target, goals: 0, shards: 0, heat: 0,
     });
 
     const step = () => {
@@ -4387,7 +4395,8 @@ export function SoccerPkGame(props: PkProps) {
         if (s.phase === "aim" && now - s.phaseAt > 8000) {
           resolve(now, true);
         } else if (s.phase === "power") {
-          const period = s.feinted ? 620 : 780;
+          const period = (s.feinted ? 620 : 780) /
+          playDepthDifficulty(playDepthStage(s.heat));
           const t = ((now - s.phaseAt) / period) % 2;
           s.powerVal = (t < 1 ? t : 2 - t) * 100;
           if (now - s.phaseAt > 6000) resolve(now, true);
@@ -4656,6 +4665,7 @@ export function SoccerPkGame(props: PkProps) {
         <span>{hud.kick}/{PK_KICKS}本</span>
         <span>得点 {hud.raw}/{hud.target}</span>
         <span>ゴール {hud.goals}</span>
+        <span>蹴りの熱 段階{playDepthStage(hud.heat)}（キーパー+{Math.round((playDepthDifficulty(playDepthStage(hud.heat)) - 1) * 100)}%）</span>
         <span>持ち帰り予定 蹴の星屑{hud.shards}個</span>
         <button
           type="button"

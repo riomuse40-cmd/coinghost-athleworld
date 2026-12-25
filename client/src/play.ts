@@ -219,7 +219,7 @@ export const PLAY_KINDS: {
     kind: "soccerpk",
     name: "星屑キック対決",
     tagline: "10本・キーパー8人と読み合い",
-    how: "キーパーは8人。勝つと次のキーパーと球場が開く。狙いを決め、フェイントで重心を見てからパワーを止めて蹴る。隅ほど高得点だが外しやすく、強く蹴るほどキーパーは届かないが狙いが散る。キーパーは直前の蹴り方向を強く覚え、同じ方向を繰り返すほど読みが寄って止められやすい。左右へ散らすと読みは薄れる。パワーの最中に蹴る直前で狙い方向を変えると、キーパーを反対へ振れることがある。ただし狙いが大きく散って枠外の危険が増える。10本で目標点を超えれば勝ち。戦い方は一騎打ち・勝ち抜き挑戦・真剣勝負の3種。持ち帰る蹴の星屑で永続強化",
+    how: "キーパーは8人。勝つと次のキーパーと球場が開く。狙いを決め、フェイントで重心を見てからパワーを止めて蹴る。隅ほど高得点だが外しやすく、強く蹴るほどキーパーは届かないが狙いが散る。キーパーは直前の蹴り方向を強く覚え、同じ方向を繰り返すほど読みが寄って止められやすい。左右へ散らすと読みは薄れる。パワーの最中に蹴る直前で狙い方向を変えると、キーパーを反対へ振れることがある。ただし狙いが大きく散って枠外の危険が増える。10本で目標点を超えれば勝ち。戦い方は一騎打ち・勝ち抜き挑戦・真剣勝負の3種。持ち帰る蹴の星屑で永続強化。隅か強さの真ん中で決めるほど蹴りの熱が段階で上がり、キーパーの届く範囲と反応が鋭くメーターも速くなる代わりに得点が伸びる。止められると熱は冷める",
   },
   {
     kind: "boxing",
@@ -249,7 +249,7 @@ export const PLAY_KINDS: {
     kind: "fishing",
     name: "星屑釣り",
     tagline: "釣り場6か所・魚30種",
-    how: "釣り場は6か所、魚は30種。1回に5匹へ挑む。投げて待ち、前アタリに惑わされず浮きが沈んだ瞬間に合わせ、長押しと離しで糸の張りを保ちながら巻き取る。魚ごとに突進・横走り・潜行・跳躍・粘りの癖があり、張りすぎると糸が切れ、緩めすぎると針が外れる。目標点を超えると次の釣り場が開き、持ち帰る潮の星屑で永続強化。釣った魚は図鑑に残る",
+    how: "釣り場は6か所、魚は30種。1回に5匹へ挑む。投げて待ち、前アタリに惑わされず浮きが沈んだ瞬間に合わせ、長押しと離しで糸の張りを保ちながら巻き取る。魚ごとに突進・横走り・潜行・跳躍・粘りの癖があり、張りすぎると糸が切れ、緩めすぎると針が外れる。目標点を超えると次の釣り場が開き、持ち帰る潮の星屑で永続強化。釣った魚は図鑑に残る。きれいに釣り上げるほど潮の熱が段階で上がり、次の魚の引きは強くなる代わりに得点が伸びる。逃がすと熱は冷める",
   },
   {
     kind: "archery",
@@ -261,7 +261,7 @@ export const PLAY_KINDS: {
     kind: "golf",
     name: "星屑パット",
     tagline: "全18コース・6つの巡り",
-    how: "3ホール1巡りで目標打数に挑む。ホールごとに風・芝の速さ・傾斜と芝の目の向きが変わり、打つ前に表示で読める。角度と回転を決めて、長押しで強さを溜めて離して打つ。刻むは予測が長く安全、一気に狙うは予測が短い代わりに基準打数以内で入れば得点が増える。深芝とバンカーで止まり、池は罰打。少ない打数ほど高得点。巡りに勝つと次の巡りが開き、同じ巡りは傾斜と芝の目が強く、カップが小さくなる。戦い方は一巡り・連巡り挑戦・真剣巡りの3種。持ち帰る芝の星屑で永続強化",
+    how: "3ホール1巡りで目標打数に挑む。ホールごとに風・芝の速さ・傾斜と芝の目の向きが変わり、打つ前に表示で読める。角度と回転を決めて、長押しで強さを溜めて離して打つ。刻むは予測が長く安全、一気に狙うは予測が短い代わりに基準打数以内で入れば得点が増える。深芝とバンカーで止まり、池は罰打。少ない打数ほど高得点。巡りに勝つと次の巡りが開き、同じ巡りは傾斜と芝の目が強く、カップが小さくなる。戦い方は一巡り・連巡り挑戦・真剣巡りの3種。持ち帰る芝の星屑で永続強化。基準打数以内で入れるほど芝の熱が段階で上がり、次のホールは傾斜と風が強くカップも小さくなる代わりに得点が伸びる。外すと熱は冷める",
   },
   {
     kind: "bowling",
@@ -772,6 +772,44 @@ export function playFeaturedKind(now = new Date()): PlayKind {
 // so stacking gear tilts a session, never guarantees it.
 export const playGearRewardBonus = (power: number): number =>
   1 + Math.max(0, power) * 0.01;
+
+// 熱の段階 (2026-12-25 depth slice): the three published
+// games with the fewest attempts and the highest luck share
+// in one session — fishing (5 casts), putting (3 holes) and
+// the kick duel (10 kicks) — gain a within-session stage.
+// Consecutive quality successes raise the stage (0..3); each
+// stage makes the next attempt numerically harder (fish pull,
+// slope/grain/wind and cup size, keeper reach/reaction and
+// meter speed) and pays a points bonus only for quality play
+// (clean tension control, at-or-under par, corner or power
+// zone). The base points are trimmed first, so even a perfect
+// quality streak totals at or below the pre-change total for
+// the same base points: the settlement ceiling and the
+// expected return never rise, but skilled and poor play now
+// separate by more than the old zero gap. A failure cools the
+// stage back to 0 and the message names the next hand.
+export type PlayDepthKind = "fishing" | "golf" | "soccerpk";
+export const playDepthStage = (streak: number): number =>
+  Math.max(0, Math.min(3, Math.floor(streak)));
+export const playDepthDifficulty = (stage: number): number =>
+  1 + 0.12 * playDepthStage(stage);
+const PLAY_DEPTH_BASE_MUL: Record<PlayDepthKind, number> = {
+  fishing: 0.94, golf: 0.94, soccerpk: 0.92,
+};
+export function playDepthPoints(
+  kind: PlayDepthKind, base: number, stage: number,
+  quality: boolean,
+): { points: number; bonus: number } {
+  const bonus = quality
+    ? Math.round(base * 0.03 * playDepthStage(stage)) : 0;
+  return {
+    // capped at the base itself, so no single attempt and
+    // no perfect streak ever beats the pre-change ceiling
+    points: Math.min(base,
+      Math.round(base * PLAY_DEPTH_BASE_MUL[kind]) + bonus),
+    bonus,
+  };
+}
 
 // 星屑防衛戦の永続強化: a run that holds waves carries
 // home 守護の星屑, spent here on permanent defense-only
