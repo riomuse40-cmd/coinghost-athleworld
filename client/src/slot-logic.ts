@@ -193,9 +193,13 @@ const pairWeight = (pay: number): number =>
 
 // How "惜しい" a losing grid looks: a pair on a line,
 // best when it is the left+middle pair the right reel
-// can still complete (reach), and best of all when the
-// missing symbol sits one row above or below the line
-// in the missing column — it visibly just missed.
+// can still complete (reach). The missing symbol
+// sitting one row above or below the line in the
+// missing column is penalised, not rewarded: staging
+// that vertical cluster made the same symbol line up
+// down a column far more often than a natural draw
+// (measured ~28% of spins against ~6% natural, user
+// 2026-12-25 「スロットが縦一列で揃うとかをやめろ」).
 export function nearMissScore(grid: number[]): number {
   let score = 0;
   for (const line of SLOT_LINES) {
@@ -211,12 +215,14 @@ export function nearMissScore(grid: number[]): number {
       const w = pairWeight((SLOT_SYMBOLS[va] as typeof SLOT_SYMBOLS[number]).pay);
       if (w === 0) continue;
       score += isReach ? w : w * 0.45;
-      // needed symbol one row off in the missing column
+      // needed symbol one row off in the missing column:
+      // a vertical cluster down that column, penalised
+      // so the arrangement never stages it (see above)
       const above = miss - 3;
       const below = miss + 3;
       if ((above >= 0 && grid[above] === va) ||
           (below <= 8 && grid[below] === va)) {
-        score += isReach ? w * 1.6 : w * 0.8;
+        score -= isReach ? w * 1.6 : w * 0.8;
       }
     }
   }
@@ -226,12 +232,18 @@ export function nearMissScore(grid: number[]): number {
 // Near-miss arrangement for a losing spin: the nine
 // drawn symbols are rearranged (same multiset, so the
 // draw rates are untouched) into the arrangement that
-// looks closest to a win, under the hard constraint
-// that the payout stays exactly what was drawn — a
-// candidate is accepted only when its multiplier and
-// jackpot flag equal the original's, so the paytable,
-// the triple rate and the return rate cannot move at
-// all, spin by spin, not just on average. Winning
+// looks closest to a win, under the hard constraints
+// that the payout and the number of vertical triples
+// (a whole column of one symbol) stay exactly what
+// was drawn — a candidate is accepted only when its
+// multiplier, jackpot flag and vertical-triple count
+// equal the original's, so the paytable, the triple
+// rate, the return rate and the vertical-alignment
+// rate cannot move at all, spin by spin, not just on
+// average. (Without the vertical constraint the
+// arrangement suppressed vertical triples to ~3.6%
+// against the natural ~5.8% and staged vertical
+// clusters instead; measured 2026-12-25.) Winning
 // grids are shown exactly as drawn so the winning
 // line stays unambiguous. The mechanism is not shown
 // in the game.
@@ -254,9 +266,13 @@ export function arrangeNearMiss(
   let bestScore = nearMissScore(grid);
   const counts = new Array(SLOT_SYMBOLS.length).fill(0) as number[];
   for (const v of grid) counts[v] = (counts[v] as number) + 1;
+  const vertTriples = (g: number[]) =>
+    [0, 1, 2].filter((c) => g[c] === g[c + 3] && g[c + 3] === g[c + 6]).length;
+  const origVert = vertTriples(grid);
   const consider = (cand: number[]) => {
     const r = gridMultiplier(cand);
     if (r.mul !== orig.mul || r.jackpot !== orig.jackpot) return;
+    if (vertTriples(cand) !== origVert) return;
     const s = nearMissScore(cand);
     if (s > bestScore) { bestScore = s; best = [...cand]; }
   };
@@ -270,41 +286,36 @@ export function arrangeNearMiss(
     return arr;
   };
   // Targeted placements: a pair on the left+middle of a
-  // line (reach), with a third copy one row off in the
-  // right column when one was drawn. The remaining
-  // symbols fill the rest at random; a few fills per
-  // placement keep secondary pairs without letting an
-  // accidental triple through (consider() rejects it).
+  // line (reach) only. A third copy is never placed one
+  // row off in the right column — that staged the same
+  // symbol down a vertical column (see nearMissScore).
+  // The remaining symbols fill the rest at random; a
+  // few fills per placement keep secondary pairs
+  // without letting an accidental triple or a changed
+  // vertical-triple count through (consider() rejects
+  // both).
   const pairSymbols = SLOT_SYMBOLS
     .map((sym, i) => ({ i, w: pairWeight(sym.pay), n: counts[i] as number }))
     .filter((s) => s.w > 0 && s.n >= 2)
     .sort((x, y) => y.w - x.w);
-  for (const { i: sym, n } of pairSymbols) {
+  for (const { i: sym } of pairSymbols) {
     for (const line of SLOT_LINES) {
-      const miss = line[2];
-      const adjacent = [miss - 3, miss + 3]
-        .filter((p) => p >= 0 && p <= 8 && p % 3 === 2);
-      const thirds: (number | null)[] = n >= 3 ? [...adjacent, null] : [null];
-      for (const third of thirds) {
-        const placed = new Map<number, number>([
-          [line[0], sym], [line[1], sym],
-        ]);
-        if (third !== null) placed.set(third, sym);
-        const rest: number[] = [];
-        counts.forEach((c, v) => {
-          const used = v === sym ? placed.size : 0;
-          for (let k = used; k < c; k++) rest.push(v);
-        });
-        const fills = third !== null ? 10 : 6;
-        for (let f = 0; f < fills; f++) {
-          const cand = new Array(9).fill(-1) as number[];
-          placed.forEach((v, p) => { cand[p] = v; });
-          const shuffled = shuffle([...rest]);
-          let k = 0;
-          for (let p = 0; p < 9; p++)
-            if (cand[p] === -1) cand[p] = shuffled[k++] as number;
-          consider(cand);
-        }
+      const placed = new Map<number, number>([
+        [line[0], sym], [line[1], sym],
+      ]);
+      const rest: number[] = [];
+      counts.forEach((c, v) => {
+        const used = v === sym ? placed.size : 0;
+        for (let k = used; k < c; k++) rest.push(v);
+      });
+      for (let f = 0; f < 6; f++) {
+        const cand = new Array(9).fill(-1) as number[];
+        placed.forEach((v, p) => { cand[p] = v; });
+        const shuffled = shuffle([...rest]);
+        let k = 0;
+        for (let p = 0; p < 9; p++)
+          if (cand[p] === -1) cand[p] = shuffled[k++] as number;
+        consider(cand);
       }
     }
   }

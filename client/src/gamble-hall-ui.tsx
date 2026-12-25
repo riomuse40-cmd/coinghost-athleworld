@@ -282,7 +282,9 @@ export function GambleHall(props: GambleHallProps) {
   const [betText, setBetText] = useState("");
   const [betError, setBetError] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
-  const [grid, setGrid] = useState<number[]>([0, 1, 2, 3, 4, 5, 0, 1, 2]);
+  // idle window: a natural-looking mix, not the old
+  // symmetric 7・★・◆ / ●・▲・■ / 7・★・◆ columns
+  const [grid, setGrid] = useState<number[]>([1, 3, 6, 4, 0, 2, 5, 6, 3]);
   const [spinKey, setSpinKey] = useState(0);
   const [durations, setDurations] = useState<[number, number, number]>([640, 1120, 1600]);
   // reach staging level (the pair's pay), revealed only
