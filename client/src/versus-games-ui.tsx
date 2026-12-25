@@ -21,6 +21,10 @@ c4WinCells, c4Winner, type C4Cell,
 } from "./versus-connect4";
 import { hbAllCandidates, hbFeedback, hbSecret } from "./versus-hitblow";
 import {
+PK_GOAL, PK_KICKS, PK_MODES, PK_ZONES,
+pkGauss, pkHabitText, pkSideName, type PkMode,
+} from "./versus-pk";
+import {
 boxAnswerCost, boxAnswerMul, boxBreakdown, boxFeintChance,
 boxGuardChance,
 boxMood, boxMoodMods, boxReadFresh, boxRepeatStreak,
@@ -3692,47 +3696,6 @@ interface PkProps extends CardGameProps {
     },
   ) => void;
 }
-
-type PkMode = "single" | "streak" | "shin";
-const PK_MODES: { id: PkMode; name: string; desc: string }[] = [
-  { id: "single", name: "一騎打ち",
-    desc: "選んだキーパーと10本勝負。目標点を超えれば勝ち" },
-  { id: "streak", name: "勝ち抜き挑戦",
-    desc: "参加費1回でキーパーを連続対戦。勝つたび切り上げか続行かを選べる。連勝で蹴の星屑が増え、倒したキーパーは全員学習する" },
-  { id: "shin", name: "真剣勝負",
-    desc: "撃破済みのキーパー限定。再戦学習が一段進んだ条件で戦い、蹴の星屑は1.5倍。得点は正規化される" },
-];
-
-const PK_KICKS = 10;
-const PK_GOAL = { x: 110, y: 56, w: 500, h: 210 };
-const PK_ZONES: { label: string; x: number; y: number }[] = [
-  { label: "左上を狙う", x: 168, y: 99 },
-  { label: "中上を狙う", x: 360, y: 92 },
-  { label: "右上を狙う", x: 552, y: 99 },
-  { label: "左下を狙う", x: 168, y: 223 },
-  { label: "中下を狙う", x: 360, y: 230 },
-  { label: "右下を狙う", x: 552, y: 223 },
-];
-const pkGauss = (): number => {
-  let u = 0;
-  let v = 0;
-  while (!u) u = Math.random();
-  while (!v) v = Math.random();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-};
-const pkSideName = (side: number): string =>
-  side < 0 ? "左" : side > 0 ? "右" : "真ん中";
-// the keeper's reading habit in words: which side the dive
-// leans to before any learning, and how hard the previous
-// kick direction is memorised
-const pkHabitText = (k: PkKeeperDef): string => {
-  const lean = k.bias[0] >= k.bias[1] && k.bias[0] >= k.bias[2] ? "左寄り"
-    : k.bias[2] >= k.bias[1] ? "右寄り" : "真ん中残り";
-  const memory = k.read >= 1.3 ? "直前の方向を強く覚える"
-    : k.read >= 1.0 ? "直前の方向をよく覚える"
-    : "直前の方向の覚えは浅い";
-  return `読みの癖: ${lean}・${memory}`;
-};
 
 export function SoccerPkGame(props: PkProps) {
   const { light, perf, power, fee, muted } = props;
