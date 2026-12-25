@@ -252,14 +252,14 @@ if (typeof G.cameraCompartmentBounds === "function" &&
 }
 
 // ---- 区画移動の遷移フレーム列（実ゲーム駆動） ----
-// main-camera-wall-transition-2026-12-25: 区画が切り替わった
-// 直後のフレームでも、実効カメラ範囲が現在区画の壁を越えない
-// ことを、出荷Gameを実キーで動かした遷移フレーム列の実座標で
-// 直接assertする。制限が720px/sで滑る旧挙動では、ゲート通過
-// 直後に旧区画側が映るフレームが出てここでFAILする。
-// 例外は置かない: 通常幅ではビュー914 > 封印内区画902だが、
-// 封印内では描画倍率が上がってビューが区画幅902に収まる
-// ため、封印壁を1pxも越えないことをそのままassertできる。
+// main-camera-wall-transition-2026-12-25 / 2026-12-26更新:
+// 区画切替でカメラが跳ばず、狐が画面内にいて、収まった
+// フレームは現在区画の壁を越えないことを、出荷Gameを
+// 実キーで動かした遷移フレーム列の実座標で直接assertする。
+// 2026-12-26のユーザー判定「カメラがクソ気持ち悪い」で
+// 優先順位が変わった: 切替フレームの558px跳びは廃止し、
+// ゲート開口部を通る間だけ上限付きで滑って収まる。
+// 透明化は戻さない。倍率は大きい方で一定 (通常幅ビュー758)。
 {
   const cb = { onHud() {}, onToast() {}, onSave() {},
     onOffline() {}, onOpenRebirth() {} };
@@ -274,13 +274,13 @@ if (typeof G.cameraCompartmentBounds === "function" &&
     worstAt: string; foxOff: number; boundsChanges: number;
     maxDx: number; maxDy: number; maxExcessX: number;
     prevCam: [number, number] | null;
-    prevFox: [number, number] | null; prevBounds: string;
+    prevFox: [number, number] | null; prevBounds: string; lastOver: number;
     firstBad: string[];
   }
   const newRec = (): Rec => ({ frames: 0, violations: 0,
     worst: 0, worstAt: "", foxOff: 0, boundsChanges: 0,
     maxDx: 0, maxDy: 0, maxExcessX: 0, prevCam: null,
-    prevFox: null, prevBounds: "", firstBad: [] });
+    prevFox: null, prevBounds: "", lastOver: 0, firstBad: [] });
 
   const mkGame = (cssW: number, cssH: number) => {
     const save = G.defaultSave();
@@ -318,6 +318,7 @@ if (typeof G.cameraCompartmentBounds === "function" &&
     if (vh <= b.y1 - b.y0)
       over = Math.max(over, b.y0 - g.camY,
         g.camY + vh - b.y1);
+    rec.lastOver = over;
     if (over > 0.001) {
       rec.violations++;
       if (over > rec.worst) {
@@ -353,10 +354,11 @@ if (typeof G.cameraCompartmentBounds === "function" &&
       `超過=${rec.maxExcessX.toFixed(1)}px/frame`);
     for (const s of rec.firstBad) console.log("  BAD " + s);
     if (rec.worstAt) console.log("  最大越え " + rec.worstAt);
-    check(`${label}で遷移フレーム列が壁を越えず狐が画面内`,
-      rec.violations === 0 && rec.foxOff === 0 &&
-        rec.boundsChanges >= minChanges,
-      `壁越え=${rec.violations}件 最大=${rec.worst.toFixed(1)}px ` +
+    check(`${label}で跳ばずに滑って収まり狐が画面内`,
+      rec.foxOff === 0 && rec.boundsChanges >= minChanges &&
+        rec.maxExcessX <= 13.6 && rec.lastOver <= 0.01,
+      `遷移中の壁越え=${rec.violations}件 最大=${rec.worst.toFixed(1)}px ` +
+      `収まり後の越え=${rec.lastOver.toFixed(2)}px ` +
       `画面外=${rec.foxOff}件 区画切替=${rec.boundsChanges}回 ` +
       `カメラ最大dx=${rec.maxDx.toFixed(1)} 超過=${rec.maxExcessX.toFixed(1)}`);
     return rec;
@@ -384,6 +386,7 @@ if (typeof G.cameraCompartmentBounds === "function" &&
       frame(g, rec, label);
     g.onKeyUp(ev("ArrowLeft"));
     const backOut = g.px + 17 <= OX1 + 560;
+    for (let i = 0; i < 90; i++) frame(g, rec, label);
     check(`${label}でゲートを往復できた（遷移の実在）`,
       reachedIn && backOut,
       `到達=${reachedIn} 帰還=${backOut} 狐x=${(g.px + 17).toFixed(0)}`);
@@ -405,11 +408,11 @@ if (typeof G.cameraCompartmentBounds === "function" &&
   const recWest = roofDrop(650, "屋根から西側へ落下");
   const recEast = roofDrop(1750, "屋根から東側へ落下");
 
-  // カメラ跳び上限（キー保持simの超過12px/frame）との衝突は
-  // 弱めずに実測を残す。壁遮蔽を優先する本パケットでは、
-  // ゲート切替フレームの跳びが下限として残る場合がある:
-  // 切替前 camX <= 壁東面-ビュー幅、切替後 camX >= 壁西面
-  // なので跳び >= ビュー幅-壁厚（390幅で580-22=558px）。
+  // カメラ跳び上限は超過12px/frame+描画格子。2026-12-26
+  // 以前は切替前 camX <= 壁東面-ビュー幅、切替後
+  // camX >= 壁西面のため跳び >= ビュー幅-壁厚
+  // （390幅で580-22=558px）が下限だったが、上限付きの
+  // 滑りで収まる形に変わり、超過は上限以内に収まる。
   // 全区画ペアの遷移でも実効制限が現在区画の内側に収まる
   // （1-6階 × 西/封印内/東/屋根上 × 390幅/通常幅、180フレーム）
   {
