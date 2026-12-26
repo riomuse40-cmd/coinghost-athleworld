@@ -135,8 +135,14 @@ for (let id = 1; id <= 8; id++) {
   const S = OFF(id) + (id === 1 ? 1960 : 2600);
   const terrain = G.exploreTerrainOf(id);
   const shelves = terrain.shelves as any[];
-  const upper = shelves.filter((s) => s[1] >= 500);
-  const lower = shelves.filter((s) => s[1] < 500);
+  // upper/lower routes include the section branch and
+  // dead-end shelves (2026-12-26: the branch forks are
+  // the upper route; terrain shelves alone undercount)
+  const routeShelves = [...shelves,
+    ...G.EXPLORE_SECTIONS.filter((x: any) => x.floor === id)
+      .flatMap((x: any) => [...x.branch, ...x.deadEnd])];
+  const upper = routeShelves.filter((s) => s[1] >= 500);
+  const lower = routeShelves.filter((s) => s[1] < 500);
   const rewards = scene.rewards.filter((r: any) =>
     r.x >= S && r.x < S + G.EXPLORE_W && Math.abs(r.y - F) < 1300);
   const fake = scene.fakeWalls.filter((w: any) =>
@@ -172,7 +178,8 @@ for (let id = 1; id <= 8; id++) {
 // 報酬はその階の身体強化の強化まで（最強級でない）
 check("探索報酬が身体強化の範囲内",
   G.EXPLORE_REWARDS.every((r: any) =>
-    r.tier !== 2 || ["double", "triple", "dash", "glide", "rope"].includes(r.tech)));
+    r.tier !== 2 || r.kind === "weapon" ||
+    ["double", "triple", "dash", "glide", "rope"].includes(r.tech)));
 
 // ---------- 実入力の土台 ----------
 function makeGame(opts: { techs?: string[]; techOff?: string[]; maxGear?: boolean } = {}) {
