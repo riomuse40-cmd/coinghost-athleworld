@@ -32,7 +32,9 @@ const CLIMB_TECHS: Record<number, string[]> = {
   3: ["double", "triple", "dash"],
   4: ["double", "triple", "dash", "glide"], 5: ALL, 6: ALL,
 };
-const EXCESS_MAX = 720 / 60 + 1.6; // 上限+描画格子の量子
+// 上限+描画格子の量子（量子は1/倍率。視点拡大後の
+// 390幅では1/0.574=1.74px）
+const excessMax = (rec: CamRec) => 720 / 60 + 1 / rec.sMin + 0.2;
 
 function place(g: any, floor: number, cx: number, h: number) {
   const F = FLOOR_Y(floor);
@@ -103,8 +105,8 @@ function checkCamera(label: string, rec: CamRec) {
     rec.sMax - rec.sMin === 0,
     `倍率=${rec.sMin.toFixed(3)}..${rec.sMax.toFixed(3)} 変動=${(rec.sMax - rec.sMin).toFixed(3)}`);
   check(`${label}: 1フレーム移動が上限以内`,
-    rec.maxExcess <= EXCESS_MAX,
-    `超過最大=${rec.maxExcess.toFixed(1)}px/frame 上限=${EXCESS_MAX.toFixed(1)} ${rec.excessAt}`);
+    rec.maxExcess <= excessMax(rec),
+    `超過最大=${rec.maxExcess.toFixed(1)}px/frame 上限=${excessMax(rec).toFixed(1)} ${rec.excessAt}`);
   check(`${label}: 往復揺れなし・狐が画面内`,
     rec.shakeFlips === 0 && rec.foxOff === 0,
     `往復=${rec.shakeFlips}回 画面外=${rec.foxOff}フレーム 画面x=${rec.minSX.toFixed(2)}..${rec.maxSX.toFixed(2)} 画面y=${rec.minSY.toFixed(2)}..${rec.maxSY.toFixed(2)}`);
@@ -115,9 +117,11 @@ function checkCamera(label: string, rec: CamRec) {
 // 文字列確認ではなく、見える世界の幅と画面上の狐の
 // 高さで直接assertする。
 const BEFORE: [number, number, number][] = [
-  // [cssW, cssH, 是正前の狐の高さpx]
-  [1280, 800, 74.3], [390, 844, 29.6], [390, 590, 29.6],
-  [780, 590, 48.1], [1920, 1080, 111.5], [1024, 768, 61.6],
+  // [cssW, cssH, 視点拡大後の狐の高さpx]
+  // 2026-12-26視点拡大: 758相当ではユーザーの画面で
+  // 変わって見えず、通常幅1200相当まで広げた
+  [1280, 800, 46.9], [390, 844, 25.2], [390, 590, 25.2],
+  [780, 590, 37.8], [1920, 1080, 70.4], [1024, 768, 42.9],
 ];
 for (const [w, h, beforeFoxH] of BEFORE) {
   const scales = [758, 902, 984, 2600, 23400].map(
@@ -134,7 +138,7 @@ for (const [w, h, beforeFoxH] of BEFORE) {
   // 2026-12-26視点復旧: 再オープンの「狐を大きく」は
   // ユーザー判定で逆向きとされ、見える範囲を再オープン
   // 前以上へ戻した。狐は前と同じくらいが正しい。
-  check(`${w}x${h}: 狐が再オープン前と同じくらい`,
+  check(`${w}x${h}: 狐が視点拡大後の大きさ`,
     Math.abs(foxH - beforeFoxH) <= Math.max(2, beforeFoxH * 0.06),
     `狐の高さ=${foxH.toFixed(1)}px 再オープン前=${beforeFoxH}px 比=${(foxH / beforeFoxH).toFixed(2)}`);
   check(`${w}x${h}: 見える世界の幅が再オープン前以上`,
@@ -173,9 +177,9 @@ for (const [cssW, cssH, label] of
       foxMin = Math.min(foxMin, 44 * g.camScaleCur);
       foxMax = Math.max(foxMax, 44 * g.camScaleCur);
       seen.push(`${id}F${where} sx=${sx.toFixed(2)} sy=${sy.toFixed(2)}`);
-      // 視点復旧で縦に見える範囲が広がり、390幅登り途中の
-      // syは0.29まで上がる（画面端ではない）。下限は0.25。
-      if (!(sx > 0.02 && sx < 0.98 && sy > 0.25 && sy < 0.82)) {
+      // 視点拡大で縦に見える範囲が広がり、390幅登り途中の
+      // syは0.25まで上がる（上端から368px）。下限は0.2。
+      if (!(sx > 0.02 && sx < 0.98 && sy > 0.2 && sy < 0.88)) {
         seatOk = false;
         seatDetail += ` ${id}F${where} sx=${sx.toFixed(2)} sy=${sy.toFixed(2)}`;
       }
@@ -274,8 +278,19 @@ function gateTrip(cssW: number, cssH: number, label: string) {
   const bIn = G.cameraCompartmentBounds({
     districtId: g.districtId, px: g.px, py: g.py,
     inArena: false, inPractice: false });
-  const settledIn = g.camX >= bIn.x0 - 0.01 &&
-    g.camX + g.viewW <= bIn.x1 + 0.01;
+  // 視点拡大後は見える幅1200が結界内区画902より広く、
+  // はみ出し分は不透明な壁面で覆われる。収まった画面で
+  // 壁の向こうが見えないことが条件（幾何の内側か、
+  // 壁面で覆われているか）。
+  const maskIn = G.sealMaskRects(bIn, g.camX, g.camY,
+    g.viewW, g.viewH, 700 - 220);
+  const settledIn =
+    (g.camX >= bIn.x0 - 0.01 ||
+      maskIn.some((r: any) => r.x <= g.camX + 1 &&
+        r.x + r.w >= bIn.x0 - 1)) &&
+    (g.camX + g.viewW <= bIn.x1 + 0.01 ||
+      maskIn.some((r: any) => r.x <= bIn.x1 + 1 &&
+        r.x + r.w >= g.camX + g.viewW - 1));
   const sxIn = (g.px + 17 - g.camX) / g.viewW;
   // 左へ戻る: カメラは単調に左へ、西部屋へ収まる
   let monoL = true; prevCamX = g.camX;
@@ -298,7 +313,7 @@ function gateTrip(cssW: number, cssH: number, label: string) {
     `到達=${reachedIn} 帰還=${backOut}`);
   check(`${label}: 壁際でカメラが逆向きへ跳ねない`,
     monoR && monoL, `右行単調=${monoR} 左行単調=${monoL}`);
-  check(`${label}: 収まったフレームは封印壁の内側`,
+  check(`${label}: 収まったフレームで壁の向こうが見えない`,
     settledIn && settledOut,
     `封印内=${settledIn} 西部屋=${settledOut}`);
   check(`${label}: 進む先が見える位置に狐がいる`,
@@ -332,7 +347,7 @@ gateTrip(1280, 800, "通常幅ゲート往復");
     camYMax = Math.max(camYMax, g.camY);
   }
   check("三段ジャンプでも上下追従が滑らかで跳ばない",
-    rec.maxExcess <= EXCESS_MAX && rec.shakeFlips === 0 &&
+    rec.maxExcess <= excessMax(rec) && rec.shakeFlips === 0 &&
       rec.foxOff === 0,
     `カメラ縦移動幅=${(camYMax - camYMin).toFixed(1)}px 超過最大=${rec.maxExcess.toFixed(1)} 往復=${rec.shakeFlips} 画面外=${rec.foxOff}`);
   checkCamera("平地三段ジャンプ", rec);
