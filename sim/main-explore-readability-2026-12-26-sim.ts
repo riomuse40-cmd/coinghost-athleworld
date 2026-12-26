@@ -28,9 +28,20 @@ const appSrc = readFileSync("client/src/App.tsx", "utf8");
     `1280=${vw(1280, 800)} 390=${vw(390, 844)}`);
 }
 
-// 入口画面で見える次の棚: 狐が1枚目の棚の中心にいる画面
-// （見える幅1200・高さ750、地面が下端近く）で、幅の半分以上が
-// 画面に入り高さ640以下の棚を数える
+// 入口画面で見える次の棚（2026-12-26再オープン）: 狐が
+// 分岐入口の地面（区間entry x0+300）に立った実カメラの画面で
+// 数える。見える幅1200、狐の中心は左から528（向きの先読み
+// 72を引いた座席）、地面は上から517（座席495+足元22）なので、
+// 画面は入口の西528〜東672、高さ517まで。幅の半分以上が
+// 入り高さ500以下の棚を数える。1枚目の棚の上に立った画面や
+// ミニマップ・幾何だけの確認は受け入れに数えない。
+const visibleFromEntrance = (shelves: any[], entryX: number) =>
+  shelves.filter((s: any) => {
+    const overlap = Math.min(s[0] + s[2], entryX + 672) -
+      Math.max(s[0], entryX - 528);
+    return overlap >= s[2] * 0.5 && s[1] <= 500;
+  }).length;
+// 入口棚（探索の入口）は従来どおり1枚目の中心の画面で数える
 const visibleNext = (shelves: any[]) => {
   const first = shelves[0];
   const cx = first[0] + first[2] / 2;
@@ -45,9 +56,25 @@ for (let id = 1; id <= 8; id++) {
   const sections = G.exploreSectionsOf(id);
   for (const sec of sections.slice(1)) {
     const branch = [...sec.branch].sort((a: any, b: any) => a[0] - b[0]);
-    const next = visibleNext(branch);
-    check(`${id}F 区間${sec.index + 1} 分岐入口で次の棚が2枚以上見える`,
+    const next = visibleFromEntrance(branch, sec.x0 + 300);
+    check(`${id}F 区間${sec.index + 1} 分岐入口の地面から登る棚が2枚以上見える`,
       next >= 2, `next=${next} shelves=${branch.length}`);
+    // 最初の棚は入口のすぐ東・頭の少し上、次の棚は画面内に全体
+    const [b0, b1] = branch;
+    check(`${id}F 区間${sec.index + 1} 最初の棚が入口画面内・次の棚も全体が入る`,
+      b0[0] - (sec.x0 + 300) <= 120 && b0[1] <= 170 &&
+      b1[0] + b1[2] <= sec.x0 + 300 + 672 && b1[1] <= 320,
+      `first=${b0[0] - sec.x0},h${b0[1]} secondEnd=${b1[0] + b1[2] - sec.x0},h${b1[1]}`);
+    // 390幅（見える幅680、狐は左から268、東へ412）でも
+    // 最初の棚は全体、次の棚も入り始める（間隔270は
+    // 5F/6Fの柱を4枚目の棚で越えるための配置で、
+    // 2枚目は幅の約3割が画面に入る）
+    const narrow = branch.filter((s: any) =>
+      Math.min(s[0] + s[2], sec.x0 + 300 + 412) -
+      Math.max(s[0], sec.x0 + 300 - 268) >= s[2] * 0.25 &&
+      s[1] <= 500).length;
+    check(`${id}F 区間${sec.index + 1} 390幅でも登る棚が見える`,
+      narrow >= 2, `narrow=${narrow}`);
     const widths = new Set(branch.map((s: any) => s[2]));
     const rises = new Set(branch.slice(1).map(
       (s: any, i: number) => s[1] - branch[i][1]));
@@ -167,5 +194,16 @@ for (let id = 1; id <= 8; id++) {
 // 撮影用一時コード残存0件
 check("撮影用一時コードが残っていない",
   !gameSrc.includes("SHOTREAD") && !appSrc.includes("SHOTREAD"));
+
+// 雲の棚は背景の雲と見分けがつく: 濃い下腹と金の帯を持つ
+{
+  const draw = gameSrc.slice(gameSrc.indexOf("private drawSolids"));
+  const cloud = draw.slice(
+    draw.indexOf('s.kind === "cloud"'),
+    draw.indexOf('s.kind === "brick"'));
+  check("雲の棚に濃い下腹と金の帯があり背景の雲と区別できる",
+    cloud.includes('"#6f9fc4"') && cloud.includes('"#c9a227"'),
+    "cloud shelf underside + gold band");
+}
 
 finish();
