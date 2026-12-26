@@ -28429,18 +28429,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fillRect(SUMMIT_GOAL_X + -40, TOP_Y - 98, 80, 14);
       ctx.fillStyle = "#fff3c4";
       star4(ctx, SUMMIT_GOAL_X, TOP_Y - 116, 11);
-      // no goal flag on the summit: the crown pedestal
-      // itself is the finish, named in every quality
-      {
-
-        ctx.font = `900 23px ${FONT}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#ffffff";
-        ctx.fillText(
-          this.save.crown ? "星冠（頂上クリア済み）" : "星冠に触れると頂上クリア",
-          SUMMIT_GOAL_X, TOP_Y - 168);
-      }
+      // no words over the summit: the same goal gate as
+      // every course (drawSealHall) frames the crown, so
+      // the finish reads by shape alone in every quality
     }
   }
 
@@ -28448,10 +28439,68 @@ if ((this.save.quality === "auto" || this.normal) &&
   // walls, no corner pillars, no leading, no trim line, in
   // any quality mode. The solids still block movement
   // exactly as before. Guidance that stays: the small 入口
-  // plaque at the west foot, and the goal flag on each
-  // course's goal ledge (2026-12-25: the flag had been
-  // removed and the user reported the athletic goal was
-  // gone — the ledge alone did not read as a finish).
+  // plaque at the west foot, and the goal gate on each
+  // course's goal ledge (2026-12-25 the user reported the
+  // athletic goal was gone; 2026-12-26 the flag + plaque
+  // became a gate that reads by shape, no words).
+  // One goal gate, identical everywhere it stands:
+  // light pillar in the middle, stone pillars at both
+  // sides, checkered banner across the top, red
+  // pennants flying outward, gold star on the lintel.
+  // No text — the shape is the promise that this ledge
+  // ends the lap. Pure flat shapes, so every quality
+  // (tile-baked パフォーマンス included) shows the
+  // same gate at no per-frame cost.
+  private drawGoalGate(gx: number, gy: number) {
+    const ctx = this.ctx;
+    // pillar of light, wide enough to spot from the
+    // climb below and translucent so the fox stays
+    // readable standing inside it
+    ctx.fillStyle = "rgba(255,213,79,0.20)";
+    ctx.fillRect(gx - 36, gy - 252, 72, 252);
+    ctx.fillStyle = "rgba(255,243,196,0.30)";
+    ctx.fillRect(gx - 16, gy - 252, 32, 252);
+    // stone pillars with gold caps and bases
+    for (const sx of [gx - 108, gx + 88]) {
+      ctx.fillStyle = "#37474f";
+      ctx.fillRect(sx, gy - 196, 20, 196);
+      ctx.fillStyle = "#546e7a";
+      ctx.fillRect(sx + 3, gy - 196, 5, 196);
+      ctx.fillStyle = "#c9a227";
+      ctx.fillRect(sx - 4, gy - 212, 28, 16);
+      ctx.fillRect(sx - 4, gy - 18, 28, 18);
+      ctx.fillStyle = "#e3c565";
+      ctx.beginPath();
+      ctx.arc(sx + 10, gy - 222, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // lintel and the checkered banner under it
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(gx - 108, gy - 212, 216, 16);
+    for (let row = 0; row < 2; row++)
+      for (let col = 0; col < 12; col++) {
+        ctx.fillStyle = (row + col) % 2 ? "#263238" : "#fff8e1";
+        ctx.fillRect(gx - 108 + col * 18, gy - 196 + row * 18, 18, 18);
+      }
+    // red pennants flying outward from both pillars
+    ctx.fillStyle = "#c62828";
+    ctx.beginPath();
+    ctx.moveTo(gx - 98, gy - 196);
+    ctx.lineTo(gx - 160, gy - 178);
+    ctx.lineTo(gx - 98, gy - 160);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(gx + 98, gy - 196);
+    ctx.lineTo(gx + 160, gy - 178);
+    ctx.lineTo(gx + 98, gy - 160);
+    ctx.closePath();
+    ctx.fill();
+    // gold star crowning the lintel
+    ctx.fillStyle = "#ffd54f";
+    star4(ctx, gx, gy - 232, 17);
+  }
+
   private drawSealHall(viewW: number) {
     if (this.inArena) return;
     const ctx = this.ctx;
@@ -28486,36 +28535,22 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 242);
       }
     }
-    // goal flags: pole, pennant and a ゴール plaque on
-    // every course's goal ledge, at the judged spot
+    // goal gates: the same shape on every course's goal
+    // ledge and on the summit — twin stone pillars, a
+    // checkered banner, red pennants and a pillar of
+    // light, with no guidance words on a plaque
+    // (2026-12-26: the flag + ゴール plaque read as a
+    // sign, not a finish; the gate is the destination
+    // from far below, in every quality, flat shapes so
+    // パフォーマンス bakes it into the tile unchanged)
     for (const cs of this.scene.courseStarts) {
       if (!this.hystRect(`goal:${cs.courseId}`,
-          cs.goalX - 90, cs.goalY - 190, 180, 190, 80)) continue;
-      const gx = cs.goalX, gy = cs.goalY;
-      ctx.fillStyle = "#37474f";
-      ctx.fillRect(gx - 3, gy - 132, 6, 132);
-      ctx.fillStyle = "#e3c565";
-      ctx.beginPath();
-      ctx.arc(gx, gy - 138, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#c62828";
-      ctx.beginPath();
-      ctx.moveTo(gx + 3, gy - 130);
-      ctx.lineTo(gx + 62, gy - 112);
-      ctx.lineTo(gx + 3, gy - 94);
-      ctx.closePath();
-      ctx.fill();
-      ctx.font = `900 ${this.perf ? 23 : 21}px ${FONT}`;
-      const label = "ゴール";
-      const lw = this.textW(label, ctx.font) + 34;
-      ctx.fillStyle = "rgba(29,43,69,0.82)";
-      roundRect(ctx, gx - lw / 2, gy - 190, lw, 38, 19);
-      ctx.fill();
-      ctx.fillStyle = "#ffd54f";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, gx, gy - 170);
+          cs.goalX - 170, cs.goalY - 270, 340, 270, 80)) continue;
+      this.drawGoalGate(cs.goalX, cs.goalY);
     }
+    if (this.hystRect("goal:summit",
+        SUMMIT_GOAL_X - 170, TOP_Y - 270, 340, 270, 80))
+      this.drawGoalGate(SUMMIT_GOAL_X, TOP_Y);
     ctx.restore();
   }
 
