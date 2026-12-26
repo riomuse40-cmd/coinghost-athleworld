@@ -25,6 +25,9 @@ PK_GOAL, PK_KICKS, PK_MODES, PK_ZONES,
 pkGauss, pkHabitText, pkSideName, type PkMode,
 } from "./versus-pk";
 import {
+BAT_PITCHES, BATTING_MODES, PITCH_INFO, type BattingMode,
+} from "./versus-batting";
+import {
 boxAnswerCost, boxAnswerMul, boxBreakdown, boxFeintChance,
 boxGuardChance,
 boxMood, boxMoodMods, boxReadFresh, boxRepeatStreak,
@@ -2349,30 +2352,6 @@ interface BattingProps extends CardGameProps {
     },
   ) => void;
 }
-
-type BattingMode = "single" | "streak" | "shin";
-const BATTING_MODES: {
-  id: BattingMode; name: string; desc: string;
-}[] = [
-  { id: "single", name: "一騎打ち",
-    desc: "選んだ投手と12球勝負。目標点を超えれば勝ち" },
-  { id: "streak", name: "勝ち抜き挑戦",
-    desc: "参加費1回で投手を連続対戦。勝つたび切り上げか続行かを選べる。連勝で打撃の星屑が増え、倒した投手は全員学習する" },
-  { id: "shin", name: "真剣勝負",
-    desc: "撃破済みの投手限定。再戦学習が一段進んだ条件で戦い、打撃の星屑は1.5倍。得点は正規化される" },
-];
-
-const PITCH_INFO: Record<BattingPitchKind, {
-  name: string; dur: number; bend: number; drop: number;
-  winMul: number; color: string;
-}> = {
-  straight: { name: "直球", dur: 0.92, bend: 0, drop: 0, winMul: 1, color: "#ef5350" },
-  fast: { name: "速球", dur: 0.74, bend: 0, drop: 0, winMul: 0.9, color: "#ff7043" },
-  curve: { name: "変化球", dur: 1.12, bend: 150, drop: 0, winMul: 1, color: "#42a5f5" },
-  slow: { name: "緩い球", dur: 1.38, bend: -40, drop: 0, winMul: 1.05, color: "#ab47bc" },
-  fork: { name: "落ちる球", dur: 1.02, bend: 0, drop: 90, winMul: 0.8, color: "#26a69a" },
-};
-const BAT_PITCHES = 12;
 
 export function BaseballGame(props: BattingProps) {
   const { light, perf, power, fee, muted } = props;

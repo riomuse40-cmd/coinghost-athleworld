@@ -40,6 +40,8 @@ const gambleUi = readFileSync("client/src/gamble-ui.tsx", "utf8");
 const gameSrc = readFileSync("client/src/game.ts", "utf8");
 const pve = readFileSync("client/src/pve-ui.tsx", "utf8");
 const versus = readFileSync("client/src/versus-games-ui.tsx", "utf8");
+const versusBatting = readFileSync("client/src/versus-batting.ts", "utf8");
+const versusPk = readFileSync("client/src/versus-pk.ts", "utf8");
 const stripComments = (s: string) =>
   s.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -259,8 +261,8 @@ const COMPONENTS: Record<string, [string, string, string]> = {
   boss: ["BossGame", "const endBout = (win: boolean, how: string)", pve],
   slash: ["SlashGame", 'const endBout = (result: "win" | "lose" | "draw"', pve],
   airhockey: ["AirHockeyGame", "if ((s.me >= 5 || s.cpu >= 5)", versus],
-  baseball: ["BaseballGame", "const BAT_PITCHES = 12;", versus],
-  soccerpk: ["SoccerPkGame", "const PK_KICKS = 10;", versus],
+  baseball: ["BaseballGame", "const BAT_PITCHES = 12;", versusBatting],
+  soccerpk: ["SoccerPkGame", "const PK_KICKS = 10;", versusPk],
   boxing: ["BoxingGame", "if (s.round >= BOX_ROUNDS)", versus],
   fishing: ["FishingGame", "if (s.castIndex >= 5) { finishRound(); return; }", playUi],
   golf: ["GolfGame", "if (s.holeIdx >= 2) finishTour();", playUi],
