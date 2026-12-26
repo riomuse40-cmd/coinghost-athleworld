@@ -121,6 +121,7 @@ function step(g: any, inp: any) {
 const place = (g: any, x: number, F: number) => {
   g.px = x - 17; g.py = F - 44; g.vx = 0; g.vy = 0;
   g.facing = 1; g.grounded = true;
+  g.airJumps = 0; g.gliding = false;
   g.camX = g.px - 300; g.camY = g.py - 400;
   g.viewW = 900; g.viewH = 700;
 };
@@ -322,7 +323,7 @@ function driveTo(
     }
     if (g.grounded && dir !== 0 && Math.abs(g.vx) < 30 && i > 20)
       blockedT++; else blockedT = 0;
-    if (blockedT > 8 && jumpHold === 0) { jumpHold = 24; blockedT = 0; }
+    if (blockedT > 8 && jumpHold === 0) { jumpHold = 16; blockedT = 0; }
     // dead-end shelf or roof: no progress toward the
     // target for six seconds while high over the ground
     // route — stop jumping, walk back the way the fox
@@ -348,7 +349,7 @@ function driveTo(
     // from under it and let air jumps / springs climb
     if (until && g.grounded && Math.abs(targetX - cx) < 46 &&
         h < 100 && jumpHold === 0 && !springNear) {
-      jumpHold = 24; dir = 1; dirT = 20;
+      jumpHold = 16; dir = 1; dirT = 20;
     }
     if (until && g.grounded && Math.abs(targetX - cx) < 420 &&
         h >= 100 && !g.standingOneWay && !springNear) {
@@ -442,9 +443,9 @@ function driveTo(
     }
     // a tap must be a fresh press: release for one frame
     // first if jump is still held from the ground jump
-    if (tapQueued) { jump = true; tapQueued = false; airCd = tapCd; jumpHold = 24; }
+    if (tapQueued) { jump = true; tapQueued = false; airCd = tapCd; jumpHold = 16; }
     else if (wantTap && prevJump) { jump = false; tapQueued = true; }
-    else if (wantTap) { jump = true; airCd = tapCd; jumpHold = 24; }
+    else if (wantTap) { jump = true; airCd = tapCd; jumpHold = 16; }
     prevJump = jump;
     if (process.env.SIM_TRACE && i % 20 === 0)
       console.error("trace", Math.round(cx), Math.round(h),
@@ -536,7 +537,12 @@ function climbFind(
         jump = true; jumpHold--;
         if (jumpHold === 0) tapCd = 5;
       } else if (!g.grounded && g.vy > -60 && feet > ty + 30 &&
-          tapCd === 0) {
+          tapCd === 0 && g.airJumps < g.airJumpMax) {
+        // air jumps only: a tap with none left opens the
+        // glide instead, and the wings sink the fox east
+        // past the shelf it was climbing to (5F/6F branch
+        // lanes, 2026-12-26 reopen). A player climbing
+        // shelves spends the triple jump and stops.
         jump = true; tapCd = 9;
       }
       const run = () => step(g, {
@@ -682,16 +688,23 @@ for (const f of FLOORS) {
     // table, for the four branch coins)
     const branchCoin = t.label.match(
       /^explore-c\d-([1-4])$/);
-    // start under the fork's first shelf: west of it on
-    // 6F's third section is inside the chimney shaft,
-    // whose east wall the rope route (proven by the
-    // walk-east/west checks) crosses, not this pilot
+    // start on the entrance ground just west of the
+    // fork's first shelf, where a player stands to
+    // read the lane (2026-12-26 reopen: the first
+    // shelf dropped to h85 so the 390-wide emote
+    // button cannot hide it; starting under its
+    // centre left this pilot hopping in place under
+    // the low shelf on 3F/5F/6F). West of the shelf
+    // on 6F's third section is still east of the
+    // chimney shaft, whose east wall the rope route
+    // (proven by the walk-east/west checks) crosses,
+    // not this pilot
     const forkShelf = branchCoin
       ? G.exploreSectionsOf(f.id)[
           Math.min(3, Number(branchCoin[1]))].branch[0]
       : null;
     const forkX = forkShelf
-      ? f.S + forkShelf[0] + forkShelf[2] / 2
+      ? f.S + forkShelf[0] - 80
       : t.x - 1400;
     place(g, Math.max(f.S + 100, forkX), f.F);
     const r = t.until && t.y < f.F - 300
