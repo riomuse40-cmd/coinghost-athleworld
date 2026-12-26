@@ -7419,9 +7419,16 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             sh(1750, 120), sh(2050, 150), sh(2320, 210,
               Math.round(st.w * 0.8)),
           ];
-          returnLane = id === 6
-            ? [sh(4950, 200), sh(5300, 240)]
-            : [sh(4780, id === 4 ? 300 : 230), sh(5080, 160)];
+          // width capped at 300 like the dead-end spur:
+        // the full ice width (560 on 3F) ran east into
+        // the next section's first branch shelf and the
+        // two merged into one long slab in the entrance
+        // frame (2026-12-26 reopen)
+        returnLane = id === 6
+          ? [sh(4950, 200, Math.min(st.w, 300)),
+             sh(5300, 240, Math.min(st.w, 300))]
+          : [sh(4780, id === 4 ? 300 : 230, Math.min(st.w, 300)),
+             sh(5080, 160, Math.min(st.w, 300))];
         }
         // no low ground steps anywhere in the field
         // (2026-12-26 cleanup): they led nowhere, paid
@@ -7429,30 +7436,45 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         steps = [];
       } else {
         // branch lane (2026-12-26 cleanup, tightened
-        // 2026-12-26 readability): six shelves in a tight
-        // rising line — the dense athletic fork over the
-        // ground road, ending high where the section's
-        // hidden coins sleep. The ground itself is the
-        // walked way home, so no return lane floats over
-        // it. Spacing ~300 with varied widths and rises:
-        // at the old 420 spacing and one width for every
-        // shelf, the branch entry screen (view 1200 wide)
-        // showed one big flat shelf and a sliver of the
-        // next, and on 3F the 560-wide ice shelves
-        // overlapped into a single slab — the climbing
-        // line and the reward direction did not read.
-        // Now the next two shelves are on screen from the
-        // first shelf, no two shelves share a width or a
-        // rise, and the lane visibly climbs east to the
-        // wide end shelf where the hidden coins sleep.
-        const bw = Math.min(st.w, 270);
+        // 2026-12-26 readability, reopened the same
+        // evening): six shelves in a tight rising line —
+        // the dense athletic fork over the ground road,
+        // ending high where the section's hidden coins
+        // sleep. The ground itself is the walked way
+        // home, so no return lane floats over it. The
+        // lane is framed from the branch entrance on the
+        // ground (entry x0+300, fox seated 528px from the
+        // left of the 1200-wide view, ground 517px below
+        // the top), not from on top of the first shelf:
+        // the previous lane (first shelf x0+500 h170,
+        // spacing ~300) put the second shelf cut off at
+        // the right edge and, on the cloud floors, the
+        // thin white puffs read as background clouds, so
+        // the entrance screen showed no climbing line at
+        // all. Now the first shelf starts 90px east of
+        // the entrance at h85, just over the fox's head
+        // and below the emote button that floats
+        // centre-right at 390 wide (at h150 the button
+        // hid the whole first shelf there), spacing is
+        // 270 with varied widths and rises, and the
+        // first two shelves stand whole inside the
+        // entrance frame (the third at its edge),
+        // climbing east to the wide end shelf where the
+        // hidden coins sleep. The fourth shelf is full
+        // width so it reaches east of the rope-crystal
+        // pillars on 5F/6F (their undersides at h640):
+        // a narrower fourth shelf left the lane blocked
+        // by the pillar between the fourth and fifth
+        // shelves. At 390 wide (view 680) the first
+        // shelf is whole and the second enters.
+        const bw = Math.min(st.w, 240);
         branch = [
-          sh(x0 + 500, 170, bw),
-          sh(x0 + 800, 300, Math.round(bw * 0.74)),
-          sh(x0 + 1090, 455, Math.round(bw * 0.92)),
-          sh(x0 + 1400, 585, Math.round(bw * 0.68)),
-          sh(x0 + 1690, 745, Math.round(bw * 0.86)),
-          sh(x0 + 2000, 920, bw),
+          sh(x0 + 390, 85, bw),
+          sh(x0 + 660, 245, Math.round(bw * 0.74)),
+          sh(x0 + 930, 405, Math.round(bw * 0.92)),
+          sh(x0 + 1200, 575, bw),
+          sh(x0 + 1470, 750, Math.round(bw * 0.95)),
+          sh(x0 + 1740, 920, bw),
         ];
         returnLane = [];
         steps = [];
@@ -30512,10 +30534,20 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
           ctx.fill();
         };
-        // belly first, shaded, then the lit body over it
-        ctx.fillStyle = "#b9d9ea";
-        puff(s.x + s.w * 0.28, s.y + 13, s.w * 0.26, 9);
-        puff(s.x + s.w * 0.68, s.y + 14, s.w * 0.28, 10);
+        // belly first, shaded deep enough to read as a
+        // shelf's underside and never as a background
+        // cloud (2026-12-26 reopen: on the cloud floors
+        // the thin pale puffs were taken for sky, and the
+        // branch entrance showed no climbing line), then
+        // the lit body over it. The dark under-slab and
+        // the gold band under the walking top are the
+        // same shelf language the stone landings wear.
+        ctx.fillStyle = "#6f9fc4";
+        roundRect(ctx, s.x + 5, s.y + 15, Math.max(0, s.w - 10), 15, 7);
+        ctx.fill();
+        ctx.fillStyle = "#a8cbe4";
+        puff(s.x + s.w * 0.28, s.y + 15, s.w * 0.26, 10);
+        puff(s.x + s.w * 0.68, s.y + 16, s.w * 0.28, 11);
         ctx.fillStyle = "#f4fbff";
         const n = Math.max(3, Math.round(s.w / 44));
         for (let i = 0; i < n; i++) {
@@ -30524,8 +30556,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(s.x + 3, s.y, Math.max(0, s.w - 6), 4.5);
-        ctx.fillStyle = "rgba(126,178,214,0.55)";
-        ctx.fillRect(s.x + 3, s.y + 9.5, Math.max(0, s.w - 6), 2.2);
+        ctx.fillStyle = "#c9a227";
+        ctx.fillRect(s.x + 3, s.y + 6, Math.max(0, s.w - 6), 3);
+        ctx.fillStyle = "rgba(70,110,150,0.65)";
+        ctx.fillRect(s.x + 3, s.y + 11, Math.max(0, s.w - 6), 2.2);
         if (s.climb) {
           ctx.fillStyle = "#c9a227";
           for (let sx = s.x + 30; sx < s.x + s.w - 12; sx += 52)
