@@ -28,6 +28,9 @@ import {
 BAT_PITCHES, BATTING_MODES, PITCH_INFO, type BattingMode,
 } from "./versus-batting";
 import {
+HOCKEY_MODES, type HockeyMode,
+} from "./versus-hockey";
+import {
 boxAnswerCost, boxAnswerMul, boxBreakdown, boxFeintChance,
 boxGuardChance,
 boxMood, boxMoodMods, boxReadFresh, boxRepeatStreak,
@@ -344,18 +347,6 @@ interface HockeyProps extends CardGameProps {
     },
   ) => void;
 }
-
-type HockeyMode = "single" | "streak" | "shin";
-const HOCKEY_MODES: {
-  id: HockeyMode; name: string; desc: string;
-}[] = [
-  { id: "single", name: "一騎打ち",
-    desc: "選んだ相手と先に5点勝負。勝てば次の相手と台が開く" },
-  { id: "streak", name: "勝ち抜き挑戦",
-    desc: "参加費1回で相手を連続対戦。勝つたび切り上げか続行かを選べる。連勝で氷の星屑が増え、倒した相手は全員学習する" },
-  { id: "shin", name: "真剣勝負",
-    desc: "撃破済みの相手限定。再戦学習が一段進んだ条件で戦い、氷の星屑は1.5倍。得点は正規化される" },
-];
 
 export function AirHockeyGame(props: HockeyProps) {
   const { light, perf, power, fee, muted } = props;
