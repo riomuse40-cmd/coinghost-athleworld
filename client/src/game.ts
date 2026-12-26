@@ -3747,6 +3747,59 @@ export function shouldOpenGlide(s: {
       (s.jumpPressed || (s.jumpPressAirborne && s.jumpHeld)));
 }
 
+// 滑空の上昇と下降でモーションを分ける (2026-12-26):
+// 上昇中は体を起こし気味に手足と翼を下へ押し下げ、下降中は
+// 体を前へ倒し手足と翼を後ろへ流す。姿勢は垂直速度だけから
+// 決まる連続関数で、blend -1（強い上昇）..+1（急降下）を
+// なめらかに補間するので切り替わりで跳ばず揺れない。物理・
+// 速度・操作は一切変えない描画専用のパラメータ。腕と脚の
+// 長さ・太さ・形は通常時と同じ描画を使い、角度だけが変わる。
+export interface GlidePoseParams {
+  blend: number; // -1 上昇 .. +1 下降
+  bodyTilt: number; // 体の傾き（正=前へ倒す）
+  armFront: number; // 前腕の角度（上昇=下向き、下降=後ろへ）
+  armBack: number; // 後ろ腕の角度
+  legFrontRot: number; legBackRot: number; // 脚（上昇=下、下降=後ろ）
+  legFrontLift: number; legBackLift: number;
+  wingNearRot: number; wingFarRot: number; // 翼（上昇=下へ押し下げ）
+  wingY: number;
+  tailRot: number; tailY: number; // しっぽ（上昇=下、下降=上後ろ）
+  scarfRot: number;
+  clothFlow: number; clothLift: number; // 衣装の後ろ布
+  hatTilt: number; hatLift: number; // 帽子の追従
+  flapAmp: number; // 翼の羽ばたき（上昇で大きく、下降で畳む）
+}
+export function glidePoseForBlend(blend: number): GlidePoseParams {
+  const b = Math.max(-1, Math.min(1, blend));
+  return {
+    blend: b,
+    bodyTilt: -0.02 + 0.16 * b,
+    armFront: -0.1 + 1.25 * b,
+    armBack: 1.565 + 0.215 * b,
+    legFrontRot: 0.8 + 0.48 * b,
+    legBackRot: 0.6 + 0.44 * b,
+    legFrontLift: 4 + 2 * b,
+    legBackLift: 5.5 + 2.5 * b,
+    wingNearRot: -0.24 - 0.38 * b,
+    wingFarRot: -0.54 - 0.38 * b,
+    wingY: 0.5 - 2.3 * b,
+    tailRot: 0.52 * b,
+    tailY: -4 * b,
+    scarfRot: 0.34 * b,
+    clothFlow: -5.5 * b,
+    clothLift: -6 * b,
+    hatTilt: 0.16 * b,
+    hatLift: -0.4 - 1.9 * b,
+    flapAmp: 0.095 - 0.065 * b,
+  };
+}
+export function glidePoseParams(vy: number): GlidePoseParams {
+  // 巡航の緩やかな下降 vy=110 が少し下降寄り、上昇-650と
+  // 急降下820がほぼ両端になる滑らかな飽和（導関数も連続）
+  const u = Math.max(-1, Math.min(1, vy / 700));
+  return glidePoseForBlend(u * (1.5 - 0.5 * u * u));
+}
+
 // Refinements that used to bend the controls (run speed, air
 // control, jump height, dash length, glide fall, ice grip, wall
 // kick power) were retired in v7: techniques are new moves at a
@@ -32619,7 +32672,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     pose: Pose, gliding: boolean,
     skinOverride?: SkinDef, facingOverride?: 1 | -1,
     hatOverride?: string, outfitOverride?: string,
-    hideArms = false,
+    hideArms = false, glideBlend?: number,
   ): HTMLCanvasElement {
     const skin = skinOverride ?? skinById(this.save.skin);
     const facing = facingOverride ?? this.facing;
@@ -32653,10 +32706,21 @@ if ((this.save.quality === "auto" || this.normal) &&
     // radian, and the 4s cycle multiplied poses x facing
     // x 32 buckets into a fresh sprite every few frames
     // of ordinary jumping (71 per 600 frames measured).
+    // 滑空姿勢は垂直速度で変わる (2026-12-26): blendを
+    // 1/6刻みでキーに入れ、羽ばたきの時刻バケットは6fpsに
+    // 落としてキャッシュが膨らまないようにする。きれいMAXは
+    // スプライトを使わず連続に描く。相手の狐・エモートは
+    // 巡航の姿勢（blend未指定）で描く
+    const glidePose = gliding || pose === "glide";
+    const glideBucket = glidePose
+      ? Math.round((glideBlend ?? glidePoseParams(110).blend) * 6)
+      : 0;
     const timeBucket = skinOverride || pose === "run"
       ? 0
-      : Math.floor(this.time * fps) %
-        (pose === "idle" || pose === "crouch" ? fps * 4 : fps);
+      : glidePose
+        ? Math.floor(this.time * 6) % 6
+        : Math.floor(this.time * fps) %
+          (pose === "idle" || pose === "crouch" ? fps * 4 : fps);
     // cg-fps-spritekey-2214: the flourish clock is NOT part
     // of the sprite key. drawCharacter never reads motionT
     // (the flip/lean lives in poseTransform, applied live
@@ -32677,8 +32741,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       Math.ceil(160 * viewScale(this.cssW || 390, this.cssH || 590) *
         Math.max(1, this.lastDpr || 1) * 1.15 / 32) * 32));
     const key =
-      `4|${spritePx}|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
-      `${runBucket}|${timeBucket}|${hat}|${outfit}|${hideArms ? 1 : 0}`;
+      `5|${spritePx}|${skin.id}|${pose}|${facing}|${gliding ? 1 : 0}|` +
+      `${runBucket}|${timeBucket}|${hat}|${outfit}|${hideArms ? 1 : 0}|` +
+      `${glideBucket}`;
     let sprite = this.charSprites.get(key);
     if (!sprite) {
       if (this.charSprites.size > 420) this.charSprites.clear();
@@ -32688,12 +32753,13 @@ if ((this.save.quality === "auto" || this.normal) &&
       const realTime = this.time;
       const realMotionT = this.motionT;
       this.ctx = g;
-      this.time = timeBucket / fps;
+      this.time = glidePose ? timeBucket / 6 : timeBucket / fps;
       this.motionT = 0;
       this.drawCharacter(
         63, 58, facing,
         runBucket * ((Math.PI * 2) / runSteps),
         skin, pose, gliding, hat, outfit, hideArms,
+        glideBucket / 6,
       );
       this.ctx = realCtx;
       this.time = realTime;
@@ -32751,7 +32817,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     pose: Pose,
   ): { rot: number; sx: number; sy: number; dy: number } {
     const motion = poseMotionScale(this.save.quality, this.shed);
-    if (motion === 0) return { rot: 0, sx: 1, sy: 1, dy: 0 };
+    if (motion === 0) {
+      // 低画質でも滑空の上昇/下降の姿勢差は残す (2026-12-26):
+      // 揺れなしで、垂直速度に応じた体の傾きだけを付ける
+      if (pose === "glide" || (pose === "dash" && this.gliding))
+        return {
+          rot: this.facing * 0.3 * glidePoseParams(this.vy).blend,
+          sx: 1, sy: 1, dy: 0,
+        };
+      return { rot: 0, sx: 1, sy: 1, dy: 0 };
+    }
     const raw = this.poseTransformFull(pose);
     if (motion === 1) return raw;
     return {
@@ -32791,7 +32866,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       case "dash":
         return {
-          rot: f * (0.38 + tier * 0.035),
+          // 滑空ダッシュ中も上昇では起き、下降では前へ倒れる
+          rot: f * (0.38 + tier * 0.035 +
+            (this.gliding ? glidePoseParams(this.vy).bodyTilt : 0)),
           sx: 1.22 + tier * 0.04, sy: 0.82 - tier * 0.018, dy: 0,
         };
       case "glide":
@@ -32799,8 +32876,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         // nose-down diving, nose-up through the flare climb;
         // dearer wings bank and breathe deeper
         return {
-          rot: f * (this.glidePitch +
-            Math.sin(this.time * 7) * (0.05 + tier * 0.014)),
+          // 揺れは入れない: 傾きは飛行経路（glidePitch）だけ
+          rot: f * this.glidePitch,
           sx: 1.1 + tier * 0.022, sy: 0.92 - tier * 0.01, dy: 0,
         };
       case "wallslide":
@@ -35060,6 +35137,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     ctx.translate(-PW / 2, -PH / 2);
     const gliding = pose === "glide" || (this.gliding && !this.grounded);
+    const glideBlend = glidePoseParams(this.vy).blend;
     if (this.perf) {
       // パフォーマンス: the fox is one plain shape with a
       // facing notch — position and direction only.
@@ -35081,7 +35159,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.blitSprite(
         this.charSprite(pose, gliding, undefined, faceEff,
           undefined, undefined,
-          !!((eframe ?? bframe) && (eframe ?? bframe)!.player.armF !== null)),
+          !!((eframe ?? bframe) && (eframe ?? bframe)!.player.armF !== null),
+          glideBlend),
         PW / 2 - 80, PH / 2 - 80, 160, 160,
       );
     } else if (!this.flat) {
@@ -35090,6 +35169,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         0, 0, faceEff, this.runPhase, skinById(this.save.skin),
         pose, gliding, this.save.hat, this.save.outfit,
         !!((eframe ?? bframe) && (eframe ?? bframe)!.player.armF !== null),
+        glideBlend,
       );
     }
     // エモート・馴れ合いの腕: 全画質で上描きする（軽量の
@@ -35281,7 +35361,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the shoulder rides the body's pitch (glide dive
       // and flare included) so the arm never detaches
       const shRot = gliding && !eframe
-        ? faceEff * (this.glidePitch + Math.sin(this.time * 7) * 0.05)
+        ? faceEff * this.glidePitch
         : 0;
       const shOx = faceEff * 7;
       const shOy = 9 + (this.crouching ? 10 : 0);
@@ -35355,7 +35435,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     x: number, y: number, facing: 1 | -1, runPhase: number,
     skin: SkinDef, pose: Pose, gliding = false,
     hatId = "none", outfitId = "none", hideArms = false,
+    glideBlend = glidePoseParams(110).blend,
   ) {
+    // 滑空姿勢 (2026-12-26): 上昇/下降で体・手足・翼・
+    // しっぽ・衣装・帽子が連続に変わる。滑空ダッシュ中
+    // （pose=dashでも翼が開いている）も同じ姿勢を使う
+    const glidePose = gliding || pose === "glide";
+    const gp = glidePoseForBlend(glideBlend);
     // しゃがみ中は体を揺らさない (2026-12-25): 尻尾・耳・
     // 飾りの時刻揺れも止め、姿勢そのものを静止させる。
     // 時刻1.0は瞬きの外なので目も開いたまま止まる。
@@ -35391,6 +35477,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.rotate(sk.lean + Math.sin(swayT * mo.idle * 0.7) * mo.sway * 0.7);
     else if (airborne)
       ctx.rotate(sk.lean * 0.5);
+    // 上昇では体を起こし、下降では前へ倒す（衣装・帽子・
+    // 顔も同じ変換に乗るので離れたり隠れたりしない）
+    if (glidePose) ctx.rotate(gp.bodyTilt);
     const line = skin.outline;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
@@ -35404,6 +35493,13 @@ if ((this.save.quality === "auto" || this.normal) &&
 
     // tail, by species
     ctx.save();
+    if (glidePose) {
+      // しっぽの付け根を軸に、上昇では下へ、下降では上後ろへ
+      ctx.translate(-13, 8);
+      ctx.rotate(gp.tailRot);
+      ctx.translate(13, -8);
+      ctx.translate(0, gp.tailY);
+    }
     if (skin.ear === "squirrel") {
       // a huge plume curled up over the back
       ctx.translate(-12, 10);
@@ -35561,11 +35657,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     // glide wings: a darker far wing and a bright near wing,
     // both beating slowly against the wind
     if (gliding || pose === "glide") {
-      const flap = Math.sin(swayT * 8) * 0.1;
+      // 上昇では翼を下へ押し下げて大きく羽ばたき、下降では
+      // 後ろへ畳んで羽ばたきを止める
+      const flap = Math.sin(swayT * 8) * gp.flapAmp;
       for (const far of [true, false]) {
         ctx.save();
-        ctx.translate(far ? -2 : -6, far ? -8 : -4);
-        ctx.rotate((far ? -0.55 : -0.25) + flap * (far ? 0.7 : 1));
+        ctx.translate(far ? -2 : -6, (far ? -8 : -4) + gp.wingY);
+        ctx.rotate((far ? gp.wingFarRot : gp.wingNearRot) +
+          flap * (far ? 0.7 : 1));
         ctx.fillStyle = far
           ? "rgba(176,205,230,0.9)" : "rgba(255,255,255,0.95)";
         ctx.beginPath();
@@ -35590,7 +35689,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
 
-    this.drawOutfitBack(outfitId, pose, outline);
+    this.drawOutfitBack(outfitId, pose, outline,
+      glidePose ? gp : undefined);
 
     // legs with paws, posed per action: swinging on the run,
     // trailing in a dash, tucked in flips, split on a wall
@@ -35649,8 +35749,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.restore();
       ctx.fillStyle = skin.dark;
     };
-    if (pose === "dash") { leg(-13, 6, 1.15); leg(-4, 2, 0.85); }
-    else if (pose === "glide") { leg(-12, 4, 0.95); leg(-3, 6, 0.7); }
+    if (glidePose) {
+      // 上昇では脚を下へ押し下げ、下降では後ろへ流す
+      leg(-12, gp.legFrontLift, gp.legFrontRot);
+      leg(-3, gp.legBackLift, gp.legBackRot);
+    }
+    else if (pose === "dash") { leg(-13, 6, 1.15); leg(-4, 2, 0.85); }
     else if (pose === "double" || pose === "triple") {
       leg(-11, 7, 0.55); leg(2, 8, -0.4); // tucked for the flip
     } else if (pose === "wallkick") { leg(-13, 2, 0.9); leg(5, 9, -0.75); }
@@ -35825,9 +35929,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.save();
     ctx.translate(-8, -7);
     ctx.rotate(
-      (pose === "dash" ? 0.05 : pose === "glide" ? 0.25
+      (glidePose ? 0.25 + gp.scarfRot
+        : pose === "dash" ? 0.05
         : pose === "fall" ? 1.25 : 0.55) +
-      Math.sin(swayT * (running || pose === "dash" ? 13 : 4)) * 0.14,
+      Math.sin(swayT * (running || pose === "dash" ? 13 : 4)) *
+        (glidePose ? 0.06 : 0.14),
     );
     roundRect(ctx, -15, -3.2, 16, 6.4, 3.2);
     ctx.fill(); outline(1.6);
@@ -36041,8 +36147,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       star4(ctx, 1, -25, 5);
     } else {
       // fox / cat: pointed ears with pale insides
-      const earFlop = pose === "fall" ? 5 : pose === "dash" ? -6
-        : pose === "glide" ? -4 : pose === "jump" ? -3 : 0;
+      const earFlop = glidePose ? -4 - 2.5 * gp.blend
+        : pose === "fall" ? 5 : pose === "dash" ? -6
+        : pose === "jump" ? -3 : 0;
       for (const ex of [-8, 7]) {
         ctx.beginPath();
         ctx.moveTo(ex - 6.5, -15);
@@ -36412,13 +36519,21 @@ if ((this.save.quality === "auto" || this.normal) &&
     // outfit torso first: the arms (with sleeves) draw over
     // it, so paws and sleeves stay visible instead of the
     // garment swallowing the limbs
-    this.drawWardrobe(hatId, outfitId, outline, pose, runPhase, skin, "outfit");
+    this.drawWardrobe(hatId, outfitId, outline, pose, runPhase, skin,
+      "outfit", glidePose ? gp : undefined);
     const wave = Math.sin(swayT * 11) * 0.25;
     // エモート中はエモートの腕だけを描く（通常時の腕と
     // 重なって腕が増えて見えたため、2026-12-25）
     if (!hideArms) switch (pose) {
-      case "dash": arm(9.5, 1.5, 1.5); break; // swept straight back
-      case "glide": arm(9.5, 1.5, -1.9 + wave * 0.4); arm(-6, 2, 1.9); break;
+      case "dash":
+        // 滑空ダッシュ中は滑空の腕（上昇=下へ、下降=後ろへ）
+        if (gliding) { arm(9.5, 1.5, gp.armFront); arm(-6, 2, gp.armBack); }
+        else arm(9.5, 1.5, 1.5); // swept straight back
+        break;
+      case "glide":
+        // 上昇では両手を下へ押し下げ、下降では後ろへ流す。
+        // 腕の長さ・太さ・前足の形は通常時と同一（角度だけ）
+        arm(9.5, 1.5, gp.armFront); arm(-6, 2, gp.armBack); break;
       case "fall": arm(9.5, 1.5, -2.7 + wave); arm(-7, 1.5, 2.7 - wave); break;
       case "triple": arm(9.5, 1.5, -2.4); arm(-7, 1.5, 2.4); break; // star pose
       case "double": arm(9.5, 1.5, 0.9); arm(-7, 1.5, -0.9); break; // tucked
@@ -36458,7 +36573,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
       }
     }
-    this.drawWardrobe(hatId, outfitId, outline, pose, runPhase, skin, "hat");
+    this.drawWardrobe(hatId, outfitId, outline, pose, runPhase, skin,
+      "hat", glidePose ? gp : undefined);
 
     // ---- motion-tier flair, in the character's own
     // signature colour. Drawn around the body, never
@@ -36609,6 +36725,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   private drawOutfitBack(
     outfitId: string, pose: Pose,
     outline: (w?: number) => void,
+    gp?: GlidePoseParams,
   ) {
     const outfit = outfitById(outfitId);
     if (outfit.id === "none" || outfit.id === "vest" ||
@@ -36617,12 +36734,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     // cloth answers the motion: streamed flat in a dash,
     // billowing up in a fall, flaring on landing and in
     // flips, pooling low in a crouch, rippling on the run
-    const flow = pose === "dash" ? -17 : pose === "glide" ? -12
+    // 滑空中は後ろ布も上昇（下へ押さえ）/下降（上後ろへ
+    // 流れる）で変わり、体から離れない
+    const flow = gp ? -12 + gp.clothFlow
+      : pose === "dash" ? -17
       : pose === "fall" ? 7 : pose === "jump" ? 3
       : pose === "double" || pose === "triple" ? -6
       : pose === "wallkick" ? -9 : pose === "skid" ? 6 : 0;
-    const lift = pose === "fall" ? -9 : pose === "dash" ? -4
-      : pose === "glide" ? -6 : pose === "land" ? 3
+    const lift = gp ? -6 + gp.clothLift
+      : pose === "fall" ? -9 : pose === "dash" ? -4
+      : pose === "land" ? 3
       : pose === "crouch" ? 4 : pose === "double" || pose === "triple" ? -7 : 0;
     const sway = pose === "crouch" ? 0
       : Math.sin(this.time * (pose === "run" ? 11 : 5.2)) *
@@ -36751,6 +36872,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     pose: Pose = "idle", runPhase = 0,
     skin?: SkinDef,
     part: "outfit" | "hat" = "hat",
+    gp?: GlidePoseParams,
   ) {
     const ctx = this.ctx;
     const outfit = outfitById(outfitId);
@@ -36775,7 +36897,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           ry: torsoBase.ry * wsk.bodyH }
       : torsoBase;
     const hemWave = this.flat ? 0.8 : 1.7;
-    const backFlow = pose === "dash" ? -5 : pose === "glide" ? -3.4
+    const backFlow = gp ? -3.4 + gp.clothFlow * 0.45
+      : pose === "dash" ? -5
       : pose === "fall" ? 2.6 : pose === "skid" ? 3 : sway * 0.8;
     const torsoPath = () => {
       ctx.beginPath();
@@ -36875,7 +36998,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.setLineDash([]);
       // shoulder pads / sleeve roots where the arms emerge
       ctx.fillStyle = this.shade(outfit.main, -0.12);
-      const padRot = pose === "dash" ? 1.2 : pose === "glide" ? -1.6
+      const padRot = gp ? gp.armFront * 0.85
+        : pose === "dash" ? 1.2
         : pose === "fall" || pose === "triple" ? -2.2
         : pose === "jump" ? -2.5 : pose === "run"
           ? Math.sin(runPhase) * 0.7 : 0.25;
@@ -37081,17 +37205,21 @@ if ((this.save.quality === "auto" || this.normal) &&
     // the hat rides the motion: tipped back in a dash,
     // lifted in a fall, bounced on landing, nodding with
     // the stride, fluttering in a glide
-    const hatTilt = pose === "dash" ? -0.3 : pose === "glide" ? -0.18
+    // 帽子も上昇（押さえ）/下降（浮いて前へ）で追従する。
+    // 顔は隠さない位置のまま、傾きと浮きだけが変わる
+    const hatTilt = gp ? -0.18 + gp.hatTilt
+      : pose === "dash" ? -0.3
       : pose === "fall" ? 0.22 : pose === "jump" ? -0.12
       : pose === "crouch" ? 0.16 : pose === "land" ? 0.1
       : pose === "run" ? Math.sin(runPhase) * 0.09 : 0;
-    const hatLift = pose === "fall" ? -3.2 : pose === "land" ? 1.8
+    const hatLift = gp ? gp.hatLift
+      : pose === "fall" ? -3.2 : pose === "land" ? 1.8
       : pose === "crouch" ? 1.2 : pose === "jump" ? -1.4
       : pose === "run" ? Math.abs(Math.sin(runPhase)) * -1.2 : 0;
     ctx.translate(1, -21 + hatLift);
     ctx.rotate(-0.06 + hatTilt +
-      Math.sin(this.time * (pose === "glide" ? 11 : 5.2)) *
-      (this.flat ? 0.025 : 0.045));
+      Math.sin(this.time * 5.2) *
+      (gp ? 0.02 : this.flat ? 0.025 : 0.045));
     if (pose === "land" || pose === "crouch")
       ctx.scale(1.06, 0.92);
     const hatGrad = ctx.createLinearGradient(-14, -16, 14, 8);
@@ -37289,7 +37417,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!this.flat) {
       // きれいMAX hat life: streamers and strings trail the
       // motion, stitching and gems catch the light
-      const trail = pose === "dash" ? -13 : pose === "glide" ? -9
+      const trail = gp ? -9 + gp.clothFlow * 0.7
+        : pose === "dash" ? -13
         : pose === "fall" ? 7 : pose === "run" ? -5 : -2;
       const flutter = Math.sin(this.time * 9.5) * 2.2;
       if (hat.id === "ribbon") {
@@ -37365,8 +37494,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     // strap ties it on: the hat is worn, not pasted over
     if (skin && hat.id !== "ribbon" && hat.id !== "flower" &&
         hat.id !== "halo" && hat.id !== "crownmini") {
-      const earFlop = pose === "fall" ? 5 : pose === "dash" ? -6
-        : pose === "glide" ? -4 : pose === "jump" ? -3 : 0;
+      const earFlop = gp ? -4 - 2.5 * gp.blend
+        : pose === "fall" ? 5 : pose === "dash" ? -6
+        : pose === "jump" ? -3 : 0;
       if (skin.ear === "fox" || skin.ear === "cat" || skin.ear === "wolf") {
         for (const ex of [-8, 7]) {
           ctx.fillStyle = skin.body;
