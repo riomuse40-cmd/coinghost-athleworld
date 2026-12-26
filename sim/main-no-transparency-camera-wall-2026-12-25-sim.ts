@@ -259,7 +259,9 @@ if (typeof G.cameraCompartmentBounds === "function" &&
 // 2026-12-26のユーザー判定「カメラがクソ気持ち悪い」で
 // 優先順位が変わった: 切替フレームの558px跳びは廃止し、
 // ゲート開口部を通る間だけ上限付きで滑って収まる。
-// 透明化は戻さない。倍率は大きい方で一定 (通常幅ビュー758)。
+// 透明化は戻さない。倍率は見える範囲を広く一定
+// (2026-12-26視点拡大、通常幅ビュー1200相当。結界内
+// 区画902より広い分は不透明な壁面で覆う)。
 {
   const cb = { onHud() {}, onToast() {}, onSave() {},
     onOffline() {}, onOpenRebirth() {} };
@@ -298,7 +300,8 @@ if (typeof G.cameraCompartmentBounds === "function" &&
     if (g.particles.length > 400) g.particles = [];
     const b = G.cameraCompartmentBounds({
       districtId: g.districtId, px: g.px, py: g.py,
-      inArena: g.inArena, inPractice: g.inPractice });
+      inArena: g.inArena, inPractice: g.inPractice,
+      viewW: g.viewW });
     const vw = g.viewW, vh = g.viewH;
     const key = `${b.x0},${b.x1},${b.y0},${b.y1}`;
     if (rec.prevBounds && key !== rec.prevBounds)
@@ -356,7 +359,9 @@ if (typeof G.cameraCompartmentBounds === "function" &&
     if (rec.worstAt) console.log("  最大越え " + rec.worstAt);
     check(`${label}で跳ばずに滑って収まり狐が画面内`,
       rec.foxOff === 0 && rec.boundsChanges >= minChanges &&
-        rec.maxExcessX <= 13.6 && rec.lastOver <= 0.01,
+        // 上限720px/s+描画格子の量子1/倍率（390幅で1.74px）
+        rec.maxExcessX <= 720 / 60 + 1 / 0.574 + 0.2 &&
+        rec.lastOver <= 0.01,
       `遷移中の壁越え=${rec.violations}件 最大=${rec.worst.toFixed(1)}px ` +
       `収まり後の越え=${rec.lastOver.toFixed(2)}px ` +
       `画面外=${rec.foxOff}件 区画切替=${rec.boundsChanges}回 ` +
