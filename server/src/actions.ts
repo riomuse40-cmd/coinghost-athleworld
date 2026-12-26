@@ -360,7 +360,7 @@ const presenceSchema = z.object({
   inArena: z.boolean().optional(),
   // duel format: "duel" | "ffa" | "team1".."team4" | "rated",
   // with an optional weapon rule suffix "-gun" / "-sword"
-  arenaMode: z.string().max(16).optional(),
+  arenaMode: z.string().max(24).optional(),
   duelAtk: z.number().int().min(0).max(30).optional(),
   duelDef: z.number().int().min(0).max(30).optional(),
   arenaSession: z.number().int().min(0).max(1e9).optional(),
@@ -464,31 +464,35 @@ const pvpDamage = (id: string, lv: number) =>
 
 // arena format strings: base ("duel" | "ffa" | "team1".."team4"
 // | "rated") plus an optional weapon rule ("-gun" 銃だけ /
-// "-sword" 剣だけ) plus an optional duel map ("-m1" / "-m2";
-// no suffix is the first map, matching older clients). Each
-// full string is its own slot pool, so a gun-only duel never
-// meets a sword-only one, and foxes who picked different
-// maps never meet at all — the map is fixed by the pool,
-// never negotiated mid-match. Anything unrecognised falls
-// back to the plain first-map duel.
+// "-sword" 剣だけ / "-random" ランダム武器) plus an optional
+// "-eq" (体力とステータスをそろえる) plus an optional duel
+// map ("-m1" / "-m2"; no suffix is the first map, matching
+// older clients). Each full string is its own slot pool, so
+// a gun-only duel never meets a sword-only one, a random-
+// weapon battle never meets a plain one, an equalised match
+// never meets an un-equalised one, and foxes who picked
+// different maps never meet at all — the map is fixed by
+// the pool, never negotiated mid-match. Anything
+// unrecognised falls back to the plain first-map duel.
 function parseArenaMode(raw: string | undefined): {
   mode: string; base: string; rule: string; teamSize: number;
-  map: number;
+  map: number; equal: boolean;
 } {
-  const m = /^(duel|ffa|team([1-4])|rated)(?:-(gun|sword))?(?:-m([12]))?$/
+  const m = /^(duel|ffa|team([1-4])|rated)(?:-(gun|sword|random))?(-eq)?(?:-m([12]))?$/
     .exec(raw ?? "");
   if (!m)
-    return { mode: "duel", base: "duel", rule: "all", teamSize: 1, map: 0 };
+    return { mode: "duel", base: "duel", rule: "all", teamSize: 1, map: 0, equal: false };
   return {
     mode: m[0],
     base: m[2] ? `team${m[2]}` : (m[1] as string),
     rule: m[3] ?? "all",
     teamSize: m[2] ? Number(m[2]) : 1,
-    map: m[4] ? Number(m[4]) : 0,
+    map: m[5] ? Number(m[5]) : 0,
+    equal: !!m[4],
   };
 }
 const weaponFitsRule = (id: string, rule: string) =>
-  rule === "all" ||
+  rule === "all" || rule === "random" ||
   (rule === "sword" ? !!pvpWeapon(id).melee : !pvpWeapon(id).melee);
 
 // レートマッチ resolution: Elo (K=32), written to both
@@ -1811,10 +1815,18 @@ export const Actions = {
       // cooldown are enforced from PVP_WEAPONS here.
       const weaponId =
         me.weapon && PVP_WEAPONS[me.weapon] ? me.weapon : "pachinko";
-      const weaponLv = clampInt(me.weaponLv ?? 0, 0, 80);
-      const maxHp = clampInt(me.maxHp ?? 100, 100, 100000);
-      const duelAtk = clampInt(me.duelAtk ?? 0, 0, 20);
-      const duelDef = clampInt(me.duelDef ?? 0, 0, 20);
+      // 体力とステータスをそろえる: the referee itself holds
+      // every fighter at HP 100, weapon 段階0 and no character
+      // correction, whatever the client reports — both sides
+      // are exactly equal by construction, not by trust
+      const weaponLv = parsedMode.equal
+        ? 0 : clampInt(me.weaponLv ?? 0, 0, 80);
+      const maxHp = parsedMode.equal
+        ? 100 : clampInt(me.maxHp ?? 100, 100, 100000);
+      const duelAtk = parsedMode.equal
+        ? 0 : clampInt(me.duelAtk ?? 0, 0, 20);
+      const duelDef = parsedMode.equal
+        ? 0 : clampInt(me.duelDef ?? 0, 0, 20);
       let inArena = me.inArena ? 1 : 0;
       let duelFull = false;
       const capacity = parsedMode.base === "ffa" ? 8
@@ -2129,7 +2141,7 @@ export const Actions = {
           if (fighter.invulnUntil > now) fighter.invulnUntil = now;
           accepted.push({
             shooterId: me.id, weapon: shotWeapon,
-            weaponLv: clampInt(s.weaponLv ?? weaponLv, 0, 80),
+            weaponLv: parsedMode.equal ? 0 : clampInt(s.weaponLv ?? weaponLv, 0, 80),
             x: s.x, y: s.y, angle: s.angle, at: shotAt,
           });
         }

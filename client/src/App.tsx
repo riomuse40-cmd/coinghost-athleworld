@@ -54,6 +54,7 @@ type ArenaMode,
 type WeaponDef,
 type WeaponRule,
 WEAPON_RULE_LABEL,
+hpBarModel,
 ARENA_MAPS,
 PVP_SEND_MS,
 seasonalVisible,
@@ -1967,6 +1968,8 @@ export function App() {
   const [cpuDifficulty, setCpuDifficulty] = useState(1);
   const [teamSizeSel, setTeamSizeSel] = useState(2);
   const [weaponRuleSel, setWeaponRuleSel] = useState<WeaponRule>("all");
+  // 体力とステータスをそろえる選択（試合内だけ・セーブしない）
+  const [equalStatsSel, setEqualStatsSel] = useState(false);
   // duel map selection: -1 is random (resolved at entry),
   // 0..2 pick a map; online pools split by map
   const [arenaMapSel, setArenaMapSel] = useState(0);
@@ -2808,7 +2811,8 @@ export function App() {
       if (!startedRef.current) startRef.current();
       gameRef.current?.setPaused(false);
       const ok = gameRef.current?.enterCpuArena(
-        difficulty, mode, teamSize, weaponRuleSel, arenaMapSel);
+        difficulty, mode, teamSize, weaponRuleSel, arenaMapSel,
+        equalStatsSel);
       if (!ok) {
         // refused (no sword for 剣だけ, locked, ...): stay in
         // the lobby with the game still paused behind it
@@ -2823,7 +2827,7 @@ export function App() {
       closeOnline();
       gameRef.current?.setPaused(false);
     },
-    [closeOnline, weaponRuleSel, arenaMapSel, mapPanel],
+    [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel],
   );
   // 直接の機械レート戦: サーバーに保留を作ってから開始。
   // 接続できないときは始めない（レートが動かない試合を
@@ -2845,7 +2849,7 @@ export function App() {
     }
     gameRef.current?.setPaused(false);
     const ok = gameRef.current?.enterCpuRatedArena(
-      arenaMapSel, weaponRuleSel);
+      arenaMapSel, weaponRuleSel, equalStatsSel);
     if (!ok) {
       if (onlinePanelRef.current || mapPanel)
         gameRef.current?.setPaused(true);
@@ -2857,7 +2861,7 @@ export function App() {
     lobbyPausedRef.current = false;
     closeOnline();
     gameRef.current?.setPaused(false);
-  }, [closeOnline, weaponRuleSel, arenaMapSel, mapPanel, playerId, showToast]);
+  }, [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel, playerId, showToast]);
   // teleport to a cleared stage from the map, any time —
   // from the title it also starts the game itself
   const teleportToSpot = useCallback(
@@ -2899,7 +2903,7 @@ export function App() {
       if (!startedRef.current) startRef.current();
       gameRef.current?.setPaused(false);
       const ok = gameRef.current?.enterArena(
-        mode, teamSize, weaponRuleSel, arenaMapSel);
+        mode, teamSize, weaponRuleSel, arenaMapSel, equalStatsSel);
       if (!ok) {
         if (onlinePanelRef.current || mapPanel)
           gameRef.current?.setPaused(true);
@@ -2912,7 +2916,7 @@ export function App() {
       closeOnline();
       gameRef.current?.setPaused(false);
     },
-    [closeOnline, weaponRuleSel, arenaMapSel, mapPanel, showToast],
+    [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel, showToast],
   );
 
   // chat keeps arriving while the chat tab is open, even on
@@ -4909,11 +4913,14 @@ export function App() {
               <div className="mt-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-[13px] font-black text-white/90">
-                    ⚔ {weaponById(hud.weapon).name} 段階{hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}
+                    ⚔ {weaponById(hud.weapon).name} 段階{hud.equalStats ? 0 : hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}{hud.inArena && hud.weaponRule === "random" && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・この試合だけ）" : ""}
                     {hud.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
                     {hud.inArena && hud.matchScore ? ` ・ ${hud.matchScore}` : ""}
                     {hud.inArena && hud.weaponRule !== "all"
                       ? ` ・ ${WEAPON_RULE_LABEL[hud.weaponRule]}`
+                      : ""}
+                    {hud.inArena && hud.equalStats
+                      ? " ・ 体力とステータスをそろえる"
                       : ""}
                     {hud.inArena && hud.arenaMode === "rated"
                       ? hud.matchState === "waiting"
@@ -4948,19 +4955,26 @@ export function App() {
                   </span>
                   )}
                 </div>
-                {hud.inArena && (
+                {hud.inArena && hud.arenaMode !== "spectate" && (() => {
+                  // the one shared HP calculation: bar length
+                  // and the 現在/上限 label always agree with
+                  // the real HP, at the start, after a hit and
+                  // at the settlement alike
+                  const hpBar = hpBarModel(hud.hp, hud.maxHp);
+                  return (
                 <div className="mt-1 flex items-center gap-1.5">
-                  <div className="h-2.5 w-32 max-w-full overflow-hidden rounded-full bg-white/20">
+                  <div className="h-3 w-36 max-w-full overflow-hidden rounded-full bg-white/20 ring-1 ring-black/25">
                     <div
-                      className={`h-full rounded-full ${hud.hp / Math.max(1, hud.maxHp) > 0.5 ? "bg-[#66bb6a]" : hud.hp / Math.max(1, hud.maxHp) > 0.25 ? "bg-[#ffa726]" : "bg-[#ef5350]"}`}
-                      style={{ width: `${Math.round(Math.max(0, Math.min(1, hud.hp / Math.max(1, hud.maxHp))) * 100)}%` }}
+                      className={`h-full rounded-full ${hpBar.frac > 0.5 ? "bg-[#66bb6a]" : hpBar.frac > 0.25 ? "bg-[#ffa726]" : "bg-[#ef5350]"}`}
+                      style={{ width: `${hpBar.frac * 100}%` }}
                     />
                   </div>
-                  <span className="text-[13px] font-black tabular-nums text-white/92">
-                    {hud.respawnIn > 0 ? `復活まで ${hud.respawnIn.toFixed(1)}秒` : `体力 ${Math.max(0, Math.ceil(hud.hp))}/${hud.maxHp}`}
+                  <span className="whitespace-nowrap text-[13px] font-black tabular-nums text-white/92">
+                    {hud.respawnIn > 0 ? `復活まで ${hud.respawnIn.toFixed(1)}秒` : `体力 ${hpBar.label}`}
                   </span>
                 </div>
-                )}
+                  );
+                })()}
               </div>
             )}
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0">
@@ -7131,11 +7145,12 @@ export function App() {
                               オンライン戦と観戦は、選んだ場所ごとに相手と観客が分かれる。おまかせは開始時に場所が決まる。
                             </p>
                             <div className="mt-3 text-[15px] font-black">武器のルール</div>
-                            <div className="cg-duel-weaponrule mt-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="武器のルール">
+                            <div className="cg-duel-weaponrule mt-2 grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="武器のルール">
                               {([
                                 ["all", "自由", "銃も剣も"],
                                 ["gun", "銃だけ", "遠距離のみ"],
                                 ["sword", "剣だけ", "近距離のみ"],
+                                ["random", "ランダム武器", "全武器から抽選"],
                               ] as const).map(([rule, label, sub]) => (
                                 <button key={rule} type="button" role="radio"
                                   aria-checked={weaponRuleSel === rule}
@@ -7161,6 +7176,25 @@ export function App() {
                                 銃だけでは近距離武器へ持ち替えられない。手持ちも背負いも銃になる。
                               </p>
                             )}
+                            {weaponRuleSel === "random" && (
+                              <p className="mt-2 text-[14px] font-bold leading-relaxed text-[#ffe082]">
+                                ランダム武器バトルでは、開始のときに全{WEAPONS.length}種の武器から1つ抽選されて、その武器だけで戦う。持っていない武器でもこの試合だけ使えて、所持や購入の状態は変わらない。機械も同じ抽選で武器を持つ。
+                              </p>
+                            )}
+                            <button type="button"
+                              aria-pressed={equalStatsSel}
+                              aria-label={`体力とステータスをそろえる選択を${equalStatsSel ? "切る" : "入れる"}`}
+                              onClick={() => setEqualStatsSel(!equalStatsSel)}
+                              className={`mt-2.5 w-full rounded-2xl px-3 py-2.5 text-left text-[15px] font-black active:scale-[0.98] ${
+                                equalStatsSel
+                                  ? "bg-[#ffd93b] text-[#4e2a00]"
+                                  : "bg-white/14 text-white ring-1 ring-white/30"
+                              }`}>
+                              体力とステータスをそろえる：{equalStatsSel ? "する" : "しない"}
+                              <span className="block text-[12.5px] font-bold leading-relaxed opacity-80">
+                                すると両者とも体力100・武器の段階0・キャラの攻撃と被ダメージの補正なし・身体能力強化なしで始まる。しないと各自の体力とステータスのまま戦う。
+                              </span>
+                            </button>
                             <div className="mt-3 rounded-2xl bg-gradient-to-r from-[#4a2a5a] to-[#6e1430] p-3 ring-1 ring-[#ffd93b]/50">
                               <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <div className="text-[17px] font-black text-[#ffd93b]">レートマッチ</div>
@@ -8936,7 +8970,7 @@ export function App() {
                   当たる範囲で、弧を描いて振り、踏み込みながら当てるぶん
                   威力と吹き飛ばしが大きい。振る・撃つときは体も腕も
                   一緒に動き、銃は反動で跳ねて銃口が光る。
-                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけから選べて、剣だけでは身体能力強化系スキルが無効になる。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒募集して見つからなければレートに合った強さの機械戦に切り替わり、機械戦の勝敗でもレートが増減して保存される（通常の機械戦・気軽な対戦・8人乱戦・チーム戦ではレートは動かない）。途中で抜けると負けになる。機械の強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
+                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけ・ランダム武器から選べて、剣だけでは身体能力強化系スキルが無効になる。ランダム武器バトルでは開始のときに全武器から1つ抽選されてその武器だけで戦い、持っていない武器でもその試合だけ使えて所持は変わらない。体力とステータスをそろえる選択をすると、両者とも体力100・武器の段階0・キャラの補正なし・身体能力強化なしで始まる。床は見た目どおりで、金の帯の薄い棚と雲は下から通り抜けて下キーで降りられ、厚い石の床は通り抜けられない。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒募集して見つからなければレートに合った強さの機械戦に切り替わり、機械戦の勝敗でもレートが増減して保存される（通常の機械戦・気軽な対戦・8人乱戦・チーム戦ではレートは動かない）。途中で抜けると負けになる。機械の強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
                   バネで高所へ、巡回フェリーも乗りこなそう。
                   倒すとコインとスコア（連勝・高難易度で増える）、倒されても2.2秒で復活する。</p>
                 )}

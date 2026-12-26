@@ -154,12 +154,53 @@ export type ArenaMode =
 // also switches off every body-boosting skill (gear speed /
 // jump, 俊足ブーツ, 跳躍の羽根) so the close fight is decided
 // by the swing, not by who farmed the faster legs.
-export type WeaponRule = "all" | "gun" | "sword";
+export type WeaponRule = "all" | "gun" | "sword" | "random";
 export const weaponFitsRule = (def: WeaponDef, rule: WeaponRule) =>
-  rule === "all" || (rule === "sword" ? isMelee(def) : !isMelee(def));
+  rule === "all" || rule === "random" ||
+  (rule === "sword" ? isMelee(def) : !isMelee(def));
 export const WEAPON_RULE_LABEL: Record<WeaponRule, string> = {
-  all: "自由", gun: "銃だけ", sword: "剣だけ",
+  all: "自由", gun: "銃だけ", sword: "剣だけ", random: "ランダム武器",
 };
+// 体力とステータスをそろえる選択の共通値: every fighter in
+// the match fights at this HP with no character correction,
+// no weapon strengthening and no body-boost skills, whoever
+// they are outside the match. The server enforces the same
+// numbers for the online formats (see parseArenaMode).
+export const EQUAL_DUEL_HP = 100;
+// The one HP-bar calculation, shared by the canvas bar over
+// a fighter's head and the HUD bar in App.tsx: the filled
+// fraction is exactly hp/maxHp, the label always carries
+// both numbers, and the bar grows wide enough for the
+// label so a huge strengthened HP total never spills out
+// of its own bar (user 2026-12-25「けっとうの体力の欄が
+// おかしくなってる」).
+export function hpBarModel(hp: number, maxHp: number): {
+  frac: number; label: string; width: number;
+} {
+  const max = Math.max(1, Math.round(maxHp));
+  const cur = Math.max(0, Math.min(max, Math.ceil(hp)));
+  const label = `${cur}/${max}`;
+  return {
+    frac: Math.max(0, Math.min(1, hp / max)),
+    label,
+    width: Math.max(62, label.length * 7.5 + 16),
+  };
+}
+// 床の見た目と判定の統一 (user 2026-12-25「いい加減決闘の
+// 床を統一して」): one floor language in the duel maps and
+// the athletic tower alike. A passable shelf (jump up
+// through it, ↓ to drop) is drawn thin with a gold band —
+// the cloud shelves already read that way, and stone/ice
+// passable shelves now wear the same thin gold-banded
+// shape. A solid slab is drawn thick with a tapered rock
+// foot (or icicles) and never lets the fox through. The
+// drawing branches on this verdict, so what a floor looks
+// like is what it does, on every map.
+export function floorLook(s: {
+  kind: string; oneWay?: boolean;
+}): "pass" | "solid" {
+  return s.oneWay ? "pass" : "solid";
+}
 
 // きれいMAX is the gaming-PC mode: it never trades pixels or
 // effects for frame rate. It renders at 200% supersampling on
@@ -5263,7 +5304,8 @@ export interface HudState {
   arenaMode: ArenaMode; // who the arena fight is against
   arenaMapId: number; // duel map in force (0..2)
   arenaMapName: string; // its name, for lobby and HUD
-  weaponRule: WeaponRule; // 自由 / 銃だけ / 剣だけ
+  weaponRule: WeaponRule; // 自由 / 銃だけ / 剣だけ / ランダム武器
+  equalStats: boolean; // 体力とステータスをそろえる選択が有効な試合
   teamSize: number; // team battle size, 1..4
   // rated match: my rating record and the live pairing state
   rating: number;
@@ -12816,6 +12858,13 @@ private bubbleCache: {
   // arena is alive even with nobody else online.
   private arenaMode: ArenaMode = "online";
   private weaponRule: WeaponRule = "all";
+  // ランダム武器バトル: the weapon rolled for this match
+  // only, from the whole weapon list. It is never written
+  // to the save — ownership, the equipped pair and every
+  // strengthening level stay exactly as they were.
+  private randomWeapon = "";
+  // 体力とステータスをそろえる: this match only, never saved
+  private equalStats = false;
   private teamSize = 2;
   // duel map whose geometry is in the scene right now;
   // chosen in the lobby (random resolves before entry) and
@@ -14239,7 +14288,15 @@ if ((this.save.quality === "auto" || this.normal) &&
   duelStats() {
     return skinById(this.save.skin).duel;
   }
+  // the correction actually in force in the current match:
+  // the equalise choice flattens it to nothing for everyone
+  effectiveDuelStats() {
+    return this.inArena && this.equalStats
+      ? { hp: 0, atk: 0, def: 0 }
+      : this.duelStats();
+  }
   myMaxHp(): number {
+    if (this.inArena && this.equalStats) return EQUAL_DUEL_HP;
     return maxHpFor(this.save.hpLv) + this.duelStats().hp;
   }
   setPlayerName(name: string) {
@@ -15888,14 +15945,23 @@ if ((this.save.quality === "auto" || this.normal) &&
   // Buying or equipping puts the new weapon in hand and
   // moves the old one to the back.
   private heldWeaponId(): string {
-    return this.inPractice ? this.trialWeapon : this.save.weapon;
+    if (this.inPractice) return this.trialWeapon;
+    if (this.inArena && this.weaponRule === "random" && this.randomWeapon)
+      return this.randomWeapon;
+    return this.save.weapon;
   }
   private heldWeapon2Id(): string {
-    return this.inPractice ? this.trialWeapon2 : this.save.weapon2;
+    if (this.inPractice) return this.trialWeapon2;
+    // a random-weapon battle is fought with the one rolled
+    // weapon; there is no back slot to swap to
+    if (this.inArena && this.weaponRule === "random") return "";
+    return this.save.weapon2;
   }
   private heldWeaponLv(id: string): number {
-    // an unowned trial weapon fights at its base 段階0; an
-    // owned one keeps its strengthening, read-only
+    // the equalise choice flattens strengthening for everyone
+    if (this.inArena && this.equalStats) return 0;
+    // an unowned trial/random weapon fights at its base
+    // 段階0; an owned one keeps its strengthening, read-only
     return this.save.ownedWeapons.includes(id)
       ? (this.save.weaponLv[id] ?? 0) : 0;
   }
@@ -15968,6 +16034,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.toast(`${weaponById(second).name}に持ち替えた（試し使い）`);
       this.emitHud();
       return true;
+    }
+    if (this.inArena && this.weaponRule === "random") {
+      this.toast("ランダム武器バトルでは持ち替えできない。抽選の武器で戦おう");
+      return false;
     }
     const second = this.save.weapon2;
     if (
@@ -17024,6 +17094,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   // Returns false when nothing owned fits (sword-only with no
   // melee weapon) so the lobby can point at the shop instead.
   fitLoadout(rule: WeaponRule): boolean {
+    // a random-weapon battle needs no owned weapon at all:
+    // the rolled weapon is lent for the match only
+    if (rule === "random") return true;
     const owned = this.save.ownedWeapons
       .map((id) => weaponById(id))
       .filter((d) => weaponFitsRule(d, rule))
@@ -17047,7 +17120,17 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   // sword-only switches off body-boosting skills entirely
   private bodyBoostOff() {
-    return this.inArena && this.weaponRule === "sword";
+    return this.inArena &&
+      (this.weaponRule === "sword" || this.equalStats);
+  }
+  // roll the match-only weapon and record the equalise
+  // choice before beginArena reads either of them
+  private setupDuelRule(rule: WeaponRule, equalStats: boolean) {
+    this.weaponRule = rule;
+    this.equalStats = equalStats;
+    this.randomWeapon = rule === "random"
+      ? (WEAPONS[Math.floor(Math.random() * WEAPONS.length)] as WeaponDef).id
+      : "";
   }
   // the duel map in force for the current match
   private arenaMap(): ArenaMapDef {
@@ -17144,7 +17227,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   enterArena(
     mode: ArenaMode = "online", teamSize = 2, rule: WeaponRule = "all",
-    mapSel = 0,
+    mapSel = 0, equalStats = false,
   ): boolean {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
     if (this.onlineLocked()) {
@@ -17168,7 +17251,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.inArena) this.leaveArena(true);
     this.applyArenaMap(this.resolveArenaMap(mapSel));
     this.arenaMode = mode;
-    this.weaponRule = rule;
+    this.setupDuelRule(rule, equalStats);
     this.teamSize = Math.max(1, Math.min(4, Math.round(teamSize)));
     this.bots = [];
     this.beginArena();
@@ -17305,7 +17388,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   // difficulty sets bot aim, reaction, HP and weapon tier.
   enterCpuArena(
     difficulty: number, mode: ArenaMode = "cpu", teamSize = 2,
-    rule: WeaponRule = "all", mapSel = 0,
+    rule: WeaponRule = "all", mapSel = 0, equalStats = false,
   ): boolean {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
     if (this.onlineLocked()) {
@@ -17331,7 +17414,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.cpuDifficulty = Math.max(0, Math.min(3, Math.round(difficulty)));
     this.cpuSkill = this.cpuDifficulty;
     this.arenaMode = mode;
-    this.weaponRule = rule;
+    this.setupDuelRule(rule, equalStats);
     this.teamSize = Math.max(1, Math.min(4, Math.round(teamSize)));
     this.beginArena();
     this.pvpStreak = 0;
@@ -17347,7 +17430,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.banner = this.modeLabel();
     this.bannerUntil = this.time + 2;
     this.toast(
-      "照準を自分で向けて撃とう。マウス／画面ドラッグ／, . キーで狙い、左クリック・F・攻撃ボタンで発射、Rで武器持ち替え",
+      rule === "random"
+        ? `ランダム武器は${weaponById(this.randomWeapon).name}。照準を自分で向けて撃とう`
+        : "照準を自分で向けて撃とう。マウス／画面ドラッグ／, . キーで狙い、左クリック・F・攻撃ボタンで発射、Rで武器持ち替え",
     );
     this.sfx("start");
     this.emitHud();
@@ -17357,11 +17442,11 @@ if ((this.save.quality === "auto" || this.normal) &&
   // この試合だけレートが動く（精算は既存の機械戦精算）。
   // 通常の機械戦（enterCpuArena）ではレートは動かない。
   enterCpuRatedArena(
-    mapSel = 0, rule: WeaponRule = "all",
+    mapSel = 0, rule: WeaponRule = "all", equalStats = false,
   ): boolean {
     const skill = this.cpuSkillForRating(this.rating);
     const ok = this.enterCpuArena(
-      Math.round(skill), "cpu", 2, rule, mapSel);
+      Math.round(skill), "cpu", 2, rule, mapSel, equalStats);
     if (!ok) return false;
     this.cpuRatingEq = this.rating;
     this.cpuSkill = skill;
@@ -17383,6 +17468,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         !this.leaveArena()) return; // locked in a match
     this.applyArenaMap(this.resolveArenaMap(mapSel));
     this.arenaMode = "spectate";
+    this.setupDuelRule("all", false);
     this.specMode = "all";
     this.specTargetId = "";
     this.specZoom = 1;
@@ -17503,8 +17589,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     const base = this.arenaMode === "ffa" ? "ffa"
       : this.arenaMode === "team" ? `team${this.teamSize}`
       : this.arenaMode === "rated" ? "rated" : "duel";
-    const ruled = this.weaponRule === "all"
-      ? base : `${base}-${this.weaponRule}`;
+    const ruled = (this.weaponRule === "all"
+      ? base : `${base}-${this.weaponRule}`) +
+      (this.equalStats ? "-eq" : "");
     // the map rides in the format string: the server pools
     // slots and rated pairing by the full string, so foxes
     // on different maps never meet. Map 0 keeps the bare
@@ -17710,8 +17797,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.arenaMode === "rated" ? 3 : 5;
   }
   private modeLabel() {
-    const rule = this.weaponRule === "all"
-      ? "" : `・${WEAPON_RULE_LABEL[this.weaponRule]}`;
+    const rule = (this.weaponRule === "all"
+      ? "" : `・${WEAPON_RULE_LABEL[this.weaponRule]}`) +
+      (this.equalStats ? "・体力とステータスをそろえる" : "");
     const map = `・${this.arenaMap().name}`;
     switch (this.arenaMode) {
       case "cpu": return this.cpuRatingEq > 0
@@ -17726,7 +17814,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ? `チーム戦 ${this.teamSize}対${this.teamSize}（レート${this.cpuRatingEq}相当の機械）${rule}${map}`
         : `チーム戦 ${this.teamSize}対${this.teamSize}（機械）${rule}${map}`;
       case "spectate": return "観戦";
-      case "rated": return `レートマッチ（${WEAPON_RULE_LABEL[this.weaponRule]}）${map}`;
+      case "rated": return `レートマッチ（${WEAPON_RULE_LABEL[this.weaponRule]}${this.equalStats ? "・そろえる" : ""}）${map}`;
       default: return `オンライン決闘 1対1${rule}${map}`;
     }
   }
@@ -18046,22 +18134,30 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.bots = plan.map(({ team, slot, spawn }, i) => {
       const [name, skin, ranged, melee] = roster[slot % roster.length] as
         [string, string, string, string];
-      const pair = [ranged, melee].filter((id) =>
-        weaponFitsRule(weaponById(id), this.weaponRule));
+      // a random-weapon battle rolls each CPU fighter its
+      // own weapon from the same whole list, one weapon
+      // only, exactly like the player's roll
+      const pair = this.weaponRule === "random"
+        ? [(WEAPONS[Math.floor(Math.random() * WEAPONS.length)] as WeaponDef).id]
+        : [ranged, melee].filter((id) =>
+          weaponFitsRule(weaponById(id), this.weaponRule));
       // gun-only / sword-only bots still carry two of the kind:
       // a long and a short option to switch between
-      if (pair.length < 2) {
+      if (this.weaponRule !== "random" && pair.length < 2) {
         const extra = this.weaponRule === "sword"
           ? (melee === "bokken" ? "tantou" : "bokken")
           : (ranged === "pachinko" ? "mameppou" : "pachinko");
         if (!pair.includes(extra)) pair.push(extra);
       }
-      const maxHp = Math.round(maxHpFor(this.save.hpLv) * hpMul);
+      const maxHp = this.equalStats
+        ? EQUAL_DUEL_HP
+        : Math.round(maxHpFor(this.save.hpLv) * hpMul);
       return {
         name: team === 0 ? `${name}（味方）` : name, skin,
-        weapon: pair[0] as string, weaponLv: lvBase + (i % 4),
+        weapon: pair[0] as string,
+        weaponLv: this.equalStats ? 0 : lvBase + (i % 4),
         weapon2: (pair[1] ?? pair[0]) as string,
-        weapon2Lv: lvBase + ((i + 1) % 4),
+        weapon2Lv: this.equalStats ? 0 : lvBase + ((i + 1) % 4),
         x: spawn.x - PW / 2, y: ARENA_Y + spawn.yOff - PH,
         vx: 0, vy: 0,
         facing: (spawn.x < FLOOR_W / 2 ? 1 : -1) as 1 | -1,
@@ -18099,6 +18195,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     // leaving the rated CPU fallback mid-match abandons it
     const abandoned = this.abandonRatedCpu();
     this.inArena = false;
+    this.equalStats = false;
+    this.randomWeapon = "";
     this.bots = [];
     this.projectiles = [];
     this.swings = [];
@@ -20787,7 +20885,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // one hit never takes more than 45% of max HP, same rule
     // as the online arena — no one-shot KOs at any gap
     const boosted = byPlayer
-      ? Math.round(rawDmg * (1 + this.duelStats().atk / 100))
+      ? Math.round(rawDmg * (1 + this.effectiveDuelStats().atk / 100))
       : rawDmg;
     const dmg = Math.min(boosted, Math.round(b.maxHp * 0.45));
     b.hp -= dmg;
@@ -20850,7 +20948,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.pvpHp <= 0 || this.time < this.cpuInvulnUntil) return;
     const maxHp = this.myMaxHp();
     const reduced = Math.max(
-      1, Math.round(rawDmg * (1 - this.duelStats().def / 100)),
+      1, Math.round(rawDmg * (1 - this.effectiveDuelStats().def / 100)),
     );
     const dmg = Math.min(reduced, Math.round(maxHp * 0.45));
     this.pvpHp -= dmg;
@@ -21905,8 +22003,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.spectating)
       return "決闘場・観戦中";
     if (this.inArena) {
-      const def = weaponById(this.save.weapon);
-      const lv = this.save.weaponLv[def.id] ?? 0;
+      const def = weaponById(this.heldWeaponId());
+      const lv = this.heldWeaponLv(def.id);
       const score = this.matchScoreText();
       return this.pvpDead()
         ? "やられた… まもなく復活する"
@@ -26125,6 +26223,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       arenaMapId: this.arenaMapId,
       arenaMapName: this.arenaMap().name,
       weaponRule: this.weaponRule,
+      equalStats: this.inArena && this.equalStats,
       teamSize: this.teamSize,
       rating: this.rating,
       ratedWins: this.ratedWins,
@@ -26152,7 +26251,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       lapPayout: lap.payout,
       lapPerMin: lap.perMin,
       lapBreakdown: lap.breakdown,
-      hp: this.pvpHp,
+      // outside a match (and in the stands) the HP field
+      // reads full: a stale damaged/0 value in the lobby
+      // was the broken-looking HP column
+      hp: this.inArena && !this.spectating
+        ? this.pvpHp : this.myMaxHp(),
       maxHp: this.myMaxHp(),
       pvpKills: this.pvpKills,
       pvpDeaths: this.pvpDeaths,
@@ -29558,15 +29661,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       altarLv: Math.min(1e6, this.save.altarLv),
       crown: this.save.crown,
       discovered: Math.min(100, this.save.discovered.length),
-      weapon: this.save.weapon,
-      weaponLv: Math.min(80, this.save.weaponLv[this.save.weapon] ?? 0),
+      weapon: this.heldWeaponId(),
+      weaponLv: Math.min(80, this.heldWeaponLv(this.heldWeaponId())),
       maxHp: Math.min(100000, this.myMaxHp()),
       // a CPU fight is not the online arena: presence shows
       // the fox in the colosseum, but the server referee
       // never sees it as an online fighter
       inArena: this.inArena && this.onlineMode(),
-      duelAtk: this.duelStats().atk,
-      duelDef: this.duelStats().def,
+      duelAtk: this.effectiveDuelStats().atk,
+      duelDef: this.effectiveDuelStats().def,
       arenaMode: this.serverArenaMode(),
       arenaSession: this.arenaSession,
       // rated search timed out: ask the server to drop the
@@ -30733,6 +30836,35 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill();
         ctx.fillStyle = "rgba(255,255,255,0.45)";
         ctx.fillRect(s.x + 2, s.y, Math.max(0, s.w - 4), 3);
+      } else if (floorLook(s) === "pass") {
+        // Passable stone/ice shelf: the same thin,
+        // gold-banded shape as the cloud shelves, in the
+        // shelf's own material colour — jump up through
+        // it, ↓ to drop. Solid slabs below keep the thick
+        // tapered body, so the two never read alike in the
+        // duel maps or the athletic tower (floorLook).
+        const ice = s.kind === "ice";
+        ctx.fillStyle = ice ? "#a8d8f0" : theme.plat;
+        roundRect(ctx, s.x, s.y, s.w, 13, 5);
+        ctx.fill();
+        ctx.fillStyle = ice ? "#ffffff" : theme.platTop;
+        ctx.fillRect(s.x + 2, s.y, Math.max(0, s.w - 4), 4.5);
+        ctx.fillStyle = "#c9a227";
+        ctx.fillRect(s.x + 2, s.y + 6, Math.max(0, s.w - 4), 3);
+        // small gold chevrons under the band: the way
+        // through is upward, on every passable shelf
+        ctx.fillStyle = "rgba(201,162,39,0.9)";
+        ctx.beginPath();
+        for (let px2 = s.x + 24; px2 < s.x + s.w - 12; px2 += 48) {
+          ctx.moveTo(px2 - 6, s.y + 17);
+          ctx.lineTo(px2, s.y + 12);
+          ctx.lineTo(px2 + 6, s.y + 17);
+          ctx.lineTo(px2 + 2.5, s.y + 17);
+          ctx.lineTo(px2, s.y + 14.5);
+          ctx.lineTo(px2 - 2.5, s.y + 17);
+          ctx.closePath();
+        }
+        ctx.fill();
       } else {
         // Stone and ice landings: a thick slab whose body
         // tapers to a rock foot (stone) or hangs icicles
@@ -35550,7 +35682,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           wy + Math.sin(aim) * (36 - recoil),
           this.lastShotAngle, def, kick,
         );
-      if (this.inArena)
+      if (this.inArena && !this.spectating)
         this.drawHpBar(this.px + PW / 2, this.py - 16, this.pvpHp, this.myMaxHp(), true);
     }
     if (arenaDead) ctx.globalAlpha = 1;
@@ -35562,32 +35694,41 @@ if ((this.save.quality === "auto" || this.normal) &&
     mine = false, affil?: Affiliation,
   ) {
     const ctx = this.ctx;
-    const w = 62;
-    const frac = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+    // number, fraction and width from the one shared model:
+    // the label is 現在/上限 and the bar is exactly that
+    // wide, so the column can never disagree with the HP
+    const model = hpBarModel(hp, maxHp);
+    const w = model.width;
+    const frac = model.frac;
     const side: Affiliation | undefined =
       affil ?? (mine ? "self" : undefined);
     ctx.save();
-    ctx.fillStyle = "rgba(29,43,69,0.82)";
-    roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 15, 7);
+    ctx.fillStyle = "rgba(29,43,69,0.88)";
+    roundRect(ctx, cx - w / 2 - 2, topY - 3, w + 4, 18, 8);
     ctx.fill();
     if (side) {
       ctx.strokeStyle = AFFIL_COLOR[side];
       ctx.lineWidth = 2.2;
-      roundRect(ctx, cx - w / 2 - 2, topY - 2, w + 4, 15, 7);
+      roundRect(ctx, cx - w / 2 - 2, topY - 3, w + 4, 18, 8);
       ctx.stroke();
-      this.drawAffilShape(cx - w / 2 - 11, topY + 5.5, 6, side);
+      this.drawAffilShape(cx - w / 2 - 11, topY + 6, 6, side);
     }
     ctx.fillStyle = frac > 0.5 ? "#66bb6a" : frac > 0.25 ? "#ffa726" : "#ef5350";
     if (mine && Date.now() < this.pvpInvulnUntil) ctx.fillStyle = "#4dd0e1";
     if (frac > 0) {
-      roundRect(ctx, cx - w / 2, topY, w * frac, 11, 5.5);
+      roundRect(ctx, cx - w / 2, topY, Math.max(6, w * frac), 12, 6);
       ctx.fill();
     }
-    ctx.font = `900 13px ${FONT}`;
+    ctx.font = `900 12px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    // dark outline first: white figures stay readable on
+    // the green/yellow/red fill at every HP fraction
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(13,18,38,0.85)";
+    ctx.strokeText(model.label, cx, topY + 6.5);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(`${Math.max(0, Math.ceil(hp))}`, cx, topY + 6);
+    ctx.fillText(model.label, cx, topY + 6.5);
     ctx.restore();
   }
 

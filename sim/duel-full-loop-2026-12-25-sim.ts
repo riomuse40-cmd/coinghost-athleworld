@@ -126,6 +126,8 @@ const myName = (g: any) =>
         /決闘[^}]*duelFound/.test(code)) return "same-line gate";
     if (code.includes("floorId === 9")) return "arena floor label";
     if (code.includes("hallDuel")) return "hall door, skipped until found";
+    if (/show: flags\.duelFound/.test(lines[i + 1] ?? ""))
+      return "guide entry shown only after discovery";
     if (near(lines, i, 2, /inMatch\(\)/)) return "in-match guard";
     const enc = enclosed(lines, i);
     if (enc) return enc;
