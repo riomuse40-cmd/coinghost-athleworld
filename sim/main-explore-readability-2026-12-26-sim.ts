@@ -97,9 +97,10 @@ for (let id = 1; id <= 8; id++) {
       last[1] === Math.max(...branch.map((s: any) => s[1])),
       `last=${last[0]},${last[1]}`);
   }
-  // 入口棚（地形表の西端の棚列）も次が読める
-  const entry = G.exploreTerrainOf(id).shelves
-    .filter((s: any) => s[0] < 2000)
+  // 入口棚（区間1の低い接近棚列）も次が読める。
+  // 地形表の入口三棚は2026-12-27に正規ルート外として
+  // 削除したので、入口は区間1の棚列だけが担う
+  const entry = [...G.exploreSectionsOf(id)[0].branch]
     .sort((a: any, b: any) => a[0] - b[0]);
   const next = visibleNext(entry);
   const widths = new Set(entry.map((s: any) => s[2]));
