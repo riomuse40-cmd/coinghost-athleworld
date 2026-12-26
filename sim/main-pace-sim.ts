@@ -495,44 +495,39 @@ if (!ONLY || ONLY === "route") {
   const blocks = probe.scene.blocks;
   for (let f = 1; f <= 6; f++) {
     const F = FLOOR_Y(f), l = L(f);
-    const fwd = doors.find((d: any) => d.opensWhenCleared === f);
+    const climb = (G.CLIMB_ATHLETIC ?? []).find((t: any) => t.floor === f);
     const floorBlocks = blocks.filter((b: any) => Math.abs(b.floorY - F) < 1);
     const maxBlockRight = Math.max(...floorBlocks.map((b: any) => b.x + 52 - l));
     const cs = probe.courseStart(f);
-    console.log(`${f}F 上の階への階段x=${Math.round(fwd.x - l)},y=F-${Math.round(F - fwd.y)} ` +
+    console.log(`${f}F 登りアスレ終点=${climb?.route?.at(-1)} ` +
       `強化ブロック右端=${Math.round(maxBlockRight)} 門x=${Math.round(cs.gateX - l)} ` +
       `ゴールx=${Math.round(cs.goalX - l)}`);
-    check(`${f}F 上の階への階段はクリア条件付き・屋根上`,
-      !!fwd && fwd.y < F - 900);
+    check(`${f}F 登りアスレが次階の床まで続く（接触移動なし）`,
+      !!climb && climb.route.at(-1)[1] >= 1950 &&
+      doors.every((d: any) => d.kind !== "stair"));
     check(`${f}F 工房・強化は左（門より西）・アスレは右`,
       maxBlockRight < cs.gateX - l && cs.goalX - l > cs.gateX - l);
   }
-  // locked before clear, open after; return open from the
-  // first visit; descending lands on the floor below and
-  // never plunges through it
+  // arrival: landing on the next floor's ground through
+  // the climb opening discovers it and never plunges
   for (let f = 1; f <= 6; f++) {
     const F = FLOOR_Y(f);
     const g = makeGame((s) => {
       s.discovered = Array.from({ length: f }, (_, i) => i + 1);
       s.priceSeen = [...s.discovered];
+      s.cleared = [f];
     });
-    const fwd = g.scene.doors.find((d: any) => d.opensWhenCleared === f);
-    g.px = fwd.x - 17; g.py = fwd.y - 44; g.vx = 0; g.vy = 0; g.grounded = true;
+    const climb = (G.CLIMB_ATHLETIC ?? []).find((t: any) => t.floor === f);
+    const end = climb.route.at(-1);
+    g.px = L(f) + end[0] - 17; g.py = F - 1950 - 44;
+    g.vx = 0; g.vy = 0; g.grounded = true;
     g.districtId = f;
-    const pxBefore = g.px, pyBefore = g.py;
-    g.interact();
-    check(`${f}F 上の階への階段はクリア前は開かない`,
-      g.px === pxBefore && g.py === pyBefore);
-    g.save.cleared = [f];
-    g.interact();
-    const destY = f < 6 ? FLOOR_Y(f + 1) : 700 - 6 * 1950;
-    check(`${f}F 上の階への階段はクリア後に開く`,
-      Math.abs(g.py + 44 - destY) < 1 && g.districtId === (f < 6 ? f + 1 : 8),
-      `district=${g.districtId} feet=${Math.round(g.py + 44)} dest=${destY}`);
     for (let i = 0; i < 90; i++) step(g);
-    check(`${f}F 進んだ先で落ち込まない`,
-      Math.abs(g.py + 44 - destY) < 2 && g.districtId === (f < 6 ? f + 1 : 8),
-      `feet=${Math.round(g.py + 44)} district=${g.districtId}`);
+    const destY = f < 6 ? FLOOR_Y(f + 1) : 700 - 6 * 1950;
+    check(`${f}F 登り切って次階の床へ着く`,
+      Math.abs(g.py + 44 - destY) < 2 &&
+      g.districtId === (f < 6 ? f + 1 : 8),
+      `district=${g.districtId} feet=${Math.round(g.py + 44)} dest=${destY}`);
     if (f >= 2) {
       // no return door (2026-12-23): down is walking off
       // the workshop's west edge onto the floor below,
@@ -541,13 +536,22 @@ if (!ONLY || ONLY === "route") {
       const edgeX = OFF(f);
       g2.px = edgeX + 70 - 17; g2.py = F - 44; g2.vx = 0; g2.vy = 0;
       g2.grounded = true; g2.districtId = f;
-      let phase = 0, arrived = false;
+      let phase = 0, arrived = false, phase2At = -1;
       for (let i = 0; i < 60 * 12; i++) {
         const feet = g2.py + 44;
         if (phase === 0 && g2.px + 17 < edgeX - 60) phase = 1;
-        if (phase === 1 && g2.grounded && feet > F + 200) phase = 2;
+        if (phase === 1 && g2.grounded && feet > F + 200) {
+          phase = 2; phase2At = i;
+        }
+        // 下の階の屋根・天井棚に降りた場合は西へ歩いて
+        // 工房へ降りるのも帰り道 (2026-12-27: 5F分岐棚の
+        // 是正で落下先が屋根側に変わった。東向きだけでは
+        // 柱に当たって止まるが、西端から降りられる)
+        const westHome = phase === 2 && i - phase2At > 240;
         step(g2, phase === 0 ? { left: true }
           : phase === 1 ? { right: g2.vx < -40 }
+          : westHome ? { left: true,
+              down: g2.grounded && i % 90 === 0 }
           : { right: true,
               down: g2.grounded && feet < F + 1500 && i % 90 === 0 });
         if (g2.districtId === f - 1 && g2.grounded &&
@@ -736,12 +740,13 @@ if (!ONLY || ONLY === "goal") {
     const T = (pcx: number, cx: number, pfeet: number, feet: number, gr: boolean) =>
       G.goalTouched(pcx, cx, pfeet - 44, feet - 44, gr,
         cs.goalX, cs.goalY, cs.goalMinX, cs.goalMaxX);
-    check(`${f}F 判定形状: 竿通過○ 旗上かすり× 橋下× 棚着地○ 棚東落下×`,
-      T(cs.goalX - 20, cs.goalX + 20, cs.goalY - 56, cs.goalY - 56, false) === true &&
-      T(cs.goalX - 20, cs.goalX + 20, cs.goalY - 240, cs.goalY - 240, false) === false &&
-      T(cs.goalX - 20, cs.goalX + 20, cs.goalY + 40, cs.goalY + 40, false) === false &&
-      T(cs.goalMinX + 40, cs.goalMinX + 60, cs.goalY - 30, cs.goalY, false) === true &&
-      T(cs.goalMaxX + 90, cs.goalMaxX + 90, cs.goalY - 60, cs.goalY + 60, false) === false);
+    // 2026-12-25: flag removed; only landing on the
+    // goal ledge counts, airborne passage does not
+    check(`${f}F 判定形状: 空中通過× 橋下× 棚着地○ 棚東落下×`,
+      T(cs.goalX - 20, cs.goalX + 20, cs.goalY - 56, cs.goalY - 56, false) === false &&
+      T(cs.goalX - 20, cs.goalX + 20, cs.goalY + 40, cs.goalY + 40, true) === false &&
+      T(cs.goalMinX + 40, cs.goalMinX + 60, cs.goalY, cs.goalY, true) === true &&
+      T(cs.goalMaxX + 90, cs.goalMaxX + 90, cs.goalY, cs.goalY, true) === false);
   }
   // no payout during the lap; lump sum at the goal
   {
