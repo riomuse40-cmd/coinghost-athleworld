@@ -4721,27 +4721,27 @@ export function App() {
             until the fox actually enters */}
         <div
           ref={hudRootRef}
-          className="cg-hud-root pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-1.5 pb-1.5 pt-safe-offset-2"
+          className="cg-hud-root pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-1.5 pb-1.5 pt-safe-offset-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center"
           style={started && !panelOpen ? undefined : { display: "none" }}
         >
-          <div className="cg-hud-top flex items-start justify-between gap-2"
+          <div className="cg-hud-top flex items-start justify-between gap-2 max-sm:w-full max-sm:items-center"
             style={hudFade(foxSy < 0.18)}>
-            <div className="flex min-w-0 shrink items-center gap-1.5 rounded-full bg-[#141c3d]/72 py-1.5 pl-2 pr-3.5 text-white ring-1 ring-[#ffd93b]/60">
-              {hud?.quality !== "performance" && <ItemIcon id="coin" size={22} />}
+            <div className="flex min-w-0 shrink items-center gap-1.5 rounded-full bg-[#141c3d]/72 py-1.5 pl-2 pr-3.5 text-white ring-1 ring-[#ffd93b]/60 max-sm:gap-1 max-sm:py-1 max-sm:pl-1.5 max-sm:pr-2">
+              {hud?.quality !== "performance" && <span className="max-sm:hidden"><ItemIcon id="coin" size={22} /></span>}
               <span
                 className={`whitespace-nowrap font-extrabold tabular-nums leading-none ${hud?.quality === "performance" ? "text-[clamp(17px,4.6vw,22px)]" : hud?.quality === "pretty" ? "text-[clamp(16px,4.2vw,21px)]" : "text-[clamp(15px,4vw,19px)]"}`}
                 title={hud ? `${hud.purseText}枚` : undefined}
               >
                 {hud ? hud.purseText : "0"}
               </span>
-              <span className="text-[12px] font-bold text-white/55">枚</span>
+              <span className="text-[12px] font-bold text-white/55 max-sm:hidden">枚</span>
             </div>
-            <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap justify-end gap-1.5">
+            <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap justify-end gap-1.5 max-sm:flex-nowrap max-sm:gap-1">
               {started && (
                 <button
                   type="button"
                   aria-label="ポーズ"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#141c3d]/72 text-sm font-black text-white ring-1 ring-[#ffd93b]/50 active:bg-[#141c3d]"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#141c3d]/72 text-sm font-black text-white ring-1 ring-[#ffd93b]/50 active:bg-[#141c3d] max-sm:h-8 max-sm:w-8 max-sm:text-[11px]"
                   onClick={openPause}
                 >
                   ❚❚
@@ -4752,7 +4752,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="マップを開く"
-                className="h-9 rounded-full bg-[#141c3d]/72 px-2.5 text-[12.5px] font-black text-[#ffe082] ring-1 ring-[#ffd93b]/60 active:bg-[#141c3d]"
+                className="h-9 rounded-full bg-[#141c3d]/72 px-2.5 text-[12.5px] font-black text-[#ffe082] ring-1 ring-[#ffd93b]/60 active:bg-[#141c3d] max-sm:h-8 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px]"
                 onClick={openMap}
               >
                 地図
@@ -4760,7 +4760,7 @@ export function App() {
               <button
                 type="button"
                 aria-label={`チャットを開く${chatUnread > 0 ? `（未読${chatUnread}件）` : ""}`}
-                className="relative flex h-10 items-center gap-1 rounded-full bg-[#141c3d]/72 px-2.5 text-[12.5px] font-black text-white ring-1 ring-white/35 active:bg-[#141c3d]"
+                className="relative flex h-10 items-center gap-1 rounded-full bg-[#141c3d]/72 px-2.5 text-[12.5px] font-black text-white ring-1 ring-white/35 active:bg-[#141c3d] max-sm:h-8 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px]"
                 onClick={() => openOnline("chat")}
               >
                 チャット
@@ -4774,7 +4774,7 @@ export function App() {
                 <button
                   type="button"
                   aria-label="決闘場を出る"
-                  className="h-9 rounded-full bg-[#6a1b9a]/70 px-2.5 text-[12.5px] font-black text-white active:bg-[#6a1b9a]"
+                  className="h-9 rounded-full bg-[#6a1b9a]/70 px-2.5 text-[12.5px] font-black text-white active:bg-[#6a1b9a] max-sm:h-8 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px]"
                   onClick={() => gameRef.current?.leaveArena()}
                 >
                   決闘場を出る
@@ -4783,7 +4783,7 @@ export function App() {
               <button
                 type="button"
                 aria-label={inMatch ? "ショップは試合中使えない" : shopUnlocked ? "ショップを開く（Bキー）" : "ショップは2階をクリアすると開放される"}
-                className={`h-9 rounded-full px-2.5 text-[12.5px] font-black ring-1 ring-white/35 active:opacity-80 ${shopUnlocked && !inMatch ? "bg-[#f57c00]/85 text-white active:bg-[#f57c00]" : "bg-[#37474f]/80 text-white/70"}`}
+                className={`h-9 rounded-full px-2.5 text-[12.5px] font-black ring-1 ring-white/35 active:opacity-80 max-sm:h-8 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px] ${shopUnlocked && !inMatch ? "bg-[#f57c00]/85 text-white active:bg-[#f57c00]" : "bg-[#37474f]/80 text-white/70"}`}
                 onClick={() => openShop()}
               >
                 {shopUnlocked ? "ショップ B" : "🔒 ？？？"}
@@ -4797,7 +4797,7 @@ export function App() {
                 type="button"
                 aria-label={`滑空は${hud?.glideAuto === false ? "OFF" : "ON"}。タップで切り替え（Vキー）`}
                 aria-pressed={hud?.glideAuto !== false}
-                className={`h-9 rounded-full px-2.5 text-[12.5px] font-black ring-1 active:opacity-80 ${
+                className={`h-9 rounded-full px-2.5 text-[12.5px] font-black ring-1 active:opacity-80 max-sm:h-8 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px] ${
                   hud?.glideAuto === false
                     ? "bg-[#37474f]/72 text-white/55 ring-white/25"
                     : "bg-[#0277bd]/80 text-white ring-[#80deea]/70"
@@ -4805,13 +4805,13 @@ export function App() {
                 onClick={() => gameRef.current?.toggleGlideAuto()}
               >
                 滑空 {hud?.glideAuto === false ? "OFF" : "ON"}
-                <span className="ml-1 rounded bg-white/20 px-1 py-px text-[12px]">V</span>
+                <span className="ml-1 rounded bg-white/20 px-1 py-px text-[12px] max-sm:hidden">V</span>
               </button>
               )}
               <button
                 type="button"
                 aria-label="設定"
-                className="h-9 rounded-full bg-[#141c3d]/72 px-2.5 text-[12.5px] font-black text-white ring-1 ring-white/35 active:bg-[#141c3d]"
+                className="h-9 rounded-full bg-[#141c3d]/72 px-2.5 text-[12.5px] font-black text-white ring-1 ring-white/35 active:bg-[#141c3d] max-sm:h-8 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px]"
                 onClick={() => openSettings(started ? "hud" : "title")}
               >
                 設定
@@ -4827,7 +4827,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="遊び方"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#141c3d]/72 text-base font-black text-white ring-1 ring-white/35 active:bg-[#141c3d]"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#141c3d]/72 text-base font-black text-white ring-1 ring-white/35 active:bg-[#141c3d] max-sm:h-8 max-sm:w-8 max-sm:text-[11px]"
                 onClick={() => setHelp(true)}
               >
                 ?
@@ -4835,13 +4835,13 @@ export function App() {
             </div>
           </div>
 
-          <div className="cg-hud-facility pointer-events-auto flex max-w-[calc(100%-11rem)] flex-wrap gap-1.5 max-sm:max-w-full max-sm:flex-nowrap"
+          <div className="cg-hud-facility pointer-events-auto flex max-w-[calc(100%-11rem)] flex-wrap gap-1.5 max-sm:max-w-full max-sm:flex-nowrap max-sm:gap-1"
             style={hudFade(foxSy < 0.22)}>
               {hud?.duelUnlocked && (
               <button
                 type="button"
                 aria-label={`決闘場を開く（機械戦・オンライン戦・レート戦・武器屋）${onlineEnabled && onlineCount > 0 ? `、いま${onlineCount}人オンライン` : ""}`}
-                className="relative h-8 min-h-0 whitespace-nowrap rounded-full bg-[#283593]/88 pl-3 pr-2.5 text-[12.5px] max-sm:px-2 font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
+                className="relative h-8 min-h-0 whitespace-nowrap rounded-full bg-[#283593]/88 pl-3 pr-2.5 text-[12.5px] max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px] font-black text-white ring-1 ring-[#ffd54f]/80 active:bg-[#1a237e]"
                 onClick={() => openOnline("arena")}
               >
                 ⚔ 決闘
@@ -4855,7 +4855,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="星屑グランプリ（8人対戦ドリフトレース・ガレージでキャラやカートをコインで買える）へ行く"
-                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#c62828]/85 px-2.5 text-[12.5px] max-sm:px-2 font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#b71c1c]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#c62828]/85 px-2.5 text-[12.5px] max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#b71c1c]"
                 onClick={openRace}
               >
                 レース
@@ -4863,7 +4863,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="遊び広場（厳選9種類・ライバル勝負とレート・コイン道具屋）へ行く"
-                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#2e7d32]/90 px-2.5 text-[12.5px] max-sm:px-2 font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#2e7d32]/90 px-2.5 text-[12.5px] max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px] font-black text-white ring-1 ring-[#a5d6a7]/70 active:bg-[#1b5e20]"
                 onClick={() => openPlay()}
               >
                 広場
@@ -4871,7 +4871,7 @@ export function App() {
               <button
                 type="button"
                 aria-label="勝負アリーナ（遊び広場の中・機械と直接対決するエアホッケー・バッティング・キック対決・ボクシング）へ直接行く"
-                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#ad1457]/90 px-2.5 text-[12.5px] max-sm:px-2 font-black text-white ring-1 ring-[#f8bbd0]/70 active:bg-[#880e4f]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#ad1457]/90 px-2.5 text-[12.5px] max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px] font-black text-white ring-1 ring-[#f8bbd0]/70 active:bg-[#880e4f]"
                 onClick={() => openPlay(true)}
               >
                 勝負
@@ -4879,13 +4879,13 @@ export function App() {
               <button
                 type="button"
                 aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・777は777倍）へ行く"
-                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#6a1b9a]/90 px-2.5 text-[12.5px] max-sm:px-2 font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
+                className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#6a1b9a]/90 px-2.5 text-[12.5px] max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
                 onClick={() => openGamble()}
               >
                 賭け場
               </button>
           </div>
-          <div className={`cg-hud-info order-2 max-w-[min(46vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight sm:order-1 ${hudInfoOpen || hud?.inArena || hud?.inPractice || hud?.inCourse ? "flex" : "hidden"} sm:flex max-sm:max-w-[min(72vw,16rem)] ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`cg-hud-info order-2 max-w-[min(46vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight sm:order-1 ${hudInfoOpen || hud?.inArena || hud?.inPractice || hud?.inCourse ? "flex" : "hidden"} sm:flex max-sm:max-w-[min(72vw,16rem)] max-sm:basis-full ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}
@@ -5057,7 +5057,7 @@ export function App() {
               folded info entry sits beside it in one row
               above the (folded) column; at sm+ the row is
               just the locker, below the column as before */}
-          <div className="order-1 flex items-center gap-1.5 sm:order-2"
+          <div className="order-1 flex items-center gap-1.5 sm:order-2 max-sm:gap-1"
             style={hudFade(foxSy < 0.22 && !hudInfoOpen)}>
             {!hud?.inArena && !hud?.inPractice && !hud?.inCourse && (
               <button type="button"
@@ -5066,15 +5066,15 @@ export function App() {
                   : "情報欄を開く（場所・周回効率・技のON/OFF）"}
                 aria-expanded={hudInfoOpen}
                 onClick={() => setHudInfoOpen((v) => !v)}
-                className="cg-hud-info-toggle pointer-events-auto flex h-9 min-w-0 max-w-[min(58vw,15rem)] items-center gap-1 rounded-full bg-[#1d2b45]/78 px-3 text-[13px] font-black text-white ring-1 ring-white/40 active:bg-[#1d2b45] sm:hidden">
-                <span className="truncate">情報・{hud?.place ?? "星屑の塔"}</span>
+                className="cg-hud-info-toggle pointer-events-auto flex h-9 min-w-0 max-w-[min(58vw,15rem)] items-center gap-1 rounded-full bg-[#1d2b45]/78 px-3 text-[13px] font-black text-white ring-1 ring-white/40 active:bg-[#1d2b45] sm:hidden max-sm:h-8 max-sm:px-2 max-sm:text-[11px]">
+                <span className="truncate">情報<span className="max-sm:hidden">・{hud?.place ?? "星屑の塔"}</span></span>
                 <span aria-hidden="true">{hudInfoOpen ? "▴" : "▾"}</span>
               </button>
             )}
             <button type="button" aria-label="装備ロッカーを開く"
               onClick={() => setLockerPanel(true)}
-              className="cg-locker-btn pointer-events-auto shrink-0 self-start rounded-full bg-[#37474f]/85 px-4 py-2 text-[14px] font-black text-white ring-1 ring-white/40 active:bg-[#37474f] max-sm:h-9 max-sm:px-3 max-sm:py-0 max-sm:text-[13px]">
-              装備ロッカー
+              className="cg-locker-btn pointer-events-auto shrink-0 self-start rounded-full bg-[#37474f]/85 px-4 py-2 text-[14px] font-black text-white ring-1 ring-white/40 active:bg-[#37474f] max-sm:h-8 max-sm:px-2 max-sm:py-0 max-sm:text-[11px]">
+              装備<span className="max-sm:hidden">ロッカー</span>
             </button>
           </div>
         </div>
@@ -5113,7 +5113,7 @@ export function App() {
                 ? 0.22 : 1,
             transition: "opacity 180ms ease-out",
           } : { display: "none" }}
-          className="cg-minimap cg-map-frame absolute right-2.5 top-[10.25rem] h-16 w-24 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:top-[10.75rem] sm:h-36 sm:w-52 lg:bottom-40 lg:top-auto sm:[@media(max-height:720px)]:h-24 sm:[@media(max-height:720px)]:w-32"
+          className="cg-minimap cg-map-frame absolute right-2.5 top-[5.75rem] h-16 w-24 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:top-[10.75rem] sm:h-36 sm:w-52 lg:bottom-40 lg:top-auto sm:[@media(max-height:720px)]:h-24 sm:[@media(max-height:720px)]:w-32"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
@@ -5303,7 +5303,8 @@ export function App() {
             sequential total and the next price, then a
             confirm step before anything is spent */}
         {bulk && (
-          <div className={`cg-bulk absolute ${isMobileKeys ? "bottom-[11.75rem] flex items-center gap-1.5 px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
+          <div className={`cg-bulk absolute ${isMobileKeys ? "bottom-[11.75rem] flex items-center gap-1.5 px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}
+            style={hudFade(foxSy > 0.66 && foxSy < 0.88 && (hud?.mini.sx ?? 0) > 0.12 && (hud?.mini.sx ?? 1) < 0.88)}>
             <div className={`flex items-center justify-between gap-x-2 ${isMobileKeys ? "min-w-0 shrink gap-y-0" : "flex-wrap gap-y-1"}`}>
               <span className={`flex items-center gap-1.5 font-black text-[#ffe082] ${isMobileKeys ? "min-w-0 text-[12.5px]" : "flex-wrap text-[14.5px]"}`}>
                 <span className={isMobileKeys ? "max-w-[6rem] truncate" : undefined}>{isMobileKeys ? bulk.title : `まとめ買い ・ ${bulk.title}`}</span>

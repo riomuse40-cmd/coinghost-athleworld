@@ -31795,6 +31795,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       const cr = this.canvas.getBoundingClientRect();
       const els = parent.querySelectorAll(
         ".cg-hud-top,.cg-hud-facility,.cg-hud-info,.cg-bulk," +
+        ".cg-hud-info-toggle,.cg-locker-btn," +
         ".cg-interact,.cg-emote,.cg-minimap,.cg-touch > *");
       const rects: { x: number; y: number; w: number; h: number }[] = [];
       els.forEach((el) => {
@@ -31938,11 +31939,15 @@ if ((this.save.quality === "auto" || this.normal) &&
     // pick a spot that keeps the fox visible: above the block first,
     // then below it, then under the HUD stack, then just above the
     // touch buttons — whichever does not overlap the player
+    // cg-390bubble-1227: the avoid rect is the fox as drawn
+    // (ears above the physics box, tail beside it, feet
+    // below), not the physics box alone — at 390px wide the
+    // bubble sat over the body with only ears showing.
     const fox = {
-      x: (this.px - this.camX) * scale - 16,
-      y: (this.py - this.camY) * scale - 16,
-      w: PW * scale + 32,
-      h: PH * scale + 32,
+      x: (this.px - 18 - this.camX) * scale,
+      y: (this.py - 36 - this.camY) * scale,
+      w: (PW + 36) * scale,
+      h: (PH + 42) * scale,
     };
     // Placement is a search over candidate widths and
     // edge-snapped spots, cached while the camera is still:
@@ -31950,10 +31955,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     // compact panel), the touch pads / emote / interact
     // buttons, any visible block card (name tag, face, price
     // pill, effect sub-tag) or door plate or route sign.
-    // Census rects (everything the overlap measure counts)
-    // outrank the fox, which outranks nearness to the block,
-    // so a spot with zero counted overlap always wins when
-    // one exists at any candidate width.
+    // The fox outranks every census rect (cg-390bubble-1227:
+    // census-first parked the bubble over the fox whenever
+    // the only census-clear band was the one the fox stood
+    // in); census overlap second, nearness to the block last.
     if (performance.now() - this.hudAvoidAt > 200)
       this.refreshHudAvoid();
     // cg-device-report-1222: the placement search (widths x
@@ -31978,11 +31983,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     let bx: number;
     let by: number;
     // Cached spot and shape, reused while the quantised
-    // camera/fox key holds: the key already bounds how far
-    // anything moved since the search, so re-testing every
-    // avoid rect (and rebuilding that list) each frame was
-    // pure workshop frame cost for the same answer.
-    if (this.bubblePlace?.key === placeKey &&
+    // camera/fox key holds. One cheap re-test stays
+    // (cg-390bubble-1227): the fox can walk a whole body
+    // width inside one quantum, straight under a bubble
+    // that was placed clear of where it stood — if the
+    // cached bubble now covers the fox, search again.
+    const bubbleCoversFox = this.bubblePlace && this.bubbleCache
+      ? Math.min(this.bubblePlace.x + this.bubblePlace.bw, fox.x + fox.w) >
+          Math.max(this.bubblePlace.x, fox.x) &&
+        Math.min(this.bubblePlace.y + this.bubbleCache.bh, fox.y + fox.h) >
+          Math.max(this.bubblePlace.y, fox.y)
+      : false;
+    if (!bubbleCoversFox && this.bubblePlace?.key === placeKey &&
         this.bubbleCache?.key === `${baseKey}:${this.bubblePlace.bw}`) {
       layout = this.bubbleCache;
       bx = this.bubblePlace.x;
@@ -32071,8 +32083,9 @@ if ((this.save.quality === "auto" || this.normal) &&
           w: pw, h: 52 * scale, weight: phone ? 120 : 60,
         });
       }
-      // score tiers: counted overlap first, fox overlap
-      // second, distance to the block last. The 4px inflation
+      // score tiers: fox overlap first (the fox is never
+      // the price of a clear tag), counted overlap second,
+      // distance to the block last. The 4px inflation
       // keeps a real margin between the bubble and every
       // tag, panel and button it sits beside.
       type Score = [number, number, number];
@@ -32102,7 +32115,7 @@ if ((this.save.quality === "auto" || this.normal) &&
             if (r.fox) foxArea += ox * oy;
             else census += ox * oy * r.weight;
           }
-          return [census, foxArea,
+          return [foxArea, census,
             Math.hypot(x + candBw / 2 - blockSx, y + candBh / 2 - blockSy)];
         };
         const maxX = Math.max(8, cssW - candBw - 8);
@@ -32193,7 +32206,16 @@ if ((this.save.quality === "auto" || this.normal) &&
       (r) => blockSx >= r.x && blockSx <= r.x + r.w &&
         tailTipY >= r.y && tailTipY <= r.y + r.h,
     );
-    if (!tailUnderHud &&
+    // cg-390bubble-1227: the tail must not cross the fox
+    // either — a white wedge over the body reads as the
+    // bubble covering it even when the body sits clear
+    const tailEdgeY = gapBelow >= 0 ? by : by + bh;
+    const tailCrossesFox =
+      Math.min(tailX - 12, blockSx) < fox.x + fox.w &&
+      Math.max(tailX + 12, blockSx) > fox.x &&
+      Math.min(tailEdgeY, tailTipY) < fox.y + fox.h &&
+      Math.max(tailEdgeY, tailTipY) > fox.y;
+    if (!tailUnderHud && !tailCrossesFox &&
       ((gapAbove >= 0 && gapAbove < 200) || (gapBelow >= 0 && gapBelow < 200))) {
       ctx.fillStyle = "rgba(255,255,255,0.98)";
       ctx.strokeStyle = "rgba(29,43,69,0.35)";

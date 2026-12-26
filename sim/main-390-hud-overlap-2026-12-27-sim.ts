@@ -58,16 +58,16 @@ const fadeZones = app.includes("cg-hud-fade") || app.includes("hudFade");
 // ---- 390x844 HUD矩形（是正前=撮影実測、是正後=クラス値） ----
 function hudRects(): Rect[] {
   const r: Rect[] = [
-    // 上段（財布＋ボタン2段）
-    { name: "上段", x: 6, y: 8, w: 378, h: 76, op: 0.72 },
+    // 上段1段（財布＋ボタン。2026-12-27 bubble-foxで2段化）
+    { name: "上段", x: 6, y: 8, w: 378, h: 32, op: 0.72 },
   ];
   r.push(facilityOneRow
-    ? { name: "施設ボタン", x: 6, y: 88, w: 378, h: 32, op: 0.88 }
+    ? { name: "施設ボタン", x: 6, y: 44, w: 247, h: 32, op: 0.88 }
     : { name: "施設ボタン", x: 6, y: 88, w: 214, h: 70, op: 0.88 });
   if (infoCollapsedDefault) {
-    // 畳んだ情報欄の入口（場所名つき）と装備ロッカーが1段
-    r.push({ name: "情報入口", x: 6, y: 124, w: 212, h: 36, op: 0.85 });
-    r.push({ name: "装備ロッカー", x: 224, y: 124, w: 118, h: 36, op: 0.85 });
+    // 施設ボタンと同じ段に情報入口と装備（短い札）
+    r.push({ name: "情報入口", x: 257, y: 44, w: 44, h: 32, op: 0.85 });
+    r.push({ name: "装備ロッカー", x: 305, y: 44, w: 38, h: 32, op: 0.85 });
   } else {
     r.push({ name: "情報欄", x: 6, y: 162, w: 180, h: 196, op: 0.62 });
     r.push({ name: "装備ロッカー", x: 6, y: 362, w: 118, h: 40, op: 0.85 });
