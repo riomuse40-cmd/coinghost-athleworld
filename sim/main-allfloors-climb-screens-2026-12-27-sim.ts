@@ -263,8 +263,10 @@ function hookable(g: any, rects: Rect[]): boolean {
   }
   assertKind("動く棚", s.movers.slice(0, 14).map((o: any) =>
     ({ x: o.cx - o.w / 2, y: o.cy - o.h / 2, w: o.w, h: o.h })));
-  assertKind("偽壁", s.fakeWalls.slice(0, 10).map((o: any) =>
-    ({ x: o.x, y: o.y, w: o.w, h: o.h })));
+  // 偽壁は2026-12-27に全廃 (壁内空洞を消す)。ロープの
+  // 対象種類からは外れ、存在しないことを直接assertする
+  check("ロープ: 偽壁が存在しない", s.fakeWalls.length === 0,
+    `偽壁=${s.fakeWalls.length}個`);
   assertKind("ばね", s.springs.slice(0, 10).map((o: any) =>
     ({ x: o.x - 28, y: o.y - 40, w: 56, h: 40 })));
   assertKind("棘", s.spikes.filter((o: any) => !o.arena)
