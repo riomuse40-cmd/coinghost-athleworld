@@ -102,14 +102,14 @@ class SettingsBoundary extends Component<
   { onClose: () => void; children: ReactNode },
   { failed: boolean }
 > {
-  state = { failed: false };
+  override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   override componentDidCatch(error: unknown) {
     console.error("settings render failed", error);
   }
-  render() {
+  override render() {
     if (!this.state.failed) return this.props.children;
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
@@ -3129,7 +3129,6 @@ export function App() {
     void syncOnline();
   };
   startRef.current = start;
-
   // 試し跳びの庭 from anywhere findable: title, pause, map,
   // help. Refused mid-match like the shop.
   const enterPracticeFromUi = () => {
