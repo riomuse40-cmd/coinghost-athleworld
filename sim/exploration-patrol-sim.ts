@@ -526,7 +526,7 @@ function climbFind(
       if (until()) return true;
       const cx = g.px + 17, feet = g.py + 44;
       if (g.grounded && Math.abs(feet - ty) < 8 &&
-          Math.abs(cx - tx) < 110) return true;
+          Math.abs(cx - tx) < 60) return true;
       const dir = Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx);
       let jump = false;
       if (tapCd > 0) tapCd--;
@@ -546,7 +546,7 @@ function climbFind(
     }
     return until();
   };
-  for (let hop = 0; hop < 14 && !until(); hop++) {
+  for (let hop = 0; hop < 28 && !until(); hop++) {
     const cx = g.px + 17, feetH = F - (g.py + 44);
     // the lowest shelf above the feet: stepping stones
     // in order up to the find's own shelf
@@ -557,7 +557,11 @@ function climbFind(
         F - sol.y <= targetH + 90 &&
         sol.x + sol.w > cx - 500 && sol.x < targetX + 250 &&
         sol.y <= F && sol.y > F - 1700)
-      .sort((a: any, b: any) => (F - a.y) - (F - b.y));
+      // lowest first, nearest on ties: a same-height
+      // shelf far east is not the next stepping stone
+      .sort((a: any, b: any) =>
+        ((F - a.y) + Math.abs(a.x + a.w / 2 - cx) * 0.2) -
+        ((F - b.y) + Math.abs(b.x + b.w / 2 - cx) * 0.2));
     const shelf = candidates[0];
     if (process.env.SIM_DEBUG)
       console.error("hop", hop, "cx", Math.round(cx), "feetH",
@@ -667,7 +671,11 @@ for (const f of FLOORS) {
   // below proves the route itself end to end
   const missed: string[] = [];
   for (const t of targets) {
-    place(g, Math.max(f.S + 100, t.x - 1400), f.F);
+    // branch-end finds are proven from the fork's low
+    // first shelf, the way a player climbs them
+    // (2026-12-26: hidden coins moved to branch ends)
+    place(g, Math.max(f.S + 100,
+      t.x - (/^explore-[cs]\d/.test(t.label) ? 2400 : 1400)), f.F);
     const r = t.until && t.y < f.F - 300
       ? climbFind(g, f.F, t.x, t.y, t.until, ledger)
       : driveTo(g, f.F, t.x, 90, t.until, ledger);
