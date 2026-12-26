@@ -115,9 +115,11 @@ function checkCamera(label: string, rec: CamRec) {
     (w) => G.cameraViewScale(1280, 800, w));
   const phone = [758, 902, 984, 2600].map(
     (w) => G.cameraViewScale(390, 844, w));
-  check("1280幅の倍率は区画幅によらず大きい方で一定",
+  // 2026-12-26再オープンで視点はさらに寄った
+  // （見える幅758→580）。一定であることは不変。
+  check("1280幅の倍率は区画幅によらず大きく一定",
     wide.every((s: number) => s === wide[0]) &&
-      Math.abs((wide[0] as number) - 1280 / 758) < 1e-9,
+      Math.abs((wide[0] as number) - 1280 / 580) < 1e-9,
     `倍率=${wide.map((s: number) => s.toFixed(3)).join("/")}`);
   check("390幅の倍率は区画幅によらず一定",
     phone.every((s: number) => s === phone[0]),
