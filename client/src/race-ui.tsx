@@ -16,6 +16,7 @@ createRace,
 drawRace,
 drawRaceHud,
 kartInitialScale,
+kartRenderPaceWaitMs,
 kartRenderPlan,
 kartScaleStep,
 raceReward,
@@ -637,7 +638,21 @@ export function RaceScreen(props: {
     const fallbackCtx = renderer ? null : canvas.getContext("2d");
     let raf = 0;
     let last = performance.now();
-    let lastPausedRender = 0;
+    // ポーズ中の止まった画面は1回だけ描く（2026-12-26）。
+    // 画質変更でこのループが再起動したときと、窓の大きさが
+    // 変わって描画先が消えたときだけ描き直す。最高（4K）の
+    // 1コマが数秒かかる端末で繰り返し描くと、ポーズの
+    // ボタンが押せなくなる。
+    let pausedRendered = false;
+    // 直前のコマにかかった時間と描き終わった時刻。
+    // 重いコマの後だけ間合いを空ける（kartRenderPaceWaitMs）
+    let lastFrameCostMs = 0;
+    let lastRenderEndAt = 0;
+    let paceUntil = 0;
+    // 間合いは描いたコマの後だけ1回空ける。表示が
+    // 詰まってコールバック自体が数秒空くと、空けるたびに
+    // 次の間合いが延びて二度と描かなくなるため
+    let paceArmed = false;
     let accumulator = 0;
     let hudTimer = 0;
     let fpsEma = 60;
@@ -702,6 +717,9 @@ export function RaceScreen(props: {
       canvas.dataset.qualityStage = effQuality;
       canvas.dataset.softwareRenderer =
         limits.software ? "1" : "0";
+      // 描画先の大きさを変えると中身が消えるので、
+      // ポーズ中なら止まった画面を1回描き直す
+      pausedRendered = false;
       // HUD text is always rendered at (near) device
       // resolution so it stays big and crisp in every
       // quality mode, however the 3D target adapts
@@ -741,17 +759,20 @@ export function RaceScreen(props: {
         // restarts this loop and must show at once) but
         // advance nothing. `last` was already updated
         // above, so resuming never sees the paused span
-        // as one long frame. The held scene is redrawn
-        // at most four times a second: repainting the
-        // full 3D scene and HUD every frame while paused
-        // saturates weak devices and starves the pause
-        // controls themselves (measured in the probe:
-        // the page stopped answering after a quality
-        // change inside the pause).
-        if (now - lastPausedRender < 250) return;
-        lastPausedRender = now;
+        // as one long frame. The held scene is drawn
+        // once per pause (and once after a resize clears
+        // the canvas): at the highest quality one frame
+        // takes seconds on a software renderer, and
+        // repainting it back to back starved the pause
+        // controls and screen capture for over 30s
+        // (measured 2026-12-26). The scene is frozen
+        // while paused, so one drawing is the whole
+        // picture; resolution and detail stay as chosen.
+        if (pausedRendered) return;
         const s = stateRef.current;
-        if (s && renderer) {
+        if (!s) return;
+        pausedRendered = true;
+        if (renderer) {
           renderer.setQuality(effQuality);
           renderer.render(s, 0);
           const hudScale = Number(hudCanvas.dataset.scale ?? 1);
@@ -761,7 +782,7 @@ export function RaceScreen(props: {
           hudCtx.clearRect(0, 0, w, h);
           drawRaceHud(hudCtx, w, h, s, effQuality === "performance",
             s.time, fpsEma);
-        } else if (s && fallbackCtx) {
+        } else if (fallbackCtx) {
           const w = canvas.parentElement?.clientWidth ?? window.innerWidth;
           const h = canvas.parentElement?.clientHeight ?? window.innerHeight;
           fallbackCtx.setTransform(effScaleCur, 0, 0, effScaleCur, 0, 0);
@@ -769,6 +790,26 @@ export function RaceScreen(props: {
         }
         return;
       }
+      // 走行に戻ったら、次のポーズで止まった画面を
+      // 描き直せるようにする
+      pausedRendered = false;
+      // 重いコマの後は間合いを空ける。解像度も
+      // 描き込み段階も落とさず、入力と表示の合成が
+      // 割り込めるようにする（kartRenderPaceWaitMs）。
+      // 判定は描画命令の発行時間と表示間隔の大きい方:
+      // 描画側が非同期に溜まると発行は速くても表示が
+      // 数秒止まる（2026-12-26実測）
+      const heavyMs = Math.max(lastFrameCostMs, rawDt * 1000);
+      // 間合いの期限は実時刻で持つ。コールバックの引数の
+      // 時刻は表示が詰まると過去の時刻で届くため、それを
+      // 基準にすると期限が既に過ぎていて間合いが空かない
+      const nowMs = performance.now();
+      if (heavyMs > 250 && paceArmed && nowMs >= paceUntil) {
+        paceUntil = nowMs + kartRenderPaceWaitMs(heavyMs);
+        paceArmed = false;
+      }
+      if (nowMs < paceUntil) return;
+      const frameStartAt = performance.now();
       const dt = Math.min(0.066, rawDt);
       if (rawDt > 0 && rawDt < 0.25) {
         const emaK = effQuality === "performance" ||
@@ -1019,6 +1060,9 @@ export function RaceScreen(props: {
           }, 1400);
         }
       }
+      lastRenderEndAt = performance.now();
+      lastFrameCostMs = lastRenderEndAt - frameStartAt;
+      paceArmed = true;
     };
     raf = requestAnimationFrame(frame);
     return () => {
