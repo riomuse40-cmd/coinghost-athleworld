@@ -1711,7 +1711,15 @@ float hash12(vec2 p) {
 void main() {
   vec3 n = normalize(vNormal);
   if (!gl_FrontFacing) n = -n;
-  vec3 sunDir = normalize(vec3(-0.43, 0.81, 0.33));
+  // 太陽の向きは固定。画素ごとに normalize と pow を
+  // 繰り返すと、最高（4K）の830万画素ではソフトウェア
+  // 描画で1コマ約5秒かかった（2026-12-26実測）。定数化と
+  // 掛け算への置き換えで、計算結果は変えずに軽くする。
+  vec3 sunDir = vec3(-0.4412, 0.8311, 0.3386);
+  vec3 viewDir = vec3(0.0, 0.0, 1.0);
+  float ndh2 = 0.0, ndh4 = 0.0, ndh8 = 0.0;
+  float ndh16 = 0.0, ndh32 = 0.0;
+  float fresBase = 0.0, fres2 = 0.0, fres3 = 0.0;
   // wrapped diffuse: light bleeds a little around the
   // terminator, the soft toy-like shading of a modern
   // kart racer instead of a hard lambert edge
@@ -1727,17 +1735,26 @@ void main() {
   // glossy specular + fresnel rim, full strength only in
   // the top quality mode (uniform branch, coherent)
   if (uPretty > 0.01) {
-    vec3 viewDir = normalize(uCamPos - vWorld);
+    viewDir = normalize(uCamPos - vWorld);
     vec3 halfDir = normalize(sunDir + viewDir);
-    float spec = pow(max(dot(n, halfDir), 0.0), 46.0);
+    // pow(x, 46) と同じ値を掛け算で出す（32+8+4+2）
+    float ndh = max(dot(n, halfDir), 0.0);
+    ndh2 = ndh * ndh;
+    ndh4 = ndh2 * ndh2;
+    ndh8 = ndh4 * ndh4;
+    ndh16 = ndh8 * ndh8;
+    ndh32 = ndh16 * ndh16;
+    float spec = ndh32 * ndh8 * ndh4 * ndh2;
     float gloss = clamp(1.0 - vEmissive, 0.0, 1.0);
     // cg-kart-color-1226: 照り返しの加算は近くの物だけ。
     // 遠くの山や家まで足すと灰色に洗われて色が消えた
     float glossFade = 1.0 - smoothstep(150.0, 520.0, vDist);
     col += vec3(1.0, 0.97, 0.9) * spec * gloss *
       mix(0.06, 0.30, uPretty) * glossFade;
-    float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
-    col += uFogColor * fres * 0.18 * uPretty * glossFade;
+    fresBase = 1.0 - max(dot(n, viewDir), 0.0);
+    fres2 = fresBase * fresBase;
+    fres3 = fres2 * fresBase;
+    col += uFogColor * fres3 * 0.18 * uPretty * glossFade;
   }
   // water (authored with emissive ~0.36 in top quality):
   // animated sun glitter on the surface
@@ -1755,16 +1772,18 @@ void main() {
     // kart shells and scenery edges catch a highlight
     // band instead of one flat gloss dot (4K mode only;
     // light details never enter this branch)
-    vec3 viewDir2 = normalize(uCamPos - vWorld);
-    vec3 halfDir2 = normalize(sunDir + viewDir2);
-    float spec2 = pow(max(dot(n, halfDir2), 0.0), 140.0);
+    // viewDir と ndh の累乗は上の分岐で計算済みのものを使う。
+    // pow(x, 140) は 128+8+4 の掛け算で同じ値になる
+    float ndh64 = ndh32 * ndh32;
+    float ndh128 = ndh64 * ndh64;
+    float spec2 = ndh128 * ndh8 * ndh4;
     // cg-kart-color-1226: 照り返しの加算は発光値ほぼ0の
     // 塗装面だけ。地面の符号（0.02〜0.06）まで足すと
     // 草地が薄荷色に洗われた
     float glossSurf = (1.0 - smoothstep(0.004, 0.018, vEmissive)) *
       (1.0 - smoothstep(120.0, 420.0, vDist));
     col += vec3(1.0, 0.96, 0.88) * spec2 * glossSurf * 0.40;
-    float rim = pow(1.0 - max(dot(n, viewDir2), 0.0), 4.0) *
+    float rim = fres2 * fres2 *
       clamp(dot(n, sunDir) * 0.5 + 0.5, 0.0, 1.0);
     col += vec3(1.0, 0.82, 0.55) * rim * glossSurf * 0.16;
     // aerial perspective: distant scenery cools toward
@@ -1808,7 +1827,7 @@ void main() {
     // fresnel band plus a cool sky reflection on
     // up-facing gloss, so painted surfaces read as
     // lacquered instead of matte plastic at 4K
-    float coat = pow(1.0 - max(dot(n, viewDir2), 0.0), 2.0);
+    float coat = fres2;
     col += vec3(1.0, 0.88, 0.66) * coat * glossSurf * 0.08;
     col += vec3(0.55, 0.68, 0.90) *
       clamp(n.y, 0.0, 1.0) * coat * glossSurf * 0.05;
@@ -1831,21 +1850,22 @@ void main() {
     float contact = smoothstep(0.25, -0.65, n.y) *
       clamp(1.0 - vEmissive, 0.0, 1.0);
     col *= 1.0 - contact * 0.13;
-    float brush = pow(max(dot(n, halfDir2), 0.0), 220.0) *
+    // pow(x, 220) は 128+64+16+8+4 の掛け算で同じ値になる
+    float brush = ndh128 * ndh64 * ndh16 * ndh8 * ndh4 *
       (0.55 + 0.45 * sin(vWorld.x * 18.0 + vWorld.z * 7.0));
     col += vec3(1.0, 0.94, 0.82) * brush * glossSurf * 0.18;
     // cg-kart-color-1226: 視角で色相がずれる演出と金属片の
     // 閃きは色彩の違和感の元だったので外した。irid は
     // 空の照り返し用に残す
-    float irid = pow(1.0 - max(dot(n, viewDir2), 0.0), 3.0);
+    float irid = fres3;
     // cg-max-sunhalo-0436: a warm sun halo on up-facing
     // surfaces toward the sun azimuth plus a cool sky
     // sheen at grazing angles — the course reads lit by
     // one sun instead of uniformly shaded. MAX only
     // (uPretty>0.9); light details never enter here and
     // the render resolution is unchanged.
-    vec3 flatView = normalize(vec3(viewDir2.x, 0.0, viewDir2.z));
-    vec3 flatSun = normalize(vec3(sunDir.x, 0.0, sunDir.z));
+    vec3 flatView = normalize(vec3(viewDir.x, 0.0, viewDir.z));
+    vec3 flatSun = vec3(-0.7933, 0.0, 0.6088);
     float towardSun = clamp(dot(flatView, flatSun) * 0.5 + 0.5,
       0.0, 1.0);
     col += vec3(1.0, 0.84, 0.55) * towardSun * towardSun *
@@ -1859,7 +1879,8 @@ void main() {
     // so it never shimmers across the course. Inside
     // uPretty > 0.9 only; light details never enter.
     if (n.y > 0.78 && vDist < 190.0) {
-      float graze = pow(1.0 - clamp(viewDir2.y, 0.0, 1.0), 3.0);
+      float grazeBase = 1.0 - clamp(viewDir.y, 0.0, 1.0);
+      float graze = grazeBase * grazeBase * grazeBase;
       vec2 streak = vec2(vWorld.x * 0.55 + vWorld.z * 0.18,
         vWorld.z * 2.6 - vWorld.x * 0.12);
       float grain = 0.55 + 0.45 * hash12(floor(streak));
