@@ -7666,6 +7666,7 @@ export interface CameraBounds {
 export function cameraCompartmentBounds(args: {
   districtId: number; px: number; py: number;
   inArena: boolean; inPractice: boolean;
+  viewW?: number;
 }): CameraBounds {
   if (args.inPractice)
     return { x0: 0, x1: PRAC_W, y0: PRAC_Y - PRAC_H - 40,
@@ -7735,8 +7736,18 @@ export function cameraCompartmentBounds(args: {
   // (and the district flip) changes nothing and the
   // frame never snaps sideways on arrival (measured
   // 142-209px before), while at the landing itself the
-  // seal edge is exact again.
-  if (id >= 1 && id <= 6 && args.py + PH < F - 1400) {
+  // seal edge is exact again. At the widened view
+  // (2026-12-26) the frame is wider than the sealed
+  // compartment itself, and anticipation flipped the
+  // bounds as the fox bobbed across h1400, pushing the
+  // camera east against a westward climb (measured
+  // +18.6px against -10.3px the frame before). Wider
+  // than the compartment, anticipation is skipped: the
+  // seal mask covers the spill and the per-frame cap
+  // pans the landing, so nothing past a wall shows and
+  // the frame never reverses against the fox.
+  if (id >= 1 && id <= 6 && args.py + PH < F - 1400 &&
+      (args.viewW ?? 0) <= SEAL_X1 + SEAL_W - SEAL_X0) {
     const nid = id === 6 ? 8 : id + 1;
     const nF = F - FLOOR_H;
     const noff = floorOff(nid);
@@ -7780,6 +7791,37 @@ export function clampCameraToBounds(
     ? (b.y0 + b.y1 - viewH) / 2
     : Math.min(b.y1 - viewH, Math.max(b.y0, camY));
   return { x, y };
+}
+// 結界の壁面 (2026-12-26 視点拡大): 見える幅1200は
+// 結界内の区画幅902より広いので、画面は左右の結界壁
+// の向こうへはみ出す。その分を不透明な壁面で覆い、
+// 工房や東の部屋を映さない。透明化ではない: 壁面は
+// 結界の内側の壁そのものとして描く。西の壁は入口の
+// 開口（床から220px）より上だけを覆い、開口を通る狐
+// と地面は見える。東の壁は床まで覆う。区画に画面が
+// 収まる窓（390幅など）では何も返さない。純粋な幾何
+// なので、simが覆いの範囲を直接判定できる。
+export interface SealMaskRect { x: number; y: number; w: number; h: number }
+export function sealMaskRects(
+  b: CameraBounds, camX: number, camY: number,
+  viewW: number, viewH: number, gateBottomY: number,
+): SealMaskRect[] {
+  const rects: SealMaskRect[] = [];
+  if (b.sealL && camX < b.x0) {
+    // both seals = inside the enclosure, where the west
+    // wall has the gate opening; sealL alone is the east
+    // room looking at the solid east wall, covered whole
+    const bottom = b.sealR
+      ? Math.min(camY + viewH, gateBottomY)
+      : camY + viewH;
+    if (bottom > camY)
+      rects.push({ x: camX, y: camY, w: b.x0 - camX, h: bottom - camY });
+  }
+  if (b.sealR && camX + viewW > b.x1)
+    rects.push({
+      x: b.x1, y: camY, w: camX + viewW - b.x1, h: viewH,
+    });
+  return rects;
 }
 // Ease the effective camera limits toward the current
 // compartment's bounds (2026-12-25): only a widening
@@ -10172,24 +10214,34 @@ const viewScale = (cssW: number, cssH: number) =>
   Math.min(1.4, Math.max(0.5, Math.min(cssW / 580, cssH / 540)));
 
 // 本編カメラ倍率は見える範囲を大きく一定
-// (2026-12-26 視点復旧): 「視点」は見える範囲のこと
-// であり、狐を大きくするズームインではない。再オープ
-// ンで見える幅を758→580へ狭め狐を74→97pxにしたのは
-// ユーザー判定「まあったくカメラが治ってない／前と同
-// じ大きさにしろ／シテを前と同じくらい大きくしろよ」
-// への逆向きの是正だったため、再オープン前の倍率へ
-// 戻す: 工房区画の幅758が画面に収まる倍率と、従来の
-// viewScale（見える幅580・高さ540目安）の大きい方。
-// 1280x800: 1.689・見える幅758・狐74px、390x844:
-// 0.672・見える幅580・狐30px、780x590: 1.093・見え
-// る幅714・狐48px。区画幅は倍率に入らない（引数は
-// 旧呼び出し互換のためだけに残す）ので全階・全区間で
-// 変動0。決闘・観戦・試し跳びの庭は従来の枠付け
-// (viewScale / specZoom) のまま。
+// (2026-12-26 視点拡大): 「視点」は見える範囲のこと
+// であり、狐を大きくするズームインではない。758相当
+// への復元ではユーザーの画面で変わって見えなかった
+// （判定「変わってないじゃん」「全く変わってないよ」）
+// ため、2026-12-24 19:59画面と同じくらいまで広げる:
+// 試し跳びの庭の札は約6割の大きさで、工房の品4件と
+// 入口まで一画面に見える。見える幅の目安は窓幅で
+// 390→680、1280→1200 と直線に増やし1200で頭打ち。
+// 高さの歯止めは見える高さ560〜1550相当の範囲だけ
+// （短い窓で札が潰れず、縦長窓で階をまたいで映さ
+// ない）。1280x800: 1.067・見える幅1200・狐47px、
+// 1366x640: 1.138・見える幅1200・狐50px、390x844:
+// 0.574・見える幅680・狐25px（札の文字は17px×0.574
+// ≒10pxで、近くの品は吹き出しが大きく読める）、
+// 780x590: 0.859・見える幅908・狐38px、1920x1080:
+// 1.6・見える幅1200・狐70px。区画幅は倍率に入らな
+// い（引数は旧呼び出し互換のためだけに残す）ので全
+// 階・全区間で変動0。見える幅が結界内の区画幅902を
+// 超える分は壁の向こうを映さず、不透明な壁面で覆う
+// (sealMaskRects)。決闘・観戦・試し跳びの庭は従来の
+// 枠付け (viewScale / specZoom) のまま。
 export function cameraViewScale(
   cssW: number, cssH: number, _compWidth?: number,
 ): number {
-  return Math.max(cssW / 758, viewScale(cssW, cssH));
+  const viewW = Math.min(1200, Math.max(620,
+    680 + (cssW - 390) * (520 / 890)));
+  const scale = cssW / viewW;
+  return Math.min(cssH / 560, Math.max(cssH / 1550, scale));
 }
 // Per-frame camera travel cap in the main tower
 // (2026-12-26): the camera may move at most the fox's
@@ -26418,15 +26470,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // 普通, matching its larger pixel budget above.
     ctx.imageSmoothingQuality =
       q === "pretty" ? "high" : q === "auto" ? "medium" : "low";
-    // a closer camera than before: the fox is big enough to read on a
-    // phone, and the roomy stages scroll past instead of shrinking.
-    // The compartment the fox is in bounds where the frame
-    // may settle; the scale itself is constant (below).
-    const bounds = cameraCompartmentBounds({
-      districtId: this.districtId, px: this.px, py: this.py,
-      inArena: this.inArena, inPractice: this.inPractice,
-    });
-    // 本編の倍率は大きい方で一定 (2026-12-26): one fixed
+    // 本編の倍率は見える範囲を広く一定 (2026-12-26): one fixed
     // scale for the whole main tower — workshop, seal
     // compartments, roof, climb, exploration, summit —
     // taken directly every frame, never eased toward a
@@ -26451,6 +26495,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     const viewH = cssH / scale;
     this.viewW = viewW;
     this.viewH = viewH;
+    // The compartment the fox is in bounds where the
+    // frame may settle; the scale itself is constant.
+    const bounds = cameraCompartmentBounds({
+      districtId: this.districtId, px: this.px, py: this.py,
+      inArena: this.inArena, inPractice: this.inPractice,
+      viewW,
+    });
     // 1フレーム移動上限の基準 (2026-12-26): where the
     // camera and the fox stood at the previous draw. The
     // final displacement this frame is capped at the
@@ -26585,21 +26636,23 @@ if ((this.save.quality === "auto" || this.normal) &&
       (1 - Math.exp(-this.frameDt * 6));
     const lookY = this.camLookY;
     // Seat the fox by world distance, not by a fraction
-    // that drifted with the view height (2026-12-26,
-    // rechecked at the restored view): the fox's centre
-    // sits about 252 world px below the frame top, held
-    // between 56% and 72% of the view. At the restored
-    // scale a wide window's view is ~474px tall and the
-    // seat rests at the 56% floor, so the workshop's
-    // upper price pills stay fully out of frame from the
-    // ground and enter below the HUD from the gallery,
-    // while the lower row reads below the HUD and the
-    // fox is not pinned to the bottom edge where the
-    // minimap and the bulk-buy panel covered it at a
-    // wall. A tall phone view seats at 56% before the
-    // compartment clamp, so the ground and the touch
-    // keys stay clear below the fox.
-    let seat = Math.min(0.72, Math.max(0.56, 252 / viewH));
+    // that drifted with the view height. Main tower at
+    // the widened view (2026-12-26): the fox's centre
+    // sits about 495 world px below the frame top, held
+    // between 56% and 69% of the view. At 1280x800 the
+    // view is 750px tall and the seat rests at 66%, so
+    // the workshop's upper row and its price pills are
+    // in frame from the ground (card top at the frame
+    // top, never half-cut) while the lower row's pills
+    // end above the minimap and the fox stays clear of
+    // the bulk-buy panel. A short window seats at the
+    // 69% cap so the lower pills still clear the map;
+    // a tall phone view seats at 56%, so the ground and
+    // the touch keys stay clear below the fox. Arena
+    // and practice keep their previous seat untouched.
+    let seat = mainCamera
+      ? Math.min(0.69, Math.max(0.56, 495 / viewH))
+      : Math.min(0.72, Math.max(0.56, 252 / viewH));
     // On the workshop gallery or the climb itself, seat
     // the fox a little lower so the next shelf — and the
     // enclosure roof beyond it — is actually in frame:
@@ -26623,7 +26676,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.py + PH < F - 200 && localX < 1700;
       if (localX >= 1700) this.seatBoostLatched = false;
       if (this.seatBoostLatched)
-        seat = Math.min(0.76, seat + 0.07);
+        seat = Math.min(0.74, seat + 0.05);
     } else {
       this.seatBoostLatched = false;
     }
@@ -26675,22 +26728,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       // rate — landing never snaps it. The fox-margin and
       // wall clamps below remain the hard guarantees.
       const fy = this.py + PH / 2;
-      // the band hangs around the seat: ~360px of rise
+      // the band hangs around the seat: ~300px of rise
       // (a plain jump and most of a double) never moves
       // the frame, and the fall back to the seat level
-      // does not either. The band edges keep an 84px
-      // margin from the frame edges instead of the old
-      // fixed 150px top edge (2026-12-26): at the
-      // constant larger scale a wide window's view is
-      // ~474px tall, where a 150px top edge left only
-      // ~180px of rise before the pull and a triple jump
-      // dragged the ground 150px with a 17px frame step.
+      // does not either. At the widened view a wide
+      // window's seat sits 495px below the frame top, so
+      // the band top at seat-300 keeps a plain jump's
+      // apex (187px) and most of a double inside it.
       const seatY = viewH * seat;
-      // the band is sized to the closer view (2026-12-26
-      // reopen): a plain jump (187px) and most of a
-      // double still never move the frame, while the
-      // top edge keeps a 72px margin so the fox's ears
-      // and the shelf it aims for stay in the picture
       const topBand = Math.max(72, seatY - 300);
       const botBand = Math.max(seatY + 11,
         Math.min(seatY + 100, viewH - 72));
@@ -27223,6 +27268,69 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.drawFx();
     ctx.restore();
     profT[4] = performance.now();
+
+    // 結界の壁面 (2026-12-26 視点拡大): the widened
+    // view is wider than the sealed compartment, so the
+    // spill past a seal wall is covered by the opaque
+    // inside face of that wall — stone courses with a
+    // crimson seal trim at the wall edge. Nothing past
+    // the wall is shown, and nothing is made transparent:
+    // the cover is painted over the finished world (the
+    // static layers behind the canvas included), before
+    // the speech bubble, which is interface, not world.
+    if (mainCamera && (bounds.sealL || bounds.sealR)) {
+      const id = this.districtId;
+      let maskF = id === 8 ? TOP_Y
+        : id === 7 ? HIDDEN_Y
+        : (STAGE_Y[Math.min(6, Math.max(1, id))] as number);
+      if (id >= 1 && id <= 6 && this.py + PH < maskF - 1400)
+        maskF -= FLOOR_H;
+      const rects = sealMaskRects(bounds, this.camX, this.camY,
+        viewW, viewH, maskF - 220);
+      for (const r of rects) {
+        const sx = (r.x - this.camX) * scale;
+        const sy = (r.y - this.camY) * scale;
+        const sw = r.w * scale, sh = r.h * scale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx, sy, sw, sh);
+        ctx.clip();
+        ctx.fillStyle = this.perf ? "#37474f" : theme.deep;
+        ctx.fillRect(sx, sy, sw, sh);
+        if (!this.perf) {
+          // stone courses, anchored to the world so the
+          // face does not slide against the wall while
+          // the camera pans
+          ctx.strokeStyle = "rgba(244,236,216,0.16)";
+          ctx.lineWidth = Math.max(1, scale);
+          const course = 46 * scale;
+          const y0 = sy - ((r.y % 46) + 46) % 46 * scale;
+          ctx.beginPath();
+          for (let y = y0; y < sy + sh; y += course) {
+            ctx.moveTo(sx, y);
+            ctx.lineTo(sx + sw, y);
+          }
+          const joint = 92 * scale;
+          const x0 = sx - ((r.x % 92) + 92) % 92 * scale;
+          for (let x = x0; x < sx + sw; x += joint) {
+            ctx.moveTo(x, sy);
+            ctx.lineTo(x, sy + sh);
+          }
+          ctx.stroke();
+          ctx.fillStyle = "rgba(0,0,0,0.22)";
+          ctx.fillRect(sx, sy + sh - 10 * scale, sw, 10 * scale);
+        }
+        // crimson seal trim on the wall edge itself
+        const edgeX = r.x + r.w <= bounds.x0 + 1
+          ? sx + sw - 5 * scale : sx;
+        ctx.fillStyle = "#b71c1c";
+        ctx.fillRect(edgeX, sy, 5 * scale, sh);
+        ctx.fillStyle = "#e3c565";
+        ctx.fillRect(edgeX + (r.x + r.w <= bounds.x0 + 1
+          ? -2 * scale : 5 * scale), sy, 2 * scale, sh);
+        ctx.restore();
+      }
+    }
 
     this.drawBubble(cssW, cssH, scale);
     if (this.inArena) {
