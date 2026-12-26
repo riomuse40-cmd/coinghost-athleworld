@@ -2340,6 +2340,25 @@ export function kartScaleStep(
   return { renderScale, emergencyFactor, slowFrames, fastT, detailDropped };
 }
 
+// 重いフレームの後の間合い（2026-12-26）: 最高（4K）を
+// ソフトウェア描画の端末で選ぶと1コマに約5秒かかり
+// （3643x2277・段階3で実測4790〜5220ミリ秒）、描き終わる
+// そばから次のコマを描き始めるため主スレッドが空かず、
+// ポーズのボタンも画面の撮影も30秒以上返らなかった。
+// 解像度も描き込み段階も落とさず、重いコマの後だけ
+// 間合いを空けて入力と表示の合成に譲る。間合いは
+// コマの重さに比例させる（上限1500ミリ秒）: 120ミリ秒
+// 固定では走行中の撮影がまだ30秒返らなかった
+// （2026-12-26実測）。判定には描画命令の発行時間だけ
+// でなく表示間隔も使う。描画側が非同期に溜まると
+// 発行は速くても表示が数秒止まるため。通常の端末
+// （1コマ250ミリ秒以下）では間合いは0で、描画の
+// 速さも見た目も変わらない。
+export function kartRenderPaceWaitMs(lastFrameCostMs: number): number {
+  if (lastFrameCostMs <= 250) return 0;
+  return Math.min(1500, Math.round(lastFrameCostMs * 0.35));
+}
+
 // ドリフトの火花（2026-12-24）: 溜まり具合の段階ごとに
 // 色・大きさ・量を変えて、段階が一目で分かる形にする。
 // 1段目=青く小さく少なく、2段目=橙で大きく多く、
@@ -4437,8 +4456,14 @@ export function drawRaceHud(
   rr(ctx, viewW - 168, speedTop, 154, 62, 14);
   ctx.fill();
   ctx.fillStyle = p.boostT > 0 ? "#ffa726" : ink;
+  // 単位の幅を測って数字の右端を決める。固定位置だと
+  // 数字の末尾が「キロ/時」の「キ」に重なった
+  // （390幅・通常幅の実画面で確認、2026-12-26）
+  ctx.font = `900 16px ${FONT}`;
+  const unitW = ctx.measureText("キロ/時").width;
   ctx.font = `900 38px ${FONT}`;
-  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 100)}`, viewW - 66, speedTop + 32);
+  ctx.fillText(`${Math.round((p.speed / MAX_SPEED) * 100)}`,
+    viewW - 24 - unitW - 6, speedTop + 32);
   ctx.font = `900 16px ${FONT}`;
   ctx.fillStyle = perf ? "#455a64" : "rgba(255,255,255,0.75)";
   ctx.fillText("キロ/時", viewW - 24, speedTop + 42);
