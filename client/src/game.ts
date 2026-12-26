@@ -7444,7 +7444,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // home, so no return lane floats over it. The
         // lane is framed from the branch entrance on the
         // ground (entry x0+300, fox seated 528px from the
-        // left of the 1200-wide view, ground 517px below
+        // left of the 1240-wide view, ground 517px below
         // the top), not from on top of the first shelf:
         // the previous lane (first shelf x0+500 h170,
         // spacing ~300) put the second shelf cut off at
@@ -7875,7 +7875,7 @@ export function clampCameraToBounds(
     : Math.min(b.y1 - viewH, Math.max(b.y0, camY));
   return { x, y };
 }
-// 結界の壁面 (2026-12-26 視点拡大): 見える幅1200は
+// 結界の壁面 (2026-12-26 視点拡大): 見える幅1240は
 // 結界内の区画幅902より広いので、画面は左右の結界壁
 // の向こうへはみ出す。その分を不透明な壁面で覆い、
 // 工房や東の部屋を映さない。透明化ではない: 壁面は
@@ -10304,15 +10304,22 @@ const viewScale = (cssW: number, cssH: number) =>
 // ため、2026-12-24 19:59画面と同じくらいまで広げる:
 // 試し跳びの庭の札は約6割の大きさで、工房の品4件と
 // 入口まで一画面に見える。見える幅の目安は窓幅で
-// 390→680、1280→1200 と直線に増やし1200で頭打ち。
-// 高さの歯止めは見える高さ560〜1550相当の範囲だけ
-// （短い窓で札が潰れず、縦長窓で階をまたいで映さ
-// ない）。1280x800: 1.067・見える幅1200・狐47px、
-// 1366x640: 1.138・見える幅1200・狐50px、390x844:
-// 0.574・見える幅680・狐25px（札の文字は17px×0.574
-// ≒10pxで、近くの品は吹き出しが大きく読める）、
-// 780x590: 0.859・見える幅908・狐38px、1920x1080:
-// 1.6・見える幅1200・狐70px。区画幅は倍率に入らな
+// 390→680、760→1240 と直線に増やし1240で頭打ち
+// (2026-12-26 ユーザーの画面): 窓幅1280まで直線に
+// 増やす式では1024幅で見える幅1050に狭まり、狐と
+// 札の画面占有率が12月24日画面 (見える幅1214相当、
+// 狐占有率3.62%) を超えて大きく見えていた。通常幅
+// は窓の大きさによらず見える幅1240相当を一定にし、
+// 占有率を基準以下に保つ。高さの歯止めは見える高さ
+// 560〜1550相当の範囲だけ（短い窓で札が潰れず、
+// 縦長窓で階をまたいで映さない）。1366x605 (基準
+// 画面の画布): 1.08・見える幅1264・狐48px、
+// 1280x800: 1.032・見える幅1240・狐45px、1024x768:
+// 0.826・見える幅1240・狐36px、390x844: 0.574・
+// 見える幅680・狐25px（札の文字は17px×0.574≒10px
+// で、近くの品は吹き出しが大きく読める）、780x590:
+// 0.629・見える幅1240・狐28px、1920x1080: 1.548・
+// 見える幅1240・狐68px。区画幅は倍率に入らな
 // い（引数は旧呼び出し互換のためだけに残す）ので全
 // 階・全区間で変動0。見える幅が結界内の区画幅902を
 // 超える分は壁の向こうを映さず、不透明な壁面で覆う
@@ -10321,8 +10328,8 @@ const viewScale = (cssW: number, cssH: number) =>
 export function cameraViewScale(
   cssW: number, cssH: number, _compWidth?: number,
 ): number {
-  const viewW = Math.min(1200, Math.max(620,
-    680 + (cssW - 390) * (520 / 890)));
+  const viewW = Math.min(1240, Math.max(620,
+    680 + (cssW - 390) * (560 / 370)));
   const scale = cssW / viewW;
   return Math.min(cssH / 560, Math.max(cssH / 1550, scale));
 }

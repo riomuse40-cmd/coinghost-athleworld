@@ -23,8 +23,8 @@ const appSrc = readFileSync("client/src/App.tsx", "utf8");
 {
   const vw = (w: number, h: number) =>
     Math.round(w / G.cameraViewScale(w, h));
-  check("見える幅 通常幅1200・390幅680のまま",
-    vw(1280, 800) === 1200 && vw(390, 844) === 680,
+  check("見える幅 通常幅1240・390幅680のまま",
+    vw(1280, 800) === 1240 && vw(390, 844) === 680,
     `1280=${vw(1280, 800)} 390=${vw(390, 844)}`);
 }
 
