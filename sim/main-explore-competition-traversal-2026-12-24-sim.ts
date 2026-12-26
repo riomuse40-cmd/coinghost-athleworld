@@ -18,11 +18,16 @@ const gameSrc = readFileSync("client/src/game.ts", "utf8");
   for (const id of floors) {
     const rs = G.EXPLORE_REWARDS.filter((r: any) => r.floor === id);
     const S = id === 1 ? 3360 : (G.floorOff(id) + 2600);
-    check(`${id}階 右端探索報酬3件が東へ深くなる`,
-      rs.length === 3 && rs[0].x > S + 9000 &&
-      rs[1].x > rs[0].x && rs[2].x > rs[1].x &&
-      rs[2].x < S + G.EXPLORE_W,
-      rs.map((r: any) => Math.round(r.x - S)).join(","));
+    // 各階5件（段1・武器石・技強化・大きな武器石・段3）。
+    // 東へ行くほど段が下がらず、最奥は段3
+    const sorted = [...rs].sort((a: any, b: any) => a.x - b.x);
+    check(`${id}階 右端探索報酬5件が東へ深くなる`,
+      rs.length === 5 && sorted[0].x > S + 9000 &&
+      sorted.every((r: any, i: number) =>
+        i === 0 || r.tier >= sorted[i - 1].tier) &&
+      sorted[sorted.length - 1].tier === 3 &&
+      sorted[sorted.length - 1].x < S + G.EXPLORE_W,
+      sorted.map((r: any) => Math.round(r.x - S)).join(","));
     // 地上の帰り道: 探索帯の地面に隙間がない
     const F = rs[0].y + 40;
     const grounds = g.scene.solids
@@ -46,6 +51,8 @@ const gameSrc = readFileSync("client/src/game.ts", "utf8");
   for (const r of G.EXPLORE_REWARDS) {
     const before = g.exploreRewardMul();
     const techBefore = r.tech ? g.exploreTechMul(r.tech) : 0;
+    const weaponLvBefore = r.weaponId
+      ? (g.save.weaponLv[r.weaponId] ?? 0) : 0;
     place(g, r.x, r.y + 40);
     g.py = r.y - 22;
     for (let i = 0; i < 10; i++) step(g, {});
@@ -59,9 +66,13 @@ const gameSrc = readFileSync("client/src/game.ts", "utf8");
     if (r.tier === 3)
       effectOk = Math.abs(g.exploreRewardMul() - before - 0.07) < 1e-9 &&
         r.desc.includes("+7%");
-    if (r.tier === 2)
+    if (r.tier === 2 && r.kind === "technique")
       effectOk = Math.abs(g.exploreTechMul(r.tech) - techBefore - 0.10) < 1e-9 &&
         r.desc.includes("+10%");
+    if (r.kind === "weapon")
+      effectOk = (g.save.weaponLv[r.weaponId] ?? 0) ===
+          weaponLvBefore + r.weaponLv &&
+        r.desc.includes(`段階 +${r.weaponLv}`);
     check(`報酬 ${r.name} 表示=付与`, got && !!pop && effectOk,
       `got=${got} pop=${pop?.text ?? "なし"} desc=${r.desc}`);
   }
@@ -115,14 +126,38 @@ for (const id of [1, 2, 3, 4, 5, 6, 7, 8]) {
     const cx = g.px + 17, feet = g.py + 44;
     if (id === 6 && g.grounded && Math.abs(feet - F) < 130 &&
         cx > S + 11500 && cx < S + 12200) {
-      // 6階の煙突は結晶へロープを掛け替えて登り、西へ越える
-      for (let j = 0; j < 240 && g.px + 17 < S + 12080; j++)
+      // 6階の煙突は結晶なしで地形へロープを掛けて登り、
+      // 西へ越える (2026-12-27): 煙突の東壁際で跳び、
+      // ↑を押したまま攻撃キーで真上の休み棚へ掛け、
+      // 巻き取って離れ、西へ跳び移る。
+      for (let j = 0; j < 240 && g.px + 17 < S + 12060; j++)
         step(g, { right: true });
-      for (let round = 0; round < 4; round++) {
-        step(g, {}); g.ropeCdUntil = 0; step(g, { attack: true });
-        for (let j = 0; j < 60 * 2; j++)
-          step(g, { jump: true, left: round >= 3 });
-        step(g, {}); g.ropeCdUntil = 0; step(g, { attack: true });
+      let atkCd = 0, relT = 0;
+      for (let j = 0; j < 60 * 20; j++) {
+        const hNow = F - (g.py + 44), cxNow = g.px + 17 - S;
+        if (cxNow < 11700 && hNow > 900) break;
+        if (atkCd > 0) atkCd--;
+        if (relT > 0) {
+          // 離して押し直し、空中ジャンプで休み棚へ移る
+          relT--;
+          step(g, { left: true, jump: relT === 0 });
+          continue;
+        }
+        if (g.ropeAnchor) {
+          if (g.ropeLen <= 70 || hNow > 1060) {
+            step(g, { left: true, jump: false, attack: true });
+            atkCd = 8; relT = 3;
+          } else step(g, { jump: true });
+        } else if (g.grounded && hNow < 100) {
+          step(g, { left: true, jump: true });
+        } else if (g.grounded) {
+          // 休み棚の上: 西へ跳んで煙突を越える
+          step(g, { left: true, jump: true });
+        } else {
+          step(g, { left: hNow > 900, jump: true,
+            attack: atkCd === 0 && g.vy > -120 && hNow < 900 });
+          if (g.ropeAnchor) atkCd = 8;
+        }
       }
       // 頂上から西へ跳び降りて地上へ戻る
       for (let j = 0; j < 60 * 6; j++)
@@ -282,23 +317,30 @@ const rival = (time: number) => ({
   }
 }
 
-// ---- ロープ: 実入力で掛けて登り切り、振り・解除 ----
+// ---- ロープ: 実入力で地形へ掛けて登り切り、振り・解除 ----
+// 結晶はなく、掛け先は地形そのもの (2026-12-27)。
+// 1階左棚 (x24..304, h970) の下から↑+攻撃キーで
+// 真上へ掛ける。
 {
   const g = makeGame(ALL_TECHS);
-  const anchors = g.ropeAnchors().filter((a: any) => a.y < 700 - 3 * 1950);
-  const a = anchors[0];
-  place(g, a.x, a.y + 430, 0);
-  g.py = a.y + 430 - 44; g.grounded = false;
-  check("掛かる結晶が事前に分かる", !!g.ropeTarget(), "");
-  step(g, { attack: true }); // Fキー相当の実入力
-  check("攻撃入力でロープが掛かる", !!g.ropeAnchor, "");
+  check("結晶の物体が0個", g.ropeAnchors().length === 0, "");
+  place(g, 1560, 700, 720);
+  g.grounded = false;
+  step(g, { jump: true });
+  const target = g.ropeTarget();
+  check("掛かる地形が事前に分かる",
+    !!target && Math.abs(target.y - (700 - 970)) < 60,
+    `掛け先=${JSON.stringify(target && [Math.round(target.x), Math.round(target.y)])}`);
+  step(g, { jump: true, attack: true }); // Fキー相当の実入力
+  check("攻撃入力でロープが地形へ掛かる", !!g.ropeAnchor, "");
+  const anchor = { ...g.ropeAnchor };
   let minDist = 1e9;
   for (let i = 0; i < 60 * 4; i++) {
     step(g, { jump: true });
     minDist = Math.min(minDist,
-      Math.hypot(g.px + 17 - a.x, g.py + 22 - a.y));
+      Math.hypot(g.px + 17 - anchor.x, g.py + 22 - anchor.y));
   }
-  check("↑押し続けで結晶まで登り切れる",
+  check("↑押し続けで掛け先まで登り切れる",
     minDist < 110, `minDist=${Math.round(minDist)} attached=${!!g.ropeAnchor}`);
   // 離して押し直すと跳んで離れる
   for (let i = 0; i < 10; i++) step(g, {});
@@ -306,9 +348,10 @@ const rival = (time: number) => ({
   check("離して押し直すと跳んで離れる",
     !g.ropeAnchor && g.vy < -300, `vy=${Math.round(g.vy)}`);
   // 振りと攻撃入力での解除
-  place(g, a.x, a.y + 430, 0);
-  g.py = a.y + 430 - 44; g.grounded = false; g.ropeCdUntil = 0;
-  step(g, { attack: true });
+  place(g, 1560, 700, 720);
+  g.grounded = false; g.ropeCdUntil = 0;
+  step(g, { jump: true });
+  step(g, { jump: true, attack: true });
   const x0 = g.px;
   for (let i = 0; i < 60; i++) step(g, { right: true });
   check("ロープ中に横へ振れる", Math.abs(g.px - x0) > 30,

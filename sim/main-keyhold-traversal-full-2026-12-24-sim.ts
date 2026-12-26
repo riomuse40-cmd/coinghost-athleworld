@@ -140,7 +140,9 @@ function makeDriver(g: any) {
 // 跳びではない。向き反転で先読み目標が即時反転した
 // ときは狐が数pxしか動かないのにカメラが31-55px
 // 跳んだ（是正前実測）。超過12pxを上限とする。
-const CAM_EXCESS_MAX = 12;
+// 本体の上限は狐の移動+720px/s (60Hzで12px)+描画格子
+// 1デバイスpx分 (390幅で約1.7px、1280幅で約1.0px)。
+const CAM_EXCESS_MAX = 12 + 1.8;
 
 // 棚を順に登る操縦。出荷コードの自動操縦
 // （autoWaypointInputの汎用モード）と同じ押し方:
@@ -285,7 +287,7 @@ function driveTo(
       } else if (g.ropeAnchor) {
         jump = true;
         rdir = cx > centerX + 7 ? -1 : cx < centerX - 7 ? 1 : 0;
-        if (g.ropeLen <= 100) {
+        if (g.ropeLen <= 70) {
           attack = ropeRel === 0;
           if (attack) ropeRel = 8;
           jump = false;
@@ -294,9 +296,13 @@ function driveTo(
         jump = true;
         rdir = cx < centerX - 30 ? 1 : cx > centerX + 30 ? -1 : 0;
       } else {
-        attack = ropeRel === 0;
+        // ↑を押したまま攻撃キーで真上へ掛ける
+        // (2026-12-27: 横向き狙いは横壁の低い面に掛かり
+        // 巻き取りが止まった。結晶はない)
+        jump = true;
+        attack = ropeRel === 0 && g.vy > -120;
         if (attack) ropeRel = 8;
-        rdir = cx > centerX + 7 ? -1 : cx < centerX - 7 ? 1 : 0;
+        rdir = 0;
       }
       prevJump = jump;
       step(g, { left: rdir < 0, right: rdir > 0, jump, attack });
@@ -612,10 +618,11 @@ const scene = G.buildWorld();
   check("新規状態で決闘・転生・試し跳びの庭が未開放",
     !g.duelUnlocked() && !g.rebirthUnlocked() && !g.practiceUnlocked());
   const stair = scene.doors.find(
-    (d: any) => d.kind === "stair" && d.opensWhenCleared === 1);
-  check("新規状態で1階の階段は施錠（二段ジャンプが条件）",
-    !!stair && g.doorLocked(stair) === true && g.districtId === 1,
-    `stair=(${stair?.x},${stair?.y})`);
+    (d: any) => d.kind === "stair");
+  check("新規状態で接触移動の階段が無く、登りは技ゲート",
+    !stair && g.districtId === 1 &&
+    (G.CLIMB_ATHLETIC ?? []).length === 6,
+    `stair=${!!stair}`);
   check("黒ポリゴン遮蔽が復活していない",
     !/wallShadow|shadowPolygon|黒い多角形/.test(gameSrc));
   // 壁の向こうは映らない（2026-12-25: 遮蔽クリップ廃止、
@@ -661,11 +668,10 @@ const scene = G.buildWorld();
      [1050, 360], [1210, 490], [1260, 620], [1440, 760]],
     () => g.save.stats.clears > 0);
   // 工房の画廊→上段ブロック上→左棚→屋根の柱→階段
+  const climbDef = G.CLIMB_ATHLETIC.find((t: any) => t.floor === 1);
   const ok = okCourse && climbRoute(g, d, 1400, 700,
-    [[420, 285], [664, 428, "gapjump"], [522, 720], [320, 850],
-     [164, 970], [455, 1030], [800, 1062],
-     [862, 1230], [1035, 1160], [1130, 1110],
-     [1150, 1062]], () => g.districtId === 2);
+    [[420, 285], [664, 428, "gapjump"],
+     ...climbDef.route.slice(1)], () => g.districtId === 2);
   for (let i = 0; i < 180; i++) d.step({});
   d.release();
   check("二段ジャンプ取得後の登階で2階の床に立つ",

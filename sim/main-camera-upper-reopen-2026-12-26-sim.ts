@@ -450,11 +450,19 @@ function pilot(g: any, floor: number,
       // ブロック真下では頭を打つだけなので、横へ出てから跳ぶ
       left = true; right = false;
     }
-    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80) attack = true;
+    // ロープは結晶なしで地形へ (2026-12-27): 攻撃キーを
+    // 押しっぱなしにすると掛けては離れるを繰り返すので、
+    // 6フレームに1回だけ押す。巻き取り切ったら離して
+    // 棚へ跳び移る (現行の登り操縦と同じ)。
+    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80)
+      attack = i % 6 === 0;
+    if (mode === "rope" && g.ropeAnchor &&
+        (g.ropeLen <= 90 || p.h() > wp[1] - 30))
+      attack = i % 6 === 3;
     if (mode === "chimney5" || mode === "chimney6") {
       if (g.ropeAnchor) {
         jump = true;
-        if (g.ropeLen <= 45 && p.h() < wp[1] - 120) { attack = true; jump = false; }
+        if (g.ropeLen <= 80 && p.h() < wp[1] - 120) { attack = true; jump = false; }
         // ロープ上端では離して押し直し、棚へ跳び移る
         // (2026-12-26: 押し続けの壁キック救済はもうない)
         else if (p.h() > wp[1] - 90) jump = !held;

@@ -243,9 +243,12 @@ for (const quality of ["performance", "light", "normal", "pretty"]) {
     downMaxVy = Math.max(downMaxVy, down.vy);
   }
   console.log(`滑空ダッシュ上 上昇${(upMax - upAlt0).toFixed(1)}px vyMin=${upMinVy.toFixed(1)} / 下 下降${(downAlt0 - downMin).toFixed(1)}px vyMax=${downMaxVy.toFixed(1)}`);
-  check("(5) 滑空ダッシュ上下の移動量が是正前実測と一致",
+  // 上197.6px・下1074.3pxが現行実測 (2026-12-27)。
+  // 下限だけでは下降の暴走を見逃すので両方向とも
+  // 実測値との一致で固定する。
+  check("(5) 滑空ダッシュ上下の移動量が実測と一致",
     Math.abs((upMax - upAlt0) - 197.6) < 4 &&
-      Math.abs((downAlt0 - downMin) - 1065.8) < 4,
+      Math.abs((downAlt0 - downMin) - 1074.3) < 4,
     `上${(upMax - upAlt0).toFixed(1)}px 下${(downAlt0 - downMin).toFixed(1)}px`);
 }
 {

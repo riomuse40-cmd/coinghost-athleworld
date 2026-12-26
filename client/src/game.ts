@@ -12429,13 +12429,16 @@ private bubbleCache: {
       }
       const attempt = a.wi % 6;
       right = true;
-      if (this.grounded && h > 930 && cx > 855 + attempt * 12) jump = true;
+      // 雲 (h960) の上では跳ばない: 屋根裏 (h1040) まで
+      // 頭の余地が36pxしかなく、跳ぶと頭を打って滑空が
+      // 開かない。東へ走り出て落ちながら空中ジャンプする。
+      if (this.grounded && h > 930) jump = false;
       else if (!this.grounded && !this.gliding &&
-          this.vy > -40 + attempt * 90 &&
+          this.vy > -220 + attempt * 60 &&
           this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (!this.grounded && !this.gliding &&
-          this.airJumps >= this.airJumpMax && this.vy > 160) {
+          this.airJumps >= this.airJumpMax && this.vy > 60) {
         jump = a.stepIdx % 2 === 0; // pulse: held jump never opens glide
       } else if (this.gliding) {
         if (cx < 1150) {
@@ -12497,7 +12500,7 @@ private bubbleCache: {
         // 上端に近ければ離して着地棚へ跳び移る。
         if (h < topH - 170) {
           attack = a.rel === 0;
-          if (attack) a.rel = 8;
+          if (attack) a.rel = 3;
           jump = false;
         } else if (h > topH - 170) {
           // top crystal: release and air-jump onto the
@@ -12510,14 +12513,16 @@ private bubbleCache: {
       jump = true;
       right = cx < centerX - 30; left = cx > centerX + 30;
     } else if (h > topH - 170) {
-      // released at the top crystal: air-jump onto the
-      // landing instead of re-throwing the rope
-      jump = true;
-      left = cx > centerX - 60; right = cx < centerX - 140;
+      // 巻き取り切って離れたら、押し直して空中ジャンプで
+      // 着地棚へ移る (押しっぱなしでは跳ばない)
+      jump = a.stepIdx % 2 === 0;
+      left = cx > centerX - 100; right = cx < centerX - 180;
     } else {
-      attack = a.rel === 0;
+      // ↑を押したまま攻撃キーで真上へ掛ける (2026-12-27:
+      // 横向き狙いは煙突の横壁の低い面に掛かり止まった)
+      jump = true;
+      attack = a.rel === 0 && this.vy > -120;
       if (attack) a.rel = 8;
-      left = cx > centerX + 7; right = cx < centerX - 7;
     }
     a.held = jump;
     return { left, right, jump, attack };
@@ -12528,6 +12533,14 @@ private bubbleCache: {
     if (h > 885) {
       const a = this.auto as AutoState;
       a.held = false;
+      // 真上狙いのロープは壁の天面に掛かり、着地棚より
+      // 上で吊り止まる。離してから棚へ歩く (2026-12-27)
+      if (this.ropeAnchor) {
+        if (a.rel > 0) a.rel -= 1;
+        const attack = a.rel === 0;
+        if (attack) a.rel = 8;
+        return { attack, right: cx < 1470 };
+      }
       return { left: cx > 1500, right: cx < 1470 };
     }
     return this.autoRopeInput(cx, h, 1399, 900);
@@ -19370,7 +19383,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (side !== 0 && i.down) return side > 0 ? -0.12 : Math.PI + 0.12;
     if (side !== 0) return side > 0 ? -0.95 : Math.PI + 0.95;
     if (i.jump && !i.down)
-      return -Math.PI / 2 + this.facing * 0.22;
+      // 真上 (2026-12-27): 向きへ少し傾けると、煙突の
+      // 中では横壁の低い面に掛かり、巻き取りが壁際で
+      // 止まって登れなかった。↑だけは真上へ掛ける。
+      return -Math.PI / 2;
     if (this.time - this.pointerAimAt < 4) return this.aimAngle;
     return this.facing > 0 ? -0.95 : Math.PI + 0.95;
   }

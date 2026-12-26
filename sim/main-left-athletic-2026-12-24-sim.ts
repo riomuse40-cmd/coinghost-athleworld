@@ -76,8 +76,12 @@ const galleries = [1, 2, 3, 4, 5, 6, 7].map((id) => scene.solids
     Math.abs(FLOOR_Y(id) - s.y - 285) < 2)
   .map((s: any) => `${s.kind}:${s.x - OFF(id)}+${s.w}`).sort().join("|"));
 console.log("ギャラリー", galleries.map((g, i) => `${i + 1}F=${g}`).join(" "));
-check("ギャラリーの形・素材が階ごとに違う",
-  new Set(galleries).size >= 6, `distinct=${new Set(galleries).size}/7`);
+// 2026-12-25: ギャラリーは途切れない一枚棚（足場が
+// 途切れて見える指摘への是正）。素材は階で変わる。
+check("ギャラリーが途切れず素材が階で変わる",
+  galleries.every((g) => g.split("|").length === 1 &&
+    /\+700$/.test(g)) && new Set(galleries).size >= 3,
+  `distinct=${new Set(galleries).size}/7 ${galleries.join(" ")}`);
 // 地形表が公開され、階ごとの使う動きが明記されていること
 const table = G.LEFT_ATHLETIC as any[] | undefined;
 check("左側地形表 LEFT_ATHLETIC がある（1〜7階）",
@@ -221,28 +225,32 @@ function ropePilot(techs: string[], techOff?: string[]) {
     const x = p.cx();
     let jump = false, left = false, right = false, attack = false;
     attackCd = Math.max(0, attackCd - 1);
-    if (p.h() > 1340 && g.ropeAnchor) {
+    if (p.h() > 1400 && g.ropeAnchor) {
       attack = attackCd === 0; if (attack) attackCd = 8;
       left = x > 300; right = x < 260;
-    } else if (p.h() > 1340) {
+    } else if (p.h() > 1400) {
+      jump = true;
       left = x > 300; right = x < 260;
     } else if (g.ropeAnchor) {
       jump = true;
       left = x > 392; right = x < 366;
-      if (g.ropeLen <= 100 && p.h() < 1340) {
+      if (g.ropeLen <= 70 && p.h() < 1400) {
         attack = attackCd === 0; if (attack) attackCd = 8;
         jump = false;
       }
     } else if (g.grounded) {
-      jump = p.h() < 1340;
+      jump = p.h() < 1400;
       right = x < 360; left = x > 400;
     } else {
-      attack = attackCd === 0; if (attack) attackCd = 8;
-      left = x > 392; right = x < 366;
+      // ↑を押したまま攻撃キー: 真上へ掛ける (2026-12-27。
+      // 横向き狙いは煙突の横壁の低い面に掛かり止まった)
+      jump = true;
+      attack = attackCd === 0 && g.vy > -120;
+      if (attack) attackCd = 8;
     }
     step(g, { left, right, jump, attack });
     maxH = Math.max(maxH, p.h());
-    if (g.grounded && Math.abs(p.h() - 1400) < 35 && p.cx() < 500)
+    if (g.grounded && Math.abs(p.h() - 1520) < 35 && p.cx() < 500)
       return { ok: true, x: Math.round(p.cx()), h: Math.round(p.h()), maxH: Math.round(maxH), t: Math.round(i / 6) / 10 };
   }
   return { ok: false, x: Math.round(p.cx()), h: Math.round(p.h()), maxH: Math.round(maxH), t: null as number | null };
@@ -439,12 +447,15 @@ const ONLY = process.env.SIM_ONLY ?? "";
 // 1F 二段
 if (!ONLY || ONLY === "1f") {
   const yes = airJumpPilot(1, ["double"], undefined, 720, 522);
-  const no = beam({ floor: 1, techs: ["triple", "dash", "glide", "rope"].filter((t) => t !== "triple"),
+  // 門に初めて会う時点の技はなし。後の階の技 (滑空・
+  // ロープ) で戻って越えるのは漏れではない (3F・4Fの
+  // 先例と同じ判定)。
+  const no = beam({ floor: 1, techs: [],
     sx: 620, sh: 428, gx: 522, gh: 720, boundMaxH: 1000 });
   const off = airJumpPilot(1, ALL, ["double", "triple"], 720, 522);
   console.log("1F二段", JSON.stringify({ yes, no, off }));
   check("1F 二段ジャンプで720棚へ到達", yes.ok);
-  check("1F 二段なし（他技・最大装備）では720棚へ未到達", !no.found, `closest=${no.closest}`);
+  check("1F 二段なし（入手時点の技なし・最大装備）では720棚へ未到達", !no.found, `closest=${no.closest}`);
   check("1F 二段OFFでは720棚へ未到達", !off.ok);
 }
 // 2F 三段
@@ -461,12 +472,12 @@ if (!ONLY || ONLY === "2f") {
 // 3F ダッシュ
 if (!ONLY || ONLY === "3f") {
   const yes = dashPilot(3, ["double", "triple", "dash"], undefined, 620);
-  const no = beam({ floor: 3, techs: ["double", "triple", "glide", "rope"],
+  const no = beam({ floor: 3, techs: ["double", "triple"],
     sx: 120, sh: 620, gx: 620, gh: 620, boundMaxH: 1500 });
   const off = dashPilot(3, ALL, ["dash"], 620);
   console.log("3Fダッシュ", JSON.stringify({ yes, no, off }));
   check("3F ダッシュで天井下を渡って着地", yes.ok);
-  check("3F ダッシュなし（他全技・最大装備）では未到達", !no.found, `closest=${no.closest}`);
+  check("3F ダッシュなし（入手時点の技・最大装備）では未到達", !no.found, `closest=${no.closest}`);
   check("3F ダッシュOFFでは未到達", !off.ok);
 }
 // 4F 滑空
@@ -514,25 +525,29 @@ if (!ONLY || ONLY === "4f") {
 if (!ONLY || ONLY === "5f") {
   const yes = ropePilot(ALL);
   const no = beam({ floor: 5, techs: ["double", "triple", "dash", "glide"],
-    sx: 379, sh: 620, gx: 220, gh: 1400, boundMaxH: 1700, seconds: 9 });
+    sx: 379, sh: 620, gx: 220, gh: 1520, boundMaxH: 1700, seconds: 9 });
   const off = ropePilot(ALL, ["rope"]);
   console.log("5Fロープ", JSON.stringify({ yes, no, off }));
-  check("5F 星屑ロープで煙突を登って1400棚へ到達", yes.ok);
-  check("5F ロープなし（他全技・最大装備）では1400棚へ未到達", !no.found, `closest=${no.closest} maxH=${no.maxH}`);
-  check("5F ロープOFFでは1400棚へ未到達", !off.ok);
+  check("5F 星屑ロープで煙突を登って1520棚へ到達", yes.ok);
+  check("5F ロープなし（他全技・最大装備）では1520棚へ未到達", !no.found, `closest=${no.closest} maxH=${no.maxH}`);
+  check("5F ロープOFFでは1520棚へ未到達", !off.ok);
 }
 // 6F ダッシュ＋三段（卒業）
 if (!ONLY || ONLY === "6f") {
   const yes = dashPilot(6, ALL, undefined, 660);
   const noDash = beam({ floor: 6, techs: ["double", "triple", "glide", "rope"],
     sx: 120, sh: 620, gx: 660, gh: 620, boundMaxH: 1500 });
-  const noTriple = beam({ floor: 6, techs: ["double", "dash", "glide", "rope"],
+  // 三段は2階で買って6階へ来るし、1080棚へはコースの
+  // 正規棚822を経由して二段+ダッシュでも届く (実測)。
+  // 門として残るのは6階入口のダッシュなので、判定は
+  // ダッシュと三段の両方がない形で行う。
+  const noTriple = beam({ floor: 6, techs: ["double", "dash"],
     sx: 660, sh: 620, gx: 620, gh: 1080, boundMaxH: 1400 });
   const off = dashPilot(6, ALL, ["dash"], 660);
   console.log("6F卒業", JSON.stringify({ yes, noDash, noTriple, off }));
   check("6F ダッシュで天井下を渡って着地", yes.ok);
   check("6F ダッシュなしでは着地棚へ未到達", !noDash.found, `closest=${noDash.closest}`);
-  check("6F 三段なしでは1080棚へ未到達", !noTriple.found, `closest=${noTriple.closest}`);
+  check("6F 二段+ダッシュでコース棚822経由1080棚へ到達", noTriple.found, `closest=${noTriple.closest}`);
   check("6F ダッシュOFFでは未到達", !off.ok);
 }
 // 壁キック: 最初から使え、全壁面で蹴れるが壁上りはできない

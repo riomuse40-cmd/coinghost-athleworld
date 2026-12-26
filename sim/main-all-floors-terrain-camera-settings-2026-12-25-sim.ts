@@ -69,7 +69,12 @@ for (let id = 1; id <= 6; id++) {
   const shelves = left.shelves.length + upper.shelves.length +
     climb.shelves.length + (branch?.shelves.length ?? 0);
   const movers = left.movers.length + (branch?.movers.length ?? 0);
-  check(`${id}F 登りの棚が18枚以上`, shelves >= 18, `shelves=${shelves}`);
+  // 正規ルート以外の足場を消した (2026-12-27) 現行形の
+  // 棚数を階ごとに正確に固定する (上限なしの「16枚以上」
+  // では無駄棚の復活を見逃す)。
+  const expectShelves = [19, 16, 16, 16, 19, 17][id - 1];
+  check(`${id}F 登りの棚が${expectShelves}枚（正規ルートのみ）`,
+    shelves === expectShelves, `shelves=${shelves}`);
   check(`${id}F 登りに動く足場がある`, movers >= 1, `movers=${movers}`);
   check(`${id}F 登りに分岐と行き止まりがある`,
     (branch?.deadEnds.length ?? 0) >= 1 &&
