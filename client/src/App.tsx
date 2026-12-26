@@ -8028,7 +8028,7 @@ export function App() {
                   <li>ダッシュ：Shiftキー</li>
                   <li>滑空：空中で上キーを押し直して翼を開く、下キーで急降下</li>
                   <li>壁キック：二段・三段ジャンプを使い切ったあと、空中で壁に触れた状態で上キーを押し直す（最初から使える移動補助）</li>
-                  <li>星屑ロープ：結晶の近くでFキー／Cキー</li>
+                  <li>星屑ロープ：光る結晶の近くでFキー／Cキー。点線で結ばれた結晶に掛かる。上キーを押し続けると登り、左右キーで振れる。登り切ってFキーで上の結晶へ乗り換え、振れている最中にFキーで離れる。案内広場の結晶で練習できる</li>
                   {(hud?.duelFound || hud?.practiceUnlocked) && (
                   <li>武器の攻撃：Fキー／Cキー（{hud?.duelFound ? "決闘" : ""}{hud?.duelFound && hud?.practiceUnlocked ? "と" : ""}{hud?.practiceUnlocked ? "試し跳びの庭" : ""}だけ）</li>
                   )}
