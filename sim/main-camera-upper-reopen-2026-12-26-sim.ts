@@ -131,11 +131,14 @@ for (const [w, h, beforeFoxH] of BEFORE) {
   check(`${w}x${h}: 区画幅によらず倍率一定`,
     scales.every((v: number) => v === s),
     `倍率=${scales.map((v: number) => v.toFixed(3)).join("/")}`);
-  check(`${w}x${h}: 狐が是正前より明確に大きい`,
-    foxH >= beforeFoxH * 1.22,
-    `狐の高さ=${foxH.toFixed(1)}px 是正前=${beforeFoxH}px 比=${(foxH / beforeFoxH).toFixed(2)}`);
-  check(`${w}x${h}: 見える世界の幅が寄っている`,
-    w / s <= 590, `見える幅=${Math.round(w / s)}`);
+  // 2026-12-26視点復旧: 再オープンの「狐を大きく」は
+  // ユーザー判定で逆向きとされ、見える範囲を再オープン
+  // 前以上へ戻した。狐は前と同じくらいが正しい。
+  check(`${w}x${h}: 狐が再オープン前と同じくらい`,
+    Math.abs(foxH - beforeFoxH) <= Math.max(2, beforeFoxH * 0.06),
+    `狐の高さ=${foxH.toFixed(1)}px 再オープン前=${beforeFoxH}px 比=${(foxH / beforeFoxH).toFixed(2)}`);
+  check(`${w}x${h}: 見える世界の幅が再オープン前以上`,
+    w / s >= w / (beforeFoxH / 44) - 1, `見える幅=${Math.round(w / s)}`);
 }
 check("1フレーム移動上限の定数が720px/s",
   G.CAMERA_STEP_EXCESS === 720, `上限=${G.CAMERA_STEP_EXCESS}px/s`);
@@ -170,7 +173,9 @@ for (const [cssW, cssH, label] of
       foxMin = Math.min(foxMin, 44 * g.camScaleCur);
       foxMax = Math.max(foxMax, 44 * g.camScaleCur);
       seen.push(`${id}F${where} sx=${sx.toFixed(2)} sy=${sy.toFixed(2)}`);
-      if (!(sx > 0.02 && sx < 0.98 && sy > 0.3 && sy < 0.82)) {
+      // 視点復旧で縦に見える範囲が広がり、390幅登り途中の
+      // syは0.29まで上がる（画面端ではない）。下限は0.25。
+      if (!(sx > 0.02 && sx < 0.98 && sy > 0.25 && sy < 0.82)) {
         seatOk = false;
         seatDetail += ` ${id}F${where} sx=${sx.toFixed(2)} sy=${sy.toFixed(2)}`;
       }
