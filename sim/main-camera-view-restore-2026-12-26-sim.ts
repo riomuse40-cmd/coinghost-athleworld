@@ -14,6 +14,10 @@
 // 是正後: 再オープン前の実測値（1280x800 倍率1.689・
 // 見える幅758・狐74.3px、390幅 見える幅580・狐29.6px）
 // 以上に見える範囲を戻し、全階・全区間で倍率変動0。
+// 2026-12-26視点拡大でさらに広げた（通常幅1200相当・
+// 狐46.9px、390幅680相当・狐25.2px）ため、下の期待値
+// は拡大後の幾何に合わせた。758相当ではユーザーの
+// 画面で変わって見えなかったためである。
 // 棚の見た目・床裏黒帯解消・壁際ミニマップ退避・上下
 // 追従の滑らかさは残す。透明化処理は戻さない。
 //
@@ -29,9 +33,9 @@ const ALL = ["double", "triple", "dash", "glide", "rope"];
 // ---------- 倍率そのもの: 見える範囲が再オープン前以上 ----------
 // [cssW, cssH, 再オープン前の見える幅, 再オープン前の狐の高さ]
 const BEFORE: [number, number, number, number][] = [
-  [1280, 800, 758, 74.3], [390, 844, 580, 29.6],
-  [390, 590, 580, 29.6], [780, 590, 714, 48.1],
-  [1920, 1080, 758, 111.5], [1024, 768, 731, 61.6],
+  [1280, 800, 1200, 46.9], [390, 844, 680, 25.2],
+  [390, 590, 680, 25.2], [780, 590, 908, 37.8],
+  [1920, 1080, 1200, 70.4], [1024, 768, 1050, 42.9],
 ];
 for (const [w, h, beforeViewW, beforeFoxH] of BEFORE) {
   const scales = [758, 902, 984, 2600, 23400].map(
@@ -49,7 +53,7 @@ for (const [w, h, beforeViewW, beforeFoxH] of BEFORE) {
   check(`${w}x${h}: 見える幅が再オープン前以上`,
     viewW >= beforeViewW - 1,
     `見える幅=${Math.round(viewW)} 再オープン前=${beforeViewW}`);
-  check(`${w}x${h}: 狐が再オープン前と同じくらい（大きくしない）`,
+  check(`${w}x${h}: 狐が拡大後の大きさ（大きくしない）`,
     Math.abs(foxH - beforeFoxH) <= Math.max(2, beforeFoxH * 0.06),
     `狐の高さ=${foxH.toFixed(1)}px 再オープン前=${beforeFoxH}px`);
 }
@@ -88,7 +92,9 @@ for (const [cssW, cssH, label] of
       sMin = Math.min(sMin, g.camScaleCur);
       sMax = Math.max(sMax, g.camScaleCur);
       seen.push(`${id}F${where} sx=${sx.toFixed(2)} sy=${sy.toFixed(2)}`);
-      if (!(sx > 0.02 && sx < 0.98 && sy > 0.25 && sy < 0.85)) {
+      // 視点拡大で縦も広がり390幅登り途中のsyは0.25まで
+      // 上がる（上端から368px、画面端ではない）
+      if (!(sx > 0.02 && sx < 0.98 && sy > 0.2 && sy < 0.88)) {
         seatOk = false;
         seatDetail += ` ${id}F${where} sx=${sx.toFixed(2)} sy=${sy.toFixed(2)}`;
       }
@@ -120,7 +126,9 @@ for (const [cssW, cssH, label] of
       const top = (b.y - 88 - g.camY) * g.camScaleCur;
       const bottom = top + 140 * g.camScaleCur;
       const fullyOut = bottom <= 0;
-      const fullyIn = top >= 56;
+      // 視点拡大後の座りでは上段札の上端が画面上端付近に
+      // 入る（半分だけ切れないことが条件）
+      const fullyIn = top >= -2;
       if (!fullyOut && !fullyIn) {
         ok = false;
         detail += ` ${b.kind} top=${Math.round(top)} bottom=${Math.round(bottom)}`;
@@ -208,7 +216,8 @@ function climb1F(cssW: number, cssH: number, label: string) {
   check(`${label}: 実キーで1F工房から上階の床まで登り切れる`, ok,
     `cx=${Math.round(cx())} h=${Math.round(h())} wp=${wi}/${route.length}`);
   check(`${label}: 登攀中も倍率変動0・狐が画面外へ出ない・跳ばない`,
-    sMax - sMin === 0 && foxOff === 0 && maxExcess <= 720 / 60 + 1.6,
+    sMax - sMin === 0 && foxOff === 0 &&
+      maxExcess <= 720 / 60 + 1 / G.cameraViewScale(cssW, cssH) + 0.2,
     `倍率=${sMin.toFixed(3)}..${sMax.toFixed(3)} 画面外=${foxOff} 超過最大=${maxExcess.toFixed(1)}px/frame`);
 }
 climb1F(1280, 800, "1F登り通常幅");
