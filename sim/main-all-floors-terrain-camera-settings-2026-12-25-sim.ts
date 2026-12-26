@@ -198,11 +198,14 @@ check("足場下の三角印がない", !gameSrc.includes("drawDropMarks("));
 check("区画幅に合わせるカメラ倍率の関数がある",
   typeof G.cameraViewScale === "function");
 if (typeof G.cameraViewScale === "function") {
-  // 1280x720・工房側区画（幅758）: 視界が区画に収まり、
-  // 結界壁際の狐が画面端（右端・ミニマップ下）へ寄らない
+  // 2026-12-26視点拡大: 1280x720で見える幅1200相当
+  // （758相当ではユーザーの画面で変わって見えなかった）。
+  // 結界内区画902より広い分は壁面で覆い、壁の向こうは
+  // 映さない。
   const scale = G.cameraViewScale(1280, 720, 758);
   const viewW = 1280 / scale;
-  check("広い窓でも視界が区画幅に収まる", viewW <= 758 + 1,
+  check("広い窓で見える幅が1150〜1250相当",
+    viewW >= 1150 && viewW <= 1250,
     `viewW=${Math.round(viewW)}`);
   const bounds = G.cameraCompartmentBounds({
     districtId: 3, px: 920 + 700, py: FLOOR_Y(3) - 44,
@@ -220,17 +223,20 @@ if (typeof G.cameraViewScale === "function") {
   const climbCam = G.clampCameraToBounds(
     920 + 520 - viewW / 2, FLOOR_Y(3) - 400, viewW, 720 / scale, bounds);
   const climbFrac = (920 + 520 - climbCam.x) / viewW;
-  check("登りの棚では狐が画面中央寄り",
-    climbFrac > 0.3 && climbFrac < 0.75,
+  // 西区画は見える幅より狭く画面が固定されるため、登りの
+  // 棚の狐は右寄り（0.80）になる。画面端ではなく、壁際
+  // ではミニマップが退避する位置である。
+  check("登りの棚では狐が画面端へ押し込まれない",
+    climbFrac > 0.3 && climbFrac < 0.85,
     `frac=${climbFrac.toFixed(2)}`);
   check("壁の向こう側が見えない",
     cam.x + viewW <= bounds.x1 + 1,
     `camRight=${Math.round(cam.x + viewW)} bound=${bounds.x1}`);
-  // 390幅は2026-12-26視点復旧で再オープン前へ戻った
-  // （見える幅450→580、狐38.1px→29.6px。視点は見える
-  // 範囲のことであり狐を大きくするズームインではない）
+  // 390幅も2026-12-26視点拡大で見える幅580→680相当へ
+  // 広がった（狐29.6px→25.2px。札の文字は約10pxで、
+  // 近くの品は吹き出しが大きく読める）
   const phone = G.cameraViewScale(390, 844, 758);
-  check("390幅の倍率は復旧した視点どおり", Math.abs(phone - 390 / 580) < 0.02,
+  check("390幅の倍率は拡大した視点どおり", Math.abs(phone - 390 / 680) < 0.02,
     `scale=${phone.toFixed(3)}`);
   check("描画が区画倍率を使う", gameSrc.includes("cameraViewScale("));
 }
