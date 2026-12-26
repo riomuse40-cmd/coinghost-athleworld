@@ -7178,8 +7178,8 @@ export interface ExploreTerrainDef {
 export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
   { floor: 1, move: "広い石の段丘を二段ジャンプで登る",
     shelves: [
-      [300, 150, 420, "platform"], [900, 260, 380, "platform"],
-      [1500, 150, 420, "platform"],
+      [260, 150, 270, "platform"], [560, 262, 215, "platform"],
+      [830, 158, 300, "platform"],
       [9160, 282, 720, "platform"], [10300, 360, 360, "platform"],
       [10700, 669, 560, "platform"], [11400, 420, 380, "platform"],
       [15780, 322, 340, "platform"],
@@ -7198,8 +7198,8 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     movers: [[15000, 880, 800, 0, 190, 5.2, 0.7]] },
   { floor: 2, move: "狭い雲の跳び石を三段ジャンプで渡る",
     shelves: [
-      [260, 140, 260, "cloud"], [760, 280, 220, "cloud"],
-      [1280, 140, 260, "cloud"], [1800, 260, 200, "cloud"],
+      [250, 142, 215, "cloud"], [540, 268, 175, "cloud"],
+      [800, 150, 235, "cloud"], [1800, 260, 200, "cloud"],
       [9230, 322, 580, "cloud"], [10250, 420, 190, "cloud"],
       [10860, 730, 300, "cloud"], [11500, 380, 200, "cloud"],
       [15800, 282, 360, "cloud"],
@@ -7216,8 +7216,8 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     movers: [[15200, 900, 0, -260, 170, 4.6, 1.1]] },
   { floor: 3, move: "長い氷の橋をダッシュで渡る",
     shelves: [
-      [240, 130, 520, "ice"], [1100, 240, 420, "ice"],
-      [1750, 130, 380, "ice"],
+      [240, 132, 300, "ice"], [575, 248, 225, "ice"],
+      [815, 140, 300, "ice"],
       [9180, 262, 720, "ice"], [10200, 300, 640, "ice"],
       [10680, 611, 700, "ice"], [11800, 320, 760, "ice"],
       [15820, 302, 380, "ice"], [15780, 800, 560, "ice"],
@@ -7234,8 +7234,8 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     movers: [[14600, 860, 1100, 0, 200, 6.0, 0.3]] },
   { floor: 4, move: "高い雲棚から滑空で下り棚へ渡る",
     shelves: [
-      [300, 160, 380, "cloud"], [1000, 300, 320, "cloud"],
-      [1650, 160, 360, "cloud"],
+      [270, 162, 265, "cloud"], [565, 292, 210, "cloud"],
+      [835, 168, 295, "cloud"],
       [9200, 342, 640, "cloud"], [10150, 380, 300, "cloud"],
       [10450, 560, 300, "cloud"], [10760, 672, 480, "cloud"],
       [11600, 1020, 400, "cloud"], [15840, 322, 360, "cloud"],
@@ -7253,8 +7253,8 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     movers: [[15050, 760, 0, -340, 180, 4.2, 0.9]] },
   { floor: 5, move: "高い柱の結晶へ星屑ロープを掛けて休み雲へ登る",
     shelves: [
-      [280, 150, 360, "cloud"], [920, 280, 300, "cloud"],
-      [1550, 150, 340, "cloud"],
+      [265, 152, 255, "cloud"], [555, 278, 205, "cloud"],
+      [825, 156, 285, "cloud"],
       [9160, 302, 720, "cloud"], [10280, 440, 300, "cloud"],
       [10740, 733, 520, "cloud"], [11500, 460, 320, "cloud"],
       [15810, 342, 380, "cloud"], [15900, 810, 380, "cloud"],
@@ -7271,8 +7271,8 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     movers: [[15250, 900, 700, 0, 180, 5.6, 1.4]] },
   { floor: 6, move: "煙突を星屑ロープで越えて氷の橋をダッシュで渡る",
     shelves: [
-      [260, 140, 400, "platform"], [980, 270, 340, "platform"],
-      [1620, 140, 360, "platform"],
+      [255, 144, 275, "platform"], [560, 268, 220, "platform"],
+      [835, 150, 305, "platform"],
       [9220, 282, 600, "platform"], [10180, 380, 520, "platform"],
       [10690, 614, 620, "platform"], [15400, 420, 560, "platform"], [15830, 302, 360, "platform"],
       [15885, 805, 400, "platform"], [16490, 260, 280, "platform"],
@@ -7288,8 +7288,8 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     movers: [[15100, 920, 0, -300, 180, 4.8, 0.5]] },
   { floor: 7, move: "雲の回廊を歩いて滑空で下り棚へ渡る",
     shelves: [
-      [300, 170, 420, "cloud"], [1050, 320, 340, "cloud"],
-      [1700, 170, 380, "cloud"],
+      [275, 172, 270, "cloud"], [575, 308, 215, "cloud"],
+      [845, 176, 300, "cloud"],
       [9180, 362, 700, "cloud"], [10260, 520, 360, "cloud"],
       [10730, 675, 540, "cloud"], [11550, 1080, 380, "cloud"],
       [15400, 520, 400, "cloud"], [15820, 362, 380, "cloud"],
@@ -7307,8 +7307,8 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     movers: [[14900, 940, 900, 0, 190, 5.4, 1.9]] },
   { floor: 8, move: "星冠の段丘と柱の結晶を星屑ロープで登る",
     shelves: [
-      [280, 160, 400, "platform"], [980, 300, 340, "platform"],
-      [1600, 160, 380, "platform"],
+      [265, 162, 270, "platform"], [565, 292, 218, "platform"],
+      [840, 166, 298, "platform"],
       [9190, 322, 660, "platform"], [10240, 480, 380, "platform"],
       [10720, 736, 560, "platform"], [11580, 1120, 360, "platform"],
       [15420, 540, 420, "platform"], [15825, 322, 370, "platform"],
@@ -7428,44 +7428,52 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // nothing and shortened nothing
         steps = [];
       } else {
-        // branch lane (2026-12-26 cleanup): five shelves
-        // in a tight rising line — the dense athletic
-        // fork over the ground road, ending high where
-        // the section's hidden coins sleep. The old
-        // three sparse shelves plus low return shelves
-        // over the ground read as clutter, not a fork;
-        // the ground itself is the walked way home, so
-        // no return lane floats over it any more.
-        // Floor 4 descends, as its glide shelves do.
-        // six shelves from a low first step anyone can
-        // hop onto, rising in even strides to the high
-        // end shelf where the hidden coins sleep
+        // branch lane (2026-12-26 cleanup, tightened
+        // 2026-12-26 readability): six shelves in a tight
+        // rising line — the dense athletic fork over the
+        // ground road, ending high where the section's
+        // hidden coins sleep. The ground itself is the
+        // walked way home, so no return lane floats over
+        // it. Spacing ~300 with varied widths and rises:
+        // at the old 420 spacing and one width for every
+        // shelf, the branch entry screen (view 1200 wide)
+        // showed one big flat shelf and a sliver of the
+        // next, and on 3F the 560-wide ice shelves
+        // overlapped into a single slab — the climbing
+        // line and the reward direction did not read.
+        // Now the next two shelves are on screen from the
+        // first shelf, no two shelves share a width or a
+        // rise, and the lane visibly climbs east to the
+        // wide end shelf where the hidden coins sleep.
+        const bw = Math.min(st.w, 270);
         branch = [
-          sh(x0 + 500, 170), sh(x0 + 920, 320),
-          sh(x0 + 1340, 470), sh(x0 + 1760, 620),
-          sh(x0 + 2180, 770),
-          sh(x0 + 2600, 920),
+          sh(x0 + 500, 170, bw),
+          sh(x0 + 800, 300, Math.round(bw * 0.74)),
+          sh(x0 + 1090, 455, Math.round(bw * 0.92)),
+          sh(x0 + 1400, 585, Math.round(bw * 0.68)),
+          sh(x0 + 1690, 745, Math.round(bw * 0.86)),
+          sh(x0 + 2000, 920, bw),
         ];
         returnLane = [];
         steps = [];
         if (index === 1) {
           deadEnd = [
-            sh(10750, 420, Math.round(st.w * 0.75)),
-            sh(11050, 640, Math.round(st.w * 0.7)),
-            sh(11350, 900, Math.round(st.w * 0.65)),
+            sh(10750, 420, Math.round(Math.min(st.w, 300) * 0.9)),
+            sh(11050, 640, Math.round(Math.min(st.w, 300) * 0.68)),
+            sh(11350, 900, Math.round(Math.min(st.w, 300) * 0.98)),
           ];
           movers = [[x0 + 3000, 900, 520, 0, 180, 5.0, 0.3]];
         } else if (index === 2) {
           deadEnd = [
-            sh(16650, 460, Math.round(st.w * 0.75)),
-            sh(16950, 680, Math.round(st.w * 0.7)),
-            sh(17250, 900, Math.round(st.w * 0.65)),
+            sh(16650, 460, Math.round(Math.min(st.w, 300) * 0.9)),
+            sh(16950, 680, Math.round(Math.min(st.w, 300) * 0.68)),
+            sh(17250, 900, Math.round(Math.min(st.w, 300) * 0.98)),
           ];
         } else {
           deadEnd = [
-            sh(22150, 500, Math.round(st.w * 0.75)),
-            sh(22450, 720, Math.round(st.w * 0.7)),
-            sh(22750, 500, Math.round(st.w * 0.65)),
+            sh(22150, 500, Math.round(Math.min(st.w, 300) * 0.9)),
+            sh(22450, 720, Math.round(Math.min(st.w, 300) * 0.68)),
+            sh(22750, 500, Math.round(Math.min(st.w, 300) * 0.98)),
           ];
           movers = [[x0 + 1500, 960, 520, 0, 180, 5.4, 1.1]];
         }
@@ -27770,15 +27778,24 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (i % 11 === 0) star4(g, sx, sy, 4.5);
       else { g.beginPath(); g.arc(sx, sy, 1.4 + rand(i) * 1.4, 0, Math.PI * 2); g.fill(); }
     }
-    // far mountain ring, two silhouette layers with rim light
+    // far mountain ring, two silhouette layers with rim
+    // light. The ridges are opaque and periodic over the
+    // tile width (2026-12-26): translucent fills let the
+    // sun halo show through the middle so the mountain
+    // read as split light/dark at its centre, and the
+    // old non-periodic ridge met its neighbour tile in a
+    // vertical cliff at the seam. One sun, one unbroken
+    // mountain line.
     const ridge = (base: number, amp: number, col: string, seed: number, rim: string) => {
       g.fillStyle = col;
       g.beginPath();
       g.moveTo(0, 512);
       const pts: [number, number][] = [];
       for (let x = 0; x <= 1024; x += 64) {
-        const y = base - amp * (0.35 + 0.65 * Math.abs(
-          Math.sin(x * 0.004 + seed) * Math.cos(x * 0.0017 + seed * 2)));
+        const t = (x / 1024) * Math.PI * 2;
+        const y = base - amp * (0.42 + 0.34 *
+          Math.sin(t * 2 + seed) + 0.24 *
+          Math.sin(t * 5 + seed * 2.7));
         pts.push([x, y]);
         g.lineTo(x, y);
       }
@@ -27790,24 +27807,28 @@ if ((this.save.quality === "auto" || this.normal) &&
       pts.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
       g.stroke();
     };
-    ridge(430, 190, hexA(theme.far, 0.75), 1.7, hexA(theme.accent, 0.35));
-    ridge(478, 130, hexA(theme.deep, 0.85), 4.2, hexA(theme.trim, 0.3));
+    ridge(430, 190, theme.far, 1.7, hexA(theme.accent, 0.35));
+    ridge(478, 130, theme.deep, 4.2, hexA(theme.trim, 0.3));
     // cloud sea along the foot, layered puffs with lit tops
     for (let layer = 0; layer < 3; layer++) {
       const cy = 452 + layer * 26;
       for (let i = 0; i < 14; i++) {
         const cx = (i / 13) * 1024 + (rand(i * 7 + layer * 31) - 0.5) * 70;
         const r = 46 + rand(i * 13 + layer) * 54 - layer * 6;
-        g.fillStyle = layer === 2
-          ? hexA(theme.flat, 0.96) : `rgba(255,255,255,${0.16 + layer * 0.1})`;
-        g.beginPath();
-        g.ellipse(cx, cy, r * 1.5, r * 0.42, 0, 0, Math.PI * 2);
-        g.fill();
-        if (layer < 2) {
-          g.fillStyle = hexA(theme.trim, 0.18);
+        // puffs wrap over the tile seam so the cloud sea
+        // has no vertical cut where tiles repeat
+        for (const wx of [cx - 1024, cx, cx + 1024]) {
+          g.fillStyle = layer === 2
+            ? hexA(theme.flat, 0.96) : `rgba(255,255,255,${0.16 + layer * 0.1})`;
           g.beginPath();
-          g.ellipse(cx - r * 0.3, cy - r * 0.22, r * 0.8, r * 0.16, 0, 0, Math.PI * 2);
+          g.ellipse(wx, cy, r * 1.5, r * 0.42, 0, 0, Math.PI * 2);
           g.fill();
+          if (layer < 2) {
+            g.fillStyle = hexA(theme.trim, 0.18);
+            g.beginPath();
+            g.ellipse(wx - r * 0.3, cy - r * 0.22, r * 0.8, r * 0.16, 0, 0, Math.PI * 2);
+            g.fill();
+          }
         }
       }
     }
