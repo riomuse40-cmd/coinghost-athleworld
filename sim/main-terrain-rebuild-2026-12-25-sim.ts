@@ -4,7 +4,7 @@
 // 階段接触の移動・誘導札・旗表示が無く、全階で登りアスレを
 // 物理的に登って次階の床へ着地でき、技なし・対象技OFF・
 // 最大装備では登り入口の技ゲートを越えられず、右端探索に
-// 分岐・隠し部屋・報酬・帰り道があり、足場の見た目と判定が
+// 分岐・報酬・帰り道があり (偽壁の隠し部屋は2026-12-27全廃)、足場の見た目と判定が
 // 一致し、低FPSでも壁をすり抜けないことを、出荷Gameの
 // 実物理への実キー駆動と実シーン幾何で直接判定する。
 //
@@ -129,7 +129,7 @@ check("地面の上面描画が判定と一致する（s.y-8 のはみ出しな�
 check("一方向棚の下に三角印がない",
   !src.includes("drawDropMarks"));
 
-// ---------- 右端探索: 分岐・隠し部屋・報酬・帰り道 ----------
+// ---------- 右端探索: 分岐・報酬・帰り道 (偽壁なし) ----------
 for (let id = 1; id <= 8; id++) {
   const F = FLOOR_Y(id);
   const S = OFF(id) + (id === 1 ? 1960 : 2600);
@@ -161,8 +161,8 @@ for (let id = 1; id <= 8; id++) {
   // 登り口の雲棚（次階床と面一）だけは地面の代わりに歩ける
   const cloudCover = scene.solids.some((s: any) =>
     s.kind === "cloud" && s.oneWay && Math.abs(s.y - F) < 2 && s.w >= 120);
-  check(`${id}F 右端探索に上回り・下回り・隠し部屋・報酬・帰り道がある`,
-    upper.length >= 8 && lower.length >= 8 && fake.length >= 2 &&
+  check(`${id}F 右端探索に上回り・下回り・報酬・帰り道があり偽壁がない`,
+    upper.length >= 8 && lower.length >= 8 && fake.length === 0 &&
     rewards.length >= 3 && (groundGap === 0 || cloudCover),
     `upper=${upper.length} lower=${lower.length} fake=${fake.length} rewards=${rewards.length} groundGap=${groundGap}`);
   // 探索棚同士が重なって団子になっていない
