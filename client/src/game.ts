@@ -10252,31 +10252,25 @@ const PH = 44;
 const viewScale = (cssW: number, cssH: number) =>
   Math.min(1.4, Math.max(0.5, Math.min(cssW / 580, cssH / 540)));
 
-// 本編カメラ倍率は大きく一定 (2026-12-26 再オープン):
-// the previous slice held the scale constant at the
-// larger compartment fit (1280x800: 1.689, a 758px-wide
-// view, the fox 74px tall on screen; 390x844: 0.672, the
-// fox 30px), and real play still judged it small
-// (「視点は小さいままだし上の階へ向かうアスレも気持ち
-// 悪い」). The scale is now set from the picture itself:
-// about 580 world px across and 430 down, whichever asks
-// for the closer frame, so the fox stands roughly a
-// quarter taller on screen than before at every window
-// size (1280x800: 2.207, fox 97px; 390x844: 0.867, fox
-// 38px; 780x590: 1.372, fox 60px). Two guards keep the
-// frame playable: the view never narrows past 450 world
-// px across (a tall phone still sees the next shelf and
-// the way ahead), and never below 300 world px down (a
-// short wide window keeps the jump arc in frame). The
-// compartment width never enters the scale; the argument
-// stays only so older callers keep compiling. Duel,
-// spectate and the practice garden keep their own
-// framing (viewScale / specZoom) untouched.
+// 本編カメラ倍率は見える範囲を大きく一定
+// (2026-12-26 視点復旧): 「視点」は見える範囲のこと
+// であり、狐を大きくするズームインではない。再オープ
+// ンで見える幅を758→580へ狭め狐を74→97pxにしたのは
+// ユーザー判定「まあったくカメラが治ってない／前と同
+// じ大きさにしろ／シテを前と同じくらい大きくしろよ」
+// への逆向きの是正だったため、再オープン前の倍率へ
+// 戻す: 工房区画の幅758が画面に収まる倍率と、従来の
+// viewScale（見える幅580・高さ540目安）の大きい方。
+// 1280x800: 1.689・見える幅758・狐74px、390x844:
+// 0.672・見える幅580・狐30px、780x590: 1.093・見え
+// る幅714・狐48px。区画幅は倍率に入らない（引数は
+// 旧呼び出し互換のためだけに残す）ので全階・全区間で
+// 変動0。決闘・観戦・試し跳びの庭は従来の枠付け
+// (viewScale / specZoom) のまま。
 export function cameraViewScale(
   cssW: number, cssH: number, _compWidth?: number,
 ): number {
-  const closer = Math.max(cssW / 580, cssH / 430);
-  return Math.min(closer, cssW / 450, cssH / 300);
+  return Math.max(cssW / 758, viewScale(cssW, cssH));
 }
 // Per-frame camera travel cap in the main tower
 // (2026-12-26): the camera may move at most the fox's
@@ -26672,17 +26666,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       (1 - Math.exp(-this.frameDt * 6));
     const lookY = this.camLookY;
     // Seat the fox by world distance, not by a fraction
-    // that drifted with the view height (2026-12-26
-    // reopen): the fox's centre sits about 252 world px
-    // below the frame top, held between 56% and 72% of
-    // the view. At the closer scale a wide window's view
-    // is ~363px tall, so the workshop's upper price pills
-    // (354px over the feet) stay fully out of frame while
-    // the lower row reads below the HUD, and the fox is
-    // no longer pinned to the bottom edge where the
+    // that drifted with the view height (2026-12-26,
+    // rechecked at the restored view): the fox's centre
+    // sits about 252 world px below the frame top, held
+    // between 56% and 72% of the view. At the restored
+    // scale a wide window's view is ~474px tall and the
+    // seat rests at the 56% floor, so the workshop's
+    // upper price pills stay fully out of frame from the
+    // ground and enter below the HUD from the gallery,
+    // while the lower row reads below the HUD and the
+    // fox is not pinned to the bottom edge where the
     // minimap and the bulk-buy panel covered it at a
-    // wall. A tall phone view seats at 56%, so the ground
-    // and the touch keys stay clear below the fox.
+    // wall. A tall phone view seats at 56% before the
+    // compartment clamp, so the ground and the touch
+    // keys stay clear below the fox.
     let seat = Math.min(0.72, Math.max(0.56, 252 / viewH));
     // On the workshop gallery or the climb itself, seat
     // the fox a little lower so the next shelf — and the
