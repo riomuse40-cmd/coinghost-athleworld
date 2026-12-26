@@ -3779,11 +3779,11 @@ function BossInner(props: PveGameProps & {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げて精算する"
+            aria-label="いま切り上げて精算する"
             className={`${btnCls(perf)} px-5 py-3`}
             onClick={() => actRef.current("cashout")}
           >
-            ここで切り上げる
+            いま切り上げる
           </button>
         </div>
       ) : (
@@ -6566,11 +6566,11 @@ function SlashInner(props: PveGameProps & {
           </button>
           <button
             type="button"
-            aria-label="ここで切り上げて精算する"
+            aria-label="いま切り上げて精算する"
             className={`${btnCls(perf)} px-5 py-3`}
             onClick={() => s.act("cashout")}
           >
-            ここで切り上げる
+            いま切り上げる
           </button>
         </div>
       ) : (

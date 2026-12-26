@@ -670,7 +670,7 @@ export const PLAY_COLLECTION: PlayCollectionDef[] = [
   { id: "col-muryo2", name: "無量大数^2のダイヤの冠", desc: "広場の報酬 +3%（ずっと）", price: 1e136 },
   { id: "col-muryo3", name: "無量大数^3の金の玉座", desc: "広場の報酬 +3%（ずっと）", price: 1e204 },
   { id: "col-muryo4", name: "無量大数^4の高い塔", desc: "広場の報酬 +3%（ずっと）", price: 1e272 },
-  { id: "col-muryo4x8", name: "宇宙そのもの", desc: "広場の報酬 +3%（ずっと）", price: 8e272 },
+  { id: "col-muryo4x8", name: "宇宙まるごと", desc: "広場の報酬 +3%（ずっと）", price: 8e272 },
 ];
 export const playCollectionBonus = (ownedCount: number): number =>
   1 + 0.03 * Math.max(0, Math.min(PLAY_COLLECTION.length, ownedCount));

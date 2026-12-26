@@ -154,7 +154,7 @@ export async function encodeSaveCode(
 
 const BROKEN = "コードが壊れているか、途中までしか貼れていないよ。全部コピーし直してね。";
 const FOREIGN = "入力した文字列はコインゴーストの引き継ぎコードじゃないみたい。";
-const EXPIRED = "この引き継ぎコードは発行から90日を過ぎている。元の端末でコードを作り直してね。";
+const EXPIRED = "入力された引き継ぎコードは発行から90日を過ぎている。元の端末でコードを作り直してね。";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);

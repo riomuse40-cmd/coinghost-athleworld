@@ -88,7 +88,7 @@ check("全体図の金の窓が詳細図の表示範囲を示す",
   mapBlock.includes("windowRef") && mapBlock.includes("jumpDetail") &&
   mapBlock.includes('stroke="#e3c565"'));
 check("現在地は金の二重輪と名札で示す",
-  mapBlock.includes("いまここ") && mapBlock.includes("MapHere") &&
+  mapBlock.includes("現在地") && mapBlock.includes("MapHere") &&
   mapBlock.includes('stroke="#e3c565"'));
 check("凡例はその階にある地形だけ出す",
   mapBlock.includes("MAP_LEGEND.filter(([k]) => kinds.has(k))"));

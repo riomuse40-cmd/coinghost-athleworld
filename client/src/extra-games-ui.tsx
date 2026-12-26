@@ -1503,7 +1503,7 @@ export function PongGame(props: PongProps) {
           {choice.wins}連勝！ 次は{choice.nextName}
           （{next.table}・足の速さ{Math.round(pongSpeed(next.speed, nextWins) * 100)}・
           得意な球質: {next.signature}）。
-          負けると連勝はそこで終わり、得点も下がる
+          負けると連勝は負けた時点で終わり、得点も下がる
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <button

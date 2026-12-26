@@ -436,7 +436,7 @@ function LockerTile({
       <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[12.5px] font-black ${
         current ? "bg-[#f57c00] text-white" : "bg-white text-[#607d8b]"
       }`}>
-        {current ? "装備中" : "これにする"}
+        {current ? "装備中" : "装備する"}
       </span>
     </button>
   );
@@ -967,7 +967,7 @@ function MapHere({ x, y, s, label }: {
             stroke="#c9a227" strokeWidth={8 * s} />
           <text x={x} y={y - r * 2.9 + 90 * s} textAnchor="middle"
             fontSize={88 * s} fontWeight="900" fill="#ffd98a">
-            いまここ
+            現在地
           </text>
         </g>
       )}
@@ -1184,7 +1184,7 @@ function CathedralMap({ hud, onSpot }: {
             {floorLabel(f.id)}
             {f.id === currentId && (
               <span className="ml-1.5 rounded-full bg-[#f57c00] px-1.5 py-0.5 text-[11px] text-white">
-                いまここ
+                現在地
               </span>
             )}
           </button>
@@ -1218,7 +1218,7 @@ function CathedralMap({ hud, onSpot }: {
             background: `linear-gradient(180deg, ${t.skyTop}, ${t.skyBot})`,
           }}
           preserveAspectRatio="xMidYMid meet" role="img"
-          aria-label={`${floorLabel(shown.id)}の全体図。地形と背景色をそのまま縮小した同じ形`}
+          aria-label={`${floorLabel(shown.id)}の全体図。地形と背景色を変えずに縮小した同じ形`}
           onClick={jumpDetail}>
           <MapSky id={`${gid}o`} t={t} x={shown.left} y={shown.top}
             w={shown.width} h={shown.height} seed={shown.id} dotR={26} />
@@ -1244,7 +1244,7 @@ function CathedralMap({ hud, onSpot }: {
               background: `linear-gradient(180deg, ${t.skyTop}, ${t.skyBot})`,
             }}
             preserveAspectRatio="xMidYMid meet" role="img"
-            aria-label={`${floorLabel(shown.id)}の詳細図。地形と背景色をそのまま描いた地図`}>
+            aria-label={`${floorLabel(shown.id)}の詳細図。地形と背景色を変えずに描いた地図`}>
             <MapSky id={`${gid}d`} t={t} x={shown.left} y={shown.top}
               w={shown.width} h={shown.height} seed={shown.id} dotR={8} />
             <MapTerrain rects={shown.terrain} t={t} />
@@ -1267,7 +1267,7 @@ function CathedralMap({ hud, onSpot }: {
           </span>
           {isCurrent && (
             <span className="rounded-full bg-[#f57c00] px-2 py-0.5 text-[12px] font-black text-white">
-              いまここ
+              現在地
             </span>
           )}
           <span className="ml-auto flex flex-wrap gap-x-2.5 gap-y-0.5 text-[12px] font-bold text-white/65">
@@ -4913,7 +4913,7 @@ export function App() {
               <div className="mt-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-[13px] font-black text-white/90">
-                    ⚔ {weaponById(hud.weapon).name} 段階{hud.equalStats ? 0 : hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}{hud.inArena && hud.weaponRule === "random" && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・この試合だけ）" : ""}
+                    ⚔ {weaponById(hud.weapon).name} 段階{hud.equalStats ? 0 : hud.ownedWeapons.includes(hud.weapon) ? (hud.weaponLv[hud.weapon] ?? 0) : 0}{hud.inPractice && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・試し使い）" : ""}{hud.inArena && hud.weaponRule === "random" && !hud.ownedWeapons.includes(hud.weapon) ? "（未所持・進行中の試合だけ）" : ""}
                     {hud.weapon2 ? ` ・ 背負い ${weaponById(hud.weapon2).name}` : ""}
                     {hud.inArena && hud.matchScore ? ` ・ ${hud.matchScore}` : ""}
                     {hud.inArena && hud.weaponRule !== "all"
@@ -6646,7 +6646,7 @@ export function App() {
                 ) : (
                   <>
                     <p className="mt-1 text-[14px] font-bold leading-relaxed text-white/65">
-                      チート有効中。押すとその場で反映する（再読み込みなし）
+                      チート有効中。押すとすぐ反映する（再読み込みなし）
                     </p>
                     <div className="mt-2 grid grid-cols-2 gap-1.5">
                       {([
@@ -7178,7 +7178,7 @@ export function App() {
                             )}
                             {weaponRuleSel === "random" && (
                               <p className="mt-2 text-[14px] font-bold leading-relaxed text-[#ffe082]">
-                                ランダム武器バトルでは、開始のときに全{WEAPONS.length}種の武器から1つ抽選されて、その武器だけで戦う。持っていない武器でもこの試合だけ使えて、所持や購入の状態は変わらない。機械も同じ抽選で武器を持つ。
+                                ランダム武器バトルでは、開始のときに全{WEAPONS.length}種の武器から1つ抽選されて、抽選された武器だけで戦う。持っていない武器でも進行中の試合だけ使えて、所持や購入の状態は変わらない。機械も同じ抽選で武器を持つ。
                               </p>
                             )}
                             <button type="button"
@@ -8053,7 +8053,7 @@ export function App() {
             <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[#0d1230] p-5 text-white ring-2 ring-[#c9a227]/80">
               <h2 className="font-display text-[26px] font-black text-[#e8ddc4]">案内広場</h2>
               <p className="mt-1 text-[15px] font-bold leading-relaxed text-white/75">
-                塔の遊び場の説明。気になる遊びは「ゲームを遊ぶ」からそのまま始められる。
+                塔の遊び場の説明。気になる遊びは「ゲームを遊ぶ」からすぐ始められる。
               </p>
               <div className="mt-3 rounded-2xl bg-white/8 px-4 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="text-[17px] font-black text-[#e3c565]">技のキー</div>
@@ -8211,7 +8211,7 @@ export function App() {
                 className="mt-2 w-full rounded-full bg-[#2e7d32] py-3 text-[16px] font-black text-white active:scale-[0.98]"
                 onClick={() => gameRef.current?.buyShelfBulk(
                   shopTab as "skin" | "pet" | "hat" | "outfit" | "effect" | "emote")}>
-                この棚をまとめ買い（買える品を全部・表示価格の合計）
+                開いている棚をまとめ買い（買える品を全部・表示価格の合計）
               </button>
               <p className="mt-1.5 text-[14.5px] font-bold leading-relaxed text-[#78909c]">
                 キャラ・ペット・エフェクト・帽子・服装はコインで買えて、品ごとに移動速度や
@@ -8794,7 +8794,7 @@ export function App() {
               <div className="font-display text-[24px] font-black text-[#1d2b45]">旅の手引き</div>
               <div className="mt-3 space-y-3 text-[17px] font-bold leading-relaxed text-[#455a75]">
                 <p><span className="text-[#f57c00]">塔の歩き方</span><br />
-                  塔は真上に積み重ならず、階ごとに右へずれる階段状。1階は左側が集いの広間で、広間の右に強化の工房、アスレの順。ほかの階は左から強化の工房、アスレの順。次の階へはアスレの囲いの屋根の上から登り続けて進み、そのまま次の階の床へ着く。下の階へは工房の西端から降りるか、登り口の雲棚から下りると着く。登りはその階で覚えた技を使うアスレで、階ごとに登り方が違い、落ちても直前の棚か屋根に戻るだけ。頂上には星冠があって、着くたび報酬と記録が増える。
+                  塔は真上に積み重ならず、階ごとに右へずれる階段状。1階は左側が集いの広間で、広間の右に強化の工房、アスレの順。ほかの階は左から強化の工房、アスレの順。次の階へはアスレの囲いの屋根の上から登り続けて進み、直接次の階の床へ着く。下の階へは工房の西端から降りるか、登り口の雲棚から下りると着く。登りは登る階で覚えた技を使うアスレで、階ごとに登り方が違い、落ちても直前の棚か屋根に戻るだけ。頂上には星冠があって、着くたび報酬と記録が増える。
                   アスレへは西の足元の入口からだけ入れて、東の壁と天井は抜けられない。
                   クリアの定義は階ごとに決まっている：技が売っている階（1〜5階）は工房で階の技を覚えること、技のない6階はアスレを一周すること。
                   金棚から囲いの屋根へ渡り、登りアスレを登り続けると次の階の床へ着く。
@@ -8840,7 +8840,7 @@ export function App() {
                   刻印は1段ごとにステージ報酬が×1.5に増えていくから、
                   刻印や影狐や小さな品を先にそろえて稼ぎ自体を育てながら、
                   じっくり技の値段まで登っていこう。
-                  技を覚えること自体が階のクリアになる。覚えたら工房の金棚から囲いの屋根へ渡り、そのまま登り続けて次の階へ。
+                  技を覚えること自体が階のクリアになる。覚えたら工房の金棚から囲いの屋根へ渡り、続けて登って次の階へ。
                   品は2回目から値段が激しく上がっていく。強化の幅が大きい品ほど
                   値上がりは激しく、報酬の刻印やまるもうけ袋、値引きの札は特に跳ね上がる。
                   同じ品を連打しても一気には強くなれないから、いろいろな品に分けて育てよう。
@@ -8970,7 +8970,7 @@ export function App() {
                   当たる範囲で、弧を描いて振り、踏み込みながら当てるぶん
                   威力と吹き飛ばしが大きい。振る・撃つときは体も腕も
                   一緒に動き、銃は反動で跳ねて銃口が光る。
-                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけ・ランダム武器から選べて、剣だけでは身体能力強化系スキルが無効になる。ランダム武器バトルでは開始のときに全武器から1つ抽選されてその武器だけで戦い、持っていない武器でもその試合だけ使えて所持は変わらない。体力とステータスをそろえる選択をすると、両者とも体力100・武器の段階0・キャラの補正なし・身体能力強化なしで始まる。床は見た目どおりで、金の帯の薄い棚と雲は下から通り抜けて下キーで降りられ、厚い石の床は通り抜けられない。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒募集して見つからなければレートに合った強さの機械戦に切り替わり、機械戦の勝敗でもレートが増減して保存される（通常の機械戦・気軽な対戦・8人乱戦・チーム戦ではレートは動かない）。途中で抜けると負けになる。機械の強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
+                  銃の照準は自分で向ける。マウスはポインタの位置、スマホは画面をドラッグ、キーボードは , と . キーで照準を回して、左クリック／Fキー／攻撃ボタンで撃つ。照準が敵の近くにあるときだけ、弾が少しだけ敵の移動先へ寄る補正がかかる（自動照準ではない）。オンラインでは相手の位置を予測表示して、撃った弾もすぐ相手へ届くよう同期するので、ラグがあっても見えた敵を狙えば当たりやすい。剣など近距離武器は狙いを付けなくても、向いている先の敵へ自然に振れる。武器ルールは自由・銃だけ・剣だけ・ランダム武器から選べて、剣だけでは身体能力強化系スキルが無効になる。ランダム武器バトルでは開始のときに全武器から1つ抽選されて抽選された武器だけで戦い、持っていない武器でも進行中の試合だけ使えて所持は変わらない。体力とステータスをそろえる選択をすると、両者とも体力100・武器の段階0・キャラの補正なし・身体能力強化なしで始まる。床は見た目どおりで、金の帯の薄い棚と雲は下から通り抜けて下キーで降りられ、厚い石の床は通り抜けられない。レートマッチは近いレート同士の1対1で、勝敗でレートが増減して保存される。相手を探しているあいだも動けて、20秒募集して見つからなければレートに合った強さの機械戦に切り替わり、機械戦の勝敗でもレートが増減して保存される（通常の機械戦・気軽な対戦・8人乱戦・チーム戦ではレートは動かない）。途中で抜けると負けになる。機械の強さはレートが高いほど反応・照準・判断・武器・体力が上がるが、即反応のような理不尽さはない。通常のオンライン戦は従来どおり相手探しと退出ができる。オンライン試合中は相手の切断か決着まで抜けられず、ショップも使えない。観戦ではドラッグや矢印キーでカメラを動かし、ホイールや＋－ボタンでズーム、Tabキーや選手ボタンで追従対象を切り替え、全体／追従／自由視点を選べる。観戦バーからいつでもロビーへ戻れる。出直しは敵から離れた場所に立つ。
                   バネで高所へ、巡回フェリーも乗りこなそう。
                   倒すとコインとスコア（連勝・高難易度で増える）、倒されても2.2秒で復活する。</p>
                 )}

@@ -1503,7 +1503,7 @@ export function AirHockeyGame(props: HockeyProps) {
           {choice.wins}連勝！ 次は{choice.nextName}
           （{next.table}・速さ{Math.round(hockeySpeed(next.speed, nextWins))}・
           得意な読み: {next.signature}）。
-          負けると連勝はそこで終わり、得点も下がる
+          負けると連勝は負けた時点で終わり、得点も下がる
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <button
@@ -2984,7 +2984,7 @@ export function BaseballGame(props: BattingProps) {
         <p className={`mt-3 text-[19px] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
           {choice.wins}連勝！ 次は{choice.nextName}
           （{next.stadium}・目標{battingTarget(next.target, nextLv)}点）。
-          負けると連勝はそこで終わり、得点も下がる
+          負けると連勝は負けた時点で終わり、得点も下がる
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <button
@@ -4394,7 +4394,7 @@ export function SoccerPkGame(props: PkProps) {
         <p className={`mt-3 text-[19px] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
           {choice.wins}連勝！ 次は{choice.nextName}
           （{next.stadium}・目標{pkTarget(next.target, nextLv)}点）。
-          負けると連勝はそこで終わり、得点も下がる
+          負けると連勝は負けた時点で終わり、得点も下がる
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <button

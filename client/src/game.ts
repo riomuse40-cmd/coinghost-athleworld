@@ -1307,10 +1307,10 @@ export interface EmoteShopDef {
 // ため変えない。
 export const EMOTE_SHOP: EmoteShopDef[] = [
   { id: "beckon", name: "手招き", desc: "前へ出て片手で招く", price: 120000, duration: 2.2 },
-  { id: "shrug-dance", name: "肩すくめ", desc: "その場で肩をすくめて両腕を開く", price: 450000, duration: 2.6 },
+  { id: "shrug-dance", name: "肩すくめ", desc: "立ち止まって肩をすくめて両腕を開く", price: 450000, duration: 2.6 },
   { id: "doya-hop", name: "高く跳ぶ", desc: "胸を張って高く跳び上がる", price: 900000, duration: 2.4 },
   { id: "hoshi-jump", name: "回って跳ぶ", desc: "横へ跳びながら一回転する", price: 300000, duration: 2.6 },
-  { id: "kurukuru", name: "その場で回る", desc: "その場で何度も回る", price: 800000, duration: 2.8 },
+  { id: "kurukuru", name: "立ち止まって回る", desc: "立ち止まったまま何度も回る", price: 800000, duration: 2.8 },
   { id: "ojigi", name: "深いおじぎ", desc: "ゆっくり深く頭を下げる", price: 1500000, duration: 3.0 },
   { id: "hanabi-dance", name: "両手を広げて跳ぶ", desc: "両腕を大きく広げて跳ねる", price: 3000000, duration: 3.0 },
   { id: "tsuki-waltz", name: "円を描いて回る", desc: "大きな円を描いて回る", price: 6000000, duration: 3.4 },
@@ -6229,7 +6229,7 @@ export const ABILITIES: AbilityDef[] = [
     cost: 10200000, soldAt: 5, requiredFor: 6,
     desc: "星屑の結晶にロープを掛けて振り子で渡り、登れる",
     how: "光る結晶の近くでFキー。点線の結晶に掛かる。↑を押し続けると登り、左右で振れる。登り切ってFキーで上の結晶へ乗り換え、振れている最中にFキーで離れる。案内広場の結晶で練習できる",
-    where: "次の煙突は星屑ロープで登ってそのまま進む",
+    where: "次の煙突は星屑ロープで登って先へ進む",
   },
 ];
 
@@ -16297,7 +16297,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     };
     this.save = { ...granted, ...keep };
     this.pvpHp = Math.min(this.pvpHp, this.myMaxHp());
-    this.toast("[開発] その場で反映した");
+    this.toast("[開発] すぐ反映した");
     this.sfx("buy");
     this.dirty();
     this.emitHud();

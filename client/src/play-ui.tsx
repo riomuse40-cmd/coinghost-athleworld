@@ -2281,7 +2281,7 @@ function FishingGame(props: FishingProps) {
         <p className={`mt-3 text-[19px] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
           {run.wins}連勝！ 次は{next.name}
           （目標{fishSpotTarget(next, nextLv)}点・{next.desc}）。
-          目標に届かないと連勝はそこで終わり、得点も下がる
+          目標に届かないと連勝は終わり、得点も下がる
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <button
@@ -3832,7 +3832,7 @@ function GolfGame(props: GolfProps) {
         >次の巡りへ進む（{next.name}）</button>
         <button
           type="button"
-          aria-label={`ここで切り上げて芝の星屑${carry}個を持ち帰る`}
+          aria-label={`いま切り上げて芝の星屑${carry}個を持ち帰る`}
           onClick={() => { s.done = true; settleStreak(); }}
           className={`mt-2 w-full rounded-2xl bg-[#f57c00] py-5 font-black text-white ${perf ? "text-[26px]" : "text-[23px]"}`}
         >持ち点を精算して切り上げる（芝の星屑{carry}個）</button>
