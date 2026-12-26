@@ -89,6 +89,13 @@ closeGuideScreen,
 type GuideAction,
 type GuideFlowState,
 } from "./guide-entries";
+import {
+  GAMBLE_GUIDES, PLAY_GUIDES, closeGuideDetail, guideDetailOf,
+  initialGuideDetail, openGuideDetail, type GuideDetailState,
+  type PlayGuideEntry,
+} from "./play-guide";
+import { GuideListButton, GuideSections } from "./play-guide-ui";
+import type { PlayKind } from "./play";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -1911,7 +1918,17 @@ export function App() {
   // true when entered from the HUD/title 勝負アリーナ button:
   // the plaza opens straight on the versus shelf
   const [playVersusFirst, setPlayVersusFirst] = useState(false);
+  // 案内の個別解説から直接開く遊び・台
+  const [playInitialKind, setPlayInitialKind] =
+    useState<PlayKind | undefined>(undefined);
+  const [gambleInitialCabinet, setGambleInitialCabinet] =
+    useState<string | undefined>(undefined);
   const [gambleOpen, setGambleOpen] = useState(false);
+  // 案内広場・旅の手引きの個別解説の開閉
+  const [guideDetail, setGuideDetail] =
+    useState<GuideDetailState>(initialGuideDetail);
+  const [helpGuideDetail, setHelpGuideDetail] =
+    useState<GuideDetailState>(initialGuideDetail);
   const [guideFlow, setGuideFlow] = useState<GuideFlowState>(initialGuideFlow);
   const guidePanel = guideFlow.guidePanel;
   const playPausedRef = useRef(false);
@@ -4402,12 +4419,13 @@ export function App() {
     }
     reopenGuide("race");
   }, [reopenGuide]);
-  const openPlay = useCallback((versusFirst = false) => {
+  const openPlay = useCallback((versusFirst = false, kind?: PlayKind) => {
     if (gameRef.current?.inMatch()) {
       showToast("決闘の試合中は遊び広場に行けない。決着がついてからね");
       return;
     }
     setPlayVersusFirst(versusFirst);
+    setPlayInitialKind(kind);
     setPlayOpen(true);
     if (gameRef.current) {
       gameRef.current.setPaused(true);
@@ -4422,11 +4440,12 @@ export function App() {
     }
     reopenGuide("play");
   }, [reopenGuide]);
-  const openGamble = useCallback(() => {
+  const openGamble = useCallback((cabinet?: string) => {
     if (gameRef.current?.inMatch()) {
       showToast("決闘の試合中はギャンブルホールに行けない。決着がついてからね");
       return;
     }
+    setGambleInitialCabinet(cabinet);
     setGambleOpen(true);
     if (gameRef.current) {
       gameRef.current.setPaused(true);
@@ -4841,7 +4860,7 @@ export function App() {
                 type="button"
                 aria-label="ギャンブルホール（遊び広場とは別の独立した賭け場・777は777倍）へ行く"
                 className="h-8 min-h-0 whitespace-nowrap rounded-full bg-[#6a1b9a]/90 px-2.5 text-[12.5px] font-black text-white ring-1 ring-[#ffd54f]/70 active:bg-[#4a148c]"
-                onClick={openGamble}
+                onClick={() => openGamble()}
               >
                 賭け場
               </button>
@@ -5550,7 +5569,7 @@ export function App() {
                 <button
                   type="button"
                   aria-label="ギャンブルホール（独立した賭け場・777は777倍・パチンコ）へ行く"
-                  onClick={openGamble}
+                  onClick={() => openGamble()}
                   className="border border-[#ffd54f]/80 bg-[#6a1b9a]/90 px-1 py-3 text-[16px] font-black text-white active:scale-[0.97] sm:text-[17px]"
                 >
                   <span className="whitespace-nowrap">ギャンブル</span>
@@ -8050,12 +8069,49 @@ export function App() {
 
         {guidePanel && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/70 p-3">
-            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[#0d1230] p-5 text-white ring-2 ring-[#c9a227]/80">
-              <h2 className="font-display text-[26px] font-black text-[#e8ddc4]">案内広場</h2>
-              <p className="mt-1 text-[15px] font-bold leading-relaxed text-white/75">
-                塔の遊び場の説明。気になる遊びは「ゲームを遊ぶ」からすぐ始められる。
+            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[linear-gradient(168deg,#141b42_0%,#0d1230_55%,#070b1e_100%)] p-5 text-white ring-2 ring-[#c9a227]/80"
+              style={{ outline: "1px solid rgba(227,197,101,0.5)", outlineOffset: 3, boxShadow: "0 18px 44px rgba(0,0,0,0.55)" }}>
+              <h2 className="font-display text-[28px] font-black text-[#f4ecd8]">案内広場</h2>
+              <p className="mt-1 text-[15.5px] font-bold leading-relaxed text-white/80">
+                塔の遊び場の説明。遊びと台は1つずつ解説があり、解説から直接遊びに行ける。
               </p>
-              <div className="mt-3 rounded-2xl bg-white/8 px-4 py-3 ring-1 ring-[#c9a227]/60">
+              {guideDetailOf(guideDetail) ? (
+                <div className="mt-4">
+                  <GuideSections
+                    entry={guideDetailOf(guideDetail)!}
+                    perf={hud?.quality === "performance"}
+                  />
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button type="button"
+                      aria-label={`${guideDetailOf(guideDetail)!.name}へ行く`}
+                      className="flex-1 rounded-full bg-[linear-gradient(120deg,#8d6e00_0%,#c9a227_55%,#e3c565_100%)] px-6 py-3.5 text-[18px] font-black text-[#241a00] active:scale-[0.98]"
+                      onClick={() => {
+                        const entry = guideDetailOf(guideDetail)!;
+                        const isPlay = PLAY_GUIDES.some((g) => g.id === entry.id);
+                        const action = isPlay ? "play" as const : "gamble" as const;
+                        const open = isPlay
+                          ? () => openPlay(false, entry.id as PlayKind)
+                          : () => openGamble(entry.id);
+                        if (gameRef.current?.inMatch()) { open(); return; }
+                        const next = startGuideEntry(guideFlowRef.current, action, { duelFound: !!hud?.duelFound, shopUnlocked, practiceUnlocked: !!hud?.practiceUnlocked });
+                        if (next === guideFlowRef.current) return;
+                        applyGuideFlow(next);
+                        setGuideDetail((st) => closeGuideDetail(st));
+                        if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); }
+                        open();
+                      }}>
+                      {guideDetailOf(guideDetail)!.name}へ行く
+                    </button>
+                    <button type="button" aria-label="案内の一覧へ戻る"
+                      className="rounded-full bg-white/10 px-6 py-3.5 text-[17px] font-black text-white ring-1 ring-[#c9a227]/70 active:bg-white/20"
+                      onClick={() => setGuideDetail((st) => closeGuideDetail(st))}>
+                      一覧へ戻る
+                    </button>
+                  </div>
+                </div>
+              ) : (
+              <>
+              <div className="mt-4 rounded-2xl bg-white/8 px-4 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="text-[17px] font-black text-[#e3c565]">技のキー</div>
                 <ul className="mt-1 grid gap-1 text-[15px] font-bold leading-relaxed text-white/85">
                   <li>ジャンプ・二段ジャンプ・三段ジャンプ：上キー／Wキー（空中でもう一度）</li>
@@ -8069,26 +8125,43 @@ export function App() {
                   <li>ドア・施設：Eキー、エモート：Gキー、地図：Mキー、ショップ：Bキー</li>
                 </ul>
               </div>
-              <div className="mt-4 grid gap-2">
+              <div className="mt-4 grid gap-3">
                 {shownGuideEntries({
                   duelFound: !!hud?.duelFound,
                   shopUnlocked,
                   practiceUnlocked: !!hud?.practiceUnlocked,
                 }).map((g) => (
-                  <div key={g.name} className="rounded-2xl px-4 py-3.5" style={{ background: g.color }}>
-                    <div className="text-[19px] font-black text-white">{g.name}</div>
-                    <p className="mt-0.5 text-[14.5px] font-bold leading-relaxed text-white/85">{g.guideDesc}</p>
+                  <div key={g.name} className="rounded-3xl px-4 py-4 ring-1 ring-[#c9a227]/50" style={{ background: `linear-gradient(150deg, ${g.color} 0%, #101736 130%)` }}>
+                    <div className="font-display text-[21px] font-black text-white">{g.name}</div>
+                    <p className="mt-1 text-[15px] font-bold leading-relaxed text-white/88">{g.guideDesc}</p>
                     <button type="button" aria-label={`${g.name}のゲームを遊ぶ`}
-                      className="mt-2 rounded-full bg-white px-5 py-2.5 text-[16px] font-black text-[#1d2b45] active:scale-[0.98]"
+                      className="mt-2.5 rounded-full bg-white px-5 py-2.5 text-[16px] font-black text-[#1d2b45] active:scale-[0.98]"
                       onClick={() => { const open = ({ race: () => openRace(), play: () => openPlay(), gamble: () => openGamble(), arena: () => openOnline("arena"), shop: () => openShop(), practice: () => enterPracticeFromUi() })[g.action]; if (g.action !== "arena" && gameRef.current?.inMatch()) { open(); return; } const next = startGuideEntry(guideFlowRef.current, g.action, { duelFound: !!hud?.duelFound, shopUnlocked, practiceUnlocked: !!hud?.practiceUnlocked }); if (next === guideFlowRef.current) return; applyGuideFlow(next); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } open(); }}>
                       ゲームを遊ぶ
                     </button>
+                    {(g.action === "play" || g.action === "gamble") && (
+                      <div className="mt-3 grid gap-2">
+                        <div className="text-[15px] font-black text-[#e3c565]">
+                          {g.action === "play" ? "遊びごとの解説" : "台ごとの解説"}
+                        </div>
+                        {(g.action === "play" ? PLAY_GUIDES : GAMBLE_GUIDES).map((entry: PlayGuideEntry) => (
+                          <GuideListButton
+                            key={entry.id}
+                            entry={entry}
+                            perf={hud?.quality === "performance"}
+                            onOpen={() => setGuideDetail((st) => openGuideDetail(st, entry.id))}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
+              </>
+              )}
               <button type="button" aria-label="案内広場を閉じる"
                 className="mt-4 w-full rounded-full bg-white/10 py-3 text-[17px] font-black text-white ring-1 ring-[#c9a227]/70 active:bg-white/20"
-                onClick={() => { applyGuideFlow(closeGuidePanel(guideFlowRef.current)); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } }}>
+                onClick={() => { setGuideDetail((st) => closeGuideDetail(st)); applyGuideFlow(closeGuidePanel(guideFlowRef.current)); if (lobbyPausedRef.current) { lobbyPausedRef.current = false; gameRef.current?.setPaused(false); } }}>
                 閉じる
               </button>
             </div>
@@ -8945,6 +9018,51 @@ export function App() {
                   （ゲーム自体はオフラインでも全部遊べる）。</p>
                 <p><span className="text-[#2e7d32]">遊び広場</span><br />
                   集いの広間の東の屋台、タイトルの「遊び広場」、画面上のボタンから入れるコイン遊び厳選9種類。機械と直接対決する勝負アリーナ（エアホッケー・バッティング・キック対決・ボクシング）、武器で戦う討伐戦（防衛戦・ボス討伐・剣戟アリーナ）、星屑釣り、星屑パット（全18コース）だけを公開している。毎回ライバルと対戦して、ライバルを超えれば参加費より多く戻ってレートも上がり、届かなければ参加費の一部だけ戻る。参加費と報酬は巨大な所持金でも額面どおりの大きさで動く。コイン道具屋の道具は消えない。スロットやパチンコなどのギャンブルは、集いの広間にある建物「ギャンブルホール」に入って、ゲームセンターみたいに台を選んで座って遊ぶ。所持金の一部や全部を賭けて配当がコインで跳ね返り、メインスロットは強化なしで777が777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍、ほかの台はオートで速く回せる。ギャンブルでしか落ちない限定アイテムも48種ある。{hud?.duelUnlocked ? "決闘武器も2種だけギャンブル限定で、メインスロットの「777の星砲」とパチンコの「金のパチンコ」は店でも取引でも手に入らず、出れば消えない。" : ""}</p>
+                <div>
+                  <span className="text-[#2e7d32]">遊びと台の個別解説</span>
+                  <p className="mt-1">遊び広場の9種類と、ギャンブルホールの14台は、1つずつ進め方・勝ち方・賭け方・報酬の解説がある。名前を押すと解説が開く。</p>
+                  {guideDetailOf(helpGuideDetail) ? (
+                    <div className="mt-3">
+                      <GuideSections
+                        entry={guideDetailOf(helpGuideDetail)!}
+                        perf={hud?.quality === "performance"}
+                        light
+                      />
+                      <button type="button" aria-label="個別解説の一覧へ戻る"
+                        className="mt-3 rounded-full bg-[#37474f] px-6 py-3 text-[16px] font-black text-white active:scale-[0.98]"
+                        onClick={() => setHelpGuideDetail((st) => closeGuideDetail(st))}>
+                        一覧へ戻る
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-3 grid gap-4">
+                      <div className="grid gap-2">
+                        <div className="font-black text-[#2e7d32]">遊び広場・勝負アリーナの解説</div>
+                        {PLAY_GUIDES.map((entry: PlayGuideEntry) => (
+                          <GuideListButton
+                            key={entry.id}
+                            entry={entry}
+                            perf={hud?.quality === "performance"}
+                            light
+                            onOpen={() => setHelpGuideDetail((st) => openGuideDetail(st, entry.id))}
+                          />
+                        ))}
+                      </div>
+                      <div className="grid gap-2">
+                        <div className="font-black text-[#6a1b9a]">ギャンブルホールの台の解説</div>
+                        {GAMBLE_GUIDES.map((entry: PlayGuideEntry) => (
+                          <GuideListButton
+                            key={entry.id}
+                            entry={entry}
+                            perf={hud?.quality === "performance"}
+                            light
+                            onOpen={() => setHelpGuideDetail((st) => openGuideDetail(st, entry.id))}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <p><span className="text-[#c62828]">星屑グランプリ（レース）</span><br />
                   集いの広間の展示カート（ショップと取引所のあいだ）か、タイトルの
                   「星屑グランプリ」から出られる8人対戦・3周のカートレース。
@@ -9080,6 +9198,7 @@ export function App() {
           <PlayScreen
             rebirthUnlocked={hud?.rebirthUnlocked ?? false}
             initialVersus={playVersusFirst}
+            initialKind={playInitialKind}
             coins={hud?.coins ?? 0}
             purseLog={hud?.purseLog ?? -Infinity}
             purseText={hud?.purseText ?? "0"}
@@ -9248,6 +9367,7 @@ export function App() {
         )}
         {gambleOpen && (
           <GambleHall
+            initialCabinet={gambleInitialCabinet}
             perf={hud?.quality === "performance"}
             pretty={hud?.quality === "pretty"}
             quality={hud?.quality ?? "auto"}

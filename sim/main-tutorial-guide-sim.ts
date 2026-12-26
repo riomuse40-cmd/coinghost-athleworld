@@ -6,6 +6,7 @@ import { check, finish, makeGame, coreRegression } from "./main-slice-harness.ts
 
 const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
 const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), "utf8");
+const guideSrc = readFileSync(new URL("../client/src/guide-entries.ts", import.meta.url), "utf8");
 
 // 1. 誘導文字0件: 立て札・施設案内・探索案内・タイトル誘導カードなし
 {
@@ -32,18 +33,19 @@ const gameSrc = readFileSync(new URL("../client/src/game.ts", import.meta.url), 
   check("案内広場パネルに体験入口がある",
     app.includes("案内広場") && app.includes("guidePanel") &&
     app.includes("ゲームを遊ぶ") &&
-    app.includes("play: () => openRace()") &&
+    app.includes("race: () => openRace()") &&
     app.includes("play: () => openPlay()") &&
-    app.includes("play: () => openGamble()"),
+    app.includes("gamble: () => openGamble()"),
     "案内広場パネルと体験ボタンの有無");
 }
 
 // 3. 未開放機能は案内広場でも表示しない
 check("未開放の決闘・ショップ・庭は案内広場に出ない",
-  app.includes("show: !!hud?.duelFound") &&
-  app.includes("show: shopUnlocked") &&
-  app.includes("show: !!hud?.practiceUnlocked") &&
-  app.includes(".filter((g) => g.show)"),
+  guideSrc.includes("show: flags.duelFound") &&
+  guideSrc.includes("show: flags.shopUnlocked") &&
+  guideSrc.includes("show: flags.practiceUnlocked") &&
+  guideSrc.includes(".filter((g) => g.show)") &&
+  app.includes("shownGuideEntries({"),
   "案内広場の開放条件分岐を確認");
 
 coreRegression();

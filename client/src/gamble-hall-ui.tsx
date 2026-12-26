@@ -30,6 +30,11 @@ import { HighLowGame, PokerGame, SlotGame } from "./more-games-ui";
 import { DiceGame } from "./extra-games-ui";
 import { CrashGame } from "./new-games-ui";
 import {
+  closeGuideDetail, gambleGuideOf, guideDetailOf,
+  initialGuideDetail, openGuideDetail, type GuideDetailState,
+} from "./play-guide";
+import { GuideSections } from "./play-guide-ui";
+import {
 BingoGame, HorseRaceGame, PachinkoGame, PusherGame,
 RouletteGame, ScratchGame, WheelGame,
 } from "./gamble-ui";
@@ -71,6 +76,8 @@ export interface GambleHallProps {
   duelPity: { slot: number; pachinko: number };
   // 決闘を発見するまでは決闘武器の名前も出さない
   duelUnlocked?: boolean;
+  // 案内の個別解説から直接座る台（"slot" か脇台の id）
+  initialCabinet?: string;
   ownedWeapons: string[];
   onDuelDrop: (source: GambleDuelSource) => string | null;
   onClose: () => void;
@@ -99,7 +106,7 @@ const BETS: BetChoice[] = [
   { kind: "share", share: 1, label: "全ベット" },
 ];
 
-const SIDE_GAMES = [
+export const SIDE_GAMES = [
   { id: "pachinko", name: "パチンコ", symbol: "●", color: "#42a5f5",
     desc: "オート発射で大当たり抽選", pay: "大当たりで跳ねる" },
   { id: "roulette", name: "ルーレット", symbol: "◎", color: "#e53935",
@@ -149,7 +156,7 @@ type SideId = (typeof SIDE_GAMES)[number]["id"];
 // of the time at a 93.1% return; 4950 returns ~95.9%,
 // inside the 92-97% band and under the coin pusher,
 // and the 100-seat profit share is no longer thin.
-const SIDE_DIVISORS: Record<string, number> = {
+export const SIDE_DIVISORS: Record<string, number> = {
   roulette: 1000, horserace: 1000,
   wheel: 1000, scratch: 1000, bingo: 1000,
   blackjack: 1000, crash: 1000,
@@ -185,7 +192,14 @@ export function GambleHall(props: GambleHallProps) {
   // slot-logic.ts: left 0.64s, middle 1.12s, right 1.6s,
   // stretched by a reach (up to 3.4s for a 7 reach)
   // the floor first: pick a cabinet, then sit at it
-  const [view, setView] = useState<"floor" | "slot" | SideId>("floor");
+  const [view, setView] = useState<"floor" | "slot" | SideId>(() =>
+    props.initialCabinet === "slot"
+      || SIDE_GAMES.some((g) => g.id === props.initialCabinet)
+      ? (props.initialCabinet as "slot" | SideId) : "floor");
+  // 台ごとの個別解説（フロアの一覧と座席の両方から開ける）
+  const [guideDetail, setGuideDetail] =
+    useState<GuideDetailState>(initialGuideDetail);
+  const [seatGuideOpen, setSeatGuideOpen] = useState(false);
   const [leaveAsk, setLeaveAsk] = useState(false);
   const [betIdx, setBetIdx] = useState(4);
   const [customLog, setCustomLog] = useState<number | null>(null);
@@ -591,6 +605,7 @@ export function GambleHall(props: GambleHallProps) {
     setSideFeeLog(-1);
     stateRef.current.auto = false;
     setAuto(false);
+    setSeatGuideOpen(false);
     setView("floor");
     setFlash("");
   };
@@ -710,65 +725,86 @@ export function GambleHall(props: GambleHallProps) {
     } ${perf ? "text-[17px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`;
 
   const cabinet = (
-    name: string, symbol: string, color: string, desc: string,
-    pay: string, onClick: () => void, hot = false,
+    id: string, name: string, symbol: string, color: string,
+    desc: string, pay: string, onClick: () => void, hot = false,
   ) => (
-    <button
+    <div
       key={name}
-      type="button"
-      aria-label={`${name}の台に座る（${desc}・${pay}）`}
-      className={`cg-cabinet group relative overflow-hidden rounded-t-[2rem] rounded-b-2xl text-left active:scale-[0.985] ${
+      className={`cg-cabinet group relative overflow-hidden rounded-t-[2rem] rounded-b-2xl ${
         perf
           ? "border-4 border-[#102027] bg-white text-[#102027]"
-          : `text-white ring-2 ${pretty ? "bg-[linear-gradient(165deg,#4a2a7a_0%,#2a1650_38%,#150a2e_72%,#0d0620_100%)] ring-[#ffd54f]/35" : "bg-gradient-to-b from-[#2a1650] via-[#1a1033] to-[#0d0620] ring-white/15"} ${hot && pretty ? "cabinet-hot" : ""}`
+          : `text-white ring-2 ${pretty ? "bg-[linear-gradient(165deg,#4a2a7a_0%,#2a1650_38%,#150a2e_72%,#0d0620_100%)] ring-[#c9a227]/80" : "bg-[linear-gradient(165deg,#3a2568_0%,#211245_45%,#0d0620_100%)] ring-[#c9a227]/55"} ${hot && pretty ? "cabinet-hot" : ""}`
       }`}
-      onClick={onClick}
+      style={perf ? undefined : {
+        boxShadow: "0 14px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,248,225,0.25)",
+      }}
     >
-      {/* marquee with chasing lights */}
-      <span className={`flex items-center justify-between px-3 pt-2.5 ${perf ? "" : ""}`}>
-        {Array.from({ length: 7 }, (_, i) => (
-          <span
-            key={i}
-            aria-hidden
-            className={`inline-block h-2.5 w-2.5 rounded-full ${pretty ? "cabinet-light" : ""}`}
-            style={{
-              background: perf ? "#102027" : i % 2 ? "#ffd54f" : color,
-              animationDelay: `${i * 0.13}s`,
-            }}
-          />
-        ))}
-      </span>
-      <span className={`block px-3 pt-1 text-center font-black leading-tight ${perf ? "text-[22px]" : "text-[20px]"}`}
-        style={perf ? undefined : { color: "#ffd54f" }}>
-        {name}
-      </span>
-      {/* screen */}
-      <span className={`cg-cabinet-screen relative mx-3 mt-2 flex h-24 items-center justify-center overflow-hidden rounded-2xl ${
-        perf ? "border-[3px] border-[#102027] bg-[#eceff1]"
-          : "bg-[radial-gradient(circle_at_50%_35%,#263238,#050a14_75%)] ring-2 ring-black/60"
-      }`}>
-        <span
-          aria-hidden
-          className={`relative font-black ${perf ? "text-[54px]" : "text-[58px]"}`}
-          style={perf ? { color: "#102027" } : { color }}
-        >
-          {symbol}
+      <button
+        type="button"
+        aria-label={`${name}の台に座る（${desc}・${pay}）`}
+        className="block w-full text-left active:scale-[0.985]"
+        onClick={onClick}
+      >
+        {/* marquee with chasing lights */}
+        <span className="flex items-center justify-between px-3 pt-2.5">
+          {Array.from({ length: 7 }, (_, i) => (
+            <span
+              key={i}
+              aria-hidden
+              className={`inline-block h-2.5 w-2.5 rounded-full ${pretty ? "cabinet-light" : ""}`}
+              style={{
+                background: perf ? "#102027" : i % 2 ? "#ffd54f" : color,
+                animationDelay: `${i * 0.13}s`,
+              }}
+            />
+          ))}
         </span>
-      </span>
-      <span className={`block px-3 pt-2 text-center font-bold leading-snug ${perf ? "text-[16px]" : "text-[14.5px] text-white/85"}`}>
-        {desc}
-      </span>
-      <span className={`block px-3 pb-1 text-center font-black ${perf ? "text-[16px]" : "text-[14.5px] text-[#ffd54f]"}`}>
-        {pay}
-      </span>
-      {/* coin slot, lever and stool */}
-      <span className="flex items-center justify-center gap-3 pb-2.5 pt-1" aria-hidden>
-        <span className={`inline-block h-7 w-2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f]"}`} />
-        <span className={`inline-block h-3.5 w-3.5 rounded-full ${perf ? "bg-[#102027]" : ""}`}
-          style={perf ? undefined : { background: color }} />
-        <span className={`inline-block h-2 w-16 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
-      </span>
-    </button>
+        <span className={`font-display block px-3 pt-1.5 text-center font-black leading-tight ${perf ? "text-[23px]" : "text-[21px]"}`}
+          style={perf ? undefined : { color: "#f4ecd8" }}>
+          {name}
+        </span>
+        {/* screen */}
+        <span className={`cg-cabinet-screen relative mx-3 mt-2 flex h-24 items-center justify-center overflow-hidden rounded-2xl ${
+          perf ? "border-[3px] border-[#102027] bg-[#eceff1]"
+            : "bg-[radial-gradient(circle_at_50%_35%,#37474f,#050a14_75%)] ring-2 ring-[#c9a227]/40"
+        }`}>
+          <span
+            aria-hidden
+            className={`relative font-black ${perf ? "text-[54px]" : "text-[58px]"}`}
+            style={perf ? { color: "#102027" } : { color }}
+          >
+            {symbol}
+          </span>
+        </span>
+        <span className={`block px-3 pt-2.5 text-center font-bold leading-snug ${perf ? "text-[16.5px]" : "text-[15px] text-white/88"}`}>
+          {desc}
+        </span>
+        <span className={`block px-3 pb-1 text-center font-black leading-snug ${perf ? "text-[16.5px]" : "text-[15px] text-[#ffd54f]"}`}>
+          {pay}
+        </span>
+        {/* coin slot, lever and stool */}
+        <span className="flex items-center justify-center gap-3 pb-2 pt-1" aria-hidden>
+          <span className={`inline-block h-7 w-2 rounded-full ${perf ? "bg-[#102027]" : "bg-[#ffd54f]"}`} />
+          <span className={`inline-block h-3.5 w-3.5 rounded-full ${perf ? "bg-[#102027]" : ""}`}
+            style={perf ? undefined : { background: color }} />
+          <span className={`inline-block h-2 w-16 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
+        </span>
+      </button>
+      <div className="px-3 pb-3">
+        <button
+          type="button"
+          aria-label={`${name}の解説を見る（進め方・勝ち方・賭け方・報酬）`}
+          className={`w-full rounded-full py-2 font-black active:scale-[0.98] ${
+            perf
+              ? "border-[3px] border-[#102027] bg-[#fff8e1] text-[17px] text-[#102027]"
+              : "bg-[linear-gradient(120deg,#8d6e00_0%,#c9a227_55%,#e3c565_100%)] text-[15.5px] text-[#241a00]"
+          }`}
+          onClick={() => setGuideDetail((st) => openGuideDetail(st, id))}
+        >
+          解説を見る
+        </button>
+      </div>
+    </div>
   );
 
   const betPanel = (
@@ -874,10 +910,19 @@ export function GambleHall(props: GambleHallProps) {
             </button>
           </>
         ) : (
-          <button type="button" aria-label="台を離れてフロアへ戻る"
-            className={chip(false)} onClick={leaveSeat}>
-            台を離れる
-          </button>
+          <>
+            <button type="button"
+              aria-label={`${name}の解説を${seatGuideOpen ? "閉じる" : "見る"}（進め方・勝ち方・賭け方・報酬）`}
+              aria-expanded={seatGuideOpen}
+              className={chip(seatGuideOpen)}
+              onClick={() => setSeatGuideOpen((v) => !v)}>
+              解説
+            </button>
+            <button type="button" aria-label="台を離れてフロアへ戻る"
+              className={chip(false)} onClick={leaveSeat}>
+              台を離れる
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -972,7 +1017,37 @@ export function GambleHall(props: GambleHallProps) {
         </div>
         )}
 
-        {view === "floor" && (
+        {view === "floor" && guideDetailOf(guideDetail) && (
+          <div className="mt-4">
+            <GuideSections entry={guideDetailOf(guideDetail)!} perf={perf} />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-label={`${guideDetailOf(guideDetail)!.name}の台に座る`}
+                className={`flex-1 rounded-2xl bg-[#c62828] px-6 py-3.5 font-black text-white active:scale-[0.98] ${perf ? "text-[22px]" : "text-[20px]"}`}
+                onClick={() => {
+                  const id = guideDetail.detailId!;
+                  setGuideDetail((st) => closeGuideDetail(st));
+                  setView(id as "slot" | SideId);
+                  setFlash(""); setLeaveAsk(false);
+                  setShownWinLog(-1); setShownNetSign(0); setDrops([]);
+                }}
+              >
+                {guideDetailOf(guideDetail)!.name}の台に座る
+              </button>
+              <button
+                type="button"
+                aria-label="台の一覧へ戻る"
+                className={chip(false)}
+                onClick={() => setGuideDetail((st) => closeGuideDetail(st))}
+              >
+                台の一覧へ戻る
+              </button>
+            </div>
+          </div>
+        )}
+
+        {view === "floor" && !guideDetailOf(guideDetail) && (
           <>
             <p className={`cg-gamble-prompt mt-3 text-center font-black ${perf ? "text-[21px] text-[#102027]" : "text-[19px] text-white"}`} role="status">
               {flash || "どの台に座る？ 台を選ぶだけではコインは減らないよ"}
@@ -984,7 +1059,7 @@ export function GambleHall(props: GambleHallProps) {
             )}
             <div className="mt-2">
               {cabinet(
-                "★メインスロット", "777", "#e53935",
+                "slot", "★メインスロット", "777", "#e53935",
                 "オート回転・配当表どおり（強化なし）",
                 "777で777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍・斜め3連で2倍。横3列と斜め2列に配当",
                 () => { setView("slot"); setFlash(""); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
@@ -993,7 +1068,7 @@ export function GambleHall(props: GambleHallProps) {
             </div>
             <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {SIDE_GAMES.map((g) => cabinet(
-                g.name, g.symbol, g.color, g.desc, g.pay,
+                g.id, g.name, g.symbol, g.color, g.desc, g.pay,
                 () => { setView(g.id); setFlash(""); setLeaveAsk(false); setShownWinLog(-1); setShownNetSign(0); setDrops([]); },
               ))}
             </div>
@@ -1027,6 +1102,11 @@ export function GambleHall(props: GambleHallProps) {
         {view === "slot" && (
           <>
             {seatHeader("メインスロット", "777", "#e53935")}
+            {seatGuideOpen && (
+              <div className="mt-2">
+                <GuideSections entry={gambleGuideOf("slot")} perf={perf} />
+              </div>
+            )}
             {betPanel}
           <div className={`relative mt-2 overflow-hidden rounded-3xl px-3 py-2 sm:py-3 ${panel}`}>
             {!perf && winTier >= 1 && Array.from({ length: (winTier >= 4 ? 48 : winTier === 3 ? 36 : winTier === 2 ? 24 : 12) + (winTier >= 2 ? winSpec.stars : 0) }, (_, i) => (
@@ -1258,6 +1338,11 @@ export function GambleHall(props: GambleHallProps) {
         {seatedGame && (
           <>
             {seatHeader(seatedGame.name, seatedGame.symbol, seatedGame.color)}
+            {seatGuideOpen && (
+              <div className="mt-2">
+                <GuideSections entry={gambleGuideOf(seatedGame.id)} perf={perf} />
+              </div>
+            )}
             {betPanel}
             <div className={`mt-2 rounded-3xl px-3 py-3 ${panel}`}>
               {flash && (

@@ -31,6 +31,7 @@
 @source "./versus-games-ui.tsx";
 @source "./new-games-ui.tsx";
 @source "./reel.tsx";
+@source "./play-guide-ui.tsx";
 @source "./main.tsx";
 
 @theme {

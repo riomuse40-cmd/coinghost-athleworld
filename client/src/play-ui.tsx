@@ -32,6 +32,8 @@ Connect4Game, HitBlowGame, SkiGame, SoccerPkGame,
 } from "./versus-games-ui";
 import { CrashGame, TightropeGame } from "./new-games-ui";
 import { stageFinish } from "./mini-stage";
+import { playGuideOf } from "./play-guide";
+import { GuideSections } from "./play-guide-ui";
 import {
 puttCondChips, puttCondForHole, puttCondText, puttStanceMods, PUTT_COND_CALM,
 PUTT_STANCE_NAME, type PuttCond, type PuttStance,
@@ -68,6 +70,8 @@ export interface PlayScreenProps {
   rebirthUnlocked?: boolean;
   // open straight on the 勝負アリーナ shelf (HUD/title button)
   initialVersus?: boolean;
+  // 案内の個別解説から直接開く遊び
+  initialKind?: PlayKind;
   coins: number;
   purseLog: number; // log10 of the whole purse, past any cap
   purseText: string;
@@ -309,10 +313,12 @@ function playFanfare(win: boolean) {
 
 export function PlayScreen(props: PlayScreenProps) {
   const [tab, setTab] = useState<PlayKind>(
-    props.initialVersus ? "airhockey" : "fishing",
+    props.initialKind ?? (props.initialVersus ? "airhockey" : "fishing"),
   );
   const [category, setCategory] = useState<PlayCategoryId>(
-    props.initialVersus ? "versus" : "all",
+    props.initialKind
+      ? (PLAY_CATEGORY[props.initialKind] as PlayCategoryId)
+      : props.initialVersus ? "versus" : "all",
   );
   const [rivalLevel, setRivalLevel] = useState<PlayRivalLevelId>("normal");
   const [fee, setFee] = useState<number | "all">(PLAY_FEES_LOG[0] as number); // log10 stake
@@ -674,12 +680,12 @@ export function PlayScreen(props: PlayScreenProps) {
               </div>
             )}
 
-            <div className="cg-play-entries mt-3 grid grid-cols-2 gap-2">
+            <div className="cg-play-entries mt-4 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 aria-label="ギャンブルホールへ行く（遊び広場とは別の独立した賭け場）"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#c62828] text-[23px] text-white" : "bg-gradient-to-r from-[#8e0000] via-[#c62828] to-[#ef6c00] text-[21px] text-white"
+                  perf ? "border-4 border-[#102027] bg-[#c62828] text-[23px] text-white" : "bg-[linear-gradient(120deg,#5d0000_0%,#8e0000_38%,#c62828_68%,#ef6c00_100%)] text-[22px] text-white ring-2 ring-[#c9a227]/80"
                 }`}
                 onClick={() => props.onOpenGamble?.()}
               >
@@ -692,7 +698,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="討伐戦（武器で戦う防衛戦・ボス討伐・剣戟アリーナ）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#4a148c] text-[21px] text-white" : "bg-[#6a1b9a] text-[19px] text-white"
+                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[21px] text-white" : "bg-[linear-gradient(120deg,#2a0a4a_0%,#4a148c_55%,#6a1b9a_100%)] text-[20px] text-white ring-2 ring-[#c9a227]/70"
                 }`}
                 onClick={() => { setCategory("pve"); setTab("defense"); setResult(null); }}
               >
@@ -705,7 +711,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="勝負アリーナ（機械と直接対決するエアホッケー・バッティング・キック対決・ボクシング）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#ad1457] text-[21px] text-white" : "bg-gradient-to-r from-[#6a1b9a] via-[#ad1457] to-[#ef6c00] text-[19px] text-white"
+                  perf ? "border-4 border-[#102027] bg-[#ad1457] text-[21px] text-white" : "bg-[linear-gradient(120deg,#2a0a4a_0%,#6a1b9a_34%,#ad1457_68%,#ef6c00_100%)] text-[20px] text-white ring-2 ring-[#c9a227]/80"
                 }`}
                 onClick={() => { setCategory("versus"); setTab("airhockey"); setResult(null); }}
               >
@@ -718,7 +724,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="コイン道具屋へ（コインで買える道具を見る）"
                 className={`rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#f9a825] text-[20px] text-[#263238]" : "bg-[#f9a825] text-[18px] text-[#263238]"
+                  perf ? "border-4 border-[#102027] bg-[#f9a825] text-[20px] text-[#263238]" : "bg-[linear-gradient(140deg,#ffe082_0%,#f9a825_60%,#ef6c00_100%)] text-[19px] text-[#263238] ring-2 ring-[#c9a227]/80"
                 }`}
                 onClick={() => document.getElementById("play-shop")
                   ?.scrollIntoView({ behavior: "smooth", block: "start" })}
@@ -732,7 +738,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="超高額コレクションへ（無量大数級のコインで買える宝物を見る）"
                 className={`rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "bg-[#4a148c] text-[20px] text-white" : "bg-[#6a1b9a] text-[18px] text-white"
+                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[20px] text-white" : "bg-[linear-gradient(140deg,#2a0a4a_0%,#4a148c_60%,#7b1fa2_100%)] text-[19px] text-white ring-2 ring-[#c9a227]/70"
                 }`}
                 onClick={() => document.getElementById("play-collection")
                   ?.scrollIntoView({ behavior: "smooth", block: "start" })}
@@ -777,8 +783,10 @@ export function PlayScreen(props: PlayScreenProps) {
                   aria-label={`${k.name}（${k.tagline}${k.kind === playFeaturedKind() ? "・今日のおすすめ報酬1.25倍" : ""}）`}
                   className={`rounded-2xl px-2 py-3 text-center font-black leading-tight ${
                     tab === k.kind
-                      ? "bg-[#f9a825] text-[#263238]"
-                      : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
+                      ? perf ? "bg-[#f9a825] text-[#263238] ring-4 ring-[#102027]"
+                        : "bg-[linear-gradient(150deg,#ffe082_0%,#f9a825_65%,#ef6c00_100%)] text-[#263238] ring-2 ring-[#c9a227]"
+                      : perf ? "bg-[#eceff1] text-[#102027] ring-2 ring-[#102027]/40"
+                        : "bg-[linear-gradient(165deg,rgba(255,255,255,0.16)_0%,rgba(255,255,255,0.07)_100%)] text-white ring-1 ring-[#c9a227]/40"
                   } ${perf ? "text-[19px]" : "text-[15.5px] sm:text-[17px]"}`}
                   onClick={() => {
                   setTab(k.kind); setResult(null);
@@ -808,9 +816,9 @@ export function PlayScreen(props: PlayScreenProps) {
               ))}
             </div>
 
-            <p id="play-detail" className={`mt-3 scroll-mt-3 font-bold leading-snug ${perf ? "text-[19px]" : "text-[17px]"}`}>
-              {def.how}
-            </p>
+            <div id="play-detail" className="mt-4 scroll-mt-3">
+              <GuideSections entry={playGuideOf(tab)} perf={perf} />
+            </div>
             {["defense", "boss", "danmaku", "sniper", "slash"].includes(tab) && (
               <div
                 className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}
