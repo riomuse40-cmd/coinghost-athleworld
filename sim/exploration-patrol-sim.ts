@@ -673,9 +673,27 @@ for (const f of FLOORS) {
   for (const t of targets) {
     // branch-end finds are proven from the fork's low
     // first shelf, the way a player climbs them
-    // (2026-12-26: hidden coins moved to branch ends)
-    place(g, Math.max(f.S + 100,
-      t.x - (/^explore-[cs]\d/.test(t.label) ? 2400 : 1400)), f.F);
+    // (2026-12-26: hidden coins moved to branch ends;
+    // readability tightening later that day compressed
+    // each lane westward, so a fixed 2400-west start
+    // landed past the fork entry — or west of 6F's
+    // chimney — and the pilot climbed the wrong stairs.
+    // Start at the fork entry itself, from the section
+    // table, for the four branch coins)
+    const branchCoin = t.label.match(
+      /^explore-c\d-([1-4])$/);
+    // start under the fork's first shelf: west of it on
+    // 6F's third section is inside the chimney shaft,
+    // whose east wall the rope route (proven by the
+    // walk-east/west checks) crosses, not this pilot
+    const forkShelf = branchCoin
+      ? G.exploreSectionsOf(f.id)[
+          Math.min(3, Number(branchCoin[1]))].branch[0]
+      : null;
+    const forkX = forkShelf
+      ? f.S + forkShelf[0] + forkShelf[2] / 2
+      : t.x - 1400;
+    place(g, Math.max(f.S + 100, forkX), f.F);
     const r = t.until && t.y < f.F - 300
       ? climbFind(g, f.F, t.x, t.y, t.until, ledger)
       : driveTo(g, f.F, t.x, 90, t.until, ledger);
