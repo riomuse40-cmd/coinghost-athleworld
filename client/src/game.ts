@@ -6208,7 +6208,7 @@ export const ABILITIES: AbilityDef[] = [
     cost: 2650000, soldAt: 2, requiredFor: 3,
     desc: "空中で合計2回跳べる",
     how: "空中で↑を2回",
-    where: "覚えると工房の棚から屋根を登って次の階へ進める。次の結晶の壁は三段で越える",
+    where: "覚えると工房の棚から屋根を登って次の階へ進める。次の高い壁は三段で越える",
   },
   {
     id: "dash", name: "ダッシュ", short: "ダッシュ",
@@ -6227,8 +6227,8 @@ export const ABILITIES: AbilityDef[] = [
   {
     id: "rope", name: "星屑ロープ", short: "ロープ",
     cost: 10200000, soldAt: 5, requiredFor: 6,
-    desc: "星屑の結晶にロープを掛けて振り子で渡り、登れる",
-    how: "光る結晶の近くでFキー。点線の結晶に掛かる。↑を押し続けると登り、左右で振れる。登り切ってFキーで上の結晶へ乗り換え、振れている最中にFキーで離れる。案内広場の結晶で練習できる",
+    desc: "地形・足場・壁・建物にロープを掛けて振り子で渡り、登れる",
+    how: "掛けたい向きへ左右・上を押しながらFキー。向きを押さなければ向いている斜め上へ掛かる。画面を押した場所へも掛かる。↑を押し続けると登り、↓で伸ばし、左右で振れる。Fキーでいつでも離れ、↑を押し直すと跳んで離れる",
     where: "次の煙突は星屑ロープで登って先へ進む",
   },
 ];
@@ -7146,7 +7146,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     ],
     route: [[389, 620], [240, 1520, "chimney5"], [700, 1480],
       [884, 1540], [1020, 1380], [1160, 1200], [975, 1350],
-      [1120, 1560, "rope"], [985, 1740, "rope"],
+      [1120, 1560, "rope"], [1055, 1740, "rope"],
       [1120, 1880], [1100, 1950]] },
   { floor: 6, move: "ダッシュと滑空と星屑ロープを順に使う",
     sections: 6, gate: [660, 620],
@@ -7293,7 +7293,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     steps: [],
     fake: [[9220, 320], [9800, 320], [15860, 300]],
     movers: [[15050, 760, 0, -340, 180, 4.2, 0.9]] },
-  { floor: 5, move: "高い柱の結晶へ星屑ロープを掛けて休み雲へ登る",
+  { floor: 5, move: "高い柱へ星屑ロープを掛けて休み雲へ登る",
     shelves: [
       [265, 152, 255, "cloud"], [555, 278, 205, "cloud"],
       [825, 156, 285, "cloud"],
@@ -7347,7 +7347,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
     steps: [],
     fake: [[9200, 340], [9820, 340], [15840, 340]],
     movers: [[14900, 940, 900, 0, 190, 5.4, 1.9]] },
-  { floor: 8, move: "星冠の段丘と柱の結晶を星屑ロープで登る",
+  { floor: 8, move: "星冠の段丘と柱を星屑ロープで登る",
     shelves: [
       [265, 162, 270, "platform"], [565, 292, 218, "platform"],
       [840, 166, 298, "platform"],
@@ -9984,19 +9984,26 @@ export function buildWorld(): Scene {
       // clear the steps lead nowhere yet.
       const upper = upperAthleticOf(c.id);
       solids.push({
-        x: upper.pillar.x, y: F - upper.pillar.top, w: upper.pillar.w,
+        x: upper.pillar.x - 12, y: F - upper.pillar.top,
+        w: upper.pillar.w + 24,
         h: upper.pillar.top - SEAL_TOP, kind: "brick",
         icon: soldHere ? soldHere.id : "dash",
       });
+      // 登り棚は着地に余裕を持たせる (2026-12-27):
+      // 幅100〜170pxの棚は実プレイで外しやすく、カメラ
+      // 追従と重なって登れない判定になった。中心は
+      // 変えず左右へ広げるだけなので門の高さは不変。
       for (const sh of upper.shelves)
-        plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
+        plat(sh.x - 20, F - sh.h, sh.w + 40, sh.kind,
+          sh.oneWay ?? true, true);
       // the climb continues from the roof shelves up
       // through the next floor's ground opening and lands
       // on that floor (2026-12-25): no stair, no move,
       // no screen change — the shelves themselves are
       // the way up, and a miss falls to the roof
       for (const sh of climbAthleticOf(c.id).shelves)
-        plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
+        plat(sh.x - 20, F - sh.h, sh.w + 40, sh.kind,
+          sh.oneWay ?? true, true);
       // 登り分岐 (2026-12-25): the west branch lane over
       // the workshop to its dead-end cache, the east lane
       // beside the main shelves, and the moving shelf
@@ -10004,7 +10011,8 @@ export function buildWorld(): Scene {
       // floor's technique gate
       const branch = climbBranchOf(c.id);
       for (const sh of branch.shelves)
-        plat(sh.x, F - sh.h, sh.w, sh.kind, sh.oneWay ?? true, true);
+        plat(sh.x - 15, F - sh.h, sh.w + 30, sh.kind,
+          sh.oneWay ?? true, true);
       for (const m of branch.movers)
         patrol(m.x, F - m.h, m.dx, m.dy, m.w, m.period, m.phase);
       caches.push({
@@ -10533,7 +10541,7 @@ export class Game {
   private ropeJumpArmed = false; // ↑を一度離してから押し直すと跳んで離れる
   private ropeToastAt = 0;
   private prevAttackInput = false;
-  private ropeAnchorCache: { x: number; y: number }[] | null = null;
+  private pointerAimAt = -99; // 画面を押した場所への狙いの時刻
   private lastKickLock = 0;
   private wallCoyote = 0;
   private wallCoyoteDir = 0;
@@ -12414,7 +12422,7 @@ private bubbleCache: {
   }
 
   // 星屑ロープ chimney pilot: jump, throw the rope at a
-  // wall crystal, hold ↑ to climb, re-throw higher, settle
+  // chimney wall, hold ↑ to climb, re-throw higher, settle
   // at the top. Used by the 5F climb and the 6F lap.
   private autoRopeInput(
     cx: number, h: number, centerX: number, topH: number,
@@ -12431,13 +12439,10 @@ private bubbleCache: {
     } else if (this.ropeAnchor) {
       jump = true;
       left = cx > centerX + 7; right = cx < centerX - 7;
-      if (this.ropeLen <= 45) {
-        // 上に次の結晶があるときだけ離して掛け替える。
-        // 最上段の結晶では離さず、中心へ寄せて乗り移る
-        const higher = this.ropeAnchors().some((an) =>
-          an.y < (this.ropeAnchor?.y ?? 0) - 150 &&
-          Math.abs(an.x - (this.px + PW / 2)) < 420);
-        if (higher) {
+      if (this.ropeLen <= 80) {
+        // 巻き取り切ったら離して、上の壁へ掛け直す。
+        // 上端に近ければ離して着地棚へ跳び移る。
+        if (h < topH - 170) {
           attack = a.rel === 0;
           if (attack) a.rel = 8;
           jump = false;
@@ -13608,9 +13613,13 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
 
   private pointerWorld(e: PointerEvent): { x: number; y: number } {
-    const scale = viewScale(
-      this.cssW || window.innerWidth,
-      this.cssH || window.innerHeight);
+    const cssW = this.cssW || window.innerWidth;
+    const cssH = this.cssH || window.innerHeight;
+    const scale = !this.spectating && !this.inArena &&
+        !this.inPractice
+      ? cameraViewScale(cssW, cssH)
+      : viewScale(cssW, cssH) *
+        (this.spectating ? this.specZoom : 1);
     return {
       x: this.camX + (e.clientX - this.rectLeft) / scale,
       y: this.camY + (e.clientY - this.rectTop) / scale,
@@ -13618,6 +13627,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   private aimAtPointer(e: PointerEvent) {
     const w = this.pointerWorld(e);
+    this.pointerAimAt = this.time;
     this.aimAngle = Math.atan2(
       w.y - (this.py + PH / 2 - 6),
       w.x - (this.px + PW / 2),
@@ -13643,7 +13653,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (e.pointerType === "touch") {
       // touch aim: drag anywhere on the arena to swing the
       // reticle; the attack button fires where it points
-      if (this.aimTouchId === e.pointerId && (this.inArena || this.inPractice))
+      if (this.aimTouchId === e.pointerId)
         this.aimAtPointer(e);
       return;
     }
@@ -13659,8 +13669,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.specDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
       return;
     }
-    if ((!this.inArena && !this.inPractice) || this.paused || this.spectating) return;
+    if (this.paused || this.spectating) return;
     this.aimAtPointer(e);
+    if (!this.inArena && !this.inPractice) {
+      // 塔の中では画面を押した場所へロープを掛ける。
+      // 掛かっている間にもう一度押すと離れる。
+      if (e.pointerType === "touch") this.aimTouchId = e.pointerId;
+      else if (this.has("rope")) this.tryRope();
+      return;
+    }
     this.unlockAudio();
     if (e.pointerType === "touch") {
       this.aimTouchId = e.pointerId;
@@ -19235,224 +19252,309 @@ if ((this.save.quality === "auto" || this.normal) &&
   // above when the reticle is already on a near enemy. A
   // sword swings where the fox faces (or at the nearest
   // enemy in reach) with no aiming at all.
-  // 星屑の結晶: rope anchors grown out of the terrain —
-  // above every tall chimney wall and across the practice
-  // garden — drawn as crystal clusters in the rock, never
-  // as floating furniture (user 2026-12-23)
+  // 星屑ロープ (2026-12-27 作り直し): 結晶限定をやめ、
+  // 地形・足場・壁・建物・ブロック・動く棚のどれへでも
+  // 掛かる。掛け先は狙った向きの射線が最初に当たる面。
+  // 向きは左右・上のキー、画面を押した場所、どちらも
+  // なければ向いている斜め上。結晶の物体も点線もない。
+  // 技の門は守る: 門の技を持っていない・OFFの間は、
+  // 門の高さより上へは掛からず、ロープで門を越えられ
+  // ない (ropeGateCap)。門の技があれば制限はない。
   ropeAnchors(): { x: number; y: number }[] {
-    if (this.ropeAnchorCache) return this.ropeAnchorCache;
-    const out: { x: number; y: number }[] = [];
-    for (const sol of this.scene.solids) {
-      if (sol.icon !== "wallkick" || sol.h < 150) continue;
-      // crystals grow only where the rope is the way up:
-      // the 6F+ chimneys and the practice garden. Lower
-      // floors keep their own technique gates un-leaked.
-      const inGarden = sol.y > PRAC_Y - PRAC_H - 100;
-      const highFloor = sol.y + sol.h < HUB_Y - 3 * FLOOR_H;
-      if (!inGarden && !highFloor) continue;
-      // anchor over the open shaft, not inside the wall:
-      // a facing wall nearby puts the crystal mid-shaft
-      let ax = sol.x + sol.w / 2;
-      for (const other of this.scene.solids) {
-        if (other === sol || other.icon !== "wallkick") continue;
-        const gap = other.x - (sol.x + sol.w);
-        const gapL = sol.x - (other.x + other.w);
-        const yOverlap = Math.min(sol.y + sol.h, other.y + other.h) -
-          Math.max(sol.y, other.y);
-        if (yOverlap < 150) continue;
-        if (gap > 40 && gap < 280) ax = sol.x + sol.w + gap / 2;
-        else if (gapL > 40 && gapL < 280) ax = sol.x - gapL / 2;
-      }
-      // a chain up tall walls: top crystal plus wall-face
-      // crystals every ~340px, so the rope climbs in stages
-      const ys = [sol.y - 56];
-      for (let y = sol.y + 200; y < sol.y + sol.h - 120; y += 340)
-        ys.push(y);
-      for (const ay of ys) {
-        if (out.some((a) => Math.abs(a.x - ax) < 200 &&
-            Math.abs(a.y - ay) < 200)) continue;
-        out.push({ x: ax, y: ay });
-      }
-    }
-    // 試し跳びの庭の結晶: a rope course over the garden
-    const practiceAnchors = [1500, 2300, 3100, 3900, 4700, 5500]
-      .map((x) => ({ x, y: PRAC_Y - 1500 }));
-    out.push(...practiceAnchors);
-    // 案内広場の結晶 (2026-12-26 再是正): 集いの広間の
-    // 上に一列。買ったロープを広場で掛けて振れて離れる
-    // 練習ができる。高さは次の階への棚（高さ970px）に
-    // 登って跳んでも届かない540pxに抑える。
-    for (const x of [300, 800, 1250])
-      out.push({ x, y: HUB_Y - 540 });
-    // 探索の棚の結晶 (2026-12-26 再是正): 全階の探索帯
-    // （コースの東）にある棚の上に結晶を生やす。買った
-    // ロープが下層と探索でも使える形にする。コースと
-    // 登りアスレの西側には置かないので、技の門は
-    // ロープなし・技OFFでは越えられないまま。
-    const shelves = this.scene.solids
-      .filter((sol) => {
-        if (sol.w < 110 || sol.h > 90 || sol.block) return false;
-        const f = Math.floor((HUB_Y - sol.y) / FLOOR_H) + 1;
-        if (f < 1 || f > 8) return false;
-        const floorY = HUB_Y - (f - 1) * FLOOR_H;
-        const above = floorY - sol.y;
-        if (above < 200 || above > 1150) return false;
-        const localX = sol.x - (FLOOR_OFF[f] ?? 0) -
-          (f === 1 ? HALL_W : 0);
-        return localX >= 4000;
-      })
-      .sort((p, q) => p.x - q.x || p.y - q.y);
-    for (const sol of shelves) {
-      const ax = sol.x + sol.w / 2, ay = sol.y - 64;
-      if (out.some((a) => Math.abs(a.x - ax) < 300 &&
-          Math.abs(a.y - ay) < 300)) continue;
-      out.push({ x: ax, y: ay });
-    }
-    this.ropeAnchorCache = out;
-    return out;
+    // 結晶は全て消した。掛け先は地形そのもの。
+    return [];
   }
-  // いま掛かる結晶（表示と発射で同じ判定を使う）。
-  // 掛かっている間は乗り換え先の結晶を返す。
-  // 是正前は距離580px・横400px以内で一番高い結晶を
-  // 選んでいたため、地面からはほぼ届かず、届いても
-  // 遠い結晶へ長いロープで弱く振れる形だった
-  // （2026-12-26実測: 地面からの発動成功率1%）。
-  ropeTarget(): { x: number; y: number } | null {
+  // 門の高さの上限 (世界座標のy。これより上へ掛からない)。
+  // 対象の技が使える間は null (制限なし)。
+  private ropeGateCap(x: number, y: number):
+      { capY: number; techName: string } | null {
+    if (this.inPractice || this.inArena) return null;
+    // 階の判定は掛け先の位置から (区画をまたぐ射線でも
+    // 掛け先の階の門で判定する)
+    let id = 0, F = 0;
+    for (let f = 1; f <= 6; f++) {
+      const fy = STAGE_Y[f] as number;
+      if (y <= fy + 60 && y > fy - FLOOR_H - 60) { id = f; F = fy; break; }
+    }
+    if (!id) return null;
+    const off = floorOff(id) + (id === 1 ? HALL_W : 0);
+    const localX = x - off;
+    const h = F - y;
+    const nameOf = (t: string) =>
+      ABILITIES.find((a) => a.id === t)?.name ?? t;
+    // 登り区間: 工房・屋根・登り棚の帯
+    const climbTech = ["double", "triple", "dash", "glide",
+      "rope", "dash"][id - 1] as string;
+    if (localX > -1100 && localX < 1950 && h > 300 &&
+        !this.has(climbTech)) {
+      const gateH = climbAthleticOf(id).gate[1];
+      // 巻き取り+離脱の跳び+空中ジャンプでも門棚へ
+      // 届かない高さまで (2026-12-27 実測で是正)
+      if (h > gateH - 230)
+        return { capY: F - (gateH - 230), techName: nameOf(climbTech) };
+    }
+    // コース内 (結界の中): その階の門
+    const courseTech = ["", "double", "triple", "dash",
+      "glide", "rope"][id - 1] as string;
+    if (courseTech && localX > -1100 &&
+        localX <= SEAL_X1 + SEAL_W &&
+        h > 240 && !this.has(courseTech))
+      return { capY: F - 240, techName: nameOf(courseTech) };
+    // 探索の技ゲート帯
+    const fieldX = x - this.exploreStartX(id);
+    const exploreTech = ["double", "triple", "dash", "glide",
+      "rope", "rope"][id - 1] as string;
+    if (fieldX > 2400 && fieldX < 5400 && h > 260 &&
+        !this.has(exploreTech))
+      return { capY: F - 260, techName: nameOf(exploreTech) };
+    return null;
+  }
+  // 狙いの向き: キー > 画面を押した場所 > 向いている斜め上
+  ropeAimAngle(): number {
+    const i = this.input;
+    const side = (i.right ? 1 : 0) - (i.left ? 1 : 0);
+    if (side !== 0 && i.jump) return side > 0 ? -0.72 : Math.PI + 0.72;
+    if (side !== 0 && i.down) return side > 0 ? -0.12 : Math.PI + 0.12;
+    if (side !== 0) return side > 0 ? -0.95 : Math.PI + 0.95;
+    if (i.jump && !i.down)
+      return -Math.PI / 2 + this.facing * 0.22;
+    if (this.time - this.pointerAimAt < 4) return this.aimAngle;
+    return this.facing > 0 ? -0.95 : Math.PI + 0.95;
+  }
+  // 射線が当たる面。地形・足場・壁・建物・ブロック・
+  // 動く棚・偽壁のどれでもよい。狙いから少し外れた面も
+  // 拾う (±13度) が、狙いが一番近い面を選ぶ。
+  ropeTarget(angle = this.ropeAimAngle()):
+      { x: number; y: number } | null {
     if (this.inArena || !this.has("rope")) return null;
-    const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    const cx = this.px + PW / 2, cy = this.py + PH / 2 - 6;
+    const RANGE = 760;
+    type Rect = { x: number; y: number; w: number; h: number };
+    const rects: Rect[] = [];
+    for (const s of this.scene.solids) {
+      if (s.arena) continue;
+      if (s.x > cx + RANGE || s.x + s.w < cx - RANGE ||
+          s.y > cy + RANGE || s.y + s.h < cy - RANGE) continue;
+      rects.push(s);
+    }
+    for (const b of this.scene.blocks) {
+      if (Math.abs(b.x + 26 - cx) > RANGE ||
+          Math.abs(b.y + 26 - cy) > RANGE) continue;
+      rects.push({ x: b.x, y: b.y, w: BLOCK, h: BLOCK });
+    }
+    for (const m of this.scene.movers) {
+      if (Math.abs(m.cx - cx) > RANGE ||
+          Math.abs(m.cy - cy) > RANGE) continue;
+      rects.push({ x: m.cx - m.w / 2, y: m.cy - m.h / 2,
+        w: m.w, h: m.h });
+    }
+    for (const fw of this.scene.fakeWalls) {
+      if (Math.abs(fw.x - cx) > RANGE ||
+          Math.abs(fw.y - cy) > RANGE) continue;
+      rects.push(fw);
+    }
+    // 建物・店先 (扉の体): ギャンブルホール含め掛かる
+    for (const d of this.scene.doors) {
+      if (Math.abs(d.x - cx) > RANGE ||
+          Math.abs(d.y - cy) > RANGE) continue;
+      if (d.hallDuel && !this.duelFound()) continue;
+      if (d.kind === "practice" && !this.practiceUnlocked()) continue;
+      const half = d.kind === "gamble" ? 83 : 62;
+      const top = d.kind === "gamble" ? 184 : 150;
+      rects.push({ x: d.x - half, y: d.y - top,
+        w: half * 2, h: top });
+    }
     let best: { x: number; y: number } | null = null;
     let bestScore = Infinity;
-    for (const a of this.ropeAnchors()) {
-      if (a === this.ropeAnchor) continue;
-      if (a.y > cy + 60) continue;
-      if (Math.abs(a.x - cx) > 920) continue;
-      const d = Math.hypot(a.x - cx, a.y - cy);
-      if (d > 1120) continue;
-      // 真上520pxあたりの結晶を優先する。煙突では下の
-      // 結晶ではなく登り切れる上の結晶へ掛かり、探索では
-      // 近い棚の結晶へ掛かる。
-      let score = Math.abs(a.x - cx) * 1.2 +
-        Math.abs((cy - a.y) - 520) * 0.55;
-      if (this.ropeAnchor) {
-        // 乗り換え先は今の結晶より高い結晶を優先する
-        if (a.y > this.ropeAnchor.y + 40) continue;
-        score += (a.y - this.ropeAnchor.y) * 0.5;
+    for (let k = -4; k <= 4; k++) {
+      const a = angle + k * 0.057; // ±13度を9本
+      const dx = Math.cos(a), dy = Math.sin(a);
+      let hitT = RANGE, hit: Rect | null = null;
+      for (const r of rects) {
+        // 狐が入っている面・足元の地面には掛からない
+        if (cx > r.x - 2 && cx < r.x + r.w + 2 &&
+            cy > r.y - 2 && cy < r.y + r.h + 2) continue;
+        let t0 = 0, t1 = RANGE;
+        if (Math.abs(dx) < 1e-9) {
+          if (cx < r.x || cx > r.x + r.w) continue;
+        } else {
+          let ta = (r.x - cx) / dx, tb = (r.x + r.w - cx) / dx;
+          if (ta > tb) [ta, tb] = [tb, ta];
+          t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+        }
+        if (Math.abs(dy) < 1e-9) {
+          if (cy < r.y || cy > r.y + r.h) continue;
+        } else {
+          let ta = (r.y - cy) / dy, tb = (r.y + r.h - cy) / dy;
+          if (ta > tb) [ta, tb] = [tb, ta];
+          t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+        }
+        if (t1 < t0 || t0 < 56 || t0 >= hitT) continue;
+        hitT = t0; hit = r;
       }
-      if (score < bestScore) { bestScore = score; best = a; }
+      if (!hit) continue;
+      const hx = cx + dx * hitT, hy = cy + dy * hitT;
+      // 足元より下の面には掛からない (地面へ掛けて止まらない)
+      if (hy > cy + 10) continue;
+      if (this.ropeGateCap(hx, hy)) continue;
+      const score = Math.abs(k) * 90 + hitT * 0.35;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { x: hx, y: hy };
+      }
+    }
+    if (best) return best;
+    // 狙いの射線に面がないときは、向きの先にある一番
+    // 近い面の角へ掛かる (開けた広間で建物の屋根へ
+    // 掛かる形)。向きから大きく外れた面は選ばない。
+    for (const r of rects) {
+      const hx = Math.max(r.x, Math.min(r.x + r.w, cx));
+      const hy = Math.max(r.y, Math.min(r.y + r.h, cy));
+      const d = Math.hypot(hx - cx, hy - cy);
+      if (d < 70 || d > RANGE + 220 || hy > cy - 40) continue;
+      let diff = Math.atan2(hy - cy, hx - cx) - angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) > 1.3) continue;
+      if (this.ropeGateCap(hx, hy)) continue;
+      const score = Math.abs(diff) * 520 + d * 0.4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { x: hx, y: hy };
+      }
     }
     return best;
   }
   private tryRope(): boolean {
     if (this.inArena) return false;
-    const cx = this.px + PW / 2, cy = this.py + PH / 2;
     if (!this.has("rope")) {
-      // 結晶の近くで押したら、買う場所を出す（無反応にしない）
-      if (this.time - this.ropeToastAt > 2.5 &&
-          this.ropeAnchors().some((a) =>
-            Math.hypot(a.x - cx, a.y - cy) < 760)) {
+      if (this.ownedTech("rope")) return false; // OFFの間は無反応でよい
+      if (this.time - this.ropeToastAt > 2.5) {
         this.ropeToastAt = this.time;
-        this.toast("星屑ロープは5階の工房で買える。結晶に掛けて登れる");
+        this.toast("星屑ロープは5階の工房で買える。地形や壁に掛けて登れる");
       }
       return false;
     }
     if (this.time < this.ropeCdUntil) return false;
     if (this.ropeAnchor) {
-      // 登り切った状態でFキーなら上の結晶へ乗り換える。
-      // 振れている最中のFキーは離れる操作のまま。
-      const next = this.ropeLen <= 150 ? this.ropeTarget() : null;
-      if (next) {
-        const d = Math.hypot(next.x - cx, next.y - cy);
-        this.ropeAnchor = next;
-        this.ropeLen = Math.max(90, Math.min(720, d * 0.92));
-        this.ropeCdUntil = this.time + 0.12;
-        this.ropeAttachAt = this.time;
-        this.ropeJumpArmed = false;
-        if (this.vy > -160) this.vy = -160;
-        this.sfx("flare");
-        this.burst(next.x, next.y, "#80deea", 10, 150);
-        return true;
-      }
+      // Fキーはいつでも離れる。勢いはそのまま残す。
       this.ropeAnchor = null;
       this.ropeLen = 0;
-      this.ropeCdUntil = this.time + 0.12;
-      // 離れても振り子の勢いを残す
-      this.vx *= 1.15;
-      if (this.vy < 0) this.vy *= 1.1;
+      this.ropeCdUntil = this.time + 0.1;
+      this.vx *= 1.06;
+      if (this.vy < 0) this.vy *= 1.05;
       this.sfx("dash");
       return true;
     }
     const best = this.ropeTarget();
     if (!best) {
-      // 届かない理由と結晶の向きを出す（無反応にしない）
-      if (this.time - this.ropeToastAt > 1.4) {
-        let near: { x: number; y: number } | null = null;
-        let nearD = Infinity;
-        for (const a of this.ropeAnchors()) {
-          const d = Math.hypot(a.x - cx, a.y - cy);
-          if (d < nearD) { nearD = d; near = a; }
-        }
+      if (this.time - this.ropeToastAt > 1.6) {
         this.ropeToastAt = this.time;
-        if (near && nearD < 1600)
-          this.toast(near.x >= cx
-            ? "結晶が遠い。東の結晶へ近づいてFキー"
-            : "結晶が遠い。西の結晶へ近づいてFキー");
-        else
-          this.toast("近くに結晶がない。案内広場・探索の棚・煙突の結晶に掛かる");
+        // 門で止まっている場合は門の技の名前を出す
+        const a = this.ropeAimAngle();
+        const gx = this.px + PW / 2 + Math.cos(a) * 420;
+        const gy = this.py + PH / 2 + Math.sin(a) * 420;
+        const cap = this.ropeGateCap(gx, gy);
+        this.toast(cap
+          ? `${cap.techName}がないと登れない壁`
+          : "掛かる地形が届かない。壁や足場へ近づいてFキー");
       }
       return false;
     }
-    const bestD = Math.hypot(best.x - cx, best.y - cy);
+    const cx = this.px + PW / 2, cy = this.py + PH / 2 - 6;
+    const d = Math.hypot(best.x - cx, best.y - cy);
     this.ropeAnchor = best;
-    // 掛けた瞬間に体が持ち上がる長さにする
-    this.ropeLen = Math.max(90, Math.min(720, bestD * 0.84));
-    this.ropeCdUntil = this.time + 0.12;
+    // 掛けた瞬間に体を持ち上げない: 長さは届いた距離の
+    // 少し短めで、張力で自然に振れ始める
+    this.ropeLen = Math.max(80, Math.min(700, d * 0.94));
+    this.ropeCdUntil = this.time + 0.1;
     this.ropeAttachAt = this.time;
     this.ropeJumpArmed = false;
     this.gliding = false;
-    this.grounded = false;
-    if (this.vy > -380) this.vy = -380; // 地面からでも持ち上がる
+    if (this.grounded && best.y < cy - 120) {
+      this.grounded = false;
+      if (this.vy > -240) this.vy = -240;
+    }
     this.triggerMotion("attack");
     this.sfx("flare");
-    this.burst(best.x, best.y, "#80deea", 10, 150);
+    this.burst(best.x, best.y, "#ffe082", 8, 130);
     return true;
   }
   private updateRope(dt: number) {
     if (!this.ropeAnchor) return;
     const a = this.ropeAnchor;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    // 門の高さを超えたら離れる (門の技なしで越えさせない)
+    if (this.ropeGateCap(cx, cy - PH / 2)) {
+      this.ropeAnchor = null;
+      this.ropeLen = 0;
+      this.ropeCdUntil = this.time + 0.25;
+      if (this.vy < -260) this.vy = -260;
+      return;
+    }
     // ↑を一度離してから押し直したときだけ跳んで離れる。
-    // 押し続けは登り（最初の押しで離れてしまう不具合の是正）
+    // 押し続けは登り (最初の押しで離れてしまう不具合の是正)
     if (!this.input.jump) this.ropeJumpArmed = true;
     if (this.ropeJumpArmed && this.jumpBuffer > 0 &&
-        this.time - this.ropeAttachAt > 0.3 &&
+        this.time - this.ropeAttachAt > 0.25 &&
         this.time >= this.ropeCdUntil) {
       this.ropeAnchor = null;
       this.ropeLen = 0;
-      this.ropeCdUntil = this.time + 0.12;
-      this.vy = Math.min(this.vy, -680);
-      this.vx *= 1.3;
+      this.ropeCdUntil = this.time + 0.1;
+      // 門の上限付近では跳び上がりの勢いを抑える
+      // (離脱の跳びで門を飛び越えないため)
+      this.vy = Math.min(this.vy,
+        this.ropeGateCap(cx, cy - 180) ? -300 : -640);
+      this.vx *= 1.18;
       this.jumpBuffer = 0;
       this.triggerMotion("double");
       this.sfx("djump");
       return;
     }
-    if (this.input.jump) {
-      this.ropeLen = Math.max(30, this.ropeLen - 640 * dt);
-      // 縮める力で体も結晶へ引き上げる
+    if (this.input.jump && !this.input.down) {
+      // 巻き取り: 長さを縮め、体も掛け先へ引き上げる
+      this.ropeLen = Math.max(64, this.ropeLen - 620 * dt);
       const dx0 = a.x - cx, dy0 = a.y - cy;
       const d0 = Math.max(1, Math.hypot(dx0, dy0));
       this.vx += (dx0 / d0) * 900 * dt;
-      this.vy += (dy0 / d0) * 1900 * dt;
+      this.vy += (dy0 / d0) * 2100 * dt;
     }
     if (this.input.down)
-      this.ropeLen = Math.min(760, this.ropeLen + 460 * dt);
+      this.ropeLen = Math.min(720, this.ropeLen + 440 * dt);
     const dx = cx - a.x, dy = cy - a.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
     const ux = dx / dist, uy = dy / dist;
     if (dist > this.ropeLen) {
       const pull = dist - this.ropeLen;
+      const keepX = this.px, keepY = this.py;
       this.px -= ux * pull;
       this.py -= uy * pull;
+      // 地形へめり込む引き上げはしない (2026-12-27):
+      // 棚や床板の下へ巻き取ると体が地形へ入り込み、
+      // 押し戻しと引き上げが釣り合って止まっていた。
+      // めり込む分は戻し、横へ振れて回り込める形にする。
+      const overlaps = () => {
+        for (const sol of this.nearSolids()) {
+          if (sol.oneWay || sol.kind === "barrier") continue;
+          if (this.px < sol.x + sol.w && this.px + PW > sol.x &&
+              this.py < sol.y + sol.h && this.py + PH > sol.y)
+            return true;
+        }
+        return false;
+      };
+      if (overlaps()) {
+        // 壁に沿って滑る: 縦だけ・横だけの引き上げを試す
+        this.px = keepX;
+        if (overlaps()) {
+          this.px = keepX - ux * pull;
+          this.py = keepY;
+          if (overlaps()) {
+            this.px = keepX;
+            this.py = keepY;
+            if (this.vy < 0 && a.y < cy) this.vy = 0;
+          }
+        }
+      }
       const radial = this.vx * ux + this.vy * uy;
       if (radial > 0) {
         this.vx -= radial * ux;
@@ -19460,19 +19562,18 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
     // 振り子の漕ぎ: 左右入力をロープの接線方向へ効かせる。
-    // 是正前は横速度へ直接足すだけだったため、角度が付く
-    // ほど力がロープ方向へ逃げ、振れ幅38pxで止まった
-    // （2026-12-26実測）。
+    // 角度が付くほど横速度へ直接足す力はロープ方向へ
+    // 逃げるため、接線成分だけを加える。
     const move = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
     if (move !== 0) {
-      const fx = move * 3000;
+      const fx = move * 2800;
       const radialF = fx * ux;
       this.vx += (fx - radialF * ux) * dt;
       this.vy += (-radialF * uy) * dt;
       const speed = Math.hypot(this.vx, this.vy);
-      if (speed > 840) {
-        this.vx *= 840 / speed;
-        this.vy *= 840 / speed;
+      if (speed > 900) {
+        this.vx *= 900 / speed;
+        this.vy *= 900 / speed;
       }
     }
   }
@@ -26818,10 +26919,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     // spring threw it backwards), and the camera jumped
     // 31-55px in that single frame while the fox itself
     // moved a few px (key-hold traversal, 2026-12-24)
-    const lookTargetX = Math.max(-110, Math.min(110,
-      this.vx * 0.16 + (this.inArena ? 0 : this.facing * 72)));
+    // 先読みは小さくゆっくり (2026-12-27): ロープの振れで
+    // vxが反転するたび先読みが振れて、建物・札・品まで
+    // 画面全体が揺れて見えた。ロープ中は先読みを消す。
+    const lookTargetX = this.ropeAnchor ? 0
+      : Math.max(-64, Math.min(64,
+          this.vx * 0.09 + (this.inArena ? 0 : this.facing * 40)));
     this.camLookX += (lookTargetX - this.camLookX) *
-      (1 - Math.exp(-this.frameDt * 8));
+      (1 - Math.exp(-this.frameDt * 3.5));
     const lookX = this.camLookX;
     // spectating: frame the fighters, not the seat — their
     // midpoint, or the pit centre while nobody is fighting
@@ -26922,9 +27027,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     // target: reading vy raw made the whole frame jump
     // the instant a jump or fall changed vy (structures
     // appeared to move during jumps)
-    const lookTarget = Math.max(-60, Math.min(80, this.vy * 0.08));
+    const lookTarget = this.ropeAnchor ? 0
+      : Math.max(-44, Math.min(56, this.vy * 0.055));
     this.camLookY += (lookTarget - this.camLookY) *
-      (1 - Math.exp(-this.frameDt * 6));
+      (1 - Math.exp(-this.frameDt * 3.5));
     const lookY = this.camLookY;
     // Seat the fox by world distance, not by a fraction
     // that drifted with the view height. Main tower at
@@ -26994,9 +27100,48 @@ if ((this.save.quality === "auto" || this.normal) &&
     // once. 15/13 settles in about two frames at low fps
     // and is still smooth at 60; the fox-margin clamp
     // below remains the hard guarantee.
-    const kx = 1 - Math.exp(-this.frameDt * 15);
-    this.camX += (clampedX - this.camX) * kx;
-    if (Math.abs(clampedX - this.camX) > viewW) this.camX = clampedX;
+    if (mainCamera && !camTeleport) {
+      // 横の不感帯 (2026-12-27): 狐が画面の中央帯
+      // (24%〜76%) にいる間はカメラをほぼ止め、帯を
+      // 出た分だけ滑らかに追う。ロープの振れ・登りの
+      // 左右移動で地形・建物・札が揺れて見えない。
+      // 帯の中でも収まる位置へはゆっくり寄るので、
+      // 壁際の収まりと進む先の見え方は変わらない。
+      const fx = this.px + PW / 2;
+      const bandL = this.camX + viewW * 0.24;
+      const bandR = this.camX + viewW * 0.76;
+      let wantX = this.camX;
+      let rate = 5.5;
+      if (this.grounded && Math.abs(this.vx) < 40) {
+        wantX = clampedX;
+        rate = 1.5;
+      }
+      if (this.ropeAnchor) {
+        // ロープ中は掛け先と狐の中間をゆっくり映す:
+        // 振れのたびにカメラが往復しない
+        wantX = (this.ropeAnchor.x + fx) / 2 - viewW / 2;
+        rate = 1.1;
+      } else if (fx < bandL) {
+        wantX = fx - viewW * 0.24 + lookX;
+        rate = 5.5;
+      } else if (fx > bandR) {
+        wantX = fx - viewW * 0.76 + lookX;
+        rate = 5.5;
+      }
+      wantX = clampCameraToBounds(
+        wantX, this.camY, viewW, viewH, effBounds).x;
+      const capX = (this.ropeAnchor ? 300 : 760) *
+        Math.max(0, this.frameDt);
+      const stepX = (wantX - this.camX) *
+        (1 - Math.exp(-this.frameDt * rate));
+      this.camX += Math.max(-capX, Math.min(capX, stepX));
+      if (Math.abs(clampedX - this.camX) > viewW)
+        this.camX = clampedX;
+    } else {
+      const kx = 1 - Math.exp(-this.frameDt * 15);
+      this.camX += (clampedX - this.camX) * kx;
+      if (Math.abs(clampedX - this.camX) > viewW) this.camX = clampedX;
+    }
     if (this.spectating || this.inArena) {
       const ky = 1 - Math.exp(-this.frameDt * 13);
       this.camY += (clampedY - this.camY) * ky;
@@ -27027,16 +27172,23 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the band top at seat-300 keeps a plain jump's
       // apex (187px) and most of a double inside it.
       const seatY = viewH * seat;
-      const topBand = Math.max(72, seatY - 300);
-      const botBand = Math.max(seatY + 11,
-        Math.min(seatY + 100, viewH - 72));
+      // 帯の上端は画面の30% (2026-12-27): 座席から
+      // 300px上では、高い所へ登る・ロープで巻き取る
+      // ときに狐が画面上端へ張り付いてからカメラが
+      // 追いかけた。帯を広げ、帯を出る前に滑らかに追う。
+      const topBand = Math.max(110,
+        viewH * (this.ropeAnchor ? 0.20 : 0.30));
+      const botBand = this.ropeAnchor
+        ? viewH * 0.88
+        : Math.max(seatY + 11,
+            Math.min(seatY + 110, viewH - 72));
       let wantY = this.camY;
       let overshoot = 0;
       // grounded: back to the seat, without the velocity
       // look-ahead — reading lookY here dragged the frame
       // down by the fall speed on the landing frame and
       // back up as it decayed
-      if (this.grounded) {
+      if (this.grounded && !this.ropeAnchor) {
         wantY = this.py + PH / 2 - viewH * seat;
         this.camGroundY = wantY;
       }
@@ -27048,8 +27200,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         // prediction starts the same gentle pull earlier;
         // a plain jump's predicted apex stays in the band,
         // so it still never moves the frame.
-        let predY = fy + this.vy *
-          Math.max(0.12, this.frameDt * 2.6);
+        let predY = fy + this.vy * (this.ropeAnchor
+          ? 0.05 : Math.max(0.12, this.frameDt * 2.6));
         // a rising fox's apex is known from its speed:
         // at the closer scale a triple jump's apex is
         // above the whole frame, so the pull has to
@@ -27059,7 +27211,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         // before the apex, at fox speed. A plain jump's
         // apex stays inside the band, so it still never
         // moves the frame.
-        if (this.vy < 0 && !this.gliding)
+        if (this.vy < 0 && !this.gliding && !this.ropeAnchor)
           predY = Math.min(predY,
             fy - (this.vy * this.vy) / (2 * GRAV_RISE));
         if (predY < this.camY + topBand) {
@@ -27103,16 +27255,19 @@ if ((this.save.quality === "auto" || this.normal) &&
       // — the lurch that made climbing feel wrong. A
       // plain jump never leaves the band, so the hall
       // framing stays still exactly as before.
-      const pullRate = fastY ? 3.2
-        : 2.3 + Math.min(2.4, overshoot / 130);
+      const pullRate = this.ropeAnchor
+        ? 2.4 + Math.min(1.2, overshoot / 220)
+        : fastY ? 3.2
+        : 2.8 + Math.min(2.6, overshoot / 110);
       const k = 1 - Math.exp(-this.frameDt * pullRate);
       // the speed cap stays near a steady pan: with the
       // apex known early, a jump arc never needs the
       // frame to move at fox speed, and a roof fall is
       // carried the rest of the way by the margin
       // correction below at its own capped rate
-      const cap = ((fastY ? 900 : 500) +
-        Math.min(220, overshoot * 1.5)) * this.frameDt;
+      const cap = ((this.ropeAnchor ? 460
+          : fastY ? 900 : 560) +
+        Math.min(260, overshoot * 1.6)) * this.frameDt;
       const dy = (wantY - this.camY) * k;
       this.camY += Math.max(-cap, Math.min(cap, dy));
     }
@@ -27130,7 +27285,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // cg-main-goal-1259: a wider keep-in margin, so a dash
       // or glide never pins the fox against the frame edge
       // while the smoothing catches up
-      const mx = Math.min(140, viewW * 0.26);
+      const mx = Math.min(120, viewW * 0.20);
       // the margin correction itself is speed-capped
       // (2026-12-25): releasing a seal pin at the roof
       // hysteresis line snapped the frame 102px in one
@@ -27151,7 +27306,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the hard margin ever engages on a jump, and the
       // fox's picture (ears ~38px over its centre) still
       // stays inside the frame.
-      const my = Math.min(48, viewH * 0.12);
+      const my = Math.min(110, viewH * 0.17);
       if (fx < this.camX + mx) this.camX = toward(this.camX, fx - mx);
       if (fx > this.camX + viewW - mx)
         this.camX = toward(this.camX, fx - viewW + mx);
@@ -27314,9 +27469,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     // offsets: random jitter read as the whole screen
     // vibrating on every screen, not as an impact
     this.shakePhase += this.frameDt * 46;
-    const shX = this.shake > 0
+    // 本編では画面を揺らさない (2026-12-27): 建物・札・
+    // 品・地形はカメラ移動で位置が変わるだけ。揺れの
+    // 演出は決闘・試し跳びの庭だけに残す。
+    const shX = mainCamera ? 0 : this.shake > 0
       ? Math.sin(this.shakePhase) * this.shake : 0;
-    const shY = this.shake > 0
+    const shY = mainCamera ? 0 : this.shake > 0
       ? Math.cos(this.shakePhase * 0.83) * this.shake * 0.7 : 0;
     // cg-layercache-0836: flat modes composite the static
     // backdrop + terrain from cache layers; the dynamic
@@ -27465,7 +27623,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     profT[2] = performance.now();
     this.drawDynamicSolids(viewW);
     this.drawProps(viewW);
-    this.drawRopeAnchors(viewW);
+    this.drawRope();
     if (!layered && !this.perf && !this.light) this.drawSealHall(viewW);
     this.drawDoors(viewW);
     this.drawKartDisplay(viewW);
@@ -30386,84 +30544,28 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.restore();
   }
 
-  private drawRopeAnchors(viewW: number) {
+  // ロープの描画 (2026-12-27): 掛かっているロープの
+  // 実線と掛け先の金具だけ。結晶も点線の予告もない。
+  private drawRope() {
+    if (!this.ropeAnchor) return;
     const ctx = this.ctx;
-    const cx = this.px + PW / 2, cy = this.py + PH / 2;
-    const target = this.ropeTarget();
-    for (const a of this.ropeAnchors()) {
-      if (a.x < this.camX - 90 || a.x > this.camX + viewW + 90 ||
-          a.y < this.camY - 90 || a.y > this.camY + this.viewH + 90)
-        continue;
-      const near = target === a;
-      const attached = this.ropeAnchor === a;
-      if (!this.perf) {
-        const glow = ctx.createRadialGradient(
-          a.x, a.y, 2, a.x, a.y, near || attached ? 54 : 34);
-        glow.addColorStop(0, "rgba(128,222,234,0.5)");
-        glow.addColorStop(1, "rgba(128,222,234,0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, near || attached ? 54 : 34, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // crystal cluster rooted in the rock above
-      ctx.fillStyle = attached ? "#b2ebf2" : "#4dd0e1";
-      for (const [ox, len, tilt] of
-          [[-13, 34, -0.45], [0, 50, 0], [13, 30, 0.45]] as const) {
-        ctx.save();
-        ctx.translate(a.x + ox, a.y + 16);
-        ctx.rotate(tilt + Math.PI);
-        ctx.beginPath();
-        ctx.moveTo(-7, 0); ctx.lineTo(0, -len); ctx.lineTo(7, 0);
-        ctx.lineTo(0, 9);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.fillStyle = "#e0f7fa";
-      star4(ctx, a.x, a.y, near || attached ? 11 : 8);
-      if (near && !attached) {
-        // 掛かる結晶までの点線と輪、キー表示
-        ctx.save();
-        ctx.strokeStyle = "rgba(255,224,130,0.9)";
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([8, 7]);
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - 8);
-        ctx.lineTo(a.x, a.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, 30 + Math.sin(this.time * 6) * 4, 0, Math.PI * 2);
-        ctx.stroke();
-        // cg-rope-label: outlined and kept inside the
-        // frame, so the throw prompt reads on bright sky
-        // and never clips at the screen edge
-        ctx.font = `900 17px ${FONT}`;
-        ctx.textAlign = "center";
-        const labelHalf = ctx.measureText("Fキーでロープ").width / 2 + 6;
-        const labelX = Math.max(this.camX + labelHalf,
-          Math.min(this.camX + viewW - labelHalf, a.x));
-        // 結晶が画面上端の外にある間は文字を出さない
-        // （上部の表示に重なって読めなくなる）
-        if (a.y > this.camY + 56) {
-          ctx.lineWidth = 5;
-          ctx.strokeStyle = "rgba(29,43,69,0.9)";
-          ctx.strokeText("Fキーでロープ", labelX, a.y - 44);
-          ctx.fillStyle = "#fff8e1";
-          ctx.fillText("Fキーでロープ", labelX, a.y - 44);
-        }
-        ctx.restore();
-      }
-      if (attached) {
-        ctx.strokeStyle = "#ffe082";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(cx, cy - 8);
-        ctx.stroke();
-      }
-    }
+    const a = this.ropeAnchor;
+    const cx = this.px + PW / 2, cy = this.py + PH / 2 - 8;
+    ctx.save();
+    ctx.strokeStyle = "#ffe082";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(cx, cy);
+    ctx.stroke();
+    ctx.fillStyle = "#c9a227";
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff8e1";
+    star4(ctx, a.x, a.y, 5);
+    ctx.restore();
   }
   // 影は接地用だけ (2026-12-24): 壁や地形が投げる黒い
   // 影ポリゴンは描かない。高い壁の向こうまで伸びる黒面が
@@ -30609,7 +30711,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       if (s.kind === "ground") {
         // floating-island terrace: a grassy stone top over
-        // layered rock strata, with roots, glowing crystals
+        // layered rock strata, with roots
         // and vines hanging into the sky below
         const gx0 = staticOnly ? s.x : Math.max(s.x, left);
         const gx1 = staticOnly ? s.x + s.w : Math.min(s.x + s.w, right);
@@ -30647,26 +30749,6 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.closePath();
         }
         ctx.fill();
-        // glowing crystals embedded in the rock
-        for (let ax = Math.floor(gx0 / 170) * 170 + 60; ax < gx1 - 20; ax += 170) {
-          const seed = Math.abs(Math.sin(ax * 78.233)) * 90;
-          const cy2 = s.y + 84 + seed;
-          if (cy2 > s.y + s.h - 30) continue;
-          ctx.fillStyle = hexA(theme.accent, 0.9);
-          ctx.beginPath();
-          ctx.moveTo(ax, cy2 - 17);
-          ctx.lineTo(ax + 8, cy2);
-          ctx.lineTo(ax, cy2 + 17);
-          ctx.lineTo(ax - 8, cy2);
-          ctx.closePath(); ctx.fill();
-          ctx.fillStyle = "rgba(255,255,255,0.75)";
-          ctx.beginPath();
-          ctx.moveTo(ax, cy2 - 17);
-          ctx.lineTo(ax + 4, cy2 - 2);
-          ctx.lineTo(ax, cy2 + 4);
-          ctx.lineTo(ax - 4, cy2 - 2);
-          ctx.closePath(); ctx.fill();
-        }
         // hanging roots and vines from the top edge
         ctx.strokeStyle = hexA(theme.accent, 0.55);
         ctx.lineWidth = 2.6;
@@ -30808,19 +30890,10 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.fill();
         }
         if (s.w <= 20 && s.h > 400) {
-          // the atelier screen: crystal diamonds
-          for (let gy = s.y + 60; gy < s.y + s.h - 40; gy += 92) {
-            ctx.fillStyle = hexA(theme.accent, 0.85);
-            ctx.beginPath();
-            ctx.moveTo(s.x + s.w / 2, gy - 26);
-            ctx.lineTo(s.x + s.w - 2, gy);
-            ctx.lineTo(s.x + s.w / 2, gy + 26);
-            ctx.lineTo(s.x + 2, gy);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = "rgba(255,243,196,0.9)";
+          // the atelier screen: gold studs down the pillar
+          ctx.fillStyle = "rgba(255,243,196,0.9)";
+          for (let gy = s.y + 60; gy < s.y + s.h - 40; gy += 92)
             star4(ctx, s.x + s.w / 2, gy, 6);
-          }
         }
         // the cap stays inside the collision box
         // (2026-12-25): it used to overhang 3px each side

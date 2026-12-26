@@ -263,15 +263,26 @@ function climbPilot(id: number) {
     const mode = wp[2] ?? "";
     if (mode === "dash" && g.grounded && dx > 60 &&
         dx < 440 && dashedWi !== wi) { dash = true; dashedWi = wi; }
-    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80) attack = true;
+    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80)
+      attack = i % 6 === 0;
+    if (mode === "rope" && g.ropeAnchor &&
+        (g.ropeLen <= 90 || p.h() > wp[1] - 30))
+      attack = i % 6 === 3;
     if (mode === "chimney5") {
       // rope chimney: throw, hold jump to climb, re-throw
-      // higher, settle on the top shelf
+      // higher, settle on the top shelf.
+      // 2026-12-26 追随 (main-existing-reds): 壁キックが
+      // 「三段使い切り＋壁接触＋跳ぶ押し直し」だけに
+      // なったため、押し続けでは煙突上端から棚へ移れない。
+      // 実プレイと同じく上端で離して押し直す操作を
+      // main-upper-athletic-bugs sim と揃えた。地形・
+      // 到達条件・技ゲートは無変更で、技なし/OFF側の
+      // gateAttempt もそのまま残す。
       if (g.ropeAnchor) {
         jump = true;
         if (g.ropeLen <= 45 && p.h() < wp[1] - 120) {
           attack = true; jump = false;
-        }
+        } else if (p.h() > wp[1] - 90) jump = !held;
       } else if (g.grounded && p.h() < wp[1] - 60) jump = true;
       else if (!g.grounded && g.vy > -80) attack = true;
     }

@@ -325,7 +325,13 @@ function pilot(g: any, floor: number,
       // ブロック真下では頭を打つだけなので、横へ出てから跳ぶ
       left = true; right = false;
     }
-    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80) attack = true;
+    // 2026-12-27: ロープは地形へ掛かる。Fキーは押し続けで
+    // なく叩く操作なので、掛ける・離すとも脈打たせる
+    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80)
+      attack = i % 6 === 0;
+    if (mode === "rope" && g.ropeAnchor &&
+        (g.ropeLen <= 90 || p.h() > wp[1] - 30))
+      attack = i % 6 === 3;
     if (mode === "chimney5" || mode === "chimney6") {
       if (g.ropeAnchor) {
         jump = true;
