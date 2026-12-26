@@ -6186,7 +6186,7 @@ export const ABILITIES: AbilityDef[] = [
     id: "rope", name: "星屑ロープ", short: "ロープ",
     cost: 10200000, soldAt: 5, requiredFor: 6,
     desc: "星屑の結晶にロープを掛けて振り子で渡り、登れる",
-    how: "光る結晶の近くでFキー。↑を押し続けると登り、左右で振れる。Fキーでもう一度押すと離れる",
+    how: "光る結晶の近くでFキー。点線の結晶に掛かる。↑を押し続けると登り、左右で振れる。登り切ってFキーで上の結晶へ乗り換え、振れている最中にFキーで離れる。案内広場の結晶で練習できる",
     where: "次の煙突は星屑ロープで登ってそのまま進む",
   },
 ];
@@ -19180,57 +19180,139 @@ if ((this.save.quality === "auto" || this.normal) &&
     const practiceAnchors = [1500, 2300, 3100, 3900, 4700, 5500]
       .map((x) => ({ x, y: PRAC_Y - 1500 }));
     out.push(...practiceAnchors);
+    // 案内広場の結晶 (2026-12-26 再是正): 集いの広間の
+    // 上に一列。買ったロープを広場で掛けて振れて離れる
+    // 練習ができる。高さは次の階への棚（高さ970px）に
+    // 登って跳んでも届かない540pxに抑える。
+    for (const x of [300, 800, 1250])
+      out.push({ x, y: HUB_Y - 540 });
+    // 探索の棚の結晶 (2026-12-26 再是正): 全階の探索帯
+    // （コースの東）にある棚の上に結晶を生やす。買った
+    // ロープが下層と探索でも使える形にする。コースと
+    // 登りアスレの西側には置かないので、技の門は
+    // ロープなし・技OFFでは越えられないまま。
+    const shelves = this.scene.solids
+      .filter((sol) => {
+        if (sol.w < 110 || sol.h > 90 || sol.block) return false;
+        const f = Math.floor((HUB_Y - sol.y) / FLOOR_H) + 1;
+        if (f < 1 || f > 8) return false;
+        const floorY = HUB_Y - (f - 1) * FLOOR_H;
+        const above = floorY - sol.y;
+        if (above < 200 || above > 1150) return false;
+        const localX = sol.x - (FLOOR_OFF[f] ?? 0) -
+          (f === 1 ? HALL_W : 0);
+        return localX >= 4000;
+      })
+      .sort((p, q) => p.x - q.x || p.y - q.y);
+    for (const sol of shelves) {
+      const ax = sol.x + sol.w / 2, ay = sol.y - 64;
+      if (out.some((a) => Math.abs(a.x - ax) < 300 &&
+          Math.abs(a.y - ay) < 300)) continue;
+      out.push({ x: ax, y: ay });
+    }
     this.ropeAnchorCache = out;
     return out;
   }
-  // いま掛かる結晶（表示と発射で同じ判定を使う）
+  // いま掛かる結晶（表示と発射で同じ判定を使う）。
+  // 掛かっている間は乗り換え先の結晶を返す。
+  // 是正前は距離580px・横400px以内で一番高い結晶を
+  // 選んでいたため、地面からはほぼ届かず、届いても
+  // 遠い結晶へ長いロープで弱く振れる形だった
+  // （2026-12-26実測: 地面からの発動成功率1%）。
   ropeTarget(): { x: number; y: number } | null {
-    if (this.inArena || !this.has("rope") || this.ropeAnchor) return null;
+    if (this.inArena || !this.has("rope")) return null;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
     let best: { x: number; y: number } | null = null;
-    for (const minAbove of [150, 40]) {
-      best = null;
-      for (const a of this.ropeAnchors()) {
-        if (a.y > cy - minAbove) continue;
-        if (Math.abs(a.x - cx) > 400) continue;
-        const d = Math.hypot(a.x - cx, a.y - cy);
-        if (d < 580 && (!best || a.y < best.y)) best = a;
+    let bestScore = Infinity;
+    for (const a of this.ropeAnchors()) {
+      if (a === this.ropeAnchor) continue;
+      if (a.y > cy + 60) continue;
+      if (Math.abs(a.x - cx) > 920) continue;
+      const d = Math.hypot(a.x - cx, a.y - cy);
+      if (d > 1120) continue;
+      // 真上520pxあたりの結晶を優先する。煙突では下の
+      // 結晶ではなく登り切れる上の結晶へ掛かり、探索では
+      // 近い棚の結晶へ掛かる。
+      let score = Math.abs(a.x - cx) * 1.2 +
+        Math.abs((cy - a.y) - 520) * 0.55;
+      if (this.ropeAnchor) {
+        // 乗り換え先は今の結晶より高い結晶を優先する
+        if (a.y > this.ropeAnchor.y + 40) continue;
+        score += (a.y - this.ropeAnchor.y) * 0.5;
       }
-      if (best) break;
+      if (score < bestScore) { bestScore = score; best = a; }
     }
     return best;
   }
   private tryRope(): boolean {
-    if (this.inArena || !this.has("rope")) return false;
-    if (this.time < this.ropeCdUntil) return false;
+    if (this.inArena) return false;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    if (!this.has("rope")) {
+      // 結晶の近くで押したら、買う場所を出す（無反応にしない）
+      if (this.time - this.ropeToastAt > 2.5 &&
+          this.ropeAnchors().some((a) =>
+            Math.hypot(a.x - cx, a.y - cy) < 760)) {
+        this.ropeToastAt = this.time;
+        this.toast("星屑ロープは5階の工房で買える。結晶に掛けて登れる");
+      }
+      return false;
+    }
+    if (this.time < this.ropeCdUntil) return false;
     if (this.ropeAnchor) {
+      // 登り切った状態でFキーなら上の結晶へ乗り換える。
+      // 振れている最中のFキーは離れる操作のまま。
+      const next = this.ropeLen <= 150 ? this.ropeTarget() : null;
+      if (next) {
+        const d = Math.hypot(next.x - cx, next.y - cy);
+        this.ropeAnchor = next;
+        this.ropeLen = Math.max(90, Math.min(720, d * 0.92));
+        this.ropeCdUntil = this.time + 0.12;
+        this.ropeAttachAt = this.time;
+        this.ropeJumpArmed = false;
+        if (this.vy > -160) this.vy = -160;
+        this.sfx("flare");
+        this.burst(next.x, next.y, "#80deea", 10, 150);
+        return true;
+      }
       this.ropeAnchor = null;
       this.ropeLen = 0;
       this.ropeCdUntil = this.time + 0.12;
+      // 離れても振り子の勢いを残す
+      this.vx *= 1.15;
+      if (this.vy < 0) this.vy *= 1.1;
       this.sfx("dash");
       return true;
     }
     const best = this.ropeTarget();
     if (!best) {
-      // 届かない理由を出す（無反応にしない）
-      if (this.time - this.ropeToastAt > 1.4 &&
-          this.ropeAnchors().some((a) =>
-            Math.abs(a.x - cx) < 900 && Math.abs(a.y - cy) < 900)) {
+      // 届かない理由と結晶の向きを出す（無反応にしない）
+      if (this.time - this.ropeToastAt > 1.4) {
+        let near: { x: number; y: number } | null = null;
+        let nearD = Infinity;
+        for (const a of this.ropeAnchors()) {
+          const d = Math.hypot(a.x - cx, a.y - cy);
+          if (d < nearD) { nearD = d; near = a; }
+        }
         this.ropeToastAt = this.time;
-        this.toast("結晶が遠い。結晶の真下へ近づいてFキー");
+        if (near && nearD < 1600)
+          this.toast(near.x >= cx
+            ? "結晶が遠い。東の結晶へ近づいてFキー"
+            : "結晶が遠い。西の結晶へ近づいてFキー");
+        else
+          this.toast("近くに結晶がない。案内広場・探索の棚・煙突の結晶に掛かる");
       }
       return false;
     }
     const bestD = Math.hypot(best.x - cx, best.y - cy);
     this.ropeAnchor = best;
-    this.ropeLen = Math.max(80, Math.min(540, bestD * 0.94));
+    // 掛けた瞬間に体が持ち上がる長さにする
+    this.ropeLen = Math.max(90, Math.min(720, bestD * 0.84));
     this.ropeCdUntil = this.time + 0.12;
     this.ropeAttachAt = this.time;
     this.ropeJumpArmed = false;
     this.gliding = false;
     this.grounded = false;
-    if (this.vy > -240) this.vy = -240; // 地面からでも持ち上がる
+    if (this.vy > -380) this.vy = -380; // 地面からでも持ち上がる
     this.triggerMotion("attack");
     this.sfx("flare");
     this.burst(best.x, best.y, "#80deea", 10, 150);
@@ -19257,15 +19339,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       return;
     }
     if (this.input.jump) {
-      this.ropeLen = Math.max(30, this.ropeLen - 430 * dt);
+      this.ropeLen = Math.max(30, this.ropeLen - 640 * dt);
       // 縮める力で体も結晶へ引き上げる
       const dx0 = a.x - cx, dy0 = a.y - cy;
       const d0 = Math.max(1, Math.hypot(dx0, dy0));
       this.vx += (dx0 / d0) * 900 * dt;
-      this.vy += (dy0 / d0) * 1500 * dt;
+      this.vy += (dy0 / d0) * 1900 * dt;
     }
     if (this.input.down)
-      this.ropeLen = Math.min(560, this.ropeLen + 380 * dt);
+      this.ropeLen = Math.min(760, this.ropeLen + 460 * dt);
     const dx = cx - a.x, dy = cy - a.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
     const ux = dx / dist, uy = dy / dist;
@@ -19279,8 +19361,22 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.vy -= radial * uy;
       }
     }
+    // 振り子の漕ぎ: 左右入力をロープの接線方向へ効かせる。
+    // 是正前は横速度へ直接足すだけだったため、角度が付く
+    // ほど力がロープ方向へ逃げ、振れ幅38pxで止まった
+    // （2026-12-26実測）。
     const move = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
-    this.vx += move * 1900 * dt;
+    if (move !== 0) {
+      const fx = move * 3000;
+      const radialF = fx * ux;
+      this.vx += (fx - radialF * ux) * dt;
+      this.vy += (-radialF * uy) * dt;
+      const speed = Math.hypot(this.vx, this.vy);
+      if (speed > 840) {
+        this.vx *= 840 / speed;
+        this.vy *= 840 / speed;
+      }
+    }
   }
   // 武器の攻撃は決闘と試し跳びの庭だけ。通常ステージでは
   // 攻撃キーで武器は出ない（星屑ロープだけは塔でも使う）
@@ -24474,16 +24570,18 @@ if ((this.save.quality === "auto" || this.normal) &&
         });
     } else if (move !== 0) {
       // soft cap: dash momentum above run speed decays instead of
-      // being clipped away
-      if (Math.abs(this.vx) > this.speed && Math.sign(this.vx) === move) {
+      // being clipped away. ロープの振り子では勢いを削らない
+      // （削ると振れが止まる。2026-12-26再是正）。
+      if (!this.ropeAnchor &&
+          Math.abs(this.vx) > this.speed && Math.sign(this.vx) === move) {
         this.vx -= Math.sign(this.vx) * Math.min(Math.abs(this.vx) - this.speed, 620 * dt);
-      } else {
+      } else if (!this.ropeAnchor) {
         this.vx += Math.sign(target - this.vx) * Math.min(Math.abs(target - this.vx), accel * dt);
       }
       if (turning && this.grounded && Math.random() < 0.5)
         this.burst(this.px + PW / 2, this.py + PH, "#ffffff", 2, 90);
     } else {
-      const fric = this.grounded ? 4600 : 300;
+      const fric = this.grounded ? 4600 : this.ropeAnchor ? 30 : 300;
       this.vx -= Math.sign(this.vx) * Math.min(Math.abs(this.vx), fric * dt);
     }
 
@@ -30188,11 +30286,12 @@ if ((this.save.quality === "auto" || this.normal) &&
   private drawRopeAnchors(viewW: number) {
     const ctx = this.ctx;
     const cx = this.px + PW / 2, cy = this.py + PH / 2;
+    const target = this.ropeTarget();
     for (const a of this.ropeAnchors()) {
       if (a.x < this.camX - 90 || a.x > this.camX + viewW + 90 ||
           a.y < this.camY - 90 || a.y > this.camY + this.viewH + 90)
         continue;
-      const near = this.ropeTarget() === a;
+      const near = target === a;
       const attached = this.ropeAnchor === a;
       if (!this.perf) {
         const glow = ctx.createRadialGradient(
@@ -30242,11 +30341,15 @@ if ((this.save.quality === "auto" || this.normal) &&
         const labelHalf = ctx.measureText("Fキーでロープ").width / 2 + 6;
         const labelX = Math.max(this.camX + labelHalf,
           Math.min(this.camX + viewW - labelHalf, a.x));
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = "rgba(29,43,69,0.9)";
-        ctx.strokeText("Fキーでロープ", labelX, a.y - 44);
-        ctx.fillStyle = "#fff8e1";
-        ctx.fillText("Fキーでロープ", labelX, a.y - 44);
+        // 結晶が画面上端の外にある間は文字を出さない
+        // （上部の表示に重なって読めなくなる）
+        if (a.y > this.camY + 56) {
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = "rgba(29,43,69,0.9)";
+          ctx.strokeText("Fキーでロープ", labelX, a.y - 44);
+          ctx.fillStyle = "#fff8e1";
+          ctx.fillText("Fキーでロープ", labelX, a.y - 44);
+        }
         ctx.restore();
       }
       if (attached) {
