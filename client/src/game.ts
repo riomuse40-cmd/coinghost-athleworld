@@ -38292,7 +38292,9 @@ export function drawIcon(
     case "pirate":
     case "flower":
     case "crownmini":
-    case "halo": {
+    case "halo":
+    case "seiya-boshi":
+    case "ginga-kanmuri": {
       const h = hatById(id);
       ctx.fillStyle = h.main;
       if (id === "ribbon") {
@@ -38318,7 +38320,9 @@ export function drawIcon(
         ctx.moveTo(-12, 8); ctx.lineTo(-12, -8); ctx.lineTo(-5, -1);
         ctx.lineTo(0, -13); ctx.lineTo(5, -1); ctx.lineTo(12, -8);
         ctx.lineTo(12, 8); ctx.closePath(); ctx.fill();
-        circle(0, 2, 3.2, h.accent);
+        circle(-7, 3.4, 2.1, h.accent);
+        circle(0, 4.4, 3, h.accent);
+        circle(7, 3.2, 2.1, h.accent);
       } else if (id === "wizard") {
         ctx.beginPath();
         ctx.moveTo(-13, 8);
@@ -38328,6 +38332,34 @@ export function drawIcon(
         ell(0, 9, 16, 4, 0, h.main);
         ctx.fillStyle = h.accent;
         star4(ctx, 1, -6, 4.6);
+        star4(ctx, -6, 3, 3.4);
+      } else if (id === "seiya-boshi") {
+        // bent red cone, white fur brim and pompom, gold
+        // star — the worn hat (drawWardrobe), not sparkles
+        ctx.beginPath();
+        ctx.moveTo(-12, 8);
+        ctx.quadraticCurveTo(-9, -8, 3, -14);
+        ctx.quadraticCurveTo(8, -16, 12, -13);
+        ctx.quadraticCurveTo(8, -6, 11, 8);
+        ctx.closePath(); ctx.fill();
+        ell(0, 8.5, 14, 4, 0, h.accent);
+        circle(12, -13, 4.4, h.accent);
+        ctx.fillStyle = "#ffd93b";
+        star4(ctx, -2, -3, 4.2);
+      } else if (id === "ginga-kanmuri") {
+        ctx.beginPath();
+        ctx.moveTo(-12, 9);
+        ctx.quadraticCurveTo(-13, -3, -7, -8);
+        ctx.lineTo(-3, 0);
+        ctx.quadraticCurveTo(0, -11, 4, -10);
+        ctx.lineTo(7, -1);
+        ctx.quadraticCurveTo(12, -6, 12, 9);
+        ctx.quadraticCurveTo(0, 12, -12, 9);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = h.accent;
+        star4(ctx, 0, 0, 4.2);
+        star4(ctx, -8, 4, 2.6);
+        star4(ctx, 8, 4, 2.6);
       } else if (id === "straw") {
         ell(0, 6, 16, 5, 0, h.main);
         ctx.beginPath(); ctx.arc(0, 6, 10, Math.PI, 0); ctx.closePath(); ctx.fill();
@@ -38342,6 +38374,23 @@ export function drawIcon(
         ctx.closePath(); ctx.fill();
         ctx.fillStyle = h.accent;
         star4(ctx, 0, -6, 5);
+      } else if (id === "hood") {
+        // cloth ring framing the face + side drapes, as worn
+        ctx.strokeStyle = h.main;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 3, 11, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.stroke();
+        ctx.fillStyle = h.main;
+        for (const dir of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(dir * 10, 2);
+          ctx.quadraticCurveTo(dir * 14, 9, dir * 11.5, 15);
+          ctx.quadraticCurveTo(dir * 8, 11, dir * 8.4, 5);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = h.accent;
+        star4(ctx, -8, -7, 4);
       } else {
         ctx.beginPath(); ctx.arc(0, 5, 12, Math.PI, 0); ctx.closePath(); ctx.fill();
         if (id === "cap") ell(12, 5, 9, 3.4, 0.12, h.accent);
@@ -38352,9 +38401,12 @@ export function drawIcon(
           ctx.quadraticCurveTo(5, -16, 14, -14);
           ctx.quadraticCurveTo(7, -8, 3, -5);
           ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#546e7a";
+          ctx.fillRect(-12, 2.4, 24, 2.8);
+        } else {
+          ctx.fillStyle = h.accent;
+          star4(ctx, 0, -3, 4.4);
         }
-        ctx.fillStyle = h.accent;
-        star4(ctx, 0, -3, 4.4);
       }
       break;
     }
@@ -38367,7 +38419,12 @@ export function drawIcon(
     case "suit":
     case "royal":
     case "ryosou":
-    case "yozora": {
+    case "yozora":
+    case "seiya-seifuku":
+    case "kabocha-yakaifuku":
+    case "hatsuhinode-haregi":
+    case "sakura-haregi":
+    case "seiza-seifuku": {
       const o = outfitById(id);
       ctx.fillStyle = o.main;
       ctx.beginPath();
@@ -38397,10 +38454,14 @@ export function drawIcon(
         ctx.closePath(); ctx.fill();
         star4(ctx, 3, -4, 4);
       } else if (id === "ryosou") {
-        // crossed sash over the chest, split hem below
+        // single diagonal sash with a star clasp and strap
+        // pockets, split hem below — as worn (no X sash)
         line([[-8, -11], [8, 3]], 4.2, o.accent);
-        line([[8, -11], [-8, 3]], 4.2, o.accent);
-        circle(0, -4, 3, o.accent);
+        ctx.fillStyle = o.accent;
+        star4(ctx, 0, -4, 3.6);
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        roundRect(ctx, -11, 2, 6.4, 4.8, 1.4); ctx.fill();
+        roundRect(ctx, 4.6, 2, 6.4, 4.8, 1.4); ctx.fill();
         ctx.fillStyle = o.main;
         ctx.beginPath();
         ctx.moveTo(-12, 8); ctx.lineTo(-2, 8); ctx.lineTo(-7, 17);
@@ -38412,17 +38473,61 @@ export function drawIcon(
         star4(ctx, -7, 13, 3);
         star4(ctx, 7, 13, 3);
       } else if (id === "yozora") {
-        // constellation stitched across the long hem
-        line([[-8, 2], [-3, 8], [3, 5], [8, 11]], 1.6, o.accent);
-        circle(-8, 2, 2.2, o.accent);
-        circle(-3, 8, 2.6, white);
-        circle(3, 5, 2.2, o.accent);
-        circle(8, 11, 2.6, white);
-        star4(ctx, 5, -7, 4);
+        // constellation stitched across the chest and a
+        // crescent moon at the hem — as worn
+        line([[-8, -6], [-3, -2], [2, -5], [7, 0], [9, -4]], 1.4, o.accent);
+        ctx.fillStyle = o.accent;
+        for (const [sx, sy] of [[-8, -6], [-3, -2], [2, -5], [7, 0], [9, -4]] as const)
+          star4(ctx, sx, sy, 2.4);
+        circle(-7, 9, 3.4, "#fff9c4");
+        circle(-5.8, 8, 2.9, o.main);
+        ctx.fillStyle = o.accent;
         ctx.fillRect(-12, 13.5, 24, 2.6);
+      } else if (id === "ninja") {
+        // accent band across the waist, white star — as worn
+        ctx.fillRect(-12, 4, 24, 3.6);
+        ctx.fillStyle = white;
+        star4(ctx, 5, -5, 3.8);
+      } else if (id === "robe") {
+        star4(ctx, -6, -2, 3.8);
+        star4(ctx, 6, 5, 3.2);
+        star4(ctx, 2, -8, 2.8);
+        ctx.fillRect(-12, 12.5, 24, 2.6);
+      } else if (id === "seiya-seifuku" || id === "kabocha-yakaifuku" ||
+          id === "hatsuhinode-haregi" || id === "sakura-haregi" ||
+          id === "seiza-seifuku") {
+        // accent front strip and hem, dark belt with a gold
+        // buckle, motif per season — the worn formal wear
+        ctx.fillStyle = o.accent;
+        ctx.fillRect(-2.6, -11, 5.2, 25);
+        ell(0, 13.5, 12, 3, 0, o.accent);
+        ctx.fillStyle = "#263238";
+        ctx.fillRect(-12, 6.6, 24, 3.6);
+        ctx.fillStyle = "#ffd93b";
+        roundRect(ctx, -3.4, 6.2, 6.8, 4.4, 1.3); ctx.fill();
+        if (id === "seiya-seifuku") {
+          circle(0, -6, 1.9, white);
+          circle(0, 0, 1.9, white);
+          ctx.fillStyle = o.accent;
+          star4(ctx, -7.5, -1, 3);
+          star4(ctx, 7.5, -1, 3);
+        } else if (id === "hatsuhinode-haregi") {
+          circle(0, -3, 4, o.accent);
+        } else {
+          ctx.fillStyle = o.accent;
+          star4(ctx, -7.5, -2, 3.2);
+          star4(ctx, 7.5, 2, 2.8);
+        }
       } else {
-        star4(ctx, 0, 0, 5.4);
-        ctx.fillRect(-12, 9, 24, 3.4);
+        // vest / cape: accent front placket, clasp, pockets
+        ctx.fillRect(-2.2, -11, 4.4, 25);
+        circle(0, -9, 3.6, o.accent);
+        ctx.fillStyle = "rgba(0,0,0,0.25)";
+        roundRect(ctx, -11, 1, 6.8, 5.4, 1.4); ctx.fill();
+        roundRect(ctx, 4.2, 1, 6.8, 5.4, 1.4); ctx.fill();
+        ctx.fillStyle = o.accent;
+        ctx.fillRect(-11, 1, 6.8, 1.7);
+        ctx.fillRect(4.2, 1, 6.8, 1.7);
       }
       break;
     }

@@ -8307,7 +8307,16 @@ export function App() {
                         なし
                       </span>
                     ) : (
-                      <ItemIcon id={hat.id} size={56} main={hat.main} accent={hat.accent} />
+                      /* 着用姿そのもの (ロッカーと同じ描画)。
+                         簡略アイコンは色・模様・形が着た姿と
+                         食い違った (2026-12-25指摘) */
+                      <span className="block h-16 w-16 overflow-hidden [&>img]:translate-y-[16%] [&>img]:scale-[2.7]">
+                        <CharacterPreview
+                          skin={skinById(hud?.skin ?? "akagitsune")}
+                          hat={hat.id}
+                          outfit={hud?.outfit ?? "none"}
+                        />
+                      </span>
                     )}
                   </GearCard>
                 ))}
@@ -8345,7 +8354,16 @@ export function App() {
                         なし
                       </span>
                     ) : (
-                      <ItemIcon id={outfit.id} size={56} main={outfit.main} accent={outfit.accent} />
+                      /* 着用姿そのもの (ロッカーと同じ描画)。
+                         簡略アイコンは色・模様・形が着た姿と
+                         食い違った (2026-12-25指摘) */
+                      <span className="block h-16 w-16 overflow-hidden [&>img]:-translate-y-[20%] [&>img]:scale-[2.7]">
+                        <CharacterPreview
+                          skin={skinById(hud?.skin ?? "akagitsune")}
+                          hat={hud?.hat ?? "none"}
+                          outfit={outfit.id}
+                        />
+                      </span>
                     )}
                   </GearCard>
                 ))}
