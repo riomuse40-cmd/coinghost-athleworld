@@ -5749,6 +5749,7 @@ export interface AutoMeasureResult {
   realSeconds: number;
   floors: AutoMeasureFloorRow[];
   rewardGapMax: number;
+  rewardGapWhere: string; // 最大の空きの前後の出来事
   rewardGapMedian: number;
   rewardGapP90: number;
   rewardGapBands: number[]; // <10s, 10-30, 30-60, 60-180, 180+
@@ -5835,7 +5836,8 @@ function buildAutoMeasureText(
     `中央値${r.rewardGapMedian.toFixed(1)}秒・90%値${r.rewardGapP90.toFixed(1)}秒` +
     `（10秒未満${bands[0] ?? 0}回／10〜30秒${bands[1] ?? 0}回／` +
     `30〜60秒${bands[2] ?? 0}回／60〜180秒${bands[3] ?? 0}回／` +
-    `180秒以上${bands[4] ?? 0}回。周回報酬・購入・技取得・階到達の間隔）`);
+    `180秒以上${bands[4] ?? 0}回。周回報酬・購入・技取得・階到達の間隔。` +
+    `最大の空きは${r.rewardGapWhere}）`);
   lines.push(
     `コイン獲得間隔：最大${r.coinGapMax.toFixed(1)}秒` +
     "（周回報酬と頂上報酬の間隔。影狐の小刻みな入金は除く）");
@@ -5899,6 +5901,7 @@ interface AutoState {
   recoveries: number;
   floors: Map<number, AutoFloorData>;
   events: number[];
+  eventLabels: string[]; // events と同じ並びの出来事名
   coinEvents: number[];
   // route controller
   wi: number; rel: number; held: boolean;
@@ -11346,7 +11349,7 @@ private bubbleCache: {
       floor: 1, loc: "arrival",
       gameT: 0, phaseT: 0, clockMs: 1_000_000,
       done: false, ok: false, stuck: null, recovered: [], recoveries: 0,
-      floors, events: [0], coinEvents: [0],
+      floors, events: [0], eventLabels: ["開始"], coinEvents: [0],
       wi: 0, rel: 0, held: false, dashed: false,
       nextWall: "east", sub: 0,
       stepPattern: pattern, stepIdx: 0,
@@ -11433,7 +11436,16 @@ private bubbleCache: {
         out.push((ts[i] as number) - (ts[i - 1] as number));
       return out;
     };
-    const rg = gaps(a?.events ?? []).sort((x, y) => x - y);
+    const rawGaps = gaps(a?.events ?? []);
+    let gapWhere = "";
+    if (a && rawGaps.length) {
+      let mi = 0;
+      for (let i = 1; i < rawGaps.length; i++)
+        if ((rawGaps[i] as number) > (rawGaps[mi] as number)) mi = i;
+      gapWhere =
+        `${a.eventLabels[mi] ?? ""}→${a.eventLabels[mi + 1] ?? ""}`;
+    }
+    const rg = [...rawGaps].sort((x, y) => x - y);
     const cg = gaps(a?.coinEvents ?? []);
     const bands = [0, 0, 0, 0, 0];
     for (const g of rg) {
@@ -11448,6 +11460,7 @@ private bubbleCache: {
       realSeconds,
       floors,
       rewardGapMax: rg.length ? (rg[rg.length - 1] as number) : 0,
+      rewardGapWhere: gapWhere,
       rewardGapMedian: measurementPercentile(rg, 0.5),
       rewardGapP90: measurementPercentile(rg, 0.9),
       rewardGapBands: bands,
@@ -11457,6 +11470,13 @@ private bubbleCache: {
     return { ...partial, text: buildAutoMeasureText(partial) };
   }
 
+  // 報酬イベントの記録。最大の空きがどの区間か後で
+  // 名指しできるよう、出来事名も同じ並びで残す
+  private autoEvent(label: string) {
+    const a = this.auto as AutoState;
+    a.events.push(a.gameT);
+    a.eventLabels.push(label);
+  }
   private autoLocalX(floor: number) {
     return this.px + PW / 2 -
       ((FLOOR_OFF[floor] ?? 0) + (floor === 1 ? HALL_W : 0));
@@ -11596,7 +11616,7 @@ private bubbleCache: {
     } else if (a.phase === "summit") {
       inp = { right: true };
       if (this.save.summitClears > 0) {
-        a.events.push(a.gameT);
+        this.autoEvent("星冠に到達");
         a.coinEvents.push(a.gameT);
         a.ok = true;
         a.done = true;
@@ -11644,7 +11664,7 @@ private bubbleCache: {
             (AUTO_TARGET_LAP_SEC - lapTimer);
           a.lapAdj[a.floor] = Math.max(-0.5, Math.min(1.5, adj));
         }
-        a.events.push(a.gameT);
+        this.autoEvent(`${a.floor}階周回クリア`);
         a.coinEvents.push(a.gameT);
         this.ghostEcon.clear();
         a.loc = "course";
@@ -11680,7 +11700,7 @@ private bubbleCache: {
 
   private autoArrive(district: number) {
     const a = this.auto as AutoState;
-    a.events.push(a.gameT);
+    this.autoEvent(district === 8 ? "頂上に到達" : `${district}階に到達`);
     a.recoveries = 0;
     if (district === 8) {
       a.floor = 6;
@@ -12021,6 +12041,12 @@ private bubbleCache: {
         if (a.stepT < 0.05 || this.grounded) return { down: true };
         return {};
       }
+      // 階に着いた直後は床より下の雲に立つ階がある
+      // (6階は床下70px)。東へ歩くだけでは床の西面に
+      // 当たって止まり、進まない見張りの回復まで
+      // 6秒余り立っていた (2026-12-27)。跳んで床へ上がる。
+      if (this.grounded && h < -20)
+        return { right: true, jump: true };
       return { right: true };
     }
     // walk
@@ -12077,7 +12103,7 @@ private bubbleCache: {
         d.purchases.push(
           a.buyCount > 1 ? `${name}×${a.buyCount}` : name);
       }
-      a.events.push(a.gameT);
+      this.autoEvent(`${a.floor}階${name}購入`);
       this.ghostEcon.clear();
       this.infoCache.clear();
       a.target = null;
@@ -12542,6 +12568,18 @@ private bubbleCache: {
         return { attack, right: cx < 1470 };
       }
       return { left: cx > 1500, right: cx < 1470 };
+    }
+    // 煙突の西壁 (x1300) より西の空中では、斜め上へ
+    // ロープを掛けて天井・壁の天面へ登る。掛けないと
+    // 壁面に張り付いて滑空の下降で25秒沈み続けた
+    // (2026-12-27: 高さ888から737まで壁滑り)。
+    if (!this.ropeAnchor && !this.grounded && cx < 1290 && h > 640) {
+      const a = this.auto as AutoState;
+      if (a.rel > 0) a.rel -= 1;
+      const attack = a.rel === 0 && this.vy > -160;
+      if (attack) a.rel = 8;
+      a.held = true;
+      return { right: true, jump: true, attack };
     }
     return this.autoRopeInput(cx, h, 1399, 900);
   }

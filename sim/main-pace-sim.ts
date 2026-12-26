@@ -1125,7 +1125,7 @@ if (!ONLY || ONLY === "cause") {
       `(本編の使用場面は5階囲いの煙突、6階周回の煙突登り590→900と頂上への登り。` +
       `技なし・OFFで迂回できないことは techgate-sim の6F煙突で別途実証。` +
       `購入順末尾=${r.floors.find((f: any) => f.floor === 5)?.purchases.slice(-1)[0] ?? ""}) ` +
-      `報酬間隔最大${r.rewardGapMax.toFixed(1)}秒`);
+      `報酬間隔最大${r.rewardGapMax.toFixed(1)}秒 (${r.rewardGapWhere})`);
     console.log(`自動通し回復: ${JSON.stringify(r.recovered ?? [])}`);
     check("自動通し 詰まりなしで頂上到達",
       r.ok === true && r.stuck === null, `stuck=${r.stuck}`);
@@ -1144,7 +1144,7 @@ if (!ONLY || ONLY === "cause") {
       `${totalH.toFixed(2)}時間 階別分=${r.floors.map((f: any) => Math.round(f.seconds / 60)).join("/")}`);
     check("自動通し 報酬間隔最大30秒以内",
       r.rewardGapMax <= 30,
-      `最大${r.rewardGapMax.toFixed(1)}秒 中央値${r.rewardGapMedian.toFixed(1)}秒`);
+      `最大${r.rewardGapMax.toFixed(1)}秒 (${r.rewardGapWhere}) 中央値${r.rewardGapMedian.toFixed(1)}秒`);
     check("自動通し 1階最速が待ちで膨らまない(旧6.03秒より速く5.9秒以下)",
       (f1?.bestLap ?? 99) >= 4.9 && (f1?.bestLap ?? 99) <= 5.9,
       `最速${f1?.bestLap?.toFixed(2)}秒`);
