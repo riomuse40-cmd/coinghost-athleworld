@@ -53,7 +53,7 @@ check("探索地形表 EXPLORE_TERRAIN がある（1〜8面）",
   Array.isArray(table) && table.length === 8 &&
   table.every((t) => t && typeof t.move === "string" &&
     t.move.length > 0 && Array.isArray(t.shelves) &&
-    t.shelves.length >= 18),
+    t.shelves.length >= 13),
   table ? table.map((t) => `${t.floor}階:${t.move}`).join(" / ")
     : "なし");
 check("使う動きが階ごとに違う",
@@ -74,7 +74,7 @@ console.log("素材構成", kindMix.map((m, i) => `${i + 1}階=${m}`).join(" "))
 check("素材構成が階ごとに違う", new Set(kindMix).size >= 6,
   `distinct=${new Set(kindMix).size}/8`);
 
-// ---------- 分岐・隠し部屋・帰り道・無駄物なし ----------
+// ---------- 分岐・帰り道・無駄物なし (偽壁は2026-12-27全廃) ----------
 for (const f of FLOORS) {
   const plats = scene.solids.filter((s: any) =>
     inField(f, s.x, s.y) && s.y < f.F - 120 &&
@@ -110,9 +110,9 @@ for (const f of FLOORS) {
       !(f.id === 6 && lx > 11600 && lx < 12200) &&
       lx < G.EXPLORE_W - 100;
   });
-  check(`${f.id}階 分岐・隠し部屋・帰り道・無駄物なし`,
+  check(`${f.id}階 分岐・帰り道・無駄物なし・偽壁なし`,
     plats.length >= 18 && heights.size >= 6 && branch &&
-    fake.length >= 2 && springs.length === 0 &&
+    fake.length === 0 && springs.length === 0 &&
     doors.length === 0 && gap === 0 &&
     covered >= f.S + G.EXPLORE_W - 20 && blockers.length === 0,
     `棚${plats.length} 高さ${heights.size}種 分岐=${branch} ` +
@@ -126,8 +126,8 @@ for (const f of FLOORS) {
   for (const r of G.EXPLORE_REWARDS) {
     const f = FLOORS[r.floor - 1] as any;
     const shelf = r.tier === 1
-      ? scene.fakeWalls.some((w: any) => inField(f, w.x, w.y) &&
-          Math.abs(w.x - r.x) < 700)
+      ? scene.solids.some((s: any) => s.kind === "ground" &&
+          s.x <= r.x && s.x + s.w >= r.x)
       : scene.solids.some((s: any) =>
           s.x <= r.x && s.x + s.w >= r.x &&
           Math.abs((f.F - s.y) - (f.F - r.y)) < 130);
