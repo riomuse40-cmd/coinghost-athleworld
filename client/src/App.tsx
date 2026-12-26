@@ -5028,7 +5028,18 @@ export function App() {
           type="button"
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
-          style={started && !panelOpen ? undefined : { display: "none" }}
+          style={started && !panelOpen ? {
+            // the minimap steps aside when the fox itself
+            // is under it (a seal wall, an east climb
+            // shelf): the fox is never hidden by the map
+            opacity: hud && hud.mini.sx > 0.78 &&
+              ((hud.mini.sy > 0.52) ||
+                (hud.mini.sy > 0.14 && hud.mini.sy < 0.44 &&
+                  typeof window !== "undefined" &&
+                  window.innerWidth < 1024))
+              ? 0.22 : 1,
+            transition: "opacity 180ms ease-out",
+          } : { display: "none" }}
           className="cg-minimap cg-map-frame absolute right-2.5 top-[10.75rem] h-[6.3rem] w-36 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:h-36 sm:w-52 lg:bottom-40 lg:top-auto [@media(max-height:720px)]:h-24 [@media(max-height:720px)]:w-32"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
