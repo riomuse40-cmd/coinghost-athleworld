@@ -31,7 +31,9 @@ const CLIMB_TECHS: Record<number, string[]> = {
   3: ["double", "triple", "dash"],
   4: ["double", "triple", "dash", "glide"], 5: ALL, 6: ALL,
 };
-const EXCESS_MAX = 720 / 60 + 1.6; // 上限+描画格子の量子
+// 上限+描画格子の量子（量子は1/倍率。視点拡大後の
+// 390幅では1/0.574=1.74px）
+const excessMax = (rec: CamRec) => 720 / 60 + 1 / rec.sMin + 0.2;
 
 function place(g: any, floor: number, cx: number, h: number) {
   const F = FLOOR_Y(floor);
@@ -102,8 +104,8 @@ function checkCamera(label: string, rec: CamRec) {
     rec.sMax - rec.sMin === 0,
     `倍率=${rec.sMin.toFixed(3)}..${rec.sMax.toFixed(3)} 変動=${(rec.sMax - rec.sMin).toFixed(3)}`);
   check(`${label}: 1フレーム移動が上限以内`,
-    rec.maxExcess <= EXCESS_MAX,
-    `超過最大=${rec.maxExcess.toFixed(1)}px/frame 上限=${EXCESS_MAX.toFixed(1)} ${rec.excessAt}`);
+    rec.maxExcess <= excessMax(rec),
+    `超過最大=${rec.maxExcess.toFixed(1)}px/frame 上限=${excessMax(rec).toFixed(1)} ${rec.excessAt}`);
   check(`${label}: 往復揺れなし・狐が画面内`,
     rec.shakeFlips === 0 && rec.foxOff === 0,
     `往復=${rec.shakeFlips}回 画面外=${rec.foxOff}フレーム 画面x=${rec.minSX.toFixed(2)}..${rec.maxSX.toFixed(2)} 画面y=${rec.minSY.toFixed(2)}..${rec.maxSY.toFixed(2)}`);
@@ -115,11 +117,12 @@ function checkCamera(label: string, rec: CamRec) {
     (w) => G.cameraViewScale(1280, 800, w));
   const phone = [758, 902, 984, 2600].map(
     (w) => G.cameraViewScale(390, 844, w));
-  // 2026-12-26視点復旧で見える幅は再オープン前の758へ
-  // 戻った（視点は見える範囲）。一定であることは不変。
+  // 2026-12-26視点拡大で見える幅は1200相当へ広がった
+  // （758相当ではユーザーの画面で変わって見えなかった）。
+  // 一定であることは不変。
   check("1280幅の倍率は区画幅によらず大きく一定",
     wide.every((s: number) => s === wide[0]) &&
-      Math.abs((wide[0] as number) - 1280 / 758) < 1e-9,
+      Math.abs((wide[0] as number) - 1280 / 1200) < 1e-9,
     `倍率=${wide.map((s: number) => s.toFixed(3)).join("/")}`);
   check("390幅の倍率は区画幅によらず一定",
     phone.every((s: number) => s === phone[0]),
@@ -150,8 +153,19 @@ function gateTrip(cssW: number, cssH: number, label: string) {
   const bIn = G.cameraCompartmentBounds({
     districtId: g.districtId, px: g.px, py: g.py,
     inArena: false, inPractice: false });
-  const settledIn = g.camX >= bIn.x0 - 0.01 &&
-    g.camX + g.viewW <= bIn.x1 + 0.01;
+  // 視点拡大後は見える幅1200が結界内区画902より広く、
+  // はみ出し分は不透明な壁面で覆われる。収まった画面で
+  // 壁の向こうが見えないことが条件（幾何の内側か、
+  // 壁面で覆われているか）。
+  const maskIn = G.sealMaskRects(bIn, g.camX, g.camY,
+    g.viewW, g.viewH, 700 - 220);
+  const settledIn =
+    (g.camX >= bIn.x0 - 0.01 ||
+      maskIn.some((r: any) => r.x <= g.camX + 1 &&
+        r.x + r.w >= bIn.x0 - 1)) &&
+    (g.camX + g.viewW <= bIn.x1 + 0.01 ||
+      maskIn.some((r: any) => r.x <= bIn.x1 + 1 &&
+        r.x + r.w >= g.camX + g.viewW - 1));
   const sxIn = (g.px + 17 - g.camX) / g.viewW;
   // 左へ戻る: カメラは単調に左へ、西部屋へ収まる
   let monoL = true; prevCamX = g.camX;
@@ -174,7 +188,7 @@ function gateTrip(cssW: number, cssH: number, label: string) {
     `到達=${reachedIn} 帰還=${backOut}`);
   check(`${label}: 壁際でカメラが逆向きへ跳ねない`,
     monoR && monoL, `右行単調=${monoR} 左行単調=${monoL}`);
-  check(`${label}: 収まったフレームは封印壁の内側`,
+  check(`${label}: 収まったフレームで壁の向こうが見えない`,
     settledIn && settledOut,
     `封印内=${settledIn} 西部屋=${settledOut}`);
   check(`${label}: 進む先が見える位置に狐がいる`,
@@ -208,7 +222,7 @@ gateTrip(1280, 800, "通常幅ゲート往復");
     camYMax = Math.max(camYMax, g.camY);
   }
   check("三段ジャンプでも上下追従が滑らかで跳ばない",
-    rec.maxExcess <= EXCESS_MAX && rec.shakeFlips === 0 &&
+    rec.maxExcess <= excessMax(rec) && rec.shakeFlips === 0 &&
       rec.foxOff === 0,
     `カメラ縦移動幅=${(camYMax - camYMin).toFixed(1)}px 超過最大=${rec.maxExcess.toFixed(1)} 往復=${rec.shakeFlips} 画面外=${rec.foxOff}`);
   checkCamera("平地三段ジャンプ", rec);
