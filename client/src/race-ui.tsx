@@ -1,7 +1,7 @@
 // 星屑グランプリ screen: canvas + touch buttons + results.
 // The engine and painting live in race.ts; this component
 // owns input, the animation loop and the reward claim.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
 RACE_KARTS, RACE_KITES, RACE_TIRES, RACE_TRACKS, SKINS, fmtShort,
 raceKartById, raceKiteById, raceStatsOf, raceTireById,
@@ -12,6 +12,7 @@ type QualityMode, type SkinDef,
 import {
 KART_QUALITY_OPTIONS,
 RACE_LAPS,
+courseCardArt,
 createRace,
 drawRace,
 drawRaceHud,
@@ -163,25 +164,162 @@ function buildLooks(
   return [me, ...rivals];
 }
 
-// course outline thumbnail for the garage stage cards:
-// the same shape the in-race minimap draws, glide zone
-// in blue and the goal as a checker square
-function TrackThumb({ trackId }: { trackId: string }) {
+// course picture for the garage stage cards: the
+// circuit ribbon over its own sky, mountains and water,
+// glide stretch in blue, jump ramps as orange wedges,
+// goal checker, and the course's landmark kinds along
+// the road (courseCardArt in race.ts is the data; the
+// sim asserts it per course). Top quality tiers draw
+// the rich scene — more landmarks, centre dashes,
+// stars, window light; light tiers draw the same shape
+// with fewer pieces. Shortcuts stay off the picture.
+function LandmarkMark({ kind, x, y, s, theme, rich }: {
+  kind: string; x: number; y: number; s: number;
+  theme: { building: string; roof: string; ground: [string, string] };
+  rich: boolean;
+}) {
+  const g = (children: React.ReactNode) => (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>{children}</g>
+  );
+  if (kind === "pine") return g(<>
+    <rect x={-0.7} y={0.5} width={1.4} height={2.6} fill="#5d4037" />
+    <path d="M0 -7 L3.2 0.8 L-3.2 0.8 Z" fill="#2e6b46" />
+    <path d="M0 -4.6 L2.4 1.6 L-2.4 1.6 Z" fill="#357a50" />
+    {rich && <path d="M0 -7 L1.4 -3.4 L-1.4 -3.4 Z" fill="#eef6fb" opacity={0.85} />}
+  </>);
+  if (kind === "house" || kind === "stand") return g(<>
+    <rect x={-3.4} y={-2.6} width={6.8} height={5.4} fill={theme.building} />
+    <path d="M-4.2 -2.6 L0 -6 L4.2 -2.6 Z" fill={theme.roof} />
+    {rich && <>
+      <rect x={-2.2} y={-0.8} width={1.5} height={1.7} fill="#ffe9a8" />
+      <rect x={0.9} y={-0.8} width={1.5} height={1.7} fill="#ffe9a8" />
+      <rect x={-0.7} y={0.9} width={1.4} height={1.9} fill="#4e342e" />
+    </>}
+  </>);
+  if (kind === "tower" || kind === "pillar") return g(<>
+    <rect x={-1.9} y={-8.5} width={3.8} height={11.3} fill={theme.building} />
+    <path d="M-2.7 -8.5 L0 -12 L2.7 -8.5 Z" fill={theme.roof} />
+    {rich && <>
+      <rect x={-0.8} y={-6.8} width={1.6} height={1.9} fill="#ffe9a8" />
+      <rect x={-0.8} y={-3.6} width={1.6} height={1.9} fill="#ffe9a8" />
+      <circle cx={0} cy={-12.6} r={0.9} fill="#ffd54f" />
+    </>}
+  </>);
+  if (kind === "crystal" || kind === "ice") return g(<>
+    <path d="M0 -7.5 L2.6 2.8 L-2.6 2.8 Z" fill="#a8dcf2" opacity={0.92} />
+    <path d="M0 -7.5 L2.6 2.8 L0 2.8 Z" fill="#6fb9dd" opacity={0.9} />
+    {rich && <path d="M-2.9 -3.4 L-0.9 2.8 L-4.2 2.8 Z" fill="#cdeefb" opacity={0.85} />}
+  </>);
+  if (kind === "lamp") return g(<>
+    <rect x={-0.45} y={-4.6} width={0.9} height={7.4} fill="#37474f" />
+    <circle cx={0} cy={-5.6} r={1.7} fill="#ffe9a8" />
+    {rich && <circle cx={0} cy={-5.6} r={3.1} fill="#ffe9a8" opacity={0.28} />}
+  </>);
+  if (kind === "banner") return g(<>
+    <rect x={-0.45} y={-7.6} width={0.9} height={10.4} fill="#5d4037" />
+    <path d="M0.45 -7.6 L5.4 -5.9 L0.45 -4.2 Z" fill="#e53935" />
+    {rich && <circle cx={1.9} cy={-5.9} r={0.85} fill="#fff8e1" />}
+  </>);
+  if (kind === "rock") return g(<>
+    <path d="M-3.6 2.8 L-2.2 -2.4 L1.2 -3.8 L3.8 0.4 L3.2 2.8 Z" fill="#8d9aa5" />
+    {rich && <path d="M-2.2 -2.4 L1.2 -3.8 L0.4 -0.6 L-1.6 0.2 Z" fill="#aebbc4" />}
+  </>);
+  // tree and anything else: a round canopy tree
+  return g(<>
+    <rect x={-0.7} y={0.4} width={1.4} height={2.6} fill="#5d4037" />
+    <circle cx={0} cy={-2.6} r={3.6} fill={theme.ground[0]} />
+    <circle cx={-1.4} cy={-3.8} r={2.1} fill={theme.ground[1]} />
+    {rich && <>
+      <circle cx={1.5} cy={-1.8} r={0.65} fill="#ef5350" />
+      <circle cx={-0.8} cy={-4.6} r={0.65} fill="#ef5350" />
+    </>}
+  </>);
+}
+
+function TrackThumb({ trackId, rich, large }: {
+  trackId: string; rich: boolean; large?: boolean;
+}) {
   const track = trackById(trackId);
-  const pts = track.map.map((m) => `${(m.x * 100).toFixed(1)},${(m.y * 78).toFixed(1)}`).join(" ");
-  const glide = track.map
-    .slice(track.glideFrom, track.glideTo + 1)
-    .map((m) => `${(m.x * 100).toFixed(1)},${(m.y * 78).toFixed(1)}`).join(" ");
-  const goal = track.map[0] as { x: number; y: number };
+  const art = courseCardArt(track, rich);
+  const theme = track.theme;
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const line = (pts: { x: number; y: number }[]) =>
+    pts.map((m) => `${m.x.toFixed(1)},${m.y.toFixed(1)}`).join(" ");
+  const goal = art.goal;
   return (
-    <svg viewBox="0 0 100 78" className="h-[62px] w-full" aria-hidden="true">
-      <polyline points={pts} fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
-      <polyline points={pts} fill="none" stroke="#3d4457" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-      <polyline points={glide} fill="none" stroke="#42a5f5" strokeWidth="3" strokeLinecap="round" />
-      {/* shortcuts stay off the map: hidden means hidden */}
-      <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="7" height="7" fill="#ffffff" stroke="#ffd54f" strokeWidth="1.4" />
-      <rect x={goal.x * 100 - 3.5} y={goal.y * 78 - 3.5} width="3.5" height="3.5" fill="#263238" />
-      <rect x={goal.x * 100} y={goal.y * 78} width="3.5" height="3.5" fill="#263238" />
+    <svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid meet"
+      className={large
+        ? "mx-auto aspect-[100/78] w-full max-w-[500px]"
+        : "aspect-[100/78] w-full"}
+      role="img" aria-label="コースの形と景色">
+      <defs>
+        <linearGradient id={`sky${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={theme.sky[0]} />
+          <stop offset="45%" stopColor={theme.sky[1]} />
+          <stop offset="78%" stopColor={theme.sky[2]} />
+          <stop offset="100%" stopColor={theme.sky[3]} />
+        </linearGradient>
+        <linearGradient id={`gnd${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={theme.ground[0]} />
+          <stop offset="100%" stopColor={theme.ground[1]} />
+        </linearGradient>
+      </defs>
+      <rect x={0} y={0} width={100} height={78} fill={`url(#sky${uid})`} />
+      {art.stars.map((st, i) => (
+        <circle key={i} cx={st.x} cy={st.y} r={st.r} fill="#fff8e1" opacity={0.9} />
+      ))}
+      <circle cx={art.sun.x} cy={art.sun.y} r={art.sun.r + 2.6}
+        fill={theme.sun} opacity={0.3} />
+      <circle cx={art.sun.x} cy={art.sun.y} r={art.sun.r} fill={theme.sun} />
+      {art.mountains.map((m, i) => (
+        <g key={i}>
+          <path d={`M${m.x - m.w / 2} ${m.y} L${m.x} ${m.y - m.h} L${m.x + m.w / 2} ${m.y} Z`}
+            fill={i % 2 ? theme.mountainNear : theme.mountainFar} opacity={0.92} />
+          {rich && (
+            <path d={`M${m.x - m.w * 0.13} ${m.y - m.h * 0.74} L${m.x} ${m.y - m.h} L${m.x + m.w * 0.13} ${m.y - m.h * 0.74} L${m.x + m.w * 0.05} ${m.y - m.h * 0.66} L${m.x} ${m.y - m.h * 0.72} L${m.x - m.w * 0.05} ${m.y - m.h * 0.66} Z`}
+              fill="#f4f9fc" opacity={0.95} />
+          )}
+        </g>
+      ))}
+      <rect x={0} y={34} width={100} height={44} fill={`url(#gnd${uid})`} opacity={0.96} />
+      {art.waters.map((w, i) => (
+        <g key={i}>
+          <ellipse cx={w.x} cy={w.y} rx={w.rx} ry={w.ry} fill={theme.water} />
+          {rich && <>
+            <path d={`M${w.x - w.rx * 0.6} ${w.y - w.ry * 0.25} q${w.rx * 0.3} ${-w.ry * 0.5} ${w.rx * 0.6} 0 q${w.rx * 0.3} ${w.ry * 0.5} ${w.rx * 0.6} 0`}
+              fill="none" stroke="#e3f2fd" strokeWidth={0.55} opacity={0.8} />
+            <path d={`M${w.x - w.rx * 0.45} ${w.y + w.ry * 0.4} q${w.rx * 0.25} ${-w.ry * 0.45} ${w.rx * 0.5} 0 q${w.rx * 0.25} ${w.ry * 0.45} ${w.rx * 0.5} 0`}
+              fill="none" stroke="#e3f2fd" strokeWidth={0.5} opacity={0.65} />
+          </>}
+        </g>
+      ))}
+      {/* road ribbon: white edge, asphalt, centre dashes */}
+      <polyline points={line(art.outline)} fill="none" stroke="rgba(255,255,255,0.95)"
+        strokeWidth={large ? 6.4 : 7.4} strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={line(art.outline)} fill="none" stroke={theme.road[0]}
+        strokeWidth={large ? 4.6 : 5.4} strokeLinejoin="round" strokeLinecap="round" />
+      {art.dashes.map((d, i) => (
+        <circle key={i} cx={d.x} cy={d.y} r={rich ? 0.62 : 0.8} fill="#fff8e1" opacity={0.9} />
+      ))}
+      <polyline points={line(art.glide)} fill="none" stroke="#42a5f5"
+        strokeWidth={large ? 4.6 : 5.4} strokeLinecap="round" />
+      {rich && (
+        <polyline points={line(art.glide)} fill="none" stroke="#bbdefb"
+          strokeWidth={1.5} strokeLinecap="round" strokeDasharray="2.4 2.2" />
+      )}
+      {art.landmarks.map((l, i) => (
+        <LandmarkMark key={i} kind={l.kind} x={l.x} y={l.y} s={l.s}
+          theme={theme} rich={rich} />
+      ))}
+      {/* jump ramps: orange wedges on the road */}
+      {art.ramps.map((r, i) => (
+        <path key={i} d={`M${r.x - 2.6} ${r.y + 1.8} L${r.x + 2.6} ${r.y + 1.8} L${r.x + 2.6} ${r.y - 1.9} Z`}
+          fill="#fb8c00" stroke="#fff3e0" strokeWidth={0.55} strokeLinejoin="round" />
+      ))}
+      <rect x={goal.x - 3.5} y={goal.y - 3.5} width={7} height={7}
+        fill="#ffffff" stroke="#ffd54f" strokeWidth={1.4} />
+      <rect x={goal.x - 3.5} y={goal.y - 3.5} width={3.5} height={3.5} fill="#263238" />
+      <rect x={goal.x} y={goal.y} width={3.5} height={3.5} fill="#263238" />
     </svg>
   );
 }
@@ -1667,8 +1805,23 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              コースの形と景色が全部違う。青い部分がカイト滑空区間。{props.rebirthUnlocked ? "買ったステージは転生しても消えない。" : "買ったステージは消えない。"}
+              コースの形と景色が全部違う。青い部分がカイト滑空区間、橙の三角がジャンプ台。{props.rebirthUnlocked ? "買ったステージは転生しても消えない。" : "買ったステージは消えない。"}
             </p>
+            {/* the selected course, big: its whole shape and
+                scenery read at a glance before the grid */}
+            <div className="mt-2 overflow-hidden rounded-2xl border-2 border-[#ffd54f]/70">
+              <TrackThumb trackId={props.raceTrack} large
+                rich={props.kartQuality === "max4k" || props.kartQuality === "high" ||
+                  props.quality === "pretty"} />
+              <div className="flex flex-wrap items-baseline gap-x-3 bg-black/45 px-3 py-2">
+                <span className="text-[18px] font-black text-[#ffd54f]">
+                  {raceTrackById(props.raceTrack).name}
+                </span>
+                <span className="text-[14px] font-bold text-white/80">
+                  {raceTrackById(props.raceTrack).desc}
+                </span>
+              </div>
+            </div>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {RACE_TRACKS.map((tr) => {
                 const owned = props.ownedRaceTracks.includes(tr.id);
@@ -1686,7 +1839,9 @@ export function RaceScreen(props: {
                       selected ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
                     }`}
                   >
-                    <TrackThumb trackId={tr.id} />
+                    <TrackThumb trackId={tr.id}
+                      rich={props.kartQuality === "max4k" || props.kartQuality === "high" ||
+                        props.quality === "pretty"} />
                     <span className="mt-1 block text-[16.5px] font-black">{tr.name}</span>
                     <span className="block text-[13px] font-bold leading-snug text-white/70">{tr.desc}</span>
                     <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>

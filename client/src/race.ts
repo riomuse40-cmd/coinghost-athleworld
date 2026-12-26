@@ -402,7 +402,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     glide: [0.52, 0.6],
     shape: { radii: [1, 1, 0.98, 0.82, 0.95, 1.12, 1.16, 0.94, 0.74, 0.9, 1.1, 1.14, 0.96, 0.8, 0.98, 1.12, 1.05, 0.88, 0.76, 0.95, 1.1, 1.02, 0.94, 1], rx: 300, rz: 220 },
     grip: 1,
-    limitMul: 0.985,
+    limitMul: 0.968,
     theme: {
       // cg-kart-color-1226: 夕方の空は青から琥珀へ。
       // 紫と桃と蛍光緑がぶつかる色票をやめ、霧は地平の
@@ -425,7 +425,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     glide: [0.4, 0.52],
     shape: { radii: [1, 0.92, 0.8, 0.96, 1.14, 1.02, 0.84, 0.96, 1.16, 1.06, 0.9, 0.76, 0.96, 1.12, 1.04, 0.9, 0.8, 0.98, 1.14, 1.0, 0.86, 0.94, 1.06, 0.98], rx: 290, rz: 230 },
     grip: 1.04,
-    limitMul: 0.99,
+    limitMul: 0.973,
     theme: {
       sky: ["#2f6fb4", "#6fa8d8", "#bcd9ea", "#eaf3ee"], sun: "#fff3c4",
       mountainFar: "#7ba3ba", mountainNear: "#4a7055",
@@ -469,6 +469,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     glide: [0.3, 0.4],
     shape: { radii: [1, 1.01, 0.99, 0.86, 0.99, 1.01, 1, 0.9, 0.99, 1.01, 1, 0.92, 0.99, 1.01, 1, 0.88, 0.99, 1.01, 1, 0.94, 0.99, 1, 1.01, 0.98], rx: 320, rz: 200 },
     grip: 1,
+    limitMul: 0.978,
     theme: {
       sky: ["#46588c", "#8a7fa8", "#e0a06a", "#f4c48a"], sun: "#ffd9a0",
       mountainFar: "#8a81a3", mountainNear: "#4f5875",
@@ -750,6 +751,15 @@ function buildTrack(id: string): TrackData {
   // in the glide zone or a shortcut), lanes alternating
   // so lining one up is a choice, plus one at the exit
   // of the first dirt cut so the shortcut ends in a jump.
+  // A ramp also keeps a long run before the glide zone
+  // (user 2026-12-25: ジャンプ台の後グライダーがスグある
+  // とかやめて): measured before this rule, emerald / ice /
+  // summit had a ramp 12-24 segments before the glide,
+  // so the flight landed on the glider pad itself. Now
+  // the forward gap to the glide zone is at least 56
+  // segments — flight (~19), a real stretch of driving
+  // after touchdown, then the pad — and no ramp sits in
+  // the 24 segments after the glide exit either.
   const ramps: TrackRamp[] = [];
   {
     const lanes = [-0.38, 0.38, 0];
@@ -761,7 +771,9 @@ function buildTrack(id: string): TrackData {
       for (let off = 0; off < N * 0.13; off += 3) {
         const seg = Math.floor(N * frac) + (off % 8 === 0 ? off : -off);
         if (seg < 30 || seg > N - 30) continue;
-        if (seg > glideFrom - 14 && seg < glideTo + 14) continue;
+        const gapToGlide = ((glideFrom - seg) % N + N) % N;
+        if (gapToGlide < 56) continue;
+        if (seg >= glideFrom && seg < glideTo + 24) continue;
         if (shortcuts.some((sc) => sc.kind === "dirt" &&
             seg > sc.from - 12 && seg < sc.to + 12)) continue;
         if (ramps.some((r) => Math.abs(r.seg - seg) < N * 0.14)) continue;
@@ -777,6 +789,8 @@ function buildTrack(id: string): TrackData {
     }
     const dirtCut = shortcuts.find((sc) => sc.kind === "dirt");
     if (dirtCut && dirtCut.to + 6 < N - 20 &&
+        ((glideFrom - (dirtCut.to + 4)) % N + N) % N >= 56 &&
+        !(dirtCut.to + 4 >= glideFrom && dirtCut.to + 4 < glideTo + 24) &&
         ramps.every((r) => Math.abs(r.seg - (dirtCut.to + 4)) > N * 0.07))
       ramps.push({ seg: dirtCut.to + 4, x: dirtCut.side * 0.85 });
     ramps.sort((a, b) => a.seg - b.seg);
@@ -809,6 +823,104 @@ export function trackById(id: string): TrackData {
 }
 export const TRACK = trackById("stardust").segs;
 export const TRACK_LEN = trackById("stardust").len;
+
+// ----- course-select picture -----
+// The garage stage cards draw each course as a small
+// scene, not a bare outline (user 2026-12-25: コースを
+// 表示するときはマップとコースアイコンみたいなので
+// かいて／コースアイコンは4kで最新ゲームに負けない
+// ようにして): the circuit ribbon over its own sky,
+// mountains and water, the glide stretch in blue, the
+// jump ramps as orange wedges, the goal checker, and
+// the course's own landmark kinds (towers, houses,
+// pines, crystals...) standing along the road. This
+// builder is pure data in a 100x78 viewBox so the sim
+// can assert every course's picture directly; race-ui
+// paints it as SVG. `rich` is the top quality tiers
+// (more landmarks, centre dashes, stars, a second
+// water); light draws the same shape with fewer pieces.
+// Shortcuts are never in the picture — hidden stays
+// hidden, on the card exactly as on the minimap.
+export interface CourseCardArt {
+  outline: { x: number; y: number }[];
+  glide: { x: number; y: number }[];
+  ramps: { x: number; y: number }[];
+  goal: { x: number; y: number };
+  landmarks: { kind: string; x: number; y: number; s: number }[];
+  mountains: { x: number; y: number; w: number; h: number }[];
+  waters: { x: number; y: number; rx: number; ry: number }[];
+  dashes: { x: number; y: number }[];
+  stars: { x: number; y: number; r: number }[];
+  sun: { x: number; y: number; r: number };
+}
+export function courseCardArt(
+  track: TrackData, rich: boolean,
+): CourseCardArt {
+  const N = track.map.length;
+  const pt = (i: number) => {
+    const m = track.map[((i % N) + N) % N] as { x: number; y: number };
+    return { x: m.x * 100, y: m.y * 78 };
+  };
+  const outline = track.map.map((m) => ({ x: m.x * 100, y: m.y * 78 }));
+  const glide: { x: number; y: number }[] = [];
+  for (let i = track.glideFrom; i <= track.glideTo; i++) glide.push(pt(i));
+  const seed = track.id.length * 31 +
+    track.id.charCodeAt(0) * 7 + track.id.charCodeAt(1);
+  // landmarks stand just outside the ribbon, pushed away
+  // from the picture centre so they never cover the road
+  const kinds = track.theme.kinds;
+  const count = rich ? 24 : 9;
+  const landmarks: CourseCardArt["landmarks"] = [];
+  for (let k = 0; k < count; k++) {
+    const seg = Math.floor((k + 0.5) * N / count +
+      hash(seed + k * 13) * N * 0.012);
+    const base = pt(seg);
+    const dx = base.x - 50, dy = base.y - 39;
+    const dl = Math.hypot(dx, dy) || 1;
+    const push = 5.5 + hash(seed + k * 29) * 3.5;
+    landmarks.push({
+      kind: kinds[Math.floor(hash(seed + k * 7) * kinds.length)] ?? "tree",
+      x: clamp(base.x + dx / dl * push, 4, 96),
+      y: clamp(base.y + dy / dl * push * 0.8, 6, 74),
+      s: 0.75 + hash(seed + k * 41) * 0.7,
+    });
+  }
+  const mountains: CourseCardArt["mountains"] = [];
+  const mCount = rich ? 5 : 3;
+  for (let k = 0; k < mCount; k++) {
+    mountains.push({
+      x: 6 + k * (88 / Math.max(1, mCount - 1)) +
+        (hash(seed + k * 17) - 0.5) * 8,
+      y: 30 + hash(seed + k * 23) * 8,
+      w: 26 + hash(seed + k * 37) * 16,
+      h: 17 + hash(seed + k * 43) * 11,
+    });
+  }
+  const waters: CourseCardArt["waters"] = [{
+    x: 34 + hash(seed + 3) * 32, y: 52 + hash(seed + 5) * 14,
+    rx: 15 + hash(seed + 11) * 8, ry: 4.5 + hash(seed + 19) * 2,
+  }];
+  if (rich) waters.push({
+    x: 18 + hash(seed + 53) * 64, y: 16 + hash(seed + 59) * 10,
+    rx: 10 + hash(seed + 61) * 6, ry: 3 + hash(seed + 67) * 1.6,
+  });
+  const dashes: { x: number; y: number }[] = [];
+  const dashStep = rich ? 7 : 21;
+  for (let i = 0; i < N; i += dashStep) dashes.push(pt(i));
+  const stars: { x: number; y: number; r: number }[] = [];
+  if (rich) for (let k = 0; k < 26; k++) stars.push({
+    x: 3 + hash(seed + k * 71) * 94,
+    y: 2 + hash(seed + k * 73) * 26,
+    r: 0.35 + hash(seed + k * 79) * 0.55,
+  });
+  return {
+    outline, glide,
+    ramps: track.ramps.map((r) => pt(r.seg)),
+    goal: pt(0),
+    landmarks, mountains, waters, dashes, stars,
+    sun: { x: 78 + hash(seed + 83) * 12, y: 11 + hash(seed + 89) * 6, r: 4.6 },
+  };
+}
 const segAt = (track: TrackData, dist: number): Segment => {
   const i = Math.floor(dist / SEG_LEN) % track.segs.length;
   return track.segs[(i + track.segs.length) % track.segs.length] as Segment;
@@ -1283,7 +1395,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     // smoothed like racing: a raw +-1 snap here rolled the
     // body in one step on every tap before GO
     p.steerVis += (((input.right ? 1 : 0) - (input.left ? 1 : 0)) - p.steerVis) *
-      (1 - Math.exp(-dt * 12));
+      (1 - Math.exp(-dt * 20));
     p.angle += (p.steerVis * 0.12 - p.angle) * Math.min(1, dt * 8);
     if (s.countT <= 0) {
       s.phase = "racing";
@@ -1539,13 +1651,23 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
         p.boostTier = tier;
         // blue is a snap, orange a real shove, purple a
         // long burn: the tier you release is the reward.
-        // Durations/kick raised a touch 2026-12-22: the
-        // ten-seed band check had the drift advantage
-        // under 10% on 3/10 stardust seeds
-        p.boostT = [0, 0.85, 1.4, 2.0][tier] as number;
+        // Durations/kick raised 2026-12-22 and again
+        // 2026-12-26: the steering/accel response pass
+        // sped the no-drift beginner up more than the
+        // drifting driver, squeezing the drift advantage
+        // under the 10% band on stardust/emerald — the
+        // release payoff, not the charge rate, carries
+        // the difference back
+        // the release bites by grip: on ice the same
+        // charge buys a shorter, softer shove, which is
+        // what keeps the slippery course's drift
+        // advantage inside the same band as the planted
+        // ones instead of running away past 20%
+        const gripBite = clamp(0.55 + 0.45 * grip, 0.9, 1.05);
+        p.boostT = ([0, 1.02, 1.68, 2.35][tier] as number) * gripBite;
         p.speed = Math.min(
           MAX_SPEED * (1.24 + 0.09 * tier),
-          p.speed + 370 + p.charge * 230,
+          p.speed + (460 + p.charge * 285) * gripBite,
         );
         p.sjArmT = p.boostT + 0.3; // boost -> drift window
       }
@@ -1602,7 +1724,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // fades as speed climbs toward the top, so the last
   // stretch to top speed takes real time.
   const mass = Math.max(0.72, Math.min(1.55, me.weight));
-  let accel = 1500 * me.accel * s.tire.accel / Math.sqrt(mass);
+  let accel = 1750 * me.accel * s.tire.accel / Math.sqrt(mass);
   // drifting carries full speed everywhere, straight
   // included （直ドリ環境）
   if (p.gliding) {
@@ -1611,7 +1733,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     // ticks down while the kite carries it
     target = topSpeed * s.kite.speed * me.glide *
       (1 - p.glidePitch * 0.11);
-    accel = 1900 * me.accel / Math.sqrt(mass);
+    accel = 2150 * me.accel / Math.sqrt(mass);
     if (p.boostT > 0) {
       p.boostT -= dt;
       target *= 1.1;
@@ -1625,7 +1747,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   } else if (p.drifting) {
     // drifting holds full top speed, straight included
     target = topSpeed;
-    accel = 1650 * me.accel / Math.sqrt(mass);
+    accel = 1950 * me.accel / Math.sqrt(mass);
   }
   if (p.grand) {
     // the grand cut's deep line is packed hard: while
@@ -1686,7 +1808,7 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // bleeds off under air drag instead of snapping back
   const speedGap = target - p.speed;
   const effAccel = speedGap > 0
-    ? accel * (0.42 + 0.58 * Math.min(1, speedGap / (MAX_SPEED * 0.55)))
+    ? accel * (0.6 + 0.4 * Math.min(1, speedGap / (MAX_SPEED * 0.55)))
     : accel * (input.brake || p.stallT > 0 ? 1
         : 0.55 + 0.45 * Math.min(1, -speedGap / (MAX_SPEED * 0.4)));
   p.speed += clamp(speedGap, -effAccel * dt, effAccel * dt);
@@ -1705,21 +1827,31 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // the stick mid-swerve keeps the full sideways
   // motion; the driver stops it, nobody else does.
   const handling = me.handling * (p.gliding ? s.kite.handling : grip);
-  const speedLat = 0.35 + 0.65 * Math.min(1, speedPct);
+  // cg-kart-controls-1226: the response the driver feels
+  // first is how fast the nose and the sideways velocity
+  // answer the stick. Measured before: nose 0.10rad at
+  // 0.133s, wheel visual 80% at 0.150s — the kart read as
+  // thinking about it (user 2026-12-25: 操作感が悪すぎる).
+  // The stick now bites harder at every speed and the
+  // nose follows at rate 11-13/s instead of 6.5-7.5/s.
+  // Still no assist: nothing centres the kart, releasing
+  // the stick keeps the slide, counter-steering by hand
+  // is what stops it — the hand is just stronger now.
+  const speedLat = 0.45 + 0.55 * Math.min(1, speedPct);
   // sideways acceleration from the stick alone. While
   // drifting the yawed kart also pulls toward the
   // drift side for as long as the drift button is
   // held, and counter-steering outweighs that pull,
   // so the arc can be widened or reversed by hand.
   const latAccel = p.drifting
-    ? (p.driftDir * 3.0 + steer * 4.2) * speedLat *
+    ? (p.driftDir * 3.6 + steer * 4.8) * speedLat *
       (0.85 + 0.15 * grip) / Math.sqrt(me.weight)
-    : steer * 6.4 * speedLat * handling /
+    : steer * 8.8 * speedLat * handling /
       Math.sqrt(me.weight) * (p.airT > 0 ? 0.5 : 1);
   // the stick cannot push sideways speed past what
   // the tires / kite can carry; inertia already past
   // the cap (a boost fading, a bump) is left alone
-  const latCap = (p.drifting ? 1.2 : 1.55 * handling) *
+  const latCap = (p.drifting ? 1.35 : 1.7 * handling) *
     Math.max(0.3, Math.min(1.15, speedPct));
   const latNext = p.latVel + latAccel * dt;
   p.latVel = latAccel > 0
@@ -1754,14 +1886,17 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
     }
   }
   // the wheel and the kart's nose follow the input with a
-  // fast exponential (rate 12/s): raw +-1 made the body
-  // roll jump 0.05rad in one step on every tap, which
-  // read as the kart shaking (2026-12-23 video)
-  p.steerVis += (steer - p.steerVis) * (1 - Math.exp(-dt * 12));
+  // fast exponential (rate 20/s wheel, 11-13/s nose): raw
+  // +-1 made the body roll jump in one step on every tap,
+  // which read as the kart shaking (2026-12-23 video),
+  // but the old 12/s + 6.5/s pairing left the nose a
+  // visible beat behind the stick (2026-12-25 verdict)
+  p.steerVis += (steer - p.steerVis) * (1 - Math.exp(-dt * 20));
   const angleTarget = p.drifting
     ? p.driftDir * 0.62
-    : clamp(p.latVel * 0.28 + steer * 0.05, -0.5, 0.5);
-  p.angle += (angleTarget - p.angle) * Math.min(1, dt * (p.drifting ? 7.5 : 6.5) / Math.sqrt(me.weight));
+    : clamp(p.latVel * 0.34 + steer * 0.16, -0.55, 0.55);
+  p.angle += (angleTarget - p.angle) *
+    (1 - Math.exp(-dt * (p.drifting ? 13 : 11) / Math.sqrt(me.weight)));
 
   // on a shortcut the same speed covers more course:
   // the cut is shorter than the road it replaces
