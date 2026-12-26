@@ -19364,6 +19364,59 @@ if ((this.save.quality === "auto" || this.normal) &&
       rects.push({ x: d.x - half, y: d.y - top,
         w: half * 2, h: top });
     }
+    // 物は全部掛かる (2026-12-27): ばね・棘・課程の門・
+    // 武器の台座・隠しコイン・星のかけら・探索報酬・
+    // 広間の展示カートと横断幕。描かれていない物
+    // (入手済み・偽壁の裏) には掛からない。寸法は描画と
+    // 同じ。門の技の上限 (ropeGateCap) は掛け先で効く。
+    for (const sp of this.scene.springs) {
+      if (sp.arena || Math.abs(sp.x - cx) > RANGE ||
+          Math.abs(sp.y - cy) > RANGE) continue;
+      rects.push({ x: sp.x - 28, y: sp.y - 40, w: 56, h: 40 });
+    }
+    for (const sp of this.scene.spikes) {
+      if (sp.arena || sp.x > cx + RANGE ||
+          sp.x + sp.w < cx - RANGE ||
+          Math.abs(sp.y - cy) > RANGE) continue;
+      rects.push({ x: sp.x, y: sp.y, w: sp.w, h: sp.h });
+    }
+    for (const gt of this.scene.gates) {
+      if (Math.abs(gt.x - cx) > RANGE ||
+          Math.abs(gt.y - cy) > RANGE) continue;
+      rects.push({ x: gt.x - 86, y: gt.y - 344, w: 172, h: 118 });
+      rects.push({ x: gt.x - 86, y: gt.y - 238, w: 34, h: 238 });
+      rects.push({ x: gt.x + 52, y: gt.y - 238, w: 34, h: 238 });
+    }
+    for (const ped of this.scene.pedestals) {
+      if (Math.abs(ped.x - cx) > RANGE ||
+          Math.abs(ped.y - cy) > RANGE) continue;
+      rects.push({ x: ped.x - 34, y: ped.y - 50, w: 68, h: 50 });
+    }
+    for (const cache of this.scene.caches) {
+      if (this.save.caches.includes(cache.id) ||
+          this.behindFakeWall(cache.x, cache.y) ||
+          Math.abs(cache.x - cx) > RANGE ||
+          Math.abs(cache.y - cy) > RANGE) continue;
+      rects.push({ x: cache.x - 30, y: cache.y - 22, w: 60, h: 36 });
+    }
+    for (const shard of this.scene.shards) {
+      if (this.save.starShards.includes(shard.id) ||
+          this.behindFakeWall(shard.x, shard.y) ||
+          Math.abs(shard.x - cx) > RANGE ||
+          Math.abs(shard.y - cy) > RANGE) continue;
+      rects.push({ x: shard.x - 14, y: shard.y - 22, w: 28, h: 44 });
+    }
+    for (const rw of this.scene.rewards) {
+      if (this.save.exploreRewards.includes(rw.id) ||
+          Math.abs(rw.x - cx) > RANGE ||
+          Math.abs(rw.y - cy) > RANGE) continue;
+      rects.push({ x: rw.x - 18, y: rw.y - 18, w: 36, h: 36 });
+    }
+    // 集いの広間の展示カートと横断幕 (描画位置そのまま)
+    if (Math.abs(482 - cx) <= RANGE && Math.abs(HUB_Y - cy) <= RANGE) {
+      rects.push({ x: 482 - 48, y: HUB_Y - 92, w: 96, h: 92 });
+      rects.push({ x: 170, y: HUB_Y - 292, w: 608, h: 92 });
+    }
     let best: { x: number; y: number } | null = null;
     let bestScore = Infinity;
     for (let k = -4; k <= 4; k++) {
