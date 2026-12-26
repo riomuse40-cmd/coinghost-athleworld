@@ -4987,6 +4987,10 @@ export interface HudState {
   // each marked reached or not; unreached spots refuse
   mini: {
     px: number; py: number; floorId: number;
+    // the fox's place in the frame (0..1), so the DOM
+    // minimap can step aside instead of covering the fox
+    // at a seal wall or on an east climb shelf
+    sx: number; sy: number;
     left: number; top: number; width: number; height: number;
     terrain: { x: number; y: number; w: number; h: number; k: string }[];
     // the current floor's real theme colours, so the
@@ -7777,17 +7781,20 @@ export function cameraCompartmentBounds(args: {
     x0: off,
     x1: off + (id === 1 ? HALL_W + 1960 : FLOOR_W) + EXPLORE_W,
     // seal ceiling is F-1062, glide ceilings F-1180:
-    // F-1400 keeps the whole climb in frame while the
-    // floor above (ground at F-1950) stays unseen. The
-    // top limit then rises continuously with the fox
-    // (2026-12-25): the old step at h1400 pinned the
-    // fox's centre to the frame's top edge for the
-    // whole h1250..1400 stretch of every climb
-    // (measured screenY=0.00 on all six floors), and
-    // the eased limit could not catch up after the
-    // step. Slope 3 reaches the old F-2350 cap by
-    // h1417, so the shaft framing is unchanged there.
-    y0: F - 1400 - Math.max(0, Math.min(950,
+    // F-1520 keeps the whole climb in frame while the
+    // floor above (ground slab F-1950..F-1610) stays
+    // unseen, with 90px to spare. The top limit then
+    // rises continuously with the fox (2026-12-25): a
+    // step pinned the fox's centre to the frame's top
+    // edge for a whole stretch of every climb. The base
+    // rose from F-1400 to F-1520 in the 2026-12-26
+    // reopen: at the closer scale a tall phone view is
+    // ~974 world px, and F-1400 pinned the fox at
+    // screenY 0.20..0.28 on the 3F-6F climbs, under the
+    // HUD info column, with the next shelf crowded at
+    // the top edge. Slope 3 reaches the F-2350 cap by
+    // h1427, so the shaft framing is unchanged there.
+    y0: F - 1520 - Math.max(0, Math.min(830,
       (F - (args.py + PH) - 1150) * 3)),
     // the clamp may use the deep terrace slab
     // (340px) but never reach the floor below
@@ -10245,26 +10252,31 @@ const PH = 44;
 const viewScale = (cssW: number, cssH: number) =>
   Math.min(1.4, Math.max(0.5, Math.min(cssW / 580, cssH / 540)));
 
-// 本編カメラ倍率は大きい方で一定 (2026-12-26): the
-// scale used to rise inside seal compartments (west room
-// 758px, enclosure 902px) and fall back on the roof and
-// in the east room, so the whole picture breathed in and
-// out while walking and climbing — measured 1.400..1.689
-// at 1280x800, a 0.270 swing (user: 「カメラがクソ気持ち
-// 悪い」「視点はずっと大きい方で一定」). The main camera
-// now holds the larger of the two scales everywhere: the
-// ordinary view scale, or the scale that fits the
-// narrowest seal compartment (the 758px west room),
-// whichever is larger, at every place, wall and floor.
-// The compartment width no longer enters the scale at
-// all; the argument stays only so older callers keep
-// compiling. Duel, spectate and the practice garden keep
-// their own framing (viewScale / specZoom) untouched.
+// 本編カメラ倍率は大きく一定 (2026-12-26 再オープン):
+// the previous slice held the scale constant at the
+// larger compartment fit (1280x800: 1.689, a 758px-wide
+// view, the fox 74px tall on screen; 390x844: 0.672, the
+// fox 30px), and real play still judged it small
+// (「視点は小さいままだし上の階へ向かうアスレも気持ち
+// 悪い」). The scale is now set from the picture itself:
+// about 580 world px across and 430 down, whichever asks
+// for the closer frame, so the fox stands roughly a
+// quarter taller on screen than before at every window
+// size (1280x800: 2.207, fox 97px; 390x844: 0.867, fox
+// 38px; 780x590: 1.372, fox 60px). Two guards keep the
+// frame playable: the view never narrows past 450 world
+// px across (a tall phone still sees the next shelf and
+// the way ahead), and never below 300 world px down (a
+// short wide window keeps the jump arc in frame). The
+// compartment width never enters the scale; the argument
+// stays only so older callers keep compiling. Duel,
+// spectate and the practice garden keep their own
+// framing (viewScale / specZoom) untouched.
 export function cameraViewScale(
   cssW: number, cssH: number, _compWidth?: number,
 ): number {
-  return Math.max(viewScale(cssW, cssH),
-    cssW / (SEAL_X0 + SEAL_W));
+  const closer = Math.max(cssW / 580, cssH / 430);
+  return Math.min(closer, cssW / 450, cssH / 300);
 }
 // Per-frame camera travel cap in the main tower
 // (2026-12-26): the camera may move at most the fox's
@@ -10475,6 +10487,7 @@ export class Game {
   // arena/spectate/practice framings (0 = first frame)
   private camScaleCur = 0;
   private camSeat = -1; // smoothed seat fraction (-1 = snap first frame)
+  private camGroundY = NaN; // camY seated on the last ground stood on
   private shakePhase = 0; // deterministic shake wave, never random jitter
   private camY = 0;
   // spectate camera: frame everyone, follow one fighter, or
@@ -16783,6 +16796,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     const cur = themeAt(fy - 10);
     return {
       px: this.px + PW / 2, py: this.py + PH,
+      sx: this.viewW > 0
+        ? (this.px + PW / 2 - this.camX) / this.viewW : 0.5,
+      sy: this.viewH > 0
+        ? (this.py + PH / 2 - this.camY) / this.viewH : 0.5,
       floorId: id, left, top: fy - bandH,
       width, height: bandH + 340,
       terrain: this.miniTerrain(id), floors,
@@ -26654,39 +26671,27 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.camLookY += (lookTarget - this.camLookY) *
       (1 - Math.exp(-this.frameDt * 6));
     const lookY = this.camLookY;
-    // Seat the fox so the workshop's upper block row is
-    // either fully out of frame (standing on the ground:
-    // card bottom 354px over the feet) or fully below the
-    // HUD — never sliced by the top bar with its price
-    // pill peeking under the buttons. That means the feet
-    // sit ~336 world px from the frame top in low windows;
-    // taller views keep the deeper framing for the climb.
-    // Mid-height views (760..920 world px — a zoomed or
-    // half-height window) used to seat the feet ~400px
-    // from the top, slicing the workshop's upper block row
-    // through its middle under the HUD buttons. Those
-    // views seat the feet 522px down instead, so the whole
-    // upper row (card top 454px over the feet) sits below
-    // the top bar; shorter views keep it fully out of
-    // frame, taller ones already show it whole.
-    // CAMERA_SEAT_BOOST: the camera sits higher than before
-    // (fox lower in frame, more of the route above visible)
-    const CAMERA_SEAT_BOOST = 0.06;
-    // short views (the constant larger scale on a wide
-    // window, viewH ~474) seat at 0.75 since 2026-12-26:
-    // at 0.70 the workshop's upper price tags peeked
-    // clipped along the top edge under the HUD buttons
-    let seat = (viewH > 920
-      ? 0.66
-      : viewH >= 760
-        ? 500 / viewH
-        : Math.max(0.42, Math.min(0.69, 384 / viewH))) + CAMERA_SEAT_BOOST;
-    // On the workshop gallery or the climb itself, seat the
-    // fox low so the next gold shelf — and the enclosure
-    // roof beyond it — is actually in frame: the climb used
-    // to start just past the top edge, so it read as if
-    // there were no way up at all. Ground framing (and its
-    // HUD clearance for the upper block row) is untouched.
+    // Seat the fox by world distance, not by a fraction
+    // that drifted with the view height (2026-12-26
+    // reopen): the fox's centre sits about 252 world px
+    // below the frame top, held between 56% and 72% of
+    // the view. At the closer scale a wide window's view
+    // is ~363px tall, so the workshop's upper price pills
+    // (354px over the feet) stay fully out of frame while
+    // the lower row reads below the HUD, and the fox is
+    // no longer pinned to the bottom edge where the
+    // minimap and the bulk-buy panel covered it at a
+    // wall. A tall phone view seats at 56%, so the ground
+    // and the touch keys stay clear below the fox.
+    let seat = Math.min(0.72, Math.max(0.56, 252 / viewH));
+    // On the workshop gallery or the climb itself, seat
+    // the fox a little lower so the next shelf — and the
+    // enclosure roof beyond it — is actually in frame:
+    // the climb used to start just past the top edge, so
+    // it read as if there were no way up at all. The
+    // boost is one shelf-step of framing, not the old
+    // 0.80 seat that left almost nothing visible below
+    // the fox on the way down.
     if (!this.inArena && !this.inPractice && this.districtId <= 6) {
       const F = STAGE_Y[this.districtId] as number;
       const localX = this.px + PW / 2 - floorOff(this.districtId) -
@@ -26702,7 +26707,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.py + PH < F - 200 && localX < 1700;
       if (localX >= 1700) this.seatBoostLatched = false;
       if (this.seatBoostLatched)
-        seat = Math.max(seat, 0.8);
+        seat = Math.min(0.76, seat + 0.07);
     } else {
       this.seatBoostLatched = false;
     }
@@ -26765,16 +26770,24 @@ if ((this.save.quality === "auto" || this.normal) &&
       // ~180px of rise before the pull and a triple jump
       // dragged the ground 150px with a 17px frame step.
       const seatY = viewH * seat;
-      const topBand = Math.max(84, seatY - 360);
+      // the band is sized to the closer view (2026-12-26
+      // reopen): a plain jump (187px) and most of a
+      // double still never move the frame, while the
+      // top edge keeps a 72px margin so the fox's ears
+      // and the shelf it aims for stay in the picture
+      const topBand = Math.max(72, seatY - 300);
       const botBand = Math.max(seatY + 11,
-        Math.min(seatY + 110, viewH - 84));
+        Math.min(seatY + 100, viewH - 72));
       let wantY = this.camY;
+      let overshoot = 0;
       // grounded: back to the seat, without the velocity
       // look-ahead — reading lookY here dragged the frame
       // down by the fall speed on the landing frame and
       // back up as it decayed
-      if (this.grounded)
+      if (this.grounded) {
         wantY = this.py + PH / 2 - viewH * seat;
+        this.camGroundY = wantY;
+      }
       else {
         // look a couple of frames ahead: at low frame
         // rates the fox rises ~45px a frame, and a pull
@@ -26783,11 +26796,39 @@ if ((this.save.quality === "auto" || this.normal) &&
         // prediction starts the same gentle pull earlier;
         // a plain jump's predicted apex stays in the band,
         // so it still never moves the frame.
-        const predY = fy + this.vy *
+        let predY = fy + this.vy *
           Math.max(0.12, this.frameDt * 2.6);
-        if (predY < this.camY + topBand) wantY = predY - topBand;
-        else if (predY > this.camY + botBand)
+        // a rising fox's apex is known from its speed:
+        // at the closer scale a triple jump's apex is
+        // above the whole frame, so the pull has to
+        // start at the second jump and travel the whole
+        // arc at a steady pace. Waiting for the band
+        // edge left the same travel to the last frames
+        // before the apex, at fox speed. A plain jump's
+        // apex stays inside the band, so it still never
+        // moves the frame.
+        if (this.vy < 0 && !this.gliding)
+          predY = Math.min(predY,
+            fy - (this.vy * this.vy) / (2 * GRAV_RISE));
+        if (predY < this.camY + topBand) {
+          wantY = predY - topBand;
+          overshoot = this.camY + topBand - predY;
+        } else if (this.vy > -200 && !this.gliding &&
+            Number.isFinite(this.camGroundY) &&
+            this.camY < this.camGroundY - 40) {
+          // the arc is over its apex and the frame had
+          // travelled up for it: start back toward the
+          // ground seat now, at the gentle rate, instead
+          // of waiting until the falling fox (1020px/s)
+          // pins itself to the bottom margin and drags
+          // the frame down at fox speed
+          wantY = Math.min(this.camGroundY,
+            fy - topBand + 40);
+          overshoot = Math.max(0, wantY - this.camY);
+        } else if (predY > this.camY + botBand) {
           wantY = predY - botBand;
+          overshoot = predY - (this.camY + botBand);
+        }
       }
       // the band pull never leaves the compartment either
       wantY = clampCameraToBounds(
@@ -26801,8 +26842,25 @@ if ((this.save.quality === "auto" || this.normal) &&
       // vertical travel pulls harder; a plain jump keeps
       // the gentle rate and the frame stays still
       const fastY = this.gliding && Math.abs(this.vy) > 700;
-      const k = 1 - Math.exp(-this.frameDt * (fastY ? 3.2 : 2.3));
-      const cap = (fastY ? 900 : 540) * this.frameDt;
+      // the pull strengthens with how far the fox is
+      // predicted past the band (2026-12-26 reopen): at
+      // the closer scale a triple jump or a roof fall
+      // leaves the band by hundreds of px, and the old
+      // fixed gentle rate let the fox reach the hard
+      // margin, which then moved the frame at fox speed
+      // — the lurch that made climbing feel wrong. A
+      // plain jump never leaves the band, so the hall
+      // framing stays still exactly as before.
+      const pullRate = fastY ? 3.2
+        : 2.3 + Math.min(2.4, overshoot / 130);
+      const k = 1 - Math.exp(-this.frameDt * pullRate);
+      // the speed cap stays near a steady pan: with the
+      // apex known early, a jump arc never needs the
+      // frame to move at fox speed, and a roof fall is
+      // carried the rest of the way by the margin
+      // correction below at its own capped rate
+      const cap = ((fastY ? 900 : 500) +
+        Math.min(220, overshoot * 1.5)) * this.frameDt;
       const dy = (wantY - this.camY) * k;
       this.camY += Math.max(-cap, Math.min(cap, dy));
     }
@@ -30195,7 +30253,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         // boundary line is drawn, in any quality mode
         const grad = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
         grad.addColorStop(0, theme.plat);
-        grad.addColorStop(1, theme.deep);
+        // the underside keeps the stone's colour instead
+        // of falling to near-black (2026-12-26: the roof
+        // over the climb read as black rectangles)
+        grad.addColorStop(1, blendHex(theme.deep, theme.plat, 0.45));
         ctx.fillStyle = grad;
         ctx.fillRect(s.x, s.y, s.w, s.h);
         if (s.w > s.h) {
@@ -30221,7 +30282,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         const gx1 = staticOnly ? s.x + s.w : Math.min(s.x + s.w, right);
         const rock = ctx.createLinearGradient(0, s.y, 0, s.y + s.h);
         rock.addColorStop(0, theme.ground);
-        rock.addColorStop(1, theme.deep);
+        // seen from the climb below, the slab's underside
+        // is rock strata in the floor's own colour, never
+        // a black band (2026-12-26)
+        rock.addColorStop(1, blendHex(theme.deep, theme.ground, 0.4));
         ctx.fillStyle = rock;
         ctx.fillRect(gx0, s.y, gx1 - gx0, s.h);
         // rock strata, wavy bands with a lit upper edge
@@ -30299,8 +30363,12 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill();
         ctx.fillStyle = theme.trim;
         ctx.fillRect(gx0, s.y + 12, gx1 - gx0, 3.4);
-        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        // lit underside rim: the slab ends in a stone lip
+        // with the floor's trim, readable from below
+        ctx.fillStyle = blendHex(theme.deep, theme.ground, 0.25);
         ctx.fillRect(gx0, s.y + s.h - 12, gx1 - gx0, 12);
+        ctx.fillStyle = theme.trim;
+        ctx.fillRect(gx0, s.y + s.h - 3.4, gx1 - gx0, 3.4);
       } else if (s.star) {
         // a solid dark shelf with a pale top, opaque at
         // every distance (2026-12-25: no transparency
@@ -30330,32 +30398,38 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.restore();
       } else if (s.kind === "cloud") {
         // Drop-through shelf, one read on every floor: a
-        // solid sky-blue cloud slab — opaque, so the left
-        // athletic never reads as transparent (user
-        // 2026-12-24 12:58) — with a white top edge,
-        // downward chevrons hanging under it, and nothing
-        // holding it up. The climb's shelves are the same
-        // cloud (↓ drops through them too) with gold
-        // chevrons and star marks for the way up — never a
-        // gold slab, which read as solid stone.
-        ctx.fillStyle = "#63c7ee";
-        roundRect(ctx, s.x, s.y, s.w, 13, 4);
-        ctx.fill();
-        ctx.fillStyle = "#35a8dd";
-        ctx.fillRect(s.x + 2, s.y + 8, Math.max(0, s.w - 4), 4);
+        // white cloud with a flat walking top, puffed
+        // cheeks and a soft blue-grey belly — opaque, so
+        // the climb never reads as transparent (user
+        // 2026-12-24), and shaped like the cloud it is
+        // named for instead of a blue metal bar floating
+        // in the sky (user 2026-12-26: the climb read as
+        // broken bars). The climb's clouds wear small
+        // gold stars for the way up. The walking top
+        // stays at the collision line; the belly hangs
+        // below it, so feet never sink into the picture.
+        const puff = (cx: number, cy: number, rx: number,
+          ry: number) => {
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        // belly first, shaded, then the lit body over it
+        ctx.fillStyle = "#b9d9ea";
+        puff(s.x + s.w * 0.28, s.y + 13, s.w * 0.26, 9);
+        puff(s.x + s.w * 0.68, s.y + 14, s.w * 0.28, 10);
+        ctx.fillStyle = "#f4fbff";
+        const n = Math.max(3, Math.round(s.w / 44));
+        for (let i = 0; i < n; i++) {
+          const cx = s.x + (i + 0.5) * (s.w / n);
+          puff(cx, s.y + 7, s.w / n * 0.62, 8.5);
+        }
         ctx.fillStyle = "#ffffff";
-        ctx.fillRect(s.x, s.y, s.w, 4);
-        ctx.strokeStyle = "#0e74a4";
-        ctx.lineWidth = 2.2;
-        roundRect(ctx, s.x + 1, s.y + 1, s.w - 2, 11, 4);
-        ctx.stroke();
-        ctx.fillStyle = "#e8fbff";
-        ctx.beginPath();
-        for (let mx = s.x + 34; mx < s.x + s.w - 12; mx += 46)
-          ctx.rect(mx, s.y + 3, 2.4, 8);
-        ctx.fill();
+        ctx.fillRect(s.x + 3, s.y, Math.max(0, s.w - 6), 4.5);
+        ctx.fillStyle = "rgba(126,178,214,0.55)";
+        ctx.fillRect(s.x + 3, s.y + 9.5, Math.max(0, s.w - 6), 2.2);
         if (s.climb) {
-          ctx.fillStyle = "#8a6d1c";
+          ctx.fillStyle = "#c9a227";
           for (let sx = s.x + 30; sx < s.x + s.w - 12; sx += 52)
             star4(ctx, sx, s.y + 7, 4.5);
         }
@@ -30418,33 +30492,56 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillStyle = "rgba(255,255,255,0.45)";
         ctx.fillRect(s.x + 2, s.y, Math.max(0, s.w - 4), 3);
       } else {
-        // Solid floor ↓ cannot drop through: a THICK opaque
-        // marble slab — warm ivory top, dark stone body and
-        // underside, pointed-arch corbels beneath. Nothing
-        // about it is thin, blue or see-through, so it can
-        // never be mistaken for the drop-through cloud. The
-        // climb's solid landings wear a gold top band only;
-        // the body stays stone.
-        ctx.fillStyle = theme.plat;
+        // Stone and ice landings: a thick slab whose body
+        // tapers to a rock foot (stone) or hangs icicles
+        // (ice), so a shelf in the climb reads as terrain
+        // with a underside, never a bar floating in the
+        // sky (2026-12-26). The climb's solid landings
+        // wear a gold top band only; the body stays stone.
+        // The walking top stays at the collision line.
+        const ice = s.kind === "ice";
+        // tapered underside, painted below the slab
+        ctx.fillStyle = ice ? "#9fd4ee" : theme.deep;
+        ctx.beginPath();
+        if (ice) {
+          const n = Math.max(3, Math.round(s.w / 38));
+          for (let i = 0; i < n; i++) {
+            const cx = s.x + (i + 0.5) * (s.w / n);
+            const len = 12 + ((i * 37) % 11);
+            ctx.moveTo(cx - 7, s.y + s.h - 2);
+            ctx.lineTo(cx + 7, s.y + s.h - 2);
+            ctx.lineTo(cx, s.y + s.h + len);
+            ctx.closePath();
+          }
+        } else {
+          const inset = Math.min(34, s.w * 0.22);
+          ctx.moveTo(s.x + 4, s.y + s.h - 2);
+          ctx.lineTo(s.x + s.w - 4, s.y + s.h - 2);
+          ctx.lineTo(s.x + s.w - inset, s.y + s.h + 15);
+          ctx.lineTo(s.x + s.w / 2, s.y + s.h + 21);
+          ctx.lineTo(s.x + inset, s.y + s.h + 15);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.fillStyle = ice ? "#cfeeff" : theme.plat;
         roundRect(ctx, s.x, s.y, s.w, s.h, 4);
         ctx.fill();
-        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.fillStyle = ice
+          ? "rgba(70,140,190,0.5)" : "rgba(0,0,0,0.42)";
         ctx.fillRect(s.x + 2, s.y + s.h - 7, Math.max(0, s.w - 4), 7);
-        ctx.fillStyle = s.climb ? "#e3c565" : theme.platTop;
-        ctx.fillRect(s.x, s.y, s.w, s.climb ? 10 : 8);
+        ctx.fillStyle = s.climb && !ice ? "#e3c565"
+          : ice ? "#ffffff" : theme.platTop;
+        ctx.fillRect(s.x, s.y, s.w, s.climb && !ice ? 10 : 8);
         ctx.fillStyle = "rgba(255,255,255,0.55)";
         ctx.fillRect(s.x, s.y, s.w, 2.6);
-        ctx.fillStyle = theme.trim;
+        ctx.fillStyle = ice ? "#7cc4e8" : theme.trim;
         ctx.fillRect(s.x + 2, s.y + 8, Math.max(0, s.w - 4), 2.6);
-        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.fillStyle = ice
+          ? "rgba(70,140,190,0.45)" : "rgba(0,0,0,0.3)";
         ctx.beginPath();
         for (let px2 = s.x + 46; px2 < s.x + s.w - 14; px2 += 62)
           ctx.rect(px2, s.y + 11, 2.6, s.h - 12);
         ctx.fill();
-        // one-way shelves wear the same downward marks as
-        // cloud, whatever their material, so pass-through
-        // reads the same everywhere; solid shelves have
-        // none. Nothing paints outside the collision box.
       }
     }
     if (staticOnly) return; // lifts move: never baked into a tile
@@ -30460,15 +30557,21 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.moveTo(m.cx + m.w - 12, m.cy);
       ctx.lineTo(m.cx + m.w - 12, m.cy - 130);
       ctx.stroke();
-      // drop-through cloud, same language as every shelf
-      ctx.fillStyle = "#63c7ee";
+      // drop-through cloud, same language as every shelf:
+      // a white cloud body with a shaded belly
+      ctx.fillStyle = "#b9d9ea";
+      ctx.beginPath();
+      ctx.ellipse(m.cx + m.w / 2, m.cy + 11, m.w * 0.42, 8,
+        0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f4fbff";
       if (this.flat) ctx.fillRect(m.cx, m.cy, m.w, 12);
       else {
-        roundRect(ctx, m.cx, m.cy, m.w, 12, 5);
+        roundRect(ctx, m.cx, m.cy, m.w, 12, 6);
         ctx.fill();
       }
-      ctx.fillStyle = "#bdf0ff";
-      ctx.fillRect(m.cx, m.cy, m.w, 4);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(m.cx + 2, m.cy, Math.max(0, m.w - 4), 4);
     }
   }
 
