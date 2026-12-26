@@ -216,10 +216,11 @@ if (typeof G.cameraViewScale === "function") {
   check("壁の向こう側が見えない",
     cam.x + viewW <= bounds.x1 + 1,
     `camRight=${Math.round(cam.x + viewW)} bound=${bounds.x1}`);
-  // 390幅も2026-12-26再オープンで寄った
-  // （見える幅580→450、狐29.6px→38.1px）
+  // 390幅は2026-12-26視点復旧で再オープン前へ戻った
+  // （見える幅450→580、狐38.1px→29.6px。視点は見える
+  // 範囲のことであり狐を大きくするズームインではない）
   const phone = G.cameraViewScale(390, 844, 758);
-  check("390幅の倍率は寄った視点どおり", Math.abs(phone - 390 / 450) < 0.02,
+  check("390幅の倍率は復旧した視点どおり", Math.abs(phone - 390 / 580) < 0.02,
     `scale=${phone.toFixed(3)}`);
   check("描画が区画倍率を使う", gameSrc.includes("cameraViewScale("));
 }
