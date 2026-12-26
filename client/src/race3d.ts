@@ -353,8 +353,17 @@ function buildScenery(g: Geo, kind: string, seed: number,
   theme: TrackData["theme"], detail: number) {
   const r = hash(seed);
   const s = 0.85 + r * 0.5;
+  // cg-max-scenery-shadow: 最高画質だけ、装飾の足元に
+  // 太陽と反対側へ寄せた影の円盤を敷く。物が地面から
+  // 浮いて見えるのをなくす
+  const shadow = (rad: number) => {
+    if (detail >= 3)
+      g.cylinder(1.1, 0.02, 0.6, rad, 0.05,
+        shadeHex(theme.ground[1], -0.30), 12);
+  };
   switch (kind) {
     case "pine": {
+      shadow(2.8 * s);
       g.cylinder(0, 1.6 * s, 0, 0.32 * s, 3.2 * s, "#5d4037", 6);
       g.cone(0, 5.2 * s, 0, 2.5 * s, 5.4 * s, shadeHex(theme.mountainNear, 0.25), 8);
       g.cone(0, 8 * s, 0, 1.8 * s, 4.4 * s, shadeHex(theme.mountainNear, 0.4), 8);
@@ -362,21 +371,24 @@ function buildScenery(g: Geo, kind: string, seed: number,
       break;
     }
     case "lamp": {
+      shadow(1.0);
       g.cylinder(0, 3.4, 0, 0.16, 6.8, "#37474f", 6);
       g.sphere(0, 7.1, 0, 0.55, 0.55, 0.55, "#ffe082", 8, 5, 0.9);
       g.cone(0, 7.75, 0, 0.85, 0.6, "#263238", 8);
       break;
     }
     case "banner": {
+      shadow(1.0);
       g.cylinder(0, 4.2, 0, 0.15, 8.4, "#4e342e", 6);
-      const cols = ["#e53935", "#1e88e5", "#fdd835", "#8e24aa", "#00acc1"];
+      const cols = ["#c65a4e", "#5a86b8", "#e3c766", "#8a6fa8", "#5a9b96"];
       const col = cols[Math.floor(hash(seed * 3) * cols.length)] as string;
       g.box(1.15, 7.2, 0, 2.3, 1.7, 0.12, col);
       g.box(1.15, 7.2, 0.09, 1.5, 1.0, 0.06, "#ffffff");
       break;
     }
     case "crystal": {
-      const cols = ["#4fc3f7", "#ba68c8", "#ffd54f", "#81c784"];
+      shadow(1.9 * s);
+      const cols = ["#7fb8d9", "#a88fc4", "#e3c766", "#8fbc94"];
       const col = cols[Math.floor(hash(seed * 7) * cols.length)] as string;
       g.cone(0, 2.6 * s, 0, 1.1 * s, 5.6 * s, col, 6, 0.45);
       g.cone(1.2 * s, 1.5 * s, 0.4, 0.7 * s, 3.2 * s, shadeHex(col, 0.25), 6, 0.45);
@@ -384,6 +396,7 @@ function buildScenery(g: Geo, kind: string, seed: number,
       break;
     }
     case "pillar": {
+      shadow(2.1);
       g.box(0, 0.5, 0, 2.4, 1, 2.4, shadeHex(theme.building, -0.1));
       g.cylinder(0, 5.4, 0, 0.85, 8.8, shadeHex(theme.building, 0.22), 8);
       g.box(0, 10.2, 0, 2.5, 0.9, 2.5, shadeHex(theme.building, 0.05));
@@ -391,6 +404,7 @@ function buildScenery(g: Geo, kind: string, seed: number,
       break;
     }
     case "house": {
+      shadow(5.2 * s);
       const w = 6.5 * s, h = 4.6 * s, d = 5.6 * s;
       g.box(0, h / 2, 0, w, h, d, shadeHex(theme.building, (r - 0.5) * 0.24));
       g.prism(0, h, 0, w + 1.1, 2.6 * s, d + 1.0, theme.roof);
@@ -404,11 +418,12 @@ function buildScenery(g: Geo, kind: string, seed: number,
       break;
     }
     case "stand": {
+      shadow(6.8);
       // grandstand: stepped benches under a roof
       for (let i = 0; i < 4; i++)
         g.box(0, 0.8 + i * 1.05, -i * 1.5, 11, 1.6, 1.7,
           shadeHex(theme.building, 0.08 * i));
-      const crowd = ["#ef5350", "#42a5f5", "#ffee58", "#ab47bc", "#66bb6a", "#ffa726"];
+      const crowd = ["#c65a4e", "#5a86b8", "#e3c766", "#8a6fa8", "#6fa86a", "#d99a5a"];
       if (detail >= 2)
         for (let i = 0; i < 22; i++) {
           const row = Math.floor(hash(seed + i * 3) * 4);
@@ -422,6 +437,7 @@ function buildScenery(g: Geo, kind: string, seed: number,
       break;
     }
     case "tower": {
+      shadow(3.6 * s);
       g.cylinder(0, 7 * s, 0, 2.3 * s, 14 * s, shadeHex(theme.building, 0.1), 9);
       g.cone(0, 16.4 * s, 0, 3.1 * s, 5.2 * s, theme.roof, 9);
       g.sphere(0, 19.4 * s, 0, 0.55, 0.55, 0.55, "#ffd54f", 8, 5, 0.6);
@@ -431,16 +447,19 @@ function buildScenery(g: Geo, kind: string, seed: number,
       break;
     }
     case "rock": {
+      shadow(2.7 * s);
       g.sphere(0, 0.8 * s, 0, 2.2 * s, 1.5 * s, 1.8 * s, "#78909c", 7, 5);
       g.sphere(1.6 * s, 0.5 * s, 0.6, 1.2 * s, 0.9 * s, 1.1 * s, "#90a4ae", 7, 5);
       break;
     }
     case "ice": {
+      shadow(2.3 * s);
       g.cone(0, 3 * s, 0, 1.7 * s, 6.4 * s, "#b3e5fc", 6, 0.25);
       g.cone(1.5 * s, 1.8 * s, 0.5, 1.0 * s, 3.8 * s, "#e1f5fe", 6, 0.25);
       break;
     }
     default: { // tree
+      shadow(3.3 * s);
       g.cylinder(0, 1.7 * s, 0, 0.36 * s, 3.4 * s, "#5d4037", 6);
       const leaf = shadeHex(theme.ground[0], 0.12 + r * 0.2);
       g.sphere(0, 5.6 * s, 0, 2.7 * s, 2.5 * s, 2.7 * s, leaf, 7, 5);
@@ -509,9 +528,26 @@ function buildWorldRange(
   g.ribbon(track, -ROAD_HALF * 1.95, ROAD_HALF * 1.95, -0.14, (i) =>
     inGlide(i) ? null
     : perf ? theme.ground[1]
-    : (detail === 3 ? Math.floor(i / 2) % 2 === 0 : alt(i))
-      ? theme.ground[0] : theme.ground[1],
-    0, detail === 3 ? 1 : 2, from, to);
+    : detail === 3
+      ? shadeHex(theme.ground[0],
+          (hash(Math.floor(i / 4) * 13) - 0.5) * 0.09)
+      : alt(i) ? theme.ground[0] : theme.ground[1],
+    detail === 3 ? 0.06 : 0, detail === 3 ? 1 : 2, from, to);
+  if (detail >= 2) {
+    // cg-max-verge-layer: 路肩の外にもう一段、一段低く
+    // 暗い草地の層を敷く。草地が崖のように途切れて
+    // 平らな地面へ落ちる見え方をなくし、遠景の野原へ
+    // つなげる。普通画質以上だけ（軽量側は従来のまま、
+    // 粒感は最高画質だけ）
+    const meadow = (i: number) => inGlide(i) ? null
+      : shadeHex(theme.ground[1], -0.06 - hash(i * 17) * 0.14);
+    const meadowE = detail === 3 ? 0.06 : 0;
+    const meadowStep = detail === 3 ? 2 : 3;
+    g.ribbon(track, -ROAD_HALF * 3.5, -ROAD_HALF * 1.9, -0.6,
+      meadow, meadowE, meadowStep, from, to);
+    g.ribbon(track, ROAD_HALF * 1.9, ROAD_HALF * 3.5, -0.6,
+      meadow, meadowE, meadowStep, from, to);
+  }
   if (!perf)
     g.ribbon(track, -ROAD_HALF * 2.7, ROAD_HALF * 2.7, -7.5, (i) =>
       inGlide(i) ? theme.water : null,
@@ -524,9 +560,9 @@ function buildWorldRange(
   // dashes.
   const bandStep = perf ? 2 : 1;
   const rumble = (i: number) =>
-    perf ? "#d84315"
-    : inGlide(i) ? "#42a5f5"
-    : alt(i) ? "#e53935" : "#f5f5f5";
+    perf ? "#c25a3a"
+    : inGlide(i) ? "#5a9bc4"
+    : alt(i) ? "#c8554a" : "#f2ede4";
   g.ribbon(track, -ROAD_HALF * 1.06, -ROAD_HALF, 0.01, rumble, 0, bandStep, from, to);
   g.ribbon(track, ROAD_HALF, ROAD_HALF * 1.06, 0.01, rumble, 0, bandStep, from, to);
   // dirt shoulder: the brown band outside the rumble
@@ -536,10 +572,11 @@ function buildWorldRange(
   // bridge — there the edge is the drop.
   const dirt = (i: number) =>
     inGlide(i) ? null
-    : perf ? "#8d6e63"
-    : alt(i) ? "#8d6e63" : "#7a5c4d";
-  g.ribbon(track, -ROAD_HALF * 1.38, -ROAD_HALF * 1.06, 0.005, dirt, 0, bandStep, from, to);
-  g.ribbon(track, ROAD_HALF * 1.06, ROAD_HALF * 1.38, 0.005, dirt, 0, bandStep, from, to);
+    : perf ? "#9a7b5f"
+    : alt(i) ? "#9a7b5f" : "#8a6c52";
+  const dirtE = detail === 3 ? 0.04 : 0;
+  g.ribbon(track, -ROAD_HALF * 1.38, -ROAD_HALF * 1.06, 0.005, dirt, dirtE, bandStep, from, to);
+  g.ribbon(track, ROAD_HALF * 1.06, ROAD_HALF * 1.38, 0.005, dirt, dirtE, bandStep, from, to);
   if (!perf) {
     const edge = (i: number) => (inGlide(i) ? "#81d4fa" : "#c9a227");
     g.ribbon(track, -ROAD_HALF, -ROAD_HALF + 0.55, 0.03, edge, 0, 1, from, to);
@@ -548,7 +585,11 @@ function buildWorldRange(
   g.ribbon(track, -ROAD_HALF, ROAD_HALF, 0.02, (i) =>
     perf ? theme.road[0]
     : inGlide(i) ? (alt(i) ? "#7a5c42" : "#6d5138")
-    : alt(i) ? theme.road[0] : theme.road[1], 0, bandStep, from, to);
+    : detail === 3
+      ? shadeHex(theme.road[0],
+          (hash(Math.floor(i / 5) * 19) - 0.5) * 0.06)
+      : alt(i) ? theme.road[0] : theme.road[1],
+    detail === 3 ? 0.02 : 0, bandStep, from, to);
   const dash = (i: number) =>
     alt(i) ? (perf ? "#ffffff" : "#fff8e1") : null;
   const dashLat = ROAD_HALF * 0.34;
@@ -565,8 +606,11 @@ function buildWorldRange(
     g.ribbon(track, -outer - 0.32, -outer, 0.05, dash, 0, 1, from, to);
     g.ribbon(track, outer, outer + 0.32, 0.05, dash, 0, 1, from, to);
     const sheen = (i: number) => inGlide(i) ? null
-      : alt(i) ? shadeHex(theme.road[0], 0.07)
-      : shadeHex(theme.road[1], 0.07);
+      : detail === 3
+        ? shadeHex(theme.road[0],
+            0.05 + (hash(Math.floor(i / 5) * 19) - 0.5) * 0.06)
+        : alt(i) ? shadeHex(theme.road[0], 0.07)
+        : shadeHex(theme.road[1], 0.07);
     g.ribbon(track, -ROAD_HALF * 0.52, -ROAD_HALF * 0.16, 0.035,
       sheen, 0, 1, from, to);
     g.ribbon(track, ROAD_HALF * 0.16, ROAD_HALF * 0.52, 0.035,
@@ -574,8 +618,8 @@ function buildWorldRange(
     // glowing gold edge lines just inside the rumble
     // strips: the road outline reads from far away and
     // streams past like a light trail at speed
-    const glow = (i: number) => inGlide(i) ? "#4fc3f7" : "#ffd54f";
-    const glowE = detail === 3 ? 0.75 : 0.45;
+    const glow = (i: number) => inGlide(i) ? "#7fb8d9" : "#e8c766";
+    const glowE = detail === 3 ? 0.5 : 0.4;
     g.ribbon(track, -ROAD_HALF + 0.55, -ROAD_HALF + 1.05, 0.045,
       glow, glowE, 1, from, to);
     g.ribbon(track, ROAD_HALF - 1.05, ROAD_HALF - 0.55, 0.045,
@@ -598,8 +642,8 @@ function buildWorldRange(
     const latIn = sc.side * ROAD_HALF * 0.96;
     const latOut = sc.side * ROAD_HALF * (sc.kind === "grand" ? 1.44 : 1.38);
     g.ribbon(track, Math.min(latIn, latOut), Math.max(latIn, latOut),
-      0.045, (i) => perf ? "#8d6e63"
-        : alt(i) ? "#8d6e63" : "#7a5c4d",
+      0.045, (i) => perf ? "#9a7b5f"
+        : alt(i) ? "#9a7b5f" : "#8a6c52",
       0, bandStep, sFrom, sTo);
   }
   // ----- the glider pad （グライダー台） -----
@@ -633,13 +677,13 @@ function buildWorldRange(
       // deck surface
       g.quad(pt(d0, -half, h0), pt(d0, half, h0),
         pt(d1, half, h1), pt(d1, -half, h1),
-        perf ? "#64b5f6" : k % 2 === 0 ? "#1e88e5" : "#1976d2",
+        perf ? "#7fb8d9" : k % 2 === 0 ? "#3a7ca5" : "#346e93",
         perf ? 0 : 0.12);
       // side skirts down to the road, gold top edge
       for (const side of [-1, 1]) {
         g.quad(pt(d0, side * half, h0), pt(d1, side * half, h1),
           pt(d1, side * half, -0.1), pt(d0, side * half, -0.1),
-          perf ? "#90caf9" : "#0d47a1");
+          perf ? "#a8c8dd" : "#2c5a7a");
         const eIn = side * (half - 1.1);
         g.quad(pt(d0, eIn, h0 + 0.05), pt(d0, side * half, h0 + 0.05),
           pt(d1, side * half, h1 + 0.05), pt(d1, eIn, h1 + 0.05),
@@ -657,7 +701,7 @@ function buildWorldRange(
         // reads as a chevron stripe, not a solid wedge
         g.tri(pt(d0, -cw * 0.62, base + 0.01), pt(d0, cw * 0.62, base + 0.01),
           pt(d0 + SEG_LEN * 0.52, 0, h0 + (h1 - h0) * 0.52 + 0.08),
-          perf ? "#64b5f6" : k % 2 === 0 ? "#1e88e5" : "#1976d2",
+          perf ? "#7fb8d9" : k % 2 === 0 ? "#3a7ca5" : "#346e93",
           perf ? 0 : 0.12);
       }
       // support pillars under the rising deck
@@ -679,7 +723,7 @@ function buildWorldRange(
         g.xf = null;
         g.quad(pt(padEnd, -half, lipH + 0.06), pt(padEnd, half, lipH + 0.06),
           pt(padEnd, half, -0.1), pt(padEnd, -half, -0.1),
-          perf ? "#90caf9" : "#0d47a1");
+          perf ? "#a8c8dd" : "#2c5a7a");
         const f = frameAt(track, padEnd);
         g.xf = xfAt(f, 0, lipH + 0.22);
         g.box(0, 0, 0, half * 2, 0.4, 0.8, "#ffd54f", 0, perf ? 0 : 0.5);
@@ -709,7 +753,7 @@ function buildWorldRange(
     const z0 = -10, z1 = 2.2, h = 2.9;
     // slope face
     g.quad([-hw, 0, z0], [hw, 0, z0], [hw, h, z1], [-hw, h, z1],
-      perf ? "#ef9a9a" : "#f57c00");
+      perf ? "#d99a7a" : "#d97c36");
     // white chevron stripes up the slope
     for (let k = 0; k < 3; k++) {
       const t0 = 0.18 + k * 0.27, t1 = t0 + 0.13;
@@ -762,11 +806,17 @@ function buildWorldRange(
       const arx = -a.tz, arz = a.tx, brx = -b.tz, brz = b.tx;
       g.xf = null;
       const col = perf ? "#90a4ae"
-        : Math.floor(i / 6) % 2 === 0 ? "#eceff1" : "#e53935";
+        : Math.floor(i / 6) % 2 === 0 ? "#e8e4da" : "#c8554a";
       const p = (pt: typeof a, rx: number, rz: number, y: number): V3 =>
         [pt.x + rx * lat, pt.y + y, pt.z + rz * lat];
       g.quad(p(a, arx, arz, 0.62), p(b, brx, brz, 0.62),
         p(b, brx, brz, 1.12), p(a, arx, arz, 1.12), col);
+      if (detail === 3)
+        // cg-max-rail-band: 下段の帯と明るい上端で
+        // ガードレールの厚みを読む
+        g.quad(p(a, arx, arz, 0.16), p(b, brx, brz, 0.16),
+          p(b, brx, brz, 0.44), p(a, arx, arz, 0.44),
+          shadeHex(col, -0.16));
       if (i % 4 === 0 && !(perf && i % 8 !== 0)) {
         const f = frameAt(track, i * SEG_LEN);
         g.xf = xfAt(f, lat);
@@ -844,8 +894,8 @@ function buildWorldRange(
   // sparser (but present) in normal mode; light and
   // performance skip them entirely to hold frame rate
   if (detail >= 2) {
-    const bannerCols = ["#ef5350", "#42a5f5", "#ffee58", "#ab47bc", "#66bb6a"];
-    const bannerStep = detail === 3 ? 16 : 24;
+    const bannerCols = ["#c65a4e", "#5a86b8", "#e3c766", "#8a6fa8", "#6fa86a"];
+    const bannerStep = detail === 3 ? 12 : 24;
     for (let i = from; i < to; i += bannerStep) {
       if (inGlide(i)) continue;
       const side = Math.floor(i / bannerStep) % 2 === 0 ? -1 : 1;
@@ -861,7 +911,7 @@ function buildWorldRange(
           bannerCols.length] as string, 0, 0.18);
     }
     for (const side of [-1, 1])
-      for (let i = from; i < to; i += detail === 3 ? 6 : 9) {
+      for (let i = from; i < to; i += detail === 3 ? 5 : 9) {
         const f = frameAt(track, i * SEG_LEN);
         g.xf = xfAt(f, side * ROAD_HALF * 1.46);
         g.box(0, 1.32, 0, 0.34, 0.34, 0.34,
@@ -932,20 +982,146 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
     // setting was a flat sky over a fog wall (背景が
     // バグる). The ring sits inside the fog's far edge
     // so the silhouettes actually show.
+    // cg-kart-color-1226: 山は隣と重なる幅にして隙間と
+    // 割れ目をなくし、雪帽子は山と同じ分割数・同じ向き
+    // で被せる（分割数が違うと帽子の稜線が山とずれて
+    // 割れて見えた）。最高画質は遠い輪をもう一重足し、
+    // 丘・林・野原・湖で遠近の層を作る。軽量側の
+    // 頂点数は従来のまま
     const count = perf ? 18 : detail === 1 ? 24 : detail === 3 ? 52 : 38;
+    const mtnSeg = perf ? 5 : detail === 3 ? 11 : 7;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + hash(i * 7) * 0.12;
-      const rad = span * (0.54 + hash(i * 13) * 0.2) + 170;
-      const h = 95 + hash(i * 17) * 145;
+      const rad = span * (0.62 + hash(i * 13) * 0.2) + 220;
+      const h = 78 + hash(i * 17) * 112;
       far.xf = {
         ox: cx + Math.cos(a) * rad, oy: minY - 3, oz: cz + Math.sin(a) * rad,
         rx: 1, rz: 0, tx: 0, tz: 1,
       };
       const farMtn = i % 2 === 0;
-      far.cone(0, h / 2, 0, h * (0.85 + hash(i * 19) * 0.5), h,
-        farMtn ? theme.mountainFar : theme.mountainNear, perf ? 5 : 7);
+      const spacing = (Math.PI * 2 * rad) / count;
+      const baseR = clamp(h * (0.85 + hash(i * 19) * 0.5),
+        spacing * 0.72, spacing * 1.7);
+      far.cone(0, h / 2, 0, baseR, h,
+        farMtn ? theme.mountainFar : theme.mountainNear, mtnSeg, 0.24);
       if (detail >= 2 && (detail === 3 || hash(i * 23) > 0.55))
-        far.cone(0, h * 0.86, 0, h * 0.2, h * 0.3, "#eceff1", 9);
+        // cg-mountain-cap-seg: 帽子は山と同じ分割数
+        far.cone(0, h * 0.86, 0, baseR * 0.16, h * 0.3,
+          "#eef2f5", mtnSeg, 0.26);
+    }
+    if (detail === 3) {
+      // cg-max-far-layers: 最高画質だけの遠近の層
+      const sampled = track.path.filter((_, i) => i % 6 === 0);
+      const clearOfTrack = (x: number, z: number, d: number) =>
+        sampled.every((pt) =>
+          Math.hypot(pt.x - x, pt.z - z) > d);
+      // 遠い山の輪: 高く淡く、近い輪の後ろに重なる
+      const farCount = 40;
+      for (let i = 0; i < farCount; i++) {
+        const a = (i / farCount) * Math.PI * 2 + 0.08 +
+          hash(i * 29) * 0.1;
+        const rad = span * (0.92 + hash(i * 31) * 0.22) + 340;
+        const h = 145 + hash(i * 37) * 150;
+        far.xf = {
+          ox: cx + Math.cos(a) * rad, oy: minY - 4,
+          oz: cz + Math.sin(a) * rad, rx: 1, rz: 0, tx: 0, tz: 1,
+        };
+        const spacing = (Math.PI * 2 * rad) / farCount;
+        far.cone(0, h / 2, 0,
+          clamp(h * 0.95, spacing * 0.74, spacing * 1.7), h,
+          shadeHex(theme.mountainFar, 0.16), 9, 0.28);
+        if (hash(i * 41) > 0.4)
+          far.cone(0, h * 0.87, 0, h * 0.15, h * 0.28,
+            "#f2f5f8", 9, 0.28);
+      }
+      // 丘: 山の手前に低く重なる
+      for (let i = 0; i < 26; i++) {
+        const a = hash(i * 43) * Math.PI * 2;
+        const rad = span * (0.44 + hash(i * 47) * 0.2) + 120;
+        const x = cx + Math.cos(a) * rad;
+        const z = cz + Math.sin(a) * rad;
+        if (!clearOfTrack(x, z, 150)) continue;
+        const w = 70 + hash(i * 53) * 80;
+        far.xf = { ox: x, oy: minY - 4, oz: z, rx: 1, rz: 0, tx: 0, tz: 1 };
+        far.sphere(0, 0, 0, w, 13 + hash(i * 59) * 18, w * 0.72,
+          shadeHex(theme.ground[1], -0.04 - hash(i * 61) * 0.1),
+          10, 5, 0.06);
+      }
+      // 野原の区画: 地面の一枚板に畑の色の区切りを入れる
+      const cell = 170;
+      const fieldCols = [
+        shadeHex(theme.ground[0], 0.05),
+        shadeHex(theme.ground[1], -0.08),
+        shadeHex(theme.ground[0], -0.12),
+        "#c2ab7d", "#93a06b",
+      ];
+      for (let gx = -4; gx <= 4; gx++)
+        for (let gz = -4; gz <= 4; gz++) {
+          const x = cx + gx * cell + (hash(gx * 67 + gz * 71) - 0.5) * 30;
+          const z = cz + gz * cell + (hash(gx * 73 + gz * 79) - 0.5) * 30;
+          if (!clearOfTrack(x, z, 120)) continue;
+          far.xf = null;
+          const hw = cell * 0.49;
+          far.quad(
+            [x - hw, minY - 2.0, z - hw], [x - hw, minY - 2.0, z + hw],
+            [x + hw, minY - 2.0, z + hw], [x + hw, minY - 2.0, z - hw],
+            fieldCols[Math.floor(hash(gx * 83 + gz * 89) *
+              fieldCols.length)] as string, 0.06);
+        }
+      // 湖: コースからいちばん離れた候補に置く
+      {
+        let best: [number, number] = [cx, cz];
+        let bestD = -1;
+        for (const [ox, oz] of [[0.36, -0.3], [-0.38, 0.26],
+            [0.3, 0.36], [-0.32, -0.36]] as [number, number][]) {
+          const x = cx + span * ox, z = cz + span * oz;
+          const d = Math.min(...sampled.map((pt) =>
+            Math.hypot(pt.x - x, pt.z - z)));
+          if (d > bestD) { bestD = d; best = [x, z]; }
+        }
+        far.xf = {
+          ox: best[0], oy: minY - 2.05, oz: best[1],
+          rx: 1, rz: 0, tx: 0, tz: 1,
+        };
+        far.cylinder(0, 0, 0, 118, 0.3, "#c9b48c", 24);
+        far.xf = {
+          ox: best[0], oy: minY - 1.85, oz: best[1],
+          rx: 1, rz: 0, tx: 0, tz: 1,
+        };
+        far.cylinder(0, 0, 0, 104, 0.3, theme.water, 24, "y", 0.36);
+      }
+      // 林と家並み: 内側の空き地と外側に散らす。コース
+      // から離れた場所だけに置く
+      let placed = 0;
+      for (let i = 0; i < 420 && placed < 240; i++) {
+        const a = hash(i * 97) * Math.PI * 2;
+        const rad = Math.sqrt(hash(i * 101)) * span * 0.66 + 40;
+        const x = cx + Math.cos(a) * rad;
+        const z = cz + Math.sin(a) * rad;
+        if (!clearOfTrack(x, z, ROAD_HALF * 2.9)) continue;
+        placed++;
+        const sc = 0.8 + hash(i * 103) * 0.9;
+        far.xf = {
+          ox: x, oy: minY - 2.1, oz: z,
+          rx: Math.cos(a), rz: Math.sin(a),
+          tx: -Math.sin(a), tz: Math.cos(a),
+        };
+        if (i % 17 === 0) {
+          // 家: 壁と屋根
+          far.box(0, 3.4 * sc, 0, 9 * sc, 6.8 * sc, 8 * sc,
+            shadeHex(theme.building, (hash(i * 107) - 0.5) * 0.2));
+          far.prism(0, 6.8 * sc, 0, 10.4 * sc, 3.6 * sc,
+            9.2 * sc, theme.roof);
+        } else {
+          // 松: 幹と二段の葉
+          far.cylinder(0, 2.2 * sc, 0, 0.45 * sc, 4.4 * sc,
+            "#5d4632", 5);
+          far.cone(0, 7.6 * sc, 0, 3.4 * sc, 8.4 * sc,
+            shadeHex(theme.ground[0], -0.16 - hash(i * 109) * 0.14), 7);
+          far.cone(0, 11.4 * sc, 0, 2.3 * sc, 6.2 * sc,
+            shadeHex(theme.ground[0], -0.06 - hash(i * 113) * 0.1), 7);
+        }
+      }
     }
     if (detail >= 2) {
       // star tower silhouette: round observatory tower
@@ -1349,9 +1525,12 @@ void main() {
   float diff = clamp((dot(n, sunDir) + 0.38) / 1.38, 0.0, 1.0);
   diff = diff * diff * (3.0 - 2.0 * diff);
   // hemisphere ambient: sky from above, ground bounce below
-  vec3 hemi = mix(vec3(0.34, 0.30, 0.26), vec3(0.52, 0.58, 0.68),
+  // cg-kart-color-1226: 光の倍率を抑える。以前は上向き面が
+  // 1.3倍を超えて色が洗われ、ダートが桃色、草地が蛍光緑に
+  // 見えた。空の明かりと太陽の合計で自然な明暗に留める
+  vec3 hemi = mix(vec3(0.36, 0.34, 0.31), vec3(0.47, 0.52, 0.60),
     n.y * 0.5 + 0.5);
-  vec3 col = vColor * (hemi + vec3(1.05, 0.98, 0.88) * diff * 0.78);
+  vec3 col = vColor * (hemi + vec3(1.04, 0.99, 0.90) * diff * 0.66);
   // glossy specular + fresnel rim, full strength only in
   // the top quality mode (uniform branch, coherent)
   if (uPretty > 0.01) {
@@ -1359,10 +1538,13 @@ void main() {
     vec3 halfDir = normalize(sunDir + viewDir);
     float spec = pow(max(dot(n, halfDir), 0.0), 46.0);
     float gloss = clamp(1.0 - vEmissive, 0.0, 1.0);
+    // cg-kart-color-1226: 照り返しの加算は近くの物だけ。
+    // 遠くの山や家まで足すと灰色に洗われて色が消えた
+    float glossFade = 1.0 - smoothstep(150.0, 520.0, vDist);
     col += vec3(1.0, 0.97, 0.9) * spec * gloss *
-      mix(0.10, 0.55, uPretty);
+      mix(0.06, 0.30, uPretty) * glossFade;
     float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
-    col += uFogColor * fres * 0.34 * uPretty;
+    col += uFogColor * fres * 0.18 * uPretty * glossFade;
   }
   // water (authored with emissive ~0.36 in top quality):
   // animated sun glitter on the surface
@@ -1383,30 +1565,50 @@ void main() {
     vec3 viewDir2 = normalize(uCamPos - vWorld);
     vec3 halfDir2 = normalize(sunDir + viewDir2);
     float spec2 = pow(max(dot(n, halfDir2), 0.0), 140.0);
-    col += vec3(1.0, 0.96, 0.88) * spec2 *
-      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.85;
+    // cg-kart-color-1226: 照り返しの加算は発光値ほぼ0の
+    // 塗装面だけ。地面の符号（0.02〜0.06）まで足すと
+    // 草地が薄荷色に洗われた
+    float glossSurf = (1.0 - smoothstep(0.004, 0.018, vEmissive)) *
+      (1.0 - smoothstep(120.0, 420.0, vDist));
+    col += vec3(1.0, 0.96, 0.88) * spec2 * glossSurf * 0.40;
     float rim = pow(1.0 - max(dot(n, viewDir2), 0.0), 4.0) *
       clamp(dot(n, sunDir) * 0.5 + 0.5, 0.0, 1.0);
-    col += vec3(1.0, 0.82, 0.55) * rim * 0.28;
+    col += vec3(1.0, 0.82, 0.55) * rim * glossSurf * 0.16;
     // aerial perspective: distant scenery cools toward
     // the sky before the fog takes it, so depth reads
     // at 4K instead of flattening into the fog colour
     float aerial = smoothstep(uFogRange.x * 0.35,
       uFogRange.y, vDist);
-    col = mix(col, col * vec3(0.82, 0.90, 1.08) +
-      uFogColor * 0.10, aerial * 0.55);
+    col = mix(col, col * vec3(0.88, 0.94, 1.05) +
+      uFogColor * 0.08, aerial * 0.40);
+    // cg-kart-color-1226: 彩度は少しだけ。1.28倍と強い
+    // コントラスト曲線が色を不自然にしていた
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(luma), col, 1.28);
-    col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.86;
-    // near-ground sun glitter: fine sparkle on up-facing
-    // surfaces close to the camera (road aggregate and
-    // grass catching the light), fading with distance so
-    // it never shimmers across the whole course
-    if (n.y > 0.72 && vDist < 150.0) {
-      vec2 gcell = floor(vWorld.xz * 3.1);
-      float glint = step(0.965, hash12(gcell));
-      col += vec3(1.0, 0.97, 0.88) * glint * 0.30 *
-        (1.0 - vDist / 150.0) * clamp(diff, 0.0, 1.0);
+    col = mix(vec3(luma), col, 1.08);
+    // cg-max-ground-grain: 路面・ダート・草地の粒感。
+    // 最高画質だけ、面の種類を小さな発光値の符号で分け
+    // （路面0.02・ダート0.04・草地0.06）、世界座標の
+    // 細かい斑で質感を出す。遠くでは消えてちらつかない
+    if (n.y > 0.72 && vDist < 230.0 && vEmissive > 0.01 &&
+        vEmissive < 0.075) {
+      float fade = 1.0 - vDist / 230.0;
+      float fine = hash12(floor(vWorld.xz * 2.6));
+      float coarse = hash12(floor(vWorld.xz * 0.55));
+      if (vEmissive < 0.03) {
+        // アスファルトの骨材
+        col *= 1.0 + (fine - 0.5) * 0.10 * fade +
+          (coarse - 0.5) * 0.07 * fade;
+      } else if (vEmissive < 0.05) {
+        // ダートの土の斑
+        col *= 1.0 + (fine - 0.5) * 0.13 * fade +
+          (coarse - 0.5) * 0.09 * fade;
+      } else {
+        // 草地は明暗の斑にわずかな黄緑を混ぜる
+        col *= 1.0 + (fine - 0.5) * 0.11 * fade +
+          (coarse - 0.5) * 0.08 * fade;
+        col += vec3(0.03, 0.04, 0.0) *
+          step(0.82, fine) * fade * clamp(diff, 0.0, 1.0);
+      }
     }
     // cg-max-clearcoat-2343: clearcoat sheen on glossy
     // shells (kart body, scenery gloss) — a broad warm
@@ -1414,11 +1616,9 @@ void main() {
     // up-facing gloss, so painted surfaces read as
     // lacquered instead of matte plastic at 4K
     float coat = pow(1.0 - max(dot(n, viewDir2), 0.0), 2.0);
-    col += vec3(1.0, 0.88, 0.66) * coat *
-      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.16;
+    col += vec3(1.0, 0.88, 0.66) * coat * glossSurf * 0.08;
     col += vec3(0.55, 0.68, 0.90) *
-      clamp(n.y, 0.0, 1.0) * coat *
-      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.10;
+      clamp(n.y, 0.0, 1.0) * coat * glossSurf * 0.05;
     // cg-max-bloom-2355: emissive surfaces (signs, lamps,
     // boost pads) bleed a soft halo into their own colour
     // at grazing angles, and down-facing paint picks up a
@@ -1426,9 +1626,9 @@ void main() {
     // lit 3D scene from flat-shaded polygons at 4K
     float glow = clamp(vEmissive, 0.0, 1.0);
     col += vColor * glow * glow *
-      (0.35 + 0.65 * coat) * 0.55;
+      (0.35 + 0.65 * coat) * 0.30;
     col += vec3(0.98, 0.80, 0.58) *
-      clamp(-n.y, 0.0, 1.0) * 0.10 *
+      clamp(-n.y, 0.0, 1.0) * 0.06 *
       clamp(1.0 - vEmissive, 0.0, 1.0);
     // cg-max-contact-0104: MAX-only contact shading and a
     // brushed-metal highlight. Down-facing and low surfaces
@@ -1440,27 +1640,11 @@ void main() {
     col *= 1.0 - contact * 0.13;
     float brush = pow(max(dot(n, halfDir2), 0.0), 220.0) *
       (0.55 + 0.45 * sin(vWorld.x * 18.0 + vWorld.z * 7.0));
-    col += vec3(1.0, 0.94, 0.82) * brush *
-      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.38;
-    // cg-max-iridescence-0148: a faint view-angle hue drift
-    // on glossy paint, so kart shells shift warm-to-cool as
-    // they turn past the camera instead of holding one flat
-    // colour. MAX only (uPretty>0.9); emissive excluded.
+    col += vec3(1.0, 0.94, 0.82) * brush * glossSurf * 0.18;
+    // cg-kart-color-1226: 視角で色相がずれる演出と金属片の
+    // 閃きは色彩の違和感の元だったので外した。irid は
+    // 空の照り返し用に残す
     float irid = pow(1.0 - max(dot(n, viewDir2), 0.0), 3.0);
-    col += vec3(0.10, 0.02, 0.16) * irid *
-      clamp(1.0 - vEmissive, 0.0, 1.0) *
-      clamp(diff + 0.25, 0.0, 1.0);
-    col += vec3(0.02, 0.10, 0.08) * irid * irid *
-      clamp(1.0 - vEmissive, 0.0, 1.0);
-    // cg-max-flake-0257: metallic flake in glossy paint —
-    // fine hash cells that flash only at grazing view
-    // angles, so kart shells sparkle as they turn past
-    // the camera. MAX only; emissive excluded.
-    vec2 fcell = floor(vWorld.xz * 22.0 + vWorld.y * 13.0);
-    float flake = step(0.93, hash12(fcell));
-    col += vec3(1.0, 0.97, 0.90) * flake * irid *
-      clamp(1.0 - vEmissive, 0.0, 1.0) * 0.35 *
-      clamp(diff + 0.2, 0.0, 1.0);
     // cg-max-sunhalo-0436: a warm sun halo on up-facing
     // surfaces toward the sun azimuth plus a cool sky
     // sheen at grazing angles — the course reads lit by
@@ -1472,9 +1656,9 @@ void main() {
     float towardSun = clamp(dot(flatView, flatSun) * 0.5 + 0.5,
       0.0, 1.0);
     col += vec3(1.0, 0.84, 0.55) * towardSun * towardSun *
-      clamp(n.y, 0.0, 1.0) * clamp(diff, 0.0, 1.0) * 0.10;
+      clamp(n.y, 0.0, 1.0) * clamp(diff, 0.0, 1.0) * 0.06;
     col += vec3(0.45, 0.62, 0.92) * irid *
-      clamp(n.y * 0.5 + 0.5, 0.0, 1.0) * 0.08;
+      clamp(n.y * 0.5 + 0.5, 0.0, 1.0) * glossSurf * 0.04;
     // cg-max-road-sheen-0618: anisotropic sheen on
     // up-facing ground at grazing view angles — long
     // aggregate streaks stretch toward the camera the
@@ -1488,7 +1672,7 @@ void main() {
       float grain = 0.55 + 0.45 * hash12(floor(streak));
       col += vec3(1.0, 0.90, 0.74) * graze * grain *
         towardSun * (1.0 - vDist / 190.0) *
-        clamp(1.0 - vEmissive, 0.0, 1.0) * 0.16;
+        clamp(1.0 - vEmissive, 0.0, 1.0) * 0.10;
     }
     // ordered dither at one 8-bit step: at 4K the sky and
     // fog gradients band visibly without it; the noise is
@@ -1525,57 +1709,33 @@ void main() {
   col = mix(col, uC1, smoothstep(0.52, 0.78, y));
   col = mix(col, uC0, smoothstep(0.78, 1.0, y));
   if (uPretty > 0.9) {
-    // sun glow low over the horizon, warm core + halo
-    vec2 sunUv = vec2(0.70, 0.60);
-    float d = distance(vUv * vec2(1.6, 1.0), sunUv * vec2(1.6, 1.0));
-    col += vec3(1.0, 0.82, 0.55) * pow(max(1.0 - d, 0.0), 5.0) * 0.55;
-    col += vec3(1.0, 0.95, 0.85) * smoothstep(0.055, 0.03, d) * 0.9;
-    // drifting cloud bands, two soft layers
-    float cl = sin(vUv.x * 14.0 + uTime * 0.014 +
-      sin(vUv.y * 22.0) * 1.6) * 0.5 + 0.5;
+    // cg-kart-color-1226: 太陽は3Dの球1つだけ。画面に
+    // 張り付く太陽円盤・光線・反対側の光・オーロラは
+    // 太陽が2つあるように見え、色も不自然だったので
+    // 外した。空には雲の層と、地平の淡い明るさだけ残す
+    float cl = sin(vUv.x * 23.0 + uTime * 0.014 +
+      sin(vUv.y * 31.0 + vUv.x * 7.0) * 2.4) * 0.5 + 0.5;
     float band = smoothstep(0.55, 0.85, y) *
       smoothstep(1.0, 0.82, y);
-    col = mix(col, vec3(1.0, 0.98, 0.96),
-      smoothstep(0.62, 0.95, cl) * band * 0.20);
-    float cl2 = sin(vUv.x * 6.0 - uTime * 0.008 +
-      sin(vUv.y * 13.0 + 2.0) * 2.2) * 0.5 + 0.5;
+    col = mix(col, vec3(1.0, 0.99, 0.97),
+      smoothstep(0.68, 0.97, cl) * band * 0.09);
+    float cl2 = sin(vUv.x * 11.0 - uTime * 0.008 +
+      sin(vUv.y * 19.0 + 2.0 + vUv.x * 5.0) * 2.8) * 0.5 + 0.5;
     col = mix(col, mix(uC2, vec3(1.0), 0.55),
-      smoothstep(0.7, 0.98, cl2) *
-      smoothstep(0.42, 0.62, y) * smoothstep(0.86, 0.66, y) * 0.16);
-    // cg-max-skyrays-2355: crepuscular rays fanning from
-    // the sun, breathing slowly — MAX sky only
-    vec2 sp = (vUv - sunUv) * vec2(1.6, 1.0);
-    float ang = atan(sp.y, sp.x);
-    float rays = pow(0.5 + 0.5 * sin(ang * 9.0 +
-      sin(uTime * 0.05) * 0.6), 6.0);
-    col += vec3(1.0, 0.86, 0.60) * rays *
-      pow(max(1.0 - d * 1.15, 0.0), 3.0) * 0.20;
-    // early stars in the deep part of the sky
-    vec2 cell = floor(vUv * vec2(220.0, 130.0));
-    // cg-max-skyaurora-0257: a faint aurora curtain high
-    // in the MAX sky, slow sine folds, teal over violet
-    float fold = sin(vUv.x * 9.0 + uTime * 0.05 +
-      sin(vUv.x * 23.0 - uTime * 0.03) * 1.4) * 0.5 + 0.5;
-    float curtain = smoothstep(0.78, 0.90, y) *
-      smoothstep(1.0, 0.94, y) * fold;
-    col += mix(vec3(0.10, 0.45, 0.38), vec3(0.30, 0.16, 0.50),
-      smoothstep(0.82, 0.98, y)) * curtain * 0.35;
-    float star = step(0.997, hash12(cell)) *
-      smoothstep(0.72, 0.95, y);
-    col += vec3(star) * (0.5 + 0.5 * sin(uTime * 2.0 +
-      hash12(cell + 7.0) * 40.0)) * 0.7;
-    // cg-max-horizon-0240: a thin warm rim hugging the
-    // horizon plus a faint counter-glow opposite the sun,
-    // so the sky has depth at both edges. MAX sky only
-    // (inside uPretty > 0.9); light modes never compile
-    // a different path, they just skip the branch.
+      smoothstep(0.74, 0.98, cl2) *
+      smoothstep(0.42, 0.62, y) * smoothstep(0.86, 0.66, y) * 0.07);
+    // 星は空の上が暗いコースだけ
+    float skyLuma = dot(uC0, vec3(0.299, 0.587, 0.114));
+    if (skyLuma < 0.22) {
+      vec2 cell = floor(vUv * vec2(220.0, 130.0));
+      float star = step(0.997, hash12(cell)) *
+        smoothstep(0.72, 0.95, y);
+      col += vec3(star) * (0.5 + 0.5 * sin(uTime * 2.0 +
+        hash12(cell + 7.0) * 40.0)) * 0.7;
+    }
     float rim = smoothstep(0.40, 0.52, y) *
       smoothstep(0.64, 0.52, y);
-    col += vec3(1.0, 0.72, 0.42) * rim * 0.16;
-    float anti = distance(vUv * vec2(1.6, 1.0),
-      vec2(0.30, 0.58) * vec2(1.6, 1.0));
-    col += mix(uC1, vec3(0.75, 0.85, 1.0), 0.6) *
-      pow(max(1.0 - anti, 0.0), 4.0) * 0.14;
+    col += vec3(1.0, 0.85, 0.62) * rim * 0.08;
   }
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -1886,8 +2046,8 @@ export class Race3D {
     this.free(this.cloudBuf);
     this.cloudBuf = null;
     {
-      const cloudCount = this.detail === 3 ? 30
-        : this.detail === 2 ? 16 : this.detail === 1 ? 10 : 7;
+      const cloudCount = this.detail === 3 ? 22
+        : this.detail === 2 ? 14 : this.detail === 1 ? 10 : 7;
       const g = new Geo();
       const xs = track.path.map((p) => p.x), zs = track.path.map((p) => p.z);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
@@ -1895,16 +2055,35 @@ export class Race3D {
       const topY = Math.max(...track.path.map((p) => p.y));
       for (let i = 0; i < cloudCount; i++) {
         const a = hash(i * 31) * Math.PI * 2;
-        const rad = 260 + hash(i * 37) * 520;
+        const rad = this.detail >= 2
+          ? 340 + hash(i * 37) * 560 : 260 + hash(i * 37) * 520;
         g.xf = {
-          ox: cx + Math.cos(a) * rad, oy: topY + 95 + hash(i * 41) * 55,
+          ox: cx + Math.cos(a) * rad,
+          oy: topY + (this.detail >= 2
+            ? 135 + hash(i * 41) * 75 : 95 + hash(i * 41) * 55),
           oz: cz + Math.sin(a) * rad, rx: 1, rz: 0, tx: 0, tz: 1,
         };
-        const w = 42 + hash(i * 43) * 55;
+        const w = this.detail >= 2
+          ? 26 + hash(i * 43) * 32 : 42 + hash(i * 43) * 55;
         const cSeg = this.detail >= 2 ? 8 : 6;
-        g.sphere(0, 0, 0, w, w * 0.11, w * 0.42, "#ffffff", cSeg, 4, 0.32);
-        g.sphere(w * 0.4, w * 0.04, 0, w * 0.6, w * 0.09, w * 0.34,
-          "#ffffff", cSeg, 4, 0.32);
+        if (this.detail >= 2) {
+          // cg-kart-color-1226: 平たい円盤ではなく、
+          // 膨らみを重ねた雲。上面は白く、下面は淡い影色
+          const puff = (dx: number, dy: number, dz: number,
+            r: number, hex: string) =>
+            g.sphere(dx, dy, dz, r, r * 0.62, r * 0.8, hex, cSeg, 5, 0.5);
+          puff(0, 0, 0, w * 0.62, "#ffffff");
+          puff(w * 0.52, -w * 0.06, w * 0.1, w * 0.44, "#ffffff");
+          puff(-w * 0.54, -w * 0.08, -w * 0.08, w * 0.4, "#f6f9fc");
+          puff(w * 0.14, w * 0.2, -w * 0.06, w * 0.42, "#ffffff");
+          puff(-w * 0.2, w * 0.14, w * 0.14, w * 0.34, "#f6f9fc");
+          g.sphere(0, -w * 0.16, 0, w * 0.78, w * 0.2, w * 0.5,
+            "#dde7f0", cSeg, 4, 0.5);
+        } else {
+          g.sphere(0, 0, 0, w, w * 0.11, w * 0.42, "#ffffff", cSeg, 4, 0.32);
+          g.sphere(w * 0.4, w * 0.04, 0, w * 0.6, w * 0.09, w * 0.34,
+            "#ffffff", cSeg, 4, 0.32);
+        }
       }
       this.cloudBuf = this.upload(g);
     }
@@ -2083,9 +2262,11 @@ export class Race3D {
     gl.useProgram(this.prog);
     gl.uniformMatrix4fv(loc.uProj, false, this.mProj);
     gl.uniformMatrix4fv(loc.uView, false, this.mView);
-    const fogRange: [number, number] = perf ? [190, 780]
-      : light ? [260, 1280]
-      : this.detail === 3 ? [430, 2150] : [340, 1440];
+    // cg-kart-color-1226: 霧の効き始めを遠くし、山が
+    // 霧色一色の三角に染まらないようにする
+    const fogRange: [number, number] = perf ? [240, 1400]
+      : light ? [340, 2200]
+      : this.detail === 3 ? [480, 3400] : [420, 2600];
     gl.uniform3fv(loc.uFogColor, rgb(theme.fog));
     gl.uniform2f(loc.uFogRange, fogRange[0], fogRange[1]);
     gl.uniform1f(loc.uAlpha, 1);
@@ -2121,7 +2302,7 @@ export class Race3D {
       if (!this.sunBuf || this.sunKey !== theme.sun) {
         this.free(this.sunBuf);
         const g = new Geo();
-        g.sphere(0, 0, 0, 46, 46, 46, theme.sun, 12, 8, 1.1);
+        g.sphere(0, 0, 0, 34, 34, 34, theme.sun, 12, 8, 0.55);
         this.sunBuf = this.upload(g);
         this.sunKey = theme.sun;
       }
@@ -2146,7 +2327,7 @@ export class Race3D {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      gl.uniform1f(loc.uAlpha, 0.3);
+      gl.uniform1f(loc.uAlpha, this.detail === 3 ? 0.34 : this.detail === 2 ? 0.32 : 0.3);
       const drift = (t * 2.2) % 1600;
       drawGeo(this.cloudBuf,
         mat4ModelInto(this.mModel, [drift - 800, 0, 0], 0, 0, 0));

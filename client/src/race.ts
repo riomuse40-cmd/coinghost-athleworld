@@ -404,12 +404,15 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     grip: 1,
     limitMul: 0.985,
     theme: {
-      sky: ["#141b3d", "#3a2a63", "#b5526b", "#f2a65a"], sun: "#ffcc80",
-      mountainFar: "#2c2a55", mountainNear: "#1e2b45",
-      ground: ["#2f7d4f", "#2a7348"], road: ["#3d4457", "#363e50"],
-      fog: "#8e5a72", water: "#2a5f7a",
+      // cg-kart-color-1226: 夕方の空は青から琥珀へ。
+      // 紫と桃と蛍光緑がぶつかる色票をやめ、霧は地平の
+      // 色に寄せて遠い山が桃色に染まらないようにした
+      sky: ["#2e4470", "#5f7fae", "#d9a06b", "#f0c184"], sun: "#ffd9a0",
+      mountainFar: "#7186ad", mountainNear: "#4a5f82",
+      ground: ["#478254", "#3d7349"], road: ["#4a4d52", "#42454b"],
+      fog: "#b3a894", water: "#3a7ca5",
       kinds: ["tree", "tree", "lamp", "banner", "crystal", "pillar", "house", "lamp"],
-      building: "#4a4468", roof: "#8e3a5b",
+      building: "#8a7f72", roof: "#a85a4a",
     },
   },
   emerald: {
@@ -424,12 +427,12 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     grip: 1.04,
     limitMul: 0.99,
     theme: {
-      sky: ["#1b4d6b", "#2e7d9b", "#7fc8a9", "#f7e3a1"], sun: "#fff3c4",
-      mountainFar: "#1e5c46", mountainNear: "#14402f",
-      ground: ["#35a05c", "#2c8a4e"], road: ["#4a4f57", "#41464f"],
-      fog: "#7fc8a9", water: "#1f8ac0",
+      sky: ["#2f6fb4", "#6fa8d8", "#bcd9ea", "#eaf3ee"], sun: "#fff3c4",
+      mountainFar: "#7ba3ba", mountainNear: "#4a7055",
+      ground: ["#4f9757", "#45854d"], road: ["#4c4f52", "#44474a"],
+      fog: "#c3d9e4", water: "#2f86b8",
       kinds: ["tree", "pine", "tree", "lamp", "rock", "banner", "pine", "crystal"],
-      building: "#5d7a52", roof: "#7a4d2a",
+      building: "#a08b74", roof: "#9c5a3c",
     },
   },
   ice: {
@@ -448,12 +451,12 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     shape: { radii: [1, 1, 0.881, 1.008, 0.873, 1.042, 0.915, 0.983, 1.06, 0.923, 1.008, 0.889, 1.026, 0.958, 1.051, 0.983, 0.906, 1.017, 0.932, 1.042, 0.966, 0.898, 1.008, 1], rx: 280, rz: 240 },
     grip: 0.86,
     theme: {
-      sky: ["#16283f", "#2c4a6b", "#6b9bbd", "#dceef7"], sun: "#ffffff",
-      mountainFar: "#33506e", mountainNear: "#22394f",
-      ground: ["#dceef7", "#c9e2f2"], road: ["#5b6b7d", "#4f5f70"],
-      fog: "#a9c8dd", water: "#7fc4e8",
+      sky: ["#6f9cc4", "#a3c2da", "#d7e7f2", "#eef5f9"], sun: "#ffffff",
+      mountainFar: "#90aec6", mountainNear: "#5d7f9c",
+      ground: ["#e8f1f6", "#d9e8f1"], road: ["#5d6670", "#525a63"],
+      fog: "#d3e4ef", water: "#8fc3dd",
       kinds: ["pine", "ice", "pine", "lamp", "crystal", "rock", "ice", "banner"],
-      building: "#5b7d94", roof: "#dceef7",
+      building: "#7d94a6", roof: "#a9c3d4",
     },
   },
   port: {
@@ -467,12 +470,12 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     shape: { radii: [1, 1.01, 0.99, 0.86, 0.99, 1.01, 1, 0.9, 0.99, 1.01, 1, 0.92, 0.99, 1.01, 1, 0.88, 0.99, 1.01, 1, 0.94, 0.99, 1, 1.01, 0.98], rx: 320, rz: 200 },
     grip: 1,
     theme: {
-      sky: ["#2b2350", "#7a3a63", "#e06a4e", "#ffb74d"], sun: "#ffd54f",
-      mountainFar: "#4a2f52", mountainNear: "#33233d",
-      ground: ["#6d7a6b", "#5f6d5e"], road: ["#44404f", "#3b3745"],
-      fog: "#c97a63", water: "#2a6b8f",
+      sky: ["#46588c", "#8a7fa8", "#e0a06a", "#f4c48a"], sun: "#ffd9a0",
+      mountainFar: "#8a81a3", mountainNear: "#4f5875",
+      ground: ["#7d8f66", "#6f8059"], road: ["#4f4c4c", "#464343"],
+      fog: "#b8a894", water: "#3d7a96",
       kinds: ["house", "lamp", "house", "stand", "banner", "house", "lamp", "tower"],
-      building: "#8a6a72", roof: "#b5524e",
+      building: "#b09a86", roof: "#a85f4c",
     },
   },
   summit: {
@@ -486,12 +489,12 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     shape: { radii: [1, 1, 0.84, 0.98, 0.85, 1.03, 0.87, 0.98, 1.06, 0.9, 0.98, 0.85, 1.01, 0.93, 1.05, 0.97, 0.86, 0.99, 0.91, 1.04, 0.95, 0.88, 1, 1], rx: 260, rz: 250 },
     grip: 0.97,
     theme: {
-      sky: ["#0b1030", "#241d52", "#5b3a7a", "#c97a8f"], sun: "#ffe0b2",
-      mountainFar: "#1d2447", mountainNear: "#141c33",
-      ground: ["#3d5a4a", "#334d3e"], road: ["#3a3f52", "#323747"],
-      fog: "#5b4a72", water: "#2a4a7a",
+      sky: ["#141f3a", "#2c3d63", "#54688c", "#8fa3bd"], sun: "#ffe0b2",
+      mountainFar: "#485e85", mountainNear: "#2e4060",
+      ground: ["#40624f", "#385644"], road: ["#40454e", "#383d45"],
+      fog: "#5d6f8a", water: "#33597a",
       kinds: ["pine", "rock", "crystal", "lamp", "pillar", "pine", "banner", "tower"],
-      building: "#3d4468", roof: "#c9a227",
+      building: "#5d6a7d", roof: "#8c6a4a",
     },
   },
 };
