@@ -3386,22 +3386,70 @@ export function drawRace(
       ellipse(ctx, cx, cy, cw * 0.42, cw * 0.07, "rgba(255,205,210,0.22)");
       ellipse(ctx, cx + cw * 0.2, cy - cw * 0.04, cw * 0.26, cw * 0.06, "rgba(255,224,226,0.26)");
     }
-    // far mountains, two parallax layers
-    const ridge = (amp: number, col: string, off: number, seed: number) => {
+    // far mountains, three parallax layers
+    // (cg-kart-mountain-1226): 稜線は複数のうねりの
+    // 重なりで山ごとに形を変え、斜面は上り・下りで
+    // 明暗を分け、高い峰には雪を描く
+    const ridge = (amp: number, col: string, shade: string,
+      off: number, seed: number, snow: boolean) => {
+      const step = viewW / 48;
+      const pts: [number, number][] = [];
+      for (let x = 0; x <= viewW + step; x += step) {
+        const u = x / viewW + off;
+        const y = horizon - amp * (0.3 + 0.7 * Math.abs(
+          Math.sin(u * 7.3 + seed) * 0.62 +
+          Math.sin(u * 13.7 + seed * 2.1) * 0.26 +
+          Math.sin(u * 29.1 + seed * 3.7) * 0.12));
+        pts.push([x, y]);
+      }
       ctx.fillStyle = col;
       ctx.beginPath();
       ctx.moveTo(0, horizon + 2);
-      for (let x = 0; x <= viewW; x += viewW / 24) {
-        const u = x / viewW + off;
-        const y = horizon - amp * (0.35 + 0.65 * Math.abs(Math.sin(u * 9 + seed) * Math.cos(u * 5.3 + seed * 2)));
-        ctx.lineTo(x, y);
-      }
+      for (const [x, y] of pts) ctx.lineTo(x, y);
       ctx.lineTo(viewW, horizon + 2);
       ctx.closePath();
       ctx.fill();
+      // 影の斜面: 下り側の面を暗く重ねる
+      ctx.fillStyle = shade;
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1] as [number, number];
+        const [x1, y1] = pts[i] as [number, number];
+        if (y1 <= y0) continue;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x1, horizon + 2);
+        ctx.lineTo(x0, horizon + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (snow) {
+        ctx.fillStyle = "rgba(238,243,247,0.92)";
+        for (let i = 1; i < pts.length - 1; i++) {
+          const [x, y] = pts[i] as [number, number];
+          const [, yp] = pts[i - 1] as [number, number];
+          const [, yn] = pts[i + 1] as [number, number];
+          if (y >= yp || y >= yn || y > horizon - amp * 0.72)
+            continue;
+          const w = step * 1.5, d = amp * 0.13;
+          ctx.beginPath();
+          ctx.moveTo(x - w, y + d);
+          ctx.lineTo(x, y);
+          ctx.lineTo(x + w, y + d * 0.8);
+          ctx.lineTo(x + w * 0.35, y + d * 0.55);
+          ctx.lineTo(x, y + d * 0.95);
+          ctx.lineTo(x - w * 0.4, y + d * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
     };
-    ridge(viewH * 0.2, theme.mountainFar, s.bgOffset * 0.55, 1.7);
-    ridge(viewH * 0.13, theme.mountainNear, s.bgOffset * 1.1, 4.2);
+    ridge(viewH * 0.24, theme.mountainFar, "rgba(20,28,48,0.18)",
+      s.bgOffset * 0.4, 1.7, true);
+    ridge(viewH * 0.16, theme.mountainNear, "rgba(12,20,36,0.28)",
+      s.bgOffset * 0.85, 4.2, true);
+    ridge(viewH * 0.09, theme.ground[1], "rgba(10,24,16,0.25)",
+      s.bgOffset * 1.5, 7.9, false);
     // the star tower silhouette on its hill: a round
     // observatory tower with a dome and lit round windows
     // the tower crosses the whole sky and wraps only

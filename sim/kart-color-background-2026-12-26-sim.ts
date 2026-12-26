@@ -118,9 +118,13 @@ check("3Dの太陽球は残る（太陽は1つ）",
     race3dSrc.includes("cg-max-ground-grain") &&
     race3dSrc.includes("0.02") && race3dSrc.includes("0.06"),
     "ground grain marker");
-  check("山の雪帽子は山と同じ分割数で割れて見えない",
-    race3dSrc.includes("cg-mountain-cap-seg"),
-    "cap seg marker");
+  // 雪は別体の帽子でなく山本体の面の色として描く
+  // (kart-mountain-background-2026-12-26) ので、
+  // 継ぎ目が割れて見えることはない
+  check("山の雪は本体の面の色で割れて見えない",
+    race3dSrc.includes("cg-kart-mountain-1226") &&
+    !race3dSrc.includes("cg-mountain-cap-seg"),
+    "integrated snow marker");
   check("最高画質だけ遠近の層を増やす",
     race3dSrc.includes("cg-max-far-layers") &&
     race3dSrc.includes("cg-max-verge-layer"),

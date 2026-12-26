@@ -348,6 +348,130 @@ const xfAt = (f: TrackFrame, lateral: number, yOff = 0): Xf => ({
   rx: f.rx, rz: f.rz, tx: f.tx, tz: f.tz,
 });
 
+// ---------- mountains ----------
+// cg-kart-mountain-1226: 背景の山は滑らかな円錐の
+// 繰り返しをやめ、山ごとに高さ・幅・峰の寄り・
+// 稜線の凹凸が違う多面体で作る。面ごとに太陽への
+// 向きで明暗を付け、麓は木立、中腹は岩肌の縞、
+// 稜線近くは雪と描き分ける。雪は山本体の面の色
+// として描くので、別体の帽子のように継ぎ目が
+// 割れて見えない。呼び出し側が far.xf を山の
+// 足元中心に置く（回転なし）。
+const mixHex = (a: string, b: string, t: number): string => {
+  const ca = rgb(a), cb = rgb(b);
+  const f = (i: number) => Math.round(255 *
+    ((ca[i] as number) + ((cb[i] as number) - (ca[i] as number)) * t));
+  return `#${[f(0), f(1), f(2)].map((v) =>
+    v.toString(16).padStart(2, "0")).join("")}`;
+};
+interface MountainOpts {
+  seed: number; h: number; baseR: number;
+  seg: number; rings: number;
+  baseCol: string; forestCol: string; rockCol: string;
+  snowLine: number; // 高さの割合。1を超えると雪なし
+  forestMix: number; jag: number; emissive: number;
+  trees: number;
+}
+function buildMountain(g: Geo, o: MountainOpts) {
+  const { seed, h, baseR, seg, rings } = o;
+  const ph2 = hash(seed * 3 + 1) * 6.28;
+  const ph3 = hash(seed * 5 + 2) * 6.28;
+  const ph5 = hash(seed * 7 + 3) * 6.28;
+  const ph8 = hash(seed * 11 + 4) * 6.28;
+  const leanA = hash(seed * 13 + 5) * 6.28;
+  const lean = baseR * (0.08 + hash(seed * 17 + 6) * 0.16);
+  const shoulderA = hash(seed * 19 + 7) * 6.28;
+  // 太陽の方位（描画側の sunDir と同じ向き）
+  const sunAz = Math.atan2(0.33, -0.43);
+  const radiusAt = (th: number, t: number) => {
+    const mod = 1 + o.jag * (
+      0.17 * Math.sin(2 * th + ph2) * (1 - t * 0.45) +
+      0.13 * Math.sin(3 * th + ph3 + t * 1.7) +
+      0.09 * Math.sin(5 * th + ph5 - t * 2.3) +
+      0.055 * Math.sin(8 * th + ph8 + t * 3.1));
+    return Math.max(baseR * 0.012,
+      baseR * Math.pow(1 - t, 0.82) * mod);
+  };
+  const ptAt = (i: number, j: number): V3 => {
+    const th = (i / seg) * Math.PI * 2;
+    const t = j / rings;
+    const r = radiusAt(th, t);
+    const cxo = Math.cos(leanA) * lean * Math.pow(t, 1.5);
+    const czo = Math.sin(leanA) * lean * Math.pow(t, 1.5);
+    // 肩の張り出しと稜線のうねりで、峰が単なる
+    // 円錐の頂点にならないようにする
+    const shoulder = Math.pow(Math.max(0,
+      Math.cos(th - shoulderA)), 3) *
+      Math.sin(Math.PI * Math.min(1, t * 1.12)) * 0.11;
+    const y = h * (t + shoulder * o.jag +
+      0.035 * o.jag * Math.sin(3 * th + ph3) * t * (1 - t));
+    return [cxo + Math.cos(th) * r, y, czo + Math.sin(th) * r];
+  };
+  const faceCol = (th: number, f: number, i: number,
+    j: number): [string, number] => {
+    // 斜面の明暗: 太陽へ向く面は明るく、背く面は
+    // 影に寄せる。面ごとのばらつきで岩肌らしくする
+    const lit = 0.5 + 0.5 * Math.cos(th - sunAz);
+    let amt = (lit - 0.5) * 0.52 +
+      (hash(seed * 23 + i * 7 + j * 13) - 0.5) * 0.13;
+    let col = o.baseCol;
+    const forestTop = 0.36 + 0.1 * Math.sin(2 * th + ph2) +
+      (hash(seed * 29 + i) - 0.5) * 0.08;
+    if (f < forestTop)
+      col = mixHex(col, o.forestCol,
+        o.forestMix * Math.sqrt(1 - f / Math.max(0.05, forestTop)));
+    // 岩肌の縞: 高さ方向の帯で色を変える
+    if (Math.sin(f * 24 + th * 1.4 + ph5) > 0.45)
+      col = mixHex(col, o.rockCol, 0.42);
+    let emissive = o.emissive;
+    // 段数が少ない画質では面の中心が高く出るので、
+    // 雪の境を上げて上半分が真っ白にならないように
+    const snowAt = Math.max(o.snowLine, 1 - 0.62 / rings) +
+      0.085 * Math.sin(3 * th + ph3) +
+      (hash(seed * 31 + i) - 0.5) * 0.07;
+    if (f > snowAt) {
+      col = mixHex(col, "#eef3f7",
+        clamp(0.3 + (f - snowAt) * 2.6, 0, 0.94));
+      amt *= 0.55; // 雪は影でも白く残す
+      emissive = Math.min(0.29, o.emissive + 0.05);
+    }
+    return [shadeHex(col, clamp(amt, -0.42, 0.34)), emissive];
+  };
+  for (let j = 0; j < rings; j++)
+    for (let i = 0; i < seg; i++) {
+      const a = ptAt(i, j), b = ptAt(i + 1, j);
+      const c = ptAt(i + 1, j + 1), d = ptAt(i, j + 1);
+      const th = ((i + 0.5) / seg) * Math.PI * 2;
+      const f = (j + 0.5) / rings;
+      const [col, emissive] = faceCol(th, f, i, j);
+      // 面ごとの平らな陰影（法線は面から出す）で
+      // 斜面の明暗がはっきり分かれる
+      g.quad(a, b, c, d, col, emissive);
+    }
+  // 木立: 麓の斜面に小さな松を散らす（最高画質だけ
+  // 呼び出し側が数を入れる）。四角錐12頂点で軽い
+  for (let k = 0; k < o.trees; k++) {
+    const th = hash(seed * 37 + k * 3) * Math.PI * 2;
+    const t = 0.05 + hash(seed * 41 + k * 5) * 0.34;
+    const r = radiusAt(th, t) * 0.99;
+    const x = Math.cos(th) * r, z = Math.sin(th) * r;
+    const y = h * t;
+    const s = h * (0.045 + hash(seed * 43 + k * 7) * 0.035);
+    const w = s * 0.42;
+    const col = shadeHex(o.forestCol,
+      -0.18 + hash(seed * 47 + k * 11) * 0.22);
+    const top: V3 = [x, y + s, z];
+    const c1: V3 = [x - w, y - s * 0.15, z - w];
+    const c2: V3 = [x + w, y - s * 0.15, z - w];
+    const c3: V3 = [x + w, y - s * 0.15, z + w];
+    const c4: V3 = [x - w, y - s * 0.15, z + w];
+    g.tri(c1, c2, top, col, o.emissive * 0.6);
+    g.tri(c2, c3, top, col, o.emissive * 0.6);
+    g.tri(c3, c4, top, col, o.emissive * 0.6);
+    g.tri(c4, c1, top, col, o.emissive * 0.6);
+  }
+}
+
 // ---------- scenery ----------
 function buildScenery(g: Geo, kind: string, seed: number,
   theme: TrackData["theme"], detail: number) {
@@ -977,37 +1101,92 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
     shadeHex(theme.ground[1], perf ? -0.14 : -0.16),
   );
   {
-    // mountains in every quality: a ring of low cones is
-    // a few hundred triangles, and without it the lowest
-    // setting was a flat sky over a fog wall (背景が
-    // バグる). The ring sits inside the fog's far edge
-    // so the silhouettes actually show.
-    // cg-kart-color-1226: 山は隣と重なる幅にして隙間と
-    // 割れ目をなくし、雪帽子は山と同じ分割数・同じ向き
-    // で被せる（分割数が違うと帽子の稜線が山とずれて
-    // 割れて見えた）。最高画質は遠い輪をもう一重足し、
-    // 丘・林・野原・湖で遠近の層を作る。軽量側の
-    // 頂点数は従来のまま
-    const count = perf ? 18 : detail === 1 ? 24 : detail === 3 ? 52 : 38;
-    const mtnSeg = perf ? 5 : detail === 3 ? 11 : 7;
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + hash(i * 7) * 0.12;
-      const rad = span * (0.62 + hash(i * 13) * 0.2) + 220;
-      const h = 78 + hash(i * 17) * 112;
-      far.xf = {
-        ox: cx + Math.cos(a) * rad, oy: minY - 3, oz: cz + Math.sin(a) * rad,
-        rx: 1, rz: 0, tx: 0, tz: 1,
-      };
-      const farMtn = i % 2 === 0;
-      const spacing = (Math.PI * 2 * rad) / count;
-      const baseR = clamp(h * (0.85 + hash(i * 19) * 0.5),
-        spacing * 0.72, spacing * 1.7);
-      far.cone(0, h / 2, 0, baseR, h,
-        farMtn ? theme.mountainFar : theme.mountainNear, mtnSeg, 0.24);
-      if (detail >= 2 && (detail === 3 || hash(i * 23) > 0.55))
-        // cg-mountain-cap-seg: 帽子は山と同じ分割数
-        far.cone(0, h * 0.86, 0, baseR * 0.16, h * 0.3,
-          "#eef2f5", mtnSeg, 0.26);
+    // mountains in every quality: without them the
+    // lowest setting was a flat sky over a fog wall
+    // (背景がバグる). The ring sits inside the fog's
+    // far edge so the silhouettes actually show.
+    // cg-kart-mountain-1226: 山は円錐の繰り返しを
+    // やめ、稜線・斜面の明暗・雪・岩肌・木立を
+    // 描き分けた多面体にする。最高画質は近い丘・
+    // 中間の山・遠い山の3層を重ね、普通画質は
+    // 中間の山だけを同じ頂点予算で多面体化する。
+    // 軽量側（段階0・1）は従来の円錐のまま頂点数
+    // を増やさない（同頂点数で多面体化する）。
+    // コースごとに雪の量・木立の
+    // 濃さ・稜線の荒さ・高さを変える
+    const mtnStyle = track.id === "ice"
+      ? { snowLine: 0.36, forestMix: 0.18, jag: 1.15, hMul: 1.05 }
+      : track.id === "emerald"
+      ? { snowLine: 0.8, forestMix: 0.88, jag: 0.78, hMul: 0.95 }
+      : track.id === "port"
+      ? { snowLine: 0.84, forestMix: 0.45, jag: 0.62, hMul: 0.78 }
+      : track.id === "summit"
+      ? { snowLine: 0.52, forestMix: 0.42, jag: 1.32, hMul: 1.2 }
+      : { snowLine: 0.66, forestMix: 0.58, jag: 1.0, hMul: 1.0 };
+    const trackSeed = [...track.id].reduce(
+      (a, ch) => a + ch.charCodeAt(0) * 131, 7);
+    // 雪原コースは地面が白いので、木立は濃い松の色
+    const groundRgb = rgb(theme.ground[1]);
+    const forestCol = (groundRgb[0] + groundRgb[1] +
+        groundRgb[2]) / 3 > 0.72
+      ? "#33523f" : shadeHex(theme.ground[1], -0.22);
+    const rockCol = mixHex(theme.mountainNear, "#8a7a68", 0.45);
+    if (detail <= 1) {
+      const count = perf ? 18 : 24;
+      const mtnSeg = perf ? 5 : 7;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + hash(i * 7) * 0.12;
+        const rad = span * (0.62 + hash(i * 13) * 0.2) + 220;
+        const h = 78 + hash(i * 17) * 112;
+        far.xf = {
+          ox: cx + Math.cos(a) * rad, oy: minY - 3,
+          oz: cz + Math.sin(a) * rad, rx: 1, rz: 0, tx: 0, tz: 1,
+        };
+        const spacing = (Math.PI * 2 * rad) / count;
+        const baseR = clamp(h * (0.85 + hash(i * 19) * 0.5),
+          spacing * 0.72, spacing * 1.7);
+        // 軽量側も円錐と同頂点数（分割×段2）で
+        // 多面体化し、稜線と斜面の明暗・雪を出す
+        buildMountain(far, {
+          seed: trackSeed + i * 101, h, baseR,
+          seg: mtnSeg, rings: 2,
+          baseCol: shadeHex(i % 2 === 0
+            ? theme.mountainFar : theme.mountainNear, -0.14),
+          forestCol, rockCol,
+          snowLine: mtnStyle.snowLine,
+          forestMix: mtnStyle.forestMix, jag: mtnStyle.jag,
+          emissive: 0.24, trees: 0,
+        });
+      }
+    } else {
+      // 中間の山: 普通・最高の両方。普通は分割7・
+      // 段2で従来の円錐+雪帽子以下の頂点数
+      const midCount = detail === 3 ? 44 : 38;
+      for (let i = 0; i < midCount; i++) {
+        const a = (i / midCount) * Math.PI * 2 +
+          hash(i * 7 + trackSeed) * 0.1;
+        const rad = span * (0.66 + hash(i * 13 + trackSeed) * 0.14) + 120;
+        const h = (98 + hash(i * 17 + trackSeed) * 78) * mtnStyle.hMul;
+        far.xf = {
+          ox: cx + Math.cos(a) * rad, oy: minY - 3,
+          oz: cz + Math.sin(a) * rad, rx: 1, rz: 0, tx: 0, tz: 1,
+        };
+        const spacing = (Math.PI * 2 * rad) / midCount;
+        buildMountain(far, {
+          seed: trackSeed + i * 101, h,
+          baseR: clamp(h * (0.98 + hash(i * 19 + trackSeed) * 0.42),
+            spacing * 0.8, spacing * 1.55),
+          seg: detail === 3 ? 15 : 7,
+          rings: detail === 3 ? 6 : 2,
+          baseCol: shadeHex(i % 2 === 0
+            ? theme.mountainNear : mixHex(theme.mountainNear,
+              theme.mountainFar, 0.35), -0.06),
+          forestCol, rockCol,
+          snowLine: mtnStyle.snowLine,
+          forestMix: mtnStyle.forestMix, jag: mtnStyle.jag,
+          emissive: 0.2, trees: detail === 3 ? 10 : 0,
+        });
+      }
     }
     if (detail === 3) {
       // cg-max-far-layers: 最高画質だけの遠近の層
@@ -1015,37 +1194,51 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
       const clearOfTrack = (x: number, z: number, d: number) =>
         sampled.every((pt) =>
           Math.hypot(pt.x - x, pt.z - z) > d);
-      // 遠い山の輪: 高く淡く、近い輪の後ろに重なる
-      const farCount = 40;
+      // 遠い山: 高く淡く、中間の山の後ろに重なる。
+      // 霧へ寄せた色で遠近を出す
+      const farCount = 36;
       for (let i = 0; i < farCount; i++) {
-        const a = (i / farCount) * Math.PI * 2 + 0.08 +
-          hash(i * 29) * 0.1;
-        const rad = span * (0.92 + hash(i * 31) * 0.22) + 340;
-        const h = 145 + hash(i * 37) * 150;
+        const a = (i / farCount) * Math.PI * 2 + 0.09 +
+          hash(i * 29 + trackSeed) * 0.09;
+        const rad = span * (0.98 + hash(i * 31 + trackSeed) * 0.18) + 260;
+        const h = (175 + hash(i * 37 + trackSeed) * 125) * mtnStyle.hMul;
         far.xf = {
           ox: cx + Math.cos(a) * rad, oy: minY - 4,
           oz: cz + Math.sin(a) * rad, rx: 1, rz: 0, tx: 0, tz: 1,
         };
         const spacing = (Math.PI * 2 * rad) / farCount;
-        far.cone(0, h / 2, 0,
-          clamp(h * 0.95, spacing * 0.74, spacing * 1.7), h,
-          shadeHex(theme.mountainFar, 0.16), 9, 0.28);
-        if (hash(i * 41) > 0.4)
-          far.cone(0, h * 0.87, 0, h * 0.15, h * 0.28,
-            "#f2f5f8", 9, 0.28);
+        buildMountain(far, {
+          seed: trackSeed + 5000 + i * 103, h,
+          baseR: clamp(h * (0.95 + hash(i * 39 + trackSeed) * 0.4),
+            spacing * 0.8, spacing * 1.55),
+          seg: 13, rings: 5,
+          baseCol: mixHex(theme.mountainFar, theme.fog, 0.22),
+          forestCol: mixHex(forestCol, theme.fog, 0.3),
+          rockCol: mixHex(rockCol, theme.fog, 0.3),
+          snowLine: mtnStyle.snowLine - 0.06,
+          forestMix: mtnStyle.forestMix * 0.7,
+          jag: mtnStyle.jag, emissive: 0.25, trees: 0,
+        });
       }
-      // 丘: 山の手前に低く重なる
+      // 近い丘: 山の手前に低く重なる木立の丘
       for (let i = 0; i < 26; i++) {
-        const a = hash(i * 43) * Math.PI * 2;
-        const rad = span * (0.44 + hash(i * 47) * 0.2) + 120;
+        const a = (i / 26) * Math.PI * 2 + 0.16 +
+          hash(i * 43 + trackSeed) * 0.14;
+        const rad = span * (0.4 + hash(i * 47 + trackSeed) * 0.14) + 70;
         const x = cx + Math.cos(a) * rad;
         const z = cz + Math.sin(a) * rad;
         if (!clearOfTrack(x, z, 150)) continue;
-        const w = 70 + hash(i * 53) * 80;
         far.xf = { ox: x, oy: minY - 4, oz: z, rx: 1, rz: 0, tx: 0, tz: 1 };
-        far.sphere(0, 0, 0, w, 13 + hash(i * 59) * 18, w * 0.72,
-          shadeHex(theme.ground[1], -0.04 - hash(i * 61) * 0.1),
-          10, 5, 0.06);
+        buildMountain(far, {
+          seed: trackSeed + 9000 + i * 107,
+          h: 22 + hash(i * 59 + trackSeed) * 22,
+          baseR: 85 + hash(i * 53 + trackSeed) * 75,
+          seg: 11, rings: 3,
+          baseCol: shadeHex(theme.ground[1], -0.1),
+          forestCol, rockCol,
+          snowLine: 2, forestMix: 0.9, jag: 0.5,
+          emissive: 0.08, trees: 8,
+        });
       }
       // 野原の区画: 地面の一枚板に畑の色の区切りを入れる
       const cell = 170;
