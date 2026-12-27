@@ -207,15 +207,16 @@ for (let id = 1; id <= 6; id++) {
     JSON.stringify(hall));
 }
 
-// ---- 登り分岐の報酬が棚の上で取れる ----
+// ---- 登り報酬が正規ルートの棚・柱の上で取れる ----
 for (let id = 1; id <= 6; id++) {
   const cache = sc.caches.find(
     (c: any) => c.id === `climb-branch-c${id}`);
   const F = FLOOR_Y(id);
-  const shelf = sc.solids.find((s: any) => isShelf(s) &&
+  const shelf = sc.solids.find((s: any) =>
+    (isShelf(s) || (s.kind === "brick" && s.h > 100)) &&
     cache && cache.x >= s.x && cache.x <= s.x + s.w &&
     Math.abs(s.y - (cache.y + 38)) < 2);
-  check(`${id}F 登り分岐報酬が棚の上`,
+  check(`${id}F 登り報酬が正規ルートの棚・柱の上`,
     !!cache && !!shelf && cache.y > F - 1610,
     cache ? `cache h=${F - cache.y} shelf=${!!shelf}` : "なし");
 }

@@ -1,13 +1,12 @@
 // コインゴースト アスレワールド — a wide tower of six stages, one
 // stage per floor. THE MAIN ROUTE: the fox starts in the workshop
 // on the LEFT of each floor and laps the course sealed inside
-// 試練の結界 to earn coins; the way UP is the move door at the
-// far west, beside the always-open return door. It unlocks when
-// the floor is cleared — taking that floor's technique in the
-// workshop (floors 1-5), or lapping the course once where no
-// technique is sold (floor 6, to the summit). There is no
-// rooftop athletic any more: it never cleared reliably, so
-// progression never waits on it. The heart of
+// 試練の結界 to earn coins; the way UP is a physical climb
+// over the enclosure roof and through the next floor's
+// ground opening, shaped around the technique that floor
+// teaches (floors 1-5), or the mixed graduation climb on
+// floor 6 to the summit. Down is walking off the west edge
+// onto the floor below. The heart of
 // the game is that climb and the efficiency of the laps along
 // it: faster laps, fatter payouts, shadow foxes replaying your
 // best run. The arena in the crypt is a side diversion. The
@@ -23,8 +22,8 @@
 // but every technique can be bought and every shadow
 // fox called whenever the player can reach it and pay for it, and
 // each stage found this way pays better than the one below it.
-// East of the summit goal a plain staircase climbs to the door
-// of one last hidden course, 星屑の隠し回廊， whose yield grows
+// East of the summit goal shelves climb to one last hidden
+// course, 星屑の秘回廊， whose yield grows
 // with every emblem.
 // The first stage needs no technique and is farmed for coins; the
 // coins buy techniques in the workshop (its speech bubble explains
@@ -4167,9 +4166,9 @@ export function normalizeSave(raw: unknown): SaveData {
   const provenSet = new Set<number>([1]);
   for (const id of cleared) {
     provenSet.add(id);
-    // a cleared floor's forward door stands open into the
-    // next stage (rebirth's remembered techniques record
-    // it the same way), so the next stage counts as found
+    // a cleared floor's climb reaches the next stage
+    // (rebirth's remembered techniques record it the same
+    // way), so the next stage counts as found
     if (id >= 1 && id <= 5) provenSet.add(id + 1);
     if (id === 6) provenSet.add(8);
   }
@@ -5110,7 +5109,7 @@ export interface HudState {
       terrain: { x: number; y: number; w: number; h: number; k: string }[];
     }[];
     spots: {
-      kind: "workshop" | "door" | "explore";
+      kind: "workshop";
       floorId: number; label: string;
       x: number; y: number; reached: boolean;
     }[];
@@ -6169,8 +6168,8 @@ export interface AbilityDef {
 }
 
 // One technique is sold in each stage's workshop (floors 1-5).
-// Taking it clears that floor and unlocks the west move door to
-// the next stage; the same move is then the satisfying way
+// Taking it clears that floor and opens the climb to the
+// next stage; the same move is then the satisfying way
 // through the next stage's own wall, tunnel, glide sea or
 // chimney, which is shaped so only this move can pass it.
 // Every technique is a new move, learned once at a fixed strength
@@ -6669,8 +6668,7 @@ export const FLOOR_OFF: Record<number, number> = {
 // runs on east past its old outer wall for another
 // EXPLORE_W of walkable field — signposts, shelves,
 // springs, hidden caches, a technique gate with a weapon
-// pedestal behind it, and return doors to the workshop
-// spaced along the way. A floor's authored width grows
+// pedestal behind it, walked back west on foot. A floor's authored width grows
 // 2600 -> 26000 and the tower's floor area (sum of floor
 // widths x FLOOR_H) grows about tenfold; the arena and
 // the practice garden keep their old footprints.
@@ -6710,7 +6708,7 @@ const SPAWN_X = 356;
 // room) shifts east by HALL_W and the hall's facilities —
 // 帽子と服装の棚, ショップ, 取引所, 試し跳びの庭, in that order —
 // stand in the freed west wing at a wide 220px pitch, clear
-// of the move door, the blocks and the course gate. Every
+// of the climb shelves, the blocks and the course gate. Every
 // other floor keeps the authored layout untouched.
 const HALL_W = 1400;
 const spawnXFor = (id: number) =>
@@ -6819,12 +6817,10 @@ export const FLOOR_BRANCHES: {
   { floor: 7, name: "秘回廊の雲回廊の道", pastGate: true },
   { floor: 8, name: "頂上の星冠段丘の道", pastGate: true },
 ];
-const DOOR_RETURN_X = 72; // far-left move door: back, always open
-// floor 3 only: the duel gate, in the door row east of the
-// return door. Its drawn gate is 88px wide (152..240) and
-// its name plate ends at ~249, west of the lower workshop
-// row's first card (260..364) — gate, plate and card never
-// touch, and the return door's plate ends at ~116.
+// floor 3 only: the duel gate. Its drawn gate is 88px
+// wide (152..240) and its name plate ends at ~249, west
+// of the lower workshop row's first card (260..364) —
+// gate, plate and card never touch.
 const DOOR_DUEL_X = 196;
 const BLOCK = 52; // workshop block size
 // 試練の結界: the course hall on every floor, sealed in
@@ -7014,7 +7010,7 @@ export interface UpperAthleticDef {
   move: string; // the movement this floor's climb asks for
   pillar: { x: number; top: number; w: number };
   shelves: LeftShelf[];
-  route: [number, number][];
+  route: [number, number, string?][];
 }
 export const UPPER_ATHLETIC: UpperAthleticDef[] = [
   { floor: 1, move: "広い石段を二段ジャンプで登る",
@@ -7024,41 +7020,32 @@ export const UPPER_ATHLETIC: UpperAthleticDef[] = [
       { x: 1080, h: 1110, w: 100, kind: "platform" },
     ],
     route: [[862, 1230], [1035, 1160], [1130, 1110], [1150, 1062]] },
-  { floor: 2, move: "狭い雲棚を三段ジャンプで登る",
-    pillar: { x: 850, top: 1330, w: 40 },
-    shelves: [
-      { x: 940, h: 1260, w: 110, kind: "cloud" },
-      { x: 1080, h: 1180, w: 110, kind: "cloud" },
-    ],
-    route: [[870, 1330], [995, 1260], [1135, 1180], [1150, 1062]] },
-  { floor: 3, move: "低い柱から氷の橋を渡る",
+  { floor: 2, move: "高い柱の上へ三段ジャンプで登る",
+    pillar: { x: 940, top: 1452, w: 40 },
+    shelves: [],
+    route: [[800, 1062], [960, 1452], [1100, 1842],
+      [1100, 1950]] },
+  { floor: 3, move: "氷棚からダッシュで渡る",
     pillar: { x: 810, top: 1180, w: 56 },
-    shelves: [
-      { x: 920, h: 1110, w: 240, kind: "ice" },
-    ],
-    route: [[838, 1180], [1040, 1110], [1150, 1062]] },
-  { floor: 4, move: "屋根の雲棚を跳び渡る",
+    shelves: [],
+    route: [[800, 1062], [660, 1452], [1100, 1452, "dash"],
+      [1100, 1842], [1100, 1950]] },
+  { floor: 4, move: "雲棚から滑空で渡る",
     pillar: { x: 840, top: 1280, w: 44 },
-    shelves: [
-      { x: 960, h: 1200, w: 120, kind: "cloud" },
-      { x: 1110, h: 1120, w: 120, kind: "cloud" },
-    ],
-    route: [[862, 1280], [1020, 1200], [1150, 1120]] },
-  { floor: 5, move: "高い柱から雲棚を降りる",
-    pillar: { x: 860, top: 1540, w: 48 },
-    shelves: [
-      { x: 950, h: 1380, w: 140, kind: "cloud" },
-      { x: 1090, h: 1200, w: 140, kind: "cloud" },
-    ],
-    route: [[700, 1480], [884, 1540], [1020, 1380],
-      [1160, 1200], [1150, 1062]] },
-  { floor: 6, move: "高い柱をダッシュと三段ジャンプで登る",
+    shelves: [],
+    route: [[800, 1062], [400, 1452], [1100, 1452, "glide"],
+      [1100, 1842], [1100, 1950]] },
+  { floor: 5, move: "雲棚から星屑ロープで登る",
+    pillar: { x: 960, top: 1480, w: 120 },
+    shelves: [],
+    route: [[700, 1480], [1020, 1480],
+      [1100, 1620, "rope"], [1100, 1880, "rope"],
+      [1100, 1950]] },
+  { floor: 6, move: "ダッシュで渡って星屑ロープで登る",
     pillar: { x: 830, top: 1360, w: 44 },
-    shelves: [
-      { x: 940, h: 1270, w: 130, kind: "platform" },
-      { x: 1100, h: 1160, w: 130, kind: "platform" },
-    ],
-    route: [[852, 1360], [1005, 1270], [1165, 1160], [1150, 1062]] },
+    shelves: [],
+    route: [[800, 1062], [660, 1452], [1100, 1330, "dash"],
+      [1100, 1880, "rope"], [1100, 1950]] },
 ];
 export const upperAthleticOf = (floor: number): UpperAthleticDef =>
   UPPER_ATHLETIC.find((d) => d.floor === floor) ??
@@ -7088,81 +7075,76 @@ export interface ClimbAthleticDef {
   gate: [number, number]; // first technique-gated landing [cx, h]
   shelves: LeftShelf[];
   route: [number, number, string?][];
+  cache: { x: number; h: number }; // on a climb shelf
 }
 export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
-  { floor: 1, move: "石段を二段ジャンプで登り広間の上を西へ渡って上がる",
+  { floor: 1, move: "広間の上の石棚を二段ジャンプで登り続ける",
     sections: 3, gate: [522, 720],
     shelves: [
       { x: 100, h: 1150, w: 240, kind: "platform" },
-      { x: -180, h: 1280, w: 220, kind: "platform" },
-      { x: -430, h: 1400, w: 220, kind: "platform" },
-      { x: -640, h: 1520, w: 200, kind: "platform" },
-      { x: -780, h: 1680, w: 160, kind: "platform" },
-      { x: -780, h: 1830, w: 160, kind: "platform" },
+      { x: -560, h: 1370, w: 520, kind: "platform" },
+      { x: -780, h: 1670, w: 160, kind: "platform" },
+      { x: -780, h: 1900, w: 160, kind: "platform" },
     ],
-    route: [[528, 428], [522, 720], [320, 850], [164, 970],
-      [455, 1030], [220, 1150], [-70, 1280], [-320, 1400],
-      [-540, 1520], [-700, 1680], [-700, 1830], [-700, 1950]] },
-  { floor: 2, move: "狭い雲棚を三段ジャンプで登り続ける",
-    sections: 4, gate: [620, 880],
+    route: [[528, 428, "double"], [522, 720, "double"],
+      [320, 850, "double"], [164, 970, "double"],
+      [455, 1030, "double"], [220, 1150, "double"],
+      [-330, 1370, "double"], [-700, 1670, "double"],
+      [-700, 1900], [-700, 1950]],
+    cache: { x: -330, h: 1408 } },
+  { floor: 2, move: "柱の上から雲棚へ三段ジャンプで登る",
+    sections: 3, gate: [620, 880],
     shelves: [
-      { x: 920, h: 1340, w: 130, kind: "cloud" },
-      { x: 1070, h: 1500, w: 120, kind: "cloud" },
-      { x: 1020, h: 1660, w: 160, kind: "cloud" },
-      { x: 1020, h: 1820, w: 160, kind: "cloud" },
+      { x: 1020, h: 1452, w: 160, kind: "cloud" },
+      { x: 1020, h: 1842, w: 160, kind: "cloud" },
     ],
     route: [[660, 428, "blocktop"], [620, 880], [380, 990],
-      [525, 1120], [800, 1062], [870, 1330], [995, 1260],
-      [1135, 1180], [985, 1340], [1130, 1500], [1100, 1660],
-      [1100, 1820], [1100, 1950]] },
-  { floor: 3, move: "氷の橋をダッシュで渡って登り口へ入る",
-    sections: 4, gate: [620, 620],
+      [525, 1120], [800, 1062], [960, 1452], [1100, 1842],
+      [1100, 1950]],
+    cache: { x: 960, h: 1490 } },
+  { floor: 3, move: "天井の下をダッシュで渡って氷棚を登る",
+    sections: 3, gate: [620, 620],
     shelves: [
-      { x: 880, h: 1270, w: 320, kind: "ice" },
-      { x: 1060, h: 1450, w: 130, kind: "ice" },
-      { x: 1020, h: 1620, w: 160, kind: "ice" },
-      { x: 1020, h: 1800, w: 160, kind: "ice" },
+      { x: 560, h: 1452, w: 200, kind: "ice" },
+      { x: 1020, h: 1452, w: 160, kind: "ice" },
+      { x: 1020, h: 1842, w: 160, kind: "ice" },
     ],
     route: [[180, 620], [620, 620, "dash"], [610, 980],
-      [800, 1062], [838, 1180], [1040, 1110], [1040, 1270],
-      [1125, 1450, "dash"], [1100, 1620], [1100, 1800],
-      [1100, 1950]] },
-  { floor: 4, move: "雲棚から滑空で登り口へ渡る",
-    sections: 5, gate: [668, 980],
+      [800, 1062], [660, 1452], [1100, 1452, "dash"],
+      [1100, 1842], [1100, 1950]],
+    cache: { x: 660, h: 1490 } },
+  { floor: 4, move: "雲棚の間を滑空で渡って登る",
+    sections: 3, gate: [668, 980],
     shelves: [
-      { x: 730, h: 1310, w: 210, kind: "cloud" },
-      { x: 1040, h: 1480, w: 190, kind: "cloud" },
-      { x: 1020, h: 1650, w: 160, kind: "cloud" },
-      { x: 1020, h: 1820, w: 160, kind: "cloud" },
+      { x: 300, h: 1452, w: 200, kind: "cloud" },
+      { x: 1020, h: 1452, w: 160, kind: "cloud" },
+      { x: 1020, h: 1842, w: 160, kind: "cloud" },
     ],
     route: [[64, 1080], [668, 980, "glide4"], [800, 1062, "stepup"],
-      [862, 1280], [1020, 1200], [1150, 1120], [835, 1310],
-      [1135, 1480, "glide"], [1100, 1650], [1100, 1820],
-      [1100, 1950]] },
-  { floor: 5, move: "煙突を星屑ロープで登り登り口の雲を上がる",
-    sections: 5, gate: [240, 1520],
+      [400, 1452], [1100, 1452, "glide"], [1100, 1842],
+      [1100, 1950]],
+    cache: { x: 400, h: 1490 } },
+  { floor: 5, move: "煙突と雲棚から星屑ロープで登る",
+    sections: 3, gate: [240, 1520],
     shelves: [
-      { x: 860, h: 1350, w: 230, kind: "cloud" },
-      { x: 1050, h: 1560, w: 140, kind: "cloud" },
-      { x: 1020, h: 1740, w: 160, kind: "cloud" },
+      { x: 1020, h: 1620, w: 160, kind: "cloud" },
       { x: 1020, h: 1880, w: 160, kind: "cloud" },
     ],
-    route: [[389, 620], [240, 1520, "chimney5"], [700, 1480],
-      [884, 1540], [1020, 1380], [1160, 1200], [975, 1350],
-      [1120, 1560, "rope"], [1100, 1740, "rope"],
-      [1100, 1880], [1100, 1950]] },
-  { floor: 6, move: "ダッシュと滑空と星屑ロープを順に使う",
-    sections: 6, gate: [660, 620],
+    route: [[389, 620], [417, 1320, "chimney5"], [700, 1480],
+      [1020, 1480, "pillar5"], [1100, 1620, "rope"],
+      [1100, 1880, "rope"], [1100, 1950]],
+    cache: { x: 1020, h: 1518 } },
+  { floor: 6, move: "ダッシュで渡って星屑ロープで登る",
+    sections: 3, gate: [660, 620],
     shelves: [
-      { x: 880, h: 1310, w: 200, kind: "platform" },
-      { x: 1070, h: 1470, w: 120, kind: "platform" },
-      { x: 1020, h: 1620, w: 160, kind: "platform" },
-      { x: 1020, h: 1780, w: 160, kind: "platform" },
+      { x: 560, h: 1452, w: 200, kind: "platform" },
+      { x: 1020, h: 1330, w: 160, kind: "platform" },
+      { x: 1020, h: 1880, w: 160, kind: "platform" },
     ],
     route: [[220, 620], [660, 620, "dash"], [620, 1080],
-      [800, 1062], [852, 1360], [1005, 1270], [1165, 1160],
-      [980, 1310], [1130, 1470, "dash"], [1100, 1620, "glide"],
-      [1100, 1780], [1100, 1950]] },
+      [800, 1062], [660, 1452], [1100, 1330, "dash"],
+      [1100, 1880, "rope"], [1100, 1950]],
+    cache: { x: 1100, h: 1368 } },
 ];
 export const climbAthleticOf = (floor: number): ClimbAthleticDef =>
   CLIMB_ATHLETIC.find((d) => d.floor === floor) ??
@@ -7566,123 +7548,6 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
 })();
 export const exploreSectionsOf = (floor: number): ExploreSectionDef[] =>
   EXPLORE_SECTIONS.filter((s) => s.floor === floor);
-
-// 登り分岐 (2026-12-25 作り直し): the climb from the
-// workshop to the next floor is no longer one line of a
-// few shelves. West of the enclosure a branch lane rises
-// over the workshop to a dead end holding a hidden coin
-// cache, with a moving shelf lifting beside it toward
-// the roof. The west lane hugs the seal wall (x500..730)
-// so a fox dropping off the floor above's west edge
-// falls clear of it to the gallery; east of the roof a
-// second lane climbs beside
-// the main shelves (staying under the floor above's slab)
-// and rejoins them. Both
-// lanes start past this floor's technique gate (the west
-// lane's first shelf sits over the gallery, far past a
-// jump chain from it; the east lane is reached from the
-// roof), so no branch hops a gate, and a miss anywhere
-// lands on the gallery, the roof or the east room and
-// simply retries. One shelf material per floor.
-export interface ClimbBranchDef {
-  floor: number;
-  shelves: LeftShelf[];
-  deadEnds: LeftShelf[]; // the west lane's top shelf
-  movers: LeftAthleticDef["movers"];
-  cache: { x: number; h: number }; // on the dead end
-}
-export const CLIMB_BRANCHES: ClimbBranchDef[] = [
-  { floor: 1,
-    shelves: [
-      { x: 500, h: 1160, w: 140, kind: "platform" },
-      { x: 590, h: 1300, w: 140, kind: "platform" },
-      { x: 500, h: 1440, w: 140, kind: "platform" },
-      { x: 1260, h: 1220, w: 210, kind: "platform" },
-      { x: 1330, h: 1420, w: 200, kind: "platform" },
-      { x: 1260, h: 1560, w: 210, kind: "platform" },
-      { x: 1440, h: 1150, w: 200, kind: "platform" },
-    ],
-    deadEnds: [{ x: 500, h: 1440, w: 140, kind: "platform" }],
-    movers: [{ x: 600, h: 1240, dx: 0, dy: -200, w: 120,
-      period: 3.6, phase: 0.2 }],
-    cache: { x: 570, h: 1478 } },
-  { floor: 2,
-    shelves: [
-      { x: 500, h: 1200, w: 140, kind: "cloud" },
-      { x: 590, h: 1340, w: 140, kind: "cloud" },
-      { x: 500, h: 1480, w: 140, kind: "cloud" },
-      { x: 1280, h: 1240, w: 180, kind: "cloud" },
-      { x: 1350, h: 1440, w: 170, kind: "cloud" },
-      { x: 1280, h: 1560, w: 180, kind: "cloud" },
-      { x: 1450, h: 1150, w: 170, kind: "cloud" },
-    ],
-    deadEnds: [{ x: 500, h: 1480, w: 140, kind: "cloud" }],
-    movers: [{ x: 600, h: 1280, dx: 0, dy: -200, w: 120,
-      period: 3.4, phase: 0.7 }],
-    cache: { x: 570, h: 1518 } },
-  { floor: 3,
-    shelves: [
-      { x: 500, h: 1180, w: 140, kind: "ice" },
-      { x: 590, h: 1320, w: 140, kind: "ice" },
-      { x: 500, h: 1460, w: 140, kind: "ice" },
-      { x: 1240, h: 1230, w: 260, kind: "ice" },
-      { x: 1320, h: 1430, w: 250, kind: "ice" },
-      { x: 1240, h: 1560, w: 260, kind: "ice" },
-      { x: 1430, h: 1150, w: 240, kind: "ice" },
-    ],
-    deadEnds: [{ x: 500, h: 1460, w: 140, kind: "ice" }],
-    movers: [{ x: 600, h: 1260, dx: 0, dy: -200, w: 120,
-      period: 3.8, phase: 0.4 }],
-    cache: { x: 570, h: 1498 } },
-  { floor: 4,
-    shelves: [
-      { x: 500, h: 1240, w: 140, kind: "cloud" },
-      { x: 590, h: 1380, w: 140, kind: "cloud" },
-      { x: 500, h: 1520, w: 140, kind: "cloud" },
-      { x: 1270, h: 1250, w: 200, kind: "cloud" },
-      { x: 1340, h: 1450, w: 190, kind: "cloud" },
-      { x: 1270, h: 1560, w: 200, kind: "cloud" },
-      { x: 1440, h: 1150, w: 190, kind: "cloud" },
-    ],
-    deadEnds: [{ x: 500, h: 1520, w: 140, kind: "cloud" }],
-    movers: [{ x: 600, h: 1320, dx: 0, dy: -200, w: 120,
-      period: 3.2, phase: 0.9 }],
-    cache: { x: 570, h: 1558 } },
-  { floor: 5,
-    shelves: [
-      { x: 500, h: 1100, w: 140, kind: "cloud" },
-      { x: 590, h: 1240, w: 140, kind: "cloud" },
-      { x: 500, h: 1380, w: 140, kind: "cloud" },
-      // 最上棚は登りルートの東棚 (600, h1480) と重ならない
-      // 西寄りに置く。真上に置くと登りの着地を塞ぐ
-      { x: 460, h: 1520, w: 140, kind: "cloud" },
-      { x: 1260, h: 1240, w: 200, kind: "cloud" },
-      { x: 1330, h: 1440, w: 190, kind: "cloud" },
-      { x: 1260, h: 1560, w: 200, kind: "cloud" },
-      { x: 1440, h: 1150, w: 190, kind: "cloud" },
-    ],
-    deadEnds: [{ x: 460, h: 1520, w: 140, kind: "cloud" }],
-    movers: [{ x: 600, h: 1180, dx: 0, dy: -200, w: 120,
-      period: 3.6, phase: 0.5 }],
-    cache: { x: 530, h: 1558 } },
-  { floor: 6,
-    shelves: [
-      { x: 500, h: 1170, w: 140, kind: "platform" },
-      { x: 590, h: 1310, w: 140, kind: "platform" },
-      { x: 500, h: 1450, w: 140, kind: "platform" },
-      { x: 1250, h: 1230, w: 220, kind: "platform" },
-      { x: 1330, h: 1430, w: 210, kind: "platform" },
-      { x: 1250, h: 1560, w: 220, kind: "platform" },
-      { x: 1440, h: 1150, w: 210, kind: "platform" },
-    ],
-    deadEnds: [{ x: 500, h: 1450, w: 140, kind: "platform" }],
-    movers: [{ x: 600, h: 1250, dx: 0, dy: -200, w: 120,
-      period: 3.4, phase: 0.1 }],
-    cache: { x: 570, h: 1488 } },
-];
-export const climbBranchOf = (floor: number): ClimbBranchDef =>
-  CLIMB_BRANCHES.find((d) => d.floor === floor) ??
-  (CLIMB_BRANCHES[0] as ClimbBranchDef);
 
 // 透明化はしない (2026-12-25): the user judged the
 // left athletic still transparent in real play on
@@ -8360,15 +8225,6 @@ export interface DoorEnt {
   label: string; // sign over it
   prompt: string; // interact prompt
   kind: "shop" | "trade" | "wardrobe" | "arena" | "practice" | "race" | "play" | "gamble" | "guide";
-  toX?: number;
-  toFloorY?: number;
-  locked?: string; // shown instead of opening (duel gate)
-  // forward move doors stand visible from the first visit
-  // but stay locked until this floor id is cleared (its
-  // technique taken, or one lap where none is sold); the
-  // return door beside them is always open
-  opensWhenCleared?: number;
-  lockedHint?: string; // what opens it, shown at the door
   // the floor-1 duel gate by the gathering hall: it stands
   // only once floor 3's duel gate has been found, and is
   // neither drawn nor usable before that
@@ -8987,13 +8843,7 @@ export function buildWorld(): Scene {
   };
   // staircase shift: everything authored for one floor is
   // built floor-local, then moved east by that floor's
-  // offset. Door destinations shift by the destination
-  // floor's offset, read from the destination height.
-  const destOff = (toFloorY: number) =>
-    toFloorY <= HIDDEN_Y + 1 ? (FLOOR_OFF[7] as number)
-    : toFloorY <= TOP_Y + 1 ? (FLOOR_OFF[8] as number)
-    : (FLOOR_OFF[Math.max(1, Math.min(6,
-        Math.round((HUB_Y - toFloorY) / FLOOR_H) + 1))] as number);
+  // offset.
   const marks = () => ({
     solids: solids.length, blocks: blocks.length,
     gates: gates.length, checkpoints: checkpoints.length,
@@ -9006,17 +8856,7 @@ export function buildWorld(): Scene {
     rewards: rewards.length,
   });
   const shiftFrom = (m: ReturnType<typeof marks>, off: number) => {
-    if (!off) {
-      for (let i = m.doors; i < doors.length; i++) {
-        const d = doors[i] as DoorEnt;
-        if (d.toX !== undefined && d.toFloorY !== undefined) {
-          d.toX += destOff(d.toFloorY);
-          if (d.toFloorY === HUB_Y && d.toX === DOOR_RETURN_X + 76)
-            d.toX += HALL_W;
-        }
-      }
-      return;
-    }
+    if (!off) return;
     for (let i = m.solids; i < solids.length; i++)
       (solids[i] as Solid).x += off;
     for (let i = m.blocks; i < blocks.length; i++)
@@ -9052,17 +8892,8 @@ export function buildWorld(): Scene {
       for (let i = from; i < arr.length; i++)
         (arr[i] as { x: number }).x += off;
     }
-    for (let i = m.doors; i < doors.length; i++) {
-      const d = doors[i] as DoorEnt;
-      d.x += off;
-      if (d.toX !== undefined && d.toFloorY !== undefined) {
-        d.toX += destOff(d.toFloorY);
-        // arrivals beside floor 1's forward door land east
-        // of the gathering hall that now fills its left side
-        if (d.toFloorY === HUB_Y && d.toX === DOOR_RETURN_X + 76)
-          d.toX += HALL_W;
-      }
-    }
+    for (let i = m.doors; i < doors.length; i++)
+      (doors[i] as DoorEnt).x += off;
   };
 
   // The course enclosure, drawn as plain stone terrain
@@ -9071,8 +8902,8 @@ export function buildWorld(): Scene {
   // solid roof slab end to end. The lap is inside; the
   // way to the next floor is the climb over this roof,
   // reached from the workshop shelves and gated by the
-  // technique this floor teaches, with the forward door
-  // standing on the roof.
+  // technique this floor teaches, through the opening in
+  // the next floor's ground.
   const sealHall = (F: number) => {
     solids.push({
       x: SEAL_X0, y: F - SEAL_TOP, w: SEAL_W, h: SEAL_TOP - 220,
@@ -9115,7 +8946,7 @@ export function buildWorld(): Scene {
     solids.push({
       x: E - 18, y: F - FLOOR_H, w: 18, h: FLOOR_H, kind: "brick",
     }); // far outer wall of the field
-    // no return doors in the field (2026-12-23): the ground
+    // the ground
     // runs unbroken the whole way, so the way back west is
     // walked — ground route under every gate, the upper
     // branch road back over ground already crossed, and
@@ -9335,8 +9166,8 @@ export function buildWorld(): Scene {
     // the old outer wall is open now: the exploration
     // field runs east from the east room (see exploreWing)
     exploreWing(F, id, base, eastEnd);
-    // the riddle signpost stands east of the move doors,
-    // clear of their name plates and of the first upgrade
+    // the riddle signpost stands clear of the facility
+    // name plates and of the first upgrade
     // block's card. On floor 3 that spot belongs to the
     // duel gate, so the signpost moves to the east hall,
     // west of the fake-wall alcove — never stacked on the
@@ -9395,7 +9226,7 @@ export function buildWorld(): Scene {
     // technique stands at the upper shelf's east end,
     // head-butted from the gallery — a deliberate climb for
     // a deliberate purchase, and its block top is the
-    // foothold the climb to the forward door starts from.
+    // foothold the climb to the next floor starts from.
     // The remaining refinements share the upper shelf, so
     // no floor crowds more than five blocks up there (floor
     // 1, counting 転生 at its west end, clear of every door
@@ -9445,8 +9276,8 @@ export function buildWorld(): Scene {
     // even a 無量大数 price pill can never reach the next
     // block: the lower row's four blocks sit at a 120px
     // pitch (312..672), leaving 8px between cards; the
-    // first card starts at x256, clear of the return door's
-    // plate and of floor 3's duel gate and its plate, and
+    // first card starts at x256, clear of floor 3's duel
+    // gate and its plate, and
     // the last ends at x728, clear of the seal wall (736)
     // and its 入口 plaque. The upper row spreads over the
     // whole gallery at a pitch that widens as the row
@@ -9769,8 +9600,7 @@ export function buildWorld(): Scene {
 
     sealHall(F);
     eastArea(F, c.id, c.base);
-    // no move doors at the workshop's west end any more
-    // (2026-12-23): up is the athletic climb over the
+    // up is the athletic climb over the
     // enclosure roof to the stone steps, down is walking
     // off the west edge onto the floor below (each floor
     // sits 460px east of the one under it, so the drop
@@ -9783,8 +9613,8 @@ export function buildWorld(): Scene {
       // rise from the workshop, shaped around the technique
       // this floor just taught, cross onto the enclosure's
       // stone roof, hop its west pillar and the two gold
-      // shelves over the roof, and end at the forward door
-      // standing on the roof. Every rise is well
+      // shelves over the roof, through the next floor's
+      // ground opening. Every rise is well
       // inside the technique's reach and a miss lands on
       // the gallery or the roof below — never a soft-lock,
       // never the old rooftop trial nobody could finish.
@@ -9996,8 +9826,8 @@ export function buildWorld(): Scene {
       // end (its top is past every earlier technique's reach
       // from the entry shelves, so the roof cannot be taken
       // without this floor's technique), then two gold
-      // shelves across the roof to the forward door standing
-      // on the roof's east end. A miss anywhere here lands
+      // shelves across the roof to the opening in the next
+      // floor's ground. A miss anywhere here lands
       // on the roof itself and simply retries.
       // the pillar stands a step east of the roof's west
       // edge, so floor 4's glide landing (under the roof,
@@ -10054,21 +9884,27 @@ export function buildWorld(): Scene {
         else
           plat(sh.x - 20, F - sh.h, sh.w + 40, sh.kind,
             sh.oneWay ?? true, true);
-      // 登り分岐 (2026-12-25): the west branch lane over
-      // the workshop to its dead-end cache, the east lane
-      // beside the main shelves, and the moving shelf
-      // lifting beside the west lane — all past this
-      // floor's technique gate
+      // 登りの天井 (2026-12-27): floors 3 and 6 cross
+      // the gap between the climb shelves under a low
+      // ceiling — a jump arc bonks it, a flat dash
+      // passes under. The hidden coin cache sits on a
+      // climb shelf itself; the old branch lanes beside
+      // the climb are gone, so the climb has one line
+      // and it is the floor's technique line.
+      if (c.id === 3 || c.id === 6)
+        solids.push({ x: 760, y: F - 1542, w: 260, h: 22,
+          kind: "brick", route: "登り" });
+      // 4F: long ceiling over the glide gap — jump arcs
+      // and a flat dash fall short, a dive under it and
+      // a flare up to the shelf crosses
+      if (c.id === 4)
+        solids.push({ x: 500, y: F - 1542, w: 520, h: 22,
+          kind: "brick", route: "登り" });
       routeTag = "報酬";
-      const branch = climbBranchOf(c.id);
-      for (const sh of branch.shelves)
-        plat(sh.x - 15, F - sh.h, sh.w + 30, sh.kind,
-          sh.oneWay ?? true, true);
-      for (const m of branch.movers)
-        patrol(m.x, F - m.h, m.dx, m.dy, m.w, m.period, m.phase);
+      const climbCache = climbAthleticOf(c.id).cache;
       caches.push({
-        id: `climb-branch-c${c.id}`, x: branch.cache.x,
-        y: F - branch.cache.h,
+        id: `climb-branch-c${c.id}`, x: climbCache.x,
+        y: F - climbCache.h,
         base: (COURSES[c.id - 1] as CourseDef).base * 2,
       });
     }
@@ -10100,7 +9936,7 @@ export function buildWorld(): Scene {
       // 帽子と服装の棚, ショップ, 取引所, 試し跳びの庭 — at a
       // 220px pitch. Bodies and name plates clear each
       // other by 90px+, the practice door's plate ends
-      // ~290px west of the forward door's plate, and the
+      // ~290px west of the workshop, and the
       // workshop gallery starts east of every plate.
       shiftFrom(mark, HALL_W);
       ground(0, F, HALL_W);
@@ -10155,11 +9991,10 @@ export function buildWorld(): Scene {
     }
   }
 
-  // ----- summit: the star crown waits here, and east of it
-  // a last staircase climbs to the upper right, to the door
-  // of the hidden corridor above -----
-  // the summit floor is whole: the stage-6 forward door
-  // arrives here directly, nothing emerges through the slab
+  // ----- summit: the star crown waits here, and shelves
+  // climb to the hidden corridor above -----
+  // the summit floor is whole: the stage-6 climb arrives
+  // here through the opening cloud in its ground
   const summitMark = marks();
   floorGround(TOP_Y, 8, FLOOR_W);
   exploreWing(TOP_Y, 8, 36000, FLOOR_W);
@@ -10184,8 +10019,8 @@ export function buildWorld(): Scene {
   // 6's workshop, or ↓ on the opening cloud.
   routeTag = "登り";
   for (const [sx, sh, sw] of [
-    [820, 300, 220], [980, 620, 200], [900, 940, 200],
-    [1020, 1240, 160], [1020, 1520, 160], [1020, 1780, 160],
+    [820, 390, 220], [980, 780, 200], [900, 1170, 200],
+    [1020, 1710, 160],
   ] as [number, number, number][])
     plat(sx, TOP_Y - sh, sw, "cloud", true, true);
   shiftFrom(summitMark, FLOOR_OFF[8] as number);
@@ -10210,16 +10045,15 @@ export function buildWorld(): Scene {
   // jump staircase to the sky, long dash beds, two wall-
   // kick towers, a glide sea with safe islands, high
   // springs for dive->flare and glide-dash practice.
-  // Falling always lands on the garden floor or an island;
-  // return doors west / centre / east, reset in pause.
+  // Falling always lands on the garden floor or an island.
   routeTag = "施設";
   ground(0, PRAC_Y, PRAC_W);
   solids.push({ x: 0, y: PRAC_Y - PRAC_H, w: 26, h: PRAC_H, kind: "brick" });
   solids.push({
     x: PRAC_W - 26, y: PRAC_Y - PRAC_H, w: 26, h: PRAC_H, kind: "brick",
   });
-  // no return doors in the garden (2026-12-23): leaving is
-  // the pause screen, the same as every other screen
+  // leaving the garden is the pause screen, the same as
+  // every other screen
   // jump staircase: plain -> double -> triple, all the
   // way to a sky shelf 3600 up, with rest clouds between
   const steps: [number, number, number][] = [
@@ -11607,7 +11441,11 @@ private bubbleCache: {
     // standing on the stone steps climbs by itself in
     // update(): if the district already changed under the
     // climb pilot, that is arrival, not a stall
-    if (a.phase === "climb" && this.districtId !== a.floor) {
+    // 到達は次階の地面に立ったときだけ (2026-12-27:
+    // 開口の中の棚 h1880 で地区が切り替わり、頂上歩行が
+    // 床スラブの東面に張り付いた)
+    if (a.phase === "climb" && this.districtId !== a.floor &&
+        this.grounded && this.autoHeight(a.floor) >= 1920) {
       this.autoArrive(this.districtId);
       return;
     }
@@ -11615,13 +11453,7 @@ private bubbleCache: {
     else if (a.phase === "travel") inp = this.autoTravelInput();
     else if (a.phase === "buy") inp = this.autoBuyInput();
     else if (a.phase === "climb") inp = this.autoClimbInput();
-    else if (a.phase === "door") {
-      if (this.grounded) this.interact();
-      if (this.districtId !== a.floor) {
-        this.autoArrive(this.districtId);
-        return;
-      }
-    } else if (a.phase === "summit") {
+    else if (a.phase === "summit") {
       inp = { right: true };
       if (this.save.summitClears > 0) {
         this.autoEvent("星冠に到達");
@@ -12184,11 +12016,19 @@ private bubbleCache: {
           // shelf it could only reach from the block top)
           (wp[2] === "blocktop" && this.grounded &&
            Math.abs(cx - wp[0]) < 40 &&
-           Math.abs(h - wp[1]) < 35)) {
+           Math.abs(h - wp[1]) < 35) ||
+          // 煙突の天井棚 (h1520) に着いたら煙突区間は終わり
+          (wp[2] === "chimney5" && this.grounded && h > 1400)) {
         a.wi += 1;
         a.dashed = false;
       } else break;
     }
+    // 落ちて経由点が遠く上になったら登り入口から辿り直す
+    // (2026-12-27: 1F登りで広間の地面へ落ちると、真上の
+    // 経由点へ跳び続けて止まった)
+    if (this.grounded && a.wi > 0 &&
+        (wps[Math.min(a.wi, wps.length - 1)] as AutoWp)[1] - h > 700)
+      a.wi = 0;
     const wp = wps[Math.min(a.wi, wps.length - 1)] as AutoWp;
     const [tx, th, mode] = wp;
     a.hopTx = tx;
@@ -12197,6 +12037,7 @@ private bubbleCache: {
     let jump = false;
     let dash = false;
     let down = false;
+    let attack = false;
     let left = dx < -10;
     let right = dx > 10;
     if (a.rel > 0) a.rel -= 1;
@@ -12289,6 +12130,86 @@ private bubbleCache: {
       // 5F climb chimney by 星屑ロープ: crystals chain up
       // the walls to the 1400 landing
       return this.autoRopeInput(cx, h, 379, 1520);
+    } else if (mode === "rope") {
+      // 登り棚へ真上ロープで登る (2026-12-27): 横入力なしで
+      // 跳び、真上に掛けて巻き取り、棚の少し下で離して
+      // 空中ジャンプで棚へ移る
+      left = false; right = false; jump = true;
+      a.sub += 1;
+      // 屋根へ落ちたら柱へ跳び戻る
+      if (h < th - 300) {
+        left = cx > tx + 10;
+        right = cx < tx - 10;
+        // 柱の面に張り付いたまま跳ぶと面で止まる。離れて跳ぶ
+        if (this.grounded && cx > tx - 200 && cx < tx) {
+          left = true; right = false; jump = false;
+        } else if (this.grounded) jump = true;
+        else if (this.vy > -60 &&
+            this.airJumps < this.airJumpMax) {
+          if (a.held) a.rel = 2; else jump = true;
+        } else jump = a.held && this.vy < -150;
+        if (this.ropeAnchor) attack = a.sub % 6 === 3;
+        if (a.rel > 0) jump = false;
+        a.held = jump;
+        return { left, right, jump, dash, down, attack };
+      }
+      // 開口の柱から外れたら棚の真下へ戻る (2026-12-27:
+      // 東へ滑空したまま床スラブの下面へ掛け続け、探索の
+      // 野の上を東へ進み続けた)
+      if (cx > tx + 60 || cx < tx - 260) {
+        left = cx > tx + 60;
+        right = cx < tx - 260;
+        jump = false;
+        down = !this.grounded;
+        if (this.ropeAnchor) attack = a.sub % 6 === 3;
+        if (a.rel > 0) jump = false;
+        a.held = jump;
+        return { left, right, jump, dash, down, attack };
+      }
+      // 横の勢いを消してから真上へ掛ける
+      if (!this.grounded && Math.abs(this.vx) > 90) {
+        left = this.vx > 90;
+        right = this.vx < -90;
+      }
+      if (!this.grounded && !this.ropeAnchor && this.vy > -80 &&
+          h < th - 40) {
+        attack = a.sub % 6 === 0;
+      }
+      if (this.ropeAnchor &&
+          (this.ropeLen <= 90 || h > th - 95)) {
+        attack = a.sub % 6 === 3;
+      }
+      if (!this.grounded && !this.ropeAnchor && h > th + 20) {
+        right = cx < tx - 10; left = cx > tx + 40;
+        jump = false; down = true;
+      } else if (!this.grounded && !this.ropeAnchor && h > th - 95) {
+        right = cx < tx - 10;
+        jump = !a.held;
+      }
+    } else if (mode === "glide") {
+      // 天井の下を滑空で渡る (2026-12-27): 棚の東端から
+      // 歩いて落ち、空中ジャンプを使い切って翼を開き、
+      // 天井の下を潜って着地棚へ張り上がる
+      right = cx < tx - 10; left = cx > tx + 40;
+      if (this.grounded && h > 1400) { jump = false; right = true; left = false; }
+      else if (this.gliding) {
+        if (cx < 800) { down = this.vy < 380; right = true; left = false; }
+        else if (h > th + 8) { jump = false; down = true; }
+        else jump = true;
+      } else if (!this.grounded && this.vy > 60) {
+        if (a.held) a.rel = 2; else jump = true;
+      }
+    } else if (mode === "double") {
+      // 1F登り: 西へ跳んで、開口の中で二段目を踏む
+      left = dx < -10; right = dx > 10;
+      if (this.grounded && dh > 45 &&
+          (th <= 1500 || cx < tx + 420)) jump = true;
+      else if (!this.grounded && dh > 24 && this.vy > -60 &&
+          (th > 1500 ? cx < tx + 120 : cx < tx + 280 || dh < 140) &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      } else if (a.held && !this.grounded && this.vy < -150 && dh > 0)
+        jump = true;
     } else if (mode === "walk") {
       // plain walking along the gallery: jumping here only
       // bonks the slabs and blocks overhead
@@ -12318,7 +12239,7 @@ private bubbleCache: {
     }
     if (a.rel > 0) jump = false;
     a.held = jump;
-    return { left, right, jump, dash, down };
+    return { left, right, jump, dash, down, attack };
   }
 
   private autoLapInput(): Partial<AutoInput> {
@@ -13925,7 +13846,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (d.kind === "practice" && !this.practiceUnlocked()) continue;
         if (Math.abs(d.x - this.camX - this.viewW / 2) > this.viewW / 2 + 160) continue;
         if (Math.abs(d.y - this.camY - this.viewH / 2) > this.viewH / 2 + 160) continue;
-        const text = this.doorLocked(d) && d.kind !== "arena" ? `🔒 ${d.label}` : d.label;
+        const text = d.label;
         const w = (this.textW(text, `900 ${this.perf ? 22 : this.flat ? 20 : 22}px ${FONT}`) + 38) * sc;
         const h = (this.flat ? 42 : 46) * sc;
         out.push({
@@ -14440,8 +14361,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.dirty();
   }
   // the shop opens once floor 2 is cleared — its technique
-  // (三段ジャンプ) taken, by the same clear definition as
-  // the forward door — and that unlock is permanent: it is
+  // (三段ジャンプ) taken — and that unlock is permanent: it is
   // recorded the first time it happens and survives
   // rebirth, so a new life back on floor 1 shops with no
   // restriction. Mid-match it stays closed either way;
@@ -16800,10 +16720,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!door) return;
     this.useDoor(door);
   }
-  private doorLocked(d: DoorEnt): boolean {
-    return d.opensWhenCleared !== undefined &&
-      !this.save.cleared.includes(d.opensWhenCleared);
-  }
   private findNearDoor(): DoorEnt | null {
     // doors answer only a fox standing at them: mashing E
     // while flying past a door landing used to skip the
@@ -16837,11 +16753,6 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   private useDoor(door: DoorEnt) {
     this.unlockAudio();
-    if (this.doorLocked(door)) {
-      this.sfx("deny");
-      this.toast(door.lockedHint ?? "まだ開かない");
-      return;
-    }
     if (door.kind === "arena") {
       if (!this.duelUnlocked()) { this.duelLockedToast(); return; }
       this.sfx("ghost");
@@ -16968,10 +16879,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   private exploreStartX(id: number) {
     return id === 1 ? HALL_W + 1960 : floorOff(id) + FLOOR_W;
   }
-  private spotReached(kind: string, id: number) {
-    if (kind === "explore")
-      return id === 8 ? this.save.crown
-        : this.save.cleared.includes(id);
+  private workshopReached(id: number) {
     return id === 8
       ? this.save.crown || this.save.discovered.includes(8)
       : id === 7
@@ -16986,7 +16894,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       spots.push({
         kind: "workshop", floorId: id, label: `${name}の工房`,
         x: spawnXFor(id), y: fy,
-        reached: this.spotReached("workshop", id),
+        reached: this.workshopReached(id),
       });
     }
     return spots;
@@ -17034,7 +16942,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       : this.exploreStartX(id) + EXPLORE_W - left;
     const floors: HudState["mini"]["floors"] = [];
     for (let fid = 1; fid <= 8; fid++) {
-      if (!this.spotReached("workshop", fid) && fid !== id) continue;
+      if (!this.workshopReached(fid) && fid !== id) continue;
       const ffy = this.floorYOf(fid);
       const theme = themeAt(ffy - 10);
       floors.push({
@@ -17072,13 +16980,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     };
   }
   // Teleport to a spot picked on the minimap: a reached
-  // floor's workshop or door, or the exploration entrance
-  // of a cleared floor. Unreached spots refuse outright —
-  // the first trip anywhere is always on foot.
-  teleportToSpot(kind: "workshop" | "door" | "explore", id: number): boolean {
-    // 地図移動は工房のみ: 扉・探索入口への移動はしない
-    if (kind !== "workshop" || id < 1 || id > 8 ||
-        !this.spotReached(kind, id)) {
+  // floor's workshop only. Unreached spots refuse
+  // outright — the first trip anywhere is always on foot.
+  teleportToSpot(kind: "workshop", id: number): boolean {
+    // 地図移動は工房のみ
+    if (id < 1 || id > 8 || !this.workshopReached(id)) {
       this.toast("まだ行ったことのない場所へは移動できない");
       return false;
     }
@@ -19562,7 +19468,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           if (ta > tb) [ta, tb] = [tb, ta];
           t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
         }
-        if (t1 < t0 || t0 < 56 || t0 >= hitT) continue;
+        if (t1 < t0 || t0 < 12 || t0 >= hitT) continue;
         hitT = t0; hit = r;
       }
       if (!hit) continue;
@@ -19589,6 +19495,35 @@ if ((this.save.quality === "auto" || this.normal) &&
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > 1.3) continue;
+      // 壁の向こうの角へは掛からない (2026-12-27): the
+      // straight line to the corner must not cross the
+      // inside of any other solid on the way
+      let blocked = false;
+      for (const o of rects) {
+        if (o === r) continue;
+        let t0 = 0, t1 = 1;
+        const ddx = hx - cx, ddy = hy - cy;
+        if (Math.abs(ddx) < 1e-9) {
+          if (cx <= o.x + 2 || cx >= o.x + o.w - 2) continue;
+        } else {
+          let ta = (o.x + 2 - cx) / ddx;
+          let tb = (o.x + o.w - 2 - cx) / ddx;
+          if (ta > tb) [ta, tb] = [tb, ta];
+          t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+        }
+        if (Math.abs(ddy) < 1e-9) {
+          if (cy <= o.y + 2 || cy >= o.y + o.h - 2) continue;
+        } else {
+          let ta = (o.y + 2 - cy) / ddy;
+          let tb = (o.y + o.h - 2 - cy) / ddy;
+          if (ta > tb) [ta, tb] = [tb, ta];
+          t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+        }
+        if (t1 > t0 && t0 < 0.98 && t1 > 0.02) {
+          blocked = true; break;
+        }
+      }
+      if (blocked) continue;
       if (this.ropeGateCap(hx, hy)) continue;
       const score = Math.abs(diff) * 520 + d * 0.4;
       if (score < bestScore) {
@@ -21311,8 +21246,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     return true;
   }
 
-  // Back to the workshop; the next stage is through the west
-  // move door once this floor is cleared.
+  // Back to the workshop; the next stage is up the climb
+  // once this floor is cleared.
   climbNext() {
     this.activeCourseId = 0;
     this.state = "play";
@@ -25951,7 +25886,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     // ending up over the seal ceiling leaves the lap behind
     // (no route runs up there any more; the next floor is
-    // through the west move door)
+    // up the climb over the roof)
     if (this.activeCourseId) {
       const cs = this.courseStart(this.activeCourseId);
       if (
@@ -26460,11 +26395,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ownedEmotes: [...this.save.ownedEmotes],
       equippedEmote: this.save.equippedEmote,
       emoteSlots: [...this.save.emoteSlots],
-      interact: this.nearDoor
-        ? this.doorLocked(this.nearDoor)
-          ? (this.nearDoor.lockedHint ?? this.nearDoor.prompt)
-          : this.nearDoor.prompt
-        : "",
+      interact: this.nearDoor ? this.nearDoor.prompt : "",
       emoteName: emoteFor(this.save.skin, this.save.pet).name,
       gearSpeed: gear.speed,
       gearJump: gear.jump,
@@ -29575,7 +29506,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         const anim = d.kind === "gamble"
           ? `|${Math.floor(this.time * 2.4) % 2}|${Math.floor(this.time * 3) % 3}`
           : "";
-        const key = `${this.save.quality}|${d.kind}|${this.doorLocked(d) ? 1 : 0}|${near ? 1 : 0}${anim}`;
+        const key = `${this.save.quality}|${d.kind}|${near ? 1 : 0}${anim}`;
         let sprite = this.doorSprites.get(key);
         if (!sprite) {
           if (this.doorSprites.size > 40) this.doorSprites.clear();
@@ -29620,9 +29551,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the duel gate already wears its lock on the gate
       // itself; a 🔒 in its plate widened it into the dash
       // block's card beside it
-      if (!this.layeredNow || layerStatic) this.drawTextSign(
-        this.doorLocked(d) && d.kind !== "arena"
-          ? `🔒 ${d.label}` : d.label, d.x, plateY);
+      if (!this.layeredNow || layerStatic)
+        this.drawTextSign(d.label, d.x, plateY);
       if (near) {
         // the prompt itself lives on the DOM button (bottom
         // right, always clear of the touch controls); in the

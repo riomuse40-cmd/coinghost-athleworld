@@ -1026,7 +1026,7 @@ function MapWorkshop({ x, y, s, onPick, name, label = true, labelBelow }: {
 // unopened features never appear.
 function MiniMap({ hud, tall, onSpot }: {
   hud: HudState | null; tall?: boolean;
-  onSpot?: (kind: "workshop" | "door" | "explore", floorId: number) => void;
+  onSpot?: (kind: "workshop", floorId: number) => void;
 }) {
   const mini = hud?.mini;
   const gid = useRef(`mm${Math.random().toString(36).slice(2, 8)}`).current;
@@ -1123,7 +1123,7 @@ const MAP_LEGEND: [string, string][] = [
 ];
 function CathedralMap({ hud, onSpot }: {
   hud: HudState | null;
-  onSpot?: (kind: "workshop" | "door" | "explore", floorId: number) => void;
+  onSpot?: (kind: "workshop", floorId: number) => void;
 }) {
   const floors = [...(hud?.mini.floors ?? [])].sort((a, b) => a.id - b.id);
   const [picked, setPicked] = useState<number | null>(null);
@@ -2889,7 +2889,7 @@ export function App() {
   // teleport to a cleared stage from the map, any time —
   // from the title it also starts the game itself
   const teleportToSpot = useCallback(
-    (kind: "workshop" | "door" | "explore", id: number) => {
+    (kind: "workshop", id: number) => {
       if (gameRef.current?.onlineLocked()) {
         showToast("試合中は抜けられない。相手の切断か決着まで戦おう");
         return;

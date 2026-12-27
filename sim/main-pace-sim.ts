@@ -536,24 +536,24 @@ if (!ONLY || ONLY === "route") {
       const edgeX = OFF(f);
       g2.px = edgeX + 70 - 17; g2.py = F - 44; g2.vx = 0; g2.vy = 0;
       g2.grounded = true; g2.districtId = f;
-      let phase = 0, arrived = false, phase2At = -1;
+      let phase = 0, arrived = false;
       for (let i = 0; i < 60 * 12; i++) {
         const feet = g2.py + 44;
         if (phase === 0 && g2.px + 17 < edgeX - 60) phase = 1;
         if (phase === 1 && g2.grounded && feet > F + 200) {
-          phase = 2; phase2At = i;
+          phase = 2;
         }
-        // 下の階の屋根・天井棚に降りた場合は西へ歩いて
-        // 工房へ降りるのも帰り道 (2026-12-27: 5F分岐棚の
-        // 是正で落下先が屋根側に変わった。東向きだけでは
-        // 柱に当たって止まるが、西端から降りられる)
-        const westHome = phase === 2 && i - phase2At > 240;
+        // 下の階の登り棚・屋根に降りたら東へ降りてから
+        // 西へ跳び戻って工房へ降りる (2026-12-27: 登り棚が
+        // 技の線だけになり、5F西端の落下先は4F登り棚に
+        // なった。東の壁際から西へ跳ぶのが帰り道)
         step(g2, phase === 0 ? { left: true }
           : phase === 1 ? { right: g2.vx < -40 }
-          : westHome ? { left: true,
-              down: g2.grounded && i % 90 === 0 }
-          : { right: true,
-              down: g2.grounded && feet < F + 1500 && i % 90 === 0 });
+          : feet > F + 1400 ? { left: true,
+              jump: g2.grounded && i % 50 < 2 }
+          : feet < F + 900 ? { right: true,
+              down: g2.grounded && feet < F + 1500 && i % 90 === 0 }
+          : { left: true, jump: g2.grounded && i % 50 < 2 });
         if (g2.districtId === f - 1 && g2.grounded &&
             feet > F + 900) { arrived = true; break; }
       }
