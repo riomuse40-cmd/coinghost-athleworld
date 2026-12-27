@@ -7700,92 +7700,12 @@ export function cameraCompartmentBounds(args: {
     y1: F + CAMERA.bottom,
     sealL: false, sealR: false,
   };
-  // the summit has no enclosure; floors 1-7 do. The seal
-  // narrowing starts 90px below the roof, not at the roof
-  // line: a jump arc on the roof bobs across h1062 and
-  // each crossing flipped the compartment, snapping the
-  // frame by up to 306px in one frame (2026-12-25
-  // measured on the 2F climb). Well inside a compartment
-  // the seal edge still cuts at once.
-  if (id >= 1 && id <= 7 &&
-      args.py + PH > F - SEAL_TOP + CAMERA.sealGateBelowRoof) {
-    const ox = off + (id === 1 ? HALL_W : 0);
-    const localX = args.px + PW / 2 - ox;
-    if (localX < SEAL_X0) {
-      b.x1 = ox + SEAL_X0 + SEAL_W; // west wall's east face
-      b.sealR = true;
-    } else if (localX < SEAL_X1 + SEAL_W) {
-      b.x0 = ox + SEAL_X0; // west wall's west face
-      b.x1 = ox + SEAL_X1 + SEAL_W; // east wall's east face
-      b.sealL = true; b.sealR = true;
-    } else {
-      b.x0 = ox + SEAL_X1; // east wall's west face
-      b.sealL = true;
-    }
-  }
-  // 登り区画と探索区画を分ける (2026-12-27): 結界の
-  // 東壁より東は高さによらず探索区画で、西端は東壁で
-  // 止まる。屋根より上で東壁より西は登り区画で、東端
-  // は登り東棚の先 (climbEastCap) で止まり、探索の棚
-  // が登りの画面へ混ざらない。区画の境は全階同じ。
-  if (id >= 1 && id <= 8) {
-    const ox = off + (id === 1 ? HALL_W : 0);
-    const localX = args.px + PW / 2 - ox;
-    const aboveRoof =
-      args.py + PH <= F - SEAL_TOP + CAMERA.sealGateBelowRoof;
-    if (localX >= SEAL_X1) {
-      if (b.x0 < ox + SEAL_X1) {
-        b.x0 = ox + SEAL_X1;
-        b.sealL = true;
-      }
-      if (aboveRoof) b.sealR = false;
-    } else if (aboveRoof) {
-      const cap = ox + CAMERA.climbEastCap;
-      if (b.x1 > cap) {
-        b.x1 = cap;
-        b.sealR = true;
-      }
-    }
-  }
-  // Upper climb (2026-12-25): past h1400 the frame is
-  // already framing the next floor's ground, so its
-  // compartment is anticipated here — the seal edges of
-  // the compartment the fox will land in, relaxed by the
-  // height still to climb. The relaxation shrinks to
-  // zero exactly at the next floor's ground, so landing
-  // (and the district flip) changes nothing and the
-  // frame never snaps sideways on arrival (measured
-  // 142-209px before), while at the landing itself the
-  // seal edge is exact again. At the widened view
-  // (2026-12-26) the frame is wider than the sealed
-  // compartment itself, and anticipation flipped the
-  // bounds as the fox bobbed across h1400, pushing the
-  // camera east against a westward climb (measured
-  // +18.6px against -10.3px the frame before). Wider
-  // than the compartment, anticipation is skipped: the
-  // seal mask covers the spill and the per-frame cap
-  // pans the landing, so nothing past a wall shows and
-  // the frame never reverses against the fox.
-  if (id >= 1 && id <= 6 &&
-      args.py + PH < F - CAMERA.anticipationH &&
-      (args.viewW ?? 0) <= SEAL_X1 + SEAL_W - SEAL_X0) {
-    const nid = id === 6 ? 8 : id + 1;
-    const nF = F - FLOOR_H;
-    const noff = floorOff(nid);
-    const relax = Math.max(0, args.py + PH - nF);
-    const nLocalX = args.px + PW / 2 - noff;
-    if (nid <= 7 && nLocalX < SEAL_X0) {
-      b.x1 = noff + SEAL_X0 + SEAL_W + relax;
-      b.sealR = true;
-    } else if (nid <= 7 && nLocalX < SEAL_X1 + SEAL_W) {
-      b.x0 = noff + SEAL_X0 - relax;
-      b.x1 = noff + SEAL_X1 + SEAL_W + relax;
-      b.sealL = true; b.sealR = true;
-    } else if (nid <= 7) {
-      b.x0 = noff + SEAL_X1 - relax;
-      b.sealL = true;
-    }
-  }
+  // 結界区画でカメラを狭めない (2026-12-27 ユーザー判定):
+  // 区画幅902より見える幅1240が広く、はみ出しを不透明な
+  // 壁面で覆う形が格子状の壁・巨大な黒い壁に見え、区画
+  // 移動で画面が跳ね、狐が端へ張り付いた。カメラは階の
+  // 範囲だけを守り、壁は地形そのもの (sealHall) が見せる。
+  // 全階同じカメラで、覆いは描かない。
   return b;
 }
 // Hold a camera position inside its compartment. A view
@@ -7826,25 +7746,12 @@ export function clampCameraToBounds(
 // なので、simが覆いの範囲を直接判定できる。
 export interface SealMaskRect { x: number; y: number; w: number; h: number }
 export function sealMaskRects(
-  b: CameraBounds, camX: number, camY: number,
-  viewW: number, viewH: number, gateBottomY: number,
+  _b: CameraBounds, _camX: number, _camY: number,
+  _viewW: number, _viewH: number, _gateBottomY: number,
 ): SealMaskRect[] {
-  const rects: SealMaskRect[] = [];
-  if (b.sealL && camX < b.x0) {
-    // both seals = inside the enclosure, where the west
-    // wall has the gate opening; sealL alone is the east
-    // room looking at the solid east wall, covered whole
-    const bottom = b.sealR
-      ? Math.min(camY + viewH, gateBottomY)
-      : camY + viewH;
-    if (bottom > camY)
-      rects.push({ x: camX, y: camY, w: b.x0 - camX, h: bottom - camY });
-  }
-  if (b.sealR && camX + viewW > b.x1)
-    rects.push({
-      x: b.x1, y: camY, w: camX + viewW - b.x1, h: viewH,
-    });
-  return rects;
+  // 覆いは撤去 (2026-12-27): 格子壁・黒い壁の原因だった。
+  // 互換のため関数は残し、常に対象なしを返す。
+  return [];
 }
 // Ease the effective camera limits toward the current
 // compartment's bounds (2026-12-25): only a widening
@@ -9366,15 +9273,9 @@ export function buildWorld(): Scene {
       // reachable with the plain jump
       step(1000, 490, 590);
       step(1100, 620, 500);
-      // rescue spring at the east ground: overshooting
-      // every shelf still bounces back up to the steps
-      // instead of ending at a bare wall. It sits close
-      // enough to the east wall that a fox holding
-      // right+up against the wall (centre ~1600) still
-      // lands inside its trigger span — at 1500 the span
-      // ended at 1546 and the wall-hugger jumped in place
-      // forever without ever touching it (sim-verified).
-      spring(1562, F, 1500, -380);
+      // 東の平地の救済バネは撤去 (2026-12-27): 着地先が
+      // 読めない平地のバネは意味不明に見えた。棚を外して
+      // 東へ落ちても、西へ歩いて最初のバネへ戻れる。
     } else if (c.id === 2) {
       // 黄昏の礼拝堂: 二段ジャンプ mandatory — a 300px wall
       // (plain jump ~187, ~202 at full jump gear; a double
@@ -9781,10 +9682,14 @@ export function buildWorld(): Scene {
         // block would bonk the head-butt that buys it,
         // and the old spans overlapped the luck and
         // glide blocks by 96px2 (2026-12-27)
-        plat(346, F - 380, 128, "platform", false);
-        spikes.push({ x: 346, y: F - 406, w: 128, h: 26 });
-        plat(526, F - 380, 108, "platform", false);
-        spikes.push({ x: 526, y: F - 406, w: 108, h: 26 });
+        // 棘棚は強化ブロックから30px離す (2026-12-27):
+        // ブロックと同高で接していると強化の上に棘棚が
+        // 重なって見えた。隙間はブロック真上だけで、
+        // ブロック上428からの三段でも着地980へ届かない。
+        plat(376, F - 380, 68, "platform", false);
+        spikes.push({ x: 376, y: F - 406, w: 68, h: 26 });
+        plat(556, F - 380, 48, "platform", false);
+        spikes.push({ x: 556, y: F - 406, w: 48, h: 26 });
         // no lip over the landing: at 980 it sits one plain
         // jump under the roof (1062), and a lip there only
         // bonked that jump from the landing's east edge
@@ -10146,6 +10051,40 @@ export function buildWorld(): Scene {
 
   for (const b of blocks) {
     solids.push({ x: b.x, y: b.y, w: BLOCK, h: BLOCK, kind: "block", block: b });
+  }
+  // 棚が柱を貫通して見える配置を切り分ける (2026-12-27
+  // ユーザー判定): 薄い棚 (h<=30) が高い柱 (h>=100) と
+  // 重なる部分を取り除き、柱の面で棚を止める。柱幅の
+  // 隙間は跳んで越えられ、登り・課程の線は切れない。
+  {
+    const pillars = solids.filter((s) =>
+      s.h >= 100 && s.w <= 90 && s.kind !== "block" &&
+      s.kind !== "ground");
+    const trimmed: Solid[] = [];
+    for (const s of solids) {
+      const isShelf = s.h <= 30 &&
+        (s.kind === "platform" || s.kind === "cloud" ||
+         s.kind === "ice");
+      if (!isShelf) { trimmed.push(s); continue; }
+      let segs: [number, number][] = [[s.x, s.x + s.w]];
+      for (const p of pillars) {
+        if (p.y >= s.y + s.h || p.y + p.h <= s.y) continue;
+        const next: [number, number][] = [];
+        for (const [x0, x1] of segs) {
+          if (p.x + p.w <= x0 || p.x >= x1) {
+            next.push([x0, x1]); continue;
+          }
+          if (p.x > x0) next.push([x0, p.x]);
+          if (p.x + p.w < x1) next.push([p.x + p.w, x1]);
+        }
+        segs = next;
+      }
+      for (const [x0, x1] of segs)
+        if (x1 - x0 >= 36)
+          trimmed.push({ ...s, x: x0, w: x1 - x0 });
+    }
+    solids.length = 0;
+    solids.push(...trimmed);
   }
   return {
     width: WORLD_W, solids, movers, spikes, gates,
@@ -27936,80 +27875,6 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.drawFx();
     ctx.restore();
     profT[4] = performance.now();
-
-    // 結界の壁面 (2026-12-26 視点拡大): the widened
-    // view is wider than the sealed compartment, so the
-    // spill past a seal wall is covered by the opaque
-    // inside face of that wall — stone courses with a
-    // crimson seal trim at the wall edge. Nothing past
-    // the wall is shown, and nothing is made transparent:
-    // the cover is painted over the finished world (the
-    // static layers behind the canvas included), before
-    // the speech bubble, which is interface, not world.
-    if (mainCamera && (bounds.sealL || bounds.sealR)) {
-      const id = this.districtId;
-      let maskF = id === 8 ? TOP_Y
-        : id === 7 ? HIDDEN_Y
-        : (STAGE_Y[Math.min(6, Math.max(1, id))] as number);
-      if (id >= 1 && id <= 6 && this.py + PH < maskF - 1400)
-        maskF -= FLOOR_H;
-      const rects = sealMaskRects(bounds, this.camX, this.camY,
-        viewW, viewH, maskF - 220);
-      for (const r of rects) {
-        const sx = (r.x - this.camX) * scale;
-        const sy = (r.y - this.camY) * scale;
-        const sw = r.w * scale, sh = r.h * scale;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(sx, sy, sw, sh);
-        ctx.clip();
-        // 壁面はその階の石材で描く (2026-12-27): 以前は
-        // theme.deep のほぼ黒い面で、結界内では画面の
-        // 左右が巨大な黒い壁に見えた。棚と同じ石の色に
-        // 段と目地と金縁を入れ、壁として読める面にする。
-        ctx.fillStyle = theme.plat;
-        ctx.fillRect(sx, sy, sw, sh);
-        if (!this.perf) {
-          // stone courses, anchored to the world so the
-          // face does not slide against the wall while
-          // the camera pans
-          ctx.strokeStyle = "rgba(244,236,216,0.34)";
-          ctx.lineWidth = Math.max(1, scale);
-          const course = 46 * scale;
-          const y0 = sy - ((r.y % 46) + 46) % 46 * scale;
-          ctx.beginPath();
-          for (let y = y0; y < sy + sh; y += course) {
-            ctx.moveTo(sx, y);
-            ctx.lineTo(sx + sw, y);
-          }
-          const joint = 92 * scale;
-          const x0 = sx - ((r.x % 92) + 92) % 92 * scale;
-          for (let x = x0; x < sx + sw; x += joint) {
-            ctx.moveTo(x, sy);
-            ctx.lineTo(x, sy + sh);
-          }
-          ctx.stroke();
-          // 階の色の帯と金縁で、ただの黒面にしない
-          ctx.fillStyle = theme.accent;
-          ctx.globalAlpha = 0.55;
-          ctx.fillRect(sx, sy + 54 * scale, sw, 10 * scale);
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = theme.trim;
-          ctx.fillRect(sx, sy + 64 * scale, sw, 3 * scale);
-          ctx.fillStyle = "rgba(0,0,0,0.22)";
-          ctx.fillRect(sx, sy + sh - 10 * scale, sw, 10 * scale);
-        }
-        // crimson seal trim on the wall edge itself
-        const edgeX = r.x + r.w <= bounds.x0 + 1
-          ? sx + sw - 5 * scale : sx;
-        ctx.fillStyle = "#b71c1c";
-        ctx.fillRect(edgeX, sy, 5 * scale, sh);
-        ctx.fillStyle = "#e3c565";
-        ctx.fillRect(edgeX + (r.x + r.w <= bounds.x0 + 1
-          ? -2 * scale : 5 * scale), sy, 2 * scale, sh);
-        ctx.restore();
-      }
-    }
 
     this.drawBubble(cssW, cssH, scale);
     if (this.inArena) {
