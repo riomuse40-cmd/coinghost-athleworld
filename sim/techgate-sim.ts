@@ -194,6 +194,18 @@ function restore(g: any, s: any) {
 const FLOOR_Y = (id: number) => 700 - (id - 1) * 1950;
 const OFF = (id: number) => G.FLOOR_OFF[id] ?? 0;
 const L = (id: number) => OFF(id) + (id === 1 ? 1400 : 0);
+// the gate segments are flown mid-lap, as a player meets
+// them: course active, spike touch returns to the lap
+// start (2026-12-27: with no course active the beam
+// laddered the 5F spiked lips on the free-roam spike
+// bounce + invulnerability, a route a lap never offers)
+function enterLap(g: any, floor: number) {
+  g.activeCourseId = floor;
+  g.courseId = floor;
+  g.districtId = floor;
+  g.respawn = { x: L(floor) + 810 - 17, y: FLOOR_Y(floor) - 44 };
+  g.lastSafe = { x: g.px, y: g.py };
+}
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -238,6 +250,7 @@ function beamSegment(opts: {
     const g = makeGame({ techs: opts.techs, techOff: opts.techOff, glideAuto: opts.glideAuto, maxGear: opts.maxGear ?? true });
     g.px = l + sx - 17; g.py = F - sh - 44; g.vx = 0; g.vy = 0;
     g.facing = 1; g.grounded = true;
+    enterLap(g, floor);
     g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
     return g;
   };
@@ -354,6 +367,7 @@ function glidePilot(techs: string[], glideAuto?: boolean,
   const g = makeGame({ techs, glideAuto, maxGear: true });
   g.px = l + 840 - 17; g.py = F - 960 - 44; g.vx = 0; g.vy = 0;
   g.facing = 1; g.grounded = true;
+  enterLap(g, floor);
   g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
   const cx = () => g.px + 17 - l, h = () => F - (g.py + 44);
   // par.shift: reaction timing offset in frames. Positive
@@ -388,15 +402,20 @@ function glidePilot(techs: string[], glideAuto?: boolean,
     } else if (!g.grounded && !g.gliding && g.airJumps >= g.airJumpMax && g.vy > 160) {
       jump = i % 2 === 0; // pulse: held jump never opens glide
     } else if (g.gliding) {
-      if (pcx < 1150 && ph < 340 && g.glideEnergy > 900) {
+      if (pcx < 1150 && ph < 400 && g.glideEnergy > 450) {
         // banked enough: commit east under the fin and
         // flare, instead of braking west into another
-        // dive loop (late hands looped here forever)
+        // dive loop (late hands looped here forever).
+        // The dive stops near 460: deeper, the sink
+        // momentum carries the fox onto the spiked shelf
+        // (top 206) and a lap death respawns it at the
+        // gate with no way back into this pilot's line
+        // (2026-12-27, once the pilot flew mid-lap)
         jump = true; down = false; left = false; right = true;
       } else if (pcx < 1150) {
-        // dive under the fin (underside 340); holding west
+        // dive under the fin (underside 400); holding west
         // early keeps the dive from carrying into its face
-        down = ph > 370;
+        down = ph > 380;
         // brake west while still high so the dive does
         // not carry into the fin face
         left = pcx > 1000 && ph > 500;
@@ -405,6 +424,11 @@ function glidePilot(techs: string[], glideAuto?: boolean,
         // slalom flare between the staggered lips
         const tx = 1434;
         jump = (pcx < 1330 && ph < 340) || Math.abs(pcx - tx) < 12;
+        // late hands stall under the landing as the bank
+        // tapers: ↑+dash spends the rest of it as a
+        // powered climb onto the shelf, as a player does
+        if (ph > 780 && pcx > 1380 && g.glideEnergy > 60)
+          dash = i % 54 === 0;
         left = pcx > tx + 2; right = pcx < tx - 2;
         // bonked under a fin lip: dive east under the
         // column lip's spike line, then flare again
@@ -432,12 +456,19 @@ function glidePilot(techs: string[], glideAuto?: boolean,
         ? (queue.shift() as typeof applied)
         : { left: false, right: false, jump: false, down: false, dash: false };
     }
+    const preCx = cx(), preH = h();
     step(g, applied);
     maxH = Math.max(maxH, h());
     closest = Math.min(closest, Math.hypot(cx() - 1510, h() - 900));
     if (process.env.SIM_TRACE && i % Number(process.env.SIM_TRACE_STEP ?? 10) === 0)
       console.error(i, Math.round(cx()), Math.round(h()), Math.round(g.vx), Math.round(g.vy),
         "glide", g.gliding, "aj", g.airJumps, "energy", Math.round(g.glideEnergy));
+    // mid-lap, settling on the landing clears the lap
+    // and the game re-arms at the gate in the same step,
+    // so the grounded-on-landing state never shows:
+    // the clear itself is the reach proof (2026-12-27)
+    if ((g.save.stats.clears ?? 0) > 0)
+      return { ok: true, x: Math.round(preCx), h: Math.round(preH), maxH: Math.round(maxH), t: Math.round(i / 6) / 10, closest: Math.round(closest), par };
     if (g.grounded && cx() > 1380 && Math.abs(h() - 900) < 40)
       return { ok: true, x: Math.round(cx()), h: Math.round(h()), maxH: Math.round(maxH), t: Math.round(i / 6) / 10, closest: Math.round(closest), par };
   }
@@ -478,6 +509,7 @@ function chimneyPilot(techs: string[], techOff?: string[],
   const g = makeGame({ techs, techOff, maxGear: true });
   g.px = l + 1330 - 17; g.py = F - 44; g.vx = 0; g.vy = 0;
   g.facing = 1; g.grounded = true;
+  enterLap(g, floor);
   g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
   const cx = () => g.px + 17 - l, h = () => F - (g.py + 44);
   let maxH = 0, attackCd = 0;
@@ -503,6 +535,15 @@ function chimneyPilot(techs: string[], techOff?: string[],
     } else if (g.grounded) {
       jump = h() < par.settleH;
       right = x < 1370; left = x > 1430;
+    } else if (techs.includes("rope") &&
+        !(techOff ?? []).includes("rope")) {
+      // 星屑ロープは地形のどれへでも掛かる (2026-12-27)。
+      // 煙突の中では斜め狙いが横壁の低い面に掛かって
+      // 登れない (実測 maxH294 で停止) ので、人の手と
+      // 同じく↑を押したまま真上へ投げる。
+      attack = attackCd === 0;
+      if (attack) attackCd = 8;
+      jump = true;
     } else {
       attack = attackCd === 0;
       if (attack) attackCd = 8;
@@ -537,6 +578,7 @@ function dashClimbPilot(techs: string[], techOff?: string[],
   const g = makeGame({ techs, techOff, maxGear });
   g.px = l + 150 - 17; g.py = F - 620 - 44; g.vx = 0; g.vy = 0;
   g.facing = 1; g.grounded = true;
+  enterLap(g, floor);
   g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
   g.lastSafe = { x: g.px, y: g.py };
   const cx = () => g.px + 17 - l, h = () => F - (g.py + 44);
@@ -811,8 +853,15 @@ if (!ONLY || ONLY === "walk") {
   for (let floor = 1; floor <= 6; floor++) {
     const F = FLOOR_Y(floor), l = L(floor);
     const g = makeGame({ techs: ALL });
-    // east of the roof pillar (860..908), on the seal roof
-    g.px = l + 960 - 17; g.py = F - 1062 - 44; g.vx = 0; g.vy = 0;
+    // east of the roof pillar, on the seal roof: the
+    // pillar's span comes from the upper-athletic table
+    // (2026-12-27: floor 5's pillar stands at 948..1092,
+    // so the old fixed start at 960 spawned inside it,
+    // was pushed west to 931 and could never walk east
+    // — a stale start, not a roof that slides west)
+    const pillar = G.upperAthleticOf(floor).pillar;
+    const startCx = pillar.x + pillar.w + 72;
+    g.px = l + startCx - 17; g.py = F - 1062 - 44; g.vx = 0; g.vy = 0;
     g.facing = 1; g.grounded = true; g.districtId = floor;
     g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;
     g.lastSafe = { x: g.px, y: g.py };
@@ -822,18 +871,22 @@ if (!ONLY || ONLY === "walk") {
     check(`${floor}F屋根で東入力時に西滑りなし・東端まで歩ける`,
       r.maxWest <= 1 && localEnd > 1500);
   }
-  // gold shelf -> roof -> east, the exact 5F route that used
-  // to loop back west on the spiked ceiling brick
+  // pillar top -> roof -> east on 5F: the climb route's
+  // own waypoint (1020,1480) over the pillar, walking
+  // east off it onto the seal roof. The old start
+  // (1000,1210, the removed gold shelf) now sits inside
+  // the pillar (948..1092, top 1480) and only measured
+  // the spawn push-out (2026-12-27)
   const F5 = FLOOR_Y(5), l5 = L(5);
   const g5 = makeGame({ techs: ALL });
-  g5.px = l5 + 1000 - 17; g5.py = F5 - 1210 - 44; g5.vx = 0; g5.vy = 0;
+  g5.px = l5 + 1020 - 17; g5.py = F5 - 1480 - 44; g5.vx = 0; g5.vy = 0;
   g5.facing = 1; g5.grounded = true; g5.districtId = 5;
   g5.camX = g5.px - 300; g5.camY = g5.py - 400; g5.viewW = 900; g5.viewH = 700;
   g5.lastSafe = { x: g5.px, y: g5.py };
   const r5 = eastWalk(g5, 3);
-  console.log("5F金棚→屋根 東歩き", JSON.stringify({
+  console.log("5F柱の上→屋根 東歩き", JSON.stringify({
     maxWest: Math.round(r5.maxWest * 10) / 10, localEnd: Math.round(r5.endCx - l5) }));
-  check("5F金棚から東へ歩いて西へ戻されない",
+  check("5F柱の上から東へ歩いて西へ戻されない",
     r5.maxWest <= 1 && r5.endCx - l5 > 1500);
 
   // representative flat tiles of every solid kind (wide,
@@ -853,6 +906,17 @@ if (!ONLY || ONLY === "walk") {
   let tileCount = 0, tileWest = 0;
   for (const [kind, tiles] of byKind) {
     for (const s of tiles) {
+      // a wall standing on the tile at the spawn box pushes
+      // the fox back out of the overlap on frame one — that
+      // is collision resolving a bad spawn, not westward
+      // sliding while walking east. Such tiles are not a
+      // representative flat walk; skip them (the seal roof
+      // at x1656 carries the dash brick at its spawn).
+      const spawnBlocked = probe.scene.solids.some((o: any) =>
+        o !== s && !o.oneWay &&
+        s.x + 30 < o.x + o.w && s.x + 64 > o.x &&
+        s.y - 44 < o.y + o.h && s.y > o.y);
+      if (spawnBlocked) continue;
       const g = makeGame({ techs: ALL });
       g.px = s.x + 30; g.py = s.y - 44; g.vx = 0; g.vy = 0;
       g.facing = 1; g.grounded = true;
