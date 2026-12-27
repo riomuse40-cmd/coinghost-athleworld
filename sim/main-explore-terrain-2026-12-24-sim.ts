@@ -53,7 +53,10 @@ check("探索地形表 EXPLORE_TERRAIN がある（1〜8面）",
   Array.isArray(table) && table.length === 8 &&
   table.every((t) => t && typeof t.move === "string" &&
     t.move.length > 0 && Array.isArray(t.shelves) &&
-    t.shelves.length >= 13),
+    // 2026-12-27 無駄地形検査: 地形表は報酬まわりの
+    // 必要な棚だけに絞った (並行階段61枚を削除)。
+    // 枚数の下限ではなく、報酬棚が残ることを見る。
+    t.shelves.length >= 4),
   table ? table.map((t) => `${t.floor}階:${t.move}`).join(" / ")
     : "なし");
 check("使う動きが階ごとに違う",

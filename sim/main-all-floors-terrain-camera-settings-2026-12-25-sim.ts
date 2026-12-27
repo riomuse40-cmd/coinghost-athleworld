@@ -106,8 +106,9 @@ for (let id = 1; id <= 8; id++) {
   // 2026-12-26 cleanup: useless shelves/steps/return
   // lanes were removed on the user's order, so the
   // field is sparser outside the branch forks
-  check(`${id}F 探索の棚が45〜62枚（無駄棚なし）`,
-    allShelves.length >= 45 && allShelves.length < 62,
+  // 2026-12-27 無駄地形検査で無駄125件を削除した後の枚数
+  check(`${id}F 探索の棚が30〜45枚（無駄棚なし）`,
+    allShelves.length >= 30 && allShelves.length < 45,
     `shelves=${allShelves.length}`);
   // 最大の空き: 棚・段・区間地形の横方向の途切れ
   const pieces = [
@@ -135,11 +136,11 @@ for (let id = 1; id <= 8; id++) {
   for (const s of sections) {
     check(`${id}F 区間${s.index + 1} ${s.name} 分岐・行き止まり・帰り道`,
       s.branch.length >= (s.index === 0 ? 3 : 5) &&
-      // return lane only in the gate section; elsewhere
-      // the ground road is the walked way home
-      (s.index === 0 ? s.returnLane.length >= 2
-        : s.returnLane.length === 0) &&
-      (s.index === 0 || s.deadEnd.length >= 3),
+      // 2026-12-27: 帰り棚は全区間なし (帰りは地面の道)、
+      // 行き止まりは強化石のある区間2/3だけ
+      s.returnLane.length === 0 &&
+      (s.index === 0 || s.index === 3
+        ? s.deadEnd.length === 0 : s.deadEnd.length >= 3),
       `branch=${s.branch.length} return=${s.returnLane.length} dead=${s.deadEnd.length}`);
     const rewardKnown =
       G.EXPLORE_REWARDS.some((r: any) => r.id === s.rewardId) ||

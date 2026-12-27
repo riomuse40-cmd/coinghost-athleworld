@@ -88,10 +88,42 @@ check("登り地形表 CLIMB_ATHLETIC がある（1〜6階）",
   Array.isArray(climb) && climb.length === 6,
   climb ? climb.map((t) => `${t.floor}F:${t.sections}区間`).join(" ") : "なし");
 if (climb) {
-  const wantSections = [3, 4, 4, 5, 5, 6];
-  check("区間数が階ごとに設計どおり（3/4/4/5/5/6）",
-    climb.every((t, i) => t.sections === wantSections[i]),
-    climb.map((t) => t.sections).join("/"));
+  // 前提更新 (main-sim-reds-after-fork-2026-12-27):
+  // 旧判定は区間数の設計値 3/4/4/5/5/6 を守っていたが、
+  // 2026-12-27の登り作り替えで全階3区間・階ごとに棚の
+  // 位置/幅/高さと横移動の形を変える設計になった
+  // (ユーザー判定「上階の登りが楽しくない・その階の
+  // 身体能力強化を使わせろ」への対応)。区間数の数値
+  // 自体は仕様ではなく、守るべきは「単調な繰り返しで
+  // なく、その階の技を使う登りが実在すること」。
+  // 置き換え判定は旧判定より厳しい: sections欄の値
+  // だけでなく実経路 (route) の経由点数・経路の形の
+  // 階ごとの相違・その階のゲート技の区間実在まで
+  // 要求する (旧判定はsections欄が合えば経路が
+  // 空でも通った)。
+  const climbShapeOk = (t: any) =>
+    t.sections >= 3 &&
+    Array.isArray(t.route) && t.route.length >= 7 &&
+    t.route.some((w: any) =>
+      typeof w[2] === "string" &&
+      w[2].startsWith(GATE_TECH[t.floor] as string));
+  check("登りが全階3区間以上・経由点7以上・その階の技区間あり",
+    climb.every(climbShapeOk),
+    climb.map((t) =>
+      `${t.floor}F:${t.sections}区間/経由${t.route.length}`).join(" "));
+  check("登り経路の形が階ごとに違う",
+    new Set(climb.map((t) => JSON.stringify(t.route))).size === 6);
+  // わざと壊した入力が赤になること: 区間不足・経由点
+  // 不足・技区間なしの登り表は上の述語で必ず落ちる
+  check("壊した入力: 区間/経由点/技区間を欠く登り表は判定で落ちる",
+    !climbShapeOk({ floor: 1, sections: 2,
+      route: climb[0].route }) &&
+    !climbShapeOk({ floor: 1, sections: 3,
+      route: climb[0].route.slice(0, 4) }) &&
+    !climbShapeOk({ floor: 1, sections: 3,
+      route: climb[0].route.map(
+        (w: any) => [w[0], w[1]]) }),
+    "3種とも不合格");
   check("登り方（move）が階ごとに違う",
     new Set(climb.map((t) => t.move)).size === 6);
   check("登り棚の形が階ごとに違う",
@@ -237,6 +269,17 @@ for (let id = 1; id <= 8; id++) {
 }
 
 // ---------- 登り入口から次階到達まで実キー駆動 ----------
+// 操縦は2026-12-27の登り作り替え (階ごとに棚配置と
+// 横移動の形が違う) に対応した
+// main-map-fullscreen-door-climb sim の実キー操縦と
+// 同じ操作系に揃えた (main-sim-reds-after-fork)。
+// 到達条件は不変: 40秒以内に次階の床 h>=1920 へ
+// 接地し、移動 (teleport) 0回。旧操縦は1F西向き
+// 二段ジャンプ区間と6F真上ロープ区間で循環した
+// (実測: 1F maxH1566 wp7/10、6F maxH1848 wp6/8。
+// 同じ登りを作り替え対応操縦では1F 9.2秒・6F 8.9秒
+// で登り切れることを別simで実測済み = 本体不具合
+// ではなく検査側操縦の陳腐化)。
 function climbPilot(id: number) {
   const def = climb?.find((t: any) => t.floor === id);
   if (!def) return { ok: false, detail: "登り表なし" };
@@ -247,7 +290,7 @@ function climbPilot(id: number) {
   const start = route[0] as [number, number];
   const p = place(g, id, start[0], start[1]);
   let wi = 1, held = false, maxH = 0, teleports = 0, dashedWi = -1;
-  let prevX = g.px, prevY = g.py;
+  let prevX = g.px, prevY = g.py, wasAnchored = false;
   for (let i = 0; i < 60 * 40; i++) {
     while (wi < route.length - 1) {
       const wp = route[wi] as [number, number];
@@ -257,17 +300,61 @@ function climbPilot(id: number) {
            (p.h() > wp[1] - 60 && Math.abs(p.cx() - wp[0]) < 130))) wi += 1;
       else break;
     }
+    // 落下したら経由点を1つ戻して登り直す (実プレイの
+    // やり直しと同じ。戻さないと届かない高さの経由点を
+    // 狙い続けて循環する)
+    if (g.grounded && wi > 0) {
+      const prev = route[wi - 1] as [number, number];
+      if (p.h() < prev[1] - 170 ||
+          (Math.abs(p.cx() - prev[0]) > 260 && p.h() <= prev[1] + 10 &&
+           (route[wi] as [number, number])[1] > p.h() + 200))
+        wi -= 1;
+    }
     const wp = route[Math.min(wi, route.length - 1)] as [number, number, string?];
     const dx = wp[0] - p.cx(), dh = wp[1] - p.h();
+    if (g.grounded && (dx > 560 || p.cx() < wp[0] - 340)) dashedWi = -1;
     let jump = false, dash = false, attack = false, down = false;
+    let left = dx < -10, right = dx > 10;
+    if (dh > 200 && p.cx() > wp[0] + 20) right = false;
     const mode = wp[2] ?? "";
     if (mode === "dash" && g.grounded && dx > 60 &&
-        dx < 440 && dashedWi !== wi) { dash = true; dashedWi = wi; }
-    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80)
+        dx < 560 && dashedWi !== wi) { dash = true; dashedWi = wi; }
+    if (mode === "double") {
+      // 1F: 石棚を西へ跳び移る二段ジャンプ区間。高い
+      // 棚へは真下から跳び、空中ジャンプは棚の西端を
+      // 越える前に使う
+      left = dx < -10; right = dx > 10;
+      if (g.grounded && dh > 45 &&
+          (wp[1] <= 1500 || p.cx() < wp[0] + 420)) jump = true;
+      else if (!g.grounded && dh > 24 && g.vy > -60 &&
+          (wp[1] > 1500 ? p.cx() < wp[0] + 80 : p.cx() < wp[0] + 280 || dh < 140) &&
+          g.airJumps < g.airJumpMax) jump = !held;
+      else if (held && !g.grounded && g.vy < -150 && dh > 0) jump = true;
+    }
+    if (mode === "rope") {
+      // 真上ロープ: 横キーを離して↑を押し続け、巻き
+      // 上げて棚の高さ近くで離し、空中ジャンプで乗る
+      left = false; right = false; jump = true;
+      if (!g.grounded && !g.ropeAnchor && g.vy > -80 &&
+          p.h() < wp[1] - 40)
+        attack = i % 6 === 0;
+      if (g.ropeAnchor &&
+          (g.ropeLen <= 90 || p.h() > wp[1] - 95))
+        attack = i % 6 === 3;
+      if (!g.grounded && !g.ropeAnchor &&
+          (p.h() > wp[1] + 20 || Math.abs(dx) > 160)) {
+        // 棚の上を越えた・横へ行き過ぎたら経由点へ戻る
+        // (↑押し続けの滑空で東へ流れ続けない)
+        right = dx > 10; left = dx < -40; jump = false;
+        down = p.h() > wp[1] + 20;
+      }
+    }
+    if (g.ropeAnchor && mode !== "rope" && mode !== "chimney5")
       attack = i % 6 === 0;
-    if (mode === "rope" && g.ropeAnchor &&
-        (g.ropeLen <= 90 || p.h() > wp[1] - 30))
-      attack = i % 6 === 3;
+    if ((mode === "rope" || mode === "chimney5") &&
+        wasAnchored && !g.ropeAnchor)
+      jump = !held;
+    wasAnchored = !!g.ropeAnchor;
     if (mode === "chimney5") {
       // rope chimney: throw, hold jump to climb, re-throw
       // higher, settle on the top shelf.
@@ -303,13 +390,19 @@ function climbPilot(id: number) {
       }
     }
     if (mode === "dive" && !g.grounded) down = true;
-    if (g.grounded && dh > 40 && Math.abs(dx) < 460) jump = true;
-    else if (!g.grounded && !g.gliding && dh > 24 && g.vy > -60 &&
-        g.airJumps < g.airJumpMax) jump = !held;
-    else if (held && !g.grounded && g.vy < -150 && dh > 0) jump = true;
+    // 汎用跳躍: 専用操縦のある区間 (double/rope) では
+    // 上書きしない (ropeは↑押し続けで巻き上げるため
+    // 汎用の押し直しが入ると登れない)
+    if (mode !== "double" && mode !== "rope") {
+      if (g.grounded && dh > 40 && Math.abs(dx) < 460) jump = true;
+      else if (!g.grounded && !g.gliding && dh > 24 && g.vy > -60 &&
+          g.airJumps < g.airJumpMax) jump = !held;
+      else if (held && !g.grounded && g.vy < -150 && dh > 0)
+        jump = true;
+    }
     held = jump;
-    step(g, { left: mode === "glide4" ? p.cx() > 658 && p.cx() >= 490 : dx < -10,
-      right: mode === "glide4" ? !(p.cx() > 658 && p.cx() >= 490) : dx > 10,
+    step(g, { left: mode === "glide4" ? p.cx() > 658 && p.cx() >= 490 : left,
+      right: mode === "glide4" ? !(p.cx() > 658 && p.cx() >= 490) : right,
       jump, dash, attack, down });
     if (Math.abs(g.px - prevX) > 260 || Math.abs(g.py - prevY) > 260)
       teleports += 1;
@@ -383,22 +476,22 @@ if (climb) for (let id = 1; id <= 6; id++) {
   check("低FPSでも封印壁へ体が入り込まない", maxPen <= 1,
     `maxPen=${maxPen.toFixed(2)} cx=${Math.round(p.cx())} h=${Math.round(p.h())}`);
 }
-// 柱への押し付け（探索の柱）
+// 探索の柱は結晶廃止 (2026-12-26) と無駄地形検査
+// (2026-12-27) で全削除。代わりに5F課程の西壁へ
+// 低FPSで押し付けても入り込まないことを見る。
 {
   const g = makeGame({ techs: ALL });
-  // 役割のない柱は2026-12-25に削除し、結晶柱だけが残る
-  const terrain = G.exploreTerrainOf(5);
-  const pillar = terrain.pillars[0];
-  const S = OFF(5) + 2600;
-  const p = place(g, 5, S + pillar[0] - 60, 0);
+  check("探索の浮き柱は全階0件",
+    [1,2,3,4,5,6,7,8].every((id) =>
+      G.exploreTerrainOf(id).pillars.length === 0));
+  const p = place(g, 5, 1500, 0);
   let maxPen = 0;
   for (let i = 0; i < 20 * 6; i++) {
     step(g, { right: true, jump: i % 20 === 10, dash: i % 40 === 0 }, 1 / 20);
-    if (p.h() > pillar[2] && p.h() < pillar[1])
-      maxPen = Math.max(maxPen, p.cx() + 17 - (S + pillar[0]));
+    if (p.h() < 1062) maxPen = Math.max(maxPen, p.cx() + 17 - 1616);
   }
-  check("低FPSでも探索の柱へ体が入り込まない", maxPen <= 1,
-    `maxPen=${maxPen.toFixed(2)}`);
+  check("低FPSでも結界の東壁へ体が入り込まない", maxPen <= 1,
+    `maxPen=${maxPen.toFixed(2)} cx=${Math.round(p.cx())}`);
 }
 
 console.log(failures === 0 ? "ALL PASS" : `${failures} FAIL`);

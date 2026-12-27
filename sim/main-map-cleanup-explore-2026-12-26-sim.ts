@@ -88,8 +88,11 @@ for (const f of FLOORS) {
     check(`${f.id}F 区間${s.index + 1} 分岐棚が密（5枚以上・隙間420以下）`,
       branch.length >= 5 && maxGap <= 420,
       `branch=${branch.length} maxGap=${maxGap}`);
+    // 2026-12-27 無駄地形検査: 区間4の行き止まりは
+    // 報酬がなく削除した。強化石のある区間2/3だけ残る。
     check(`${f.id}F 区間${s.index + 1} 行き止まりのアスレがある`,
-      s.deadEnd.length >= 2, `deadEnd=${s.deadEnd.length}`);
+      s.index === 3 ? s.deadEnd.length === 0
+        : s.deadEnd.length >= 2, `deadEnd=${s.deadEnd.length}`);
     const reward = G.EXPLORE_REWARDS.find((r: any) => r.id === s.rewardId);
     check(`${f.id}F 区間${s.index + 1} 報酬は特別な使える物（コインでない）`,
       !!reward && reward.kind !== "coin",
