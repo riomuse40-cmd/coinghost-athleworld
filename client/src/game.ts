@@ -7439,24 +7439,48 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
       let steps: [number, number, number][] = [];
       let movers: ExploreTerrainDef["movers"] = [];
       if (index === 0) {
+        // 入口の分岐 (2026-12-27): the field entrance
+        // forks like every later section — stone steps
+        // at 60/210 and the upper lane's first shelf at
+        // 390 h85, so standing at the entrance (300)
+        // both ways and the upper lane's first shelf
+        // are in one screen at normal and 390 width.
+        // Before this the first shelf stood at 1750
+        // (2050 on 7F/8F), outside the 1240/680 view,
+        // and the entrance screen was one flat ground
+        // line with nothing east to read. The approach
+        // shelves are respaced evenly from the first
+        // shelf eastward (one shelf added per floor,
+        // the fork steps aside); every shelf stays at
+        // or under h210 and ends west of 2300, well
+        // west of the gate wall at 3600, so the gate
+        // band stays bare and no branch hops the gate.
+        fork = [[60, 30, 150], [210, 58, 150]];
         if (id >= 7) {
           // no technique gate: an open shelf lane the
           // whole way, rising and falling
           branch = [
+            sh(390, 85, Math.min(st.w, 240)),
             sh(2050, 220, st.w), sh(2350, 340, Math.round(st.w * 0.78)),
             sh(2650, 240, Math.round(st.w * 0.84)),
             sh(2950, 380, Math.round(st.w * 1.08)),
             sh(3250, 260, st.w), sh(3550, 400, Math.round(st.w * 0.78)),
             sh(3850, 280, Math.round(st.w * 1.08)),
           ];
-          returnLane = [sh(1750, 300), sh(1150, 200)];
+          returnLane = [sh(930, 290, 300), sh(660, 190, 300)];
         } else {
           // low approach shelves west of the gate and a
           // descent east of the pedestal: the gate band
-          // is walked as athletics, never hopped over
+          // is walked as athletics, never hopped over.
+          // Spacing 270 and widths capped at 240 like
+          // the branch lanes, so from the first shelf
+          // the next two shelves already read in frame
+          const bw = Math.min(st.w, 240);
           branch = [
-            sh(1750, 120), sh(2050, 150), sh(2320, 210,
-              Math.round(st.w * 0.8)),
+            sh(390, 85, bw),
+            sh(660, 120, Math.round(bw * 0.85)),
+            sh(930, 150, bw),
+            sh(1200, 210, Math.round(bw * 0.8)),
           ];
           // width capped at 300 like the dead-end spur:
         // the full ice width (560 on 3F) ran east into

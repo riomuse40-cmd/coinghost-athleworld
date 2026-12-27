@@ -100,7 +100,10 @@ for (let id = 1; id <= 8; id++) {
   // 入口棚（区間1の低い接近棚列）も次が読める。
   // 地形表の入口三棚は2026-12-27に正規ルート外として
   // 削除したので、入口は区間1の棚列だけが担う
-  const entry = [...G.exploreSectionsOf(id)[0].branch]
+  // 7・8階は帰り棚列が入口棚列の続き（2026-12-27
+  // 入口分岐で石段と最初の棚を入口へ寄せた）
+  const sec0 = G.exploreSectionsOf(id)[0];
+  const entry = [...sec0.branch, ...sec0.returnLane]
     .sort((a: any, b: any) => a[0] - b[0]);
   const next = visibleNext(entry);
   const widths = new Set(entry.map((s: any) => s[2]));
