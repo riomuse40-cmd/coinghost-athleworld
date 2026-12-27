@@ -10941,6 +10941,13 @@ export class Game {
   private hudAvoidSig = "";
   private hudAvoidAt = 0;
   private bubbleSuppressUntil = 0; // brief quiet after rebirth, for its banner
+  // cg-390centre-1227: on a phone the technique/rebirth
+  // bubble starts folded (title, scope pill, price status,
+  // 詳しく pill) so it stops occupying the screen centre;
+  // pressing the bubble opens the full explanation, and
+  // moving to another block folds it again
+  private bubbleExpandedKey = "";
+  private bubbleFoldable = false;
   private hudAcc = 0;
   private toastCd = 0;
   private hintCd = new Map<string, number>(); // riddle signpost cooldowns
@@ -10966,6 +10973,7 @@ export class Game {
 private bubbleCache: {
     key: string; bw: number; title: string[]; scope: string[];
     body: string[]; status: string[]; bh: number;
+    scopePill?: string; hint?: string;
   } | null = null;
   private textWidths = new Map<string, number>();
   private ghostSprites = new Map<string, HTMLCanvasElement[]>();
@@ -13774,6 +13782,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       return;
     }
     if (this.paused || this.spectating) return;
+    // cg-390centre-1227: the phone bubble is a button —
+    // pressing it opens the full explanation (or folds it
+    // back) instead of hooking the rope through it
+    if (this.toggleBubbleAt(e.clientX - r.left, e.clientY - r.top))
+      return;
     this.aimAtPointer(e);
     if (!this.inArena && !this.inPractice) {
       // 塔の中では画面を押した場所へロープを掛ける。
@@ -31946,6 +31959,25 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
   }
 
+  // cg-390centre-1227: press-to-open for the folded phone
+  // bubble. Returns true only when the press lands on the
+  // bubble as last placed, so every other press keeps its
+  // usual meaning (rope, aim, fire).
+  toggleBubbleAt(x: number, y: number): boolean {
+    if (!this.bubbleFoldable || !this.bubblePlace || !this.bubbleCache ||
+        !this.nearBlock) return false;
+    const { x: bx, y: by, bw } = this.bubblePlace;
+    if (x < bx || x > bx + bw || y < by || y > by + this.bubbleCache.bh)
+      return false;
+    const key = `${this.nearBlock.kind}:${this.nearBlock.ref}:` +
+      `${this.nearBlock.floorY}`;
+    this.bubbleExpandedKey = this.bubbleExpandedKey === key ? "" : key;
+    this.bubblePlace = null;
+    this.bubbleCache = null;
+    this.bubbleSprite = null;
+    return true;
+  }
+
   // Speech bubble for the nearest workshop block, drawn in screen
   // space at a fixed readable size (never shrunk to fit). Text wraps
   // instead of scaling down. It only shows while standing in the
@@ -31965,6 +31997,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     // whole lower block row on a 390px phone (the band
     // between the two rows is only ~90px tall there).
     const compact = phoneBubble && b.kind !== "upgrade" && b.kind !== "rebirth";
+    // cg-390centre-1227: technique/rebirth bubbles fold on
+    // a phone until pressed; the compact kinds already
+    // show their whole short text, so they never fold
+    const blockKey = `${b.kind}:${b.ref}:${b.floorY}`;
+    this.bubbleFoldable = phoneBubble &&
+      (b.kind === "upgrade" || b.kind === "rebirth");
+    const folded = this.bubbleFoldable &&
+      this.bubbleExpandedKey !== blockKey;
     const pad = phoneBubble ? 7 : 13;
     // きれいMAX: larger type in a wider bubble, painted
     // at 3x below; パフォーマンス keeps its own big type
@@ -31997,11 +32037,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     type BubbleLayout = {
       key: string; bw: number; bh: number;
       title: string[]; scope: string[]; body: string[]; status: string[];
+      scopePill?: string; hint?: string;
     };
     const baseKey =
       `${b.kind}:${b.ref}:${this.save.quality}|${info.title}|` +
       `${info.scope}:${info.scopeLabel}:${info.scopeDetail}|` +
-      `${info.status}|${info.lines.join("~")}`;
+      `${info.status}|${info.lines.join("~")}` +
+      (folded ? "|fold" : this.bubbleFoldable ? "|open" : "");
     const layoutFor = (bw: number): BubbleLayout => {
       const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
         ctx.font = font;
@@ -32032,6 +32074,27 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (line) out.push(line);
         return out;
       };
+      if (folded) {
+        // cg-390centre-1227: one header row — title with
+        // a 詳しく suffix (the whole bubble is the press
+        // target) and the scope pill — then the price
+        // status. The explanation body waits behind a
+        // press, so the bubble is two short rows tall and
+        // can sit at the screen edge clear of the centre.
+        const scopePillW = info.scopeLabel.length * bodyPx + 18;
+        const title = wrap(
+          `${info.title}・詳しく`, `900 ${titlePx}px ${FONT}`,
+          Math.max(80, bw - pad * 2 - scopePillW - 6),
+        );
+        const status = wrap(info.status, `900 ${statusPx}px ${FONT}`);
+        return {
+          key: `${baseKey}:${bw}`, bw, title, scope: [], body: [],
+          status, scopePill: info.scopeLabel,
+          hint: "押すと詳しい説明",
+          bh: pad * 2 + title.length * titleLh + 8 + 4 +
+            status.length * statusLh,
+        };
+      }
       const title = compact ? [] : wrap(
         info.title, `900 ${titlePx}px ${FONT}`,
         bw - pad * 2 - (this.perf ? 0 : 46),
@@ -32136,7 +32199,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       // before it ever slides under the HUD again
       const avoid: Rect[] = this.hudAvoidRects ? [
         { ...fox, weight: 50, fox: true },
-        ...this.hudAvoidRects.map((r) => ({ ...r, weight: 80 })),
+        // cg-390centre-1227: HUD outranks the centre
+        // penalty on a phone; normal widths keep 80
+        ...this.hudAvoidRects.map((r) => ({
+          ...r, weight: phone ? 480 : 80,
+        })),
       ] : phone ? [
         { ...fox, weight: 40, fox: true },
         { x: 0, y: 0, w: cssW, h: 132, weight: 40 },
@@ -32217,7 +32284,9 @@ if ((this.save.quality === "auto" || this.normal) &&
           : a[1] !== bScore[1] ? a[1] < bScore[1]
             : a[2] < bScore[2];
       const widths = phone
-        ? [...new Set([330, 348, 374, 306, 270, 234]
+        ? [...new Set((folded
+            ? [330, 348, 300, 374, 270, 306]
+            : [330, 348, 374, 306, 270, 234])
             .map((w) => Math.min(w, cssW - 16))
             .filter((w) => w >= 196))]
         : [384];
@@ -32238,9 +32307,37 @@ if ((this.save.quality === "auto" || this.normal) &&
             if (r.fox) foxArea += ox * oy;
             else census += ox * oy * r.weight;
           }
+          // cg-390centre-1227: on a phone the bubble also
+          // pays for covering the screen centre (the middle
+          // 50%x50%), where the climb ahead and the fox's
+          // surroundings must stay visible. The weight sits
+          // below the HUD weight (raised on phones below),
+          // so it never slides under the HUD for a clear
+          // centre; a distant block card is the cheaper
+          // cover when the only edge spot crosses one.
+          // Normal widths keep the old scoring untouched.
+          if (phone) {
+            const cox = Math.min(x + candBw, cssW * 0.75) -
+              Math.max(x, cssW * 0.25);
+            const coy = Math.min(y + candBh, cssH * 0.75) -
+              Math.max(y, cssH * 0.25);
+            if (cox > 0 && coy > 0) census += cox * coy * 320;
+            // and a smaller bubble beats a larger one when
+            // both sit equally clear (folded header wraps)
+            census += candBw * candBh * 2;
+          }
           return [foxArea, census,
             Math.hypot(x + candBw / 2 - blockSx, y + candBh / 2 - blockSy)];
         };
+        const centreAreaAt = (x: number, y: number) => {
+          const cox = Math.min(x + candBw, cssW * 0.75) -
+            Math.max(x, cssW * 0.25);
+          const coy = Math.min(y + candBh, cssH * 0.75) -
+            Math.max(y, cssH * 0.25);
+          return cox > 0 && coy > 0 ? cox * coy : 0;
+        };
+        const centreRatioAt = (x: number, y: number) =>
+          centreAreaAt(x, y) / (candBw * candBh);
         const maxX = Math.max(8, cssW - candBw - 8);
         const maxY = Math.max(8, cssH - candBh - 8);
         const clampX = (x: number) =>
@@ -32259,6 +32356,13 @@ if ((this.save.quality === "auto" || this.normal) &&
           clampY(blockSy - candBh - 18),
           clampY(blockSy + BLOCK * scale + 18),
         ]);
+        if (phone) {
+          // rests against the centre rectangle's own edges
+          xs.add(clampX(cssW * 0.25 - candBw));
+          xs.add(clampX(cssW * 0.75));
+          ys.add(clampY(cssH * 0.25 - candBh));
+          ys.add(clampY(cssH * 0.75));
+        }
         for (const r of avoid) {
           xs.add(clampX(r.x - candBw - 6));
           xs.add(clampX(r.x + r.w + 6));
@@ -32289,9 +32393,23 @@ if ((this.save.quality === "auto" || this.normal) &&
           best = { layout: cand, x: candBest.x, y: candBest.y, score: candBest.score };
         // first width that sits completely clear wins;
         // narrower shapes are only for when wider ones
-        // cannot clear the tags at all
-        if (best && best.score[0] === 0 && best.score[1] === 0 &&
-            best.layout === cand)
+        // cannot clear the tags at all. On a phone a width
+        // whose best spot still covers more than the edge
+        // of the centre also keeps searching narrower
+        // shapes (cg-390centre-1227)
+        if (best && best.score[0] === 0 && best.layout === cand &&
+            (!phone
+              ? best.score[1] === 0
+              : centreRatioAt(best.x, best.y) <= 0.3 &&
+                candBw * candBh <=
+                  (cssH >= 800 ? 0.085 : 0.12) * cssW * cssH &&
+                // census part must be zero: the score may
+                // hold only the centre penalty and the
+                // small area term, never a covered HUD
+                // rect or card hiding inside the budget
+                best.score[1] <=
+                  centreAreaAt(best.x, best.y) * 320 +
+                    candBw * candBh * 2 + 1))
           break;
       }
       const chosen = best as {
@@ -32379,7 +32497,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       g.lineWidth = b.kind === "upgrade" && !info.done ? 3 : 2;
       roundRect(g, 1, 1, bw - 2, bh - 2, 17);
       g.stroke();
-      if (!this.perf && titleLines.length) {
+      if (!this.perf && titleLines.length && !layout.scopePill) {
         g.fillStyle = "#fff8e1";
         g.beginPath();
         g.arc(pad + 17, pad + 15, 18, 0, Math.PI * 2);
@@ -32406,8 +32524,23 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       g.font = `900 ${titlePx}px ${this.flat ? FONT : FONT_DISPLAY}`;
       for (const line of titleLines) {
-        g.fillText(line, pad + (this.perf ? 0 : 46), ty);
+        g.fillText(line, pad + (this.perf || layout.scopePill ? 0 : 46), ty);
         ty += titleLh;
+      }
+      if (layout.scopePill) {
+        // cg-390centre-1227: the scope pill shares the
+        // title row of the folded phone bubble
+        const pillY = pad + 1;
+        const scopeW = layout.scopePill.length * bodyPx + 18;
+        const scopeX = bw - pad - scopeW;
+        g.fillStyle = info.scope === "all" ? "#1b5e20" : "#01579b";
+        roundRect(g, scopeX, pillY, scopeW, 24, 12);
+        g.fill();
+        g.fillStyle = "#ffffff";
+        g.font = `900 ${bodyPx}px ${FONT}`;
+        g.textAlign = "center";
+        g.fillText(layout.scopePill, scopeX + scopeW / 2, pillY + 17.5);
+        g.textAlign = "left";
       }
       if (scopeLines.length) {
         // scope strip directly under the title, before the
