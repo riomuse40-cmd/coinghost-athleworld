@@ -53,6 +53,13 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
   const [betText, setBetText] = useState("");
   const [betError, setBetError] = useState("");
   const [autoAt, setAutoAt] = useState(0);
+  // the launch handler reads the auto-cashout choice from
+  // this ref, written in the same click that sets the
+  // state: a fast 設定→打ち上げ sequence must never
+  // launch with the previous choice because the re-render
+  // had not committed yet (measured 2026-12-28: rapid
+  // clicks crashed at 2.41x past a 1.5x auto-cashout)
+  const autoAtRef = useRef(0);
   const [phase, setPhase] = useState<"ready" | "flying" | "crashed" | "cashed">("ready");
   const [mult, setMult] = useState(1);
   const [msg, setMsg] = useState("賭け点を決めて打ち上げよう。墜落する前に降りるのが勝負");
@@ -215,7 +222,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
     // a little further out.
     s.crashAt = crashPointFor(Math.random(), power);
     s.bet = b;
-    s.autoAt = autoAt;
+    s.autoAt = autoAtRef.current;
     s.trail = [{ t: 0, m: 1 }];
     s.beepAt = 1.25;
     s.t0 = performance.now();
@@ -378,7 +385,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
             aria-pressed={autoAt === a}
             disabled={flying}
             className={chipCls(perf, autoAt === a)}
-            onClick={() => setAutoAt(a)}
+            onClick={() => { autoAtRef.current = a; setAutoAt(a); }}
           >
             {a === 0 ? "なし" : `${a}倍`}
           </button>
