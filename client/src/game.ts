@@ -9514,15 +9514,33 @@ export function buildWorld(): Scene {
       solids.push({
         x: 1520, y: F - 878, w: 96, h: 698, kind: "brick", icon: "glide",
       });
+      // the lower pair sits 60px lower than the first
+      // build (west 630 / east 540): standing on the
+      // east lip's spike-free edge at 540, a triple jump
+      // plus air dash topped out at 890 and settled on
+      // the 900 landing with no wings at all (beam
+      // search, 2026-12-27). At 570/480 the same chain
+      // tops out near 830, short of the landing, while
+      // the glide flare's slalom between the lips only
+      // widens. The lips still bonk a kick climb.
       for (const lip of [
-        { x: 1348, top: 630, w: 64 },
+        { x: 1348, top: 570, w: 64 },
         { x: 1348, top: 450, w: 64 },
-        { x: 1456, top: 720, w: 64 }, { x: 1456, top: 540, w: 64 },
+        { x: 1456, top: 720, w: 64 }, { x: 1456, top: 480, w: 64 },
       ]) {
         solids.push({
           x: lip.x, y: F - lip.top, w: lip.w,
           h: 22, kind: "brick", icon: "glide",
         });
+        // spikes cover the lip exactly; the edge is no
+        // foothold because grounded spike hits use the
+        // full body width and a lap's spike touch
+        // returns to the lap start (2026-12-27: standing
+        // at 720 on the east lip's edge, a jump chain
+        // settled on the 900 landing with no wings).
+        // Overhanging the spikes closed the flare
+        // slalom slot between the lips, so they stay
+        // lip-width.
         spikes.push({
           x: lip.x, y: F - lip.top - 26,
           w: lip.w, h: 26,
@@ -12385,11 +12403,14 @@ private bubbleCache: {
       }
     } else {
       // glide east, dive under the fin, flare to the landing.
-      // A missed slalom respawns on the cloud; like a human,
+      // A missed slalom dies on the spikes and respawns at
+      // the lap start (mid-lap spike rule); like a human,
       // the next attempt varies its timing instead of
       // replaying the identical inputs into the same spikes
       if (cx > 1200) a.nextWall = "east";
-      if (a.nextWall === "east" && h > 940 && cx < 950) {
+      if (a.nextWall === "east" &&
+          ((h > 940 && cx < 950) ||
+            (this.grounded && h < 60 && cx < 950))) {
         a.wi++; a.nextWall = "west";
       }
       const attempt = a.wi % 6;
@@ -12412,22 +12433,22 @@ private bubbleCache: {
           right = !left;
         }
         else if (h < 905) {
-          // slalom flare between the staggered lips:
-          // east of the fin lips, west of the column
-          // lips, alternating every 80px of climb
-          const tx = h < 430 || (h >= 520 && h < 630) ||
-            h >= 720 ? 1426 : 1402;
+          // slalom flare up the slot between the fin lips
+          // (west, ending 1412) and the column lips (east,
+          // starting 1456): hold the slot centre 1434 the
+          // whole climb (2026-12-27: the old alternating
+          // line crossed the lowered west lip's spike band
+          // at 570 and died every attempt)
+          const tx = 1434;
           jump = (cx < 1330 && h < 365) || Math.abs(cx - tx) < 12;
-          left = cx > tx + 6;
-          right = cx < tx - 6;
-          // bonked under a fin lip: dive east under the
-          // column lip's spike line, then flare again
-          if (tx === 1426 && cx < 1414 && h > 480 && h < 600) {
-            jump = false; down = true; left = false; right = true;
-          }
+          left = cx > tx + 2;
+          right = cx < tx - 2;
           // glide dash climbs paid from the dive bank:
-          // spend it in the slot between lips
-          if (jump && Math.abs(cx - tx) < 16 && this.dashCd <= 0)
+          // spend it in the slot between lips, only while
+          // the bank can pay (an empty-bank dash borrows a
+          // hop that must be repaid by sinking)
+          if (jump && Math.abs(cx - tx) < 16 && this.dashCd <= 0 &&
+              this.glideEnergy > 100)
             dash = true;
         } else {
           jump = h < 900;
@@ -24832,8 +24853,23 @@ if ((this.save.quality === "auto" || this.normal) &&
         // clearly after any descent, yet repeated dash
         // cycles can never net-climb a gate wall
         // (cg-gate-seal-1326/1410 keep holding).
-        if (this.glideEnergy > -this.glideOverdraft()) {
-          this.vy = Math.max(-1980, this.vy - 5200 * glideDashVertical * dt);
+        if (this.glideEnergy > -this.glideOverdraft() &&
+            this.glideDashDebt <= 0) {
+          // climb speed is capped by the bank that pays
+          // for it (2026-12-27): the uncapped acceleration
+          // reached -815px/s on a 34px bank in the 6F
+          // chimney, and the slow borrowed-hop decay
+          // below converted that momentum into ~150px of
+          // height nobody paid for — glide+dash climbed
+          // the rope chimney to its rest cloud with no
+          // rope (beam search over real physics). A full
+          // bank still climbs at ~1650px/s; a small bank
+          // rises gently and the total stays the bank
+          // plus the small borrowed hop.
+          const cap = 420 +
+            (this.glideEnergy + this.glideOverdraft()) * 2.2;
+          this.vy = Math.max(-cap,
+            this.vy - 5200 * glideDashVertical * dt);
           if (this.vy < 0)
             this.glideEnergy = Math.max(-this.glideOverdraft(),
               this.glideEnergy + this.vy * dt);
@@ -24993,7 +25029,15 @@ if ((this.save.quality === "auto" || this.normal) &&
             // glideDashDebt), because ↑+dash rising only
             // 18px read as vertical movement impossible
             // (2026-12-27)
-            const hop = Math.max(spend, 160);
+            // no second borrowed hop until the first is
+            // repaid by sinking (2026-12-27): cycling
+            // climb-dive-flare-dash inside the 6F chimney
+            // net-climbed it with no rope, because each
+            // dash borrowed again before the sink repaid
+            // the last hop. In open sky the sink between
+            // dashes repays it and the hop answers again.
+            const hop = Math.max(spend,
+              this.glideDashDebt > 0 ? 0 : 160);
             this.vy = this.vy < 0
               ? Math.min(this.vy, -hop * 3.0)
               : -hop * 3.0;
@@ -25742,7 +25786,11 @@ if ((this.save.quality === "auto" || this.normal) &&
           const [spa, spb] = this.win(this.idxSpikesX, cx - 700, cx + 60);
           for (let spi = spa; spi < spb && !overSpikes; spi++) {
             const sp = this.idxSpikes[spi] as Scene["spikes"][number];
-            overSpikes = cx > sp.x - 12 && cx < sp.x + sp.w + 12 &&
+            // 48px margin: a foothold beside a spiked lip
+            // is not a safe return point — returning there
+            // let the fox retry the lip edge forever and
+            // jump-chain the glide gate (2026-12-27)
+            overSpikes = cx > sp.x - 48 && cx < sp.x + sp.w + 48 &&
               Math.abs(this.py + PH - (sp.y + sp.h)) < 90;
           }
         }
@@ -25838,8 +25886,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       const [spa, spb] = this.win(this.idxSpikesX, this.px - 700, this.px + PW + 60);
       for (let spi = spa; spi < spb; spi++) {
         const sp = this.idxSpikes[spi] as Scene["spikes"][number];
+        // airborne, the hitbox shrinks 8px each side so
+        // grazing a bed's edge mid-jump forgives; grounded
+        // on a spiked lip there is no forgiving edge to
+        // stand on (2026-12-27, the 5F glide gate lips)
+        const shrink = this.grounded ? 0 : 8;
         if (
-          this.px + PW - 8 > sp.x && this.px + 8 < sp.x + sp.w &&
+          this.px + PW - shrink > sp.x &&
+          this.px + shrink < sp.x + sp.w &&
           this.py + PH > sp.y + 2 && this.py < sp.y + sp.h
         ) {
           this.triggerMotion("hurt");
