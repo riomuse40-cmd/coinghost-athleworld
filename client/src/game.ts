@@ -7020,38 +7020,43 @@ export const UPPER_ATHLETIC: UpperAthleticDef[] = [
       { x: 1080, h: 1110, w: 100, kind: "platform" },
     ],
     route: [[862, 1230], [1035, 1160], [1130, 1110], [1150, 1062]] },
-  { floor: 2, move: "高い柱の上へ三段ジャンプで登る",
-    pillar: { x: 940, top: 1452, w: 40 },
+  { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
+    pillar: { x: 1030, top: 1455, w: 116 },
     shelves: [],
-    route: [[800, 1062], [960, 1452], [1100, 1842],
-      [1100, 1950]] },
-  { floor: 3, move: "氷棚からダッシュで渡る",
+    route: [[800, 1062], [1088, 1455], [1095, 1860],
+      [1095, 1950]] },
+  { floor: 3, move: "西の氷棚から天井の下を長くダッシュで渡る",
     pillar: { x: 810, top: 1180, w: 56 },
     shelves: [],
-    route: [[800, 1062], [660, 1452], [1100, 1452, "dash"],
-      [1100, 1842], [1100, 1950]] },
-  { floor: 4, move: "雲棚から滑空で渡る",
+    route: [[800, 1062], [585, 1460], [1095, 1460, "dash"],
+      [1095, 1855], [1095, 1950]] },
+  { floor: 4, move: "西の高い雲棚から長く滑空して渡る",
     pillar: { x: 840, top: 1280, w: 44 },
     shelves: [],
-    route: [[800, 1062], [400, 1452], [1100, 1452, "glide"],
-      [1100, 1842], [1100, 1950]] },
-  { floor: 5, move: "雲棚から星屑ロープで登る",
+    route: [[800, 1062], [555, 1465], [1105, 1440, "glide"],
+      [1105, 1845], [1105, 1950]] },
+  { floor: 5, move: "柱から開口の雲棚へ星屑ロープで登る",
     pillar: { x: 960, top: 1480, w: 120 },
     shelves: [],
     route: [[700, 1480], [1020, 1480],
-      [1100, 1620, "rope"], [1100, 1880, "rope"],
+      [1100, 1635, "rope"], [1095, 1885, "rope"],
       [1100, 1950]] },
-  { floor: 6, move: "ダッシュで渡って星屑ロープで登る",
+  { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
     pillar: { x: 830, top: 1360, w: 44 },
     shelves: [],
-    route: [[800, 1062], [660, 1452], [1100, 1330, "dash"],
-      [1100, 1880, "rope"], [1100, 1950]] },
+    route: [[800, 1062], [625, 1445], [1105, 1325, "dash"],
+      [1105, 1875, "rope"], [1105, 1950]] },
 ];
 export const upperAthleticOf = (floor: number): UpperAthleticDef =>
   UPPER_ATHLETIC.find((d) => d.floor === floor) ??
   (UPPER_ATHLETIC[0] as UpperAthleticDef);
 
-// 上階への登りアスレ (2026-12-25 作り直し): the climb does
+// 上階への登りアスレ (2026-12-27 作り替え: 屋根から上は
+// 階ごとに棚の位置・幅・高さと横移動の形を変え、同じ
+// 棚並びを繰り返さない。1F西へ跳び移る石棚、2F細い柱
+// から斜めの三段、3F長い氷のダッシュ、4F長い滑空、
+// 5F開口の雲棚へのロープ、6F低い棚へのダッシュと高い
+// ロープ): the climb does
 // not end at a stair that moves the fox. From the stage
 // top (the enclosure roof and its shelves) the athletic
 // continues up through an opening in the next floor's
@@ -7078,73 +7083,73 @@ export interface ClimbAthleticDef {
   cache: { x: number; h: number }; // on a climb shelf
 }
 export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
-  { floor: 1, move: "広間の上の石棚を二段ジャンプで登り続ける",
+  { floor: 1, move: "広間の上の石棚を西へ跳び移って二段ジャンプで登る",
     sections: 3, gate: [522, 720],
     shelves: [
-      { x: 100, h: 1150, w: 240, kind: "platform" },
-      { x: -560, h: 1370, w: 520, kind: "platform" },
-      { x: -780, h: 1670, w: 160, kind: "platform" },
-      { x: -780, h: 1900, w: 160, kind: "platform" },
+      { x: 60, h: 1155, w: 290, kind: "platform" },
+      { x: -500, h: 1380, w: 440, kind: "platform" },
+      { x: -780, h: 1660, w: 160, kind: "platform" },
+      { x: -780, h: 1890, w: 160, kind: "platform" },
     ],
     route: [[528, 428, "double"], [522, 720, "double"],
       [320, 850, "double"], [164, 970, "double"],
-      [455, 1030, "double"], [220, 1150, "double"],
-      [-330, 1370, "double"], [-700, 1670, "double"],
-      [-700, 1900], [-700, 1950]],
-    cache: { x: -330, h: 1408 } },
-  { floor: 2, move: "柱の上から雲棚へ三段ジャンプで登る",
+      [455, 1030, "double"], [205, 1155, "double"],
+      [-280, 1380, "double"], [-700, 1660, "double"],
+      [-700, 1890], [-700, 1950]],
+    cache: { x: -280, h: 1418 } },
+  { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
     sections: 3, gate: [620, 880],
     shelves: [
-      { x: 1020, h: 1452, w: 160, kind: "cloud" },
-      { x: 1020, h: 1842, w: 160, kind: "cloud" },
+      { x: 1020, h: 1860, w: 150, kind: "cloud" },
     ],
     route: [[660, 428, "blocktop"], [620, 880], [380, 990],
-      [525, 1120], [800, 1062], [960, 1452], [1100, 1842],
-      [1100, 1950]],
-    cache: { x: 960, h: 1490 } },
-  { floor: 3, move: "天井の下をダッシュで渡って氷棚を登る",
+      [525, 1120], [800, 1062], [1088, 1455, "triple"],
+      [1095, 1860, "triple"],
+      [1095, 1950]],
+    cache: { x: 1088, h: 1493 } },
+  { floor: 3, move: "西の氷棚から天井の下を長くダッシュで渡って登る",
     sections: 3, gate: [620, 620],
     shelves: [
-      { x: 560, h: 1452, w: 200, kind: "ice" },
-      { x: 1020, h: 1452, w: 160, kind: "ice" },
-      { x: 1020, h: 1842, w: 160, kind: "ice" },
+      { x: 470, h: 1460, w: 230, kind: "ice" },
+      { x: 1020, h: 1460, w: 150, kind: "ice" },
+      { x: 1020, h: 1855, w: 150, kind: "ice" },
     ],
     route: [[180, 620], [620, 620, "dash"], [610, 980],
-      [800, 1062], [660, 1452], [1100, 1452, "dash"],
-      [1100, 1842], [1100, 1950]],
-    cache: { x: 660, h: 1490 } },
-  { floor: 4, move: "雲棚の間を滑空で渡って登る",
+      [800, 1062], [585, 1460], [1095, 1460, "dash"],
+      [1095, 1855], [1095, 1950]],
+    cache: { x: 585, h: 1498 } },
+  { floor: 4, move: "西の高い雲棚から長く滑空して東の雲棚へ渡る",
     sections: 3, gate: [668, 980],
     shelves: [
-      { x: 300, h: 1452, w: 200, kind: "cloud" },
-      { x: 1020, h: 1452, w: 160, kind: "cloud" },
-      { x: 1020, h: 1842, w: 160, kind: "cloud" },
+      { x: 460, h: 1465, w: 190, kind: "cloud" },
+      { x: 1020, h: 1440, w: 170, kind: "cloud" },
+      { x: 1020, h: 1845, w: 160, kind: "cloud" },
     ],
     route: [[64, 1080], [668, 980, "glide4"], [800, 1062, "stepup"],
-      [400, 1452], [1100, 1452, "glide"], [1100, 1842],
-      [1100, 1950]],
-    cache: { x: 400, h: 1490 } },
-  { floor: 5, move: "煙突と雲棚から星屑ロープで登る",
+      [555, 1465], [1105, 1440, "glide"], [1105, 1845],
+      [1105, 1950]],
+    cache: { x: 555, h: 1503 } },
+  { floor: 5, move: "煙突の柱から開口の雲棚へ星屑ロープで登る",
     sections: 3, gate: [240, 1520],
     shelves: [
-      { x: 1020, h: 1620, w: 160, kind: "cloud" },
-      { x: 1020, h: 1880, w: 160, kind: "cloud" },
+      { x: 1030, h: 1635, w: 140, kind: "cloud" },
+      { x: 1020, h: 1885, w: 150, kind: "cloud" },
     ],
     route: [[389, 620], [417, 1320, "chimney5"], [700, 1480],
-      [1020, 1480, "pillar5"], [1100, 1620, "rope"],
-      [1100, 1880, "rope"], [1100, 1950]],
+      [1020, 1480, "pillar5"], [1100, 1635, "rope"],
+      [1095, 1885, "rope"], [1095, 1950]],
     cache: { x: 1020, h: 1518 } },
-  { floor: 6, move: "ダッシュで渡って星屑ロープで登る",
+  { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
     sections: 3, gate: [660, 620],
     shelves: [
-      { x: 560, h: 1452, w: 200, kind: "platform" },
-      { x: 1020, h: 1330, w: 160, kind: "platform" },
-      { x: 1020, h: 1880, w: 160, kind: "platform" },
+      { x: 520, h: 1445, w: 210, kind: "platform" },
+      { x: 1020, h: 1325, w: 170, kind: "platform" },
+      { x: 1020, h: 1875, w: 150, kind: "platform" },
     ],
     route: [[220, 620], [660, 620, "dash"], [620, 1080],
-      [800, 1062], [660, 1452], [1100, 1330, "dash"],
-      [1100, 1880, "rope"], [1100, 1950]],
-    cache: { x: 1100, h: 1368 } },
+      [800, 1062], [625, 1445], [1105, 1325, "dash"],
+      [1105, 1875, "rope"], [1105, 1950]],
+    cache: { x: 625, h: 1483 } },
 ];
 export const climbAthleticOf = (floor: number): ClimbAthleticDef =>
   CLIMB_ATHLETIC.find((d) => d.floor === floor) ??
@@ -9820,15 +9825,25 @@ export function buildWorld(): Scene {
       // climb shelf itself; the old branch lanes beside
       // the climb are gone, so the climb has one line
       // and it is the floor's technique line.
-      if (c.id === 3 || c.id === 6)
+      if (c.id === 3 || c.id === 6) {
         solids.push({ x: 760, y: F - 1542, w: 260, h: 22,
           kind: "brick", route: "登り" });
+        // ceiling top is not a floor: walking it east
+        // would skip the dash under it (2026-12-27)
+        spikes.push({ x: 760, y: F - 1568, w: 260, h: 26 });
+      }
       // 4F: long ceiling over the glide gap — jump arcs
       // and a flat dash fall short, a dive under it and
-      // a flare up to the shelf crosses
-      if (c.id === 4)
+      // a flare up to the shelf crosses. Its top is
+      // spiked for the same reason: the launch shelf at
+      // 1465 hops onto the ceiling top and walks east
+      // past the glide without wings (measured
+      // 2026-12-27, glide OFF reached the next floor).
+      if (c.id === 4) {
         solids.push({ x: 500, y: F - 1542, w: 520, h: 22,
           kind: "brick", route: "登り" });
+        spikes.push({ x: 500, y: F - 1568, w: 520, h: 26 });
+      }
       routeTag = "報酬";
       const climbCache = climbAthleticOf(c.id).cache;
       caches.push({
@@ -9848,7 +9863,7 @@ export function buildWorld(): Scene {
     courseStarts.push({
       courseId: c.id, floorY: F,
       gateX: 820, startX: 740, spawnX: SPAWN_X,
-      goalX: c.id === 6 ? 1520 : c.id === 5 ? 1460 : 1440,
+      goalX: c.id === 6 ? 1508 : c.id === 5 ? 1511 : 1473,
       goalY: c.id === 6 ? F - 900 : c.id === 5 ? F - 900 : T,
       // the authored goal ledge plat() for this floor
       goalMinX: c.id === 6 ? 1400 : c.id === 5 ? 1406 : 1330,
@@ -12166,12 +12181,20 @@ private bubbleCache: {
       } else if (!this.grounded && this.vy > 60) {
         if (a.held) a.rel = 2; else jump = true;
       }
-    } else if (mode === "double") {
+    } else if (mode === "double" || mode === "triple") {
       // 1F登り: 西へ跳んで、開口の中で二段目を踏む
       left = dx < -10; right = dx > 10;
+      // 三段区間は高く上がってから横へ寄せる
+      // (2026-12-27: 早く東へ寄せて床スラブ下面に当たった)
+      if (mode === "triple" && dh > 180) {
+        left = cx > tx - 10;
+        right = cx < tx - 50;
+        // 柱の東面では真上に跳んでから西へ寄せる
+        if (cx > tx + 60) { left = false; right = false; }
+      }
       if (this.grounded && dh > 45 &&
           (th <= 1500 || cx < tx + 420)) jump = true;
-      else if (!this.grounded && dh > 24 && this.vy > -60 &&
+      else if (!this.grounded && dh > 24 && this.vy > -220 &&
           (th > 1500 ? cx < tx + 120 : cx < tx + 280 || dh < 140) &&
           this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
@@ -12485,6 +12508,23 @@ private bubbleCache: {
 
   private autoClimbInput(): Partial<AutoInput> {
     const a = this.auto as AutoState;
+    // 結界の東へ出てしまったら西へ跳んで戻る
+    // (2026-12-27: 2階登りで横位置1655・高さ348に
+    // 立ち、真西の経由点へ歩き続けて止まった)
+    if (this.autoLocalX(a.floor) > 1645) {
+      const jump = this.grounded ||
+        (!this.gliding && this.vy > -60 &&
+          this.airJumps < this.airJumpMax && !a.held);
+      a.held = jump;
+      return { left: true, jump };
+    }
+    // 屋根の東端に立ったら登り口の上まで西へ歩く
+    // (2026-12-27: 横位置1605・高さ1128で止まった)
+    if (this.autoHeight(a.floor) > 1000 &&
+        this.autoLocalX(a.floor) > 1150) {
+      a.held = false;
+      return { left: true };
+    }
     // the climb is physical all the way to the next
     // floor's ground (2026-12-25): follow CLIMB_ATHLETIC
     // route from the workshop entry; arrival is the
@@ -12502,6 +12542,16 @@ private bubbleCache: {
       ...climbAthleticOf(a.floor).route.map(
         (wp) => [wp[0], wp[1], wp[2]] as AutoWp),
     ];
+    if (a.floor >= 2 && a.floor !== 4 && a.floor !== 5 &&
+        this.grounded &&
+        this.autoHeight(a.floor) > 1000) {
+      const ri = route.findIndex(
+        (wp) => wp[1] >= 1000 && wp[1] <= 1100);
+      // 屋根へ落ちたら屋根の経由点から辿り直す
+      // (2026-12-27: 柱の東面に張り付いて止まった)
+      if (ri > 0 && (a.wi < ri ||
+          this.autoHeight(a.floor) < 1200)) a.wi = ri;
+    }
     return this.autoWaypointInput(route, 50, 30);
   }
 
@@ -16897,6 +16947,34 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (sp.x + sp.w < left || sp.x > left + width) continue;
         if (sp.y > fy + 60 || sp.y + sp.h < fy - bandH) continue;
         terrain.push({ x: sp.x, y: sp.y, w: sp.w, h: sp.h, k: "spike" });
+      }
+      // 動く棚・ばね・ゴール門も実画面にある物として地図へ
+      // 入れる (2026-12-27: 固体だけでは動く棚とばねが
+      // 地図から消え、ゴールも地図で確かめられなかった)。
+      // 動く棚は休止位置、ばねは台の矩形、ゴールは門の
+      // 矩形 (旗の端まで) で描く。
+      if (id < 9) {
+        for (const m of this.scene.movers) {
+          if (m.x0 + m.w < left || m.x0 > left + width) continue;
+          if (m.y0 > fy + 60 || m.y0 + 20 < fy - bandH) continue;
+          terrain.push({ x: m.x0, y: m.y0, w: m.w, h: 20, k: "mover" });
+        }
+        for (const sp of this.scene.springs) {
+          const sx = sp.x - 26, sy = sp.y - 18;
+          if (sx + 52 < left || sx > left + width) continue;
+          if (sy > fy + 60 || sy + 18 < fy - bandH) continue;
+          terrain.push({ x: sx, y: sy, w: 52, h: 18, k: "spring" });
+        }
+        const cs = this.scene.courseStarts.find(
+          (c) => c.courseId === id);
+        if (cs) terrain.push({
+          x: cs.goalX - 100, y: cs.goalY - 252,
+          w: 200, h: 252, k: "goal",
+        });
+        if (id === 8) terrain.push({
+          x: SUMMIT_GOAL_X - 100, y: TOP_Y - 252,
+          w: 200, h: 252, k: "goal",
+        });
       }
       this.miniCache.set(id, terrain);
     }
@@ -29086,6 +29164,10 @@ if ((this.save.quality === "auto" || this.normal) &&
   // light pillar in the middle, stone pillars at both
   // sides, checkered banner across the top, red
   // pennants flying outward, gold star on the lintel.
+  // The whole gate (flag tips at +-100) stands on the
+  // goal ledge itself on every course (2026-12-27:
+  // the old +-160 flags hung past the ledge edge and
+  // the gate read as floating beside the finish).
   // No text — the shape is the promise that this ledge
   // ends the lap. Pure flat shapes, so every quality
   // (tile-baked パフォーマンス included) shows the
@@ -29100,7 +29182,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     ctx.fillStyle = "rgba(255,243,196,0.30)";
     ctx.fillRect(gx - 16, gy - 252, 32, 252);
     // stone pillars with gold caps and bases
-    for (const sx of [gx - 108, gx + 88]) {
+    for (const sx of [gx - 95, gx + 75]) {
       ctx.fillStyle = "#37474f";
       ctx.fillRect(sx, gy - 196, 20, 196);
       ctx.fillStyle = "#546e7a";
@@ -29115,24 +29197,24 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     // lintel and the checkered banner under it
     ctx.fillStyle = "#263238";
-    ctx.fillRect(gx - 108, gy - 212, 216, 16);
+    ctx.fillRect(gx - 95, gy - 212, 190, 16);
     for (let row = 0; row < 2; row++)
       for (let col = 0; col < 12; col++) {
         ctx.fillStyle = (row + col) % 2 ? "#263238" : "#fff8e1";
-        ctx.fillRect(gx - 108 + col * 18, gy - 196 + row * 18, 18, 18);
+        ctx.fillRect(gx - 95 + col * 15.84, gy - 196 + row * 18, 15.84, 18);
       }
     // red pennants flying outward from both pillars
     ctx.fillStyle = "#c62828";
     ctx.beginPath();
-    ctx.moveTo(gx - 98, gy - 196);
-    ctx.lineTo(gx - 160, gy - 178);
-    ctx.lineTo(gx - 98, gy - 160);
+    ctx.moveTo(gx - 85, gy - 196);
+    ctx.lineTo(gx - 100, gy - 178);
+    ctx.lineTo(gx - 85, gy - 160);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(gx + 98, gy - 196);
-    ctx.lineTo(gx + 160, gy - 178);
-    ctx.lineTo(gx + 98, gy - 160);
+    ctx.moveTo(gx + 85, gy - 196);
+    ctx.lineTo(gx + 100, gy - 178);
+    ctx.lineTo(gx + 85, gy - 160);
     ctx.closePath();
     ctx.fill();
     // gold star crowning the lintel
