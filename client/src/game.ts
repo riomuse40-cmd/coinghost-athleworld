@@ -18088,14 +18088,16 @@ if ((this.save.quality === "auto" || this.normal) &&
         : this.opponentName || undefined);
     this.banner = won ? "勝利！" : "敗北…";
     // cg-duel-triple-1228: 3.2s was too short to read
-    // the result before the hall flight replaced it
+    // the result before the hall flight replaced it.
+    // cg-duel-play-third-1228: the hall flight at +4.6
+    // cut the 4.8s card short; fly after it ends.
     this.bannerUntil = this.time + 4.8;
     this.sfx(won ? "clear" : "die");
     this.toastCd = 0;
     this.toast(winner
       ? `${winner}の勝利！ ${detail} 集いの広間へ戻るよ`
       : `${detail} 集いの広間へ戻るよ`);
-    this.hallAt = this.time + 4.6;
+    this.hallAt = this.time + 4.9;
     this.emitHud();
   }
   private flyToHall() {
@@ -18645,7 +18647,7 @@ if ((this.save.quality === "auto" || this.normal) &&
               this.banner = `${e.actorName}の勝利！`;
               this.bannerUntil = this.time + 4.8;
               this.toast(`${e.actorName}が${k}回倒して勝った。集いの広間へ戻るよ`);
-              this.hallAt = this.time + 4.6;
+              this.hallAt = this.time + 4.9;
               return;
             }
           } else {
