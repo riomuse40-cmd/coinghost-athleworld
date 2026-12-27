@@ -7378,6 +7378,17 @@ export interface ExploreSectionDef {
   reward: [number, number];
   returnTo: [number, number];
   branch: ExploreShelf[];
+  // 分岐の石段 (2026-12-27): [x, h, w] stone steps at
+  // the fork where the ground road and the branch lane
+  // part — the stair climbs from the road to the branch
+  // lane's first shelf, and the paved ground road runs
+  // east under that shelf, so the entrance screen shows
+  // the road splitting two ways in terrain alone (the
+  // flat ground and floating shelves before it showed
+  // no fork and no reward direction). Empty only where
+  // the section opens with its own climb (6F section 3's
+  // chimney stands at the fork point).
+  fork: [number, number, number][];
   deadEnd: ExploreShelf[];
   returnLane: ExploreShelf[];
   steps: [number, number, number][];
@@ -7414,6 +7425,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
     for (let index = 0; index < 4; index++) {
       const [x0, x1] = bounds[index] as [number, number];
       let branch: ExploreShelf[] = [];
+      let fork: [number, number, number][] = [];
       let deadEnd: ExploreShelf[] = [];
       let returnLane: ExploreShelf[] = [];
       let steps: [number, number, number][] = [];
@@ -7487,6 +7499,18 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // shelves. At 390 wide (view 680) the first
         // shelf is whole and the second enters.
         const bw = Math.min(st.w, 240);
+        // 分岐の石段: two broad stone steps west of the
+        // first branch shelf (x0+390, h85), rising 30 then
+        // 58 from the ground road, so the upper way starts
+        // at the road itself instead of floating over it.
+        // The ground road passes east under the first
+        // shelf (underside h63, the fox is 44 tall), and
+        // coming home west the same steps are hopped down.
+        // 6F section 3 opens inside its chimney (walls at
+        // 11800/11932), so no steps stand there.
+        fork = id === 6 && index === 2 ? [] : [
+          [x0 + 60, 30, 150], [x0 + 210, 58, 150],
+        ];
         branch = [
           sh(x0 + 390, 85, bw),
           sh(x0 + 660, 245, Math.round(bw * 0.74)),
@@ -7545,7 +7569,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         mid: [x0 + 2400, st.high],
         reward,
         returnTo: [x0 + 300, 140],
-        branch, deadEnd, returnLane, steps, movers,
+        branch, fork, deadEnd, returnLane, steps, movers,
       });
     }
   }
@@ -7998,6 +8022,7 @@ interface Solid {
   // obstacle now fits inside its own floor, top flush with
   // the floor above at most, and exists unconditionally.
   route?: string; // 正規ルートの用途: 登り/探索/報酬/帰り道/施設/課程
+  fork?: boolean; // 分岐の石段: pale stone stair at a fork
   star?: boolean; // faint star platform of the route to the next stage
   climb?: boolean; // gold shelf of the climb over the enclosure roof
   entry?: boolean; // the wide drop-through cloud at a floor's entrance
@@ -8855,8 +8880,13 @@ export function buildWorld(): Scene {
     routeTag = "探索";
     const E = S + EXPLORE_W;
     const drop = EXPLORE_DROPS.find((d) => d.floor === id);
-    for (let x = S; x < E; x += 1300)
+    for (let x = S; x < E; x += 1300) {
       ground(x, F, Math.min(1300, E - x));
+      // the field's ground is the paved road east (drawn
+      // as paving in drawSolids), tagged so the road read
+      // never leaks onto a workshop floor
+      (solids[solids.length - 1] as Solid).route = "探索";
+    }
     solids.push({
       x: E - 18, y: F - FLOOR_H, w: 18, h: FLOOR_H, kind: "brick",
     }); // far outer wall of the field
@@ -8893,6 +8923,13 @@ export function buildWorld(): Scene {
         plat(S + x, F - h, w, kind, true);
       for (const [x, h, w] of sec.steps)
         solids.push({ x: S + x, y: F - h, w, h, kind: "brick" });
+      // 分岐の石段: solid stone, stood on and hopped over
+      // exactly as drawn, on the fork's own route tag
+      for (const [x, h, w] of sec.fork)
+        solids.push({
+          x: S + x, y: F - h, w, h, kind: "brick",
+          route: "探索", fork: true,
+        });
       for (const [x, h, dx, dy, w, period, phase] of sec.movers)
         patrol(S + x, F - h, dx, dy, w, period, phase);
     }
@@ -28802,6 +28839,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fillRect(s.x, s.y, s.w, s.h);
       ctx.fillStyle = s.climb ? "#e3c565" : th ? th.groundTop : "#e8ddc4";
       ctx.fillRect(s.x, s.y, s.w, s.climb ? 7 : 5);
+      if (s.kind === "ground" && s.route === "探索") {
+        // 探索の道: paved band with a dashed centre line,
+        // the same lower-way read as the illustrated road
+        ctx.fillStyle = "#c9a227";
+        ctx.beginPath();
+        for (let dx = Math.floor(s.x / 60) * 60 + 8;
+          dx < s.x + s.w; dx += 60)
+          ctx.rect(Math.max(dx, s.x), s.y + 7,
+            Math.min(dx + 34, s.x + s.w) - Math.max(dx, s.x), 3);
+        ctx.fill();
+      }
       if (s.h <= 40) {
         ctx.fillStyle = "rgba(0,0,0,0.45)";
         ctx.fillRect(s.x, s.y + s.h - 6, s.w, 6);
@@ -30954,6 +31002,33 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill();
         ctx.fillStyle = theme.trim;
         ctx.fillRect(gx0, s.y + 12, gx1 - gx0, 3.4);
+        if (s.route === "探索") {
+          // 探索の道 (2026-12-27): the field's ground is a
+          // paved road, not a plain slab edge — pale stone
+          // paving with slab joints and a dashed gold centre
+          // line running east, so at every fork the lower
+          // way reads as a road continuing under the branch
+          // shelves while the stone steps climb to them.
+          // Painted inside the walking surface band, so
+          // feet never sink into the picture.
+          ctx.fillStyle = blendHex(theme.platTop, "#e8ddc4", 0.55);
+          ctx.fillRect(gx0, s.y + 1, gx1 - gx0, 10);
+          ctx.fillStyle = "rgba(255,255,255,0.5)";
+          ctx.fillRect(gx0, s.y + 1, gx1 - gx0, 2.2);
+          ctx.fillStyle = "rgba(60,44,20,0.4)";
+          ctx.beginPath();
+          for (let jx = Math.floor(gx0 / 92) * 92 + 46;
+            jx < gx1; jx += 92)
+            ctx.rect(jx, s.y + 1, 3, 10);
+          ctx.fill();
+          ctx.fillStyle = "rgba(201,162,39,0.9)";
+          ctx.beginPath();
+          for (let dx = Math.floor(gx0 / 60) * 60 + 8;
+            dx < gx1; dx += 60)
+            ctx.rect(Math.max(dx, gx0),
+              s.y + 5, Math.min(dx + 34, gx1) - Math.max(dx, gx0), 2.6);
+          ctx.fill();
+        }
         // lit underside rim: the slab ends in a stone lip
         // with the floor's trim, readable from below
         ctx.fillStyle = blendHex(theme.deep, theme.ground, 0.25);
@@ -31037,6 +31112,28 @@ if ((this.save.quality === "auto" || this.normal) &&
             star4(ctx, sx, s.y + 7, 4.5);
         }
       } else if (s.kind === "brick") {
+        if (s.fork) {
+          // 分岐の石段: pale cut stone in the paving's own
+          // colours, a gold nosing on the tread edge, so
+          // the stair reads as the road's upper way and
+          // never as a dark crate beside it
+          const grad = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
+          grad.addColorStop(0, blendHex(theme.platTop, "#e8ddc4", 0.55));
+          grad.addColorStop(1, blendHex(theme.plat, "#e8ddc4", 0.18));
+          ctx.fillStyle = grad;
+          roundRect(ctx, s.x, s.y, s.w, s.h, 5);
+          ctx.fill();
+          ctx.fillStyle = "rgba(60,44,20,0.35)";
+          ctx.beginPath();
+          for (let jx = s.x + 46; jx < s.x + s.w - 8; jx += 46)
+            ctx.rect(jx, s.y + 8, 3, s.h - 8);
+          ctx.fill();
+          ctx.fillStyle = "#c9a227";
+          ctx.fillRect(s.x, s.y, s.w, 4);
+          ctx.fillStyle = "rgba(255,255,255,0.55)";
+          ctx.fillRect(s.x, s.y, s.w, 1.8);
+          continue;
+        }
         const stoneGrad = ctx.createLinearGradient(s.x, s.y, s.x + s.w, s.y + s.h);
         stoneGrad.addColorStop(0, theme.platTop);
         stoneGrad.addColorStop(0.5, theme.plat);
