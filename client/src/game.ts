@@ -10826,7 +10826,7 @@ export class Game {
 private bubbleCache: {
     key: string; bw: number; title: string[]; scope: string[];
     body: string[]; status: string[]; bh: number;
-    scopePill?: string; hint?: string;
+    scopePill?: string; hint?: string; tight?: boolean;
   } | null = null;
   private textWidths = new Map<string, number>();
   private ghostSprites = new Map<string, HTMLCanvasElement[]>();
@@ -31352,13 +31352,18 @@ if ((this.save.quality === "auto" || this.normal) &&
       scope: "floor" as const,
       scopeLabel: c.id <= 6 ? `${c.id}階だけ` : "秘回廊だけ",
     });
+    // cg-390zero-1227: the price status stays one short
+    // line (the folded phone bubble is two rows tall and
+    // must clear the screen centre); the longer detail
+    // rides in the explanation lines instead, so no words
+    // are lost when the bubble opens
     const afford = (cost: number, verb: string) =>
       this.purse() >= cost
-        ? `${fmtNum(cost)}枚・頭で叩くと${verb}`
+        ? `${fmtNum(cost)}枚・頭で叩いて${verb}`
         : `${fmtNum(cost)}枚・あと${fmtNum(cost - this.purse())}枚足りない`;
     const affordLog = (costLog: number, verb: string) =>
       this.canAffordLog(costLog)
-        ? `${fmtLog10(costLog)}枚・頭で叩くと${verb}`
+        ? `${fmtLog10(costLog)}枚・頭で叩いて${verb}`
         : `${fmtLog10(costLog)}枚・あと${this.shortfallText(costLog)}枚足りない`;
     if (b.kind === "upgrade") {
       const def = abilityById(b.ref);
@@ -31367,12 +31372,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       const stage = courseById(def.soldAt);
       const runs =
         cost !== null && this.purse() < cost
-          ? `・約${Math.ceil((cost - this.purse()) / Math.max(1, this.clearBase(stage.id)))}周分`
+          ? `あと約${Math.ceil((cost - this.purse()) / Math.max(1, this.clearBase(stage.id)))}周分のコインがいる`
           : "";
       return {
         title: `${def.name}の技`,
         label: def.name,
-        lines: [`${def.desc}。${def.how}`],
+        lines: [`${def.desc}。${def.how}`, ...(runs ? [runs] : [])],
         face: def.id,
         scope: "all",
         scopeLabel: "全階で使える",
@@ -31383,7 +31388,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         costLog: cost === null ? null : Math.log10(cost),
         status: owned
           ? "覚えている"
-          : `${afford(cost as number, "覚える")}${runs}`,
+          : afford(cost as number, "覚える"),
       };
     }
     if (b.kind === "perk") {
@@ -31407,7 +31412,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         done: false,
         cost,
         costLog,
-        status: affordLog(costLog, `段階${lv + 1}になる`),
+        status: affordLog(costLog, `段階${lv + 1}`),
       };
     }
     if (b.kind === "unit") {
@@ -31434,7 +31439,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         done: false,
         cost,
         costLog,
-        status: affordLog(costLog, `段階${lv + 1}になる`),
+        status: affordLog(costLog, `段階${lv + 1}`),
       };
     }
     if (b.kind === "ghostspeed") {
@@ -31461,7 +31466,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         done: false,
         cost,
         costLog,
-        status: affordLog(costLog, `段階${lv + 1}になる`),
+        status: affordLog(costLog, `段階${lv + 1}`),
       };
     }
     if (b.kind === "rebirth") {
@@ -31471,6 +31476,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         label: "転生",
         lines: [
           `人生をリセット。星の欠片1個で全コイン+20%（いま${fmtMul(this.rebirthMul())}）`,
+          gain > 0
+            ? `星の欠片+${fmtNum(gain)}個もらえる。頭で叩くと転生画面へ`
+            : "条件：星の欠片1個以上（紋章1つ、または生涯400万枚で1個）",
         ],
         face: "rebirth",
         scope: "all",
@@ -31482,8 +31490,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         costLog: null,
         status:
           gain > 0
-            ? `いま転生できる（星の欠片+${fmtNum(gain)}個）・頭で叩くと転生画面へ`
-            : "条件：星の欠片1個以上（紋章1つ、または生涯400万枚で1個）",
+            ? "いま転生できる・頭で叩く"
+            : "条件を満たすと転生できる",
       };
     }
     const c = courseById(Number(b.ref));
@@ -32074,19 +32082,28 @@ if ((this.save.quality === "auto" || this.normal) &&
     const ctx = this.ctx;
     const info = this.blockInfo(b);
     const phoneBubble = cssW < 560 && !this.perf;
+    // cg-390zero-1227: on a short phone (390x590 class)
+    // the band between the HUD and the screen centre's
+    // top edge is only ~53px tall, so every kind folds
+    // to a two-row header (title, price status) that
+    // fits that band with zero centre overlap; pressing
+    // it opens the full explanation. Taller phones keep
+    // the cg-390centre-1227 shapes untouched.
+    const shortPhone = phoneBubble && cssH < 736;
     // phone: wider and shorter. By a repeatable block the
     // bulk-buy panel already carries the title and scope
     // label, so the bubble keeps only the effect lines and
     // the price status — at full height it covered the
     // whole lower block row on a 390px phone (the band
     // between the two rows is only ~90px tall there).
-    const compact = phoneBubble && b.kind !== "upgrade" && b.kind !== "rebirth";
+    const compact = phoneBubble && !shortPhone &&
+      b.kind !== "upgrade" && b.kind !== "rebirth";
     // cg-390centre-1227: technique/rebirth bubbles fold on
     // a phone until pressed; the compact kinds already
     // show their whole short text, so they never fold
     const blockKey = `${b.kind}:${b.ref}:${b.floorY}`;
     this.bubbleFoldable = phoneBubble &&
-      (b.kind === "upgrade" || b.kind === "rebirth");
+      (shortPhone || b.kind === "upgrade" || b.kind === "rebirth");
     const folded = this.bubbleFoldable &&
       this.bubbleExpandedKey !== blockKey;
     const pad = phoneBubble ? 7 : 13;
@@ -32121,13 +32138,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     type BubbleLayout = {
       key: string; bw: number; bh: number;
       title: string[]; scope: string[]; body: string[]; status: string[];
-      scopePill?: string; hint?: string;
+      scopePill?: string; hint?: string; tight?: boolean;
     };
     const baseKey =
       `${b.kind}:${b.ref}:${this.save.quality}|${info.title}|` +
       `${info.scope}:${info.scopeLabel}:${info.scopeDetail}|` +
       `${info.status}|${info.lines.join("~")}` +
-      (folded ? "|fold" : this.bubbleFoldable ? "|open" : "");
+      (folded ? (shortPhone ? "|foldtight" : "|fold")
+        : this.bubbleFoldable ? "|open" : "");
     const layoutFor = (bw: number): BubbleLayout => {
       const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
         ctx.font = font;
@@ -32158,6 +32176,23 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (line) out.push(line);
         return out;
       };
+      if (folded && shortPhone) {
+        // cg-390zero-1227: two rows only — title with a
+        // 詳しく suffix, then the one-line price status —
+        // at the same type sizes, tighter row pitch, so
+        // the whole bubble fits the ~53px band above the
+        // screen centre on a 390x590 phone. The scope
+        // label and the explanation wait behind a press.
+        const title = wrap(`${info.title}・詳しく`,
+          `900 ${titlePx}px ${FONT}`, bw - 10);
+        const status = wrap(info.status, `900 ${statusPx}px ${FONT}`,
+          bw - 10);
+        return {
+          key: `${baseKey}:${bw}`, bw, title, scope: [], body: [],
+          status, hint: "押すと詳しい説明", tight: true,
+          bh: 10 + title.length * 19 + 1 + status.length * 18.5,
+        };
+      }
       if (folded) {
         // cg-390centre-1227: one header row — title with
         // a 詳しく suffix (the whole bubble is the press
@@ -32368,7 +32403,9 @@ if ((this.save.quality === "auto" || this.normal) &&
           : a[1] !== bScore[1] ? a[1] < bScore[1]
             : a[2] < bScore[2];
       const widths = phone
-        ? [...new Set((folded
+        ? [...new Set((folded && shortPhone
+            ? [224, 234, 270, 306, 330]
+            : folded
             ? [330, 348, 300, 374, 270, 306]
             : [330, 348, 374, 306, 270, 234])
             .map((w) => Math.min(w, cssW - 16))
@@ -32420,8 +32457,6 @@ if ((this.save.quality === "auto" || this.normal) &&
             Math.max(y, cssH * 0.25);
           return cox > 0 && coy > 0 ? cox * coy : 0;
         };
-        const centreRatioAt = (x: number, y: number) =>
-          centreAreaAt(x, y) / (candBw * candBh);
         const maxX = Math.max(8, cssW - candBw - 8);
         const maxY = Math.max(8, cssH - candBh - 8);
         const clampX = (x: number) =>
@@ -32478,13 +32513,13 @@ if ((this.save.quality === "auto" || this.normal) &&
         // first width that sits completely clear wins;
         // narrower shapes are only for when wider ones
         // cannot clear the tags at all. On a phone a width
-        // whose best spot still covers more than the edge
-        // of the centre also keeps searching narrower
-        // shapes (cg-390centre-1227)
+        // whose best spot still covers any of the centre
+        // also keeps searching narrower shapes
+        // (cg-390centre-1227, zero since cg-390zero-1227)
         if (best && best.score[0] === 0 && best.layout === cand &&
             (!phone
               ? best.score[1] === 0
-              : centreRatioAt(best.x, best.y) <= 0.3 &&
+              : centreAreaAt(best.x, best.y) === 0 &&
                 candBw * candBh <=
                   (cssH >= 800 ? 0.085 : 0.12) * cssW * cssH &&
                 // census part must be zero: the score may
@@ -32581,7 +32616,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       g.lineWidth = b.kind === "upgrade" && !info.done ? 3 : 2;
       roundRect(g, 1, 1, bw - 2, bh - 2, 17);
       g.stroke();
-      if (!this.perf && titleLines.length && !layout.scopePill) {
+      if (!this.perf && titleLines.length && !layout.scopePill &&
+          !layout.tight) {
         g.fillStyle = "#fff8e1";
         g.beginPath();
         g.arc(pad + 17, pad + 15, 18, 0, Math.PI * 2);
@@ -32596,7 +32632,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       g.textAlign = "left";
       g.textBaseline = "alphabetic";
-      let ty = pad + (this.perf ? 26 : 24);
+      // cg-390zero-1227: the tight two-row folded bubble
+      // paints at a 5px pad and tighter row pitch (same
+      // type sizes) to match its 48.5px layout height
+      const tPad = layout.tight ? 5 : pad;
+      let ty = layout.tight ? 20 : pad + (this.perf ? 26 : 24);
       if (!this.flat) {
         const tg = g.createLinearGradient(pad, 0, bw - pad, 0);
         tg.addColorStop(0, "#01579b");
@@ -32608,8 +32648,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
       g.font = `900 ${titlePx}px ${this.flat ? FONT : FONT_DISPLAY}`;
       for (const line of titleLines) {
-        g.fillText(line, pad + (this.perf || layout.scopePill ? 0 : 46), ty);
-        ty += titleLh;
+        g.fillText(line,
+          tPad + (this.perf || layout.scopePill || layout.tight ? 0 : 46),
+          ty);
+        ty += layout.tight ? 19 : titleLh;
       }
       if (layout.scopePill) {
         // cg-390centre-1227: the scope pill shares the
@@ -32648,15 +32690,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       g.fillStyle = "#37474f";
       g.font = `700 ${bodyPx}px ${FONT}`;
       for (const line of bodyLines) {
-        g.fillText(line, pad, ty);
+        g.fillText(line, tPad, ty);
         ty += lh;
       }
-      ty += 6;
+      ty += layout.tight ? 1 : 6;
       g.fillStyle = afford ? "#2e7d32" : "#c62828";
       g.font = `900 ${statusPx}px ${FONT}`;
       for (const line of statusLines) {
-        g.fillText(line, pad, ty);
-        ty += statusLh;
+        g.fillText(line, tPad, ty);
+        ty += layout.tight ? 18.5 : statusLh;
       }
       this.bubbleSprite = { key: spriteKey, c: sc };
     }
