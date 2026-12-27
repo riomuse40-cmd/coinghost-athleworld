@@ -25,16 +25,36 @@ if (typeof G.seasonalVisible === "function") {
   check("クリスマス期間は表示", on.length>=3 && on.every((d:any)=>d.season==="christmas"), `${on.length}件`);
   check("所持済みは期間外でも使える", all.every((d:any)=>G.seasonalVisible(d,new Date(2026,5,15),true)), "");
 }
-// 固定価格: 所持金・収入を変えても価格不変、表示=支払い
+// 固定価格: 所持金・収入を変えても価格不変、表示=支払い。
+// 購入判定は実行日の季節に依存させない: 時計を固定し、
+// 期間外（12/28）は全額でも拒否・支払0、期間内（12/25）
+// は表示価格どおり買えることを両方固定する。
+const RealDate = Date;
+let fakeNow: number | null = null;
+class FakeDate extends RealDate {
+  constructor(...a: any[]) {
+    super(...(a.length ? a : [fakeNow ?? RealDate.now()]));
+  }
+  static now() { return fakeNow ?? RealDate.now(); }
+}
+(globalThis as any).Date = FakeDate;
 const g = makeGame([]); g.save.shopUnlockedEver=true; g.save.cleared=[1,2];
 const xmasOutfit = G.OUTFITS.find((d:any)=>d.season==="christmas");
 if (xmasOutfit) {
   const p1=xmasOutfit.price;
+  fakeNow = new RealDate(2026, 11, 28, 12).getTime();
+  g.save.coins=p1; g.save.coinExp=0;
+  const closed=g.buyOutfit(xmasOutfit.id);
+  check("期間外は全額でも買えず支払0",
+    !closed && g.purse()===p1 && !g.save.ownedOutfits.includes(xmasOutfit.id),
+    `価格${p1} 所持金${g.purse()}`);
+  fakeNow = new RealDate(2026, 11, 25, 12).getTime();
   g.save.coins=10; const poor=g.buyOutfit(xmasOutfit.id);
   g.save.coins=999_000_000; g.save.lifeEarned=999_000_000;
   check("価格は所持金・収入で上がらない", xmasOutfit.price===p1 && !poor, `価格${p1}`);
   const before=g.purse(); const ok=g.buyOutfit(xmasOutfit.id);
   check("表示価格=支払い", ok && before-g.purse()===p1, `表示${p1} 支払${before-g.purse()}`);
+  fakeNow = null;
 } else check("クリスマス服装が存在", false, "なし");
 // 効果は環境レベル帯: 既存上位品の範囲内（跳躍・速度・コイン・武器DPS）
 const maxStat=(arr:any[],k:string)=>Math.max(...arr.filter((d:any)=>!d.season).map((d:any)=>d.stats?.[k]??0));

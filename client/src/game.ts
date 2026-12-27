@@ -38304,17 +38304,20 @@ if ((this.save.quality === "auto" || this.normal) &&
     } else if (hat.id === "seiya-boshi") {
       // クリスマスの三角帽: bent red cone, white fur brim
       // and pompom, gold star — the same hat the locker
-      // preview shows, because both use this painter
+      // preview shows, because both use this painter.
+      // The brim sits on the forehead (centre y=0.2): at
+      // y=2.5 its lower edge crossed the top of the eye
+      // in run/wallkick poses (clothes-patrol geometry).
       ctx.beginPath();
-      ctx.moveTo(-14, 2);
+      ctx.moveTo(-14, 0);
       ctx.quadraticCurveTo(-10, -16, 4, -30);
       ctx.quadraticCurveTo(10, -35, 15, -30);
-      ctx.quadraticCurveTo(10, -18, 13, 2);
+      ctx.quadraticCurveTo(10, -18, 13, 0);
       ctx.closePath();
       ctx.fill(); outline(1.8);
       ctx.fillStyle = hat.accent;
       ctx.beginPath();
-      ctx.ellipse(0, 2.5, 15.5, 4.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0.2, 15.5, 4.6, 0, 0, Math.PI * 2);
       ctx.fill(); outline(1.6);
       ctx.beginPath();
       ctx.arc(15, -30, 5, 0, Math.PI * 2);
