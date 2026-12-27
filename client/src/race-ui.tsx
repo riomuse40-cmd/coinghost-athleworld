@@ -1505,6 +1505,14 @@ export function RaceScreen(props: {
             </button>
             <button
               type="button"
+              aria-label="コース選択へ戻る"
+              onClick={() => { closePause(); setResult(null); setInGarage(true); }}
+              className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[17px] font-black text-white active:scale-[0.98]"
+            >
+              コース選択へ戻る
+            </button>
+            <button
+              type="button"
               aria-label="レースをやめて集いの広間へ戻る"
               onClick={() => { closePause(); props.onClose(); }}
               className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[17px] font-black text-white active:scale-[0.98]"
@@ -1537,12 +1545,16 @@ export function RaceScreen(props: {
                 </button>
               </div>
             </div>
+            <details className="mt-1">
+              <summary className="cursor-pointer text-[15.5px] font-black text-[#81d4fa]">
+                遊び方（ドリフト・滑空・コイン・ジャンプ台）
+              </summary>
             <p className="mt-1 text-[16px] font-bold text-white/85">
               8人対戦・3周。アイテムなし、勝負はドリフトとカイト滑空だけ。
               スタートは「2」が出たらドリフト（Shift）を押しっぱなしでスタートダッシュ。
               「3」から押すとエンストするから注意。
               ドリフトを溜めて（青→橙→紫）離すとブースト。直線でもカーブでも同じように溜まる。
-              道の外の茶色いダートでは減速する（ブースト中は緩い）。
+              道の外のダート（雪原では踏み固めた雪）では減速する（ブースト中は緩い）。
               青いグライダー台を駆け上がるとカイトが開いて滑空する。↓で急降下して加速、↑で上昇。
               道のコインは1枚ごとに最高速+1%（最大10枚で+10%）。
               ぶつかったり草地に出たりするとコインを落とす。
@@ -1550,6 +1562,7 @@ export function RaceScreen(props: {
               {best && <> ベスト {fmtTime(best.time)}・優勝{best.wins}回／{best.races}戦。</>}
               タイムアタックはひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
             </p>
+            </details>
             <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
               ガレージ：下のステージ・キャラクター・カート・タイヤ・カイトは全部コインで買える。
               値札の「◯枚で買う」を押すとすぐに購入して装備する。{props.rebirthUnlocked ? "買った物は転生しても消えない。" : "買った物は消えない。"}
@@ -1592,6 +1605,7 @@ export function RaceScreen(props: {
               </button>
             </div>
 
+            {mode === "ta" && (
             <div className="mt-3 rounded-3xl border-2 border-[#4fc3f7]/60 bg-[#10233d] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[19px] font-black text-[#81d4fa]">
@@ -1691,7 +1705,10 @@ export function RaceScreen(props: {
                   ))}
                 </ol>
               )}
-              <p className="mt-3 text-center text-[15px] font-black tabular-nums text-[#ffe082]">
+              </div>
+            )}
+            <div className="mt-3 rounded-3xl border-2 border-white/20 bg-[#10233d] p-4">
+              <p className="text-center text-[15px] font-black tabular-nums text-[#ffe082]">
                 参加費なし ・ 報酬 1位{fmtShort(raceReward(1, props.clearedCount))}枚
                 〜8位{fmtShort(raceReward(8, props.clearedCount))}枚
                 {mode === "ta" ? "（タイムアタックはベスト更新で3位ぶん）" : ""}
@@ -1715,6 +1732,10 @@ export function RaceScreen(props: {
                     ? `${raceTrackById(props.raceTrack).name} タイムアタックスタート！`
                     : `${raceTrackById(props.raceTrack).name} スタート！`}
               </button>
+              <p className="mt-2 text-center text-[14px] font-bold text-white/70">
+                カートの画質：{KART_QUALITY_OPTIONS.find((q) => q.id === props.kartQuality)?.name ?? props.kartQuality}
+                （設定画面と一時停止画面で変えられる）
+              </p>
             </div>
 
             <div className="mt-4 overflow-hidden rounded-3xl border-2 border-[#c9a227]/70 bg-[#141b3d]">
@@ -1980,7 +2001,7 @@ export function RaceScreen(props: {
 
             <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">タイヤ（コインで買える）</h3>
             <p className="text-[14.5px] font-bold text-white/70">
-              グリップ・最高速・ダート速度が変わる。ダート速度は茶色い土の上で出せる速さ（最高速に対する割合）。
+              グリップ・最高速・ダート速度が変わる。ダート速度は道の外の土や雪の上で出せる速さ（最高速に対する割合）。
               {props.rebirthUnlocked ? "買ったタイヤは転生しても消えない。" : "買ったタイヤは消えない。"}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">

@@ -426,7 +426,7 @@ function buildMountain(g: Geo, o: MountainOpts) {
     let emissive = o.emissive;
     // 段数が少ない画質では面の中心が高く出るので、
     // 雪の境を上げて上半分が真っ白にならないように
-    const snowAt = Math.max(o.snowLine, 1 - 0.62 / rings) +
+    const snowAt = Math.max(o.snowLine, 1 - 1.35 / rings) +
       0.085 * Math.sin(3 * th + ph3) +
       (hash(seed * 31 + i) - 0.5) * 0.07;
     if (f > snowAt) {
@@ -675,7 +675,7 @@ function buildWorldRange(
   if (!perf)
     g.ribbon(track, -ROAD_HALF * 2.7, ROAD_HALF * 2.7, -7.5, (i) =>
       inGlide(i) ? theme.water : null,
-      detail === 3 ? 0.36 : 0.12, detail === 3 ? 1 : 2, from, to);
+      detail === 3 ? 0.18 : 0.12, detail === 3 ? 1 : 2, from, to);
 
   // road bands: rumble, gold edge, asphalt, lane dashes.
   // Performance takes every second segment with flat
@@ -694,10 +694,18 @@ function buildWorldRange(
   // and it is exactly the |x| 1.02..1.38 zone where the
   // physics drags (see stepRace). No dirt on the glide
   // bridge — there the edge is the drop.
+  // cg-kart-triple-1227: 路肩の色はコースの地面に合わせる。
+  // 雪原に茶色い土、夜の山岳に明るい砂色は色彩がおかしく
+  // 見えた。踏み固めた雪・暗い土・港の砂で描き分ける
+  const dirtCols: [string, string] =
+    track.id === "ice" ? ["#b7c9d6", "#a7bccb"]
+    : track.id === "summit" ? ["#5d4c3c", "#514134"]
+    : track.id === "port" ? ["#a98a64", "#9a7c58"]
+    : ["#9a7b5f", "#8a6c52"];
   const dirt = (i: number) =>
     inGlide(i) ? null
-    : perf ? "#9a7b5f"
-    : alt(i) ? "#9a7b5f" : "#8a6c52";
+    : perf ? dirtCols[0]
+    : alt(i) ? dirtCols[0] : dirtCols[1];
   const dirtE = detail === 3 ? 0.04 : 0;
   g.ribbon(track, -ROAD_HALF * 1.38, -ROAD_HALF * 1.06, 0.005, dirt, dirtE, bandStep, from, to);
   g.ribbon(track, ROAD_HALF * 1.06, ROAD_HALF * 1.38, 0.005, dirt, dirtE, bandStep, from, to);
@@ -766,8 +774,8 @@ function buildWorldRange(
     const latIn = sc.side * ROAD_HALF * 0.96;
     const latOut = sc.side * ROAD_HALF * (sc.kind === "grand" ? 1.44 : 1.38);
     g.ribbon(track, Math.min(latIn, latOut), Math.max(latIn, latOut),
-      0.045, (i) => perf ? "#9a7b5f"
-        : alt(i) ? "#9a7b5f" : "#8a6c52",
+      0.045, (i) => perf ? dirtCols[0]
+        : alt(i) ? dirtCols[0] : dirtCols[1],
       0, bandStep, sFrom, sTo);
   }
   // ----- the glider pad （グライダー台） -----
@@ -998,16 +1006,31 @@ function buildWorldRange(
       if (!seg.chevron || seg.index < from || seg.index >= to) continue;
       const f = frameAt(track, seg.index * SEG_LEN);
       g.xf = xfAt(f, -seg.chevron * ROAD_HALF * 1.62);
-      g.cylinder(0, 2.2, 0, 0.16, 4.4, "#263238", 6);
-      g.box(0, 5.4, 0, 4.6, 2.6, 0.24, "#ffb300");
-      for (const off of [-1.1, 0.5]) {
-        const cxo = seg.chevron * off;
-        g.box(cxo - seg.chevron * 0.45, 5.95, -0.17, 1.5, 0.42, 0.1,
-          "#263238", 0);
-        g.box(cxo - seg.chevron * 0.45, 4.85, -0.17, 1.5, 0.42, 0.1,
-          "#263238", 0);
-        g.box(cxo + seg.chevron * 0.42, 5.4, -0.17, 0.42, 1.5, 0.1,
-          "#263238", 0);
+      if (detail === 1) {
+        // 軽量側は柱と矢印を平らな形で読めるようにし、
+        // 急カーブが増えたコースでも頂点数を増やさない
+        g.box(0, 2.2, 0, 0.32, 4.4, 0.32, "#263238");
+        g.box(0, 5.4, 0, 4.6, 2.6, 0.24, "#ffb300");
+        const cxo = seg.chevron * -0.3;
+        const stripe = (x: number, y: number, w: number, h: number) =>
+          g.quad([x - w / 2, y - h / 2, -0.17], [x + w / 2, y - h / 2, -0.17],
+            [x + w / 2, y + h / 2, -0.17], [x - w / 2, y + h / 2, -0.17],
+            "#263238");
+        stripe(cxo - seg.chevron * 0.45, 5.95, 1.5, 0.42);
+        stripe(cxo - seg.chevron * 0.45, 4.85, 1.5, 0.42);
+        stripe(cxo + seg.chevron * 0.42, 5.4, 0.42, 1.5);
+      } else {
+        g.cylinder(0, 2.2, 0, 0.16, 4.4, "#263238", 6);
+        g.box(0, 5.4, 0, 4.6, 2.6, 0.24, "#ffb300");
+        for (const off of [-1.1, 0.5]) {
+          const cxo = seg.chevron * off;
+          g.box(cxo - seg.chevron * 0.45, 5.95, -0.17, 1.5, 0.42, 0.1,
+            "#263238", 0);
+          g.box(cxo - seg.chevron * 0.45, 4.85, -0.17, 1.5, 0.42, 0.1,
+            "#263238", 0);
+          g.box(cxo + seg.chevron * 0.42, 5.4, -0.17, 0.42, 1.5, 0.1,
+            "#263238", 0);
+        }
       }
     }
   }
@@ -1178,9 +1201,9 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
             spacing * 0.8, spacing * 1.55),
           seg: detail === 3 ? 15 : 7,
           rings: detail === 3 ? 6 : 2,
-          baseCol: shadeHex(i % 2 === 0
+          baseCol: mixHex(i % 2 === 0
             ? theme.mountainNear : mixHex(theme.mountainNear,
-              theme.mountainFar, 0.35), -0.06),
+              theme.mountainFar, 0.35), theme.fog, 0.16),
           forestCol, rockCol,
           snowLine: mtnStyle.snowLine,
           forestMix: mtnStyle.forestMix, jag: mtnStyle.jag,
@@ -1234,7 +1257,7 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
           h: 22 + hash(i * 59 + trackSeed) * 22,
           baseR: 85 + hash(i * 53 + trackSeed) * 75,
           seg: 11, rings: 3,
-          baseCol: shadeHex(theme.ground[1], -0.1),
+          baseCol: mixHex(theme.ground[1], theme.fog, 0.12),
           forestCol, rockCol,
           snowLine: 2, forestMix: 0.9, jag: 0.5,
           emissive: 0.08, trees: 8,
@@ -1242,12 +1265,23 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
       }
       // 野原の区画: 地面の一枚板に畑の色の区切りを入れる
       const cell = 170;
-      const fieldCols = [
-        shadeHex(theme.ground[0], 0.05),
-        shadeHex(theme.ground[1], -0.08),
-        shadeHex(theme.ground[0], -0.12),
-        "#c2ab7d", "#93a06b",
-      ];
+      // 区画の色もコースに合わせる（雪原に麦色の畑、
+      // 夜の山岳に明るい砂色の板が浮いていた）
+      const fieldCols = track.id === "ice"
+        ? [shadeHex(theme.ground[0], 0.02),
+           shadeHex(theme.ground[1], -0.05),
+           "#cfe0ec", "#bcd2e2", "#e6eff6"]
+        : track.id === "summit"
+        ? [shadeHex(theme.ground[0], 0.04),
+           shadeHex(theme.ground[1], -0.08),
+           shadeHex(theme.ground[0], -0.14),
+           "#4c5a44", "#3d5248"]
+        : [
+            shadeHex(theme.ground[0], 0.05),
+            shadeHex(theme.ground[1], -0.08),
+            shadeHex(theme.ground[0], -0.12),
+            "#c2ab7d", "#93a06b",
+          ];
       for (let gx = -4; gx <= 4; gx++)
         for (let gz = -4; gz <= 4; gz++) {
           const x = cx + gx * cell + (hash(gx * 67 + gz * 71) - 0.5) * 30;
@@ -1276,12 +1310,12 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
           ox: best[0], oy: minY - 2.05, oz: best[1],
           rx: 1, rz: 0, tx: 0, tz: 1,
         };
-        far.cylinder(0, 0, 0, 118, 0.3, "#c9b48c", 24);
+        far.cylinder(0, 0, 0, 118, 0.3, track.id === "ice" ? "#d7e5ef" : track.id === "summit" ? "#4a4238" : "#c9b48c", 24);
         far.xf = {
           ox: best[0], oy: minY - 1.85, oz: best[1],
           rx: 1, rz: 0, tx: 0, tz: 1,
         };
-        far.cylinder(0, 0, 0, 104, 0.3, theme.water, 24, "y", 0.36);
+        far.cylinder(0, 0, 0, 104, 0.3, theme.water, 24, "y", 0.14);
       }
       // 林と家並み: 内側の空き地と外側に散らす。コース
       // から離れた場所だけに置く
@@ -1310,9 +1344,11 @@ export function buildWorld(track: TrackData, detail: number): WorldGeo {
           far.cylinder(0, 2.2 * sc, 0, 0.45 * sc, 4.4 * sc,
             "#5d4632", 5);
           far.cone(0, 7.6 * sc, 0, 3.4 * sc, 8.4 * sc,
-            shadeHex(theme.ground[0], -0.16 - hash(i * 109) * 0.14), 7);
+            shadeHex(mixHex(theme.ground[0], "#2e5238", 0.72),
+              -0.1 - hash(i * 109) * 0.14), 7);
           far.cone(0, 11.4 * sc, 0, 2.3 * sc, 6.2 * sc,
-            shadeHex(theme.ground[0], -0.06 - hash(i * 113) * 0.1), 7);
+            shadeHex(mixHex(theme.ground[0], "#2e5238", 0.6),
+              -0.04 - hash(i * 113) * 0.1), 7);
         }
       }
     }
@@ -2260,6 +2296,17 @@ export class Race3D {
     this.free(this.cloudBuf);
     this.cloudBuf = null;
     {
+      // 雲の色は空に合わせる。夜のコースで真っ白な雲が
+      // 浮き、夕方のコースでも白すぎた
+      const skyRgb = rgb(track.theme.sky[0] as string);
+      const skyLuma = skyRgb[0] * 0.299 + skyRgb[1] * 0.587 +
+        skyRgb[2] * 0.114;
+      const cloudTop = skyLuma < 0.22
+        ? mixHex("#ffffff", track.theme.sky[1] as string, 0.68)
+        : mixHex("#ffffff", track.theme.sun, 0.22);
+      const cloudSide = mixHex(cloudTop,
+        track.theme.sky[1] as string, 0.25);
+      const cloudBase = mixHex(cloudTop, "#8fa3b8", 0.35);
       const cloudCount = this.detail === 3 ? 22
         : this.detail === 2 ? 14 : this.detail === 1 ? 10 : 7;
       const g = new Geo();
@@ -2286,17 +2333,17 @@ export class Race3D {
           const puff = (dx: number, dy: number, dz: number,
             r: number, hex: string) =>
             g.sphere(dx, dy, dz, r, r * 0.62, r * 0.8, hex, cSeg, 5, 0.5);
-          puff(0, 0, 0, w * 0.62, "#ffffff");
-          puff(w * 0.52, -w * 0.06, w * 0.1, w * 0.44, "#ffffff");
-          puff(-w * 0.54, -w * 0.08, -w * 0.08, w * 0.4, "#f6f9fc");
-          puff(w * 0.14, w * 0.2, -w * 0.06, w * 0.42, "#ffffff");
-          puff(-w * 0.2, w * 0.14, w * 0.14, w * 0.34, "#f6f9fc");
+          puff(0, 0, 0, w * 0.62, cloudTop);
+          puff(w * 0.52, -w * 0.06, w * 0.1, w * 0.44, cloudTop);
+          puff(-w * 0.54, -w * 0.08, -w * 0.08, w * 0.4, cloudSide);
+          puff(w * 0.14, w * 0.2, -w * 0.06, w * 0.42, cloudTop);
+          puff(-w * 0.2, w * 0.14, w * 0.14, w * 0.34, cloudSide);
           g.sphere(0, -w * 0.16, 0, w * 0.78, w * 0.2, w * 0.5,
-            "#dde7f0", cSeg, 4, 0.5);
+            cloudBase, cSeg, 4, 0.5);
         } else {
-          g.sphere(0, 0, 0, w, w * 0.11, w * 0.42, "#ffffff", cSeg, 4, 0.32);
+          g.sphere(0, 0, 0, w, w * 0.11, w * 0.42, cloudTop, cSeg, 4, 0.32);
           g.sphere(w * 0.4, w * 0.04, 0, w * 0.6, w * 0.09, w * 0.34,
-            "#ffffff", cSeg, 4, 0.32);
+            cloudSide, cSeg, 4, 0.32);
         }
       }
       this.cloudBuf = this.upload(g);
@@ -2878,7 +2925,7 @@ export class Race3D {
       if (p.offroad && p.speed > 700 && Math.random() < 0.85 * spawnScale)
         this.spawn(rear(player, Math.random() < 0.5 ? -1 : 1),
           [(Math.random() - 0.5) * 4, 2.4, (Math.random() - 0.5) * 4],
-          p.surface === 1 ? "#a1887f" : "#a5d6a7", 1.3, 0.5, 2.4, 0.45);
+          p.surface === 1 ? (s.trackId === "ice" ? "#dbe9f2" : s.trackId === "summit" ? "#6d5a48" : "#a1887f") : "#a5d6a7", 1.3, 0.5, 2.4, 0.45);
       if (s.phase === "finished" && Math.random() < 0.7 * spawnScale) {
         const cols = ["#ffd54f", "#f48fb1", "#81d4fa", "#a5d6a7", "#ba68c8"];
         this.spawn(
