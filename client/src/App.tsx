@@ -4770,7 +4770,7 @@ export function App() {
         >
           <div className="cg-hud-top flex items-start justify-between gap-2 max-sm:w-full max-sm:items-center"
             style={hudFade(foxSy < 0.18)}>
-            <div className="flex min-w-0 shrink items-center gap-1.5 rounded-full bg-[#141c3d]/72 py-1.5 pl-2 pr-3.5 text-white ring-1 ring-[#ffd93b]/60 max-sm:gap-1 max-sm:py-1 max-sm:pl-1.5 max-sm:pr-2">
+            <div className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#141c3d]/72 py-1.5 pl-2 pr-3.5 text-white ring-1 ring-[#ffd93b]/60 max-sm:gap-1 max-sm:py-1 max-sm:pl-1.5 max-sm:pr-2">
               {hud?.quality !== "performance" && <span className="max-sm:hidden"><ItemIcon id="coin" size={22} /></span>}
               <span
                 className={`whitespace-nowrap font-extrabold tabular-nums leading-none ${hud?.quality === "performance" ? "text-[clamp(17px,4.6vw,22px)]" : hud?.quality === "pretty" ? "text-[clamp(16px,4.2vw,21px)]" : "text-[clamp(15px,4vw,19px)]"}`}
@@ -4780,7 +4780,7 @@ export function App() {
               </span>
               <span className="text-[12px] font-bold text-white/55 max-sm:hidden">枚</span>
             </div>
-            <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap justify-end gap-1.5 max-sm:flex-nowrap max-sm:gap-1">
+            <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap justify-end gap-1.5 max-sm:gap-1">
               {started && (
                 <button
                   type="button"
@@ -5142,7 +5142,7 @@ export function App() {
           type="button"
           aria-label="ミニマップから全体マップを開く"
           onClick={openMap}
-          style={started && !panelOpen ? {
+          style={started && !panelOpen && !hud?.inArena ? {
             // the minimap steps aside when the fox itself
             // is under it (a seal wall, an east climb
             // shelf): the fox is never hidden by the map
@@ -7151,7 +7151,7 @@ export function App() {
                         if (tab === "chat") setChatUnread(0);
                         if (tab === "ranking" || tab === "arena") void refreshRankings();
                       }}
-                      className={`whitespace-nowrap rounded-full px-0.5 py-2.5 text-[14.5px] font-black active:scale-[0.98] ${
+                      className={`whitespace-nowrap rounded-full px-0.5 py-2.5 text-[13px] font-black active:scale-[0.98] sm:text-[14.5px] ${
                         onlineTab === tab
                           ? "bg-[#1d2b45] text-white"
                           : "bg-[#eceff1] text-[#37474f]"

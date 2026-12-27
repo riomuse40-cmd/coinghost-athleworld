@@ -18087,13 +18087,15 @@ if ((this.save.quality === "auto" || this.normal) &&
             .map((b) => b.name).join("・")
         : this.opponentName || undefined);
     this.banner = won ? "勝利！" : "敗北…";
-    this.bannerUntil = this.time + 3.2;
+    // cg-duel-triple-1228: 3.2s was too short to read
+    // the result before the hall flight replaced it
+    this.bannerUntil = this.time + 4.8;
     this.sfx(won ? "clear" : "die");
     this.toastCd = 0;
     this.toast(winner
       ? `${winner}の勝利！ ${detail} 集いの広間へ戻るよ`
       : `${detail} 集いの広間へ戻るよ`);
-    this.hallAt = this.time + 3.0;
+    this.hallAt = this.time + 4.6;
     this.emitHud();
   }
   private flyToHall() {
@@ -18641,9 +18643,9 @@ if ((this.save.quality === "auto" || this.normal) &&
               mode.startsWith("team") ? 5 : 3;
             if (k >= target) {
               this.banner = `${e.actorName}の勝利！`;
-              this.bannerUntil = this.time + 3.2;
+              this.bannerUntil = this.time + 4.8;
               this.toast(`${e.actorName}が${k}回倒して勝った。集いの広間へ戻るよ`);
-              this.hallAt = this.time + 3.0;
+              this.hallAt = this.time + 4.6;
               return;
             }
           } else {
@@ -28065,10 +28067,26 @@ if ((this.save.quality === "auto" || this.normal) &&
       // under the buttons — gold is you, blue allies, red
       // enemies, orange everyone in a free-for-all
       {
-        const mw = 202;
-        const mh = 76;
+        // cg-duel-triple-1228: on a phone the DOM info
+        // column (place, weapon, HP bar) runs down the
+        // left to about y=160, so the arena map drops
+        // below it and narrows instead of covering the
+        // HP label; the title+score line shrinks to fit
+        // the panel instead of running off the right edge
+        const narrow = cssW < 560;
+        const mw = narrow ? 168 : 202;
+        const mh = narrow ? 64 : 76;
         const mx = cssW - mw - 12;
-        const my = 134;
+        const my = narrow ? 198 : 134;
+        const titleText = `${this.arenaMap().name} `;
+        const scoreText = this.matchScoreText();
+        let titleFs = 14.5;
+        ctx.font = `900 ${titleFs}px ${FONT}`;
+        const titleScoreW = ctx.measureText(titleText + scoreText).width;
+        if (titleScoreW > mw) {
+          titleFs = Math.max(10.5, Math.floor(titleFs * mw / titleScoreW * 2) / 2);
+          ctx.font = `900 ${titleFs}px ${FONT}`;
+        }
         const sx = mw / FLOOR_W;
         const sy = mh / 1000;
         const topY = ARENA_Y - 1000;
@@ -28091,11 +28109,11 @@ if ((this.save.quality === "auto" || this.normal) &&
           c2.lineWidth = 1.6;
           roundRect(c2, 0, 0, mw + 12, mh + 44, 12);
           c2.stroke();
-          c2.font = `900 14.5px ${FONT}`;
+          c2.font = `900 ${titleFs}px ${FONT}`;
           c2.textAlign = "left";
           c2.textBaseline = "middle";
           c2.fillStyle = "#e3c565";
-          c2.fillText(`${this.arenaMap().name} `, 6, 11);
+          c2.fillText(titleText, 6, 11);
           c2.fillStyle = "rgba(232,221,196,0.55)";
           for (const sol of this.arenaMapSolids ?? []) {
             c2.fillRect(
@@ -28128,7 +28146,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         };
         ctx.save();
         if (this.flat) {
-          const key = `${this.save.quality}|${legend === LEGEND_TEAM ? 1 : 0}|${this.fontEpoch}|${this.arenaMapId}`;
+          const key = `${this.save.quality}|${legend === LEGEND_TEAM ? 1 : 0}|${this.fontEpoch}|${this.arenaMapId}|${mw}|${titleFs}`;
           if (!this.arenaMapSprite || this.arenaMapSprite.key !== key) {
             const ss = 1.5;
             const [c, g] = makeCanvas((mw + 12) * ss, (mh + 44) * ss);
@@ -28145,12 +28163,12 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.restore();
         }
         // live score beside the cached title
-        ctx.font = `900 14.5px ${FONT}`;
+        ctx.font = `900 ${titleFs}px ${FONT}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#e3c565";
-        ctx.fillText(this.matchScoreText(),
-          mx + this.textW(`${this.arenaMap().name} `, ctx.font), my - 11);
+        ctx.fillText(scoreText,
+          mx + this.textW(titleText, ctx.font), my - 11);
         // same colour+shape language as the field markers:
         // ally blue circle, enemy red triangle, me a gold
         // diamond — the map reads without colour alone
@@ -28249,6 +28267,36 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fillText(text, cssW / 2, pillY + 22);
         ctx.restore();
       }
+      // cg-duel-triple-1228: spectating an empty arena
+      // said nothing, so the stands read as broken; say
+      // plainly that nobody is fighting yet
+      if (this.spectating && this.pvpFighters.size === 0) {
+        const text = "いま戦っている狐はいない";
+        ctx.save();
+        let fs = 16.5;
+        ctx.font = `900 ${fs}px ${FONT}`;
+        if (ctx.measureText(text).width + 36 > cssW - 16) {
+          fs = 13.5;
+          ctx.font = `900 ${fs}px ${FONT}`;
+        }
+        const tw = Math.min(cssW - 16,
+          ctx.measureText(text).width + 36);
+        // below the arena map on a phone, clear of the
+        // info column and the map alike
+        const pillY = cssW < 560 ? 316 : 148;
+        ctx.fillStyle = "rgba(49,27,77,0.85)";
+        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 42, 21);
+        ctx.fill();
+        ctx.strokeStyle = "#c9a227";
+        ctx.lineWidth = 2;
+        roundRect(ctx, cssW / 2 - tw / 2, pillY, tw, 42, 21);
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, cssW / 2, pillY + 22);
+        ctx.restore();
+      }
       // 3, 2, 1 — big and centre, only for the count
       if (this.countingDown()) {
         const n = Math.max(1, Math.min(3,
@@ -28294,7 +28342,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.restore();
     }
 
-    if (this.time < this.bannerUntil && this.banner) {
+    // cg-duel-triple-1228: the countdown already writes
+    // the mode label under the big number, so the banner
+    // pill carrying the same words stays off until the
+    // count ends instead of showing the label twice
+    if (this.time < this.bannerUntil && this.banner &&
+        !(this.countingDown() && this.banner === this.modeLabel())) {
       const remain = this.bannerUntil - this.time;
       ctx.save();
       ctx.globalAlpha = Math.min(1, remain / 0.4);
