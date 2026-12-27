@@ -149,6 +149,10 @@ type SideId = (typeof SIDE_GAMES)[number]["id"];
 // mean score (pachinko at its strongest launch setting,
 // the others under their hint/optimal play), so a good
 // session still profits and an average one does not.
+// Pusher's divisor rose 7900 -> 8000 on 2026-12-27
+// (play/gamble triple check): its measured return was
+// 97.7%, above the 92-97% band every other cabinet
+// sits in; 8000 returns about 96.3% at the same mean.
 // Pachinko's divisor came down 5100 -> 4950 on
 // 2026-12-22 (sim/gamble-thin-win-share-sim.ts): a seat
 // already aggregates 150 balls, so its multiplier
@@ -160,7 +164,7 @@ export const SIDE_DIVISORS: Record<string, number> = {
   roulette: 1000, horserace: 1000,
   wheel: 1000, scratch: 1000, bingo: 1000,
   blackjack: 1000, crash: 1000,
-  pachinko: 4950, pusher: 7900, poker: 1290,
+  pachinko: 4950, pusher: 8000, poker: 1290,
   highlow: 1410, dice: 1770, minislot: 665,
 };
 
@@ -829,7 +833,7 @@ export function GambleHall(props: GambleHallProps) {
       ))}
       <span className={`font-black tabular-nums text-[#f9a825] ${perf ? "text-[17px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`}
         role="status" aria-label={`いまの賭け金 ${canBet ? fmtLog10(betLog) : "0"}枚`}>
-        = {canBet ? `${fmtLog10(betLog)}枚` : "足りない"}
+        いまの賭け金 {canBet ? `${fmtLog10(betLog)}枚` : "足りない"}
       </span>
       <span className="flex w-full flex-wrap items-center gap-1.5 pt-1">
         <input

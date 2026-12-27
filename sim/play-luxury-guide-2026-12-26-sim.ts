@@ -178,7 +178,7 @@ check("縦一列にそろっても配当なし", col777.mul === 0, `${col777.mul
 const EXPECTED_DIVISORS: Record<string, number> = {
   roulette: 1000, horserace: 1000, wheel: 1000, scratch: 1000,
   bingo: 1000, blackjack: 1000, crash: 1000, pachinko: 4950,
-  pusher: 7900, poker: 1290, highlow: 1410, dice: 1770, minislot: 665,
+  pusher: 8000, poker: 1290, highlow: 1410, dice: 1770, minislot: 665,
 };
 check("脇台13台の精算割数が不変",
   !!hall?.SIDE_DIVISORS

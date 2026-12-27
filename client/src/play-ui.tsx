@@ -737,13 +737,13 @@ export function PlayScreen(props: PlayScreenProps) {
               <button
                 type="button"
                 aria-label="超高額コレクションへ（無量大数級のコインで買える宝物を見る）"
-                className={`rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[20px] text-white" : "bg-[linear-gradient(140deg,#2a0a4a_0%,#4a148c_60%,#7b1fa2_100%)] text-[19px] text-white ring-2 ring-[#c9a227]/70"
+                className={`rounded-2xl px-2 py-3 text-left font-black leading-tight ${
+                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[18px] text-white" : "bg-[linear-gradient(140deg,#2a0a4a_0%,#4a148c_60%,#7b1fa2_100%)] text-[16.5px] text-white ring-2 ring-[#c9a227]/70"
                 }`}
                 onClick={() => document.getElementById("play-collection")
                   ?.scrollIntoView({ behavior: "smooth", block: "start" })}
               >
-                超高額コレクション
+                <span className="whitespace-nowrap">超高額コレクション</span>
                 <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
                   無量大数〜無量大数^4級の宝物（{props.ownedPlayCollection.length}/{PLAY_COLLECTION.length}所持）
                 </span>
@@ -769,7 +769,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 </button>
               ))}
             </div>
-            <div className="cg-play-kinds mt-2 grid grid-cols-4 gap-2" role="tablist" aria-label="遊びの種類">
+            <div className="cg-play-kinds mt-2 grid grid-cols-3 gap-2 min-[560px]:grid-cols-4" role="tablist" aria-label="遊びの種類">
               {PLAY_KINDS.filter(
                 (k) => PLAY_PUBLISHED.has(k.kind) &&
                   PLAY_CATEGORY[k.kind] !== "gamble" &&
@@ -798,12 +798,14 @@ export function PlayScreen(props: PlayScreenProps) {
                   <span aria-hidden className={`block ${perf ? "text-[22px]" : "text-[20px] leading-none"}`}>
                     {KIND_SYMBOL[k.kind] ?? "★"}
                   </span>
+                  <span className="block [word-break:keep-all]">
                   {k.kind === "blackjack" ? "21"
                     : k.kind === "mines" ? "地雷探し"
                     : k.kind === "highlow" ? "ハイロー"
                     : k.kind === "shooting" ? "シューティング"
                     : k.kind === "dice" ? "ダイス"
                     : k.name.replace("星屑", "").replace("星", "")}
+                  </span>
                   <span className={`hidden font-bold sm:block ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
                     {k.tagline}
                   </span>

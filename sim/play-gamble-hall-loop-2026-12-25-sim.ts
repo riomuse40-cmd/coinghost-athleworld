@@ -49,7 +49,7 @@ check("還元率はどの台の画面にも出さない",
 const divisors: Record<string, number> = {
   roulette: 1000, horserace: 1000, wheel: 1000, scratch: 1000,
   bingo: 1000, blackjack: 1000, crash: 1000, pachinko: 4950,
-  pusher: 7900, poker: 1290, highlow: 1410, dice: 1770,
+  pusher: 8000, poker: 1290, highlow: 1410, dice: 1770,
   minislot: 665,
 };
 check("精算基準点は台ごとに座席表示と同じ表",
