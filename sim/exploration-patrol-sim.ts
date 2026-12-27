@@ -122,6 +122,15 @@ const place = (g: any, x: number, F: number) => {
   g.px = x - 17; g.py = F - 44; g.vx = 0; g.vy = 0;
   g.facing = 1; g.grounded = true;
   g.airJumps = 0; g.gliding = false;
+  // a fresh arrival at the segment start: no rope still
+  // tied to the previous segment's wall (it yanked the
+  // 6F branch climb back west into the gate chimney,
+  // 2026-12-27), no dash/glide momentum, and the spike
+  // return point is where the fox stands, as it is for
+  // a player who walked here
+  g.ropeAnchor = null; g.ropeLen = 0;
+  g.dashTime = 0; g.glideEnergy = 0; g.glideDashDebt = 0;
+  g.lastSafe = { x: g.px, y: g.py };
   g.camX = g.px - 300; g.camY = g.py - 400;
   g.viewW = 900; g.viewH = 700;
 };
@@ -242,13 +251,34 @@ function driveTo(
         ropeDone = true;
         rdir = Math.abs(targetX - cx) < 16 ? 0
           : Math.sign(targetX - cx);
+      } else if (g.ropeAnchor && g.ropeLen <= 70 &&
+          h > topH - 210) {
+        // wound up under the rest cloud that caps the
+        // shaft: the rope stops a body length under its
+        // anchor, so let go and spend the air jumps over
+        // the cloud top — the generic steering below
+        // taps them (2026-12-27: waiting for h>topH-45
+        // looped forever under the cloud, since no
+        // anchor above it is reachable from inside)
+        attack = ropeRel === 0;
+        if (attack) { ropeRel = 8; ropeDone = true; }
+        rdir = Math.abs(targetX - cx) < 16 ? 0
+          : Math.sign(targetX - cx);
       } else if (g.ropeAnchor) {
         jump = true;
         rdir = cx > centerX + 7 ? -1 : cx < centerX - 7 ? 1 : 0;
         if (g.ropeLen <= 100) {
+          // let go and re-throw higher with ↑ still held
+          // and no side key, so the throw goes straight
+          // up the shaft (2026-12-27: the rope hooks any
+          // terrain now, and a diagonal throw catches the
+          // side wall's low face and never climbs — the
+          // 5F/6F pedestal and return walks stopped at
+          // the chimney foot). A player holds ↑ through
+          // the whole climb and taps F to re-throw.
           attack = ropeRel === 0;
           if (attack) ropeRel = 8;
-          jump = false;
+          rdir = 0;
         }
       } else if (g.grounded) {
         jump = true;
@@ -256,7 +286,9 @@ function driveTo(
       } else {
         attack = ropeRel === 0;
         if (attack) ropeRel = 8;
-        rdir = cx > centerX + 7 ? -1 : cx < centerX - 7 ? 1 : 0;
+        // ↑ held, no side key: straight up the shaft
+        jump = true;
+        rdir = 0;
       }
       prevJump = jump;
       const runRope = () => step(g, {
@@ -522,12 +554,87 @@ function climbFind(
 ): { ok: boolean } {
   const targetH = F - targetY;
   const climbTo = (tx: number, ty: number, sec: number) => {
+    // a shelf more than a triple jump (~320px) over the
+    // feet is climbed the way a player with the rope
+    // does it: stand under it, jump, throw ↑ straight
+    // up at its underside, hold ↑ to climb, let go over
+    // the top and settle onto it (2026-12-27: the upper
+    // road finds on floors 2/4/7/8 sit over shelves
+    // 380-520px over the ground route, and the jump-only
+    // pilot bounced under them for the whole hop budget;
+    // the reach proof already flies with every technique
+    // owned, and the gate-negative checks below still
+    // refuse without the floor's technique)
+    if (g.grounded && g.py + 44 - ty > 330 &&
+        (g.save.upgrades.rope ?? 0) > 0 &&
+        !g.save.techOff.includes("rope")) {
+      let attackCd = 0;
+      for (let i = 0; i < 60 * 20; i++) {
+        if (until()) return true;
+        const cx = g.px + 17, feet = g.py + 44;
+        if (g.grounded && Math.abs(feet - ty) < 8 &&
+            Math.abs(cx - tx) < 60) return true;
+        if (attackCd > 0) attackCd--;
+        let jump = false, attack = false, dir = 0;
+        if (g.ropeAnchor) {
+          jump = true; // hold ↑: climb, never jump off
+          if (g.ropeLen <= 70 && feet < ty + 150) {
+            // wound up under the shelf: let go with the
+            // climb momentum and spend the air jumps over
+            // the top, as a player does — the rope alone
+            // stops a body length under its anchor
+            attack = attackCd === 0;
+            if (attack) attackCd = 8;
+            dir = Math.abs(tx - cx) < 16 ? 0
+              : Math.sign(tx - cx);
+          } else if (g.ropeLen <= 90) {
+            attack = attackCd === 0; // re-throw higher
+            if (attack) attackCd = 8;
+          } else {
+            dir = Math.abs(tx - cx) < 24 ? 0
+              : Math.sign(tx - cx);
+          }
+        } else if (g.grounded && Math.abs(tx - cx) > 40 &&
+            feet > ty + 330) {
+          dir = Math.sign(tx - cx); // walk under the shelf
+        } else if (g.grounded) {
+          jump = true;
+        } else if (feet > ty - 6) {
+          jump = true; // ↑ held, no side key: straight up
+          attack = attackCd === 0;
+          if (attack) attackCd = 8;
+        } else {
+          dir = Math.abs(tx - cx) < 16 ? 0
+            : Math.sign(tx - cx);
+        }
+        const run = () => step(g, {
+          left: dir < 0, right: dir > 0, jump, attack,
+        });
+        if (ledger) watchGrants(g, ledger, run); else run();
+        if (process.env.SIM_TRACE && i % 10 === 0)
+          console.error("ropeclimb", i, Math.round(cx),
+            Math.round(F - feet), Math.round(g.vy),
+            g.grounded, !!g.ropeAnchor,
+            Math.round(g.ropeLen ?? 0), dir, jump, attack);
+        // released under/over the shelf: settle with the
+        // ordinary steering below (air jumps over the top)
+        if (!g.ropeAnchor && !g.grounded &&
+            g.py + 44 < ty + 150 && i > 30) break;
+      }
+    }
     let jumpHold = 0, tapCd = 0;
     for (let i = 0; i < 60 * sec; i++) {
       if (until()) return true;
       const cx = g.px + 17, feet = g.py + 44;
       if (g.grounded && Math.abs(feet - ty) < 8 &&
           Math.abs(cx - tx) < 60) return true;
+      // entered this shelf airborne (fell off the one
+      // before) and landed under it: take the rope
+      // climb above instead of bouncing under it
+      if (g.grounded && feet - ty > 330 && i > 30 &&
+          (g.save.upgrades.rope ?? 0) > 0 &&
+          !g.save.techOff.includes("rope"))
+        return climbTo(tx, ty, sec);
       const dir = Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx);
       let jump = false;
       if (tapCd > 0) tapCd--;
@@ -552,12 +659,18 @@ function climbFind(
     }
     return until();
   };
+  const visited = new Set<any>();
   for (let hop = 0; hop < 28 && !until(); hop++) {
     const cx = g.px + 17, feetH = F - (g.py + 44);
     // the lowest shelf above the feet: stepping stones
-    // in order up to the find's own shelf
+    // in order up to the find's own shelf. A shelf
+    // already tried is not tried again — falling off
+    // the h322 approach shelf and re-climbing it looped
+    // the whole hop budget under the upper road finds
+    // (2026-12-27); the next shelf up is then taken
+    // directly, by rope where jumps fall short
     const candidates = g.scene.solids
-      .filter((sol: any) => sol.oneWay &&
+      .filter((sol: any) => sol.oneWay && !visited.has(sol) &&
         ["cloud", "platform", "ice"].includes(sol.kind) &&
         F - sol.y > feetH + 70 &&
         F - sol.y <= targetH + 90 &&
@@ -574,6 +687,7 @@ function climbFind(
         Math.round(feetH), "shelf", shelf &&
         [shelf.x, F - shelf.y, shelf.w, shelf.kind]);
     if (!shelf) break;
+    visited.add(shelf);
     climbTo(Math.min(Math.max(targetX, shelf.x + 40),
       shelf.x + shelf.w - 40), shelf.y, 25);
   }
