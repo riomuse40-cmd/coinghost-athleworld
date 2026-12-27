@@ -6972,6 +6972,8 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     shelves: [
       { x: 24, h: 620, w: 180, kind: "cloud" },
       { x: 300, h: 620, w: 178, kind: "cloud" },
+      // 煙突の休み雲: 煙突の内幅 (324..434) ちょうど。
+      // 表で広げても柱面で切り取られる (2026-12-27確認)。
       { x: 324, h: 1320, w: 110, kind: "cloud" },
       { x: 24, h: 1520, w: 410, kind: "cloud" },
       { x: 600, h: 1480, w: 200, kind: "cloud" },
@@ -7045,7 +7047,7 @@ export const UPPER_ATHLETIC: UpperAthleticDef[] = [
     pillar: { x: 830, top: 1360, w: 44 },
     shelves: [],
     route: [[800, 1062], [625, 1445], [1105, 1325, "dash"],
-      [1105, 1875, "rope"], [1105, 1950]] },
+      [1080, 1860, "rope"], [1080, 1950]] },
 ];
 export const upperAthleticOf = (floor: number): UpperAthleticDef =>
   UPPER_ATHLETIC.find((d) => d.floor === floor) ??
@@ -7144,11 +7146,17 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     shelves: [
       { x: 520, h: 1445, w: 210, kind: "platform" },
       { x: 1020, h: 1325, w: 170, kind: "platform" },
-      { x: 1020, h: 1875, w: 150, kind: "platform" },
+      // 最後の棚 (2026-12-27 3重確認): 1325から550px
+      // 上の幅150棚は、ロープを巻き切って振れて離れる
+      // 着地が狭く、実キー操縦が棚下で振れ続けた。
+      // 西へ30px広げ15px下げ、着地の余裕を作る。
+      // 上昇535pxは三段ジャンプの到達 (約505px) を
+      // 超えるので、ロープ必須の形は変わらない。
+      { x: 990, h: 1860, w: 180, kind: "platform" },
     ],
     route: [[220, 620], [660, 620, "dash"], [620, 1080],
       [800, 1062], [625, 1445], [1105, 1325, "dash"],
-      [1105, 1875, "rope"], [1105, 1950]],
+      [1080, 1860, "rope"], [1080, 1950]],
     cache: { x: 625, h: 1483 } },
 ];
 export const climbAthleticOf = (floor: number): ClimbAthleticDef =>
@@ -7724,11 +7732,19 @@ export function cameraCompartmentBounds(args: {
       CAMERA.topCap,
       (F - (args.py + PH) - CAMERA.topStart) *
         CAMERA.topSlope)),
+    // 狐が次階の帯 (h1950超) へ入ったら上限も狐に
+    // 付いて上がる (2026-12-27 3重確認): 5F煙突を
+    // ロープで登り過ぎると区画は5Fのまま狐だけが
+    // 上限 F-2350 を越え、画面上端へ張り付いた
+    // (screenY 0.00)。通常の登り (h1950以下) では
+    // この項は効かず、上の階は見えないまま。
+    // (下の代入で y0 を上書きする)
     // the clamp may use the deep terrace slab
     // (340px) but never reach the floor below
     y1: F + CAMERA.bottom,
     sealL: false, sealR: false,
   };
+  b.y0 = Math.min(b.y0, args.py + PH / 2 - 420);
   // 結界区画でカメラを狭めない (2026-12-27 ユーザー判定):
   // 区画幅902より見える幅1240が広く、はみ出しを不透明な
   // 壁面で覆う形が格子状の壁・巨大な黒い壁に見え、区画
@@ -19706,6 +19722,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.input.jump && !this.input.down) {
       // 巻き取り: 長さを縮め、体も掛け先へ引き上げる
+      // (2026-12-27 3重確認: 720へ上げる案は5F登りの
+      // 実キー通しが停滞したため不採用、620のまま)
       this.ropeLen = Math.max(64, this.ropeLen - 620 * dt);
       const dx0 = a.x - cx, dy0 = a.y - cy;
       const d0 = Math.max(1, Math.hypot(dx0, dy0));
@@ -27473,8 +27491,14 @@ if ((this.save.quality === "auto" || this.normal) &&
         // prediction starts the same gentle pull earlier;
         // a plain jump's predicted apex stays in the band,
         // so it still never moves the frame.
+        // ロープ巻き取りは620px/sで体を引き上げる
+        // (2026-12-27 3重確認): 予測0.05秒・追従上限
+        // 460px/sでは巻き取りに追いつかず、5F登りで
+        // 狐が画面上端 (screenY 0.00) へ張り付いた。
+        // 予測を長くし、縦だけ巻き取りより速く追う。
+        // 横の不感帯はそのままなので振れで画面は揺れない。
         let predY = fy + this.vy * (this.ropeAnchor
-          ? 0.05 : Math.max(0.12, this.frameDt * 2.6));
+          ? 0.16 : Math.max(0.12, this.frameDt * 2.6));
         // a rising fox's apex is known from its speed:
         // at the closer scale a triple jump's apex is
         // above the whole frame, so the pull has to
@@ -27529,7 +27553,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // plain jump never leaves the band, so the hall
       // framing stays still exactly as before.
       const pullRate = this.ropeAnchor
-        ? 2.4 + Math.min(1.2, overshoot / 220)
+        ? 3.4 + Math.min(2.2, overshoot / 140)
         : fastY ? 3.2
         : 2.8 + Math.min(2.6, overshoot / 110);
       const k = 1 - Math.exp(-this.frameDt * pullRate);
@@ -27538,7 +27562,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       // frame to move at fox speed, and a roof fall is
       // carried the rest of the way by the margin
       // correction below at its own capped rate
-      const cap = ((this.ropeAnchor ? 460
+      const cap = ((this.ropeAnchor ? 860
           : fastY ? 900 : 560) +
         Math.min(260, overshoot * 1.6)) * this.frameDt;
       const dy = (wantY - this.camY) * k;

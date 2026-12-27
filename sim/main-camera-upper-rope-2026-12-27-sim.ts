@@ -78,14 +78,19 @@ function frame(g: any, inp: any) {
   check("建物へ発動できる", g.tryRope() && !!g.ropeAnchor, "");
 }
 {
-  // 足場: 1F登り棚 (x100..340+広げ, h1150) の下から上向き
+  // 足場: 1F登り棚の下から上向き。真上にある一番
+  // 近い棚は h970 棚 (x24..304) で、その下面
+  // (700-970+22=-248) に掛かるのが正しい
+  // (2026-12-27 3重確認: 旧期待 h1150 棚は、その
+  // 手前に h970 棚が入った地形変更で古くなっていた。
+  // 遠い棚へ素通りして掛かる方が不具合になる)。
   const g: any = makeGame(ALL);
   place(g, 1, 220, 900);
   g.grounded = false;
   g.input = { ...g.input, jump: true };
   const t = g.ropeTarget();
   check("足場へ狙いどおり掛かる",
-    !!t && Math.abs(t.y - (700 - 1150)) < 60,
+    !!t && Math.abs(t.y - (700 - 970 + 22)) < 30,
     `掛け先=${JSON.stringify(t && [Math.round(t.x), Math.round(t.y)])}`);
 }
 {
