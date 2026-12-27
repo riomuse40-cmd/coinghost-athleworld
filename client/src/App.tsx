@@ -3916,17 +3916,20 @@ export function App() {
           const current = slot === saveSlot;
           const confirm = slotConfirm?.slot === slot ? slotConfirm.kind : null;
           return (
-            <div key={slot} className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 ${dark ? "bg-white/10" : "bg-white"} ${current ? "ring-[3px] ring-[#e3c565]" : dark ? "ring-1 ring-white/20" : "ring-1 ring-[#e8ddc4]"}`}>
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[19px] font-black ${current ? "bg-[#e3c565] text-[#3d2f08]" : dark ? "bg-white/15 text-white" : "bg-[#eceff1] text-[#37474f]"}`} aria-hidden="true">
+            <div key={slot} className={`flex items-center gap-2 rounded-xl px-2.5 py-2.5 ${dark ? "bg-white/10" : "bg-white"} ${current ? "ring-[3px] ring-[#e3c565]" : dark ? "ring-1 ring-white/20" : "ring-1 ring-[#e8ddc4]"}`}>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[18px] font-black ${current ? "bg-[#e3c565] text-[#3d2f08]" : dark ? "bg-white/15 text-white" : "bg-[#eceff1] text-[#37474f]"}`} aria-hidden="true">
                 {slot}
               </span>
-              {/* cg-slot-nowrap-1228: at 390px the slot name
+              {/* cg-slot-badge-1228: at 390px with both buttons the
+                  使用中 badge slid under 新規, half hidden;
+                  the row compacts so name + badge fit.
+                  cg-slot-nowrap-1228: at 390px the slot name
                   broke as 「スロット / 1」 and the purse line
                   broke mid-phrase; both stay on one line */}
               <span className={`min-w-0 flex-1 whitespace-nowrap text-[17px] font-black leading-tight ${dark ? "text-white" : "text-[#263238]"}`}>
                 スロット{slot}
                 {current && (
-                  <span className="ml-1.5 rounded-full bg-[#43a047] px-2 py-0.5 align-middle text-[12.5px] font-black text-white">
+                  <span className="ml-1 rounded-full bg-[#43a047] px-1.5 py-0.5 align-middle text-[11.5px] font-black text-white">
                     使用中
                   </span>
                 )}
@@ -3953,14 +3956,14 @@ export function App() {
                       aria-label={`スロット${slot}の続きから遊ぶ`}
                       onClick={() => void switchSlot(slot, false)}>続きから</button>
                   )}
-                  <span className="flex gap-1.5">
-                    <button type="button" disabled={!loaded} className={`rounded-full px-3 py-2 text-[14.5px] font-black active:scale-[0.97] disabled:opacity-50 ${dark ? "bg-white/18 text-white" : "bg-[#eceff1] text-[#37474f]"}`}
+                  <span className="flex flex-col gap-1.5">
+                    <button type="button" disabled={!loaded} className={`rounded-full px-2.5 py-2 text-[14.5px] font-black active:scale-[0.97] disabled:opacity-50 ${dark ? "bg-white/18 text-white" : "bg-[#eceff1] text-[#37474f]"}`}
                       aria-label={`スロット${slot}で新規開始`}
                       onClick={() => info?.exists
                         ? setSlotConfirm({ slot, kind: "new" })
                         : void switchSlot(slot, true)}>新規</button>
                     {info?.exists && (
-                      <button type="button" disabled={!loaded} className={`rounded-full px-3 py-2 text-[14.5px] font-black active:scale-[0.97] disabled:opacity-50 ${dark ? "bg-white/12 text-white/85" : "bg-[#eceff1] text-[#78909c]"}`}
+                      <button type="button" disabled={!loaded} className={`rounded-full px-2.5 py-2 text-[14.5px] font-black active:scale-[0.97] disabled:opacity-50 ${dark ? "bg-white/12 text-white/85" : "bg-[#eceff1] text-[#78909c]"}`}
                         aria-label={`スロット${slot}を削除`}
                         onClick={() => setSlotConfirm({ slot, kind: "delete" })}>削除</button>
                     )}
