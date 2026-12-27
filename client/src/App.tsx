@@ -3920,14 +3920,17 @@ export function App() {
               <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[19px] font-black ${current ? "bg-[#e3c565] text-[#3d2f08]" : dark ? "bg-white/15 text-white" : "bg-[#eceff1] text-[#37474f]"}`} aria-hidden="true">
                 {slot}
               </span>
-              <span className={`min-w-0 flex-1 text-[17px] font-black leading-tight ${dark ? "text-white" : "text-[#263238]"}`}>
+              {/* cg-slot-nowrap-1228: at 390px the slot name
+                  broke as 「スロット / 1」 and the purse line
+                  broke mid-phrase; both stay on one line */}
+              <span className={`min-w-0 flex-1 whitespace-nowrap text-[17px] font-black leading-tight ${dark ? "text-white" : "text-[#263238]"}`}>
                 スロット{slot}
                 {current && (
                   <span className="ml-1.5 rounded-full bg-[#43a047] px-2 py-0.5 align-middle text-[12.5px] font-black text-white">
                     使用中
                   </span>
                 )}
-                <span className={`mt-0.5 block text-[14px] font-bold ${dark ? "text-white/70" : "text-[#607d8b]"}`}>
+                <span className={`mt-0.5 block truncate text-[14px] font-bold ${dark ? "text-white/70" : "text-[#607d8b]"}`}>
                   {info?.exists
                     ? `コイン${fmtCoinsExp(info.coins, info.coinExp)}枚${info.rebirths > 0 ? ` ・ 転生${info.rebirths}回` : ""} ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
                     : "空きスロット（まだ何もない）"}
@@ -5345,10 +5348,16 @@ export function App() {
         {/* bulk buying by the speech bubble: x10 / x100 /
             as many as affordable, each with its exact
             sequential total and the next price, then a
-            confirm step before anything is spent */}
+            confirm step before anything is spent.
+            cg-bulk-nofade-1228: the bulk bar is a purchase
+            control with prices to read, and the fox stands
+            on the workshop ground (the fade band) exactly
+            while it is open, so the narrow-screen fade
+            left it at 18% opacity and unreadable at 390px
+            (measured on screen, all three review AIs
+            flagged it). Interactive price UI never fades. */}
         {bulk && (
-          <div className={`cg-bulk absolute ${isMobileKeys ? "bottom-[11.75rem] flex items-center gap-1.5 px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}
-            style={hudFade(foxSy > 0.66 && foxSy < 0.88 && (hud?.mini.sx ?? 0) > 0.12 && (hud?.mini.sx ?? 1) < 0.88)}>
+          <div className={`cg-bulk absolute ${isMobileKeys ? "bottom-[11.75rem] flex items-center gap-1.5 px-2 py-1" : "bottom-3 px-2.5 py-1.5"} left-1/2 w-[min(96vw,28rem)] -translate-x-1/2 rounded-2xl bg-[#141c3d]/88 text-white ring-1 ring-[#ffd93b]/60`}>
             <div className={`flex items-center justify-between gap-x-2 ${isMobileKeys ? "min-w-0 shrink gap-y-0" : "flex-wrap gap-y-1"}`}>
               <span className={`flex items-center gap-1.5 font-black text-[#ffe082] ${isMobileKeys ? "min-w-0 text-[12.5px]" : "flex-wrap text-[14.5px]"}`}>
                 <span className={isMobileKeys ? "max-w-[6rem] truncate" : undefined}>{isMobileKeys ? bulk.title : `まとめ買い ・ ${bulk.title}`}</span>
