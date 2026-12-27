@@ -866,6 +866,9 @@ function mapPaint(k: string, t: MapTheme): { body: string; top: string } {
     case "ice": return { body: "#a8d8ee", top: "#eaf9ff" };
     case "block": return { body: "#a8841c", top: "#e3c565" };
     case "seal": return { body: "#5d5344", top: "#9a8c74" };
+    case "mover": return { body: "#8e6cc8", top: "#d7c4f5" };
+    case "spring": return { body: "#c62828", top: "#ffd54f" };
+    case "goal": return { body: "#37474f", top: "#fff8e1" };
     default: return { body: t.plat, top: t.platTop };
   }
 }
@@ -921,6 +924,43 @@ function MapTerrain({ rects, t }: { rects: MapRect[]; t: MapTheme }) {
           return (
             <polygon key={i} points={teeth.join(" ")}
               fill="#e57373" stroke="#b71c1c" strokeWidth="6" />
+          );
+        }
+        if (r.k === "goal") {
+          // ゴール門: 光の柱・両側の石柱・市松帯・赤旗。
+          // 実画面の門と同じ形を地図でも読めるようにする
+          const cx = r.x + r.w / 2, base = r.y + r.h;
+          const cells: string[] = [];
+          for (let row = 0; row < 2; row++)
+            for (let col = 0; col < 12; col++)
+              if ((row + col) % 2 === 0)
+                cells.push(`M${cx - 95 + col * 15.84} ${base - 196 + row * 18}h15.84v18h-15.84z`);
+          return (
+            <g key={i}>
+              <rect x={cx - 36} y={r.y} width={72} height={r.h}
+                fill="#ffd54f" opacity="0.28" />
+              <rect x={cx - 95} y={base - 196} width={20} height={196}
+                fill="#37474f" />
+              <rect x={cx + 75} y={base - 196} width={20} height={196}
+                fill="#37474f" />
+              <rect x={cx - 95} y={base - 196} width={190} height={36}
+                fill="#263238" />
+              <path d={cells.join(" ")} fill="#fff8e1" />
+              <polygon points={`${cx - 85},${base - 196} ${cx - 100},${base - 178} ${cx - 85},${base - 160}`}
+                fill="#c62828" />
+              <polygon points={`${cx + 85},${base - 196} ${cx + 100},${base - 178} ${cx + 85},${base - 160}`}
+                fill="#c62828" />
+            </g>
+          );
+        }
+        if (r.k === "spring") {
+          return (
+            <g key={i}>
+              <rect x={r.x} y={r.y + 8} width={r.w} height={10}
+                fill="#c62828" />
+              <rect x={r.x} y={r.y} width={r.w} height={8}
+                fill="#ffd54f" />
+            </g>
           );
         }
         const p = mapPaint(r.k, t);
@@ -1058,10 +1098,13 @@ function MiniMap({ hud, tall, onSpot }: {
   const spx = miniSmooth.current.init ? miniSmooth.current.x : mini.px;
   const spy = miniSmooth.current.init ? miniSmooth.current.y : mini.py;
   // uniform scale only: the window keeps the container's
-  // aspect, so terrain is a true similar reduction. The
-  // window is wide (1600x1120 world px) so more of the
-  // floor reads left-to-right at once.
-  const VW = tall ? 5200 : 1600;
+  // aspect (3:2 at every width), so terrain is a true
+  // similar reduction with no letterbox. The window is
+  // wide (1680x1120 world px) so more of the floor reads
+  // left-to-right at once (2026-12-27: the old 1600x1120
+  // window in a 96x64 phone frame letterboxed the terrain
+  // and the phone map was too small to read).
+  const VW = tall ? 5200 : 1680;
   const VH = tall ? mini.height : 1120;
   const vx = Math.max(mini.left,
     Math.min(mini.left + mini.width - VW, spx - VW / 2));
@@ -1119,7 +1162,8 @@ function floorLabel(id: number) {
 const MAP_LEGEND: [string, string][] = [
   ["ground", "地面"], ["platform", "足場"], ["cloud", "雲"],
   ["ice", "氷"], ["brick", "壁"], ["block", "宝箱の棚"],
-  ["seal", "封印"], ["spike", "棘"],
+  ["seal", "封印"], ["spike", "棘"], ["mover", "動く棚"],
+  ["spring", "ばね"], ["goal", "ゴール"],
 ];
 function CathedralMap({ hud, onSpot }: {
   hud: HudState | null;
@@ -5113,7 +5157,7 @@ export function App() {
                 ? 0.22 : 1,
             transition: "opacity 180ms ease-out",
           } : { display: "none" }}
-          className="cg-minimap cg-map-frame absolute right-2.5 top-[5.75rem] h-16 w-24 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:top-[10.75rem] sm:h-36 sm:w-52 lg:bottom-40 lg:top-auto sm:[@media(max-height:720px)]:h-24 sm:[@media(max-height:720px)]:w-32"
+          className="cg-minimap cg-map-frame absolute right-2.5 top-[5.75rem] aspect-[3/2] w-36 overflow-hidden bg-[#0d1230]/80 p-0 active:bg-[#0d1230] sm:top-[10.75rem] sm:w-52 lg:bottom-40 lg:top-auto sm:[@media(max-height:720px)]:w-40"
         >
           <MiniMap hud={hud} onSpot={teleportToSpot} />
           <span className="absolute left-1 top-0.5 rounded bg-[#0d1230]/70 px-1 text-[11px] font-black text-[#e3c565]">
