@@ -27571,7 +27571,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       // frame to move at fox speed, and a roof fall is
       // carried the rest of the way by the margin
       // correction below at its own capped rate
-      const cap = ((this.ropeAnchor ? 860
+      // 着地後の座席復帰はゆっくり (2026-12-27): 落下追従
+      // で下へ動いていたカメラが着地フレームに座席へ
+      // 8.7px/frameで跳ね返り、往復揺れとして実測された
+      // (5F登り390幅 f616)。接地中は260px/s上限で寄せ、
+      // 跳ね返りを作らない。狐の画面内保証は下の余白
+      // 補正がそのまま担う。
+      const cap = (this.grounded && !this.ropeAnchor
+        ? 260
+        : (this.ropeAnchor ? 860
           : fastY ? 900 : 560) +
         Math.min(260, overshoot * 1.6)) * this.frameDt;
       const dy = (wantY - this.camY) * k;

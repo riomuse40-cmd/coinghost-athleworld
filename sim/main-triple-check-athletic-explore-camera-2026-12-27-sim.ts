@@ -61,10 +61,13 @@ for (let id = 1; id <= 6; id++) {
   const def = G.CLIMB_ATHLETIC.find((t: any) => t.floor === 6);
   const last = def.shelves[def.shelves.length - 1];
   const prev = def.shelves[def.shelves.length - 2];
-  check("6F 最後の棚はロープ必須の上昇で着地幅がある",
+  // 2026-12-27 無駄地形検査で頂上床スラブへの30px埋没を
+  // 解消し x1020 w160（開口560..720内）へ。幅180期待は
+  // 埋没していた旧形。現行形を正確に固定する。
+  check("6F 最後の棚はロープ必須の上昇で開口内に収まる",
     last.h - prev.h > 505 && last.h - prev.h <= 540 &&
-      last.w >= 180,
-    `上昇=${last.h - prev.h} 幅=${last.w}`);
+      last.w === 160 && last.x === 1020,
+    `上昇=${last.h - prev.h} 幅=${last.w} x=${last.x}`);
   // 壊した入力: 是正前の形 (550上昇・幅150) は落ちる
   const broken = { h: prev.h + 550, w: 150 };
   check("壊した入力: 6F是正前の棚は判定で落ちる",

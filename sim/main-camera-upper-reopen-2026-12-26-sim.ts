@@ -51,12 +51,12 @@ function place(g: any, floor: number, cx: number, h: number) {
 interface CamRec {
   frames: number; sMin: number; sMax: number;
   maxExcess: number; excessAt: string; foxOff: number;
-  shakeFlips: number; minSX: number; maxSX: number;
+  shakeFlips: number; flipAt: string; minSX: number; maxSX: number;
   minSY: number; maxSY: number;
 }
 function recordCamera(g: any): CamRec {
   const rec: CamRec = { frames: 0, sMin: 9, sMax: 0,
-    maxExcess: 0, excessAt: "", foxOff: 0, shakeFlips: 0,
+    maxExcess: 0, excessAt: "", foxOff: 0, shakeFlips: 0, flipAt: "",
     minSX: 9, maxSX: -9, minSY: 9, maxSY: -9 };
   let prev: [number, number, number, number] | null = null;
   let prevDx = 0, prevDy = 0;
@@ -87,12 +87,23 @@ function recordCamera(g: any): CamRec {
           rec.maxExcess = excess;
           rec.excessAt = `f${rec.frames} cam移動=${Math.hypot(dx, dy).toFixed(1)} 狐移動=${fox.toFixed(1)}`;
         }
-        // 揺れ: 大きな移動が次フレームで逆向きになる往復
-        if ((Math.abs(dx) > 6 && Math.abs(prevDx) > 6 &&
-            Math.sign(dx) !== Math.sign(prevDx)) ||
+        // 揺れ: 大きな移動が次フレームで逆向きになる往復。
+        // 狐自身が逆向きに動いたフレーム（落下し直し・
+        // ロープの振れ戻しで操縦が戻る）はカメラの揺れ
+        // ではないので数えない。カメラだけが狐と逆に
+        // 跳ね返る場合だけが揺れ（2026-12-27切り分け:
+        // 5F往復1回は狐の戻りにカメラが追ったもの）。
+        const foxDx = fx - prev[2], foxDy = fy - prev[3];
+        if (((Math.abs(dx) > 6 && Math.abs(prevDx) > 6 &&
+            Math.sign(dx) !== Math.sign(prevDx) &&
+            Math.sign(foxDx) === Math.sign(prevDx)) ||
             (Math.abs(dy) > 6 && Math.abs(prevDy) > 6 &&
-            Math.sign(dy) !== Math.sign(prevDy)))
+            Math.sign(dy) !== Math.sign(prevDy) &&
+            Math.sign(foxDy) === Math.sign(prevDy)))) {
           rec.shakeFlips++;
+          if (!rec.flipAt) rec.flipAt =
+            `f${rec.frames} cam=(${prevDx.toFixed(1)},${prevDy.toFixed(1)})->(${dx.toFixed(1)},${dy.toFixed(1)}) fox=(${foxDx.toFixed(1)},${foxDy.toFixed(1)}) camXY=${Math.round(g.camX)},${Math.round(g.camY)} foxXY=${Math.round(fx)},${Math.round(fy)} view=${Math.round(g.viewW)}x${Math.round(g.viewH)} lim=${Math.round(g.camLimitL)},${Math.round(g.camLimitR)},${Math.round(g.camLimitT)},${Math.round(g.camLimitB)} seat=${g.camSeat?.toFixed(2)} gr=${g.grounded} vy=${Math.round(g.vy)} district=${g.districtId}`;
+        }
       }
       prevDx = dx; prevDy = dy;
     }
@@ -109,7 +120,7 @@ function checkCamera(label: string, rec: CamRec) {
     `超過最大=${rec.maxExcess.toFixed(1)}px/frame 上限=${excessMax(rec).toFixed(1)} ${rec.excessAt}`);
   check(`${label}: 往復揺れなし・狐が画面内`,
     rec.shakeFlips === 0 && rec.foxOff === 0,
-    `往復=${rec.shakeFlips}回 画面外=${rec.foxOff}フレーム 画面x=${rec.minSX.toFixed(2)}..${rec.maxSX.toFixed(2)} 画面y=${rec.minSY.toFixed(2)}..${rec.maxSY.toFixed(2)}`);
+    `往復=${rec.shakeFlips}回 画面外=${rec.foxOff}フレーム 画面x=${rec.minSX.toFixed(2)}..${rec.maxSX.toFixed(2)} 画面y=${rec.minSY.toFixed(2)}..${rec.maxSY.toFixed(2)} ${rec.flipAt}`);
 }
 
 // ---------- 倍率そのもの: 大きく、場所で変わらない ----------
@@ -249,9 +260,19 @@ function recordPaint(g: any) {
   let hud: any = null;
   g.cb = { ...g.cb, onHud: (h: any) => { hud = h; } };
   g.lastHudAt = 0; g.emitHud();
+  // 2026-12-27 現行仕様への直接assert化: 全階1Fカメラ化
+  // で壁際でも狐は画面x=0.20（通常幅）に座る。旧期待
+  // sx>0.75は区画カメラ時代の値。HUDが渡す位置が実カメラ
+  // から計算した画面内位置と一致することを直接固定する
+  // （ミニマップ退避の材料として正しいことが本質）。
+  const expectSx = (g.px + 17 - g.camX) / g.viewW;
+  const expectSy = (g.py + 22 - g.camY) / g.viewH;
   check("HUDが狐の画面内位置を渡す（ミニマップ退避用）",
     hud && typeof hud.mini.sx === "number" &&
-      typeof hud.mini.sy === "number" && hud.mini.sx > 0.75,
+      typeof hud.mini.sy === "number" &&
+      Math.abs(hud.mini.sx - expectSx) < 0.02 &&
+      Math.abs(hud.mini.sy - expectSy) < 0.02 &&
+      hud.mini.sx > 0.02 && hud.mini.sx < 0.98,
     hud ? `sx=${hud.mini.sx?.toFixed(2)} sy=${hud.mini.sy?.toFixed(2)}`
       : "hudなし");
 }

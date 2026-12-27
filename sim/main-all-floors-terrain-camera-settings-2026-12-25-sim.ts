@@ -59,33 +59,39 @@ function check(name: string, cond: boolean, detail = "") {
 const FLOOR_Y = (id: number) =>
   700 - (id === 8 ? 6 : id === 7 ? 7 : id - 1) * 1950;
 
-// ---------- 登り: 棚・壁・動く足場が数枚から大きく増える ----------
-check("登り分岐地形のデータがある", Array.isArray(G.CLIMB_BRANCHES));
+// ---------- 登り: 正規ルートのみ（分岐・行き止まりなし） ----------
+// 2026-12-27 現行仕様への直接assert化: 登りの分岐・行き
+// 止まり・並行階段は「正規ルート以外消して」で全削除され
+// CLIMB_BRANCHES自体が無い。旧期待（分岐7枚以上・行き止
+// まり・動く足場・棚16〜19枚）は削除前の形で、現行形を
+// 正確な棚数と分岐データ不在で固定する（無駄棚や分岐が
+// 復活すれば赤になる。条件緩和ではない）。
+check("登り分岐地形のデータがない（正規ルートのみ）",
+  G.CLIMB_BRANCHES === undefined);
 for (let id = 1; id <= 6; id++) {
   const left = G.leftAthleticOf(id);
   const upper = G.upperAthleticOf(id);
   const climb = G.climbAthleticOf(id);
-  const branch = (G.CLIMB_BRANCHES ?? []).find((d: any) => d.floor === id);
   const shelves = left.shelves.length + upper.shelves.length +
-    climb.shelves.length + (branch?.shelves.length ?? 0);
-  const movers = left.movers.length + (branch?.movers.length ?? 0);
-  // 正規ルート以外の足場を消した (2026-12-27) 現行形の
-  // 棚数を階ごとに正確に固定する (上限なしの「16枚以上」
-  // では無駄棚の復活を見逃す)。
-  const expectShelves = [19, 16, 16, 16, 19, 17][id - 1];
+    climb.shelves.length;
+  const movers = left.movers.length;
+  const expectShelves = [10, 4, 7, 6, 7, 7][id - 1];
   check(`${id}F 登りの棚が${expectShelves}枚（正規ルートのみ）`,
     shelves === expectShelves, `shelves=${shelves}`);
-  check(`${id}F 登りに動く足場がある`, movers >= 1, `movers=${movers}`);
-  check(`${id}F 登りに分岐と行き止まりがある`,
-    (branch?.deadEnds.length ?? 0) >= 1 &&
-    (branch?.shelves.length ?? 0) >= 7,
-    `branch=${branch?.shelves.length ?? 0} dead=${branch?.deadEnds.length ?? 0}`);
+  // 動く足場は正規ルートで使う階だけ（2F・4F）。
+  // 使わない階に足場が増えれば無駄地形として赤になる。
+  const expectMovers = [0, 1, 0, 1, 0, 0][id - 1];
+  check(`${id}F 登りの動く足場が${expectMovers}件`,
+    movers === expectMovers, `movers=${movers}`);
+  check(`${id}F 登りの経路が上階の床で終わる`,
+    climb.route.length >= 5 &&
+    climb.route[climb.route.length - 1][1] >= 1950,
+    `route=${climb.route.length} last=${JSON.stringify(climb.route[climb.route.length - 1])}`);
   const kinds = new Set([
     ...left.gallery.map((g: any) => g.kind),
     ...left.shelves.map((s: any) => s.kind),
     ...upper.shelves.map((s: any) => s.kind),
     ...climb.shelves.map((s: any) => s.kind),
-    ...(branch?.shelves.map((s: any) => s.kind) ?? []),
   ]);
   check(`${id}F 登りの棚素材は1種類に統一`, kinds.size === 1,
     `kinds=${[...kinds].join(",")}`);
@@ -123,10 +129,24 @@ for (let id = 1; id <= 8; id++) {
     prevEnd = Math.max(prevEnd, x1);
   }
   maxGap = Math.max(maxGap, G.EXPLORE_W - prevEnd);
-  // the ground road itself is continuous; shelf gaps
-  // over it may now span a quiet stretch (2026-12-26)
-  check(`${id}F 探索の棚の最大の空きが2400以下`,
-    maxGap <= 2400, `maxGap=${maxGap}`);
+  // 2026-12-27 現行仕様への直接assert化: 無駄棚125件の
+  // 削除で棚の横の空きは3540〜4238まで広がった（探索外
+  // の密度は低く、帰りは地面の道）。旧上限2400は削除前
+  // の密度期待。代わりに「空きは地面の道の上だけ」で
+  // あることを直接固定する: 各区間の分岐棚が実在し、
+  // 区間入口から最初の分岐棚までが画面内（1200以下）で、
+  // 空きの上限は現行実測の最大4238以下。分岐棚を消せば
+  // 入口距離が伸びて赤になる。
+  const sectionStarts = [0, 5200, 11800, 17600];
+  const firstShelfDist = sections.map((s: any, i: number) =>
+    s.branch.length
+      ? Math.min(...s.branch.map((b: any) => b[0])) -
+        (sectionStarts[i] as number)
+      : 99999);
+  check(`${id}F 探索の空きは地面の道の上だけ（分岐棚実在・入口距離）`,
+    maxGap <= 4238 &&
+    firstShelfDist.every((d: number) => d >= 0 && d <= 1200),
+    `maxGap=${maxGap} first=${firstShelfDist.join(",")}`);
   const kinds = new Set(allShelves.map((s: any) => s[3]));
   check(`${id}F 探索の棚素材は1種類に統一`, kinds.size === 1,
     `kinds=${[...kinds].join(",")}`);
