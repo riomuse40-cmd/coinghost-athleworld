@@ -7802,10 +7802,12 @@ export function clampCameraToBounds(
   let x: number;
   if (b.x1 - b.x0 >= viewW)
     x = Math.min(b.x1 - viewW, Math.max(b.x0, camX));
-  else if (b.sealR && !b.sealL)
-    x = b.x1 - viewW;
-  else if (b.sealL && !b.sealR)
-    x = b.x0;
+  else if (b.sealL || b.sealR)
+    // 区画より画面が広い (2026-12-27): 壁側へ固定
+    // すると登り入口 (cx約680) で狐が画面右端0.94へ
+    // 張り付いた。はみ出しの範囲内で狐を追い、結界壁
+    // の向こうは壁面の覆い (sealMaskRects) が隠す。
+    x = Math.min(b.x0, Math.max(b.x1 - viewW, camX));
   else
     x = (b.x0 + b.x1 - viewW) / 2;
   const y = b.y1 - b.y0 < viewH
@@ -8986,8 +8988,10 @@ export function buildWorld(): Scene {
       // 入口の区間の報酬: floors 7 and the summit teach
       // no technique and hold no pedestal, so the first
       // section's shelf lane ends at a hidden coin cache
+      // on the branch lane's last shelf (3850, h280),
+      // not floating past its east end (2026-12-27)
       caches.push({
-        id: `explore-section${id}-0`, x: S + 4700, y: F - 318,
+        id: `explore-section${id}-0`, x: S + 4010, y: F - 318,
         base: base * 6,
       });
     // hidden caches, richer the further east they sleep;
@@ -9754,13 +9758,15 @@ export function buildWorld(): Scene {
         // last foothold, never a soft-lock
         plat(124, F - 560, 236, "platform", false);
         spikes.push({ x: 124, y: F - 586, w: 236, h: 26 });
-        // segmented around the upper blocks (334..386,
-        // 494..546, 638..690): a slab over a block would
-        // bonk the head-butt that buys it
-        plat(386, F - 380, 108, "platform", false);
-        spikes.push({ x: 386, y: F - 406, w: 108, h: 26 });
-        plat(546, F - 380, 92, "platform", false);
-        spikes.push({ x: 546, y: F - 406, w: 92, h: 26 });
+        // segmented around the upper blocks as built
+        // (294..346, 474..526, 634..686): a slab over a
+        // block would bonk the head-butt that buys it,
+        // and the old spans overlapped the luck and
+        // glide blocks by 96px2 (2026-12-27)
+        plat(346, F - 380, 128, "platform", false);
+        spikes.push({ x: 346, y: F - 406, w: 128, h: 26 });
+        plat(526, F - 380, 108, "platform", false);
+        spikes.push({ x: 526, y: F - 406, w: 108, h: 26 });
         // no lip over the landing: at 980 it sits one plain
         // jump under the roof (1062), and a lip there only
         // bonked that jump from the landing's east edge
@@ -10365,6 +10371,10 @@ export class Game {
   // the dive that paid for it, short or long, and repeated
   // dive/flare cycles can never net height (see step)
   private glideEnergy = 0;
+  // height an empty-bank ↑ glide dash borrowed: repaid
+  // px for px by the sink that follows, so the hop is
+  // visible but no cycle net-climbs (2026-12-27)
+  private glideDashDebt = 0;
   // actual horizontal travel speed (px/s, smoothed):
   // the overdraft climb is wing lift, so it only answers
   // while the body really moves forward — pressed
@@ -24828,12 +24838,16 @@ if ((this.save.quality === "auto" || this.normal) &&
             this.glideEnergy = Math.max(-this.glideOverdraft(),
               this.glideEnergy + this.vy * dt);
         } else {
-          // bank empty: no residual climb momentum. Letting
-          // vy decay bought height the bank never paid for
-          // and let glide+dash clear the 2F/3F jump walls
-          // with the jump techniques missing (full check
-          // 2026-12-22); the burst stays horizontal instead.
-          this.vy = Math.max(this.vy, 0);
+          // bank empty: the borrowed hop (glideDashDebt)
+          // decays toward the cruise sink instead of
+          // being cut dead — ↑+dash visibly rises even
+          // with an empty bank, and the sink after the
+          // burst repays the borrowed height exactly,
+          // so no cycle net-climbs a gate (2026-12-27;
+          // the old cut left an 18px rise nobody saw)
+          this.vy += Math.sign(110 - this.vy) *
+            Math.min(Math.abs(110 - this.vy), 2600 * dt);
+          if (this.vy < 0) this.glideDashDebt += -this.vy * dt;
         }
         this.glidePitch = Math.max(-0.5, this.glidePitch - 4.2 * dt);
       } else if (this.glideDash) {
@@ -24868,7 +24882,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.glideDash && dashDir !== -1 && this.vy < 0) {
         this.glideEnergy = Math.max(-this.glideOverdraft(),
           this.glideEnergy + this.vy * dt);
-        if (this.glideEnergy <= -this.glideOverdraft()) this.vy = Math.max(this.vy, 0);
+        if (this.glideEnergy <= -this.glideOverdraft()) {
+          // borrowed height, repaid by the sink after
+          this.glideDashDebt += -this.vy * dt;
+          this.vy += Math.sign(110 - this.vy) *
+            Math.min(Math.abs(110 - this.vy), 2600 * dt);
+        }
       }
       if (Math.random() < 0.4)
         this.spawn({
@@ -24968,10 +24987,16 @@ if ((this.save.quality === "auto" || this.normal) &&
           if (this.glideDashDir === -1) {
             // cg-glide-dash-dir-1953: the hop reverses a
             // dive outright instead of only capping a
-            // climb already under way
+            // climb already under way. With an empty
+            // bank the hop still answers (160px worth,
+            // borrowed against the sink that follows —
+            // glideDashDebt), because ↑+dash rising only
+            // 18px read as vertical movement impossible
+            // (2026-12-27)
+            const hop = Math.max(spend, 160);
             this.vy = this.vy < 0
-              ? Math.min(this.vy, -spend * 3.0)
-              : -spend * 3.0;
+              ? Math.min(this.vy, -hop * 3.0)
+              : -hop * 3.0;
           } else {
             // level dash: forward burst only, bank kept;
             // the exit glide speed carries the burst
@@ -25030,6 +25055,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.glidePitch = 0.52;
       this.glideClimbSfx = false;
       this.glideEnergy = 0;
+      this.glideDashDebt = 0;
       this.glideEntryBanked = false;
     }
     // 壁キックの発動条件 (2026-12-26): a wall kick fires
@@ -25115,7 +25141,16 @@ if ((this.save.quality === "auto" || this.normal) &&
       const flaring = !diving && this.input.jump &&
         this.time - this.glideAt > 0.18;
       let vyTarget = 110;
-      if (diving) {
+      if (this.glideDashDebt > 0 && this.vy > 0)
+        this.glideDashDebt = Math.max(0,
+          this.glideDashDebt - this.vy * dt);
+      if (this.glideDashDebt > 0 && !diving) {
+        // repaying the borrowed hop: sink hard until
+        // the borrowed height is returned, flare waits
+        vyTarget = 420;
+        this.glideSpeed = Math.max(330,
+          this.glideSpeed - 300 * dt);
+      } else if (diving) {
         this.glideSpeed = Math.min(1320, this.glideSpeed + 950 * dt);
         vyTarget = 820;
         this.glideClimbSfx = false;
@@ -25176,7 +25211,12 @@ if ((this.save.quality === "auto" || this.normal) &&
         // momentum is height nobody paid for.
         this.glideEnergy = Math.max(-this.glideOverdraft(),
           this.glideEnergy + this.vy * dt);
-        if (this.glideEnergy <= -this.glideOverdraft()) this.vy = Math.max(this.vy, 0);
+        if (this.glideEnergy <= -this.glideOverdraft() &&
+            this.glideDashDebt <= 0) this.vy = Math.max(this.vy, 0);
+        else if (this.glideEnergy <= -this.glideOverdraft())
+          // borrowed hop still rising: count the debt,
+          // the sink after repays it (2026-12-27)
+          this.glideDashDebt += -this.vy * dt;
       }
       const glideTarget = glideDir * this.glideSpeed *
         this.exploreTechMul("glide");
@@ -25828,11 +25868,25 @@ if ((this.save.quality === "auto" || this.normal) &&
           // tunnels without the dash), and under a tunnel
           // ceiling it bounced the fox up and down on the
           // bed itself
-          this.toast("トゲに触れた。足場に戻った");
           this.burst(this.px + PW / 2, sp.y, "#ff5252", 12, 240);
           this.shake = Math.max(this.shake, 5);
           this.facing = 1;
           this.aimAngle = 0;
+          // 工房へ戻った直後は lastSafe が目覚めの場所で、
+          // 遠くの棘に触れるだけでそこへ戻された
+          // (2026-12-27)。近い足場へだけ戻し、遠ければ
+          // その場で跳ね返る。
+          if (Math.hypot(this.px - this.lastSafe.x,
+              this.py - this.lastSafe.y) > 640) {
+            this.toast("トゲに触れた");
+            this.vx = -this.facing * 360;
+            this.vy = -520;
+            this.grounded = false;
+            this.invuln = 0.6;
+            this.sfx("die");
+            break;
+          }
+          this.toast("トゲに触れた。足場に戻った");
           this.px = this.lastSafe.x;
           this.py = this.lastSafe.y;
           this.snapPet();
@@ -25898,15 +25952,17 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.emitHud();
       }
     }
-    // walking back out through the gate cancels the run
+    // walking back out through the gate cancels the run,
+    // at any height: returning over the gallery or the
+    // climb shelves used to keep the lap clock running
+    // in the workshop, and a workshop spike then sent
+    // the fox to the course respawn (2026-12-27)
     if (this.activeCourseId) {
       const cs = this.courseStart(this.activeCourseId);
-      if (
-        cs.gateX - (this.px + PW / 2) > 180 &&
-        Math.abs(this.py + PH - cs.floorY) < 220
-      ) {
+      if (cs.gateX - (this.px + PW / 2) > 180) {
         this.activeCourseId = 0;
-        this.toast("工房に戻った");
+        if (Math.abs(this.py + PH - cs.floorY) < 220)
+          this.toast("工房に戻った");
         this.emitHud();
       }
     }
