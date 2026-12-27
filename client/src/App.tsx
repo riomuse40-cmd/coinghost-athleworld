@@ -8163,8 +8163,8 @@ export function App() {
         )}
 
         {guidePanel && (
-          <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/70 p-3">
-            <div className="max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-[linear-gradient(168deg,#141b42_0%,#0d1230_55%,#070b1e_100%)] p-5 text-white ring-2 ring-[#c9a227]/80"
+          <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[#070b1e]/70 p-3 sm:items-center">
+            <div className="my-auto max-h-[calc(100svh-1.5rem)] w-full max-w-md overflow-y-auto rounded-3xl bg-[linear-gradient(168deg,#141b42_0%,#0d1230_55%,#070b1e_100%)] p-5 text-white ring-2 ring-[#c9a227]/80"
               style={{ outline: "1px solid rgba(227,197,101,0.5)", outlineOffset: 3, boxShadow: "0 18px 44px rgba(0,0,0,0.55)" }}>
               <h2 className="font-display text-[28px] font-black text-[#f4ecd8]">案内広場</h2>
               <p className="mt-1 text-[15.5px] font-bold leading-relaxed text-white/80">
@@ -8217,7 +8217,7 @@ export function App() {
                   {(hud?.duelFound || hud?.practiceUnlocked) && (
                   <li>武器の攻撃：Fキー／Cキー（{hud?.duelFound ? "決闘" : ""}{hud?.duelFound && hud?.practiceUnlocked ? "と" : ""}{hud?.practiceUnlocked ? "試し跳びの庭" : ""}だけ）</li>
                   )}
-                  <li>ドア・施設：Eキー、エモート：Gキー、地図：Mキー、ショップ：Bキー</li>
+                  <li>入口・施設：Eキー、エモート：Gキー、地図：Mキー{shopUnlocked ? "、ショップ：Bキー" : ""}</li>
                 </ul>
               </div>
               <div className="mt-4 grid gap-3">
