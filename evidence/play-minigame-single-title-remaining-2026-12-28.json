@@ -1,1 +1,320 @@
-{"body_changed":true,"changed_file_sha256":{"client/src/pve-ui.tsx":"13ded2279cbbc7289b2613cd9b2953c9079b06de80168d6e4a1ff84f185c666f","sim/play-minigame-single-title-remaining-2026-12-28-sim.ts":"e3cf555a11554640e2417800650a9c3a372633fddeabb870ad317fbd67b6824c"},"changed_files":["client/src/pve-ui.tsx","sim/play-minigame-single-title-remaining-2026-12-28-sim.ts","evidence/play-minigame-single-title-remaining-2026-12-28.json","evidence/play-minigame-single-title-remaining-2026-12-28-screens/"],"defects":[{"after_measured":"是正後ビルドで剣戟を開始し近距離まで詰めた実画面で、相手札が上段・自分札が下段に分かれて重ならないことを目視確認（desktop-slash-after.png）","before_measured":"通常幅の実画面で「自分（狐）」札と「1人目 ねこ」札が横に重なって表示された（読めるが重なりあり）","fix":"client/src/pve-ui.tsx: 両者の距離が150未満のとき相手の名前札と体力バーを52上へずらす（plateLift）。経済定数・配当は不変","name":"星屑剣戟アリーナ: 近距離で自分と相手の名前札・体力バーが重なる"}],"identification":{"already_judged_3":["星屑バッティング","星屑釣り","星屑キック対決（PK対決）"],"basis":"client/src/play.ts の PLAY_PUBLISHED 9件と spec/20-values.md「公開可と判定済み: バッティング、星屑釣り、PK対決」","published_9":["星屑防衛戦","星屑ボス討伐","星屑剣戟アリーナ","星屑エアホッケー","星屑バッティング","星屑キック対決","星屑ボクシング","星屑釣り","星屑パット"],"remaining_6":["星屑防衛戦","星屑ボス討伐","星屑剣戟アリーナ","星屑エアホッケー","星屑ボクシング","星屑パット"]},"method":"web_artifacts.build 成功後の audit プローブで実クリック・キー入力。通常幅で6種それぞれ参加費100万枚で開始→決着→報酬→もう1回→決着まで通し、390幅でボクシング開始→決着と広場画面を撮影した。所持金は設定画面の開発コードでコインのみ補充（1億枚、全解放系は未使用、決闘・転生は隠れたまま）。サンドボックスのセーブのみで実データには触れていない。操作は画面タップ・ボタン連打中心の自動入力で人間の読み合いはしていないため、得点は下限寄りである。所持金表示は省略表記（例 9,801万枚）のため精算行の戻りと併記した。","not_claimed":"全カテゴリ100点は名乗らない。採点していない。未確認項目は完了扱いにしない。","other_ai_judgement":{"decision":"非公開化はしない。担当AIのGeminiは6種すべて公開判定で、代替Groqの非公開理由の中心である戻りの低さは自動入力の低得点によるもので、経済定数・参加費・報酬は変更禁止のため報酬倍率では直せない。エアホッケー・ボクシングとも相手8人の段階・癖学習・勝ち抜き/真剣勝負を持ち、Groqが公開としたボス討伐・剣戟と同じ構成である。判定の食い違いはこの記録に残し、面白さの最終判定はユーザーに残す。両者が挙げた剣戟の名前札の重なりは是正した","gemini":{"conclusion":"6種すべて公開（単作水準）。失点は剣戟の名前札の重なりと、長押しが難しい環境向けのタップ完結操作の提案のみ。直しても届かないものはなし","note":"1回目は読み取りタイムアウト、2回目で応答","responded":true,"verdicts":{"星屑エアホッケー":"公開（単作水準）: フェイント・溜め打ち・壁反射加点、相手8人と癖学習","星屑パット":"公開（単作水準）: 18コース、風・傾斜・芝の目・回転の情報開示と攻略の幅","星屑ボクシング":"公開（単作水準）: 回避カウンター・フェイント・決壊の読み合い、390幅でも重ならない","星屑ボス討伐":"公開（単作水準）: 予告→回避/ガード→核への反撃の読み合いとリスク&リターン、ボス8体の段階","星屑剣戟アリーナ":"公開（単作水準）: 体力と気力の削り合い、癖を覚える相手、上達余地","星屑防衛戦":"公開（単作水準）: 波・戦線変化・強化3択の相乗・寄せ方の適応で遊びの芯が確立"}},"groq_substitute":{"conclusion":"公開4種・非公開2種（エアホッケー・ボクシング）。改善提案の中心は報酬倍率・スコア上限の引き上げとコンテンツ拡充","responded":true,"verdicts":{"星屑エアホッケー":"非公開: 短時間決着で読み合いの深さと上達曲線が乏しく、戻りが参加費の0〜5%","星屑パット":"公開（単作水準）","星屑ボクシング":"非公開: 相手8人でパターンが固定化しやすく、戻りが極端に低い","星屑ボス討伐":"公開（単作水準）","星屑剣戟アリーナ":"公開（単作水準）","星屑防衛戦":"公開（単作水準）"}},"route":"担当AI（Gemini・SambaNova）へ作り手を伏せ、実入力の数値と画面記録を添えて単作判定を依頼。SambaNova無応答のため代替1件（Groq）へも依頼","sambanova":{"detail":"HTTP 402 PAYMENT REQUIRED で無応答。実施済みにしない","responded":false}},"packet":"play-minigame-single-title-remaining-2026-12-28","publish":{"branch":"main","delivered_js_before":"index-c3kxvr34.js","excluded":["app.db","deploy/.env"],"repo":"riomuse40-cmd/coinghost-athleworld","route":"My Dev Tools (Composio) GITHUB_COMMIT_MULTIPLE_FILES","status":"push後に配信JS切替・トップ200・/healthz 200を実物確認してこの欄へ追記する"},"recorded_at_jst":"2026-12-28 09:44 JST","screens":{"dir":"evidence/play-minigame-single-title-remaining-2026-12-28-screens/","viewed_by_builder":[{"file":"desktop-defense.png","overlap":"読めない被りなし","screen":"通常幅・防衛戦（城・敵・得点・残り敵）"},{"file":"desktop-boss.png","overlap":"読めない被りなし","screen":"通常幅・ボス討伐（くま・体力バー・回避/ガード）"},{"file":"desktop-slash.png","overlap":"名前札の軽い重なりあり","screen":"通常幅・剣戟（是正前。名前札が少し重なるが読める）"},{"file":"desktop-slash-after.png","overlap":"読めない被りなし","screen":"通常幅・剣戟（是正後。近距離で相手の名前札が上へずれて重ならない）"},{"file":"desktop-hockey-settlement.png","overlap":"読めない被りなし","screen":"通常幅・エアホッケー精算（28点・戻り1,492.4枚・もう1回）"},{"file":"desktop-boxing.png","overlap":"読めない被りなし","screen":"通常幅・ボクシング"},{"file":"desktop-putt.png","overlap":"読めない被りなし","screen":"通常幅・パット（風・傾斜・芝の目・打ち方・回転）"},{"file":"390-play-plaza.png","overlap":"読めない被りなし","screen":"390幅・遊び広場"},{"file":"390-boxing.png","overlap":"読めない被りなし","screen":"390幅・ボクシング（体力・スタミナ・ボタン）"},{"file":"390-boxing-settlement.png","overlap":"読めない被りなし","screen":"390幅・ボクシング精算"}]},"settlement_integrity":"全6種で開始・決着・報酬・退出・もう1回が成立し、精算の二重・欠落、表示の戻りと所持金増減の食い違いは観測されなかった。自動入力の得点はライバル目標に届かず、戻りは参加費の0〜7%程度だった（人間の読み合い・長押しでの得点は未確認）。","spec_version":"SPEC-2026-12-24.2","summary":"ミニゲーム公開9種のうち単作判定済み3種（バッティング・釣り・キック対決）を除く残り6種（防衛戦・ボス討伐・剣戟アリーナ・エアホッケー・ボクシング・パット）を実入力で開始→決着→報酬→もう1回まで通し、参加費・戻り・所持金・レートの増減を数値で記録した。通常幅6種と390幅の代表画面を撮影して目視した。作り手を伏せた他AI判定は担当Geminiが6種すべて公開（単作水準）、SambaNovaは402で無応答、代替Groqはエアホッケー・ボクシングを非公開とした。非公開理由の中心は自動入力の低得点による戻りの低さで経済定数は変更禁止のため、非公開化はせず食い違いを記録した。両者が挙げた剣戟の名前札の重なりは近距離で相手札を上へずらして是正し、実画面で再確認した。経済定数・価格・配当・参加費・報酬・セーブ形式は不変、未開放の決闘・転生は出していない。","tests":{"audit":"web_artifacts.audit verdict pass（fix_before_attesting空）。content_critiqueのP0は記録作業の未完了指摘で、本証拠ファイル・パケットdone化・INDEX再生成・queue追記・push実物確認で解消","core_play":"run-checks.py core --category play --changed client/src/pve-ui.tsx sim/play-minigame-single-title-remaining-2026-12-28-sim.ts PASS","full":"実行していない（指示どおり）","new_sim":"sim/play-minigame-single-title-remaining-2026-12-28-sim.ts ALL PASS（公開9種、判定済み3種と残り6種の内訳、剣戟名前札のずらし、ずらしを消す壊した入力が赤）"},"traversal":[{"fee":"100万枚","name":"星屑防衛戦","return_and_again":true,"rounds":[{"purse_after":"9,900万枚","rate":"1500→1484（-16）","result":"第2波で星屑城陥落・8点・1体撃破・守護の星屑+0","returned":"74.4枚","rival_target":"787点"},{"purse_after":"9,801万枚","rate":"1484→1469（-15）","result":"第1波を7体撃破で守り切り強化3択を選択→第2波で陥落・100点・11体撃破・守護の星屑+2","returned":"8,829.9枚","rival_target":"903点"}]},{"fee":"100万枚","name":"星屑ボス討伐","note":"入力が遅れた2回は「動かない狐を見切って去った」0点・戻り0枚で決着（プローブ観測の合間に放置判定へ入った運転側の失敗で、決着・精算自体は正常）。画面タップで動かし続けた回を実入力の数値として記録する","return_and_again":true,"rounds":[{"purse_after":"9,701万枚","rate":"1469→1454（-15）","result":"放置判定で討伐失敗・0点","returned":"0枚","rival_target":"951点"},{"purse_after":"9,601万枚","rate":"1454→1440（-14）","result":"放置判定で討伐失敗・0点","returned":"0枚","rival_target":"747点"},{"purse_after":"9,502万枚","rate":"1440→1427（-13）","result":"画面タップ移動で反撃5回・ボス体力100%→82%で倒れ討伐失敗・103点・討伐の星屑+1","returned":"7,048.6枚","rival_target":"1,041点"}]},{"fee":"100万枚","name":"星屑剣戟アリーナ","return_and_again":true,"rounds":[{"purse_after":"9,403万枚","rate":"1427→1414（-13）","result":"駆け出し ねこに斬り負け・反撃4回・142点・剣の星屑+1","returned":"1.24万枚","rival_target":"1,083点"},{"purse_after":"9,308万枚","rate":"1414→1402（-12）","result":"斬り負け・反撃6回・完璧な受け1回・194点・剣の星屑+1","returned":"5.08万枚","rival_target":"730点"}]},{"fee":"100万枚","name":"星屑エアホッケー","return_and_again":true,"rounds":[{"purse_after":"9,208万枚","rate":"1402→1390（-12）","result":"駆け出し ぺんぎんに0-5負け・0点","returned":"0枚","rival_target":"628点"},{"purse_after":"9,108万枚","rate":"1390→1379（-11）","result":"画面タップで守り0-1で時間切れ負け・28点","returned":"1,492.4枚","rival_target":"615点"}]},{"fee":"100万枚","name":"星屑ボクシング","return_and_again":true,"rounds":[{"purse_after":"9,008万枚","rate":"1379→1368（-11）","result":"駆け出し ねこに第1ラウンド倒し切り負け・カウンター0発・37点","returned":"1,983.2枚","rival_target":"705点"},{"purse_after":"8,915万枚","rate":"1368→1358（-10）","result":"倒し切り負け・カウンター3発・決壊1回・146点","returned":"7.01万枚","rival_target":"468点"},{"purse_after":"8,620万枚","rate":"1339→1330（-9）","result":"390幅で同じく開始→決着・52点","returned":"6,701.3枚","rival_target":"539点"}]},{"fee":"100万枚","name":"星屑パット","note":"自動入力では長押しができず弱い打球になるため18打上限まで打った。人間の長押し打球は未確認","return_and_again":true,"rounds":[{"purse_after":"8,818万枚","rate":"1358→1348（-10）","result":"星空の巡り18打（目標8打）で届かず・89点・芝の星屑+0","returned":"2.82万枚","rival_target":"450点"},{"purse_after":"8,719万枚","rate":"1348→1339（-9）","result":"18打・69点・芝の星屑+0","returned":"1.08万枚","rival_target":"563点"}]}],"unpublishing":"なし（理由は other_ai_judgement.decision）。既存セーブの所持・報酬は変更していない","unverified_manual":["実機FPS・手触り・ドパ","390x590実寸","実2台オンライン","4K実表示","面白さのユーザー最終判定","人間の読み合い・長押し打球での得点と報酬（自動入力の得点は下限寄り）","SambaNova判定（HTTP 402で無応答）"]}
+{
+ "body_changed": true,
+ "changed_file_sha256": {
+  "client/src/pve-ui.tsx": "13ded2279cbbc7289b2613cd9b2953c9079b06de80168d6e4a1ff84f185c666f",
+  "sim/play-minigame-single-title-remaining-2026-12-28-sim.ts": "e3cf555a11554640e2417800650a9c3a372633fddeabb870ad317fbd67b6824c"
+ },
+ "changed_files": [
+  "client/src/pve-ui.tsx",
+  "sim/play-minigame-single-title-remaining-2026-12-28-sim.ts",
+  "evidence/play-minigame-single-title-remaining-2026-12-28.json",
+  "evidence/play-minigame-single-title-remaining-2026-12-28-screens/"
+ ],
+ "defects": [
+  {
+   "after_measured": "是正後ビルドで剣戟を開始し近距離まで詰めた実画面で、相手札が上段・自分札が下段に分かれて重ならないことを目視確認（desktop-slash-after.png）",
+   "before_measured": "通常幅の実画面で「自分（狐）」札と「1人目 ねこ」札が横に重なって表示された（読めるが重なりあり）",
+   "fix": "client/src/pve-ui.tsx: 両者の距離が150未満のとき相手の名前札と体力バーを52上へずらす（plateLift）。経済定数・配当は不変",
+   "name": "星屑剣戟アリーナ: 近距離で自分と相手の名前札・体力バーが重なる"
+  }
+ ],
+ "identification": {
+  "already_judged_3": [
+   "星屑バッティング",
+   "星屑釣り",
+   "星屑キック対決（PK対決）"
+  ],
+  "basis": "client/src/play.ts の PLAY_PUBLISHED 9件と spec/20-values.md「公開可と判定済み: バッティング、星屑釣り、PK対決」",
+  "published_9": [
+   "星屑防衛戦",
+   "星屑ボス討伐",
+   "星屑剣戟アリーナ",
+   "星屑エアホッケー",
+   "星屑バッティング",
+   "星屑キック対決",
+   "星屑ボクシング",
+   "星屑釣り",
+   "星屑パット"
+  ],
+  "remaining_6": [
+   "星屑防衛戦",
+   "星屑ボス討伐",
+   "星屑剣戟アリーナ",
+   "星屑エアホッケー",
+   "星屑ボクシング",
+   "星屑パット"
+  ]
+ },
+ "method": "web_artifacts.build 成功後の audit プローブで実クリック・キー入力。通常幅で6種それぞれ参加費100万枚で開始→決着→報酬→もう1回→決着まで通し、390幅でボクシング開始→決着と広場画面を撮影した。所持金は設定画面の開発コードでコインのみ補充（1億枚、全解放系は未使用、決闘・転生は隠れたまま）。サンドボックスのセーブのみで実データには触れていない。操作は画面タップ・ボタン連打中心の自動入力で人間の読み合いはしていないため、得点は下限寄りである。所持金表示は省略表記（例 9,801万枚）のため精算行の戻りと併記した。",
+ "not_claimed": "全カテゴリ100点は名乗らない。採点していない。未確認項目は完了扱いにしない。",
+ "other_ai_judgement": {
+  "decision": "非公開化はしない。担当AIのGeminiは6種すべて公開判定で、代替Groqの非公開理由の中心である戻りの低さは自動入力の低得点によるもので、経済定数・参加費・報酬は変更禁止のため報酬倍率では直せない。エアホッケー・ボクシングとも相手8人の段階・癖学習・勝ち抜き/真剣勝負を持ち、Groqが公開としたボス討伐・剣戟と同じ構成である。判定の食い違いはこの記録に残し、面白さの最終判定はユーザーに残す。両者が挙げた剣戟の名前札の重なりは是正した",
+  "gemini": {
+   "conclusion": "6種すべて公開（単作水準）。失点は剣戟の名前札の重なりと、長押しが難しい環境向けのタップ完結操作の提案のみ。直しても届かないものはなし",
+   "note": "1回目は読み取りタイムアウト、2回目で応答",
+   "responded": true,
+   "verdicts": {
+    "星屑エアホッケー": "公開（単作水準）: フェイント・溜め打ち・壁反射加点、相手8人と癖学習",
+    "星屑パット": "公開（単作水準）: 18コース、風・傾斜・芝の目・回転の情報開示と攻略の幅",
+    "星屑ボクシング": "公開（単作水準）: 回避カウンター・フェイント・決壊の読み合い、390幅でも重ならない",
+    "星屑ボス討伐": "公開（単作水準）: 予告→回避/ガード→核への反撃の読み合いとリスク&リターン、ボス8体の段階",
+    "星屑剣戟アリーナ": "公開（単作水準）: 体力と気力の削り合い、癖を覚える相手、上達余地",
+    "星屑防衛戦": "公開（単作水準）: 波・戦線変化・強化3択の相乗・寄せ方の適応で遊びの芯が確立"
+   }
+  },
+  "groq_substitute": {
+   "conclusion": "公開4種・非公開2種（エアホッケー・ボクシング）。改善提案の中心は報酬倍率・スコア上限の引き上げとコンテンツ拡充",
+   "responded": true,
+   "verdicts": {
+    "星屑エアホッケー": "非公開: 短時間決着で読み合いの深さと上達曲線が乏しく、戻りが参加費の0〜5%",
+    "星屑パット": "公開（単作水準）",
+    "星屑ボクシング": "非公開: 相手8人でパターンが固定化しやすく、戻りが極端に低い",
+    "星屑ボス討伐": "公開（単作水準）",
+    "星屑剣戟アリーナ": "公開（単作水準）",
+    "星屑防衛戦": "公開（単作水準）"
+   }
+  },
+  "route": "担当AI（Gemini・SambaNova）へ作り手を伏せ、実入力の数値と画面記録を添えて単作判定を依頼。SambaNova無応答のため代替1件（Groq）へも依頼",
+  "sambanova": {
+   "detail": "HTTP 402 PAYMENT REQUIRED で無応答。実施済みにしない",
+   "responded": false
+  }
+ },
+ "packet": "play-minigame-single-title-remaining-2026-12-28",
+ "publish": {
+  "branch": "main",
+  "delivered_js_before": "index-c3kxvr34.js",
+  "excluded": [
+   "app.db",
+   "deploy/.env"
+  ],
+  "repo": "riomuse40-cmd/coinghost-athleworld",
+  "route": "My Dev Tools (Composio) GITHUB_COMMIT_MULTIPLE_FILES",
+  "status": "push後に配信JSが index-c3kxvr34.js から index-kf13n4xj.js へ切り替わり、トップ200・/healthz 200を実物確認した",
+  "commit": "1ed82687e549ef59ecf0548bc99becf819bdb62e",
+  "files_upserted": 3,
+  "delivered_js_after": "index-kf13n4xj.js",
+  "delivered_js_markers": "自分（狐）1・チー牛0",
+  "top_status": 200,
+  "healthz_status": 200
+ },
+ "recorded_at_jst": "2026-12-28 09:44 JST",
+ "screens": {
+  "dir": "evidence/play-minigame-single-title-remaining-2026-12-28-screens/",
+  "viewed_by_builder": [
+   {
+    "file": "desktop-defense.png",
+    "overlap": "読めない被りなし",
+    "screen": "通常幅・防衛戦（城・敵・得点・残り敵）"
+   },
+   {
+    "file": "desktop-boss.png",
+    "overlap": "読めない被りなし",
+    "screen": "通常幅・ボス討伐（くま・体力バー・回避/ガード）"
+   },
+   {
+    "file": "desktop-slash.png",
+    "overlap": "名前札の軽い重なりあり",
+    "screen": "通常幅・剣戟（是正前。名前札が少し重なるが読める）"
+   },
+   {
+    "file": "desktop-slash-after.png",
+    "overlap": "読めない被りなし",
+    "screen": "通常幅・剣戟（是正後。近距離で相手の名前札が上へずれて重ならない）"
+   },
+   {
+    "file": "desktop-hockey-settlement.png",
+    "overlap": "読めない被りなし",
+    "screen": "通常幅・エアホッケー精算（28点・戻り1,492.4枚・もう1回）"
+   },
+   {
+    "file": "desktop-boxing.png",
+    "overlap": "読めない被りなし",
+    "screen": "通常幅・ボクシング"
+   },
+   {
+    "file": "desktop-putt.png",
+    "overlap": "読めない被りなし",
+    "screen": "通常幅・パット（風・傾斜・芝の目・打ち方・回転）"
+   },
+   {
+    "file": "390-play-plaza.png",
+    "overlap": "読めない被りなし",
+    "screen": "390幅・遊び広場"
+   },
+   {
+    "file": "390-boxing.png",
+    "overlap": "読めない被りなし",
+    "screen": "390幅・ボクシング（体力・スタミナ・ボタン）"
+   },
+   {
+    "file": "390-boxing-settlement.png",
+    "overlap": "読めない被りなし",
+    "screen": "390幅・ボクシング精算"
+   }
+  ]
+ },
+ "settlement_integrity": "全6種で開始・決着・報酬・退出・もう1回が成立し、精算の二重・欠落、表示の戻りと所持金増減の食い違いは観測されなかった。自動入力の得点はライバル目標に届かず、戻りは参加費の0〜7%程度だった（人間の読み合い・長押しでの得点は未確認）。",
+ "spec_version": "SPEC-2026-12-24.2",
+ "summary": "ミニゲーム公開9種のうち単作判定済み3種（バッティング・釣り・キック対決）を除く残り6種（防衛戦・ボス討伐・剣戟アリーナ・エアホッケー・ボクシング・パット）を実入力で開始→決着→報酬→もう1回まで通し、参加費・戻り・所持金・レートの増減を数値で記録した。通常幅6種と390幅の代表画面を撮影して目視した。作り手を伏せた他AI判定は担当Geminiが6種すべて公開（単作水準）、SambaNovaは402で無応答、代替Groqはエアホッケー・ボクシングを非公開とした。非公開理由の中心は自動入力の低得点による戻りの低さで経済定数は変更禁止のため、非公開化はせず食い違いを記録した。両者が挙げた剣戟の名前札の重なりは近距離で相手札を上へずらして是正し、実画面で再確認した。経済定数・価格・配当・参加費・報酬・セーブ形式は不変、未開放の決闘・転生は出していない。",
+ "tests": {
+  "audit": "web_artifacts.audit verdict pass（fix_before_attesting空）。content_critiqueのP0は記録作業の未完了指摘で、本証拠ファイル・パケットdone化・INDEX再生成・queue追記・push実物確認で解消",
+  "core_play": "run-checks.py core --category play --changed client/src/pve-ui.tsx sim/play-minigame-single-title-remaining-2026-12-28-sim.ts PASS",
+  "full": "実行していない（指示どおり）",
+  "new_sim": "sim/play-minigame-single-title-remaining-2026-12-28-sim.ts ALL PASS（公開9種、判定済み3種と残り6種の内訳、剣戟名前札のずらし、ずらしを消す壊した入力が赤）"
+ },
+ "traversal": [
+  {
+   "fee": "100万枚",
+   "name": "星屑防衛戦",
+   "return_and_again": true,
+   "rounds": [
+    {
+     "purse_after": "9,900万枚",
+     "rate": "1500→1484（-16）",
+     "result": "第2波で星屑城陥落・8点・1体撃破・守護の星屑+0",
+     "returned": "74.4枚",
+     "rival_target": "787点"
+    },
+    {
+     "purse_after": "9,801万枚",
+     "rate": "1484→1469（-15）",
+     "result": "第1波を7体撃破で守り切り強化3択を選択→第2波で陥落・100点・11体撃破・守護の星屑+2",
+     "returned": "8,829.9枚",
+     "rival_target": "903点"
+    }
+   ]
+  },
+  {
+   "fee": "100万枚",
+   "name": "星屑ボス討伐",
+   "note": "入力が遅れた2回は「動かない狐を見切って去った」0点・戻り0枚で決着（プローブ観測の合間に放置判定へ入った運転側の失敗で、決着・精算自体は正常）。画面タップで動かし続けた回を実入力の数値として記録する",
+   "return_and_again": true,
+   "rounds": [
+    {
+     "purse_after": "9,701万枚",
+     "rate": "1469→1454（-15）",
+     "result": "放置判定で討伐失敗・0点",
+     "returned": "0枚",
+     "rival_target": "951点"
+    },
+    {
+     "purse_after": "9,601万枚",
+     "rate": "1454→1440（-14）",
+     "result": "放置判定で討伐失敗・0点",
+     "returned": "0枚",
+     "rival_target": "747点"
+    },
+    {
+     "purse_after": "9,502万枚",
+     "rate": "1440→1427（-13）",
+     "result": "画面タップ移動で反撃5回・ボス体力100%→82%で倒れ討伐失敗・103点・討伐の星屑+1",
+     "returned": "7,048.6枚",
+     "rival_target": "1,041点"
+    }
+   ]
+  },
+  {
+   "fee": "100万枚",
+   "name": "星屑剣戟アリーナ",
+   "return_and_again": true,
+   "rounds": [
+    {
+     "purse_after": "9,403万枚",
+     "rate": "1427→1414（-13）",
+     "result": "駆け出し ねこに斬り負け・反撃4回・142点・剣の星屑+1",
+     "returned": "1.24万枚",
+     "rival_target": "1,083点"
+    },
+    {
+     "purse_after": "9,308万枚",
+     "rate": "1414→1402（-12）",
+     "result": "斬り負け・反撃6回・完璧な受け1回・194点・剣の星屑+1",
+     "returned": "5.08万枚",
+     "rival_target": "730点"
+    }
+   ]
+  },
+  {
+   "fee": "100万枚",
+   "name": "星屑エアホッケー",
+   "return_and_again": true,
+   "rounds": [
+    {
+     "purse_after": "9,208万枚",
+     "rate": "1402→1390（-12）",
+     "result": "駆け出し ぺんぎんに0-5負け・0点",
+     "returned": "0枚",
+     "rival_target": "628点"
+    },
+    {
+     "purse_after": "9,108万枚",
+     "rate": "1390→1379（-11）",
+     "result": "画面タップで守り0-1で時間切れ負け・28点",
+     "returned": "1,492.4枚",
+     "rival_target": "615点"
+    }
+   ]
+  },
+  {
+   "fee": "100万枚",
+   "name": "星屑ボクシング",
+   "return_and_again": true,
+   "rounds": [
+    {
+     "purse_after": "9,008万枚",
+     "rate": "1379→1368（-11）",
+     "result": "駆け出し ねこに第1ラウンド倒し切り負け・カウンター0発・37点",
+     "returned": "1,983.2枚",
+     "rival_target": "705点"
+    },
+    {
+     "purse_after": "8,915万枚",
+     "rate": "1368→1358（-10）",
+     "result": "倒し切り負け・カウンター3発・決壊1回・146点",
+     "returned": "7.01万枚",
+     "rival_target": "468点"
+    },
+    {
+     "purse_after": "8,620万枚",
+     "rate": "1339→1330（-9）",
+     "result": "390幅で同じく開始→決着・52点",
+     "returned": "6,701.3枚",
+     "rival_target": "539点"
+    }
+   ]
+  },
+  {
+   "fee": "100万枚",
+   "name": "星屑パット",
+   "note": "自動入力では長押しができず弱い打球になるため18打上限まで打った。人間の長押し打球は未確認",
+   "return_and_again": true,
+   "rounds": [
+    {
+     "purse_after": "8,818万枚",
+     "rate": "1358→1348（-10）",
+     "result": "星空の巡り18打（目標8打）で届かず・89点・芝の星屑+0",
+     "returned": "2.82万枚",
+     "rival_target": "450点"
+    },
+    {
+     "purse_after": "8,719万枚",
+     "rate": "1348→1339（-9）",
+     "result": "18打・69点・芝の星屑+0",
+     "returned": "1.08万枚",
+     "rival_target": "563点"
+    }
+   ]
+  }
+ ],
+ "unpublishing": "なし（理由は other_ai_judgement.decision）。既存セーブの所持・報酬は変更していない",
+ "unverified_manual": [
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台オンライン",
+  "4K実表示",
+  "面白さのユーザー最終判定",
+  "人間の読み合い・長押し打球での得点と報酬（自動入力の得点は下限寄り）",
+  "SambaNova判定（HTTP 402で無応答）"
+ ]
+}
