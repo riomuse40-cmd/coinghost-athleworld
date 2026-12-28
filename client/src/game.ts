@@ -33816,25 +33816,33 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.behindFakeWall(cache.x, cache.y)) continue;
       if (!this.hystPoint(cache, cache.x, cache.y, 140, 160)) continue;
       const bob = this.flat ? 0 : Math.sin(t * 2.6 + cache.x) * 2;
+      // cg-coin-pile-r22: every cache stands 38px above
+      // its support (all 65 measured), so the pile's
+      // flat bottom belongs at cache.y + 38. It used to
+      // end at +14, floating 24px over the shelf, and
+      // climb-branch-c5's top coin poked 2px into the
+      // shelf above it. The pile now rests on the
+      // support; position, amount and pickup range are
+      // unchanged.
       if (this.perf) {
         ctx.fillStyle = "#ffd93b";
-        ctx.fillRect(cache.x - 22, cache.y - 6, 44, 20);
+        ctx.fillRect(cache.x - 22, cache.y + 18, 44, 20);
         const [sox, soy] = PICKUP_SIGN_OFFSETS[cache.id] ?? [0, 0];
         this.drawTextSign("隠しコイン", cache.x + sox, cache.y - 30 + soy);
         continue;
       }
       ctx.fillStyle = "#ffb300";
       ctx.beginPath();
-      ctx.ellipse(cache.x, cache.y + 14, 30, 13, 0, Math.PI, 0);
+      ctx.ellipse(cache.x, cache.y + 38, 30, 13, 0, Math.PI, 0);
       ctx.fill();
       ctx.fillStyle = "#ffd93b";
-      for (const [ox, oy, r] of [[-16, 4, 9], [0, -4, 11], [16, 4, 9], [-7, -13, 8], [8, -14, 8]] as const) {
+      for (const [ox, oy, r] of [[-16, 28, 9], [0, 20, 11], [16, 28, 9], [-7, 11, 8], [8, 10, 8]] as const) {
         ctx.beginPath();
         ctx.arc(cache.x + ox, cache.y + oy + bob, r, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.fillStyle = "#fff3c4";
-      star4(ctx, cache.x, cache.y - 26 + bob, 6);
+      star4(ctx, cache.x, cache.y - 6 + bob, 6);
       if (this.perf) this.drawTextSign("隠しコイン", cache.x, cache.y - 52);
     }
     // star shards: a slowly turning purple crystal
