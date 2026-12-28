@@ -6822,7 +6822,7 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
         weaponId, weaponLv: 3,
         name: `${weaponName}の強化石`,
         desc: `${weaponName}の段階 +3`,
-        x: S + 11470, y: F - 990, xOff: 11470, h: 990 },
+        x: S + 11830, y: F - 990, xOff: 11830, h: 990 },
       { id: `explore-w${id}-2`, floor: id, tier: 2, kind: "weapon",
         weaponId, weaponLv: 3,
         name: `${weaponName}の大きな強化石`,
@@ -7083,7 +7083,7 @@ export const UPPER_ATHLETIC: UpperAthleticDef[] = [
     pillar: { x: 960, top: 1480, w: 120 },
     shelves: [],
     route: [[700, 1480], [1020, 1480],
-      [1100, 1635, "rope"], [1095, 1885, "rope"],
+      [1100, 1635, "rope"], [1095, 1860, "rope"],
       [1100, 1950]] },
   { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
     pillar: null,
@@ -7136,13 +7136,18 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       { x: 60, h: 1155, w: 290, kind: "platform" },
       { x: -500, h: 1380, w: 440, kind: "platform" },
       { x: -780, h: 1660, w: 160, kind: "platform" },
-      { x: -780, h: 1890, w: 160, kind: "platform" },
+      // 最上棚は1860 (2026-12-28 検査5巡目): 1890では
+      // 上の階の開口雲 (1950) との頭上空間が38pxで、
+      // 立つと頭が開口雲にめり込んだ。2F・6Fと同じ
+      // 1860で68px空く。1660からの上昇200pxと、
+      // 開口までの90pxはどちらも通常の跳躍範囲
+      { x: -780, h: 1860, w: 160, kind: "platform" },
     ],
     route: [[528, 428, "double"], [522, 720, "double"],
       [320, 850, "double"], [164, 970, "double"],
       [455, 1030, "double"], [205, 1155, "double"],
       [-280, 1380, "double"], [-700, 1660, "double"],
-      [-700, 1890], [-700, 1950]],
+      [-700, 1860], [-700, 1950]],
     cache: { x: -280, h: 1418 } },
   { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
     sections: 3, gate: [630, 880],
@@ -7188,11 +7193,14 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // 1635ではロープを巻き切っても棚下で振れ続け、
       // 実キー操縦が停滞した。1560なら着地に余裕が出る
       { x: 1030, h: 1560, w: 140, kind: "cloud" },
-      { x: 1025, h: 1885, w: 140, kind: "cloud" },
+      // 最上棚は1860 (2026-12-28 検査5巡目): 1885では
+      // 開口雲 (1950) との頭上空間が43pxで、立つと
+      // 頭が開口雲にめり込んだ。2F・6Fと同じ1860
+      { x: 1025, h: 1860, w: 140, kind: "cloud" },
     ],
     route: [[389, 620], [417, 1320, "chimney5"], [700, 1480],
       [1020, 1480, "pillar5"], [1100, 1560, "rope"],
-      [1095, 1885, "rope"], [1095, 1950]],
+      [1095, 1860, "rope"], [1095, 1950]],
     cache: { x: 1020, h: 1518 } },
   { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
     sections: 3, gate: [655, 620],
@@ -7708,10 +7716,21 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         const dh = deadH[id] as [number, number];
         const dw = Math.min(st.w, 300) * (deadW[id] as number);
         if (index === 1) {
+          // 行き止まり棚列は東へ360px (2026-12-28
+          // 検査5巡目): 10750/11050/11350では中段棚が
+          // 全8階で上の道の棚 (x10680〜10860・高さ
+          // 611〜736) と横に重なり、頭上空間が3〜48px
+          // しかなく、立つと頭が上の棚にめり込んで
+          // 二重棚に見えた (7Fは3pxでほぼ接触)。
+          // 東へ360pxずらすと中段棚は上の道の棚の
+          // 東端 (最大11380、3F) より東に出て重なりが
+          // 消える。棚間隔300pxと高さ・頂上の強化石
+          // (11830) の関係は不変で、区間3の入口
+          // (11800) の石段・分岐棚は低いので干渉しない
           deadEnd = [
-            sh(10750, dh[0], Math.round(dw * 0.9)),
-            sh(11050, dh[1], Math.round(dw * 0.68)),
-            sh(11350, 900, Math.round(dw * 0.98)),
+            sh(11110, dh[0], Math.round(dw * 0.9)),
+            sh(11410, dh[1], Math.round(dw * 0.68)),
+            sh(11710, 900, Math.round(dw * 0.98)),
           ];
           // 区間の移動棚は置かない (2026-12-27): 分岐の
           // 先から3,000px東の空中に浮き、どこにも
@@ -9556,7 +9575,10 @@ export function buildWorld(): Scene {
       // It sits at the shelf's west end, off the auto
       // lap's waypoint line, so laps never loop on it
       spring(1100, F - 580, 1050, 300);
-      step(1230, 700, 200, "ice");
+      // 670 (2026-12-28 検査5巡目): 700ではゴール橋
+      // (760) と横に重なる範囲の頭上空間が38pxで、
+      // 立つと頭が橋にめり込んだ。670なら68px空く
+      step(1230, 670, 200, "ice");
     } else if (c.id === 4) {
       // 深淵の泉: ダッシュ mandatory — a 420px spike bed
       // under a 130px ceiling. A hop plus air-dash crosses
@@ -9575,7 +9597,10 @@ export function buildWorld(): Scene {
         x: 874, y: F - 180, w: 460, h: 50, kind: "brick", icon: "dash",
       }); // ceiling slab: 130px of headroom over the bed
       movers.push({
-        x0: 1390, y0: F - 120, dx: 0, dy: -640,
+        // dy -618 (2026-12-28 検査5巡目): -640では上端で
+        // ゴール橋 (760) と完全に重なり二重棚に見えた。
+        // -618なら橋の下面に密着して止まり、跳んで橋へ
+        x0: 1390, y0: F - 120, dx: 0, dy: -618,
         w: 170, h: 20, cx: 1390, cy: F - 120, px: 1390, py: F - 120, p: 0, route: "課程",
       }); // lift, rising flush with the goal bridge
       // wall-kick shortcut: carved walls flank the lift
@@ -9734,7 +9759,11 @@ export function buildWorld(): Scene {
       wall(1300, F - 200, 700, "wallkick");
       wall(1454, F, 900, "wallkick");
       plat(1344, F - 590, 110, "cloud");
-      plat(1060, F - 680, 240, "cloud");
+      // 西の休み雲は650 (2026-12-28 検査5巡目):
+      // 680では東の720雲と重なる範囲の頭上空間が
+      // 18pxで、立つと頭がめり込んだ。650なら48px
+      // 空き、地面からの三段 (約545) でも届かない
+      plat(1060, F - 650, 240, "cloud");
       // rock lintel over the west rest cloud: the cloud is
       // reached from the chimney rest ledge, never from the
       // ground — triple+glide+wall-kick bonks the rock, so
@@ -9744,7 +9773,7 @@ export function buildWorld(): Scene {
       // jump from the cloud bonked its underside, so the
       // cloud route home could never be climbed
       // (2026-12-25 measured). East of x1180 a triple
-      // jump still tops out ~545, short of the 680 cloud.
+      // jump still tops out ~545, short of the 650 cloud.
       solids.push({
         x: 1000, y: F - 792, w: 180, h: 26, kind: "brick", icon: "rope",
       });
@@ -10275,7 +10304,10 @@ export function buildWorld(): Scene {
   // wall-kick towers: a friendly chimney and a tall one
   wall(2480, PRAC_Y - 260, 900, "wallkick");
   wall(2660, PRAC_Y, 1160, "wallkick");
-  plat(2720, PRAC_Y - 1120, 240, "cloud");
+  // 壁登りの頂上棚は1090 (2026-12-28 検査5巡目):
+  // 1120では滑空ばねの棚 (1180) と重なる範囲の
+  // 頭上空間が38pxで、立つと頭がめり込んだ
+  plat(2720, PRAC_Y - 1090, 240, "cloud");
   wall(4380, PRAC_Y - 300, 2100, "wallkick");
   wall(4580, PRAC_Y, 2400, "wallkick");
   plat(4460, PRAC_Y - 1250, 180, "cloud");
