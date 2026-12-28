@@ -122,7 +122,7 @@ class SettingsBoundary extends Component<
   override render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+      <div className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1d2b45]/55 p-4">
         <div className="w-full max-w-md rounded-[2rem] bg-white/97 p-6 text-center">
           <div className="font-display text-[22px] font-black text-[#1d2b45]">
             設定の表示でつまずいた
@@ -5711,6 +5711,18 @@ export function App() {
                   </button>
                 ))}
               </div>
+              {/* 設定の入口はタイトル1画面目に置く (2026-12-28:
+                  以前は引き継ぎコードとセーブスロットの下に
+                  あって、タイトルから設定を開けないと
+                  判定された) */}
+              <button
+                type="button"
+                aria-label="タイトルから設定を開く"
+                onClick={() => openSettings("title")}
+                className="mx-auto mt-3 flex items-center justify-center gap-2 rounded-full border border-white/35 bg-white/12 px-6 py-2.5 text-[16px] font-black text-white active:scale-[0.98]"
+              >
+                設定（画質・音量・技の入切）
+              </button>
               {transferPanel(true)}
               {slotPicker(true)}
               {googleAuth?.configured && (
@@ -6217,8 +6229,8 @@ export function App() {
         {/* settings: skins / pets / effects for coins, render quality, sound */}
         {settings && (
           <SettingsBoundary onClose={closeSettings}>
-          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
-            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 pt-0 ">
+          <div className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="max-h-full w-full max-w-lg touch-pan-y overflow-y-auto overscroll-contain rounded-[2rem] bg-white/97 p-6 pt-0 ">
               <div className="cg-settings-head sticky top-0 z-10 -mx-6 flex items-center justify-between gap-3 bg-white px-6 pb-2 pt-5">
                 <div className="font-display text-[24px] font-black text-[#1d2b45]">設定</div>
                 <button
