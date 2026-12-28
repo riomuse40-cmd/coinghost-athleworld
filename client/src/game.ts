@@ -10367,7 +10367,11 @@ export function buildWorld(): Scene {
   const summitMark = marks();
   floorGround(TOP_Y, 8, FLOOR_W);
   exploreWing(TOP_Y, 8, 36000, FLOOR_W);
-  shards.push({ id: "s8-crown", x: 900, y: TOP_Y - 330, base: 36000 });
+  // cg-shard-gap-r11: 44px lower than before — at TOP_Y-330
+  // the shard hung 8px under the cloud shelf and read as
+  // stuck to its underside; the jump from the summit floor
+  // still reaches it and the shelf gap now reads as air
+  shards.push({ id: "s8-crown", x: 900, y: TOP_Y - 286, base: 36000 });
   // the staircase tops out at +360: the camera shows
   // ~388px above the feet at desktop and low-window sizes
   // (more on a phone), so the top step stays on screen
@@ -28953,8 +28957,22 @@ if ((this.save.quality === "auto" || this.normal) &&
     g.fillStyle = theme.night ? "#f4ecd8" : "#fff3c4";
     g.beginPath(); g.arc(glowX, glowY, theme.night ? 34 : 44, 0, Math.PI * 2); g.fill();
     if (theme.night) {
-      g.fillStyle = theme.skyTop;
+      // cg-moon-crescent-r11: the crescent shadow is the sky
+      // itself, clipped to the moon disc. Painting it as a
+      // solid skyTop disc left the disc's outline visible
+      // against the gradient and halo, so the moon read as
+      // an eclipse with a dark ball in front of it.
+      g.save();
+      g.beginPath(); g.arc(glowX, glowY, 34, 0, Math.PI * 2); g.clip();
+      const shadow = g.createLinearGradient(0, 0, 0, 512);
+      shadow.addColorStop(0, theme.skyTop);
+      shadow.addColorStop(0.55, theme.skyBot);
+      shadow.addColorStop(1, theme.flat);
+      g.fillStyle = shadow;
       g.beginPath(); g.arc(glowX + 16, glowY - 8, 30, 0, Math.PI * 2); g.fill();
+      g.fillStyle = hexA(theme.accent, 0.16);
+      g.beginPath(); g.arc(glowX + 16, glowY - 8, 30, 0, Math.PI * 2); g.fill();
+      g.restore();
     }
     // stars / drifting motes in the upper sky
     for (let i = 0; i < 130; i++) {
@@ -32854,32 +32872,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     const layoutFor = (bw: number): BubbleLayout => {
       const wrap = (text: string, font: string, maxW = bw - pad * 2): string[] => {
         ctx.font = font;
-        // 文節単位で折る（単語の途中や助詞だけの行を作らない）
-        const seg = (globalThis as any).Intl?.Segmenter
-          ? [...new (globalThis as any).Intl.Segmenter("ja",
-              { granularity: "word" }).segment(text)]
-              .map((x: any) => x.segment as string)
-          : text.match(/[^、。・：；！？\s]+[、。・：；！？]?|\s+/g) ?? [text];
-        const out: string[] = [];
-        let line = "";
-        for (const part of seg) {
-          if (line && ctx.measureText(line + part).width > maxW) {
-            out.push(line.replace(/\s+$/, ""));
-            line = part.replace(/^\s+/, "");
-          } else {
-            line += part;
-          }
-          // 文節自体が幅を超える場合だけ文字で割る
-          while (ctx.measureText(line).width > maxW && line.length > 1) {
-            let cut = line.length - 1;
-            while (cut > 1 &&
-                ctx.measureText(line.slice(0, cut)).width > maxW) cut--;
-            out.push(line.slice(0, cut));
-            line = line.slice(cut);
-          }
-        }
-        if (line) out.push(line);
-        return out;
+        // 文節単位で折る（単語の途中や助詞だけの行を作らない）。
+        // cg-wrap-kinsoku-r11: 助詞・助動詞・句読点が行頭に
+        // 来ないよう wrapJaText が前の文節へ貼り付ける
+        return wrapJaText(text,
+          (s) => ctx.measureText(s).width, maxW);
       };
       if (folded && shortPhone) {
         // cg-390zero-1227: two rows only — title with a
@@ -39295,6 +39292,98 @@ function roundRect(
   ctx.lineTo(x, y + rr);
   ctx.arcTo(x, y, x + rr, y, rr);
   ctx.closePath();
+}
+
+// cg-wrap-kinsoku-r11: Japanese line breaking for the
+// workshop bubble. Word segmentation alone left particles,
+// auxiliaries and punctuation at the head of a line
+// (「影狐だけ速く / なる」「段階1 / で1体…」「↑を2 / 回」,
+// 132 such lines over the 236 bubble texts at four widths),
+// so a segment that cannot start a line is glued to the
+// segment before it before wrapping. Type size is unchanged;
+// only where lines break moves.
+const NO_LINE_HEAD =
+  /^(なる|する|です|ます|である|ない|たい|れる|られる|せる|させる|ている|てる|では|でも|には|にも|とは|とも|から|まで|より|だけ|ほど|くらい|ぐらい|など|こと|もの|ため|よう|そう|らしい|みたい|につき|キー|。|、|！|？|」|）|】|・|ー|っ|ゃ|ゅ|ょ|ぁ|ぃ|ぅ|ぇ|ぉ|々|%|％)/;
+const NO_LINE_HEAD_EXACT = new Set([
+  "だ", "て", "に", "を", "は", "が", "も", "へ", "と", "で",
+  "回", "枚", "体", "段", "階", "秒", "分", "倍", "個", "つ",
+  "人", "種", "本", "匹", "羽", "頭", "台", "件", "円", "位",
+]);
+export function wrapJaText(
+  text: string,
+  measure: (s: string) => number,
+  maxW: number,
+): string[] {
+  const seg = (globalThis as any).Intl?.Segmenter
+    ? [...new (globalThis as any).Intl.Segmenter("ja",
+        { granularity: "word" }).segment(text)]
+        .map((x: any) => x.segment as string)
+    : text.match(/[^、。・：；！？\s]+[、。・：；！？]?|\s+/g) ?? [text];
+  // a segment glued to the one before it may not head a
+  // line; when it does not fit, the segment before it is
+  // pushed out to the next line with it (追い出し) instead
+  // of splitting a word by character
+  const glued = seg.map((part, i) => {
+    if (i === 0 || /^\s+$/.test(part)) return false;
+    const prev = seg[i - 1] as string;
+    return NO_LINE_HEAD.test(part) || NO_LINE_HEAD_EXACT.has(part) ||
+      // a lone hiragana segment is a verb ending or a
+      // particle (速/く, 変/わらない's stem side), never a
+      // line head of its own
+      (part.length === 1 && /[ぁ-ん]/.test(part)) ||
+      // a kana ending after a lone kanji stem (変/わらない,
+      // 掛/けたい) belongs to the same word
+      (prev.length === 1 && /[一-龯]/.test(prev) &&
+        /^[ぁ-ん]/.test(part)) ||
+      /[「（【]$/.test(prev) ||
+      (/[A-Za-z0-9]$/.test(prev) &&
+        /^(キー|回|枚|体|段|階|秒|分|倍|個|%|％)/.test(part));
+  });
+  const out: string[] = [];
+  let line: string[] = [];
+  const width = (parts: string[]) => measure(parts.join(""));
+  const flush = () => {
+    if (line.length) out.push(line.join("").replace(/\s+$/, ""));
+    line = [];
+  };
+  for (let i = 0; i < seg.length; i++) {
+    const part = seg[i] as string;
+    if (!line.length) { line = [part.replace(/^\s+/, "")]; continue; }
+    if (width([...line, part]) <= maxW) { line.push(part); continue; }
+    if (glued[i] && line.length >= 2) {
+      // push out every glued segment at the line tail too,
+      // so the carried group itself does not head the next
+      // line with a particle (速く/なる。 -> 速くなる。)
+      const carry: string[] = [];
+      while (line.length >= 2) {
+        const tailIdx = i - carry.length - 1;
+        carry.unshift(line.pop() as string);
+        if (!glued[tailIdx]) break;
+      }
+      flush();
+      line = [...carry.map((c, n) =>
+        n === 0 ? c.replace(/^\s+/, "") : c), part];
+      continue;
+    }
+    if (glued[i] && width([part]) > maxW) {
+      // one glued segment wider than the bubble: the only
+      // case split by character
+      let rest = part;
+      while (measure(rest) > maxW && rest.length > 1) {
+        let cut = rest.length - 1;
+        while (cut > 1 && measure(rest.slice(0, cut)) > maxW) cut--;
+        line.push(rest.slice(0, cut));
+        flush();
+        rest = rest.slice(cut);
+      }
+      line = [rest];
+      continue;
+    }
+    flush();
+    line = [part.replace(/^\s+/, "")];
+  }
+  flush();
+  return out;
 }
 
 // exact digits with thousands separators — only ever for
