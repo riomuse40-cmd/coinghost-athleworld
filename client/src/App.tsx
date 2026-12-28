@@ -156,6 +156,27 @@ class SettingsBoundary extends Component<
   }
 }
 
+// 設定の区画だけの表示失敗受け皿 (2026-12-29): child
+// components inside settings (BulkRow, ItemIcon) render
+// after App's own render, past guardSettings. One bad
+// value in a mature save (無量大数^1681級) still took
+// the whole settings panel to the fallback dialog on
+// the player's machine, so every section is now guarded
+// separately: a throw degrades only that section and
+// the rest of settings stays open and usable.
+class SectionBoundary extends Component<
+  { children: ReactNode }, { failed: boolean }
+> {
+  override state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  override componentDidCatch(error: unknown) {
+    console.error("settings section render failed", error);
+  }
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 const fmtTime = (t: number) => {
   const m = Math.floor(t / 60);
   const s = t - m * 60;
@@ -6258,6 +6279,7 @@ export function App() {
                   閉じる
                 </button>
               </div>
+              {guardSettings(() => (<>
               <div className="mt-3 text-[17px] font-black text-[#37474f]">
                 携帯モード／パソコンモード
               </div>
@@ -6290,6 +6312,7 @@ export function App() {
               <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
                 携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。パソコンでは画面のキーを消してキーボード操作に集中できる。
               </p>
+              </>), () => null)}
               {guardSettings(() => slotPicker(false), () => (
                 <div className="mt-4 rounded-2xl bg-[#fff8e1] p-3.5 text-[15px] font-black text-[#6d5a1f] ring-1 ring-[#c9a227]">
                   セーブスロットの表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
@@ -6300,6 +6323,7 @@ export function App() {
                   引き継ぎコードの表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
                 </div>
               ))}
+              {guardSettings(() => (<>
               <div className="mt-4 rounded-2xl bg-[#f4ecd8] px-3.5 py-3 ring-1 ring-[#c9a227]/60">
                 <label htmlFor="account-name" className="text-[16px] font-black text-[#3d2f08]">
                   アカウント名（オンライン・チャット・ランキングに表示）
@@ -6401,6 +6425,8 @@ export function App() {
               >
                 ショップで武器・キャラ・装備を買う
               </button>
+              </>), () => null)}
+              {guardSettings(() => (<>
               {(hud?.abilities ?? []).some((a) => a.owned) && (
               <div className="mt-4 rounded-2xl bg-[#e1f5fe] px-4 py-3.5 ring-2 ring-[#0277bd]/45">
                 <span className="block text-[18px] font-black text-[#01579b]">
@@ -6432,6 +6458,8 @@ export function App() {
                 </div>
               </div>
               )}
+              </>), () => null)}
+              {guardSettings(() => (<>
               {hud?.rebirthUnlocked && (<>
               <div className="mt-5 text-[17px] font-black text-[#37474f]">
                 星屑の祭壇（余ったコインの使い道）
@@ -6439,7 +6467,7 @@ export function App() {
               <div className="mt-2 rounded-2xl bg-[#ede7f6] p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span className="flex min-w-0 items-center gap-1.5 text-[16.5px] font-black text-[#4527a0]">
-                    <ItemIcon id="hoshi" size={20} />
+                    <SectionBoundary><ItemIcon id="hoshi" size={20} /></SectionBoundary>
                     {(hud?.altarLv ?? 0) > 0
                       ? `祭壇 段階${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
                       : "まだ注いでいない"}
@@ -6467,13 +6495,15 @@ export function App() {
                     : `注ぐには${fmtLog10(hud?.altarCostLog ?? 6)}枚必要`}
                 </button>
                 <div className="mt-2">
-                  <BulkRow options={stackBulkOptions(
+<SectionBoundary>                  <BulkRow options={stackBulkOptions(
                     "星屑の祭壇", 30_000_000, 7, hud?.altarLv ?? 0,
                     hud?.purseLog ?? -Infinity,
-                    (count) => gameRef.current?.donateAltar(count))} />
+                    (count) => gameRef.current?.donateAltar(count))} /></SectionBoundary>
                 </div>
               </div>
               </>)}
+              </>), () => null)}
+              {guardSettings(() => (<>
               <div className="mt-5 text-[17px] font-black text-[#37474f]">
                 画質とラグ
               </div>
@@ -6709,6 +6739,8 @@ export function App() {
                   </button>
                 </div>
               )}
+              </>), () => null)}
+              {guardSettings(() => (<>
               <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#eceff1] px-4 py-3">
                 <span className="text-[16.5px] font-black text-[#37474f]">効果音</span>
                 <button
@@ -6773,6 +6805,8 @@ export function App() {
                   今すぐ保存
                 </button>
               </div>
+              </>), () => null)}
+              {guardSettings(() => (<>
               <div className="mt-5 rounded-2xl bg-[#263238] p-3.5 text-white">
                 <div className="text-[16.5px] font-black">開発者専用</div>
                 {!devUnlocked ? (
@@ -6896,6 +6930,7 @@ export function App() {
                   </p>
                 )}
               </div>
+              </>), () => null)}
               <button
                 type="button"
                 className="mt-5 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white active:scale-[0.98]"
