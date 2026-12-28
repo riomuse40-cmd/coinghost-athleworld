@@ -4,6 +4,7 @@ import {
 } from "react";
 import { OneScreen } from "@hatch/space-sdk/client";
 import { api, type ApiResponse } from "./api";
+import { guardSettings } from "./settings-guard";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import {
@@ -868,9 +869,10 @@ function mapPaint(k: string, t: MapTheme): { body: string; top: string } {
     case "ice": return { body: "#a8d8ee", top: "#eaf9ff" };
     case "block": return { body: "#a8841c", top: "#e3c565" };
     case "seal": return { body: "#5d5344", top: "#9a8c74" };
-    // 囲いの奥壁: 実画面と同じく内側を暗く塗り、枠組み・
-    // 空洞に見せない (2026-12-28)
-    case "hall": return { body: t.deep, top: t.deep };
+    // 囲いの奥壁: 実画面と同じく内側を塗り、枠組み・
+    // 空洞に見せない (2026-12-28)。deepでは真っ黒に
+    // 読めたので、実画面の壁と同じ遠景色で塗る
+    case "hall": return { body: t.far, top: t.far };
     case "mover": return { body: "#8e6cc8", top: "#d7c4f5" };
     case "spring": return { body: "#c62828", top: "#ffd54f" };
     case "goal": return { body: "#37474f", top: "#fff8e1" };
@@ -5723,8 +5725,8 @@ export function App() {
               >
                 設定（画質・音量・技の入切）
               </button>
-              {transferPanel(true)}
-              {slotPicker(true)}
+              {guardSettings(() => transferPanel(true), () => null)}
+              {guardSettings(() => slotPicker(true), () => null)}
               {googleAuth?.configured && (
                 googleAuth.loggedIn ? (
                   <p className="mt-2 text-center text-[14px] font-bold text-[#a5d6a7]">
@@ -6083,8 +6085,16 @@ export function App() {
                   </div>
                 )}
               </div>
-              {slotPicker(false)}
-              {transferPanel(false)}
+              {guardSettings(() => slotPicker(false), () => (
+                <div className="mt-4 rounded-2xl bg-[#fff8e1] p-3.5 text-[15px] font-black text-[#6d5a1f] ring-1 ring-[#c9a227]">
+                  セーブスロットの表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
+                </div>
+              ))}
+              {guardSettings(() => transferPanel(false), () => (
+                <div className="mt-4 rounded-2xl bg-[#e1f5fe] p-3.5 text-[15px] font-black text-[#01579b] ring-1 ring-[#0277bd]">
+                  引き継ぎコードの表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
+                </div>
+              ))}
               {/* rebirth: opens at the first summit clear and
                   stays open; before that the panel, its name
                   and the blessings are all hidden. The trade
@@ -6226,8 +6236,14 @@ export function App() {
           </div>
         )}
 
-        {/* settings: skins / pets / effects for coins, render quality, sound */}
-        {settings && (
+        {/* settings: skins / pets / effects for coins, render quality, sound.
+            The panel JSX is built through guardSettings: its
+            expressions run during App's own render, where the
+            SettingsBoundary cannot catch them, and one bad
+            value in a mature save took the whole game to the
+            error screen on open (2026-12-28). A throw now
+            degrades to the fallback panel below, game alive. */}
+        {settings && guardSettings(() => (
           <SettingsBoundary onClose={closeSettings}>
           <div className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-lg touch-pan-y overflow-y-auto overscroll-contain rounded-[2rem] bg-white/97 p-6 pt-0 ">
@@ -6274,8 +6290,16 @@ export function App() {
               <p className="mt-2 text-[14px] font-bold leading-snug text-[#78909c]">
                 携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。パソコンでは画面のキーを消してキーボード操作に集中できる。
               </p>
-              {slotPicker(false)}
-              {transferPanel(false)}
+              {guardSettings(() => slotPicker(false), () => (
+                <div className="mt-4 rounded-2xl bg-[#fff8e1] p-3.5 text-[15px] font-black text-[#6d5a1f] ring-1 ring-[#c9a227]">
+                  セーブスロットの表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
+                </div>
+              ))}
+              {guardSettings(() => transferPanel(false), () => (
+                <div className="mt-4 rounded-2xl bg-[#e1f5fe] p-3.5 text-[15px] font-black text-[#01579b] ring-1 ring-[#0277bd]">
+                  引き継ぎコードの表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
+                </div>
+              ))}
               <div className="mt-4 rounded-2xl bg-[#f4ecd8] px-3.5 py-3 ring-1 ring-[#c9a227]/60">
                 <label htmlFor="account-name" className="text-[16px] font-black text-[#3d2f08]">
                   アカウント名（オンライン・チャット・ランキングに表示）
@@ -6882,7 +6906,26 @@ export function App() {
             </div>
           </div>
           </SettingsBoundary>
-        )}
+        ), () => (
+          <div className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1d2b45]/55 p-4">
+            <div className="w-full max-w-md rounded-[2rem] bg-white/97 p-6 text-center">
+              <div className="font-display text-[22px] font-black text-[#1d2b45]">
+                設定の表示でつまずいた
+              </div>
+              <p className="mt-3 text-[15px] font-bold leading-relaxed text-[#455a64]">
+                セーブは消えていないよ。閉じてゲームに戻るか、もう一度開いてみてね。
+              </p>
+              <button
+                type="button"
+                aria-label="設定を閉じてゲームに戻る"
+                className="mt-5 w-full rounded-full bg-[#f57c00] px-5 py-3 text-[16px] font-black text-white active:scale-[0.97]"
+                onClick={closeSettings}
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        ))}
 
         {/* online: presence, rankings, rival ghosts, chat */}
         {mapPanel && (
