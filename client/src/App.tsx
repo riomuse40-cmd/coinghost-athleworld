@@ -5273,7 +5273,7 @@ export function App() {
                 試し跳びの庭
               </div>
               <p className="mt-0.5 text-[14px] font-bold leading-snug text-[#607d8b]">
-                武器も技も全部試せる。コインも所持状態も変わらない。
+                武器も技も全部試せる。コインも所持状態も変わらない。素のFキーは武器の攻撃、左右・上キー+Fキーは星屑ロープ。
               </p>
               <div className="mt-3 text-[15.5px] font-black text-[#37474f]">
                 庭で試す技（押すと入切が変わる）
@@ -8409,7 +8409,7 @@ export function App() {
                 <>
                   <p className="mt-3 text-[14.5px] font-bold leading-relaxed text-[#607d8b]">
                     {hud?.inPractice
-                      ? "試し跳びの庭では全武器を試し使いできる。未所持でも手持ち・背負いにできて、コインも所持状態も変わらない。F攻撃、R持ち替え、[ ]で武器切替。東の的ダミーで間合いを確認しよう。"
+                      ? "試し跳びの庭では全武器を試し使いできる。未所持でも手持ち・背負いにできて、コインも所持状態も変わらない。素のFキーは武器の攻撃、左右・上キー+Fキーは星屑ロープ。R持ち替え、[ ]で武器切替。東の的ダミーで間合いを確認しよう。"
                       : `武器は2つまで持てる。手持ちと背負いを選んで、${hud?.duelFound ? "決闘中は" : ""}Rキー（スマホは持ち替えボタン）で持ち替える。`}
                     いまは手持ち「{weaponById(hud?.weapon ?? "pachinko").name}」
                     {hud?.weapon2 ? `・背負い「${weaponById(hud.weapon2).name}」` : "・背負いなし"}。

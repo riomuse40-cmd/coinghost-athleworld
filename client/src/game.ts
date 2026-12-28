@@ -10025,11 +10025,12 @@ export function buildWorld(): Scene {
         // ブロック上428からの三段でも着地980へ届かない。
         plat(376, F - 380, 68, "platform", false);
         spikes.push({ x: 376, y: F - 406, w: 68, h: 26 });
-        // 東の棘台は幅80 (2026-12-28 検査7巡目):
+        // 東の棘台は幅78 (2026-12-28 検査7・8巡目):
         // 48pxでは断片棚として切り捨て規則に掛かる。
-        // ブロック (638) の手前まで延ばして台の形に
-        plat(556, F - 380, 80, "platform", false);
-        spikes.push({ x: 556, y: F - 406, w: 80, h: 26 });
+        // 80pxでは滑空ブロックに2px重なって被って見えた
+        // ため、ブロックの西面と面一の78pxで台の形にする
+        plat(556, F - 380, 78, "platform", false);
+        spikes.push({ x: 556, y: F - 406, w: 78, h: 26 });
         // no lip over the landing: at 980 it sits one plain
         // jump under the roof (1062), and a lip there only
         // bonked that jump from the landing's east edge
@@ -20171,12 +20172,20 @@ if ((this.save.quality === "auto" || this.normal) &&
   private attackAllowedHere() {
     return this.inArena || this.inPractice;
   }
+  // 試し跳びの庭のFキー (2026-12-28 検査8巡目): 庭では
+  // 技が全部貸し出されるため、ロープ優先のままだと素のFで
+  // ロープが地形に掛かり、武器56種が1つも撃てなかった
+  // (trial-garden sim 発射0/56)。案内どおり、庭では素のFは
+  // 武器の攻撃、左右・上キー+Fは星屑ロープ、掛かっている
+  // 間のFは離れる。塔では素のFも従来どおりロープ。
+  private ropeStealsAttack() {
+    return !this.inPractice || this.ropeAnchor !== null ||
+      this.input.left || this.input.right || this.input.jump;
+  }
   tryFire() {
     if (this.spectating || this.paused || !this.started || this.pvpDead())
       return;
-    // 星屑ロープ: near a crystal the attack button throws
-    // the rope instead of firing (tower and garden only)
-    if (this.tryRope()) return;
+    if (this.ropeStealsAttack() && this.tryRope()) return;
     if (!this.attackAllowedHere()) return;
     if (this.inArena && this.countingDown()) return; // 3, 2, 1 first
     if (this.inArena && this.waitingForOpponent()) return; // rated search
@@ -24173,7 +24182,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.paused) return; // time itself freezes in the pause menu
     this.time += dt;
     // fresh attack press throws/releases the 星屑ロープ
-    if (this.input.attack && !this.prevAttackInput) this.tryRope();
+    // (庭の素のFは武器。ropeStealsAttack参照)
+    if (this.input.attack && !this.prevAttackInput &&
+        this.ropeStealsAttack()) this.tryRope();
     this.prevAttackInput = this.input.attack;
     // my victim respawns now: I re-place on the mirror
     // side of their respawn pair at the same moment

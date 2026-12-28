@@ -31,8 +31,8 @@ function hudOf(g: any) {
   check("未開放では庭へ入れない", fresh.inPractice === false, "");
   check("入口は開放時のみ描く",
     app.includes("{hud?.practiceUnlocked && (") &&
-    app.includes('show: !!hud?.practiceUnlocked') &&
-    app.includes('show: !!hud?.duelFound'), "");
+    app.includes("practiceUnlocked: !!hud?.practiceUnlocked") &&
+    app.includes("duelFound: !!hud?.duelFound"), "");
   check("庭の扉は未開放で描かない・触れない",
     (game.match(/d\.kind === "practice" && !this\.practiceUnlocked\(\)/g) ?? []).length >= 3, "");
 }
@@ -87,7 +87,9 @@ function hudOf(g: any) {
     hudBlock.indexOf("体力 ${") > hudBlock.indexOf("{hud.inArena && ("),
     "");
 
-  // 全武器: 無料で試せ、弾・剣は体から出て、コインと所持は不変
+  // 全武器: 無料で試せ、弾・剣は体から出て、コインと所持は不変。
+  // 庭では素のFは武器、方向キー+Fは星屑ロープ
+  // (2026-12-28 検査8巡目。ロープをOFFにしなくても撃てる)
   let fired = 0, fromBody = 0, bad = "";
   for (const w of G.WEAPONS) {
     const ok = g.buyWeapon(w.id); // 庭では試し使いになる

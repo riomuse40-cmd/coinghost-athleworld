@@ -1,5 +1,10 @@
-// Trial-garden measurement (2026-12-22): every one of
-// the 52 duel weapons can be held and fired in the
+// Trial-garden measurement (2026-12-22, 武器数は
+// 2026-12-28 検査8巡目に更新): every one of
+// the 56 duel weapons can be held and fired in the
+// (52種に季節武器4種=クリスマスの鈴の大砲・南瓜の種の
+// 大砲・魔除けの弓・花の扇の大砲が増えた。素のFで撃てる
+// 形は同巡で本体を直した: 庭では素のFは武器、方向+Fは
+// 星屑ロープ)
 // practice garden for free -- no coins move, ownership
 // never changes -- and leaving the garden restores the
 // real loadout, so a trial weapon cannot be carried out.
@@ -76,7 +81,7 @@ function makeGame() {
   return g;
 }
 
-// ---- all 52 weapons: free trial, payment 0, no ownership
+// ---- all 56 weapons: free trial, payment 0, no ownership
 // change, and the weapon actually fires / swings ----
 {
   let fired = 0, bad = "";
@@ -119,7 +124,7 @@ function makeGame() {
         upgraded || paidTotal !== 0 || !saveSame)
       bad += ` ${w.id}`;
   }
-  check("all 52 weapons free trial, payment 0, ownership unchanged",
+  check("all 56 weapons free trial, payment 0, ownership unchanged",
     bad === "" && fired === G.WEAPONS.length,
     `weapons=${G.WEAPONS.length} fired=${fired}${bad}`);
 }
