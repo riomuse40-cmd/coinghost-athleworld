@@ -9878,7 +9878,13 @@ export function buildWorld(): Scene {
         x0: 860, y0: F - 140, dx: 0, dy: -760,
         w: 150, h: 20, cx: 860, cy: F - 140, px: 860, py: F - 140, p: 0, route: "課程",
       });
-      plat(800, F - 960, 80, "cloud");
+      // 発射雲は西へ広げる (2026-12-29 検査19巡目):
+      // 800から80幅ではリフト上端から跳び移る着地が
+      // 全ての動く棚の降り口で最も狭かった。720から
+      // 160幅にすると封印壁で切り取られて758..880の
+      // 122pxが残る。東端880と高さ960は不変で、
+      // 滑空の門の届く範囲は変わらない
+      plat(720, F - 960, 160, "cloud");
       // fin x1326, band 680..1040 (2026-12-23): the
       // glide route dives under 400 over the lowered
       // spiked shelf (top 180, running to the east wall)
@@ -10888,6 +10894,26 @@ const GRAV_FALL = 3700;
 const JUMP_VEL = 1010;
 const RUN_SPEED = 330;
 const DASH_SPEED = 780;
+
+// 巡回棚の位置 (2026-12-29 検査19巡目): 往復の
+// 進み具合 tri (0..1) を台形の速度で進める。両端
+// 2割で速度を上げ下げし、最高速度は平均の1.25倍。
+// 滑らかな三次曲線の1.5倍では庭の斜め渡し棚が
+// 350px/sと走行330px/sを超え、乗降が速すぎた
+function patrolEased(tri: number): number {
+  return tri < 0.2 ? 3.125 * tri * tri
+    : tri > 0.8 ? 1 - 3.125 * (1 - tri) * (1 - tri)
+    : 0.125 + 1.25 * (tri - 0.2);
+}
+function patrolPos(m: Mover, time: number): void {
+  const period = m.period ?? 3.6;
+  const t = ((time + (m.phase ?? 0)) % period) / period;
+  const eased = patrolEased(t < 0.5 ? t * 2 : 2 - t * 2);
+  m.cx = m.x0 + m.dx * eased;
+  m.cy = m.y0 + m.dy * eased;
+  m.px = m.cx;
+  m.py = m.cy;
+}
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -17917,6 +17943,10 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.scene.solids.some((s) => s.arena)) return;
     this.arenaMapId = def.id;
     const geo = arenaMapGeometry(def);
+    // 巡回棚は時刻の位置から始める (2026-12-29 検査
+    // 19巡目): 起点に置いたまま最初の歩で時刻の位置へ
+    // 跳ぶと、入場直後の棚が瞬間移動して見える
+    for (const m of geo.movers) patrolPos(m, this.time);
     this.scene.solids = [
       ...this.scene.solids.filter((s) => !s.arena), ...geo.solids,
     ];
@@ -25399,44 +25429,30 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
 
   private step(dt: number) {
-    const [msa, msb] = this.win(
-      this.idxMoversX, this.camX - 1000 - this.cullLeadL,
-      this.camX + this.viewW + 400 + this.cullLeadR);
-    let standingStepped = false;
-    for (let msi = msa; msi < msb; msi++) {
-      const m = this.idxMovers[msi] as Mover;
-      if (m === this.standingMover) standingStepped = true;
-      if (this.standingMover !== m &&
-          !this.rectInView(
-            Math.min(m.x0, m.x0 + m.dx), Math.min(m.y0, m.y0 + m.dy),
-            m.w + Math.abs(m.dx), 80 + Math.abs(m.dy), 260))
-        continue;
+    // 動く棚は全て毎歩進める (2026-12-29 検査19巡目
+    // cg-mover-wait-r19): 画面外の棚を止めていた頃は、
+    // 巡回棚の位置が時刻から決まるため画面へ入った
+    // 瞬間に棚が跳び、リフトは上端で止まったまま
+    // 戻ってきた狐を下降1.4秒待たせた。棚は全部で
+    // 15枚しかなく、全数進めても負担はない。離れた
+    // 間にリフトは下へ戻り、巡回棚は跳ばずに現れる
+    for (const m of this.scene.movers) {
       m.px = m.cx;
       m.py = m.cy;
       if (m.patrol) {
         // patrol ferries glide on their own clock, easing at
         // both ends of the run so boarding never feels abrupt
-        const period = m.period ?? 3.6;
-        const t = ((this.time + (m.phase ?? 0)) % period) / period;
-        const tri = t < 0.5 ? t * 2 : 2 - t * 2;
-        const eased = tri * tri * (3 - 2 * tri);
-        m.cx = m.x0 + m.dx * eased;
-        m.cy = m.y0 + m.dy * eased;
+        // (台形の速度は patrolEased の注記)
+        const px = m.px, py = m.py;
+        patrolPos(m, this.time);
+        m.px = px;
+        m.py = py;
         continue;
       }
       // the lift waits at the bottom, rises at a walking pace while
       // the fox stands on it, and drifts back down once empty
       if (this.standingMover === m) m.p = Math.min(1, m.p + dt / 1.7);
       else m.p = Math.max(0, m.p - dt / 1.4);
-      const eased = m.p * m.p * (3 - 2 * m.p);
-      m.cx = m.x0 + m.dx * eased;
-      m.cy = m.y0 + m.dy * eased;
-    }
-    if (this.standingMover && !standingStepped) {
-      const m = this.standingMover;
-      m.px = m.cx;
-      m.py = m.cy;
-      m.p = Math.min(1, m.p + dt / 1.7);
       const eased = m.p * m.p * (3 - 2 * m.p);
       m.cx = m.x0 + m.dx * eased;
       m.cy = m.y0 + m.dy * eased;
