@@ -30147,23 +30147,23 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (F < this.cullTop(120) || top > this.cullBottom(160))
         continue;
       if (this.hystRect(
-        `seal:${c.id}`, SX0 - 140, F - 262, 140, 38, 80)) {
-        ctx.font = `900 ${this.perf ? 23 : 21}px ${FONT}`;
+        `seal:${c.id}`, SX0 - 140, F - 262, 140, 24, 80)) {
+        ctx.font = `900 17px ${FONT}`;
         const gLabel = "入口";
         const gw = this.textW(gLabel, ctx.font) + 34;
-        // plaque at F-262..F-224: the old F-210 seat sat on
-        // the eastmost lower block's name tag (tag top
-        // F-183, reaching to the seal wall), covering its
-        // right end on every floor. Up here it clears the
-        // tag by 40px, the atelier gallery slab above
-        // (bottom F-267) and the gate pier east of it.
+        // 入口札は高さ24 (2026-12-29 検査24巡目):
+        // 高さ38（F-262..F-224）では下が刻印ブロックの
+        // 副題札（札の上端F-236）へ12px被り、副題の
+        // 上半分を隠していた。F-262..F-238なら副題札と
+        // 2px、画廊棚の下面（F-263）と1px離れて
+        // どちらにも被らない。文字17pxは名前札と同じ。
         ctx.fillStyle = "rgba(29,43,69,0.82)";
-        roundRect(ctx, SX0 - gw - 14, F - 262, gw, 38, 19);
+        roundRect(ctx, SX0 - gw - 14, F - 262, gw, 24, 12);
         ctx.fill();
         ctx.fillStyle = "#e3c565";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 242);
+        ctx.fillText(gLabel, SX0 - gw / 2 - 14, F - 249);
       }
     }
     // goal gates: the same shape on every course's goal
