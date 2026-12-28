@@ -6989,7 +6989,12 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     shelves: [
       { x: 24, h: 540, w: 120, kind: "ice" },
       { x: 100, h: 620, w: 160, kind: "ice" },
-      { x: 530, h: 620, w: 180, kind: "ice", oneWay: false },
+      // 着地棚は封印壁 (736) まで延ばす (2026-12-28
+      // 検査7巡目): 710で終わると東へ外しても西へ
+      // 外しても棘台へ落ちる棚で、着地の役目が
+      // 読めなかった。壁まで届けば東は壁際の
+      // 休み場になり、棘は西の隙間だけに残る
+      { x: 530, h: 620, w: 206, kind: "ice", oneWay: false },
       { x: 515, h: 980, w: 190, kind: "ice" },
     ], movers: [] },
   { floor: 4, move: "上下する雲から滑空で深い垂れ壁の下を潜る",
@@ -7020,7 +7025,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     shelves: [
       { x: 24, h: 470, w: 110, kind: "platform" },
       { x: 110, h: 620, w: 210, kind: "platform" },
-      { x: 590, h: 620, w: 130, kind: "platform", oneWay: false },
+      // 着地棚は封印壁 (736) まで延ばす (2026-12-28
+      // 検査7巡目、3Fと同型): 720で終わると両端とも
+      // 棘台へ落ちる棚だった
+      { x: 590, h: 620, w: 146, kind: "platform", oneWay: false },
       { x: 500, h: 1095, w: 220, kind: "platform" },
     ], movers: [] },
   { floor: 7, move: "雲の回廊を歩く",
@@ -7494,7 +7502,10 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
               sh(2050, 240, st.w), sh(2350, 360, Math.round(st.w * 0.72)),
               sh(2650, 230, Math.round(st.w * 0.9)),
               sh(2950, 390, Math.round(st.w * 1.12)),
-              sh(3250, 250, st.w), sh(3550, 410, Math.round(st.w * 0.72)),
+              // 高い棚は3600へ (2026-12-28 検査7巡目):
+              // 3550では手前の3250棚を消しても間隔174px
+              // で届き、3250棚が無駄判定に掛かった
+              sh(3250, 250, st.w), sh(3600, 410, Math.round(st.w * 0.72)),
               sh(3850, 280, Math.round(st.w * 1.08)),
             ] : [
               sh(660, 180, 280), sh(930, 270, 320),
@@ -7716,7 +7727,11 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           4: [[2100, 540], [2080, 580], [2440, 300]],
           5: [[2160, 620], [2120, 660], [2480, 380]],
           6: [[2090, 580], [2070, 620], [2430, 340]],
-          7: [[2190, 660], [2150, 700], [2510, 420]],
+          // 7F区間4は640/320 (2026-12-28 検査7巡目):
+          // 700/420では1枚目を消しても最大落下が
+          // 420→500pxにしかならず、下り棚が無駄判定に
+          // 掛かった。落下を280/320/320に均す
+          7: [[2190, 660], [2150, 640], [2510, 320]],
           8: [[2120, 520], [2090, 560], [2450, 280]],
         };
         const rp = retPos[id] as
@@ -9294,9 +9309,13 @@ export function buildWorld(): Scene {
       const ceil: [number, number][] = [
         [G - 420, -1180], [G - 260, -1133], [G - 100, -1086],
       ];
+      // 天井は厚い石材にする (2026-12-28 検査7巡目):
+      // 薄い煉瓦22pxでは「両端とも棘へ落ちる棚」に
+      // 見えた。下面（滑空の天井）は不変で上へ
+      // 26px厚くし、棘もその分上げる
       for (const [x, off] of ceil) {
-        solids.push({ x, y: F + off, w: 160, h: 22, kind: "brick", icon: "glide" });
-        spikes.push({ x, y: F + off - 26, w: 160, h: 26 });
+        solids.push({ x, y: F + off - 26, w: 160, h: 48, kind: "brick", icon: "glide" });
+        spikes.push({ x, y: F + off - 52, w: 160, h: 26 });
       }
       // 着地棚 (G-80, h760) と重なる三つ目の下り棚は
       // 置かない: 二つ目の棚から着地棚へ滑空する
@@ -9726,9 +9745,14 @@ export function buildWorld(): Scene {
         { x: 1348, top: 450, w: 64 },
         { x: 1456, top: 720, w: 64 }, { x: 1456, top: 480, w: 64 },
       ]) {
+        // 唇は厚い石材にする (2026-12-28 検査7巡目):
+        // 薄い煉瓦22pxでは「両端とも棘へ落ちる棚」に
+        // 見えた。上面と棘は不変で下へ26px厚くし、
+        // 壁から突き出た石の張り出しとして読ませる。
+        // 頭を止める役目は下面が下がる分だけ強まる
         solids.push({
           x: lip.x, y: F - lip.top, w: lip.w,
-          h: 22, kind: "brick", icon: "glide",
+          h: 48, kind: "brick", icon: "glide",
         });
         // spikes cover the lip exactly; the edge is no
         // foothold because grounded spike hits use the
@@ -10001,8 +10025,11 @@ export function buildWorld(): Scene {
         // ブロック上428からの三段でも着地980へ届かない。
         plat(376, F - 380, 68, "platform", false);
         spikes.push({ x: 376, y: F - 406, w: 68, h: 26 });
-        plat(556, F - 380, 48, "platform", false);
-        spikes.push({ x: 556, y: F - 406, w: 48, h: 26 });
+        // 東の棘台は幅80 (2026-12-28 検査7巡目):
+        // 48pxでは断片棚として切り捨て規則に掛かる。
+        // ブロック (638) の手前まで延ばして台の形に
+        plat(556, F - 380, 80, "platform", false);
+        spikes.push({ x: 556, y: F - 406, w: 80, h: 26 });
         // no lip over the landing: at 980 it sits one plain
         // jump under the roof (1062), and a lip there only
         // bonked that jump from the landing's east edge
@@ -10321,7 +10348,11 @@ export function buildWorld(): Scene {
   // long dash beds at ground and shelf height
   spikes.push({ x: 1300, y: PRAC_Y - 26, w: 380, h: 26 });
   plat(1980, PRAC_Y - 170, 220, "cloud");
-  plat(1320, PRAC_Y - 520, 240, "cloud");
+  // ダッシュ棚の雲は西へ広げる (2026-12-28 検査7巡目):
+  // 1320始まりでは両端とも棘へ落ちる棚だった。
+  // 西端を棘床 (1300) の西へ出せば、戻る側は
+  // 地面へ落ちて立て直せる
+  plat(1240, PRAC_Y - 520, 320, "cloud");
   // 棘の下に石棚 (2026-12-28 全範囲検査: 支えなしで
   // 空中に浮く棘は無駄な地形に見えた。着地は棘が先)
   plat(1580, PRAC_Y - 520, 520, "platform", false);
@@ -10346,12 +10377,24 @@ export function buildWorld(): Scene {
   spring(2900, PRAC_Y - 1180, 3000);
   plat(2820, PRAC_Y - 1180, 240, "cloud");
   for (const ix of [3450, 4150, 4850]) {
-    plat(ix, PRAC_Y - 60, 300, "cloud");
+    // 滑空の海の島は石の島にする (2026-12-28 検査
+    // 7巡目): 棘の海の上に浮く薄い雲では「両端とも
+    // 棘へ落ちる棚」に見えた。地面から立つ石の島
+    // なら、棘の海の中の休み場として読める。
+    // 上面の高さ60と幅300は不変
+    solids.push({
+      x: ix, y: PRAC_Y - 60, w: 300, h: 60,
+      kind: "platform", route: "施設",
+    });
     plat(ix + 40, PRAC_Y - 620, 220, "cloud");
   }
-  spikes.push({ x: 3380, y: PRAC_Y - 26, w: 620, h: 26 });
-  spikes.push({ x: 4080, y: PRAC_Y - 26, w: 620, h: 26 });
-  spikes.push({ x: 4780, y: PRAC_Y - 26, w: 520, h: 26 });
+  // 棘の海は島の東側だけに寄せる (2026-12-28 検査
+  // 7巡目): 島より広い棘床では、石の島にしても
+  // 両端とも棘へ落ちた。西へ外せば地面へ落ちて
+  // 立て直せ、東へ外せば棘、という読みにする
+  spikes.push({ x: 3560, y: PRAC_Y - 26, w: 440, h: 26 });
+  spikes.push({ x: 4260, y: PRAC_Y - 26, w: 440, h: 26 });
+  spikes.push({ x: 4960, y: PRAC_Y - 26, w: 340, h: 26 });
   // sky shelves across the top for long glides
   for (const [sx, sy, sw] of [
     [1300, 3950, 420], [2200, 4150, 420], [3150, 4000, 460],
@@ -10372,13 +10415,22 @@ export function buildWorld(): Scene {
     [1500, 380], [1780, 240], [1620, 340], [1980, 220],
     [1760, 400], [2080, 260], [1880, 320], [2160, 280],
   ];
+  // 複合コースの棚が壁で切れる位置を避ける
+  // (2026-12-28 検査7巡目): 5枚目は壁4380で
+  // 40pxの切れ端が、7枚目は東壁の外へ40pxの
+  // 切れ端が残っていた。西へ寄せて残る区間を
+  // どちらも60px以上にする
   combo.forEach(([ch, cw], i) =>
-    plat(1240 + i * 620, PRAC_Y - ch, cw,
+    plat(1240 + i * 620 + (i === 5 ? -100 : i === 7 ? -110 : 0),
+      PRAC_Y - ch, cw,
       i % 2 ? "platform" : "cloud", true));
   wall(5600, PRAC_Y - 900, 1500, "wallkick");
   // 東壁 (5794) と4px重なっていた (2026-12-28)。面を合わせる
   wall(5750, PRAC_Y - 700, 1700, "wallkick");
-  plat(5620, PRAC_Y - 2400, 360, "cloud", true);
+  // 煙突の頂上の休み雲は壁と壁の間だけ (2026-12-28
+  // 検査7巡目): 5620幅360では東壁の外へ160px
+  // はみ出し、庭の外に雲棚が残っていた
+  plat(5644, PRAC_Y - 2400, 106, "cloud", true);
   // 壁登り煙突の救済ばね (2026-12-28 全範囲検査):
   // 壁と壁の間に浮いて見えたので、西壁の面 (5644) へ
   // ボルト留めのブラケットで取り付ける。判定は不変。
@@ -10431,7 +10483,14 @@ export function buildWorld(): Scene {
         segs = next;
       }
       for (const [x0, x1] of segs)
-        if (x1 - x0 >= 36)
+        // 60px未満の切れ端は残さない (2026-12-28
+        // 検査7巡目): 36pxではゴール橋の切れ端38px・
+        // ゴール棚54px・練習庭の切れ端40pxが残り、
+        // 断片棚として無駄地形に見えた。60px未満の
+        // 断片は狐の幅34pxに対して着地の役目を持て
+        // ないので、柱の面で切り捨てる。作者側の棚は
+        // 残る区間が60px以上になるよう位置を直した
+        if (x1 - x0 >= 60)
           trimmed.push({ ...s, x: x0, w: x1 - x0 });
     }
     solids.length = 0;
