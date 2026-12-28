@@ -52,10 +52,14 @@ function entranceReadable(sec: Sec, west: number,
     ? sec.fork.length === 0
     : sec.fork.length === 2 &&
       sec.fork.every(([x, , w]) => inView(x, w)) &&
-      (sec.fork[0] as [number, number, number])[1] === 30 &&
-      (sec.fork[1] as [number, number, number])[1] === 58 &&
+      // 石段の寸法は階・区間で変える (2026-12-28 検査9巡目)。
+      // 高さの範囲と最初の棚との間隔24px以上が不変条件
+      (sec.fork[0] as [number, number, number])[1] >= 20 &&
+      (sec.fork[0] as [number, number, number])[1] <= 28 &&
+      (sec.fork[1] as [number, number, number])[1] >= 44 &&
+      (sec.fork[1] as [number, number, number])[1] <= 57 &&
       b0[0] - ((sec.fork[1] as [number, number, number])[0] +
-        (sec.fork[1] as [number, number, number])[2]) === 30;
+        (sec.fork[1] as [number, number, number])[2]) >= 24;
   return forkOk && inView(b0[0], b0[2]) &&
     b0[0] - cx === 90 && b0[1] - 22 > 44 &&
     sec.x1 > cx + east;

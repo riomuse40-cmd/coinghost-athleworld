@@ -7455,6 +7455,36 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
     1: "緑の吹き矢", 2: "夕方の散弾砲", 3: "氷の連射銃",
     4: "渦の砲", 5: "紫の星砲", 6: "冠の大剣",
   };
+  // 分岐の石段の寸法は階と区間で変える (2026-12-28
+  // 検査9巡目): 31区間すべて幅150・高さ30/58の同一
+  // 寸法で、入口の跳びが毎回同じだった (検査AI5社の
+  // うち4社が失点)。最初の棚390/85と入口画面で分岐が
+  // 読める形は固定し、段の高さ21〜39/46〜68・幅
+  // 120〜176だけを変える。2段目は1段目の東端に接し、
+  // 東端は最初の棚から24px以上離れる。地面の道は
+  // 段を跳び越えて東へ続く形も不変。
+  const forkBase: Record<number,
+    [number, number, number, number]> = {
+    1: [26, 53, 158, 146], 2: [23, 48, 132, 138],
+    3: [27, 54, 150, 140], 4: [24, 51, 142, 150],
+    5: [27, 54, 148, 140], 6: [25, 52, 160, 144],
+    7: [22, 47, 138, 156], 8: [27, 54, 152, 142],
+  };
+  const forkDelta: Record<number,
+    [number, number, number, number]> = {
+    0: [0, 0, 0, 0], 1: [1, 2, -8, 6],
+    2: [-2, -3, 10, -6], 3: [0, 1, -12, 10],
+  };
+  const forkFor = (id: number, index: number,
+    x0: number): [number, number, number][] => {
+    const b = forkBase[id] as [number, number, number, number];
+    const d = forkDelta[index] as
+      [number, number, number, number];
+    const [h1, h2, w1, w2] = b.map((v, k) =>
+      v + (d[k] as number)) as [number, number, number, number];
+    const x1 = x0 + 60 - Math.floor((w1 - 150) / 2);
+    return [[x1, h1, w1], [x1 + w1, h2, w2]];
+  };
   for (let id = 1; id <= 8; id++) {
     const st = SECTION_STYLE[id] as typeof SECTION_STYLE[number];
     const sh = (x: number, h: number, w = st.w): ExploreShelf =>
@@ -7484,7 +7514,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // or under h210 and ends west of 2300, well
         // west of the gate wall at 3600, so the gate
         // band stays bare and no branch hops the gate.
-        fork = [[60, 30, 150], [210, 58, 150]];
+        fork = forkFor(id, index, 0);
         if (id >= 7) {
           // no technique gate: an open shelf lane the
           // whole way, rising and falling
@@ -7658,9 +7688,8 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // coming home west the same steps are hopped down.
         // 6F section 3 opens inside its chimney (walls at
         // 11800/11932), so no steps stand there.
-        fork = id === 6 && index === 2 ? [] : [
-          [x0 + 60, 30, 150], [x0 + 210, 58, 150],
-        ];
+        fork = id === 6 && index === 2 ? [] :
+          forkFor(id, index, x0);
         // 入口2枚目の緩急 (2026-12-28 4巡目): 2枚目が
         // 全24区間で660/245の同一配置だったため、入口の
         // 跳びが毎回間隔30px・上昇160pxで同じだった
@@ -7690,13 +7719,35 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           e2b[0] + e2s[0], 712 - Math.ceil(e2w0 * 0.25)));
         const e2w = Math.max(110, Math.min(e2w0,
           bx[0] - 24 - e2x));
+        // 先の棚の高さと幅も階・区間で変える (2026-12-28
+        // 検査9巡目): 24区間すべて1740/920/幅240(2F190)
+        // で、最後の跳びと隠しコインの棚が毎回同じ形
+        // だった。横位置1740は手前の棚との間隔のため
+        // 固定し、高さ905〜935・幅はbwの0.88〜1.12倍で
+        // 変える。手前の棚からの上昇20px以上と下り棚への
+        // 落下は保つ。
+        const endH: Record<number, [number, number, number]> = {
+          1: [925, 907, 920], 2: [932, 914, 927],
+          3: [908, 921, 934], 4: [915, 928, 910],
+          5: [922, 935, 917], 6: [929, 911, 924],
+          7: [905, 918, 931], 8: [912, 925, 907],
+        };
+        const endW: Record<number, [number, number, number]> = {
+          1: [1.12, 1, 0.88], 2: [0.94, 1.09, 0.97],
+          3: [1.03, 0.91, 1.06], 4: [1.12, 1, 0.88],
+          5: [0.94, 1.09, 0.97], 6: [1.03, 0.91, 1.06],
+          7: [1.12, 1, 0.88], 8: [0.94, 1.09, 0.97],
+        };
         branch = [
           sh(x0 + 390, 85, bw),
           sh(x0 + e2x, e2h, e2w),
           sh(x0 + bx[0], bh[0], Math.round(bw * sw[0])),
           sh(x0 + bx[1], bh[1], Math.round(bw * sw[1])),
           sh(x0 + bx[2], bh[2], Math.round(bw * sw[2])),
-          sh(x0 + 1740, 920, bw),
+          sh(x0 + 1740,
+            (endH[id] as [number, number, number])[index - 1] as number,
+            Math.round(bw *
+              ((endW[id] as [number, number, number])[index - 1] as number))),
         ];
         // 分岐の先から報酬へ下る棚 (2026-12-28): 先の
         // 棚から東へ下る棚が報酬の向きを地形で示す。
@@ -33789,7 +33840,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           // 入口（x=300）からの距離。40px=1メートルで、
           // 武器の射程表示と同じ物差しで間合いが分かる
           this.drawTextSign(
-            `入口から${Math.round((t.x - 300) / 40)}メートル先の的`,
+            `${Math.round((t.x - 300) / 40)}メートル先の的`,
             t.x, PRAC_Y - 92);
         } else {
           this.drawTextSign("復活待ち", t.x, PRAC_Y - 66);
