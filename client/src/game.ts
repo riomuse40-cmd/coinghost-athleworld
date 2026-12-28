@@ -8679,12 +8679,20 @@ export const ARENA_MAPS: ArenaMapDef[] = [
     ],
     springs: [
       [740, 0, 1460], [FLOOR_W - 740, 0, 1460],
-      [FLOOR_W / 2 - 150, 0, 1700], [FLOOR_W / 2 + 150, 0, 1700],
+      // 中央ばねは棘床の端から座布団を出す (2026-12-29
+      // 検査14巡目): 中心±150では座布団(幅56)が棘床へ
+      // 18px掛かり、棘の歯が座布団の端に重なって
+      // 描かれていた。±130で棘床の端まで2px空く
+      [FLOOR_W / 2 - 130, 0, 1700], [FLOOR_W / 2 + 130, 0, 1700],
     ],
     movers: [
       [FLOOR_W / 2 - 420, -820, 700, 0, 170, 7.5],
-      [104, -180, 0, -400, 130, 6.5],
-      [FLOOR_W - 234, -180, 0, -400, 130, 6.5, 0.5],
+      // 昇降棚は上端で雲棚上面と面一 (2026-12-29
+      // 検査14巡目): 昇降幅400では上端が雲棚上面より
+      // 10px低く、114×12px中途半端にめり込んでいた。
+      // 410で上面が揃い、そのまま歩いて移れる
+      [104, -180, 0, -410, 130, 6.5],
+      [FLOOR_W - 234, -180, 0, -410, 130, 6.5, 0.5],
     ],
     spikes: [
       [FLOOR_W / 2 - 330, 170], [FLOOR_W / 2 + 160, 170],
@@ -8699,7 +8707,7 @@ export const ARENA_MAPS: ArenaMapDef[] = [
       { x: 262, yOff: -140 }, { x: 2338, yOff: -140 },
       { x: 1300, yOff: -480 },
     ],
-    springsX: [740, 1860, 1150, 1450],
+    springsX: [740, 1860, 1170, 1430],
     nodes: [
       // spawn points on the second tier sit west/east of
       // the side-tower walls; as route nodes they lure
@@ -8745,9 +8753,14 @@ export const ARENA_MAPS: ArenaMapDef[] = [
       // crown shelf over the middle
       [1150, -600, 300, 22, "cloud"],
       // cover pillars under the first gallery, slab on top
-      [560, -180, 48, 180, "brick", false, "wallkick"],
+      // (2026-12-29 検査14巡目: 高さ180では回廊上面
+      // -150を30pxだけ突き抜けてつまずく段になり、
+      // 上の雲棚の底-258とは78px離れて浮いていた。
+      // 柱を雲棚の底まで伸ばして密着させる。回廊から
+      // 雲棚までは130pxで通常跳躍187pxの範囲)
+      [560, -258, 48, 258, "brick", false, "wallkick"],
       [516, -280, 136, 22, "cloud"],
-      [1992, -180, 48, 180, "brick", false, "wallkick"],
+      [1992, -258, 48, 258, "brick", false, "wallkick"],
       [1948, -280, 136, 22, "cloud"],
       // low centre wall: jumpable, breaks flat fire
       [1276, -110, 48, 110, "brick", false, "wallkick"],
@@ -10571,7 +10584,10 @@ export function buildWorld(): Scene {
   patrol(2400, PRAC_Y - 2010, 700, -260, 200, 6.4, 0.2);
   patrol(4100, PRAC_Y - 2050, -650, 300, 200, 7.1, 0.6);
   spring(500, PRAC_Y, 3400);
-  spring(PRAC_W - 500, PRAC_Y, 3400);
+  // 東のばねは棘床の端から座布団を出す (2026-12-29
+  // 検査14巡目): PRAC_W-500では座布団が棘床へ8px
+  // 掛かっていた。10px東で端まで2px空く
+  spring(PRAC_W - 490, PRAC_Y, 3400);
   // patrol ferries linking the mid heights
   patrol(1750, PRAC_Y - 980, 520, 0, 180, 7);
   patrol(3550, PRAC_Y - 1900, 600, -420, 200, 8, 0.4);
