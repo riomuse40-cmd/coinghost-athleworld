@@ -33756,7 +33756,27 @@ if ((this.save.quality === "auto" || this.normal) &&
         g.fillStyle = "#455a64";
         roundRect(g, -3, sp.h - 5, sp.w + 6, 9, 4);
         g.fill();
-        const grad = g.createLinearGradient(0, 0, 0, sp.h);
+        // cg-spike-unify-r3: teeth are 26px tall on every
+        // bed. The two gate-seal beds carry a 58px hitbox;
+        // stretching the teeth to 58 made only those teeth
+        // look 2.2x taller than every other spike. The
+        // extra height is a riveted steel plate under the
+        // same 26px teeth, so the picture covers exactly
+        // the hitbox and the teeth read identical anywhere.
+        const toothH = Math.min(26, sp.h);
+        if (sp.h > toothH) {
+          g.fillStyle = "#37474f";
+          g.fillRect(0, toothH - 4, sp.w, sp.h - toothH + 4);
+          g.fillStyle = "rgba(255,255,255,0.20)";
+          g.fillRect(0, toothH - 4, sp.w, 3);
+          g.fillStyle = "#90a4ae";
+          for (let rx = 11; rx < sp.w; rx += 44) {
+            g.beginPath();
+            g.arc(rx, toothH + (sp.h - toothH) / 2, 2.4, 0, 7);
+            g.fill();
+          }
+        }
+        const grad = g.createLinearGradient(0, 0, 0, toothH);
         grad.addColorStop(0, "#eceff1");
         grad.addColorStop(0.45, "#90a4ae");
         grad.addColorStop(1, "#546e7a");
@@ -33765,9 +33785,9 @@ if ((this.save.quality === "auto" || this.normal) &&
         const w = sp.w / n;
         g.beginPath();
         for (let t = 0; t < n; t++) {
-          g.moveTo(t * w, sp.h);
+          g.moveTo(t * w, toothH);
           g.lineTo(t * w + w / 2, 0);
-          g.lineTo(t * w + w, sp.h);
+          g.lineTo(t * w + w, toothH);
           g.closePath();
         }
         g.fill();
@@ -33775,7 +33795,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         g.lineWidth = 1.8;
         g.beginPath();
         for (let t = 0; t < n; t++) {
-          g.moveTo(t * w + w * 3 / 22, sp.h - 3);
+          g.moveTo(t * w + w * 3 / 22, toothH - 3);
           g.lineTo(t * w + w / 2, 2);
         }
         g.stroke();
@@ -33783,7 +33803,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         g.fillStyle = "#e53935";
         g.beginPath();
         const inset = w * 7 / 22;
-        const tipH = Math.min(9, sp.h * 0.35);
+        const tipH = Math.min(9, toothH * 0.35);
         for (let t = 0; t < n; t++) {
           g.moveTo(t * w + inset, tipH);
           g.lineTo(t * w + w / 2, 0);
