@@ -794,7 +794,7 @@ export function GambleHall(props: GambleHallProps) {
           <span className={`inline-block h-2 w-16 rounded-full ${perf ? "bg-[#b0bec5]" : "bg-white/25"}`} />
         </span>
       </button>
-      <div className="px-3 pb-3">
+      <div className="px-3 pb-3 pt-1">
         <button
           type="button"
           aria-label={`${name}の解説を見る（進め方・勝ち方・賭け方・報酬）`}
