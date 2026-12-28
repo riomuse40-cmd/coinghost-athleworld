@@ -8646,8 +8646,11 @@ export const ARENA_MAPS: ArenaMapDef[] = [
       // amphitheatre steps rising to both walls
       [90, -140, 460, 22, "platform"],
       [FLOOR_W - 550, -140, 460, 22, "platform"],
-      [270, -290, 344, 22, "platform"],
-      [FLOOR_W - 614, -290, 344, 22, "platform"],
+      // 段棚は掩蔽柱の面まで延ばす (2026-12-29 検査
+      // 15巡目): 幅344では東端と柱面の間に6pxの
+      // 裂け目が左右対称に残っていた。350で密着する
+      [270, -290, 350, 22, "platform"],
+      [FLOOR_W - 620, -290, 350, 22, "platform"],
       [460, -440, 300, 22, "cloud"],
       [FLOOR_W - 760, -440, 300, 22, "cloud"],
       [120, -590, 270, 22, "cloud"],
@@ -8670,9 +8673,14 @@ export const ARENA_MAPS: ArenaMapDef[] = [
       // side towers: an upper wall and a roof slab over the
       // second tier; the ground lane runs corner to spring
       // unbroken (a ground wall sealed each spawn corner)
-      [300, -460, 44, 160, "brick", false, "wallkick"],
+      // 側塔の柱は段棚に載せる (2026-12-29 検査
+      // 15巡目): 高さ160では底が段棚上面-290の
+      // 10px上で浮いていた。170で棚に密着する。
+      // 体の高さ44pxでは10pxの隙間は通れず、
+      // 壁キック面が10px長くなるだけ
+      [300, -460, 44, 170, "brick", false, "wallkick"],
       [240, -470, 190, 22, "cloud"],
-      [FLOOR_W - 344, -460, 44, 160, "brick", false, "wallkick"],
+      [FLOOR_W - 344, -460, 44, 170, "brick", false, "wallkick"],
       [FLOOR_W - 430, -470, 190, 22, "cloud"],
       // the crown platform high over the obelisk
       [FLOOR_W / 2 - 140, -660, 280, 22, "cloud"],
@@ -9438,7 +9446,10 @@ export function buildWorld(): Scene {
         x0: G - 530, y0: F - 140, dx: 0, dy: -560,
         w: 150, h: 20, cx: G - 530, cy: F - 140, px: G - 530, py: F - 140, p: 0, route: "探索",
       });
-      plat(G - 660, F - 850, 232, "cloud");
+      // 発射雲は棘棚の側面まで延ばす (2026-12-29
+      // 検査15巡目): 幅232では東端と棘棚の西端の
+      // 間に8pxの裂け目があった。240で密着する
+      plat(G - 660, F - 850, 240, "cloud");
       const ceil: [number, number][] = [
         [G - 420, -1180], [G - 260, -1133], [G - 100, -1086],
       ];
@@ -10490,7 +10501,11 @@ export function buildWorld(): Scene {
   // 1320始まりでは両端とも棘へ落ちる棚だった。
   // 西端を棘床 (1300) の西へ出せば、戻る側は
   // 地面へ落ちて立て直せる
-  plat(1240, PRAC_Y - 520, 320, "cloud");
+  // ダッシュ雲は棘石棚の側面まで延ばす (2026-12-29
+  // 検査15巡目): 幅320では東端と石棚の西端の間に
+  // 同じ高さで20pxの裂け目があった。340で密着する。
+  // 石棚の東の雲との40pxは跳ぶ隙間として残す
+  plat(1240, PRAC_Y - 520, 340, "cloud");
   // 棘の下に石棚 (2026-12-28 全範囲検査: 支えなしで
   // 空中に浮く棘は無駄な地形に見えた。着地は棘が先)
   plat(1580, PRAC_Y - 520, 520, "platform", false);
