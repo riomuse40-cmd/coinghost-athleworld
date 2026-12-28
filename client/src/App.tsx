@@ -59,7 +59,9 @@ ARENA_MAPS,
 PVP_SEND_MS,
 seasonalVisible,
 seasonNow,
+seasonWindow,
 SEASON_LABEL,
+SEASON_BADGE,
 EMOTE_SHOP,
 PRACTICE_ZONES,
 onlineRetryDelay,
@@ -512,7 +514,7 @@ function GearCard({
       }`}
     >
       {badge && (
-        <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-[#b71c1c] px-2 py-0.5 text-[11.5px] font-black text-white ring-1 ring-[#ffd54f]">
+        <span className="absolute left-1 top-1 z-10 max-w-[calc(100%-8px)] whitespace-nowrap rounded-full bg-[#b71c1c] px-1.5 py-0.5 text-[11px] font-black leading-tight text-white ring-1 ring-[#ffd54f]">
           ★ {badge}
         </span>
       )}
@@ -711,8 +713,8 @@ function WeaponShop({
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-black text-[#ffd54f]">
-                ★ {featured.season === "christmas"
-                  ? "クリスマス限定・武器の目玉" : "武器の目玉"}
+                ★ {featured.season
+                  ? `${SEASON_BADGE[featured.season]}・武器の目玉` : "武器の目玉"}
               </div>
               <div className="text-[22px] font-black leading-tight">
                 {featured.name}
@@ -8303,6 +8305,9 @@ export function App() {
                 <div className="mt-3 rounded-2xl bg-gradient-to-r from-[#b71c1c] via-[#c62828] to-[#2e7d32] px-4 py-3 text-white ring-2 ring-[#ffd54f]" role="status">
                   <div className="text-[19px] font-black">★ {seasonNow() === "christmas" ? "クリスマス限定の目玉" : SEASON_LABEL[seasonNow() as keyof typeof SEASON_LABEL]}</div>
                   <div className="mt-0.5 text-[14.5px] font-bold text-white/90">期間限定の品は各棚の先頭に並ぶ。価格は固定で、所持金では上がらない。</div>
+                  {(() => { const sw = seasonWindow(new Date()); return sw ? (
+                    <div className="mt-0.5 text-[14.5px] font-black tabular-nums text-[#ffd54f]">販売は{sw.endMonth}月{sw.endDay}日まで・あと{sw.daysLeft}日</div>
+                  ) : null; })()}
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {([["pet", "ペット"], ["hat", "帽子"], ["outfit", "服装"], ["weapon", "武器"]] as const).map(([tab, label]) => (
                       <button key={tab} type="button" aria-label={`期間限定の${label}の棚へ`}
@@ -8436,7 +8441,7 @@ export function App() {
                     selected={(hud?.pet ?? "none") === pet.id}
                     coins={hud?.coins ?? 0}
                     showName={!!pet.season}
-                    badge={pet.season ? SEASON_LABEL[pet.season] : undefined}
+                    badge={pet.season ? "期間限定" : undefined}
                     onPick={() => gameRef.current?.buyPet(pet.id)}
                   >
                     {pet.id === "none" ? (
@@ -8513,7 +8518,7 @@ export function App() {
                     selected={(hud?.hat ?? "none") === hat.id}
                     coins={hud?.coins ?? 0}
                     showName={!!hat.season}
-                    badge={hat.season ? SEASON_LABEL[hat.season] : undefined}
+                    badge={hat.season ? "期間限定" : undefined}
                     onPick={() =>
                       (hud?.ownedHats.includes(hat.id) ?? hat.price === 0)
                         ? gameRef.current?.setHat(hat.id)
@@ -8560,7 +8565,7 @@ export function App() {
                     selected={(hud?.outfit ?? "none") === outfit.id}
                     coins={hud?.coins ?? 0}
                     showName={!!outfit.season}
-                    badge={outfit.season ? SEASON_LABEL[outfit.season] : undefined}
+                    badge={outfit.season ? "期間限定" : undefined}
                     onPick={() =>
                       (hud?.ownedOutfits.includes(outfit.id) ?? outfit.price === 0)
                         ? gameRef.current?.setOutfit(outfit.id)

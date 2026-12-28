@@ -416,6 +416,13 @@ export const SEASON_LABEL: Record<SeasonId, string> = {
   christmas: "クリスマスの期間限定", halloween: "南瓜夜の期間限定",
   newyear: "新春の期間限定", sakura: "桜の期間限定",
 };
+// Short badge for the shop cards: the full label at
+// 11.5px is wider than a 390px card (~101px) and spilled
+// over the neighbouring card (measured 2026-12-28).
+export const SEASON_BADGE: Record<SeasonId, string> = {
+  christmas: "クリスマス限定", halloween: "南瓜夜限定",
+  newyear: "新春限定", sakura: "桜限定",
+};
 export function seasonOf(date: Date): SeasonId | null {
   const m = date.getMonth() + 1, d = date.getDate();
   if (m === 12 && d >= 20 && d <= 26) return "christmas";
@@ -431,6 +438,23 @@ export function seasonalVisible(
   return owned || seasonOf(date) === def.season;
 }
 export const seasonNow = (): SeasonId | null => seasonOf(new Date());
+// The selling window's last day and the days left in it
+// (today counted), so the shop banner can print the
+// remaining period next to the seasonal headline.
+const SEASON_END: Record<SeasonId, [number, number]> = {
+  christmas: [12, 26], halloween: [10, 31],
+  newyear: [1, 7], sakura: [4, 10],
+};
+export function seasonWindow(date: Date):
+  { season: SeasonId; endMonth: number; endDay: number; daysLeft: number } | null {
+  const season = seasonOf(date);
+  if (!season) return null;
+  const [endMonth, endDay] = SEASON_END[season];
+  const end = new Date(date.getFullYear(), endMonth - 1, endDay);
+  const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const daysLeft = Math.round((end.getTime() - today.getTime()) / 86400000) + 1;
+  return { season, endMonth, endDay, daysLeft };
+}
 
 // ---------- オンライン接続リトライ ----------
 // The public server sleeps when idle and takes about a
