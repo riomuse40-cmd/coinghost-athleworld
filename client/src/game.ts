@@ -7579,8 +7579,12 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // 2枚と先の棚・下り棚の向きは固定し、跳び方の
         // リズムだけを区間ごとに変える（広い休み棚と
         // 細い棚の交替）。上昇はその階の技の範囲内。
+        // 区間4の段差 (2026-12-28 全範囲検査): [-30,40,-35]
+        // では5Fの上昇が15px・8Fが25pxしかなく、棚同士が
+        // 重なって平らな段に見えた。[-30,25,-20]で全階
+        // 45px以上の上昇を残し、先の棚920への段も保つ
         const secDelta: Record<number, [number, number, number]> = {
-          1: [0, 0, 0], 2: [35, -30, 25], 3: [-30, 40, -35],
+          1: [0, 0, 0], 2: [35, -30, 25], 3: [-30, 25, -20],
         };
         const secWidth: Record<number, [number, number, number]> = {
           1: [0.92, 1, 0.95], 2: [1.05, 0.85, 1.1],
@@ -7601,11 +7605,15 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // ダッシュは長い氷橋の間、4F滑空は遠くへ、
         // 5Fロープは柱へ寄せて、6Fダッシュ+ロープは
         // 長短、7F滑空は遠くへ、8Fロープは寄せて。
+        // 中の棚と先の棚 (1740) の間隔 (2026-12-28):
+        // 5F1440・6F1560・8F1470は棚幅に対して近すぎ、
+        // 5Fは7px重なり、6Fは横84px重なって頭上23px、
+        // 8Fは間隔-7pxだった。最後の跳びを270px前後に
         const branchX: Record<number, [number, number, number]> = {
           1: [900, 1230, 1500], 2: [960, 1170, 1530],
           3: [950, 1260, 1470], 4: [900, 1290, 1500],
-          5: [870, 1260, 1440], 6: [960, 1200, 1560],
-          7: [900, 1230, 1500], 8: [870, 1290, 1470],
+          5: [870, 1230, 1440], 6: [960, 1200, 1440],
+          7: [900, 1230, 1500], 8: [840, 1230, 1440],
         };
         const bx = branchX[id] as [number, number, number];
         // 分岐の石段: two broad stone steps west of the
@@ -8435,8 +8443,8 @@ export const ARENA_MAPS: ArenaMapDef[] = [
       // amphitheatre steps rising to both walls
       [90, -140, 460, 22, "platform"],
       [FLOOR_W - 550, -140, 460, 22, "platform"],
-      [270, -290, 380, 22, "platform"],
-      [FLOOR_W - 650, -290, 380, 22, "platform"],
+      [270, -290, 344, 22, "platform"],
+      [FLOOR_W - 614, -290, 344, 22, "platform"],
       [460, -440, 300, 22, "cloud"],
       [FLOOR_W - 760, -440, 300, 22, "cloud"],
       [120, -590, 270, 22, "cloud"],
@@ -8449,10 +8457,13 @@ export const ARENA_MAPS: ArenaMapDef[] = [
       [FLOOR_W / 2 - 340, -330, 160, 22, "cloud"],
       [FLOOR_W / 2 + 180, -330, 160, 22, "cloud"],
       // cover pillars on the ground floor with a slab on top
-      [620, -190, 44, 190, "brick", false, "wallkick"],
-      [580, -300, 124, 22, "cloud"],
-      [FLOOR_W - 664, -190, 44, 190, "brick", false, "wallkick"],
-      [FLOOR_W - 704, -300, 124, 22, "cloud"],
+      // (2026-12-28 全範囲検査: 柱頂-190に対し雲棚が-300で
+      // 88px浮き、段棚と70px重なっていた。柱を雲棚の底へ
+      // 密着させ、段棚は柱の手前で止め、雲棚は段棚の上へ)
+      [620, -300, 44, 300, "brick", false, "wallkick"],
+      [580, -322, 124, 22, "cloud"],
+      [FLOOR_W - 664, -300, 44, 300, "brick", false, "wallkick"],
+      [FLOOR_W - 704, -322, 124, 22, "cloud"],
       // side towers: an upper wall and a roof slab over the
       // second tier; the ground lane runs corner to spring
       // unbroken (a ground wall sealed each spawn corner)
@@ -8469,8 +8480,8 @@ export const ARENA_MAPS: ArenaMapDef[] = [
     ],
     movers: [
       [FLOOR_W / 2 - 420, -820, 700, 0, 170, 7.5],
-      [150, -180, 0, -400, 130, 6.5],
-      [FLOOR_W - 280, -180, 0, -400, 130, 6.5, 0.5],
+      [104, -180, 0, -400, 130, 6.5],
+      [FLOOR_W - 234, -180, 0, -400, 130, 6.5, 0.5],
     ],
     spikes: [
       [FLOOR_W / 2 - 330, 170], [FLOOR_W / 2 + 160, 170],
@@ -8501,7 +8512,7 @@ export const ARENA_MAPS: ArenaMapDef[] = [
       // the tier above is always via an edge, never through
       ...[
         [120, -140], [520, -140], [2080, -140], [2480, -140],
-        [360, -290], [620, -290], [1980, -290], [2240, -290],
+        [360, -290], [600, -290], [2000, -290], [2240, -290],
         [490, -440], [730, -440], [1870, -440], [2110, -440],
         [150, -590], [360, -590], [2240, -590], [2450, -590],
         [1010, -170], [1590, -170], [990, -330], [1610, -330],
@@ -9183,7 +9194,7 @@ export function buildWorld(): Scene {
       // wall under the landing closes the ground route
       movers.push({
         x0: G - 530, y0: F - 140, dx: 0, dy: -560,
-        w: 150, h: 20, cx: G - 530, cy: F - 140, px: G - 530, py: F - 140, p: 0,
+        w: 150, h: 20, cx: G - 530, cy: F - 140, px: G - 530, py: F - 140, p: 0, route: "探索",
       });
       plat(G - 660, F - 850, 232, "cloud");
       const ceil: [number, number][] = [
@@ -9516,7 +9527,7 @@ export function buildWorld(): Scene {
       }); // ceiling slab: 130px of headroom over the bed
       movers.push({
         x0: 1390, y0: F - 120, dx: 0, dy: -640,
-        w: 170, h: 20, cx: 1390, cy: F - 120, px: 1390, py: F - 120, p: 0,
+        w: 170, h: 20, cx: 1390, cy: F - 120, px: 1390, py: F - 120, p: 0, route: "課程",
       }); // lift, rising flush with the goal bridge
       // wall-kick shortcut: carved walls flank the lift
       // itself, so once the kick is learned the fox kicks
@@ -9566,7 +9577,7 @@ export function buildWorld(): Scene {
       // is a short hop under the one-way cloud (F-960)
       movers.push({
         x0: 860, y0: F - 140, dx: 0, dy: -760,
-        w: 150, h: 20, cx: 860, cy: F - 140, px: 860, py: F - 140, p: 0,
+        w: 150, h: 20, cx: 860, cy: F - 140, px: 860, py: F - 140, p: 0, route: "課程",
       });
       plat(800, F - 960, 80, "cloud");
       // fin x1326, band 680..1040 (2026-12-23): the
@@ -9807,8 +9818,11 @@ export function buildWorld(): Scene {
         // overhang lip: kicking up this wall bonks it, so
         // the tunnel still takes the dash by shape alone
         solids.push({ x: 160, y: F - 1000, w: 64, h: 22, kind: "brick" });
-        spikes.push({ x: 246, y: F - 748, w: 274, h: 26 });
-        spikes.push({ x: 224, y: F - 1448, w: 22, h: 26 }); // wall top is not a floor
+        // 棘は天井上面 (700) と壁頂 (1400) に密着させる
+        // (2026-12-28 全範囲検査: 748/1448 では支えから
+        // 22px浮いて見えた。4Fの密着形に合わせる)
+        spikes.push({ x: 246, y: F - 726, w: 274, h: 26 });
+        spikes.push({ x: 224, y: F - 1426, w: 22, h: 26 }); // wall top is not a floor
         // cg-gate-seal-1326: a spiked slab under the tunnel
         // gap. The tunnel alone leaked: the upper block
         // tops (428) sit east of the ceiling's west edge,
@@ -9927,7 +9941,8 @@ export function buildWorld(): Scene {
         // overhang lip: kicking up this wall bonks it, so
         // the tunnel still takes the dash by shape alone
         solids.push({ x: 160, y: F - 1000, w: 64, h: 22, kind: "brick" });
-        spikes.push({ x: 246, y: F - 748, w: 354, h: 26 });
+        // 棘は天井上面 (700) に密着 (2026-12-28: 748では浮いていた)
+        spikes.push({ x: 246, y: F - 726, w: 354, h: 26 });
         // lips on both walls at 800: wall-kicking up the
         // seal wall or the ceiling wall bonks the lip, so
         // the graduation still takes dash + triple even
@@ -9936,7 +9951,7 @@ export function buildWorld(): Scene {
         solids.push({ x: 640, y: F - 822, w: 96, h: 22, kind: "brick" });
         spikes.push({ x: 246, y: F - 848, w: 96, h: 26 });
         spikes.push({ x: 640, y: F - 848, w: 96, h: 26 });
-        spikes.push({ x: 224, y: F - 1448, w: 22, h: 26 }); // wall top is not a floor
+        spikes.push({ x: 224, y: F - 1426, w: 22, h: 26 }); // wall top is not a floor
         // cg-gate-seal-1326: same spiked slab under the
         // graduation tunnel as floor 3 — no block-top arc
         // under the ceiling, no bonk-hop across the spikes
@@ -10203,6 +10218,9 @@ export function buildWorld(): Scene {
   spikes.push({ x: 1300, y: PRAC_Y - 26, w: 380, h: 26 });
   plat(1980, PRAC_Y - 170, 220, "cloud");
   plat(1320, PRAC_Y - 520, 240, "cloud");
+  // 棘の下に石棚 (2026-12-28 全範囲検査: 支えなしで
+  // 空中に浮く棘は無駄な地形に見えた。着地は棘が先)
+  plat(1580, PRAC_Y - 520, 520, "platform", false);
   spikes.push({ x: 1580, y: PRAC_Y - 546, w: 520, h: 26 });
   plat(2140, PRAC_Y - 520, 240, "cloud");
   // wall-kick towers: a friendly chimney and a tall one
@@ -10251,7 +10269,8 @@ export function buildWorld(): Scene {
     plat(1240 + i * 620, PRAC_Y - ch, cw,
       i % 2 ? "platform" : "cloud", true));
   wall(5600, PRAC_Y - 900, 1500, "wallkick");
-  wall(5754, PRAC_Y - 700, 1700, "wallkick");
+  // 東壁 (5794) と4px重なっていた (2026-12-28)。面を合わせる
+  wall(5750, PRAC_Y - 700, 1700, "wallkick");
   plat(5620, PRAC_Y - 2400, 360, "cloud", true);
   spring(5650, PRAC_Y - 900, 2600);
   const skyLane: [number, number][] = [
@@ -10259,13 +10278,16 @@ export function buildWorld(): Scene {
   ];
   skyLane.forEach(([sh2, sw2], i) =>
     plat(1500 + i * 900, PRAC_Y - sh2, sw2, "cloud", true));
-  patrol(2400, PRAC_Y - 1750, 700, -260, 200, 6.4, 0.2);
-  patrol(4200, PRAC_Y - 2050, -700, 300, 200, 7.1, 0.6);
+  // 移動棚の軌道は固定棚・壁を貫通しない (2026-12-28
+  // 全範囲検査: 3本が複合コース棚と壁を貫通していた。
+  // 軌道を棚列の上へ逃がし、東端は壁の手前で止める)
+  patrol(2400, PRAC_Y - 2010, 700, -260, 200, 6.4, 0.2);
+  patrol(4100, PRAC_Y - 2050, -650, 300, 200, 7.1, 0.6);
   spring(500, PRAC_Y, 3400);
   spring(PRAC_W - 500, PRAC_Y, 3400);
   // patrol ferries linking the mid heights
   patrol(1750, PRAC_Y - 980, 520, 0, 180, 7);
-  patrol(3550, PRAC_Y - 1650, 640, -420, 200, 8, 0.4);
+  patrol(3550, PRAC_Y - 1900, 600, -420, 200, 8, 0.4);
   patrol(4700, PRAC_Y - 2900, -560, 380, 200, 8, 0.7);
 
   for (const b of blocks) {
