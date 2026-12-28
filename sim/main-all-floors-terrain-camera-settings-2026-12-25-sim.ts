@@ -75,7 +75,8 @@ for (let id = 1; id <= 6; id++) {
   const shelves = left.shelves.length + upper.shelves.length +
     climb.shelves.length;
   const movers = left.movers.length;
-  const expectShelves = [10, 4, 7, 6, 7, 7][id - 1];
+  // 1Fは8枚 (2026-12-28: 屋根の下り棚2枚を無駄地形として削除)
+  const expectShelves = [8, 4, 7, 6, 7, 7][id - 1];
   check(`${id}F 登りの棚が${expectShelves}枚（正規ルートのみ）`,
     shelves === expectShelves, `shelves=${shelves}`);
   // 動く足場は正規ルートで使う階だけ（2F・4F）。

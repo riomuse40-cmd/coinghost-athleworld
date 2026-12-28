@@ -239,10 +239,14 @@ for (let id = 1; id <= 8; id++) {
     check(`${id}F 区間${sec.index + 1} 分岐に技の段がある`,
       techSteps >= 1,
       `技の段${techSteps} 形=${shape}`);
+    // 2026-12-28: 分岐の先 (1740/920) から報酬へ下る棚2枚が
+    // 続く形に作り直した。入口と先の棚の位置は不変で、
+    // 最後は下り棚 (2460/360) になる
     check(`${id}F 区間${sec.index + 1} 分岐の入口と先が読める形`,
       br[0][0] - sec.x0 === 390 && br[0][1] === 85 &&
-      br[br.length - 1][0] - sec.x0 === 1740 &&
-      br[br.length - 1][1] === 920,
+      br[5][0] - sec.x0 === 1740 && br[5][1] === 920 &&
+      br[br.length - 1][0] - sec.x0 === 2460 &&
+      br[br.length - 1][1] === 360,
       `最初=${br[0][0] - sec.x0}/${br[0][1]} 最後=` +
       `${br[br.length - 1][0] - sec.x0}/${br[br.length - 1][1]}`);
   }
@@ -531,8 +535,14 @@ function pilot(g: any, floor: number,
       // 動く棚に乗ったら上がり切るまで立つ
       left = false; right = false;
     }
+    // 2026-12-28: 棚の西端まで来たら、目標が西上でも
+    // その場で跳ぶ (助走の余地がない棚端で往復しない)
+    const atWestEdge = g.grounded && !g.scene.solids.some((t: any) =>
+      Math.abs(FLOOR_Y(floor) - t.y - p.h()) < 4 &&
+      OFF(floor) + p.cx() - 55 >= t.x &&
+      OFF(floor) + p.cx() - 55 < t.x + t.w);
     if (g.grounded && dh > 40 && Math.abs(dx) < (dh > 200 ? 300 : 460) &&
-        !(dh > 200 && (dx < -10 || Math.abs(g.vx) > 200)) &&
+        !(dh > 200 && ((dx < -10 && !atWestEdge) || Math.abs(g.vx) > 200)) &&
         mode !== "spring" && mode !== "dashbed4" && mode !== "lift5" &&
         mode !== "lift4" &&
         mode !== "glide5" && mode !== "glide4" &&

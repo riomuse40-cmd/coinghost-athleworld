@@ -868,6 +868,9 @@ function mapPaint(k: string, t: MapTheme): { body: string; top: string } {
     case "ice": return { body: "#a8d8ee", top: "#eaf9ff" };
     case "block": return { body: "#a8841c", top: "#e3c565" };
     case "seal": return { body: "#5d5344", top: "#9a8c74" };
+    // 囲いの奥壁: 実画面と同じく内側を暗く塗り、枠組み・
+    // 空洞に見せない (2026-12-28)
+    case "hall": return { body: t.deep, top: t.deep };
     case "mover": return { body: "#8e6cc8", top: "#d7c4f5" };
     case "spring": return { body: "#c62828", top: "#ffd54f" };
     case "goal": return { body: "#37474f", top: "#fff8e1" };

@@ -71,13 +71,19 @@ for (let id = 1; id <= 8; id++) {
       inView(b0[0], b0[2], 268, 412) &&
       b1[0] < cx + 412,
       `shelf2x=${b1[0] - sec.x0} eastEdge=${cx + 412 - sec.x0}`);
-    // 報酬向き: 棚列は東へ登り続け、最後の棚が一番高い
+    // 報酬向き: 棚列は東へ登って先の棚 (一番高い) に着き、
+    // そこから東へ下る棚が報酬の向きを示してつながる
+    // (2026-12-28: 先の棚で終わって平らな道を歩く形を
+    // やめた。登り切るまでの単調増加と下りの東進を両方見る)
     const last = branch[branch.length - 1];
+    const peak = branch[5];
     check(`${id}F 区間${sec.index + 1} 上の道が東の報酬棚へ登り続ける`,
-      branch.every((s: any, i: number) => i === 0 ||
+      branch.slice(0, 6).every((s: any, i: number) => i === 0 ||
         (s[0] > branch[i - 1][0] && s[1] > branch[i - 1][1])) &&
-      last[1] === Math.max(...branch.map((s: any) => s[1])),
-      `last=${last[0]},h${last[1]}`);
+      peak[1] === Math.max(...branch.map((s: any) => s[1])) &&
+      branch.slice(6).every((s: any, i: number) =>
+        s[0] > branch[5 + i][0] && s[1] < branch[5 + i][1]),
+      `peak=${peak[0]},h${peak[1]} last=${last[0]},h${last[1]}`);
   }
 }
 

@@ -24,7 +24,8 @@ const gameSrc = readFileSync(
 
 // ---------- (a) 登りは正規ルートのみ ----------
 check("登り分岐データが存在しない", G.CLIMB_BRANCHES === undefined);
-const expectShelves = [10, 4, 7, 6, 7, 7];
+// 1Fは8枚 (2026-12-28: 屋根の下り棚2枚を無駄地形として削除)
+const expectShelves = [8, 4, 7, 6, 7, 7];
 const expectMovers = [0, 1, 0, 1, 0, 0];
 for (let id = 1; id <= 6; id++) {
   const shelves = G.leftAthleticOf(id).shelves.length +

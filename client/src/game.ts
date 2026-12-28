@@ -6960,42 +6960,42 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   { floor: 1, move: "広い石段を二段ジャンプで登る",
     gallery: [{ x: 24, w: 700, kind: "platform" }],
     shelves: [
-      { x: 460, h: 720, w: 124, kind: "platform" },
-      { x: 170, h: 850, w: 300, kind: "platform" },
-      { x: 24, h: 970, w: 280, kind: "platform" },
-      { x: 330, h: 1030, w: 250, kind: "platform" },
+      { x: 467, h: 720, w: 110, kind: "platform" },
+      { x: 190, h: 850, w: 260, kind: "platform" },
+      { x: 24, h: 970, w: 300, kind: "platform" },
+      { x: 350, h: 1030, w: 210, kind: "platform" },
     ], movers: [] },
   { floor: 2, move: "狭い雲棚と渡し雲を三段ジャンプで登る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
-      { x: 540, h: 880, w: 180, kind: "cloud" },
-      { x: 300, h: 990, w: 160, kind: "cloud" },
-      { x: 430, h: 1120, w: 190, kind: "cloud" },
+      { x: 555, h: 880, w: 150, kind: "cloud" },
+      { x: 315, h: 990, w: 130, kind: "cloud" },
+      { x: 440, h: 1120, w: 170, kind: "cloud" },
     ],
-    movers: [{ x: 90, h: 1080, dx: 170, dy: 0, w: 150,
+    movers: [{ x: 90, h: 1080, dx: 170, dy: 0, w: 130,
       period: 3.4, phase: 0.4 }] },
   { floor: 3, move: "氷の画廊から段を上がってダッシュで天井下を渡る",
     gallery: [{ x: 24, w: 700, kind: "ice" }],
     shelves: [
-      { x: 24, h: 540, w: 140, kind: "ice" },
-      { x: 110, h: 620, w: 140, kind: "ice" },
-      { x: 520, h: 620, w: 200, kind: "ice", oneWay: false },
-      { x: 500, h: 980, w: 220, kind: "ice" },
+      { x: 24, h: 540, w: 120, kind: "ice" },
+      { x: 100, h: 620, w: 160, kind: "ice" },
+      { x: 530, h: 620, w: 180, kind: "ice", oneWay: false },
+      { x: 515, h: 980, w: 190, kind: "ice" },
     ], movers: [] },
   { floor: 4, move: "上下する雲から滑空で深い垂れ壁の下を潜る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
-      { x: 24, h: 620, w: 130, kind: "cloud" },
-      { x: 24, h: 1080, w: 80, kind: "cloud" },
-      { x: 560, h: 980, w: 176, kind: "cloud" },
+      { x: 24, h: 620, w: 110, kind: "cloud" },
+      { x: 24, h: 1080, w: 70, kind: "cloud" },
+      { x: 560, h: 980, w: 150, kind: "cloud" },
     ],
     movers: [{ x: 24, h: 760, dx: 0, dy: -140, w: 130,
       period: 3, phase: 0.2 }] },
   { floor: 5, move: "煙突の休み雲を星屑ロープで登る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
-      { x: 24, h: 620, w: 180, kind: "cloud" },
-      { x: 300, h: 620, w: 178, kind: "cloud" },
+      { x: 24, h: 620, w: 160, kind: "cloud" },
+      { x: 310, h: 620, w: 160, kind: "cloud" },
       // 煙突の休み雲: 煙突の内幅 (324..434) ちょうど。
       // 表で広げても柱面で切り取られる (2026-12-27確認)。
       { x: 324, h: 1320, w: 110, kind: "cloud" },
@@ -7005,10 +7005,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   { floor: 6, move: "広い段を上がってダッシュと三段ジャンプで登る",
     gallery: [{ x: 24, w: 700, kind: "platform" }],
     shelves: [
-      { x: 24, h: 500, w: 160, kind: "platform" },
-      { x: 140, h: 620, w: 160, kind: "platform" },
-      { x: 600, h: 620, w: 120, kind: "platform", oneWay: false },
-      { x: 520, h: 1080, w: 200, kind: "platform" },
+      { x: 24, h: 500, w: 140, kind: "platform" },
+      { x: 130, h: 620, w: 180, kind: "platform" },
+      { x: 605, h: 620, w: 110, kind: "platform", oneWay: false },
+      { x: 535, h: 1080, w: 170, kind: "platform" },
     ], movers: [] },
   { floor: 7, move: "雲の回廊を歩く",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
@@ -7018,46 +7018,51 @@ export const leftAthleticOf = (floor: number): LeftAthleticDef =>
   LEFT_ATHLETIC.find((d) => d.floor === floor) ??
   (LEFT_ATHLETIC[0] as LeftAthleticDef);
 
-// 上階アスレ (2026-12-24 作り直し): the climb from the
-// enclosure roof (h1062) to the stone steps at x1150 is
-// authored here as data, one shape per floor, built by
-// buildWorld from this table alone. The pillar at the
-// roof's west end keeps the roof from being taken without
-// this floor's technique (its top is past the entry
-// shelves' reach on the floors where that matters, and
-// floor 5 keeps its 1540 pillar + 1400 ceiling seal);
-// east of it the shelves and final step differ in width,
-// material and the movement they ask for. A miss anywhere
-// here lands on the roof itself and simply retries. The
-// route is the auto pilot's waypoint line over the same
-// shapes the player climbs.
+// 上階アスレ (2026-12-24 作り直し、2026-12-28 無駄地形
+// 削除): the roof part of the climb is authored here as
+// data, built by buildWorld from this table alone. Only
+// floors 2 and 5 keep a roof pillar, because only there
+// is the pillar itself a step of the climb (2F: roof ->
+// pillar top -> opening cloud; 5F: east shelf -> pillar
+// top -> rope to the opening cloud). Floors 1, 3, 4 and
+// 6 carried pillars (and floor 1 two descending shelves
+// east of its pillar) that no climb route touched: the
+// 1F line descended back onto the roof while the real
+// climb runs west over the hall, and the 3F/4F/6F pillars
+// stood under the dash/glide lines sealing nothing.
+// The user found them on the 1F roof screen at once
+// (2026-12-28 「普通にすぐ無駄な地形が見つかった」,
+// 「どのアスレにも無駄な地形がある」), so they are
+// deleted, not reshaped. A miss on the remaining climb
+// lands on the roof itself and simply retries. The route
+// is the auto pilot's waypoint line over the same shapes
+// the player climbs.
 export interface UpperAthleticDef {
   floor: number;
   move: string; // the movement this floor's climb asks for
-  pillar: { x: number; top: number; w: number };
+  // null where the climb needs no roof pillar; a pillar
+  // that is not a step of the route is useless terrain
+  pillar: { x: number; top: number; w: number } | null;
   shelves: LeftShelf[];
   route: [number, number, string?][];
 }
 export const UPPER_ATHLETIC: UpperAthleticDef[] = [
-  { floor: 1, move: "広い石段を二段ジャンプで登る",
-    pillar: { x: 830, top: 1230, w: 64 },
-    shelves: [
-      { x: 950, h: 1160, w: 170, kind: "platform" },
-      { x: 1080, h: 1110, w: 100, kind: "platform" },
-    ],
-    route: [[862, 1230], [1035, 1160], [1130, 1110], [1150, 1062]] },
-  { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
-    pillar: { x: 1030, top: 1455, w: 116 },
+  { floor: 1, move: "広間の上の石棚を西へ跳び移って二段ジャンプで登る",
+    pillar: null,
     shelves: [],
-    route: [[800, 1062], [1088, 1455], [1095, 1860],
+    route: [[800, 1062], [1150, 1062]] },
+  { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
+    pillar: { x: 1030, top: 1455, w: 92 },
+    shelves: [],
+    route: [[800, 1062], [1076, 1455], [1095, 1860],
       [1095, 1950]] },
   { floor: 3, move: "西の氷棚から天井の下を長くダッシュで渡る",
-    pillar: { x: 810, top: 1180, w: 56 },
+    pillar: null,
     shelves: [],
-    route: [[800, 1062], [585, 1460], [1095, 1460, "dash"],
+    route: [[800, 1062], [585, 1475], [1095, 1445, "dash"],
       [1095, 1855], [1095, 1950]] },
   { floor: 4, move: "西の高い雲棚から長く滑空して渡る",
-    pillar: { x: 840, top: 1280, w: 44 },
+    pillar: null,
     shelves: [],
     route: [[800, 1062], [555, 1465], [1105, 1440, "glide"],
       [1105, 1845], [1105, 1950]] },
@@ -7068,7 +7073,7 @@ export const UPPER_ATHLETIC: UpperAthleticDef[] = [
       [1100, 1635, "rope"], [1095, 1885, "rope"],
       [1100, 1950]] },
   { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
-    pillar: { x: 830, top: 1360, w: 44 },
+    pillar: null,
     shelves: [],
     route: [[800, 1062], [625, 1445], [1105, 1325, "dash"],
       [1080, 1860, "rope"], [1080, 1950]] },
@@ -7111,6 +7116,9 @@ export interface ClimbAthleticDef {
 export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
   { floor: 1, move: "広間の上の石棚を西へ跳び移って二段ジャンプで登る",
     sections: 3, gate: [522, 720],
+    // 棚のリズム (2026-12-28 作り直し): 広い休み棚と
+    // 細い棚を交互にし、同じ幅の棚列にしない。細い棚を
+    // 外しても下の広い棚へ落ちて立て直せる。
     shelves: [
       { x: 60, h: 1155, w: 290, kind: "platform" },
       { x: -500, h: 1380, w: 440, kind: "platform" },
@@ -7126,30 +7134,32 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
   { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
     sections: 3, gate: [620, 880],
     shelves: [
-      { x: 1020, h: 1860, w: 150, kind: "cloud" },
+      { x: 1030, h: 1860, w: 130, kind: "cloud" },
     ],
     route: [[660, 428, "blocktop"], [620, 880], [380, 990],
-      [525, 1120], [800, 1062], [1088, 1455, "triple"],
+      [525, 1120], [800, 1062], [1076, 1455, "triple"],
       [1095, 1860, "triple"],
       [1095, 1950]],
-    cache: { x: 1088, h: 1493 } },
+    cache: { x: 1076, h: 1493 } },
   { floor: 3, move: "西の氷棚から天井の下を長くダッシュで渡って登る",
     sections: 3, gate: [620, 620],
+    // 西棚は少し高く細く、東棚は少し低く細く: ダッシュが
+    // わずかに下り坂になり、速度のまま着地する形
     shelves: [
-      { x: 470, h: 1460, w: 230, kind: "ice" },
-      { x: 1020, h: 1460, w: 150, kind: "ice" },
-      { x: 1020, h: 1855, w: 150, kind: "ice" },
+      { x: 490, h: 1475, w: 190, kind: "ice" },
+      { x: 1030, h: 1445, w: 130, kind: "ice" },
+      { x: 1025, h: 1855, w: 140, kind: "ice" },
     ],
     route: [[180, 620], [620, 620, "dash"], [610, 980],
-      [800, 1062], [585, 1460], [1095, 1460, "dash"],
+      [800, 1062], [585, 1475], [1095, 1445, "dash"],
       [1095, 1855], [1095, 1950]],
-    cache: { x: 585, h: 1498 } },
+    cache: { x: 585, h: 1513 } },
   { floor: 4, move: "西の高い雲棚から長く滑空して東の雲棚へ渡る",
     sections: 3, gate: [668, 980],
     shelves: [
-      { x: 460, h: 1465, w: 190, kind: "cloud" },
-      { x: 1020, h: 1440, w: 170, kind: "cloud" },
-      { x: 1020, h: 1845, w: 160, kind: "cloud" },
+      { x: 480, h: 1465, w: 150, kind: "cloud" },
+      { x: 1030, h: 1440, w: 150, kind: "cloud" },
+      { x: 1025, h: 1845, w: 150, kind: "cloud" },
     ],
     route: [[64, 1080], [668, 980, "glide4"], [800, 1062, "stepup"],
       [555, 1465], [1105, 1440, "glide"], [1105, 1845],
@@ -7159,7 +7169,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     sections: 3, gate: [240, 1520],
     shelves: [
       { x: 1030, h: 1635, w: 140, kind: "cloud" },
-      { x: 1020, h: 1885, w: 150, kind: "cloud" },
+      { x: 1025, h: 1885, w: 140, kind: "cloud" },
     ],
     route: [[389, 620], [417, 1320, "chimney5"], [700, 1480],
       [1020, 1480, "pillar5"], [1100, 1635, "rope"],
@@ -7168,8 +7178,8 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
   { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
     sections: 3, gate: [660, 620],
     shelves: [
-      { x: 520, h: 1445, w: 210, kind: "platform" },
-      { x: 1020, h: 1325, w: 170, kind: "platform" },
+      { x: 540, h: 1445, w: 170, kind: "platform" },
+      { x: 1030, h: 1325, w: 150, kind: "platform" },
       // 最後の棚 (2026-12-27 3重確認): 1325から550px
       // 上の幅150棚は、ロープを巻き切って振れて離れる
       // 着地が狭く、実キー操縦が棚下で振れ続けた。
@@ -7290,7 +7300,7 @@ export const EXPLORE_TERRAIN: ExploreTerrainDef[] = [
   { floor: 4, move: "高い雲棚から滑空で下り棚へ渡る",
     shelves: [
       [10760, 672, 480, "cloud"], [15890, 820, 380, "cloud"],
-      [20820, 300, 300, "cloud"], [20980, 560, 280, "cloud"],
+      [20980, 560, 280, "cloud"],
       [21100, 820, 300, "cloud"], [21420, 1080, 400, "cloud"],
     ],
     pillars: [],
@@ -7535,6 +7545,23 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           7: [460, 660, 810], 8: [620, 760, 860],
         };
         const bh = branchH[id] as [number, number, number];
+        // 分岐の横間隔も階ごとに変える (2026-12-28):
+        // 全階270px等間隔の棚列は、どの階でも同じ跳び方に
+        // なって面白くなかった (user: アスレが面白くない、
+        // 楽しめない探索やめて)。入口の2枚と先の棚は
+        // 入口画面と隠しコインのため固定し、中の3枚の
+        // 間隔をその階の動きに合わせる: 1F広い石段は
+        // 均等寄り、2F三段は長い跳びと短い跳び、3F
+        // ダッシュは長い氷橋の間、4F滑空は遠くへ、
+        // 5Fロープは柱へ寄せて、6Fダッシュ+ロープは
+        // 長短、7F滑空は遠くへ、8Fロープは寄せて。
+        const branchX: Record<number, [number, number, number]> = {
+          1: [900, 1230, 1500], 2: [960, 1170, 1530],
+          3: [950, 1260, 1470], 4: [900, 1290, 1500],
+          5: [870, 1260, 1440], 6: [960, 1200, 1560],
+          7: [900, 1230, 1500], 8: [870, 1290, 1470],
+        };
+        const bx = branchX[id] as [number, number, number];
         // 分岐の石段: two broad stone steps west of the
         // first branch shelf (x0+390, h85), rising 30 then
         // 58 from the ground road, so the upper way starts
@@ -7550,10 +7577,18 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         branch = [
           sh(x0 + 390, 85, bw),
           sh(x0 + 660, 245, Math.round(bw * 0.74)),
-          sh(x0 + 930, bh[0], Math.round(bw * 0.92)),
-          sh(x0 + 1200, bh[1], bw),
-          sh(x0 + 1470, bh[2], Math.round(bw * 0.95)),
+          sh(x0 + bx[0], bh[0], Math.round(bw * 0.92)),
+          sh(x0 + bx[1], bh[1], bw),
+          sh(x0 + bx[2], bh[2], Math.round(bw * 0.95)),
           sh(x0 + 1740, 920, bw),
+          // 分岐の先から報酬へ下る棚 (2026-12-28): 分岐の
+          // 先の棚で終わって地面へ落ち、3,000px平らな道を
+          // 歩く形は、報酬の向きが読めず探索が楽しめな
+          // かった。先の棚から東へ下る2枚が報酬の向きを
+          // 地形で示し、そのまま報酬の区画へつながる。
+          // 地面の道は下を通るので歩いて帰る道は塞がない。
+          sh(x0 + 2100, 640, Math.round(bw * 0.9)),
+          sh(x0 + 2460, 360, bw),
         ];
         returnLane = [];
         steps = [];
@@ -9349,8 +9384,8 @@ export function buildWorld(): Scene {
       // under the steps — a newcomer's first lap read as
       // progression-blocked). Each rise is 130 against a
       // 187 plain jump, each shelf one-way.
-      step(1020, 230, 590);
-      step(760, 360, 450);
+      step(1040, 225, 520);
+      step(780, 365, 400);
       // floor 1's own move (2026-12-23): a sideways spring
       // on the 360 shelf throws the fox east and up onto
       // the 490 shelf — the first floor teaches springs,
@@ -9359,8 +9394,8 @@ export function buildWorld(): Scene {
       // no wall-kick element on floor 1 at all: the first
       // course is spring and steps only, every shelf
       // reachable with the plain jump
-      step(1000, 490, 590);
-      step(1100, 620, 500);
+      step(1020, 485, 540);
+      step(1120, 625, 430);
       // 東の平地の救済バネは撤去 (2026-12-27): 着地先が
       // 読めない平地のバネは意味不明に見えた。棚を外して
       // 東へ落ちても、西へ歩いて最初のバネへ戻れる。
@@ -9372,14 +9407,14 @@ export function buildWorld(): Scene {
       floorGround(F, c.id, EAST_X);
       wall(1380, F, 300, "double");
       step(1424, 300, 116);
-      step(1100, 430, 300);
+      step(1080, 445, 260);
       // floor 2's own move (2026-12-23): the way home
       // crosses a ferry cloud patrolling east-west at 560
       // — timing the ride, not another zigzag step. The
       // ferry stands past the double-jump wall, so it can
       // never carry a fox over the gate it follows
-      patrol(1120, F - 560, 160, 0, 220, 3.2, 0.4);
-      step(1080, 670, 300);
+      patrol(1120, F - 560, 160, 0, 190, 3.2, 0.4);
+      step(1120, 685, 240);
     } else if (c.id === 3) {
       // 蒼氷の聖堂: 三段ジャンプ mandatory — a 450px crystal
       // wall (double tops ~346, triple ~505). No spring
@@ -9388,7 +9423,7 @@ export function buildWorld(): Scene {
       floorGround(F, c.id, EAST_X);
       wall(1380, F, 450, "triple");
       step(1424, 450, 116, "ice");
-      step(1100, 570, 300, "ice");
+      step(1090, 585, 260, "ice");
       // floor 3's own move (2026-12-23): a spring on the
       // first ice shelf home launches the fox east and up
       // to the next shelf. The shelf itself (570) is past
@@ -9397,8 +9432,8 @@ export function buildWorld(): Scene {
       // spring can never substitute for the third jump.
       // It sits at the shelf's west end, off the auto
       // lap's waypoint line, so laps never loop on it
-      spring(1120, F - 570, 1050, 300);
-      step(1180, 690, 300, "ice");
+      spring(1120, F - 585, 1050, 300);
+      step(1210, 705, 240, "ice");
     } else if (c.id === 4) {
       // 深淵の泉: ダッシュ mandatory — a 420px spike bed
       // under a 130px ceiling. A hop plus air-dash crosses
@@ -9445,7 +9480,7 @@ export function buildWorld(): Scene {
       // water's rhythm (600..760) — a timing hop home for
       // a fox that overshoots the lift, distinct from the
       // dash tunnel and the lift that carry the lap
-      patrol(1080, F - 600, 0, -160, 220, 3.0, 0.2);
+      patrol(1095, F - 600, 0, -160, 190, 3.0, 0.2);
     } else if (c.id === 5) {
       // 紫苑の回廊: 滑空 mandatory — a lift to a high cloud,
       // then the same dive-and-flare shape the floor-4
@@ -9602,11 +9637,11 @@ export function buildWorld(): Scene {
       // and the easiest ride in the tower.
       floorGround(F, c.id, EAST_X);
       spring(1150, F, 1340);
-      plat(1020, F - 240, 300, "cloud");
-      spring(1170, F - 240, 1220);
-      plat(900, F - 470, 300, "cloud");
-      spring(1050, F - 470, 1220);
-      plat(1080, F - 640, 320, "cloud");
+      plat(1040, F - 235, 260, "cloud");
+      spring(1170, F - 235, 1220);
+      plat(920, F - 475, 260, "cloud");
+      spring(1050, F - 475, 1220);
+      plat(1100, F - 645, 280, "cloud");
     }
 
     sealHall(F);
@@ -9839,17 +9874,13 @@ export function buildWorld(): Scene {
         // shelf height crosses (2026-12-25)
         spikes.push({ x: 224, y: F - 618, w: 512, h: 58 });
       }
-      // over the enclosure roof: a stone pillar at its west
-      // end (its top is past every earlier technique's reach
-      // from the entry shelves, so the roof cannot be taken
-      // without this floor's technique), then two gold
-      // shelves across the roof to the opening in the next
-      // floor's ground. A miss anywhere here lands
-      // on the roof itself and simply retries.
-      // the pillar stands a step east of the roof's west
-      // edge, so floor 4's glide landing (under the roof,
-      // flush with the west wall) can hop onto the roof
-      // first and then over the pillar
+      // over the enclosure roof the climb continues to the
+      // opening in the next floor's ground. Only floors 2
+      // and 5 step on a roof pillar; the pillars and
+      // descending shelves the other floors carried were
+      // deleted 2026-12-28 as terrain no route touched.
+      // A miss anywhere here lands on the roof itself and
+      // simply retries.
       // cg-gate-seal-1326: floor 5's pillar rose to 1620.
       // cg-gate-seal2-1410: that made the door unreachable
       // even with wall kick — the floor above's ground
@@ -9873,12 +9904,16 @@ export function buildWorld(): Scene {
       // continues to the next floor (tryStair); before the
       // clear the steps lead nowhere yet.
       const upper = upperAthleticOf(c.id);
-      solids.push({
-        x: upper.pillar.x - 12, y: F - upper.pillar.top,
-        w: upper.pillar.w + 24,
-        h: upper.pillar.top - SEAL_TOP, kind: "brick",
-        icon: soldHere ? soldHere.id : "dash",
-      });
+      // only floors whose climb steps on the pillar build
+      // one (2F, 5F); the rest of the roof stays bare
+      // (2026-12-28 useless-terrain deletion)
+      if (upper.pillar)
+        solids.push({
+          x: upper.pillar.x - 12, y: F - upper.pillar.top,
+          w: upper.pillar.w + 24,
+          h: upper.pillar.top - SEAL_TOP, kind: "brick",
+          icon: soldHere ? soldHere.id : "dash",
+        });
       // 登り棚は着地に余裕を持たせる (2026-12-27):
       // 幅100〜170pxの棚は実プレイで外しやすく、カメラ
       // 追従と重なって登れない判定になった。中心は
@@ -10032,8 +10067,8 @@ export function buildWorld(): Scene {
   // from the summit floor and the top step is in
   // frame from the second step instead of cropping off
   routeTag = "報酬";
-  plat(1920, TOP_Y - 120, 200, "cloud");
-  plat(2100, TOP_Y - 240, 200, "cloud");
+  plat(1930, TOP_Y - 115, 180, "cloud");
+  plat(2110, TOP_Y - 245, 170, "cloud");
   plat(2260, TOP_Y - 360, 300);
   shards.push({ id: "s8-decoy", x: 2200, y: TOP_Y - 288, base: 36000 });
   shards.push({ id: "s8-edge", x: 2020, y: TOP_Y - 168, base: 36000 });
@@ -10046,8 +10081,8 @@ export function buildWorld(): Scene {
   // 6's workshop, or ↓ on the opening cloud.
   routeTag = "登り";
   for (const [sx, sh, sw] of [
-    [820, 390, 220], [980, 780, 200], [900, 1170, 200],
-    [1020, 1710, 160],
+    [800, 360, 190], [1010, 760, 170], [880, 1190, 210],
+    [1020, 1710, 150],
   ] as [number, number, number][])
     plat(sx, TOP_Y - sh, sw, "cloud", true, true);
   shiftFrom(summitMark, FLOOR_OFF[8] as number);
@@ -17016,6 +17051,19 @@ if ((this.save.quality === "auto" || this.normal) &&
     let terrain = this.miniCache.get(id);
     if (!terrain) {
       terrain = [];
+      // 囲いの奥壁 (2026-12-28): the map fills the course
+      // hall's interior like the real screen does, so the
+      // enclosure never reads as a hollow frame on the
+      // map or minimap either. Painted first, under the
+      // lap shelves.
+      if (id >= 1 && id <= 7) {
+        const OX = floorOff(id) + (id === 1 ? HALL_W : 0);
+        terrain.push({
+          x: OX + SEAL_X0 + SEAL_W, y: fy - SEAL_TOP + SEAL_W,
+          w: SEAL_X1 - SEAL_X0 - SEAL_W, h: SEAL_TOP - SEAL_W,
+          k: "hall",
+        });
+      }
       for (const sol of this.scene.solids) {
         if (id === 9 && !sol.arena) continue;
         if (id === 10 && sol.arena) continue;
@@ -28818,10 +28866,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     try {
       if (this.perf || this.light) {
         this.inArena = false; // 入口 plaque is scenery, always baked
+        this.drawSealInterior();
         this.drawPerfSolids(T, true);
         this.drawSealHall(T);
       } else {
         this.drawTowerDecor();
+        this.drawSealInterior();
         this.drawSolids(T, true);
       }
     } finally {
@@ -29388,6 +29438,54 @@ if ((this.save.quality === "auto" || this.normal) &&
     // gold star crowning the lintel
     ctx.fillStyle = "#ffd54f";
     star4(ctx, gx, gy - 232, 17);
+  }
+
+  // 囲いの奥壁 (2026-12-28): the course enclosure was
+  // only a roof slab and two thin walls with open sky
+  // behind the lap shelves, so from the roof it read as a
+  // hollow frame with a void under it (user screen
+  // 2026-12-28). The hall now has a back wall painted
+  // behind the lap terrain — dark theme stone with panel
+  // seams, no collision — so the enclosure reads as a
+  // building the climb walks over, and the bright shelves,
+  // springs, spikes and goal gate keep their contrast
+  // against the dark wall. Painted into the static tile
+  // before the solids, in every quality; the map and
+  // minimap carry the same filled interior (kind "hall").
+  private drawSealInterior() {
+    if (this.inArena) return;
+    const ctx = this.ctx;
+    for (const c of ALL_COURSES) {
+      const F = c.floorY;
+      const OX = floorOff(c.id) + (c.id === 1 ? HALL_W : 0);
+      const x0 = SEAL_X0 + OX + SEAL_W;
+      const x1 = SEAL_X1 + OX;
+      const top = F - SEAL_TOP + SEAL_W;
+      if (x1 < this.cullLeft(40) || x0 > this.cullRight(this.viewW, 40))
+        continue;
+      if (F < this.cullTop(40) || top > this.cullBottom(40))
+        continue;
+      if (this.perf || this.light) {
+        ctx.fillStyle = "#232c44";
+        ctx.fillRect(x0, top, x1 - x0, F - top);
+        continue;
+      }
+      const theme = COURSE_THEMES[c.id] as Theme;
+      const grad = ctx.createLinearGradient(0, top, 0, F);
+      grad.addColorStop(0, theme.deep);
+      grad.addColorStop(1, theme.far);
+      ctx.fillStyle = grad;
+      ctx.fillRect(x0, top, x1 - x0, F - top);
+      // stone panel seams on the back wall
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      for (let px = x0 + 110; px < x1 - 20; px += 110)
+        ctx.fillRect(px, top, 3, F - top);
+      for (let py = top + 130; py < F - 30; py += 130)
+        ctx.fillRect(x0, py, x1 - x0, 3);
+      // trim line under the roof slab, the hall's cornice
+      ctx.fillStyle = theme.trim;
+      ctx.fillRect(x0, top, x1 - x0, 5);
+    }
   }
 
   private drawSealHall(viewW: number) {

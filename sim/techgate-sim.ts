@@ -859,8 +859,11 @@ if (!ONLY || ONLY === "walk") {
     // so the old fixed start at 960 spawned inside it,
     // was pushed west to 931 and could never walk east
     // — a stale start, not a roof that slides west)
+    // 2026-12-28: roof pillars remain only on 2F/5F
+    // (the floors whose climb steps on one); the other
+    // roofs are bare, so start mid-roof there
     const pillar = G.upperAthleticOf(floor).pillar;
-    const startCx = pillar.x + pillar.w + 72;
+    const startCx = pillar ? pillar.x + pillar.w + 72 : 900;
     g.px = l + startCx - 17; g.py = F - 1062 - 44; g.vx = 0; g.vy = 0;
     g.facing = 1; g.grounded = true; g.districtId = floor;
     g.camX = g.px - 300; g.camY = g.py - 400; g.viewW = 900; g.viewH = 700;

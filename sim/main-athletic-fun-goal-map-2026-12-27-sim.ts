@@ -61,7 +61,9 @@ const FLOOR_Y = (id: number) =>
       segUse.set(sk, [...(segUse.get(sk) ?? []), id]);
     }
     const sig = [
-      `柱${upper.pillar.x},${upper.pillar.top},${upper.pillar.w}`,
+      upper.pillar
+        ? `柱${upper.pillar.x},${upper.pillar.top},${upper.pillar.w}`
+        : "柱なし",
       ...shelves.map((s: any) => `${s.x},${s.h},${s.w},${s.kind}`),
       ...segs,
     ].join(" ");

@@ -378,8 +378,21 @@ for (let id = 1; id <= 6; id++) {
       return lx >= 700 && lx < 1350 && h > 1062 && h < 1610 &&
         t.k !== "seal" && t.k !== "ground";
     });
-    check(`${id}F 地図地形に登階が相似で入る`, hasUpper,
-      `terrain=${terrain.length}`);
+    // 2026-12-28: 1Fの登りは西側で、屋根上（700〜1350、
+    // h1062超）に地形が無いこと自体が無駄地形0の証拠。
+    // 他階は登り棚・柱が地図に入る
+    if (id === 1) {
+      const westClimb = terrain.some((t: any) => {
+        const lx = t.x - OFF(id), h = F - t.y;
+        return lx < 700 && h > 1062 && h < 1950 &&
+          t.k !== "seal" && t.k !== "ground";
+      });
+      check("1F 地図地形に西の登りが入り屋根上は空", westClimb && !hasUpper,
+        `terrain=${terrain.length} westClimb=${westClimb} roof=${hasUpper}`);
+    } else {
+      check(`${id}F 地図地形に登階が相似で入る`, hasUpper,
+        `terrain=${terrain.length}`);
+    }
   }
   const t4 = g.miniTerrain(4) as any[];
   const F4 = FLOOR_Y(4);
@@ -423,8 +436,12 @@ function upperPilot(id: number) {
     const dropEast = g.grounded && dh < -70;
     step(g, { left: !dropEast && dx < -10,
       right: dropEast || dx > 10, jump });
-    if (g.grounded && Math.abs(p.cx() - 1150) < 56 &&
-        Math.abs(p.h() - 1062) <= 84)
+    // 2026-12-28: 成功は経路の終点（1Fは屋根東端、
+    // 2〜6Fは次階の床h1950）に着地したこと。旧判定は
+    // 屋根東端固定で、次階まで登り切っても赤だった
+    const end = route[route.length - 1] as [number, number];
+    if (g.grounded && Math.abs(p.cx() - end[0]) < 70 &&
+        Math.abs(p.h() - end[1]) <= 84)
       return { ok: true, x: Math.round(p.cx()), h: Math.round(p.h()),
         t: Math.round(i / 6) / 10 };
   }
