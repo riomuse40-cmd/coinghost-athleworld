@@ -31466,9 +31466,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       const owned = this.ownedTech(def.id);
       const cost = owned ? null : this.price(def.cost, def.soldAt);
       const stage = courseById(def.soldAt);
+      // cg-newcomer-runs-1228: the lap count is at the
+      // current base only — stamps and foxes raise the
+      // base, so the real road is far shorter. Naming
+      // the basis keeps 21,949周 from reading as the
+      // actual distance to the technique.
       const runs =
         cost !== null && this.purse() < cost
-          ? `あと約${Math.ceil((cost - this.purse()) / Math.max(1, this.clearBase(stage.id)))}周分のコインがいる`
+          ? `いまの1周基礎${fmtNum(this.clearBase(stage.id))}枚ならあと約${fmtNum(Math.ceil((cost - this.purse()) / Math.max(1, this.clearBase(stage.id))))}周分`
           : "";
       return {
         title: `${def.name}の技`,
