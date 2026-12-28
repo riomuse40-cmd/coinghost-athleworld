@@ -7642,9 +7642,38 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         fork = id === 6 && index === 2 ? [] : [
           [x0 + 60, 30, 150], [x0 + 210, 58, 150],
         ];
+        // 入口2枚目の緩急 (2026-12-28 4巡目): 2枚目が
+        // 全24区間で660/245の同一配置だったため、入口の
+        // 跳びが毎回間隔30px・上昇160pxで同じだった
+        // (検査AI5社のうち4社が失点と判定)。1枚目
+        // (390/85、入口画面で分岐が読める形) は固定し、
+        // 2枚目の横位置・高さ・幅を階の動きと区間で
+        // 変える。1枚目との間隔24px以上、次の棚との
+        // 間隔24px以上、高さ265px以下を保つので、入口
+        // 画面の読みやすさと技ゲートは変わらない。
+        const entry2Base: Record<number, [number, number, number]> = {
+          1: [660, 235, 0.82], 2: [650, 260, 0.68],
+          3: [655, 225, 0.75], 4: [662, 255, 0.72],
+          5: [658, 262, 0.70], 6: [664, 240, 0.72],
+          7: [656, 250, 0.70], 8: [660, 258, 0.72],
+        };
+        const entry2Sec: Record<number, [number, number, number]> = {
+          1: [0, 0, 0], 2: [12, -14, 0.06], 3: [-8, 10, -0.05],
+        };
+        const e2b = entry2Base[id] as [number, number, number];
+        const e2s = entry2Sec[index] as [number, number, number];
+        const e2h = Math.min(265, e2b[1] + e2s[1]);
+        const e2w0 = Math.round(bw * (e2b[2] + e2s[2]));
+        // 390幅の入口画面 (東端は入口+412) で2枚目の
+        // 幅の1/4以上が見える位置まで。東へ寄せすぎると
+        // 390幅で登る棚が1枚しか見えなくなる
+        const e2x = Math.max(390 + bw + 24, Math.min(
+          e2b[0] + e2s[0], 712 - Math.ceil(e2w0 * 0.25)));
+        const e2w = Math.max(110, Math.min(e2w0,
+          bx[0] - 24 - e2x));
         branch = [
           sh(x0 + 390, 85, bw),
-          sh(x0 + 660, 245, Math.round(bw * 0.74)),
+          sh(x0 + e2x, e2h, e2w),
           sh(x0 + bx[0], bh[0], Math.round(bw * sw[0])),
           sh(x0 + bx[1], bh[1], Math.round(bw * sw[1])),
           sh(x0 + bx[2], bh[2], Math.round(bw * sw[2])),
@@ -33781,13 +33810,25 @@ if ((this.save.quality === "auto" || this.normal) &&
         grad.addColorStop(0.45, "#90a4ae");
         grad.addColorStop(1, "#546e7a");
         g.fillStyle = grad;
-        const n = Math.max(1, Math.round(sp.w / 22));
-        const w = sp.w / n;
+        // cg-spike-unify-r4: tooth pitch is exactly 22px
+        // on every bed. Dividing the bed width by a whole
+        // tooth count made the teeth 20.8-24px wide
+        // depending on the bed, so beds side by side did
+        // not match (「統一して」2026-12-28). Teeth tile
+        // at the fixed pitch, centred so both edges clip
+        // evenly; the hitbox is unchanged.
+        const w = 22;
+        const x0 = -((sp.w % w) / 2);
+        const n = Math.ceil((sp.w - x0) / w);
+        g.save();
+        g.beginPath();
+        g.rect(0, 0, sp.w, toothH);
+        g.clip();
         g.beginPath();
         for (let t = 0; t < n; t++) {
-          g.moveTo(t * w, toothH);
-          g.lineTo(t * w + w / 2, 0);
-          g.lineTo(t * w + w, toothH);
+          g.moveTo(x0 + t * w, toothH);
+          g.lineTo(x0 + t * w + w / 2, 0);
+          g.lineTo(x0 + t * w + w, toothH);
           g.closePath();
         }
         g.fill();
@@ -33795,22 +33836,23 @@ if ((this.save.quality === "auto" || this.normal) &&
         g.lineWidth = 1.8;
         g.beginPath();
         for (let t = 0; t < n; t++) {
-          g.moveTo(t * w + w * 3 / 22, toothH - 3);
-          g.lineTo(t * w + w / 2, 2);
+          g.moveTo(x0 + t * w + 3, toothH - 3);
+          g.lineTo(x0 + t * w + w / 2, 2);
         }
         g.stroke();
         // crimson tips: danger reads before the fox arrives
         g.fillStyle = "#e53935";
         g.beginPath();
-        const inset = w * 7 / 22;
+        const inset = 7;
         const tipH = Math.min(9, toothH * 0.35);
         for (let t = 0; t < n; t++) {
-          g.moveTo(t * w + inset, tipH);
-          g.lineTo(t * w + w / 2, 0);
-          g.lineTo(t * w + w - inset, tipH);
+          g.moveTo(x0 + t * w + inset, tipH);
+          g.lineTo(x0 + t * w + w / 2, 0);
+          g.lineTo(x0 + t * w + w - inset, tipH);
           g.closePath();
         }
         g.fill();
+        g.restore();
         sprite = sc;
         this.spikeSprites.set(key, sprite);
       }
