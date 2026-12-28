@@ -8531,6 +8531,18 @@ const COURSE_THEMES: Record<number, Theme> = {
     ground: "#33203c", groundTop: "#f2e2ee", plat: "#452c52", platTop: "#f8ecf4",
     accent: "#e58ab8", deep: "#1c0f24", trim: "#d4af37", motif: "hidden", night: true,
   },
+  // cg-theme-top-r10: the summit gets its own dawn
+  // palette instead of borrowing the sixth floor's, so
+  // 6F 星冠への階段・8F 頂上・7F 星屑の秘回廊 read as
+  // three different skies (inspection round 10 found
+  // all three painting the sixth floor's colours, and
+  // the hidden corridor's pink never reaching the
+  // screen while the map already drew it pink)
+  8: {
+    skyTop: "#1d2a5e", skyBot: "#7a5fa8", flat: "#241d47", far: "#2c2760",
+    ground: "#2e2c4c", groundTop: "#f6e8c8", plat: "#3d3a66", platTop: "#fbf0d4",
+    accent: "#ffd97a", deep: "#171233", trim: "#ffd97a", motif: "summit", night: true,
+  },
 };
 
 const ARENA_THEME: Theme = {
@@ -9004,6 +9016,32 @@ function blendHex(a: string, b: string, t: number): string {
 // the blend is quantised so backdrop caches repaint in
 // sixteen steps, not every frame
 export function themeBlendAt(feetY: number): Theme {
+  // cg-theme-top-r10: above the summit the hidden
+  // corridor owns the sky. The floor blend below caps
+  // at the summit, so without this branch the corridor
+  // painted the sixth floor's colours forever and its
+  // own pink theme only ever showed on the map. Blend
+  // dawn -> pink over the 600px past the district
+  // boundary, quantised like the floor blend.
+  const hiddenTop = TOP_Y - 1000;
+  if (feetY <= hiddenTop) {
+    const a = COURSE_THEMES[8] as Theme;
+    const b = COURSE_THEMES[7] as Theme;
+    const t = Math.round(Math.max(0, Math.min(1,
+      (hiddenTop - feetY) / 600)) * 16) / 16;
+    if (t >= 1) return b;
+    if (t <= 0) return a;
+    const mix = (x: string, y: string) => blendHex(x, y, t);
+    return {
+      ...a, motif: b.motif,
+      skyTop: mix(a.skyTop, b.skyTop), skyBot: mix(a.skyBot, b.skyBot),
+      flat: mix(a.flat, b.flat), far: mix(a.far, b.far),
+      ground: mix(a.ground, b.ground), groundTop: mix(a.groundTop, b.groundTop),
+      plat: mix(a.plat, b.plat), platTop: mix(a.platTop, b.platTop),
+      accent: mix(a.accent, b.accent), deep: mix(a.deep, b.deep),
+      trim: mix(a.trim, b.trim),
+    };
+  }
   const stageFloat = 1 + (HUB_Y - feetY) / FLOOR_H;
   const lo = Math.max(1, Math.min(7, Math.floor(stageFloat)));
   const frac = stageFloat - Math.floor(stageFloat);
@@ -9026,8 +9064,7 @@ export function themeBlendAt(feetY: number): Theme {
 function themeAt(feetY: number): Theme {
   const d = districtAt(feetY);
   if (d.stageId === 9 || d.stageId === 10) return ARENA_THEME;
-  if (d.stageId >= 2 && d.stageId <= 7) return COURSE_THEMES[d.stageId] as Theme;
-  if (d.stageId === 8) return COURSE_THEMES[6] as Theme;
+  if (d.stageId >= 2 && d.stageId <= 8) return COURSE_THEMES[d.stageId] as Theme;
   return HUB_THEME;
 }
 
@@ -29696,7 +29733,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           y: c.floorY,
           theme: COURSE_THEMES[c.id] as Theme,
         })),
-        { y: TOP_Y, theme: COURSE_THEMES[6] as Theme },
+        { y: TOP_Y, theme: COURSE_THEMES[8] as Theme },
       ];
     }
     for (const f of this.decorFloors) {
