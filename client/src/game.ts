@@ -8561,7 +8561,10 @@ const COURSE_THEMES: Record<number, Theme> = {
     accent: "#5fb4dd", deep: "#0c1620", trim: "#c9a227", motif: "ice", cave: true,
   },
   4: {
-    skyTop: "#101a4a", skyBot: "#33549e", flat: "#101c42", far: "#16264e",
+    // cg-sky4-r25: 深淵の泉の空を藍へ寄せた。3階蒼氷の
+    // 青空と色差24しかなく、隣り合う階で空がほぼ同じに
+    // 読めた（検査25巡目で全階の色差を数値化）
+    skyTop: "#0d1440", skyBot: "#274b8f", flat: "#0d1438", far: "#101c42",
     ground: "#1d2742", groundTop: "#dfe4f2", plat: "#2a3658", platTop: "#e8ecf8",
     accent: "#5fd6a8", deep: "#0b1124", trim: "#c9a227", motif: "deepice", cave: true, night: true,
   },
@@ -11540,6 +11543,7 @@ private bubbleCache: {
   private bgTheme: Theme | null = null;
   private bgPrevTheme: Theme | null = null;
   private bgFade = 1;
+  private bgFeetY = 0; // last frame's feet level, for teleport snaps
   private blockCardSprites = new Map<
     string, { c: HTMLCanvasElement; w: number; h: number }
   >();
@@ -28391,11 +28395,30 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
 
     const theme = this.themeHere();
-    if (!this.bgTheme) this.bgTheme = theme;
-    else if (theme !== this.bgTheme) {
-      this.bgPrevTheme = this.bgTheme;
+    // cg-bg-snap-r25: a map teleport (or any jump of more
+    // than a third of a floor in one frame) lands the fox
+    // in a hall whose interior wall, terrain and minimap
+    // already wear the new floor's colours, so the sky
+    // must arrive with it. The slow crossfade left the
+    // old floor's sky — and its sun or moon beside the
+    // new one — hanging over the new floor for seconds,
+    // split down the hall wall (inspection round 25).
+    // Ordinary climbing keeps the melt: blend steps share
+    // one motif, so they only refresh the theme in force
+    // instead of restarting the fade every frame.
+    const feetY = this.py + PH;
+    const jumped = Math.abs(feetY - this.bgFeetY) > 600;
+    this.bgFeetY = feetY;
+    if (!this.bgTheme || jumped) {
       this.bgTheme = theme;
-      this.bgFade = 0;
+      this.bgPrevTheme = null;
+      this.bgFade = 1;
+    } else if (theme !== this.bgTheme) {
+      if (theme.motif !== this.bgTheme.motif) {
+        this.bgPrevTheme = this.bgTheme;
+        this.bgFade = 0;
+      }
+      this.bgTheme = theme;
     }
     if (this.bgFade < 1) {
       this.bgFade = Math.min(1, this.bgFade + this.frameDt / 7); // slow crossfade: background colour never steps
@@ -29090,34 +29113,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     sky.addColorStop(1, theme.flat);
     g.fillStyle = sky;
     g.fillRect(0, 0, 1024, 512);
-    // celestial glow: a low sun / moon in the floor's colour
-    const glowX = 512, glowY = theme.night ? 118 : 150;
-    const halo = g.createRadialGradient(glowX, glowY, 8, glowX, glowY, 340);
-    halo.addColorStop(0, hexA(theme.trim, 0.55));
-    halo.addColorStop(0.35, hexA(theme.accent, 0.28));
-    halo.addColorStop(1, hexA(theme.accent, 0));
-    g.fillStyle = halo;
-    g.fillRect(0, 0, 1024, 512);
-    g.fillStyle = theme.night ? "#f4ecd8" : "#fff3c4";
-    g.beginPath(); g.arc(glowX, glowY, theme.night ? 34 : 44, 0, Math.PI * 2); g.fill();
-    if (theme.night) {
-      // cg-moon-crescent-r11: the crescent shadow is the sky
-      // itself, clipped to the moon disc. Painting it as a
-      // solid skyTop disc left the disc's outline visible
-      // against the gradient and halo, so the moon read as
-      // an eclipse with a dark ball in front of it.
-      g.save();
-      g.beginPath(); g.arc(glowX, glowY, 34, 0, Math.PI * 2); g.clip();
-      const shadow = g.createLinearGradient(0, 0, 0, 512);
-      shadow.addColorStop(0, theme.skyTop);
-      shadow.addColorStop(0.55, theme.skyBot);
-      shadow.addColorStop(1, theme.flat);
-      g.fillStyle = shadow;
-      g.beginPath(); g.arc(glowX + 16, glowY - 8, 30, 0, Math.PI * 2); g.fill();
-      g.fillStyle = hexA(theme.accent, 0.16);
-      g.beginPath(); g.arc(glowX + 16, glowY - 8, 30, 0, Math.PI * 2); g.fill();
-      g.restore();
-    }
+    // cg-one-sun-r25: the sun / moon is NOT baked into
+    // this tile. The tile repeats sideways, so a baked
+    // disc repeated with it — two suns on any window
+    // wider than the tile (ultrawide), and a second disc
+    // entering at the edge while the first still showed.
+    // drawBackdropArea paints the one celestial body over
+    // the tile instead; stars, ridges and the cloud sea
+    // repeat harmlessly.
     // stars / drifting motes in the upper sky
     for (let i = 0; i < 130; i++) {
       const sx = rand(i * 17 + 3) * 1024;
@@ -29253,6 +29256,59 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.drawImage(
             tile, sx, tile.height - 2, sw, 2, dx, by, dw, bh);
       }
+    }
+    this.drawCelestial(x, y, w, h, cssH, theme);
+  }
+  // The one sun / moon (cg-one-sun-r25): painted once
+  // over the repeating backdrop tile, at the tile's old
+  // height and parallax speed, wrapping at the area edge
+  // so exactly one disc is ever on screen at any window
+  // width. Sun and moon share one centre height, so a
+  // floor crossfade melts one body into the other
+  // instead of showing both discs at once.
+  private drawCelestial(
+    x: number, y: number, w: number, h: number,
+    cssH: number, theme: Theme,
+  ) {
+    const ctx = this.ctx;
+    const th = cssH + 48;
+    const s = th / 512;
+    const oy = -24 - mod(this.camY * 0.04, 24);
+    const cx = x + mod(-this.camX * 0.1 + w / 2, w);
+    const cy = oy + 134 * s;
+    const haloR = 340 * s;
+    const halo = ctx.createRadialGradient(cx, cy, 8 * s, cx, cy, haloR);
+    halo.addColorStop(0, hexA(theme.trim, 0.55));
+    halo.addColorStop(0.35, hexA(theme.accent, 0.28));
+    halo.addColorStop(1, hexA(theme.accent, 0));
+    ctx.fillStyle = halo;
+    ctx.fillRect(
+      Math.max(x, cx - haloR), Math.max(y, cy - haloR),
+      Math.min(x + w, cx + haloR) - Math.max(x, cx - haloR),
+      Math.min(y + h, cy + haloR) - Math.max(y, cy - haloR));
+    const r = (theme.night ? 34 : 44) * s;
+    ctx.fillStyle = theme.night ? "#f4ecd8" : "#fff3c4";
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    if (theme.night) {
+      // cg-moon-crescent-r11: the crescent shadow is the
+      // sky itself, clipped to the moon disc, so the
+      // moon never reads as an eclipse with a dark ball
+      // in front of it.
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      const shadow = ctx.createLinearGradient(0, oy, 0, oy + th);
+      shadow.addColorStop(0, theme.skyTop);
+      shadow.addColorStop(0.55, theme.skyBot);
+      shadow.addColorStop(1, theme.flat);
+      ctx.fillStyle = shadow;
+      ctx.beginPath();
+      ctx.arc(cx + 16 * s, cy - 8 * s, 30 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hexA(theme.accent, 0.16);
+      ctx.beginPath();
+      ctx.arc(cx + 16 * s, cy - 8 * s, 30 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
   private drawBackdrop(viewW: number, viewH: number) {
@@ -31822,16 +31878,26 @@ if ((this.save.quality === "auto" || this.normal) &&
           ctx.lineTo(gx0, by + 16);
           ctx.closePath(); ctx.fill();
         }
-        // faceted rock shards
-        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        // faceted rock shards, kept faint and irregular
+        // (cg-shard-r25): at 0.28 alpha on a fixed 110px
+        // pitch the identical crown-shaped marks read as
+        // a row of black spikes buried in every slab —
+        // a shadow with nothing casting it. Seeded
+        // offset, width and depth break the row up and
+        // the softer fill lets them sit in the strata.
+        ctx.fillStyle = "rgba(0,0,0,0.09)";
         ctx.beginPath();
         for (let ax = Math.floor(gx0 / 110) * 110 + 14; ax < gx1 - 30; ax += 110) {
-          const seed = Math.abs(Math.sin(ax * 12.9898)) * 40;
-          ctx.moveTo(ax, s.y + 60 + seed);
-          ctx.lineTo(ax + 30, s.y + 96 + seed);
-          ctx.lineTo(ax + 58, s.y + 58 + seed);
-          ctx.lineTo(ax + 44, s.y + 130 + seed);
-          ctx.lineTo(ax + 16, s.y + 128 + seed);
+          const seed = Math.abs(Math.sin(ax * 12.9898));
+          const jx = ax + (seed - 0.5) * 44;
+          const wd = 34 + seed * 34;
+          const top = s.y + 58 + seed * 52;
+          const bot = top + 44 + seed * 40;
+          ctx.moveTo(jx, top);
+          ctx.lineTo(jx + wd * 0.52, top + (bot - top) * 0.5);
+          ctx.lineTo(jx + wd, top - 2);
+          ctx.lineTo(jx + wd * 0.76, bot);
+          ctx.lineTo(jx + wd * 0.28, bot - 2);
           ctx.closePath();
         }
         ctx.fill();
