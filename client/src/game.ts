@@ -10227,12 +10227,18 @@ export function buildWorld(): Scene {
         // ブロック上428からの三段でも着地980へ届かない。
         plat(376, F - 380, 68, "platform", false);
         spikes.push({ x: 376, y: F - 406, w: 68, h: 26 });
-        // 東の棘台は幅78 (2026-12-28 検査7・8巡目):
-        // 48pxでは断片棚として切り捨て規則に掛かる。
-        // 80pxでは滑空ブロックに2px重なって被って見えた
-        // ため、ブロックの西面と面一の78pxで台の形にする
-        plat(556, F - 380, 78, "platform", false);
-        spikes.push({ x: 556, y: F - 406, w: 78, h: 26 });
+        // 東の棘台は幅48 (2026-12-29 検査23巡目):
+        // 幅78でブロック西面と面一にすると、滑空
+        // ブロックの札（幅112上限、中心660で604..716）
+        // に価格札が横30px被った。宝探しの札の札の東端
+        // 556と滑空の札の西端604の間48pxに収め、札同士
+        // と棘台がどれも被らない形にする。西端556は
+        // 従来どおりで、棘の切れ目は滑空ブロックの
+        // 西面634から30px手前で止まる。幅48の棚は
+        // 断片棚の切り捨て（60px未満）で消えて棘だけ
+        // 浮くため、煉瓦の台として置く
+        solids.push({ x: 556, y: F - 380, w: 48, h: 22, kind: "brick" });
+        spikes.push({ x: 556, y: F - 406, w: 48, h: 26 });
         // no lip over the landing: at 980 it sits one plain
         // jump under the roof (1062), and a lip there only
         // bonked that jump from the landing's east edge
