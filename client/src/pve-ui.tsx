@@ -6380,23 +6380,26 @@ function SlashInner(props: PveGameProps & {
         // name plates over heads: gold pill for the fox,
         // red pill for the foe, with a thick hp bar
         const plate = (x: number, name: string, frac: number,
-          color: string, pill: string) => {
+          color: string, pill: string, yOff = 0) => {
           ctx.font = `900 ${perf ? 26 : 23}px sans-serif`;
           ctx.textAlign = "center";
           const wdt = Math.max(96, ctx.measureText(name).width + 30);
           ctx.fillStyle = pill;
           ctx.beginPath();
-          ctx.roundRect(x - wdt / 2, GROUND_Y - 268, wdt, 34, 17);
+          ctx.roundRect(x - wdt / 2, GROUND_Y - 268 - yOff, wdt, 34, 17);
           ctx.fill();
           ctx.fillStyle = "#ffffff";
-          ctx.fillText(name, x, GROUND_Y - 243);
+          ctx.fillText(name, x, GROUND_Y - 243 - yOff);
           ctx.fillStyle = perf ? "#cfd8dc" : "rgba(0,0,0,0.5)";
-          ctx.fillRect(x - 62, GROUND_Y - 228, 124, 12);
+          ctx.fillRect(x - 62, GROUND_Y - 228 - yOff, 124, 12);
           ctx.fillStyle = color;
-          ctx.fillRect(x - 62, GROUND_Y - 228, 124 * Math.max(0, frac), 12);
+          ctx.fillRect(x - 62, GROUND_Y - 228 - yOff, 124 * Math.max(0, frac), 12);
         };
+        // close range: stagger the foe plate upward so the
+        // two name plates and hp bars never overlap
+        const plateLift = Math.abs(s.cpuX - s.meX) < 150 ? 52 : 0;
         plate(s.meX, "自分（狐）", s.meHp / s.meMax, "#66bb6a", "#ef6c00");
-        plate(s.cpuX, `${opp.tier}人目 ${opp.name}`, s.cpuHp / s.cpuMax, "#e53935", "#c62828");
+        plate(s.cpuX, `${opp.tier}人目 ${opp.name}`, s.cpuHp / s.cpuMax, "#e53935", "#c62828", plateLift);
         if (s.cpuMode === "telegraph" && s.phase === "fight") {
           // timing ring: fills as the strike approaches,
           // turning red in the last stretch
