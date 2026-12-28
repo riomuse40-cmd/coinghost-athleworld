@@ -209,11 +209,25 @@ function pilot(g: any, floor: number,
       // ブロック真下では頭を打つだけなので、横へ出てから跳ぶ
       left = true; right = false;
     }
-    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80) attack = true;
-    if (mode === "chimney5" || mode === "chimney6") {
+    // ロープは6フレームに1回だけ押す（押しっぱなしは
+    // 掛けては離れるを繰り返す）。巻き切ったら離して
+    // 棚へ跳び移る (2026-12-28: 新規simの操縦を移植。
+    // 旧操縦は5F登りのロープ棚で停滞していた)
+    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80)
+      attack = i % 6 === 0;
+    if (mode === "rope" && g.ropeAnchor &&
+        (g.ropeLen <= 90 || p.h() > wp[1] - 30))
+      attack = i % 6 === 3;
+    if (mode === "chimney6" && g.grounded && p.h() < 60 &&
+        p.cx() < 1360) {
+      // 煙突の西壁は地面から200px上で止まる: 跳ばずに
+      // 壁の下を歩いて煙突へ入る (2026-12-28: 旧操縦は
+      // 壁の西で跳び続けて入らなかった)
+      right = true; left = false; jump = false;
+    } else if (mode === "chimney5" || mode === "chimney6") {
       if (g.ropeAnchor) {
         jump = true;
-        if (g.ropeLen <= 45 && p.h() < wp[1] - 120) { attack = true; jump = false; }
+        if (g.ropeLen <= 80 && p.h() < wp[1] - 120) { attack = true; jump = false; }
         // ロープ上端では離して押し直し、棚へ跳び移る
         // (2026-12-26: 押し続けの壁キック救済はもうない)
         else if (p.h() > wp[1] - 90) jump = !held;
@@ -265,28 +279,32 @@ function pilot(g: any, floor: number,
     if (mode === "glide5") {
       // 5Fコース: 雲棚960から東へ、ひれの下へ潜って
       // 着地棚900へ張り上がる（張り出しの間を縫う）
+      // 雲の上では跳ばない: 屋根裏まで頭の余地が36px
+      // しかなく跳ぶと頭を打って滑空が開かない。東へ
+      // 走り出て落ちながら空中ジャンプする
+      // (2026-12-28: 旧操縦は雲で跳んで頭を打ち、
+      // 真下へ潜って棘棚へ落ち続けていた。影狐の
+      // autoLap5Inputと同じ操縦に直した)
       right = true; left = false;
-      if (g.grounded && p.h() > 930 && p.cx() > 855) jump = true;
+      if (g.grounded && p.h() > 930) jump = false;
       else if (!g.grounded && !g.gliding && g.vy > -40 &&
           g.airJumps < g.airJumpMax) jump = !held;
       else if (!g.grounded && !g.gliding &&
-          g.airJumps >= g.airJumpMax && g.vy > 160) jump = !held;
+          g.airJumps >= g.airJumpMax && g.vy > 60) jump = !held;
       else if (g.gliding) {
         if (p.cx() < 1150) {
           down = p.h() > 380;
           left = p.cx() > 900 && p.h() > 600;
           right = !left;
         } else if (p.h() < 905) {
-          const tx = p.h() < 430 || (p.h() >= 520 && p.h() < 630) ||
-            p.h() >= 720 ? 1426 : 1402;
+          // 張り出しの間の溝の真ん中1434を保って上がる
+          const tx = 1434;
           jump = (p.cx() < 1330 && p.h() < 365) ||
             Math.abs(p.cx() - tx) < 12;
-          left = p.cx() > tx + 6;
-          right = p.cx() < tx - 6;
-          if (tx === 1426 && p.cx() < 1414 && p.h() > 480 && p.h() < 600) {
-            jump = false; down = true; left = false; right = true;
-          }
-          if (jump && Math.abs(p.cx() - tx) < 16 && g.dashCd <= 0)
+          left = p.cx() > tx + 2;
+          right = p.cx() < tx - 2;
+          if (jump && Math.abs(p.cx() - tx) < 16 && g.dashCd <= 0 &&
+              g.glideEnergy > 100)
             dash = true;
         } else {
           jump = p.h() < 900;
@@ -321,22 +339,25 @@ function pilot(g: any, floor: number,
       }
     }
     if (mode === "lift5") {
-      // リフトの西端に乗る（真ん中は棘棚の下で潰れる）
+      // リフト860..1010の真ん中に乗る (2026-12-28:
+      // 棘棚がリフト東端1010から始まる形に直したので
+      // 真ん中乗りで潰れない。旧操縦の西端乗りは
+      // 棘棚がshaftを切っていた頃の回避)
       const lift = g.scene.movers.find(
         (m: any) => Math.abs(m.x0 - ((G.FLOOR_OFF[5] ?? 0) + 860)) < 2);
       const liftH = lift ? FLOOR_Y(5) - lift.cy : 0;
       if (g.grounded && p.h() < 60) {
-        right = p.cx() < 845; left = p.cx() > 875;
-        if (liftH < 230 && p.cx() > 815 && p.cx() < 895) jump = true;
+        right = p.cx() < 920; left = p.cx() > 950;
+        if (liftH < 230 && p.cx() > 880 && p.cx() < 990) jump = true;
       } else if (!g.grounded && p.h() < liftH - 15 && g.vy > 0 &&
           g.airJumps < g.airJumpMax) jump = !held;
       else if (held && !g.grounded && g.vy < -150) jump = true;
       if (!g.grounded && p.h() < 400) {
-        left = p.cx() > 868; right = p.cx() < 842;
+        left = p.cx() > 948; right = p.cx() < 922;
       }
       if (g.grounded && p.h() > 60) {
-        left = p.cx() > 862 && g.vx > -60;
-        right = p.cx() < 848 && g.vx < 60;
+        left = p.cx() > 942 && g.vx > -60;
+        right = p.cx() < 928 && g.vx < 60;
       }
     }
     if (mode === "lift" && g.standingMover) {
@@ -345,6 +366,7 @@ function pilot(g: any, floor: number,
     }
     if (g.grounded && dh > 40 && Math.abs(dx) < (dh > 200 ? 300 : 460) &&
         !(dh > 200 && (dx < -10 || Math.abs(g.vx) > 200)) &&
+        !(mode === "chimney6" && p.h() < 60 && p.cx() < 1360) &&
         mode !== "spring" && mode !== "dashbed4" && mode !== "lift5" &&
         mode !== "lift4" &&
         mode !== "glide5" && mode !== "glide4" &&
@@ -522,7 +544,11 @@ for (let id = 2; id <= 8; id++) {
   let maxPen = 0, landedBelow = false, minH = 0;
   for (let i = 0; i < 20; i++) step(g, {});
   for (let i = 0; i < 60 * 8; i++) {
-    step(g, { down: i < 30 });
+    // ↓は棚に着くたび押し直す実プレイの降り方
+    // (2026-12-28: 2F開口の真下は1F登り最上棚h1890
+    // =2F床の60px下で、1回の↓ではその棚に着地する。
+    // 棚からもう一度↓で下の階へ降りるのが正規の降下)
+    step(g, { down: g.grounded && i % 40 < 12 });
     maxPen = Math.max(maxPen, penetration(g).depth);
     const h = FLOOR_Y(id) - (g.py + 44);
     minH = Math.min(minH, h);
@@ -546,8 +572,21 @@ for (let id = 2; id <= 6; id++) {
   for (let i = 0; i < 60 * 14; i++) {
     const h0 = FLOOR_Y(id) - (g.py + 44);
     if (h0 < -100) fellBelow = true;
-    // 下の階の棚に着いたら西へ歩いて降り続ける
-    step(g, { left: !fellBelow || g.grounded });
+    // 西へ歩いて落ち、下の階では工房の地面
+    // (cxBelow 200付近) へ寄せて止まる実プレイの降り方
+    // (2026-12-28: 旧操縦は着地後も西へ歩き続け、
+    // 6Fから5Fを素通りして2階下まで落ちていた)
+    const cxB = g.px + 17 - OFF(id - 1);
+    // 下の階の棚（登り棚・画廊）に着いたら西へ歩いて
+    // 次の棚へ落ち続け、画廊より下（h<-1600）で止まる。
+    // 空中ではcxBelow200より西へ行き過ぎないよう東へ
+    // 寄せて、地面の西端を素通りしない
+    step(g, !fellBelow ? { left: true }
+      : g.grounded
+        ? (h0 < -1600
+          ? { left: cxB > 260, right: cxB < 140 }
+          : { left: true })
+        : { right: cxB < 200 });
     const h = FLOOR_Y(id) - (g.py + 44);
     if (fellBelow && g.grounded && h < -1600) { landed = true; break; }
   }

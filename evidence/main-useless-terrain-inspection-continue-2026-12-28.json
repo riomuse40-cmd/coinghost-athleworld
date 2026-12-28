@@ -1,0 +1,103 @@
+{
+ "packet": "main-useless-terrain-inspection-continue-2026-12-28",
+ "spec": "SPEC-2026-12-24.3",
+ "date_jst": "2026-12-28",
+ "user_judgements": [
+  "普通にすぐ無駄な地形が見つかった",
+  "どのアスレにも無駄な地形がある",
+  "検査を真面目にしろ",
+  "後アスレが面白くない（上の階へ行くアスレ、周回アスレ、探索）",
+  "そして検査9割で時間はいくらでもあげる",
+  "完全に無駄な地形や楽しめない探索早めて",
+  "後設定を開けないバグを直して",
+  "そしてステージは3個以上のAIで同時に作って",
+  "検査は5個以上のAIで",
+  "そして作業の時間の目安は1週間で"
+ ],
+ "terrain_found_and_fixed": [
+  {
+   "place": "5階 紫苑の回廊 周回コースのリフト",
+   "defect": "棘棚 x880 w736 がリフト x860..1010 の昇降路を切り、西端20pxしか乗れず中央乗りは棚下で潰れた",
+   "fix": "棘棚をリフト東端 x1010 w606 へ移し、影狐の自動周回も中央乗りに変更。動く棚の固体貫通は本編7件で0件"
+  },
+  {
+   "place": "4階 滑空の着地棚",
+   "defect": "AI5重の統合: 着地棚が広く高度を捨てる判断がなかった",
+   "fix": "着地棚 w150→w110（中心1105不変）"
+  }
+ ],
+ "enumeration_note": "全アスレ列挙と役割判定は前スライス evidence/main-useless-terrain-user-screen-2026-12-28.json の all_athletics_role_judgement を引き継ぎ、本スライスで5F周回リフトと4F着地棚を追加判定。残した2F雲柱・5F柱は登り経路の段（柱頂から三段/ロープ）で技アイコン付きのため削除せず、AI指摘は理由付きで不採用。",
+ "inspection_hole": "前回検査は探索到達グラフ中心で、動く棚と固体の貫通を数えていなかった。main-useless-terrain sim に動く棚貫通の全数列挙を追加し、旧5F棚を戻す壊した入力で貫通1件として赤になることを確認。",
+ "red_sims_resolved": [
+  {
+   "sim": "main-upper-athletic-2026-12-24-sim",
+   "before": "6F登階 FAIL 1件",
+   "after": "ALL PASS 42件。登り時間 1F0.9s 2F2.7s 3F3.4s 4F5.1s 5F2.0s 6F3.9s"
+  },
+  {
+   "sim": "main-upper-athletic-bugs-2026-12-25-sim",
+   "before": "FAIL 7件",
+   "after": "ALL PASS 100件。5F登り14.0s、5コース10.2s、6コース6.7s"
+  },
+  {
+   "sim": "main-useless-terrain-user-screen-2026-12-28-sim",
+   "after": "ALL PASS 265件（動く棚貫通0件＋壊した入力赤）"
+  },
+  {
+   "sim": "main-settings-open-2026-12-28-sim",
+   "after": "ALL PASS 9件（壊した入力3種赤）"
+  },
+  {
+   "sim": "core main run-checks",
+   "after": "PASS 90.6s"
+  }
+ ],
+ "settings_bug": {
+  "cause": "タイトルの設定入口が引き継ぎコードとセーブスロットの下にあり、タイトル1画面目に設定ボタンがなかった。設定パネル自体は通常幅・390幅とも開くことを実画面で確認。",
+  "fix": "タイトル1画面目（操作行の下）に設定ボタンを追加。設定パネルを z-[80] 最前面にし、縦スクロール受付 touch-pan-y overscroll-contain を付けた。",
+  "real_screen": "390幅: タイトル設定入口→開く→閉じる→再び開くを確認（390-settings-reopened.png）。通常幅: タイトル1画面目に設定ボタン表示（desktop-title-settings-entry.png）。前セッションで画質・音量・能力入切・スロット変更も実入力確認済み（サンドボックスのみ）。"
+ },
+ "ai_stage_design": {
+  "companies_responded": [
+   "Groq",
+   "Cohere",
+   "Google Gemini",
+   "Z.ai",
+   "NVIDIA"
+  ],
+  "count": 5,
+  "not_counted": "Cloudflareは途中切れ、OpenRouterはHTTP429",
+  "blind_compare": "作り手を伏せて比較。採用: 4F滑空着地棚を狭くする判断作り、探索入口680幅で報酬向きが見える既存判定の維持。不採用: 探索への視覚ヒント/矢印（案内表示なしの仕様に反する）、風・回転足場等の新機構（範囲外）、中間チェックポイント（仕様に反する）、2F/5F柱削除（経路の段のため）。"
+ },
+ "ai_inspection": {
+  "companies_responded": [
+   "Groq",
+   "Cohere",
+   "Google Gemini",
+   "Z.ai",
+   "NVIDIA"
+  ],
+  "count": 5,
+  "note": "各AIへ全範囲の列挙要約を渡し独立に指摘させた。Z.ai・NVIDIAは短縮プロンプトへの短い応答。Cloudflare途中切れ・OpenRouter429は数えていない。"
+ },
+ "screens_viewed_by_maker": [
+  "通常幅タイトル（設定入口）",
+  "390幅タイトル",
+  "390幅設定（開く・閉じる・再オープン）",
+  "前セッション: 通常幅・390幅の設定画面、1F棚225"
+ ],
+ "screens_not_viewed": [
+  "翡翠の回廊・アスレの屋根の同じ場所の是正後実画面（probeキー入力では屋根まで到達できず未撮影）",
+  "5F周回リフト中央乗りの実画面"
+ ],
+ "invariants": "経済定数・セーブ形式・カメラ見える範囲（通常1240・390幅680）不変。条件緩和・assert削除・対象除外なし。",
+ "unverified_manual": [
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台オンライン",
+  "4K実表示",
+  "ユーザーの面白さ最終判定",
+  "屋根同じ場所の実画面"
+ ],
+ "scoring": "採点なし（依頼なし）"
+}

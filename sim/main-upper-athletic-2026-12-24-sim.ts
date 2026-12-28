@@ -412,30 +412,63 @@ const FLOOR_TECHS: Record<number, string[]> = {
 };
 function upperPilot(id: number) {
   const def = upperTable?.find((t: any) => t.floor === id);
-  const route: [number, number][] = def?.route ?? [[1150, 1062]];
+  const route: [number, number, string?][] = def?.route ?? [[1150, 1062]];
   const g = makeGame({ techs: FLOOR_TECHS[id] });
   const start = id === 5 ? [700, 1480] : [800, 1062];
   const p = place(g, id, start[0] as number, start[1] as number);
-  let wi = 0, held = false;
+  let wi = 0, held = false, dashedWi = -1;
   for (let i = 0; i < 60 * 14; i++) {
     while (wi < route.length - 1) {
       const wp = route[wi] as [number, number];
       if (g.grounded &&
           ((Math.abs(p.cx() - wp[0]) < 50 && Math.abs(p.h() - wp[1]) < 75) ||
            (p.cx() > wp[0] + 30 && p.h() > wp[1] - 70))) wi += 1;
+      // ロープで経由点の棚より上まで巻き取ったら、
+      // 着地しなくても次の経由点へ進む (5F: 1635棚を
+      // 通り過ぎて1885棚の下で振れ続けていた)
+      else if ((wp as [number, number, string?])[2] === "rope" &&
+          p.h() > wp[1] + 80 && Math.abs(p.cx() - wp[0]) < 220)
+        wi += 1;
       else break;
     }
-    const wp = route[Math.min(wi, route.length - 1)] as [number, number];
+    const wp = route[Math.min(wi, route.length - 1)] as
+      [number, number, string?];
     const dx = wp[0] - p.cx(), dh = wp[1] - p.h();
-    let jump = false;
-    if (g.grounded && dh > 45 && Math.abs(dx) < 420) jump = true;
+    const mode = wp[2] ?? "";
+    let jump = false, dash = false, attack = false;
+    // 経路の技入力 (2026-12-28: 旧操縦は跳躍と歩行だけで
+    // ダッシュ/ロープ入力がなく、6F登り（ダッシュ→
+    // ロープ）が操縦できず赤だった。実プレイと同じく
+    // その階の技を押す。ロープは6フレームに1回だけ
+    // 押し、巻き切ったら離して棚へ跳び移る)
+    if (mode === "dash" && g.grounded && dx > 60 && dx < 560 &&
+        dashedWi !== wi) {
+      dash = true; dashedWi = wi;
+    }
+    if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80)
+      attack = i % 6 === 0;
+    if (mode === "rope" && g.ropeAnchor &&
+        (g.ropeLen <= 90 || p.h() > wp[1] - 30))
+      attack = i % 6 === 3;
+    // ロープに掛かったら↑押し続けで巻き取る
+    if (mode === "rope" && g.ropeAnchor && !attack) jump = true;
+    else if (g.grounded && dh > 45 && Math.abs(dx) < 420) jump = true;
     else if (!g.grounded && !g.gliding && dh > 30 && g.vy > -60 &&
         g.airJumps < g.airJumpMax) jump = !held;
     else if (held && !g.grounded && g.vy < -150 && dh > 0) jump = true;
+    // 次階の床の高さまで来たら跳ばず終点へ寄せて降りる
+    // (巻き取りの勢いで開口を通り過ぎ、上の階の棚まで
+    // 登り続ける操縦にならないように)
+    const endWp = route[route.length - 1] as [number, number];
+    const atTop = p.h() > endWp[1] - 40;
+    if (atTop) jump = false;
     held = jump;
     const dropEast = g.grounded && dh < -70;
-    step(g, { left: !dropEast && dx < -10,
-      right: dropEast || dx > 10, jump });
+    step(g, atTop
+      ? { left: p.cx() > endWp[0] + 10, right: p.cx() < endWp[0] - 10,
+          jump, dash, attack, down: g.grounded && p.h() > endWp[1] + 40 }
+      : { left: !dropEast && dx < -10,
+          right: dropEast || dx > 10, jump, dash, attack });
     // 2026-12-28: 成功は経路の終点（1Fは屋根東端、
     // 2〜6Fは次階の床h1950）に着地したこと。旧判定は
     // 屋根東端固定で、次階まで登り切っても赤だった

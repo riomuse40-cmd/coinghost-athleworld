@@ -523,6 +523,49 @@ for (let id = 1; id <= 6; id++) {
   }
 }
 
+// ---------- (2b) 動く棚は固体を貫通しない ----------
+// 動く棚の移動範囲が非一方向の固体と重なると、乗る
+// 場所が一部だけ潰れて残りが役割のない地形に見える
+// (2026-12-28継続検査で発見: 5コースのリフト
+// 860..1010を棘棚880..1616が切っていて、西端の
+// 細い帯しか乗れなかった。棘棚をリフト東端1010
+// から始まる形に直した)。本編アスレ (登り・周回)
+// の動く棚を全件列挙する。
+function moverCrossings(movers: any[], solids: any[]): string[] {
+  const out: string[] = [];
+  for (const m of movers) {
+    const x0 = Math.min(m.x0, m.x0 + m.dx);
+    const x1 = Math.max(m.x0 + m.w, m.x0 + m.dx + m.w);
+    const y0 = Math.min(m.y0, m.y0 + m.dy);
+    const y1 = Math.max(m.y0 + m.h, m.y0 + m.dy + m.h);
+    for (const s of solids) {
+      if (s.oneWay) continue;
+      const ox = Math.min(x1, s.x + s.w) - Math.max(x0, s.x);
+      const oy = Math.min(y1, s.y + s.h) - Math.max(y0, s.y);
+      if (ox > 4 && oy > 4)
+        out.push(`動く棚x${m.x0}×${s.kind}x${s.x} ${Math.round(ox)}x${Math.round(oy)}`);
+    }
+  }
+  return out;
+}
+{
+  const mainMovers = sc.movers.filter(
+    (m: any) => !m.arena && m.route !== "施設");
+  const crossings = moverCrossings(mainMovers, sc.solids);
+  console.log(`本編の動く棚${mainMovers.length}件 貫通${crossings.length}件`);
+  check("本編の動く棚が固体を貫通しない (全件列挙)",
+    crossings.length === 0, crossings.join(" ") || "0件");
+  // 壊した入力: 旧5コース棘棚 (x880 w736) を戻すと赤
+  const lift5 = sc.movers.find(
+    (m: any) => Math.abs(m.x0 - ((G.FLOOR_OFF[5] ?? 0) + 860)) < 2);
+  const broken = moverCrossings([lift5], [{
+    x: (G.FLOOR_OFF[5] ?? 0) + 880, y: FLOOR_Y(5) - 180,
+    w: 736, h: 22, kind: "platform", oneWay: false,
+  }]);
+  check("壊した入力: 旧5コース棘棚はリフト貫通で赤",
+    broken.length === 1, broken.join(" "));
+}
+
 // ---------- (3) 囲いの奥壁: 実画面・地図・ミニマップ ----------
 {
   const src = fs.readFileSync(
