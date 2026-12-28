@@ -7158,7 +7158,10 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     sections: 3, gate: [668, 980],
     shelves: [
       { x: 480, h: 1465, w: 150, kind: "cloud" },
-      { x: 1030, h: 1440, w: 150, kind: "cloud" },
+      // 滑空の着地棚は狭く (2026-12-28 AI5重の統合:
+      // 高度を捨てるか着地を狙うかの判断を作る。
+      // 中心1105は不変、発進棚との高さ差も不変)
+      { x: 1050, h: 1440, w: 110, kind: "cloud" },
       { x: 1025, h: 1845, w: 150, kind: "cloud" },
     ],
     route: [[64, 1080], [668, 980, "glide4"], [800, 1062, "stepup"],
@@ -9572,9 +9575,17 @@ export function buildWorld(): Scene {
       }
       // spiked shelf under the dive band, as on the
       // floor-4 climb: a miss lands on the spikes and
-      // retries from the gate, never a soft-lock
-      plat(880, F - 180, 736, "platform", false);
-      spikes.push({ x: 880, y: F - 206, w: 736, h: 26 });
+      // retries from the gate, never a soft-lock. The
+      // shelf starts at the lift's east edge (1010), not
+      // under the lift shaft: at x880 it cut through the
+      // rising lift (860..1010), so only the lift's west
+      // strip could be ridden and the rest of the lift
+      // read as terrain with no role (2026-12-28 無駄地形
+      // 検査: 動く棚が固体を貫通する唯一の本編箇所).
+      // West of the shelf a fall lands on the ground and
+      // walks back to the lift.
+      plat(1010, F - 180, 606, "platform", false);
+      spikes.push({ x: 1010, y: F - 206, w: 606, h: 26 });
       // lip over the landing's east part: climbing the
       // landing face with jumps bonks it at feet 966, and
       // the exposed west strip (1406..1540) is past a
@@ -12452,26 +12463,29 @@ private bubbleCache: {
     let dash = false;
     if (a.rel > 0) a.rel -= 1;
     if (a.sub === 0) {
-      // board the lift at its west strip (the spiked shelf
-      // underside crushes a centred rider), ride to 900
+      // board the lift (860..1010) at its centre and ride
+      // to 900; the spiked shelf now starts at the lift's
+      // east edge, so a centred rider is never crushed
+      // (2026-12-28: the shelf used to cut the shaft and
+      // only the west strip could be ridden)
       const lift = this.scene.movers.find(
         (m) => Math.abs(m.x0 - ((FLOOR_OFF[5] ?? 0) + 860)) < 2);
       const liftH = lift
         ? courseById(5).floorY - lift.cy : 0;
       if (this.grounded && h > 850) a.sub = 1;
       else if (this.grounded && h < 60) {
-        right = cx < 845; left = cx > 875;
-        if (liftH < 230 && cx > 815 && cx < 895) jump = true;
+        right = cx < 920; left = cx > 950;
+        if (liftH < 230 && cx > 880 && cx < 990) jump = true;
       } else if (!this.grounded && h < liftH - 15 && this.vy > 0 &&
           this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (a.held && !this.grounded && this.vy < -150) jump = true;
       if (!this.grounded && h < 400) {
-        left = cx > 868; right = cx < 842;
+        left = cx > 948; right = cx < 922;
       }
       if (this.grounded && h > 60 && h <= 850) {
-        left = cx > 862 && this.vx > -60;
-        right = cx < 848 && this.vx < 60;
+        left = cx > 942 && this.vx > -60;
+        right = cx < 928 && this.vx < 60;
       }
     } else if (a.sub === 1) {
       // hop west onto the cloud 800..880 at 960
