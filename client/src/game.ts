@@ -3803,9 +3803,19 @@ export function shouldOpenGlide(s: {
   jumpPressed: boolean;
   jumpPressAirborne: boolean;
   jumpHeld: boolean;
+  dashing?: boolean;
 }): boolean {
   if (s.gliding || !s.glideAuto || !s.hasGlide || s.grounded) return false;
   if (s.airJumps < s.airJumpMax) return false;
+  // ダッシュ中の滑空 (2026-12-28): a plain air dash holds
+  // its height (vy near 0), so the fall-speed clauses
+  // below never opened the wings mid-dash and ↑ did
+  // nothing vertical — 「ダッシュ中の滑空の上昇も未だに
+  // できない」. A fresh airborne ↑ press during the dash
+  // opens them (air jumps still spent first, held ↑
+  // still never opens), and the caller converts the
+  // running dash into a glide dash so ↑/↓ steer it.
+  if (s.dashing && s.jumpPressed) return true;
   return (s.vy > 220 && s.jumpPressed) ||
     (s.vy > 50 &&
       (s.jumpPressed || (s.jumpPressAirborne && s.jumpHeld)));
@@ -12002,7 +12012,15 @@ private bubbleCache: {
         steps.push({ kind: "walk", tx: 120, th: 285 });
       }
     }
-    if (shelf === "lower" && a.loc === "upper") {
+    // cg-auto-gallery-drop-1228: the recorded location can
+    // say "course"/"arrival" while the fox physically stands
+    // on the gallery (a glide-dash return lands there), and
+    // then no drop step was planned: the walk to a lower
+    // block stood on the gallery shelf above it for the
+    // whole 14s stall limit, five recoveries in a row on
+    // 5F. Plan the drop from the fox's real height too.
+    if (shelf === "lower" &&
+        (a.loc === "upper" || this.autoHeight(f) > 200)) {
       steps.push({ kind: "walk", tx: 372, th: 285 });
       steps.push({ kind: "drop", tx: 372, th: 285 });
     }
@@ -12098,6 +12116,14 @@ private bubbleCache: {
       return { right: true };
     }
     // walk
+    // cg-auto-gallery-drop-1228: standing on the gallery
+    // shelf directly above a lower target (the waypoint
+    // glide lands there): drop through the one-way shelf
+    // instead of steering in place until the stall limit.
+    if (this.grounded && Math.abs(cx - step.tx) < 40 &&
+        h - step.th > 200)
+      return Math.floor(a.stepT * 30) % 2 === 0
+        ? { down: true } : {};
     if (this.grounded &&
         Math.abs(cx - step.tx) < 14 && Math.abs(h - step.th) < 30) {
       a.steps.shift();
@@ -25131,7 +25157,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           // bank still climbs at ~1650px/s; a small bank
           // rises gently and the total stays the bank
           // plus the small borrowed hop.
-          const cap = 420 +
+          const cap = 860 +
             (this.glideEnergy + this.glideOverdraft()) * 2.2;
           this.vy = Math.max(-cap,
             this.vy - 5200 * glideDashVertical * dt);
@@ -25145,9 +25171,13 @@ if ((this.save.quality === "auto" || this.normal) &&
           // with an empty bank, and the sink after the
           // burst repays the borrowed height exactly,
           // so no cycle net-climbs a gate (2026-12-27;
-          // the old cut left an 18px rise nobody saw)
+          // the old cut left an 18px rise nobody saw).
+          // 2026-12-28: decay eased 2600 -> 1700 so the
+          // borrowed momentum actually becomes visible
+          // height; every px gained is added to the debt
+          // below and repaid by the sink after the burst.
           this.vy += Math.sign(110 - this.vy) *
-            Math.min(Math.abs(110 - this.vy), 2600 * dt);
+            Math.min(Math.abs(110 - this.vy), 1700 * dt);
           if (this.vy < 0) this.glideDashDebt += -this.vy * dt;
         }
         this.glidePitch = Math.max(-0.5, this.glidePitch - 4.2 * dt);
@@ -25289,11 +25319,16 @@ if ((this.save.quality === "auto" || this.normal) &&
             // cg-glide-dash-dir-1953: the hop reverses a
             // dive outright instead of only capping a
             // climb already under way. With an empty
-            // bank the hop still answers (160px worth,
+            // bank the hop still answers (280px worth,
             // borrowed against the sink that follows —
             // glideDashDebt), because ↑+dash rising only
             // 18px read as vertical movement impossible
-            // (2026-12-27)
+            // (2026-12-27), and at 160px the measured rise
+            // right after opening the wings was still only
+            // 69px — 「ダッシュ中の滑空の上昇も未だに
+            // できない」 (2026-12-28). The sink after the
+            // burst repays the borrowed height exactly, so
+            // the bigger hop still cannot net-climb a gate.
             // no second borrowed hop until the first is
             // repaid by sinking (2026-12-27): cycling
             // climb-dive-flare-dash inside the 6F chimney
@@ -25302,10 +25337,10 @@ if ((this.save.quality === "auto" || this.normal) &&
             // the last hop. In open sky the sink between
             // dashes repays it and the hop answers again.
             const hop = Math.max(spend,
-              this.glideDashDebt > 0 ? 0 : 160);
+              this.glideDashDebt > 0 ? 0 : 280);
             this.vy = this.vy < 0
-              ? Math.min(this.vy, -hop * 3.0)
-              : -hop * 3.0;
+              ? Math.min(this.vy, -hop * 3.4)
+              : -hop * 3.4;
           } else {
             // level dash: forward burst only, bank kept;
             // the exit glide speed carries the burst
@@ -25397,8 +25432,18 @@ if ((this.save.quality === "auto" || this.normal) &&
       jumpPressed: this.jumpPressed,
       jumpPressAirborne: this.jumpPressAirborne,
       jumpHeld: this.input.jump,
+      dashing: this.dashTime > 0 && !this.dashGrounded,
     })) {
       this.gliding = true;
+      // wings opened mid plain-dash: the running burst
+      // becomes a glide dash, so the ↑ held now steers
+      // it up (and ↓ down) instead of the dash folding
+      // the wings again on the next step (2026-12-28)
+      if (this.dashTime > 0 && !this.glideDash) {
+        this.glideDash = true;
+        this.glideDashDir = this.input.down ? 1 : -1;
+        this.dashCd = Math.max(this.dashCd, 0.9);
+      }
       this.glideAt = this.time;
       this.glideSpeed = Math.max(415, Math.abs(this.vx));
       // Entry speed over cruise (a dash) banks a capped
@@ -29553,13 +29598,25 @@ if ((this.save.quality === "auto" || this.normal) &&
   // behind the lap shelves, so from the roof it read as a
   // hollow frame with a void under it (user screen
   // 2026-12-28). The hall now has a back wall painted
-  // behind the lap terrain — dark theme stone with panel
-  // seams, no collision — so the enclosure reads as a
-  // building the climb walks over, and the bright shelves,
-  // springs, spikes and goal gate keep their contrast
-  // against the dark wall. Painted into the static tile
-  // before the solids, in every quality; the map and
-  // minimap carry the same filled interior (kind "hall").
+  // behind the lap terrain — theme stone with panel
+  // seams and tall arched windows showing the floor's
+  // sky, no collision — so the enclosure reads as a
+  // building the climb walks over. The first version
+  // painted it theme.deep -> theme.far, which read as
+  // pitch black beside the bright sky outside
+  // (「周回アスレのところの背景が真っ黒になっている」
+  // 2026-12-28, 3F screen: the whole right half one flat
+  // near-black rectangle). The wall now sits in the
+  // floor's own sky palette, a step darker than the sky
+  // outside so shelves, springs, spikes and the goal
+  // gate keep their contrast, and the windows carry the
+  // sky colour through so the change at the hall wall
+  // is a building edge, not a black cliff. No sun or
+  // moon is drawn in the windows — the one in the sky
+  // outside stays the only one. Painted into the static
+  // tile before the solids, in every quality; the map
+  // and minimap carry the same filled interior
+  // (kind "hall", painted theme.far there).
   private drawSealInterior() {
     if (this.inArena) return;
     const ctx = this.ctx;
@@ -29573,23 +29630,71 @@ if ((this.save.quality === "auto" || this.normal) &&
         continue;
       if (F < this.cullTop(40) || top > this.cullBottom(40))
         continue;
+      const theme = COURSE_THEMES[c.id] as Theme;
       if (this.perf || this.light) {
-        ctx.fillStyle = "#232c44";
+        // flat modes: one flat wall colour from the same
+        // palette, never near-black
+        ctx.fillStyle = blendHex(theme.far, theme.skyBot, 0.45);
         ctx.fillRect(x0, top, x1 - x0, F - top);
         continue;
       }
-      const theme = COURSE_THEMES[c.id] as Theme;
       const grad = ctx.createLinearGradient(0, top, 0, F);
-      grad.addColorStop(0, theme.deep);
-      grad.addColorStop(1, theme.far);
+      grad.addColorStop(0, blendHex(theme.skyTop, theme.skyBot, 0.38));
+      grad.addColorStop(0.55, blendHex(theme.far, theme.skyBot, 0.42));
+      grad.addColorStop(1, blendHex(theme.far, theme.skyBot, 0.62));
       ctx.fillStyle = grad;
       ctx.fillRect(x0, top, x1 - x0, F - top);
-      // stone panel seams on the back wall
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      // tall arched windows: the floor's sky seen through
+      // the hall wall, trim-framed, deterministic stars.
+      // Window tops sit under the cornice; the sills stop
+      // well above the lap shelves' lowest lane.
+      const winTop = top + 90;
+      const winBot = F - 300;
+      for (let wx = x0 + 70; wx + 120 < x1 - 40; wx += 220) {
+        const wg = ctx.createLinearGradient(0, winTop, 0, winBot);
+        wg.addColorStop(0, blendHex(theme.skyTop, theme.skyBot, 0.55));
+        wg.addColorStop(1, theme.skyBot);
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(wx, winBot);
+        ctx.lineTo(wx, winTop + 60);
+        ctx.arc(wx + 60, winTop + 60, 60, Math.PI, 0);
+        ctx.lineTo(wx + 120, winBot);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = theme.trim;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        // mullions
+        ctx.strokeStyle = "rgba(0,0,0,0.30)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(wx + 60, winTop + 4);
+        ctx.lineTo(wx + 60, winBot);
+        ctx.moveTo(wx + 3, (winTop + winBot) / 2);
+        ctx.lineTo(wx + 117, (winTop + winBot) / 2);
+        ctx.stroke();
+        // stars in the window sky, fixed per window
+        ctx.fillStyle = "rgba(255,248,225,0.75)";
+        let seed = (c.id * 7919 + wx) >>> 0;
+        for (let i = 0; i < 14; i++) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const sx = wx + 10 + (seed % 100);
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const sy = winTop + 24 + (seed % Math.max(40, winBot - winTop - 120));
+          ctx.fillRect(sx, sy, 3, 3);
+        }
+      }
+      // stone panel seams on the back wall, light enough
+      // to read as masonry, not as a black grid
+      ctx.fillStyle = "rgba(255,255,255,0.07)";
       for (let px = x0 + 110; px < x1 - 20; px += 110)
         ctx.fillRect(px, top, 3, F - top);
       for (let py = top + 130; py < F - 30; py += 130)
         ctx.fillRect(x0, py, x1 - x0, 3);
+      ctx.fillStyle = "rgba(0,0,0,0.14)";
+      for (let px = x0 + 113; px < x1 - 20; px += 110)
+        ctx.fillRect(px, top, 2, F - top);
       // trim line under the roof slab, the hall's cornice
       ctx.fillStyle = theme.trim;
       ctx.fillRect(x0, top, x1 - x0, 5);
@@ -33583,97 +33688,74 @@ if ((this.save.quality === "auto" || this.normal) &&
           spikeSeen.push(sp);
       }
     }
-    if (!this.flat) {
-      // steel teeth on a dark base bar, with a lit edge per tooth
-      for (const sp of spikeSeen) {
-        ctx.fillStyle = "#455a64";
-        roundRect(ctx, sp.x - 3, sp.y + sp.h - 5, sp.w + 6, 9, 4);
-        ctx.fill();
-        const grad = ctx.createLinearGradient(0, sp.y, 0, sp.y + sp.h);
+    // 棘の統一 (2026-12-28): every spike bed draws the
+    // same teeth in every quality — tooth width fitted
+    // to the bed at ~22px, crimson tips, dark base bar —
+    // and the teeth cover exactly the hitbox span
+    // (sp.x..sp.x+sp.w, tip at sp.y, base at sp.y+sp.h).
+    // The old flat branch widened teeth under load
+    // (22px -> 44px when shedding, 66px in
+    // パフォーマンス), so on a weak device the spikes
+    // visibly grew thinner and thicker in a cycle —
+    // 「ここの下の棘が定期的に細くなったり太くなったり
+    // する／統一して」. Beds are baked once into a sprite
+    // per (w,h) and blitted, so the unified teeth cost
+    // one image copy per bed at any quality and the
+    // picture never changes with load or time.
+    for (const sp of spikeSeen) {
+      const key = `${sp.w}x${sp.h}`;
+      let sprite = this.spikeSprites.get(key);
+      if (!sprite) {
+        const gs = 2;
+        const [sc, g] = makeCanvas((sp.w + 6) * gs, (sp.h + 4) * gs);
+        g.scale(gs, gs);
+        g.translate(3, 0);
+        g.fillStyle = "#455a64";
+        roundRect(g, -3, sp.h - 5, sp.w + 6, 9, 4);
+        g.fill();
+        const grad = g.createLinearGradient(0, 0, 0, sp.h);
         grad.addColorStop(0, "#eceff1");
         grad.addColorStop(0.45, "#90a4ae");
         grad.addColorStop(1, "#546e7a");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        const n = Math.floor(sp.w / 22);
-        for (let i = 0; i < n; i++) {
-          ctx.moveTo(sp.x + i * 22, sp.y + sp.h);
-          ctx.lineTo(sp.x + i * 22 + 11, sp.y);
-          ctx.lineTo(sp.x + i * 22 + 22, sp.y + sp.h);
-          ctx.closePath();
+        g.fillStyle = grad;
+        const n = Math.max(1, Math.round(sp.w / 22));
+        const w = sp.w / n;
+        g.beginPath();
+        for (let t = 0; t < n; t++) {
+          g.moveTo(t * w, sp.h);
+          g.lineTo(t * w + w / 2, 0);
+          g.lineTo(t * w + w, sp.h);
+          g.closePath();
         }
-        ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,0.75)";
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        for (let i = 0; i < n; i++) {
-          ctx.moveTo(sp.x + i * 22 + 3, sp.y + sp.h - 3);
-          ctx.lineTo(sp.x + i * 22 + 11, sp.y + 2);
+        g.fill();
+        g.strokeStyle = "rgba(255,255,255,0.75)";
+        g.lineWidth = 1.8;
+        g.beginPath();
+        for (let t = 0; t < n; t++) {
+          g.moveTo(t * w + w * 3 / 22, sp.h - 3);
+          g.lineTo(t * w + w / 2, 2);
         }
-        ctx.stroke();
+        g.stroke();
         // crimson tips: danger reads before the fox arrives
-        ctx.fillStyle = "#e53935";
-        ctx.beginPath();
-        for (let i = 0; i < n; i++) {
-          ctx.moveTo(sp.x + i * 22 + 7, sp.y + 9);
-          ctx.lineTo(sp.x + i * 22 + 11, sp.y);
-          ctx.lineTo(sp.x + i * 22 + 15, sp.y + 9);
-          ctx.closePath();
-        }
-        ctx.fill();
-      }
-    } else {
-      // flat modes: dark teeth on a base bar with crimson
-      // tips — three batched fills, danger unmistakable.
-      // パフォーマンス draws teeth three times wider: a
-      // wide spike bed was the single heaviest screen in
-      // that mode (78 teeth x 8 commands on 4F), and big
-      // teeth read at least as clearly as small ones.
-      // 軽量 keeps the 22px teeth and its current picture.
-      // cg-device-report-1222: 普通 under load (shed) also
-      // widens its teeth — the 4F spike beds were ~340 of
-      // its ~720 canvas commands a frame at 22px teeth
-      const toothW = this.perf ? 66 : this.shed ? 44 : 22;
-      ctx.fillStyle = "#455a64";
-      for (const sp of spikeSeen)
-        ctx.fillRect(sp.x - 3, sp.y + sp.h - 5, sp.w + 6, 9);
-      // teeth are fitted to the bed width (count rounded,
-      // width = bed / count) so the drawn teeth always
-      // cover the whole dangerous span — a floor count
-      // left up to a tooth-width of bare, still-dangerous
-      // bed at the far end in パフォーマンス
-      const fitted = (sp: Scene["spikes"][number]) => {
-        const n = Math.max(1, Math.round(sp.w / toothW));
-        return { n, w: sp.w / n };
-      };
-      ctx.fillStyle = "#90a4ae";
-      ctx.beginPath(); // every spike tooth in one path, one fill
-      for (const sp of spikeSeen) {
-        const { n, w } = fitted(sp);
-        for (let i = 0; i < n; i++) {
-          ctx.moveTo(sp.x + i * w, sp.y + sp.h);
-          ctx.lineTo(sp.x + i * w + w / 2, sp.y);
-          ctx.lineTo(sp.x + i * w + w, sp.y + sp.h);
-          ctx.closePath();
-        }
-      }
-      ctx.fill();
-      ctx.fillStyle = "#e53935";
-      ctx.beginPath();
-      for (const sp of spikeSeen) {
-        const { n, w } = fitted(sp);
+        g.fillStyle = "#e53935";
+        g.beginPath();
         const inset = w * 7 / 22;
-        for (let i = 0; i < n; i++) {
-          ctx.moveTo(sp.x + i * w + inset, sp.y + 9);
-          ctx.lineTo(sp.x + i * w + w / 2, sp.y);
-          ctx.lineTo(sp.x + i * w + w - inset, sp.y + 9);
-          ctx.closePath();
+        const tipH = Math.min(9, sp.h * 0.35);
+        for (let t = 0; t < n; t++) {
+          g.moveTo(t * w + inset, tipH);
+          g.lineTo(t * w + w / 2, 0);
+          g.lineTo(t * w + w - inset, tipH);
+          g.closePath();
         }
+        g.fill();
+        sprite = sc;
+        this.spikeSprites.set(key, sprite);
       }
-      ctx.fill();
+      ctx.drawImage(sprite, sp.x - 3, sp.y, sp.w + 6, sp.h + 4);
     }
   }
 
+  private spikeSprites = new Map<string, HTMLCanvasElement>();
   private gateSprites = new Map<string, HTMLCanvasElement>();
   private drawGates(viewW: number) {
     const left = this.cullLeft(140);
