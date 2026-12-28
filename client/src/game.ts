@@ -6784,6 +6784,17 @@ const EXPLORE_REWARD_NAMES: Record<number, [string, string, string]> = {
   7: ["秘回廊の小鈴", "星屑の羽根飾り", "秘回廊の星冠飾り"],
   8: ["頂上の小鈴", "星冠の羽根飾り", "頂上の星冠飾り"],
 };
+// 区間2の報酬の高さ (2026-12-28 検査12巡目): 全階
+// 830px固定では下の棚の高さが階ごとに違い、棚までの
+// 距離が35・5・40・15・30・10・25・5pxとばらばらで、
+// 2F・4F・6F・8Fでは半径13pxの星の下半分が棚に埋まって
+// 見えた。区間1・区間4の報酬と同じく面から40pxに
+// 統一する (棚の上面の高さ795・825・790・815・800・
+// 820・805・825 + 40)。金額・効果・取得判定は不変。
+const EXPLORE_R2_H: Record<number, number> = {
+  1: 835, 2: 865, 3: 830, 4: 855,
+  5: 840, 6: 860, 7: 845, 8: 865,
+};
 export const EXPLORE_REWARDS: ExploreReward[] = (() => {
   const out: ExploreReward[] = [];
   for (let id = 1; id <= 8; id++) {
@@ -6800,7 +6811,8 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
         x: S + 9500, y: F - 40 },
       { id: `explore-r${id}-2`, floor: id, tier: 2, kind: "technique",
         tech, name: names[1], desc: `${techName}の勢い +10%`,
-        x: S + 16050, y: F - 830 },
+        x: S + 16050, y: F - (EXPLORE_R2_H[id] as number),
+        xOff: 16050, h: EXPLORE_R2_H[id] as number },
       { id: `explore-r${id}-3`, floor: id, tier: 3, kind: "lookout",
         name: names[2], desc: "すべてのコイン +7%",
         x: S + 21580, y: F - 1120 },
@@ -7857,7 +7869,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
       const reward: [number, number] = index === 0
         ? [id === 6 ? 5100 : 4500, 40]
         : index === 1 ? [9500, 40]
-        : index === 2 ? [16050, 830]
+        : index === 2 ? [16050, EXPLORE_R2_H[id] as number]
         : [21580, 1120];
       out.push({
         floor: id, index,
