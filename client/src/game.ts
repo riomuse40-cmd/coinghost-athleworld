@@ -8085,6 +8085,24 @@ export function cameraCompartmentBounds(args: {
     sealL: false, sealR: false,
   };
   b.y0 = Math.min(b.y0, args.py + PH / 2 - 420);
+  // cg-cam-fall-r26: the other three edges follow the
+  // fox the same way once the fox itself is past them.
+  // Falling off a floor's west edge (or below its ground
+  // line toward the floor beneath) left the bounds on
+  // the old floor until landing, so the wall clamp held
+  // the frame and the fox rode the whole 1950px fall
+  // pinned to the bottom (and left) frame edge, centre
+  // exactly on the edge, landing ground unseen
+  // (measured 161 frames at screenY 1.00, 2F west fall).
+  // The edge only moves when the fox's centre is past
+  // it, so standing against a wall inside the floor
+  // spills nothing past that wall; the frame then keeps
+  // its usual margin around a fox that is already there.
+  const fcx = args.px + PW / 2;
+  if (fcx < b.x0) b.x0 = fcx - 160;
+  if (fcx > b.x1) b.x1 = fcx + 160;
+  if (args.py + PH > F) b.y1 = Math.max(b.y1,
+    args.py + PH + CAMERA.bottom);
   // 結界区画でカメラを狭めない (2026-12-27 ユーザー判定):
   // 区画幅902より見える幅1240が広く、はみ出しを不透明な
   // 壁面で覆う形が格子状の壁・巨大な黒い壁に見え、区画
