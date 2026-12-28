@@ -6795,6 +6795,26 @@ const EXPLORE_R2_H: Record<number, number> = {
   1: 835, 2: 865, 3: 830, 4: 855,
   5: 840, 6: 860, 7: 845, 8: 865,
 };
+// 名前札のずらし (2026-12-28 検査13巡目): 12巡目で
+// 数えた札と地形の重なり7件と、13巡目で見つけた
+// 煙突の札同士の重なり1組を、札だけを横へ逃がして
+// 解消する。拾い物の位置・金額・効果・取得判定は
+// 不変。札の幅は文字数×22+38px・高さ46pxで数え、
+// ずらした札が地形・棘・他の札と重ならないことを
+// sim/main-inspection-round13-2026-12-28-sim.ts が
+// 全数で確かめる。s8-crown だけは真上に雲棚が
+// あるため札をかけらの下へ回す。
+export const PICKUP_SIGN_OFFSETS: Record<string, [number, number]> = {
+  "explore-w6-1": [-140, 0], // 煙突の西壁から西へ
+  "climb-branch-c4": [-135, 0], // 上の棚と棘床から西へ
+  "climb-branch-c5": [-90, 0],
+  "explore-s1": [-50, 0],
+  "explore-s4": [-50, 0],
+  "s8-crown": [0, 86], // 雲棚の下、かけらの下へ
+  "s8-decoy": [-20, 0],
+  "explore-c6-chimney": [110, 0], // 札同士を左右へ分ける
+  "explore-s6-chimney": [-110, 0],
+};
 export const EXPLORE_REWARDS: ExploreReward[] = (() => {
   const out: ExploreReward[] = [];
   for (let id = 1; id <= 8; id++) {
@@ -33693,7 +33713,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.perf) {
         ctx.fillStyle = "#ffd93b";
         ctx.fillRect(cache.x - 22, cache.y - 6, 44, 20);
-        this.drawTextSign("隠しコイン", cache.x, cache.y - 30);
+        const [sox, soy] = PICKUP_SIGN_OFFSETS[cache.id] ?? [0, 0];
+        this.drawTextSign("隠しコイン", cache.x + sox, cache.y - 30 + soy);
         continue;
       }
       ctx.fillStyle = "#ffb300";
@@ -33727,7 +33748,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.lineTo(shard.x - 12, shard.y);
         ctx.closePath();
         ctx.fill();
-        this.drawTextSign("星のかけら", shard.x, shard.y - 40);
+        const [sox, soy] = PICKUP_SIGN_OFFSETS[shard.id] ?? [0, 0];
+        this.drawTextSign("星のかけら", shard.x + sox, shard.y - 40 + soy);
         continue;
       }
       ctx.save();
@@ -33767,7 +33789,8 @@ if ((this.save.quality === "auto" || this.normal) &&
       star4(ctx, rw.x, rw.y + bob, def.tier === 3 ? 17 : 13);
       ctx.fillStyle = "#ffffff";
       star4(ctx, rw.x, rw.y + bob, 6);
-      this.drawTextSign(def.name, rw.x, rw.y - 44 + bob);
+      const [sox, soy] = PICKUP_SIGN_OFFSETS[rw.id] ?? [0, 0];
+      this.drawTextSign(def.name, rw.x + sox, rw.y - 44 + bob + soy);
     }
     // 探索武器の台座: a stone plinth, the weapon floating
     // over it in its floor colour, and a name plate that
