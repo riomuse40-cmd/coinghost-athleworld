@@ -7619,11 +7619,15 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // 5F1440・6F1560・8F1470は棚幅に対して近すぎ、
         // 5Fは7px重なり、6Fは横84px重なって頭上23px、
         // 8Fは間隔-7pxだった。最後の跳びを270px前後に
+        // 棚同士の間隔は24px以上 (2026-12-28 2巡目):
+        // 以前の横位置は区間ごとの幅と合わず、棚が重なる
+        // 区間が19件あった。入口2枚と先の棚の固定の中で
+        // 全区間・全階で間隔が残る横位置に寄せる。
         const branchX: Record<number, [number, number, number]> = {
-          1: [900, 1230, 1500], 2: [960, 1170, 1530],
-          3: [950, 1260, 1470], 4: [900, 1290, 1500],
-          5: [870, 1230, 1440], 6: [960, 1200, 1440],
-          7: [900, 1230, 1500], 8: [840, 1230, 1440],
+          1: [880, 1160, 1430], 2: [900, 1200, 1470],
+          3: [870, 1150, 1420], 4: [890, 1170, 1445],
+          5: [875, 1155, 1425], 6: [885, 1165, 1440],
+          7: [880, 1160, 1430], 8: [870, 1160, 1435],
         };
         const bx = branchX[id] as [number, number, number];
         // 分岐の石段: two broad stone steps west of the
@@ -7645,16 +7649,20 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           sh(x0 + bx[1], bh[1], Math.round(bw * sw[1])),
           sh(x0 + bx[2], bh[2], Math.round(bw * sw[2])),
           sh(x0 + 1740, 920, bw),
-          // 分岐の先から報酬へ下る棚 (2026-12-28): 分岐の
-          // 先の棚で終わって地面へ落ち、3,000px平らな道を
-          // 歩く形は、報酬の向きが読めず探索が楽しめな
-          // かった。先の棚から東へ下る2枚が報酬の向きを
-          // 地形で示し、そのまま報酬の区画へつながる。
-          // 地面の道は下を通るので歩いて帰る道は塞がない。
-          sh(x0 + 2100, 640, Math.round(bw * 0.9)),
-          sh(x0 + 2460, 360, bw),
         ];
-        returnLane = [];
+        // 分岐の先から報酬へ下る棚 (2026-12-28): 先の
+        // 棚から東へ下る棚が報酬の向きを地形で示す。
+        // 枚数は区間ごとに変える (2026-12-28 2巡目、
+        // ステージ案3社の共通指摘「枚数固定が単調」):
+        // 区間2は先の棚から地面へ直接飛び降り、区間3は
+        // 下り1枚、区間4は下り2枚で見晴らしへつなぐ。
+        // 分岐棚列そのものは先の棚が一番高い形を保ち、
+        // 下り棚は帰り道側に置く。地面の道は下を通る
+        // ので歩いて帰る道は塞がない。
+        returnLane = index === 1 ? [] :
+          index === 2 ? [sh(x0 + 2130, 600, Math.round(bw * 0.95))] :
+          [sh(x0 + 2100, 640, Math.round(bw * 0.9)),
+           sh(x0 + 2460, 360, bw)];
         steps = [];
         // 行き止まりの緩急 (2026-12-28): 全階同じ
         // 420→640→900だった棚列を階ごとに変える。
@@ -8241,6 +8249,7 @@ interface SpringPad {
   power: number; // launch velocity
   vx?: number; // sideways launch (rescue spring throws back to the steps)
   arena?: boolean; // duel-map geometry, swapped as one set
+  bracket?: number; // wall face x this spring is bolted to
   squash: number; // animation timer after a bounce
 }
 
@@ -8904,8 +8913,9 @@ export function buildWorld(): Scene {
   // 用途を宣言し、用途のない棚を作らない。simが全階の
   // 棚に用途が付いていることを直接検査する。
   let routeTag = "施設";
-  const spring = (x: number, y: number, power = 1420, vx = 0) =>
-    springs.push({ x, y, power, vx, squash: 0 });
+  const spring = (x: number, y: number, power = 1420, vx = 0,
+    bracket?: number) =>
+    springs.push({ x, y, power, vx, bracket, squash: 0 });
   const patrol = (
     x: number, y: number, dx: number, dy: number, w: number,
     period = 3.6, phase = 0,
@@ -10282,7 +10292,10 @@ export function buildWorld(): Scene {
   // 東壁 (5794) と4px重なっていた (2026-12-28)。面を合わせる
   wall(5750, PRAC_Y - 700, 1700, "wallkick");
   plat(5620, PRAC_Y - 2400, 360, "cloud", true);
-  spring(5650, PRAC_Y - 900, 2600);
+  // 壁登り煙突の救済ばね (2026-12-28 全範囲検査):
+  // 壁と壁の間に浮いて見えたので、西壁の面 (5644) へ
+  // ボルト留めのブラケットで取り付ける。判定は不変。
+  spring(5650, PRAC_Y - 900, 2600, 0, 5644);
   const skyLane: [number, number][] = [
     [3300, 440], [3560, 300], [3380, 480], [3620, 320], [3440, 420],
   ];
@@ -25116,6 +25129,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       // the direction held when it started — dashing and
       // moving vertically at the same time is the move.
       // With neither held, the start posture decides.
+      // cg-glide-dash-tap-2026-12-28: a tap of ↑/↓ during
+      // the burst latches the burst direction for its
+      // remainder, so rising does not demand holding ↑
+      // through the whole dash (a tap read as "cannot
+      // rise" in real play). Held input still wins live;
+      // the bank/debt accounting below is unchanged, so
+      // a latched climb pays exactly like a held one.
+      if (this.glideDash && this.downPressed)
+        this.glideDashDir = 1;
+      else if (this.glideDash && this.jumpPressed)
+        this.glideDashDir = -1;
       const dashDir = this.glideDash
         ? this.input.down ? 1
           : this.input.jump ? -1
@@ -33622,6 +33646,25 @@ if ((this.save.quality === "auto" || this.normal) &&
     for (let psi = psa; psi < psb; psi++) {
       const sp = this.idxSprings[psi] as SpringPad;
       if (!this.hystPoint(sp, sp.x, sp.y, 140, 160)) continue;
+      if (sp.bracket !== undefined) {
+        // wall bracket: arm + diagonal strut to the wall
+        // face, so a rescue spring in a chimney reads as
+        // bolted on, never floating (2026-12-28)
+        ctx.strokeStyle = "#37474f";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(sp.bracket, sp.y - 4);
+        ctx.lineTo(sp.x + 10, sp.y - 4);
+        ctx.moveTo(sp.bracket, sp.y + 64);
+        ctx.lineTo(sp.x - 6, sp.y - 2);
+        ctx.stroke();
+        ctx.fillStyle = "#ffd93b";
+        ctx.beginPath();
+        ctx.arc(sp.bracket + 4, sp.y - 4, 4, 0, Math.PI * 2);
+        ctx.arc(sp.bracket + 4, sp.y + 64, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       if (this.perf) {
         ctx.fillStyle = "#e53935";
         ctx.fillRect(sp.x - 28, sp.y - 14, 56, 14);
