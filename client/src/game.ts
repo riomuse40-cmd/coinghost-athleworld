@@ -7117,7 +7117,7 @@ export const UPPER_ATHLETIC: UpperAthleticDef[] = [
   { floor: 4, move: "西の高い雲棚から長く滑空して渡る",
     pillar: null,
     shelves: [],
-    route: [[800, 1062], [555, 1465], [1105, 1440, "glide"],
+    route: [[800, 1062], [555, 1450], [1105, 1440, "glide"],
       [1105, 1845], [1105, 1950]] },
   { floor: 5, move: "柱から開口の雲棚へ星屑ロープで登る",
     pillar: { x: 960, top: 1480, w: 120 },
@@ -7222,7 +7222,12 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
   { floor: 4, move: "西の高い雲棚から長く滑空して東の雲棚へ渡る",
     sections: 3, gate: [635, 980],
     shelves: [
-      { x: 480, h: 1465, w: 150, kind: "cloud" },
+      // 西棚は1450 (2026-12-29 検査17巡目): 1465では
+      // 真上の煉瓦スラブとの頭上空間が55pxで、立つと
+      // 耳先（見た目56px）がスラブにめり込んだ。15px
+      // 下げて頭上70px。東の着地棚1440との高さ差は
+      // 10px残り、滑空の下りは変わらない
+      { x: 480, h: 1450, w: 150, kind: "cloud" },
       // 滑空の着地棚は狭く (2026-12-28 AI5重の統合:
       // 高度を捨てるか着地を狙うかの判断を作る。
       // 中心1105は不変、発進棚との高さ差も不変)
@@ -7230,9 +7235,9 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       { x: 1025, h: 1845, w: 150, kind: "cloud" },
     ],
     route: [[64, 1080], [635, 980, "glide4"], [800, 1062, "stepup"],
-      [555, 1465], [1105, 1440, "glide"], [1105, 1845],
+      [555, 1450], [1105, 1440, "glide"], [1105, 1845],
       [1105, 1950]],
-    cache: { x: 555, h: 1503 } },
+    cache: { x: 555, h: 1488 } },
   { floor: 5, move: "煙突の柱から開口の雲棚へ星屑ロープで登る",
     sections: 3, gate: [240, 1520],
     shelves: [
@@ -9793,10 +9798,12 @@ export function buildWorld(): Scene {
         x: 874, y: F - 180, w: 460, h: 50, kind: "brick", icon: "dash",
       }); // ceiling slab: 130px of headroom over the bed
       movers.push({
-        // dy -618 (2026-12-28 検査5巡目): -640では上端で
-        // ゴール橋 (760) と完全に重なり二重棚に見えた。
-        // -618なら橋の下面に密着して止まり、跳んで橋へ
-        x0: 1390, y0: F - 120, dx: 0, dy: -618,
+        // dy -640 (2026-12-29 検査17巡目): -618では上端で
+        // 橋の下面に密着し、乗った狐の脚22pxが橋に埋まって
+        // 止まった（実測の貫通）。-640ならリフト上面と
+        // 橋上面が面一になり、狐は橋の上に立って渡れる。
+        // 頭上70pxを残す-548は自動通しが橋へ上がれず詰まった
+        x0: 1390, y0: F - 120, dx: 0, dy: -640,
         w: 170, h: 20, cx: 1390, cy: F - 120, px: 1390, py: F - 120, p: 0, route: "課程",
       }); // lift, rising flush with the goal bridge
       // wall-kick shortcut: carved walls flank the lift
@@ -10556,8 +10563,11 @@ export function buildWorld(): Scene {
   spikes.push({ x: 4260, y: PRAC_Y - 26, w: 440, h: 26 });
   spikes.push({ x: 4960, y: PRAC_Y - 26, w: 340, h: 26 });
   // sky shelves across the top for long glides
+  // 2200の棚は4140 (2026-12-29 検査17巡目): 4150では
+  // 真上の1階床スラブ下面との頭上空間が60pxで、立つと
+  // 耳先がスラブに近すぎた。10px下げて頭上70px
   for (const [sx, sy, sw] of [
-    [1300, 3950, 420], [2200, 4150, 420], [3150, 4000, 460],
+    [1300, 3950, 420], [2200, 4140, 420], [3150, 4000, 460],
     [4100, 4200, 460], [5050, 4000, 520],
   ] as [number, number, number][]) plat(sx, PRAC_Y - sy, sw, "cloud");
   // 大改造 (2026-12-23): a combined all-technique course
