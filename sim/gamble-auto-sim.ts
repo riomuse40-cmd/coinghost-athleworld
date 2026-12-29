@@ -266,10 +266,13 @@ check("side-settlement-not-granted-twice",
   // 壊した入力は赤: 1枚多い・1枚少ない返却は落ちる。
   // 切り捨て前の全額logを精算基準にする旧経路も、
   // 同じ判定で赤になることを実測で示す。
+  // round 50: the pre-floor base itself now charges and
+  // settles consistently (gambleBetLog10 epsilon), so the
+  // broken input is a settlement base one coin too high
   const gOld = makeGame(50_000);
   const rawLog = gOld.purseLog10();
   gOld.gambleBetLog10(rawLog);
-  gOld.gambleWinLog10(rawLog + Math.log10(effMul));
+  gOld.gambleWinLog10(Math.log10(50_001) + Math.log10(effMul));
   check("side-allin-broken-inputs-go-red",
     !returnsBet(50_001) && !returnsBet(49_999) &&
     !returnsBet(gOld.save.coins),
