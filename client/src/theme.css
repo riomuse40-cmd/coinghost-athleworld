@@ -37,24 +37,31 @@
 @theme {
   --font-sans: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN",
     "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
-  --text-xs: 14px;
-  --text-xs--line-height: 19px;
-  --text-sm: 16px;
-  --text-sm--line-height: 23px;
-  --text-base: 18px;
-  --text-base--line-height: 27px;
-  --text-lg: 20px;
-  --text-lg--line-height: 30px;
-  --text-xl: 22px;
-  --text-xl--line-height: 31px;
-  --text-2xl: 26px;
-  --text-2xl--line-height: 35px;
-  --text-3xl: 33px;
-  --text-3xl--line-height: 40px;
-  --text-4xl: 36px;
-  --text-4xl--line-height: 40px;
-  --text-5xl: 48px;
-  --text-5xl--line-height: 52px;
+  /* cg-round81: rem, not px — the browser's own font-size
+     setting (文字拡大) must scale the DOM lettering the
+     same way it already scales rem spacing. At the default
+     16px root every size below is pixel-identical to the
+     old px table; at a 20px root text grows 1.25x and the
+     panels scroll / HUD rows wrap as designed. Canvas
+     lettering follows browser zoom via cssW + DPR. */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.1875rem;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.4375rem;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.6875rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.875rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.9375rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2.1875rem;
+  --text-3xl: 2.0625rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+  --text-5xl: 3rem;
+  --text-5xl--line-height: 3.25rem;
 }
 
 :root {
