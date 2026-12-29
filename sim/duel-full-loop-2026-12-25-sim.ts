@@ -150,7 +150,9 @@ const myName = (g: any) =>
       return "floor-3 gate (reaching it is the discovery)";
     if (near(lines, i, 30, /duelFoundEver = true/))
       return "discovery toast";
-    if (near(lines, i, 15, /if \(!this\.duelUnlocked\(\)\)/))
+    // cg-round63: enterArena's guard sits 18 lines above its
+    // rated-CPU toast; the window covers that one function head
+    if (near(lines, i, 20, /if \(!this\.duelUnlocked\(\)\)/))
       return "duelUnlocked guard";
     if (near(lines, i, 3, /private duelLockedToast/))
       return "locked toast (callers guarded, checked below)";

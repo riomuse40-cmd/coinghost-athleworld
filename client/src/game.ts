@@ -13750,10 +13750,10 @@ private bubbleCache: {
   // the pending match later reading as an abandonment.
   // Only the fallback match ever sets this — manual CPU,
   // casual, FFA and team results are never reported.
-  private ratedCpuResult: "" | "win" | "loss" = (() => {
+  private ratedCpuResult: "" | "win" | "loss" | "draw" = (() => {
     try {
       const kept = window.localStorage.getItem("cg-rated-cpu-result");
-      return kept === "win" || kept === "loss" ? kept : "";
+      return kept === "win" || kept === "loss" || kept === "draw" ? kept : "";
     } catch {
       return "";
     }
@@ -16947,7 +16947,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.toast(`期間限定の品は${SEASON_LABEL[def.season as SeasonId]}にだけ並ぶ`);
       return false;
     }
-    if (this.purse() < def.price) return false;
+    if (this.purse() < def.price) {
+      // cg-round63: never a silent refusal — say the gap
+      this.toast(`コインが足りない（あと${fmtNum(def.price - this.purse())}枚）`);
+      return false;
+    }
     this.spend(def.price);
     this.save.ownedWeapons.push(id);
     if (this.save.weapon && this.save.weapon !== id)
@@ -16971,7 +16975,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     const lv = this.save.weaponLv[id] ?? 0;
     if (count === 1) {
       const cost = weaponUpgradeCost(def, lv);
-      if (this.purse() < cost) return false;
+      if (this.purse() < cost) {
+        this.toast(`コインが足りない（あと${fmtNum(cost - this.purse())}枚）`);
+        return false;
+      }
       this.spend(cost);
       this.save.weaponLv[id] = lv + 1;
       this.toast(
@@ -18210,8 +18217,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.myMatchKills = 0;
     this.matchOver = false;
     // CPU matches always settle: 150s after the countdown
-    // the side with more KOs takes it (a tie goes to the
-    // player). A weak CPU hunting a still opponent around
+    // the side with more KOs takes it (a tie is a draw,
+    // cg-round63). A weak CPU hunting a still opponent around
     // the tiers must never stall a duel forever.
     this.cpuMatchDeadline = this.time + 3 + 150;
     this.enemySeenThisMatch = false;
@@ -18839,8 +18846,8 @@ if ((this.save.quality === "auto" || this.normal) &&
   // apply (the CPU was tuned to my rating: an even match,
   // K=32), so the result screen can show the new rating
   // before the ack lands
-  private queueRatedCpuResult(won: boolean): number {
-    this.ratedCpuResult = won ? "win" : "loss";
+  private queueRatedCpuResult(won: boolean | "draw"): number {
+    this.ratedCpuResult = won === "draw" ? "draw" : won ? "win" : "loss";
     try {
       window.localStorage.setItem(
         "cg-rated-cpu-result", this.ratedCpuResult);
@@ -18849,11 +18856,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     const expected = 1 / (1 + Math.pow(10,
       (this.cpuRatingEq - this.rating) / 400));
-    const delta = won
+    const delta = won === "draw" ? 0 : won
       ? Math.max(1, Math.round(32 * (1 - expected)))
       : -Math.max(1, Math.round(32 * expected));
     this.ratedCpuPredicted = Math.max(0, this.rating + delta);
-    return delta;
+    // cg-round63: at the rating floor the shown change is
+    // the change that really lands (rating 5 losing shows
+    // -5 to reach 0, never -16), matching the server row
+    return this.ratedCpuPredicted - this.rating;
   }
   // walking out of the fallback match before it ends is
   // abandoning it: a loss, like a rated disconnect
@@ -18866,18 +18876,18 @@ if ((this.save.quality === "auto" || this.normal) &&
   // a match ends at the target KO count: back to the duel
   // lobby (the panel), not another silent respawn loop
   private endMatch(won: boolean, detail: string,
-      winnerName?: string) {
+      winnerName?: string, draw = false) {
     if (this.matchOver) return;
     this.matchOver = true;
     if (this.ratedCpuFallback() && !this.ratedCpuResult) {
-      const delta = this.queueRatedCpuResult(won);
+      const delta = this.queueRatedCpuResult(draw ? "draw" : won);
       detail = `${detail}（レート ${this.ratedCpuPredicted}` +
         `（${delta >= 0 ? "+" : ""}${delta}））`;
     }
     // winning pays coins too (duels used to earn nothing,
     // so only the slot ever fed the purse): scaled by
     // floors cleared, doubled in rated matches
-    if (won) {
+    if (won && !draw) {
       const cleared = this.save.cleared.length;
       const reward = Math.round(4000 *
         Math.pow(2, Math.min(5, cleared)) *
@@ -18897,17 +18907,19 @@ if ((this.save.quality === "auto" || this.normal) &&
         ? this.bots.filter((b) => b.team === 1)
             .map((b) => b.name).join("・")
         : this.opponentName || undefined);
-    this.banner = won ? "勝利！" : "敗北…";
+    this.banner = draw ? "引き分け" : won ? "勝利！" : "敗北…";
     // cg-duel-triple-1228: 3.2s was too short to read
     // the result before the hall flight replaced it.
     // cg-duel-play-third-1228: the hall flight at +4.6
     // cut the 4.8s card short; fly after it ends.
     this.bannerUntil = this.time + 4.8;
-    this.sfx(won ? "clear" : "die");
+    this.sfx(draw ? "buy" : won ? "clear" : "die");
     this.toastCd = 0;
-    this.toast(winner
-      ? `${winner}の勝利！ ${detail} 集いの広間へ戻るよ`
-      : `${detail} 集いの広間へ戻るよ`);
+    this.toast(draw
+      ? `${detail} 集いの広間へ戻るよ`
+      : winner
+        ? `${winner}の勝利！ ${detail} 集いの広間へ戻るよ`
+        : `${detail} 集いの広間へ戻るよ`);
     this.hallAt = this.time + 4.9;
     this.emitHud();
   }
@@ -18965,6 +18977,13 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.endMatch(false,
             `時間切れ。${champ.name}が${champ.kills}回倒して勝った`,
             champ.name);
+        else if (champ && champ.kills === this.myMatchKills)
+          // cg-round63: a tied timeout is a draw — the old
+          // tie-to-player rule paid a win reward (and rated
+          // +16) for a 0-0 evasion, profit without a KO
+          this.endMatch(false,
+            `時間切れ。${this.myMatchKills}回で並んで引き分け`,
+            undefined, true);
         else
           this.endMatch(true, `時間切れ。${this.myMatchKills}回倒して勝った！`);
         return;
@@ -18977,6 +18996,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (enemy > ally)
         this.endMatch(false, `時間切れ。${ally} - ${enemy} で負けた`,
           this.cpuTeamNames(1));
+      else if (enemy === ally)
+        this.endMatch(false, `時間切れ。${ally} - ${enemy} で引き分け`,
+          undefined, true);
       else
         this.endMatch(true, `時間切れ。${ally} - ${enemy} で勝った！`,
           this.cpuTeamNames(0));
@@ -19346,7 +19368,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.matchState = "finished";
         if (!this.matchOver) {
           this.endMatch(won,
-            `レート ${this.rating}（${delta >= 0 ? "+" : ""}${delta}）`);
+            `レート ${this.rating}（${delta >= 0 ? "+" : ""}${delta}）`,
+            undefined, state.matchResult === "draw");
           return;
         }
         // the local KO banner already ran; still announce

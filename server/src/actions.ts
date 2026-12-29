@@ -375,7 +375,7 @@ const presenceSchema = z.object({
   // still unsettled (see settleRatedCpu) — a manual CPU
   // fight, casual, FFA and team matches never carry this
   // and never move the rating.
-  ratedCpuResult: z.enum(["win", "loss"]).optional(),
+  ratedCpuResult: z.enum(["win", "loss", "draw"]).optional(),
   // economic power for the ranking: log10 of the purse
   // and its abbreviated label
   ecoLog: z.number().min(0).max(100000).optional(),
@@ -533,14 +533,17 @@ async function resolveRatedMatch(
         matchState: "finished", matchResult: "win",
         ratingDelta: delta, resolvedAt: now, updatedAt: now,
       }).where(eq(schema.pvpPlayers.playerId, winnerId));
-    if (loser.matchState !== "finished")
+    if (loser.matchState !== "finished") {
+      // cg-round63: record the change that really lands
+      const lossDelta = Math.min(delta, loser.rating);
       await db.update(schema.pvpPlayers).set({
-        rating: Math.max(0, loser.rating - delta),
+        rating: loser.rating - lossDelta,
         ratedLosses: loser.ratedLosses + 1,
         matchLosses: loser.matchLosses + 1,
         matchState: "finished", matchResult: "loss",
-        ratingDelta: -delta, resolvedAt: now, updatedAt: now,
+        ratingDelta: -lossDelta, resolvedAt: now, updatedAt: now,
       }).where(eq(schema.pvpPlayers.playerId, loserId));
+    }
     return;
   }
   const expected = 1 /
@@ -555,11 +558,14 @@ async function resolveRatedMatch(
       ratingDelta: delta, resolvedAt: now, updatedAt: now,
     }).where(eq(schema.pvpPlayers.playerId, winnerId))),
     Promise.resolve(db.update(schema.pvpPlayers).set({
-      rating: Math.max(0, loser.rating - delta),
+      // cg-round63: at the floor the recorded loss is the
+      // loss that really lands (rating 5 records -5)
+      rating: loser.rating - Math.min(delta, loser.rating),
       ratedLosses: loser.ratedLosses + 1,
       matchLosses: loser.matchLosses + 1,
       matchState: "finished", matchResult: "loss",
-      ratingDelta: -delta, resolvedAt: now, updatedAt: now,
+      ratingDelta: -Math.min(delta, loser.rating),
+      resolvedAt: now, updatedAt: now,
     }).where(eq(schema.pvpPlayers.playerId, loserId))),
   ]);
 }
@@ -622,8 +628,10 @@ async function voidEarlyRatedMatch(
 // and team fights never leave a timed-out rated queue
 // behind. Returns whether this call settled the match.
 async function settleRatedCpu(
-  ctx: Ctx, playerId: string, won: boolean, now: number,
+  ctx: Ctx, playerId: string,
+  result: boolean | "draw", now: number,
 ): Promise<boolean> {
+  const won = result === true;
   const db = ctx.db<typeof schema>();
   const rows = await db
     .select()
@@ -641,17 +649,22 @@ async function settleRatedCpu(
   const cpuRating = fighter.rating;
   const expected = 1 /
     (1 + Math.pow(10, (cpuRating - fighter.rating) / 400));
-  const delta = won
+  const rawDelta = result === "draw" ? 0 : won
     ? Math.max(1, Math.round(32 * (1 - expected)))
     : -Math.max(1, Math.round(32 * expected));
+  // cg-round63: the recorded change is the change that
+  // really lands at the rating floor (5 -> 0 records -5,
+  // never -16), so the result screen and the row agree;
+  // a draw moves nothing and counts as neither win nor loss
+  const delta = Math.max(0, fighter.rating + rawDelta) - fighter.rating;
   await db.update(schema.pvpPlayers).set({
-    rating: Math.max(0, fighter.rating + delta),
+    rating: fighter.rating + delta,
     ratedWins: fighter.ratedWins + (won ? 1 : 0),
-    ratedLosses: fighter.ratedLosses + (won ? 0 : 1),
+    ratedLosses: fighter.ratedLosses + (result === false ? 1 : 0),
     matchWins: fighter.matchWins + (won ? 1 : 0),
-    matchLosses: fighter.matchLosses + (won ? 0 : 1),
+    matchLosses: fighter.matchLosses + (result === false ? 1 : 0),
     matchState: "finished",
-    matchResult: won ? "win" : "loss",
+    matchResult: result === "draw" ? "draw" : won ? "win" : "loss",
     ratingDelta: delta, queueAt: 0, matchKey: "",
     opponentId: "", resolvedAt: now, updatedAt: now,
   }).where(eq(schema.pvpPlayers.playerId, playerId));
@@ -1920,7 +1933,9 @@ export const Actions = {
         // leave that state behind.
         if (me.ratedCpuResult) {
           const settled = await settleRatedCpu(
-            ctx, me.id, me.ratedCpuResult === "win", now);
+            ctx, me.id,
+            me.ratedCpuResult === "draw" ? "draw"
+              : me.ratedCpuResult === "win", now);
           if (settled) {
             const fresh = await db
               .select()
