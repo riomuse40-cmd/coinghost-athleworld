@@ -20238,9 +20238,21 @@ if ((this.save.quality === "auto" || this.normal) &&
     // 狙いの射線に面がないときは、向きの先にある一番
     // 近い面の角へ掛かる (開けた広間で建物の屋根へ
     // 掛かる形)。向きから大きく外れた面は選ばない。
+    // cg-rope-corner-r27: the nearest point of a tall
+    // wall beside the fox sits at the fox's own height
+    // and was rejected (hy > cy - 40), so →+F from the
+    // ground 360px from a 300px wall attached to
+    // nothing — the steep aim rays pass over its top
+    // and the fallback never offered the top corner.
+    // The two top corners are candidates too; the
+    // blocked-line and gate-cap checks below still
+    // guard every candidate.
     for (const r of rects) {
-      const hx = Math.max(r.x, Math.min(r.x + r.w, cx));
-      const hy = Math.max(r.y, Math.min(r.y + r.h, cy));
+     for (const [hx, hy] of [
+      [Math.max(r.x, Math.min(r.x + r.w, cx)),
+        Math.max(r.y, Math.min(r.y + r.h, cy))],
+      [r.x, r.y], [r.x + r.w, r.y],
+     ] as [number, number][]) {
       const d = Math.hypot(hx - cx, hy - cy);
       if (d < 70 || d > RANGE + 220 || hy > cy - 40) continue;
       let diff = Math.atan2(hy - cy, hx - cx) - angle;
@@ -20282,6 +20294,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         bestScore = score;
         best = { x: hx, y: hy };
       }
+     }
     }
     return best;
   }
@@ -22482,6 +22495,16 @@ if ((this.save.quality === "auto" || this.normal) &&
       ? this.save.techOff.filter((x) => x !== id)
       : [...this.save.techOff, id];
     if (!off && id === "dash") this.dashTime = 0;
+    // cg-tech-off-r27: switching the rope OFF mid-swing
+    // lets go at once, like dash and glide folding — an
+    // OFF technique never keeps working (measured: the
+    // anchor stayed and the climb continued with the
+    // rope switched off). Momentum is kept, as with F.
+    if (!off && id === "rope" && this.ropeAnchor) {
+      this.ropeAnchor = null;
+      this.ropeLen = 0;
+      this.ropeCdUntil = this.time + 0.1;
+    }
     this.popup(
       this.px + PW / 2, this.py - 46,
       `${def.name} ${off ? "ON" : "OFF"}`,
@@ -26250,15 +26273,25 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.airJumps += 1;
         this.descending = false;
         this.dashTime = 0;
+        // cg-tech-pose-r27: with 二段 switched OFF, the one
+        // air jump left is 三段's own — it star-spins as
+        // 三段, not as the switched-off 二段 (measured:
+        // motion read "double" with double OFF). A rebirth
+        // 三段 without 二段 owned keeps counting double
+        // then triple, as before.
+        const airKind = this.airJumps >= 2 ||
+          (this.ownedTech("double") && !this.has("double") &&
+            this.has("triple"))
+          ? "triple" : "double";
         // never slow a faster rise (a spring launch) down to
         // air-jump speed: pressing ↑ to glide right after a
         // spring must not eat the launch
         this.vy = Math.min(this.vy, -this.jumpVel * 0.92 *
-          this.exploreTechMul(this.airJumps >= 2 ? "triple" : "double"));
+          this.exploreTechMul(airKind));
         this.jumpBuffer = 0;
         this.jumpCutDone = false;
         // second jump backflips, third jump star-spins
-        this.triggerMotion(this.airJumps >= 2 ? "triple" : "double");
+        this.triggerMotion(airKind);
         this.sfx("djump");
       }
     }
