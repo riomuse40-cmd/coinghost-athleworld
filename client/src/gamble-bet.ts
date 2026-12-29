@@ -102,7 +102,17 @@ export function parseBetInput(raw: string, purseLog: number): BetParse {
   if (log === null || !Number.isFinite(log))
     return { ok: false, error: "数字と単位で入れてね（例 12345・3.5億・25%）" };
   if (log < 0) return { ok: false, error: "賭け金は1枚以上にしてね" };
+  // over-purse is judged on the amount as entered, before
+  // whole-coin flooring: flooring first let 151枚 against
+  // a 150枚 purse slip through as a silent 150枚 all-bet
+  // (10^log10(151) lands a hair under 151 and floors to
+  // 150) instead of the printed rejection (round 42)
   if (log > purseLog + 1e-9)
     return { ok: false, error: `所持金を超えている（所持 ${fmtLog10(purseLog)}枚）` };
+  // コインは整数: a plain decimal entry (1.5枚) used to
+  // display and settle on 1.5 while the purse was charged
+  // the floored 1 — floor here so display, charge and
+  // payout base are the same whole coin (round 42)
+  log = wholeBetLog(log);
   return { ok: true, log };
 }

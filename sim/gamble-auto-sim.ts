@@ -173,13 +173,30 @@ check("paytable-unchanged",
   huge.save.coinExp = 400;
   const hugeLog = huge.purseLog10();
   const hugeCharged = huge.gambleBetLog10(hugeLog);
+  // 現行仕様の直接assert (2026-12-28): 全ベット確認は
+  // 「表示額が所持全額」だけでなく、割合プリセット
+  // （全ベット）でも整数切り捨てで端数が残る場合に
+  // 必ず出す。旧simは確認条件が1条件だけだった頃の
+  // 文字列と照合して陳腐化していた。
+  const isAllSpec = (src: string) =>
+    src.includes("{ kind: \"share\", share: 1, label: \"全ベット\" }") &&
+    src.includes("const isAll = canBet && (betLog >= props.purseLog - 1e-9 ||\n    (customLog === null && bet.kind === \"share\" && bet.share >= 1));");
+  const allInOk = (shown: number, purseAfter: number, src: string) =>
+    Math.abs(shown - Math.log10(987_654)) < 1e-9 &&
+    purseAfter === 0 && isAllSpec(src);
   check("allin-display-equals-charged",
-    parsed.ok && Math.abs(shownLog - Math.log10(987_654)) < 1e-9 &&
-    charged === true && g.save.coins === 0 && overRefused &&
+    parsed.ok && charged === true && overRefused &&
     hugeCharged === true && huge.save.coins === 0 && huge.save.coinExp === 0 &&
-    hallSrc.includes("{ kind: \"share\", share: 1, label: \"全ベット\" }") &&
-    hallSrc.includes("const isAll = canBet && betLog >= props.purseLog - 1e-9;"),
+    allInOk(shownLog, g.save.coins, hallSrc),
     `shownLog=${shownLog.toFixed(6)} purseAfter=${g.save.coins} overRefused=${overRefused} hugePurseLog=${hugeLog.toFixed(1)}`);
+  // 壊した入力は赤: 表示額をずらす・残高を残す・
+  // 割合プリセット条件を消す、のどれでも判定が落ちる
+  check("allin-broken-inputs-go-red",
+    !allInOk(shownLog + 0.01, 0, hallSrc) &&
+    !allInOk(shownLog, 1, hallSrc) &&
+    !allInOk(shownLog, 0,
+      hallSrc.replace("bet.share >= 1", "bet.share >= 2")),
+    "shifted display / leftover coin / dropped share condition all rejected");
   const bad = H.parseBetInput("101%", 6);
   const bad2 = H.parseBetInput("200万", 6);
   check("allin-over-purse-rejected",
@@ -215,28 +232,48 @@ check("pachinko-auto-and-settlement",
   gambleUiSrc.includes("if (s.balls <= 0 && s.inFlight.length === 0 && !doneRef.current)") &&
   gambleUiSrc.includes("精算目安 ×{(hud.score / 4950).toFixed(2)}") &&
   hallSrc.includes("pachinko: 4950") &&
-  hallSrc.includes("const winLog = sideFeeLog + Math.log10(effMul);") &&
+  hallSrc.includes("const winLog = feeLog + Math.log10(effMul);") &&
   hallSrc.includes("props.onWin(winLog);"),
   "launch gated on balls>0, auto cash-out at tray empty, divisor 4950 both sides");
 check("side-settlement-not-granted-twice",
-  /const finishSide = \(score: number, ratio: number, note: string\) => \{\n\s*if \(sideFeeLog < 0\) return;/.test(hallSrc) &&
+  hallSrc.includes("if (!seat || sideSeatRef.current !== seat) return;") &&
   hallSrc.includes("setSideFeeLog(-1);"),
-  "finishSide refuses when no fee is seated; fee clears after settlement");
+  "finishSide refuses a stale/duplicate seat token; fee clears after settlement");
 
 // 7. all-in at a side cabinet (pachinko seat): the fee
 // charged is the displayed betLog and the untouched
-// chip score returns it exactly (1000 chips = bet)
+// chip score returns it exactly (1000 chips = bet).
+// 現行仕様の直接assert (2026-12-28): 座席の表示額は
+// wholeBetLog で整数に切り捨てた額で、請求も精算の
+// 基準もその表示額そのもの。旧simは切り捨て前の
+// 所持全額logを精算基準に使っていたため、請求額
+// （切り捨て後）との差1枚弱が残って赤になっていた。
+// 精算式そのもの（feeLog + log10(effMul)）で判定する。
 {
   const g = makeGame(50_000);
-  const feeLog = g.purseLog10(); // 全ベット
+  const feeLog = H.wholeBetLog(g.purseLog10()); // 全ベット表示額
   const charged = g.gambleBetLog10(feeLog);
   const effMul = 1000 / 1000; // untouched chips
   g.gambleWinLog10(feeLog + Math.log10(effMul));
+  const returnsBet = (purseAfter: number) =>
+    Math.abs(purseAfter - 50_000) < 1e-6;
   check("side-allin-untouched-returns-bet",
-    charged === true && Math.abs(g.save.coins - 50_000) < 1e-6 &&
+    charged === true && returnsBet(g.save.coins) &&
     hallSrc.includes("if (!props.onBet(betLog))") &&
-    hallSrc.includes("setSideFeeLog(betLog);"),
+    hallSrc.includes("setSideFeeLog(betLog);") &&
+    hallSrc.includes("const winLog = feeLog + Math.log10(effMul);"),
     `feeLog=${feeLog.toFixed(6)} purseAfter=${g.save.coins}`);
+  // 壊した入力は赤: 1枚多い・1枚少ない返却は落ちる。
+  // 切り捨て前の全額logを精算基準にする旧経路も、
+  // 同じ判定で赤になることを実測で示す。
+  const gOld = makeGame(50_000);
+  const rawLog = gOld.purseLog10();
+  gOld.gambleBetLog10(rawLog);
+  gOld.gambleWinLog10(rawLog + Math.log10(effMul));
+  check("side-allin-broken-inputs-go-red",
+    !returnsBet(50_001) && !returnsBet(49_999) &&
+    !returnsBet(gOld.save.coins),
+    `off-by-one rejected; pre-floor settlement base purseAfter=${gOld.save.coins}`);
 }
 
 console.log(failures === 0 ? "ALL PASS" : `${failures} FAIL`);

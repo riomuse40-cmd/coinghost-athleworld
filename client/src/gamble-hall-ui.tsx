@@ -301,8 +301,12 @@ export function GambleHall(props: GambleHallProps) {
     setConfirmAll(false);
   };
   const scaleBet = (deltaLog: number) => {
-    const next = betLog + deltaLog;
-    if (!Number.isFinite(next) || next < 0) {
+    // whole coins only, same flooring as direct entry:
+    // ÷10 from 15枚 must land on 1枚, not a 1.5枚 bet
+    // that displays/settles above what was charged
+    const raw = betLog + deltaLog;
+    const next = wholeBetLog(raw);
+    if (!Number.isFinite(raw) || raw < 0) {
       setBetError("賭け金は1枚以上にしてね");
       return;
     }
@@ -592,12 +596,27 @@ export function GambleHall(props: GambleHallProps) {
     return () => window.clearTimeout(t);
   }, [bigWin]);
 
+  // One live side seat, settled exactly once (round 42,
+  // same identity gate as the play plaza): the token is
+  // minted when coins go in and captured by that seat's
+  // onFinish closure. A cabinet timer that fires after
+  // the player left the seat — or after sitting at the
+  // next cabinet — carries the old token and can neither
+  // pay out a forfeited seat nor clear the new seat's fee.
+  // The ref also stops a double-tapped start charging twice
+  // before the seated render lands.
+  const sideSeatRef = useRef<{ feeLog: number } | null>(null);
+  // however the hall closes, a seat left behind forfeits:
+  // no cabinet timer may settle it after unmount
+  useEffect(() => () => { sideSeatRef.current = null; }, []);
   // sitting at a cabinet is free; coins go in here
   const startSide = () => {
+    if (sideSeatRef.current) return;
     if (!canBet) { setFlash("コインが足りない。ベットを下げよう"); return; }
     if (isAll && !confirmAll) { setConfirmAll(true); return; }
     setConfirmAll(false);
     if (!props.onBet(betLog)) { setFlash("コインが足りない"); return; }
+    sideSeatRef.current = { feeLog: betLog };
     setSideFeeLog(betLog);
     setSideKey((k) => k + 1);
     setFlash("");
@@ -606,6 +625,7 @@ export function GambleHall(props: GambleHallProps) {
   const leaveSeat = () => {
     if (sideFeeLog >= 0 && !leaveAsk) { setLeaveAsk(true); return; }
     setLeaveAsk(false);
+    sideSeatRef.current = null;
     setSideFeeLog(-1);
     stateRef.current.auto = false;
     setAuto(false);
@@ -613,8 +633,16 @@ export function GambleHall(props: GambleHallProps) {
     setView("floor");
     setFlash("");
   };
-  const finishSide = (score: number, ratio: number, note: string) => {
-    if (sideFeeLog < 0) return; // no seated fee: nothing to settle twice
+  const finishSide = (
+    seat: { feeLog: number } | null,
+    score: number, ratio: number, note: string,
+  ) => {
+    // only the live seat may settle, and the gate closes
+    // behind it: a duplicate finish, or a stale cabinet
+    // timer from a seat already left, pays nothing
+    if (!seat || sideSeatRef.current !== seat) return;
+    sideSeatRef.current = null;
+    const feeLog = seat.feeLog;
     // One settlement rule for every side cabinet: the
     // score divided by that cabinet's divisor (the
     // break-even printed at the seat) is the share of
@@ -634,15 +662,15 @@ export function GambleHall(props: GambleHallProps) {
     const streakBonus = chipsMul > 1.05
       ? 1 + Math.min(0.05, sideStreak * 0.01) : 1;
     const effMul = chipsMul * payoutMul * streakBonus;
-    if (effMul > 0 && sideFeeLog >= 0) {
-      const winLog = sideFeeLog + Math.log10(effMul);
+    if (effMul > 0 && feeLog >= 0) {
+      const winLog = feeLog + Math.log10(effMul);
       props.onWin(winLog);
       const profit = effMul > 1;
       setShownNetSign(profit ? 1 : effMul < 1 ? -1 : 0);
       setShownWinLog(profit
-        ? winLog + Math.log10(1 - Math.pow(10, sideFeeLog - winLog))
+        ? winLog + Math.log10(1 - Math.pow(10, feeLog - winLog))
         : effMul < 1
-          ? sideFeeLog + Math.log10(1 - Math.pow(10, winLog - sideFeeLog))
+          ? feeLog + Math.log10(1 - Math.pow(10, winLog - feeLog))
           : -1);
       setWinTier(effMul >= 30 ? 3 : effMul >= 8 ? 2 : profit ? 1 : 0);
       if (profit) fanfare(effMul >= 30 ? 3 : effMul >= 8 ? 2 : 1);
@@ -653,12 +681,11 @@ export function GambleHall(props: GambleHallProps) {
       setSideStreak(0);
       setFlash(`${note} 配当なし…`);
       setWinTier(0);
-      setShownNetSign(sideFeeLog >= 0 ? -1 : 0);
-      setShownWinLog(sideFeeLog >= 0 ? sideFeeLog : -1);
+      setShownNetSign(feeLog >= 0 ? -1 : 0);
+      setShownWinLog(feeLog >= 0 ? feeLog : -1);
     }
     // session net counts every cabinet, not just the slot
-    if (sideFeeLog >= 0) {
-      const feeLog = sideFeeLog;
+    if (feeLog >= 0) {
       setSessionNetLog((prev) => {
         const deltaLog = effMul > 1
           ? feeLog + Math.log10(effMul - 1)
@@ -694,9 +721,15 @@ export function GambleHall(props: GambleHallProps) {
 
   const sideFee = sideFeeLog >= 0
     ? Math.min(1e308, Math.pow(10, Math.min(308, sideFeeLog))) : 0;
+  // capture this seat's token in the closure the cabinet
+  // receives, so a timer from a seat already left still
+  // presents the old token and is refused by finishSide
+  const seatAtRender = sideSeatRef.current;
   const sideProps = {
     light: perf, perf, power: 0,
-    fee: sideFee, onFinish: finishSide,
+    fee: sideFee,
+    onFinish: (score: number, ratio: number, note: string) =>
+      finishSide(seatAtRender, score, ratio, note),
   };
   const sideGame: ReactNode = view === "pachinko" ? <PachinkoGame key={sideKey} {...sideProps} />
     : view === "roulette" ? <RouletteGame key={sideKey} {...sideProps} />
@@ -988,9 +1021,22 @@ export function GambleHall(props: GambleHallProps) {
             type="button"
             aria-label="ギャンブルホールを出て集いの広間へ戻る"
             className={`shrink-0 whitespace-nowrap rounded-full bg-[#37474f] px-3 py-1.5 font-black text-white active:scale-[0.97] sm:px-4 sm:py-2 ${perf ? "text-[16px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`}
-            onClick={() => { stateRef.current.auto = false; props.onClose(); }}
+            onClick={() => {
+              // leaving the hall mid-seat forfeits the bet,
+              // same as leaving the seat: confirm first, and
+              // clear the seat token so a cabinet timer that
+              // fires after the hall closes cannot pay out
+              if (sideSeatRef.current && !leaveAsk) {
+                setLeaveAsk(true);
+                return;
+              }
+              sideSeatRef.current = null;
+              stateRef.current.auto = false;
+              props.onClose();
+            }}
           >
-            店を出る
+            {leaveAsk && sideFeeLog >= 0
+              ? "没収で出る？" : "店を出る"}
           </button>
         </div>
 
