@@ -252,6 +252,17 @@ export const coinBoost = (coins: number) =>
 export const RACE_MIN_AVG_SPEED = 2350;
 export const raceTimeLimit = (track: TrackData) =>
   ((track.len * RACE_LAPS) / RACE_MIN_AVG_SPEED) * track.limitMul;
+// コマ間隔がこれを超えたら走行を進めずポーズする
+// （検査70巡目）。重い描画1コマは数秒まであり得る
+// （上限4秒ぶん実時間を進めるのはそのため）だが、
+// 10秒超はスリープ復帰・長時間の停止で、非表示
+// イベントが来ない経路（スリープ、窓の最小化なしの
+// 停止）では復帰コマで最大4秒ぶん無操作運転になって
+// いた。壊れた間隔（NaN・負）は進めない側へ倒す。
+export const KART_GAP_PAUSE_SEC = 10;
+export function kartGapNeedsPause(rawDtSec: number): boolean {
+  return !Number.isFinite(rawDtSec) || rawDtSec > KART_GAP_PAUSE_SEC;
+}
 const CAMERA_HEIGHT = 1100;
 const CAMERA_DEPTH = 0.84;
 export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
@@ -1439,7 +1450,10 @@ function dropCoins(s: RaceState, h: CoinHolder, count: number): number {
 
 export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   if (s.paused) return;
-  const dt = clamp(dtRaw, 0, 1 / 20);
+  // NaNはclampをすり抜けて距離・時刻を全部NaNにし、
+  // 次のコマで落ちる（検査70巡目）。壊れた間隔は
+  // 進めない1コマとして扱う
+  const dt = Number.isFinite(dtRaw) ? clamp(dtRaw, 0, 1 / 20) : 0;
   const p = s.player;
 
   if (s.phase === "countdown") {

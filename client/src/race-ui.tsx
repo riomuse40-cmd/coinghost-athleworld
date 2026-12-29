@@ -21,6 +21,7 @@ kartRenderPaceWaitMs,
 kartRenderPlan,
 kartScaleStep,
 netTimeout,
+kartGapNeedsPause,
 raceReward,
 raceTimeLimit,
 raceTimeText,
@@ -1169,7 +1170,7 @@ export function RaceScreen(props: {
     if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const rawDt = (now - last) / 1000;
+      const rawDt = Math.max(0, (now - last) / 1000);
       last = now;
       // 失われたコンテキストが復帰したら描画器を
       // 作り直す。作れない間は暗い下地のまま待つ
@@ -1231,6 +1232,12 @@ export function RaceScreen(props: {
         }
         return;
       }
+      // スリープ復帰など非表示イベントの来ない長い
+      // 空白（検査70巡目）: そのまま進めると上限4秒
+      // ぶん無操作運転になるので、走行中ならポーズを
+      // 開いてこのコマは進めない。ガレージ・完走後は
+      // openPauseが何もせず、通常どおり描く
+      if (kartGapNeedsPause(rawDt) && openPause()) return;
       // 走行に戻ったら、次のポーズで止まった画面を
       // 描き直せるようにする
       pausedRendered = false;
