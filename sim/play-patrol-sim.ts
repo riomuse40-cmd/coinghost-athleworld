@@ -135,8 +135,8 @@ for (const row of ROWS) {
   const entry = !!def && def.name.length > 0 &&
     playUi.includes(`session?.kind === "${row.kind}"`) &&
     playUi.includes(`<${row.component}`) &&
-    playUi.includes(
-      `finish("${row.kind}", session.feeLog, score, ratio, note)`);
+    // round 50: finish takes the session object itself
+    playUi.includes("finish(session, score, ratio, note)");
   const start = playUi.includes("if (!PLAY_PUBLISHED.has(tab)) return;") &&
     playUi.includes("参加費 ${fmtLog10(fee)}枚で${def.name}を始める") &&
     game.includes("payPlayFeeLog10(kind: PlayKind, feeLog: number");

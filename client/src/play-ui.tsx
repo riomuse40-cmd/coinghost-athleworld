@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WEAPONS, fmtLog10, fmtShort, weaponById, type QualityMode } from "./game";
 import { api } from "./api";
+import { netTimeout } from "./race";
 import {
 BlackjackGame, DaifugoGame, MemoryGame, ReversiGame, SpeedGame,
 } from "./cards-ui";
@@ -255,6 +256,7 @@ export interface PlayScreenProps {
 }
 
 interface Result {
+  seq: number;
   kind: PlayKind;
   feeLog: number;
   score: number;
@@ -344,12 +346,20 @@ export function PlayScreen(props: PlayScreenProps) {
   // kind's late ranking response overwrite (and blank) the
   // current tab's ranking — only the last fetch lands
   const rankingSeqRef = useRef(0);
+  // round 54: a hung ranking fetch left the panel claiming
+  // 「まだ記録がない」 forever, and a failed fetch blanked
+  // the list with no reason and no retry. Track the fetch
+  // state per kind: loading is not "no records", failure
+  // keeps any list already shown and offers 更新 again.
+  const [rankFetch, setRankFetch] = useState<
+    { kind: PlayKind; state: "loading" | "error" | "ok" } | null>(null);
   const fetchRanking = useCallback(async (kind: PlayKind) => {
     const seq = ++rankingSeqRef.current;
+    setRankFetch({ kind, state: "loading" });
     try {
-      const res = await api.getPlayRanking({
+      const res = await netTimeout(api.getPlayRanking({
         playerId: props.playerId, kind,
-      });
+      }), 8000);
       if (rankingSeqRef.current !== seq) return;
       setRanking({
         kind,
@@ -360,8 +370,10 @@ export function PlayScreen(props: PlayScreenProps) {
         myRank: res.myRank,
         total: res.total,
       });
+      setRankFetch({ kind, state: "ok" });
     } catch {
-      if (rankingSeqRef.current === seq) setRanking(null);
+      if (rankingSeqRef.current === seq)
+        setRankFetch({ kind, state: "error" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.playerId]);
@@ -453,6 +465,61 @@ export function PlayScreen(props: PlayScreenProps) {
   propsRef.current = props;
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  // round 54: record submission had no timeout and no
+  // retry, and its late answer matched by kind alone, so
+  // it could overwrite the NEXT result of the same game.
+  // Settlement already happened exactly once in finish;
+  // submitting (or re-submitting after a failure) never
+  // pays again — it only registers the same score.
+  const resultSeqRef = useRef(0);
+  const sendingRef = useRef(false);
+  const submitQueueRef = useRef<
+    { kind: PlayKind; score: number; seq: number }[]>([]);
+  const [sending, setSending] = useState(false);
+  const [failedSubmit, setFailedSubmit] = useState<
+    { kind: PlayKind; score: number; seq: number } | null>(null);
+  const submitScore = useCallback(
+    async (kind: PlayKind, score: number, seq: number) => {
+      if (sendingRef.current) {
+        // never drop a finished game's record just because
+        // the previous submission is still in flight
+        if (!submitQueueRef.current.some((q) => q.seq === seq))
+          submitQueueRef.current.push({ kind, score, seq });
+        return;
+      }
+      sendingRef.current = true;
+      setSending(true);
+      try {
+        const res = await netTimeout(api.submitPlayScore({
+          playerId: propsRef.current.playerId,
+          secret: propsRef.current.secret,
+          name: propsRef.current.playerName,
+          skin: propsRef.current.skin,
+          kind,
+          score: Math.max(0, Math.floor(score)),
+        }), 10000);
+        setResult((r) => r && r.seq === seq ? {
+          ...r,
+          rankText: res.accepted
+            ? `オンライン ${res.total}人中 ${res.rank}位${res.isBest ? "（自己ベスト）" : ""}`
+            : `オンライン登録できなかった（${res.reason}）`,
+        } : r);
+        setFailedSubmit((f) => f && f.seq === seq ? null : f);
+      } catch {
+        setResult((r) => r && r.seq === seq
+          ? { ...r, rankText: "オンライン登録できなかった（通信エラー）。コインの精算は終わっている" }
+          : r);
+        setFailedSubmit({ kind, score, seq });
+      } finally {
+        sendingRef.current = false;
+        setSending(false);
+      }
+      void fetchRanking(kind);
+      const next = submitQueueRef.current.shift();
+      if (next) void submitScore(next.kind, next.score, next.seq);
+    },
+    [fetchRanking],
+  );
   const finish = useCallback(
     (sess: { kind: PlayKind; feeLog: number; rival: Rival } | null,
      score: number, ratio: number, note: string) => {
@@ -527,35 +594,18 @@ export function PlayScreen(props: PlayScreenProps) {
             Math.log10(1 - Math.pow(10, dLog - prev.log)) };
         return null;
       });
-      setResult({ kind, feeLog: sessionFeeLog, score, rewardLog, note, best, rankText: "", matchText });
+      const seq = ++resultSeqRef.current;
+      setFailedSubmit(null);
+      setResult({
+        seq, kind, feeLog: sessionFeeLog, score, rewardLog, note, best,
+        rankText: propsRef.current.onlineEnabled ? "オンライン登録中…" : "",
+        matchText,
+      });
       setRankOpen(true);
-      if (propsRef.current.onlineEnabled) {
-        void (async () => {
-          try {
-            const res = await api.submitPlayScore({
-              playerId: propsRef.current.playerId,
-              secret: propsRef.current.secret,
-              name: propsRef.current.playerName,
-              skin: propsRef.current.skin,
-              kind,
-              score: Math.max(0, Math.floor(score)),
-            });
-            setResult((r) => r && r.kind === kind ? {
-              ...r,
-              rankText: res.accepted
-                ? `オンライン ${res.total}人中 ${res.rank}位${res.isBest ? "（自己ベスト）" : ""}`
-                : `オンライン登録できなかった（${res.reason}）`,
-            } : r);
-          } catch {
-            setResult((r) => r && r.kind === kind
-              ? { ...r, rankText: "オンライン登録できなかった（通信エラー）" }
-              : r);
-          }
-          void fetchRanking(kind);
-        })();
-      }
+      if (propsRef.current.onlineEnabled)
+        void submitScore(kind, score, seq);
     },
-    [fetchRanking],
+    [fetchRanking, submitScore],
   );
 
   return (
@@ -673,6 +723,18 @@ export function PlayScreen(props: PlayScreenProps) {
                 )}
                 {result.rankText && (
                   <div className="text-[17px] font-black">{result.rankText}</div>
+                )}
+                {failedSubmit && failedSubmit.seq === result.seq && (
+                  <button
+                    type="button"
+                    aria-label="オンライン登録をもう一度送る（コインは増減しない）"
+                    disabled={sending}
+                    className="mt-2 rounded-2xl bg-[#37474f] px-6 py-2.5 text-[18px] font-black text-white active:scale-[0.98] disabled:opacity-40"
+                    onClick={() => void submitScore(
+                      failedSubmit.kind, failedSubmit.score, failedSubmit.seq)}
+                  >
+                    {sending ? "登録中…" : "もう一度登録する"}
+                  </button>
                 )}
                 <button
                   type="button"
@@ -1021,11 +1083,27 @@ export function PlayScreen(props: PlayScreenProps) {
                   </ol>
                 ) : (
                   <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
-                    {props.onlineEnabled
-                      ? "まだ記録がない。遊んで最初の記録を作ろう"
-                      : "オンラインがオフのためランキングは表示できない"}
+                    {!props.onlineEnabled
+                      ? "オンラインがオフのためランキングは表示できない"
+                      : rankFetch && rankFetch.kind === tab
+                          && rankFetch.state === "loading"
+                        ? "ランキングを読み込み中…"
+                        : rankFetch && rankFetch.kind === tab
+                            && rankFetch.state === "error"
+                          ? "ランキングを読み込めなかった（通信エラー）。遊び自体はそのまま遊べる"
+                          : "まだ記録がない。遊んで最初の記録を作ろう"}
                   </p>
                 )
+              )}
+              {rankOpen && props.onlineEnabled && (
+                <button
+                  type="button"
+                  aria-label={`${def.name}のランキングを更新する`}
+                  className={`mt-2 rounded-full px-4 py-1.5 font-black ${perf ? "bg-[#37474f] text-[16px] text-white" : "bg-white/15 text-[15px] text-white"}`}
+                  onClick={() => void fetchRanking(tab)}
+                >
+                  ランキングを更新
+                </button>
               )}
             </div>
 
