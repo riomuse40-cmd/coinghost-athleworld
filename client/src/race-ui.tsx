@@ -1785,7 +1785,7 @@ export function RaceScreen(props: {
         type="button"
         aria-label="ポーズを開く"
         onClick={openPause}
-        className="absolute left-3 top-[292px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+        className="absolute left-3 top-[18.25rem] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[1rem] font-black text-white active:scale-95"
       >
         ポーズ
       </button>
@@ -1795,7 +1795,7 @@ export function RaceScreen(props: {
         type="button"
         aria-label="レースをやめて集いの広間へ戻る"
         onClick={props.onClose}
-        className="absolute left-3 top-[340px] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+        className="absolute left-3 top-[21.25rem] z-10 rounded-full border border-white/50 bg-black/55 px-4 py-2 text-[1rem] font-black text-white active:scale-95"
       >
         広間へ戻る
       </button>
@@ -1805,7 +1805,7 @@ export function RaceScreen(props: {
           type="button"
           aria-label="タイムアタックを最初からやり直す"
           onClick={restartFromPause}
-          className="absolute left-3 top-[388px] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[16px] font-black text-white active:scale-95"
+          className="absolute left-3 top-[24.25rem] z-10 rounded-full border border-[#4fc3f7]/80 bg-[#0277bd]/80 px-4 py-2 text-[1rem] font-black text-white active:scale-95"
         >
           最初からやり直す
         </button>
@@ -1818,13 +1818,13 @@ export function RaceScreen(props: {
           aria-label="レースのポーズ"
         >
           <div className="m-auto w-full max-w-[520px] rounded-3xl border-2 border-[#c9a227]/80 bg-[#141b3d] p-5 shadow-2xl">
-            <h2 className="text-center text-[26px] font-black text-[#f4ecd8]">
+            <h2 className="text-center text-[1.625rem] font-black text-[#f4ecd8]">
               ポーズ
             </h2>
-            <p className="mt-1 text-center text-[15px] font-bold text-white/80">
+            <p className="mt-1 text-center text-[0.9375rem] font-bold text-white/80">
               レースの時間は止まっている。画質と音量は変えた瞬間に反映されて保存される。
             </p>
-            <div className="mt-4 text-[17px] font-black text-[#ffd54f]">
+            <div className="mt-4 text-[1.0625rem] font-black text-[#ffd54f]">
               カートの画質
             </div>
             <div
@@ -1848,8 +1848,8 @@ export function RaceScreen(props: {
                         : "bg-white/10 text-white/85"
                     }`}
                   >
-                    <span className="block text-[16.5px] font-black">{q.name}</span>
-                    <span className="mt-0.5 block text-[12.5px] font-bold leading-snug text-white/70">
+                    <span className="block text-[1.0312rem] font-black">{q.name}</span>
+                    <span className="mt-0.5 block text-[0.7812rem] font-bold leading-snug text-white/70">
                       {q.desc}
                     </span>
                   </button>
@@ -1859,7 +1859,7 @@ export function RaceScreen(props: {
             <div className="mt-4 flex items-center justify-between gap-3">
               <label
                 htmlFor="kart-pause-volume"
-                className="text-[17px] font-black text-[#ffd54f]"
+                className="text-[1.0625rem] font-black text-[#ffd54f]"
               >
                 音量
               </label>
@@ -1869,11 +1869,11 @@ export function RaceScreen(props: {
                   aria-label="音量を下げる"
                   onClick={() => props.onSetVolume(
                     Math.max(0, Math.round(props.volume * 100 - 10) / 100))}
-                  className="rounded-full border border-white/40 bg-white/10 px-3.5 py-1 text-[17px] font-black text-white active:scale-95"
+                  className="rounded-full border border-white/40 bg-white/10 px-3.5 py-1 text-[1.0625rem] font-black text-white active:scale-95"
                 >
                   −
                 </button>
-                <span className="min-w-[3.5rem] text-center text-[17px] font-black tabular-nums text-white">
+                <span className="min-w-[3.5rem] text-center text-[1.0625rem] font-black tabular-nums text-white">
                   {Math.round(props.volume * 100)}%
                 </span>
                 <button
@@ -1881,7 +1881,7 @@ export function RaceScreen(props: {
                   aria-label="音量を上げる"
                   onClick={() => props.onSetVolume(
                     Math.min(1, Math.round(props.volume * 100 + 10) / 100))}
-                  className="rounded-full border border-white/40 bg-white/10 px-3.5 py-1 text-[17px] font-black text-white active:scale-95"
+                  className="rounded-full border border-white/40 bg-white/10 px-3.5 py-1 text-[1.0625rem] font-black text-white active:scale-95"
                 >
                   ＋
                 </button>
@@ -1903,7 +1903,7 @@ export function RaceScreen(props: {
               type="button"
               aria-label="レースに戻る"
               onClick={closePause}
-              className="mt-5 w-full rounded-3xl bg-[#c62828] py-3.5 text-[20px] font-black text-white active:scale-[0.98]"
+              className="mt-5 w-full rounded-3xl bg-[#c62828] py-3.5 text-[1.25rem] font-black text-white active:scale-[0.98]"
             >
               レースに戻る
             </button>
@@ -1911,7 +1911,7 @@ export function RaceScreen(props: {
               type="button"
               aria-label="最初からやり直す"
               onClick={restartFromPause}
-              className="mt-2.5 w-full rounded-3xl bg-[#0277bd] py-3 text-[18px] font-black text-white active:scale-[0.98]"
+              className="mt-2.5 w-full rounded-3xl bg-[#0277bd] py-3 text-[1.125rem] font-black text-white active:scale-[0.98]"
             >
               最初からやり直す
             </button>
@@ -1919,7 +1919,7 @@ export function RaceScreen(props: {
               type="button"
               aria-label="コース選択へ戻る"
               onClick={() => { startGenRef.current++; closePause(); setResult(null); setInGarage(true); }}
-              className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[17px] font-black text-white active:scale-[0.98]"
+              className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[1.0625rem] font-black text-white active:scale-[0.98]"
             >
               コース選択へ戻る
             </button>
@@ -1927,7 +1927,7 @@ export function RaceScreen(props: {
               type="button"
               aria-label="レースをやめて集いの広間へ戻る"
               onClick={() => { closePause(); props.onClose(); }}
-              className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[17px] font-black text-white active:scale-[0.98]"
+              className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[1.0625rem] font-black text-white active:scale-[0.98]"
             >
               集いの広間へ戻る
             </button>
@@ -1942,26 +1942,26 @@ export function RaceScreen(props: {
         <div className="absolute inset-0 z-20 overflow-y-auto bg-[#141b3d]/97 p-4 pb-safe pt-safe">
           <div className="mx-auto w-full max-w-[680px]">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[26px] font-black text-[#f4ecd8]">星屑グランプリ</h2>
+              <h2 className="text-[1.625rem] font-black text-[#f4ecd8]">星屑グランプリ</h2>
               <div className="flex items-center gap-2">
-                <div className="rounded-full bg-[#f57c00] px-4 py-1.5 text-[18px] font-black text-white">
+                <div className="rounded-full bg-[#f57c00] px-4 py-1.5 text-[1.125rem] font-black text-white">
                   {fmtShort(props.coins)} 枚
                 </div>
                 <button
                   type="button"
                   aria-label="ガレージを閉じて集いの広間へ戻る"
                   onClick={props.onClose}
-                  className="rounded-full border border-white/50 bg-white/10 px-4 py-1.5 text-[16px] font-black text-white active:scale-95"
+                  className="rounded-full border border-white/50 bg-white/10 px-4 py-1.5 text-[1rem] font-black text-white active:scale-95"
                 >
                   戻る
                 </button>
               </div>
             </div>
             <details className="mt-1">
-              <summary className="cursor-pointer text-[15.5px] font-black text-[#81d4fa]">
+              <summary className="cursor-pointer text-[0.9688rem] font-black text-[#81d4fa]">
                 遊び方（ドリフト・滑空・コイン・ジャンプ台）
               </summary>
-            <p className="mt-1 text-[16px] font-bold text-white/85">
+            <p className="mt-1 text-[1rem] font-bold text-white/85">
               8人対戦・3周。アイテムなし、勝負はドリフトとカイト滑空だけ。
               スタートは「2」が出たらドリフト（Shift）を押しっぱなしでスタートダッシュ。
               「3」から押すとエンストするから注意。
@@ -1975,14 +1975,14 @@ export function RaceScreen(props: {
               タイムアタックはひとりで3周、自分のベストや他の人のゴーストと競って、完走タイムがコースごとのオンラインランキングに登録される。
             </p>
             </details>
-            <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[15.5px] font-black text-[#ffe082]">
+            <p className="mt-2 rounded-2xl border border-[#ffd54f]/60 bg-[#ffd54f]/12 px-4 py-2.5 text-[0.9688rem] font-black text-[#ffe082]">
               ガレージ：下のステージ・キャラクター・カート・タイヤ・カイトは全部コインで買える。
               値札の「◯枚で買う」を押すとすぐに購入して装備する。{props.rebirthUnlocked ? "買った物は転生しても消えない。" : "買った物は消えない。"}
             </p>
             {notice && (
               <div
                 role="status"
-                className="mt-3 rounded-2xl border border-[#ffd54f]/70 bg-[#ffd54f]/15 px-4 py-2.5 text-[16.5px] font-black text-[#ffe082]"
+                className="mt-3 rounded-2xl border border-[#ffd54f]/70 bg-[#ffd54f]/15 px-4 py-2.5 text-[1.0312rem] font-black text-[#ffe082]"
               >
                 {notice}
               </div>
@@ -1993,7 +1993,7 @@ export function RaceScreen(props: {
                 type="button"
                 aria-label="オンライン登録をもう一度試す"
                 onClick={() => void doSubmit(e)}
-                className="mt-3 w-full rounded-2xl border-2 border-[#4fc3f7]/80 bg-[#0277bd]/40 px-4 py-3 text-[17px] font-black text-[#b3e5fc] active:scale-[0.98]"
+                className="mt-3 w-full rounded-2xl border-2 border-[#4fc3f7]/80 bg-[#0277bd]/40 px-4 py-3 text-[1.0625rem] font-black text-[#b3e5fc] active:scale-[0.98]"
               >
                 オンライン登録をもう一度試す（{raceTrackById(e.payload.trackId).name} {fmtTime(e.payload.time)}）
               </button>
@@ -2011,8 +2011,8 @@ export function RaceScreen(props: {
                   mode === "gp" ? "border-[#ffd54f] bg-[#ffd54f]/20" : "border-white/25 bg-white/5"
                 }`}
               >
-                <span className="block text-[19px] font-black text-white">グランプリ</span>
-                <span className="block text-[13.5px] font-bold text-white/75">8人対戦・3周。順位で報酬</span>
+                <span className="block text-[1.1875rem] font-black text-white">グランプリ</span>
+                <span className="block text-[0.8438rem] font-bold text-white/75">8人対戦・3周。順位で報酬</span>
               </button>
               <button
                 type="button"
@@ -2023,27 +2023,27 @@ export function RaceScreen(props: {
                   mode === "ta" ? "border-[#4fc3f7] bg-[#4fc3f7]/20" : "border-white/25 bg-white/5"
                 }`}
               >
-                <span className="block text-[19px] font-black text-white">タイムアタック</span>
-                <span className="block text-[13.5px] font-bold text-white/75">ひとりで3周。ゴーストと競ってオンライン登録</span>
+                <span className="block text-[1.1875rem] font-black text-white">タイムアタック</span>
+                <span className="block text-[0.8438rem] font-bold text-white/75">ひとりで3周。ゴーストと競ってオンライン登録</span>
               </button>
             </div>
 
             {mode === "ta" && (
             <div className="mt-3 rounded-3xl border-2 border-[#4fc3f7]/60 bg-[#10233d] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[19px] font-black text-[#81d4fa]">
+                <h3 className="text-[1.1875rem] font-black text-[#81d4fa]">
                   タイムアタック・オンラインランキング
                 </h3>
                 <button
                   type="button"
                   aria-label="オンラインランキングを更新する"
                   onClick={() => void fetchRanking()}
-                  className="rounded-full border border-[#4fc3f7]/70 bg-[#4fc3f7]/15 px-4 py-1.5 text-[14.5px] font-black text-[#b3e5fc] active:scale-95"
+                  className="rounded-full border border-[#4fc3f7]/70 bg-[#4fc3f7]/15 px-4 py-1.5 text-[0.9062rem] font-black text-[#b3e5fc] active:scale-95"
                 >
                   更新
                 </button>
               </div>
-              <p className="mt-1 text-[14.5px] font-bold leading-snug text-white/80">
+              <p className="mt-1 text-[0.9062rem] font-bold leading-snug text-white/80">
                 {raceTrackById(props.raceTrack).name} ・ あなたは「{props.playerName || "名無しの狐"}」
                 {taBests[props.raceTrack]
                   ? <> ・ 自分のベスト <span className="text-[#ffd54f]">{fmtTime(taBests[props.raceTrack]?.time ?? 0)}</span></>
@@ -2066,7 +2066,7 @@ export function RaceScreen(props: {
                     aria-label={`ゴーストの相手: ${label}`}
                     aria-pressed={ghostChoice === id}
                     onClick={() => { setGhostChoice(id); setMode("ta"); }}
-                    className={`rounded-xl border-2 px-2 py-2 text-[14.5px] font-black text-white active:scale-[0.97] ${
+                    className={`rounded-xl border-2 px-2 py-2 text-[0.9062rem] font-black text-white active:scale-[0.97] ${
                       ghostChoice === id ? "border-[#4fc3f7] bg-[#4fc3f7]/25" : "border-white/25 bg-white/5"
                     }`}
                   >
@@ -2075,20 +2075,20 @@ export function RaceScreen(props: {
                 ))}
               </div>
               {rankingState === "off" && (
-                <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/75">
+                <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[0.9062rem] font-bold text-white/75">
                   オンラインがオフ。タイムアタックのベストとゴーストは使用中の端末に保存される。オンラインをオンにするとランキング登録とライバルゴーストが使える。
                 </p>
               )}
               {rankingState === "loading" && (
-                <p className="mt-3 text-[14.5px] font-bold text-white/70">ランキング読み込み中…</p>
+                <p className="mt-3 text-[0.9062rem] font-bold text-white/70">ランキング読み込み中…</p>
               )}
               {rankingState === "error" && (
-                <p className="mt-3 rounded-xl bg-[#c62828]/25 px-3 py-2.5 text-[14.5px] font-bold text-[#ffcdd2]">
+                <p className="mt-3 rounded-xl bg-[#c62828]/25 px-3 py-2.5 text-[0.9062rem] font-bold text-[#ffcdd2]">
                   ランキングを取得できなかった。「更新」を押すか、記録なしでタイムアタックは走れる。
                 </p>
               )}
               {rankingState === "ok" && ranking && ranking.trackId === props.raceTrack && ranking.entries.length === 0 && (
-                <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/80">
+                <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[0.9062rem] font-bold text-white/80">
                   選んだコースはまだ誰もタイムアタックの記録を登録していない。最初の1位になろう。
                 </p>
               )}
@@ -2097,14 +2097,14 @@ export function RaceScreen(props: {
                   {ranking.entries.slice(0, 10).map((e) => (
                     <li
                       key={e.playerId}
-                      className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-[15.5px] ${
+                      className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-[0.9688rem] ${
                         e.isMe ? "bg-[#ffd54f]/25 font-black text-white" : "bg-white/5 font-bold text-white/90"
                       }`}
                     >
                       <span className="w-9 shrink-0">{e.rank}位</span>
                       <span className="min-w-0 flex-1 truncate">
                         {e.name}{e.isMe ? "（あなた）" : ""}{e.online ? " ・オンライン" : ""}
-                        <span className="block text-[12.5px] font-bold text-white/60">
+                        <span className="block text-[0.7812rem] font-bold text-white/60">
                           {skinById(e.skin).name} ・ ベストラップ {fmtTime(e.bestLap)}
                         </span>
                       </span>
@@ -2119,7 +2119,7 @@ export function RaceScreen(props: {
                             setMode("ta");
                             setNotice(`${e.name}のゴースト（${fmtTime(e.time)}）と競う。タイムアタックのスタートを押してね`);
                           }}
-                          className="shrink-0 rounded-full bg-[#0277bd] px-3 py-1.5 text-[13.5px] font-black text-white active:scale-95"
+                          className="shrink-0 rounded-full bg-[#0277bd] px-3 py-1.5 text-[0.8438rem] font-black text-white active:scale-95"
                         >
                           ゴーストと競う
                         </button>
@@ -2131,7 +2131,7 @@ export function RaceScreen(props: {
               </div>
             )}
             <div className="mt-3 rounded-3xl border-2 border-white/20 bg-[#10233d] p-4">
-              <p className="text-center text-[15px] font-black tabular-nums text-[#ffe082]">
+              <p className="text-center text-[0.9375rem] font-black tabular-nums text-[#ffe082]">
                 参加費なし ・ 報酬 1位{fmtShort(raceReward(1, props.clearedCount))}枚
                 〜8位{fmtShort(raceReward(8, props.clearedCount))}枚
                 {mode === "ta" ? "（タイムアタックはベスト更新で3位ぶん）" : ""}
@@ -2145,7 +2145,7 @@ export function RaceScreen(props: {
                 aria-label={mode === "ta" ? "タイムアタックスタート" : "グランプリスタート"}
                 disabled={starting}
                 onClick={() => void startRace()}
-                className={`mt-4 w-full rounded-3xl py-4 text-[22px] font-black text-white active:scale-[0.98] disabled:opacity-60 ${
+                className={`mt-4 w-full rounded-3xl py-4 text-[1.375rem] font-black text-white active:scale-[0.98] disabled:opacity-60 ${
                   mode === "ta" ? "bg-[#0277bd]" : "bg-[#c62828]"
                 }`}
               >
@@ -2155,7 +2155,7 @@ export function RaceScreen(props: {
                     ? `${raceTrackById(props.raceTrack).name} タイムアタックスタート！`
                     : `${raceTrackById(props.raceTrack).name} スタート！`}
               </button>
-              <p className="mt-2 text-center text-[14px] font-bold text-white/70">
+              <p className="mt-2 text-center text-[0.875rem] font-bold text-white/70">
                 カートの画質：{KART_QUALITY_OPTIONS.find((q) => q.id === props.kartQuality)?.name ?? props.kartQuality}
                 （設定画面と一時停止画面で変えられる）
               </p>
@@ -2194,7 +2194,7 @@ export function RaceScreen(props: {
                 }}
               >
                 <canvas ref={previewCanvasRef} className="block w-full" aria-hidden="true" />
-                <div className="pointer-events-none absolute bottom-2 left-3 rounded-full bg-black/55 px-3 py-1 text-[13px] font-black text-white/90">
+                <div className="pointer-events-none absolute bottom-2 left-3 rounded-full bg-black/55 px-3 py-1 text-[0.8125rem] font-black text-white/90">
                   ドラッグで回せる
                 </div>
               </div>
@@ -2205,9 +2205,9 @@ export function RaceScreen(props: {
                 role="group"
                 aria-label={`合計性能: ${raceTotalParams(skinById(props.playerSkin), raceTireById(props.raceTire), raceKiteById(props.raceKite)).map((p) => `${p.label} ${p.text}`).join("、")}`}
               >
-                <div className="text-[14px] font-black text-[#ffd54f]">
+                <div className="text-[0.875rem] font-black text-[#ffd54f]">
                   合計性能
-                  <span className="ml-1.5 rounded-full bg-[#ffd54f] px-2 py-0.5 text-[12px] font-black text-[#263238]">
+                  <span className="ml-1.5 rounded-full bg-[#ffd54f] px-2 py-0.5 text-[0.75rem] font-black text-[#263238]">
                     {raceWeightClass(skinById(props.playerSkin))}級
                   </span>
                 </div>
@@ -2219,8 +2219,8 @@ export function RaceScreen(props: {
                   ).map((p) => (
                     <div key={p.label}>
                       <div className="flex items-baseline justify-between gap-1">
-                        <span className="text-[12.5px] font-black text-white/80">{p.label}</span>
-                        <span className="text-[13px] font-black tabular-nums text-white">{p.text}</span>
+                        <span className="text-[0.7812rem] font-black text-white/80">{p.label}</span>
+                        <span className="text-[0.8125rem] font-black tabular-nums text-white">{p.text}</span>
                       </div>
                       <div className="h-[7px] overflow-hidden rounded-full bg-white/15">
                         <div
@@ -2231,12 +2231,12 @@ export function RaceScreen(props: {
                     </div>
                   ))}
                 </div>
-                <p className="mt-1.5 text-[11.5px] font-bold leading-snug text-white/60">
+                <p className="mt-1.5 text-[0.7188rem] font-bold leading-snug text-white/60">
                   キャラ×タイヤ×カイトの合計。カートは見た目だけ
                 </p>
               </div>
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[15px] font-black text-[#f4ecd8]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[0.9375rem] font-black text-[#f4ecd8]">
                 <span>{skinById(props.playerSkin).name}</span>
                 <span className="text-white/50">×</span>
                 <span>{raceKartById(props.raceKart).name}</span>
@@ -2247,8 +2247,8 @@ export function RaceScreen(props: {
               </div>
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
-            <p className="text-[14.5px] font-bold text-white/70">
+            <h3 className="mt-5 text-[1.1875rem] font-black text-[#ffd54f]">ステージ（コインで買える）</h3>
+            <p className="text-[0.9062rem] font-bold text-white/70">
               コースの形と景色が全部違う。青い部分がカイト滑空区間、橙の三角がジャンプ台。{props.rebirthUnlocked ? "買ったステージは転生しても消えない。" : "買ったステージは消えない。"}
             </p>
             {/* the selected course, big: its whole shape and
@@ -2258,10 +2258,10 @@ export function RaceScreen(props: {
                 rich={props.kartQuality === "max4k" || props.kartQuality === "high" ||
                   props.quality === "pretty"} />
               <div className="flex flex-wrap items-baseline gap-x-3 bg-black/45 px-3 py-2">
-                <span className="text-[18px] font-black text-[#ffd54f]">
+                <span className="text-[1.125rem] font-black text-[#ffd54f]">
                   {raceTrackById(props.raceTrack).name}
                 </span>
-                <span className="text-[14px] font-bold text-white/80">
+                <span className="text-[0.875rem] font-bold text-white/80">
                   {raceTrackById(props.raceTrack).desc}
                 </span>
               </div>
@@ -2286,13 +2286,13 @@ export function RaceScreen(props: {
                     <TrackThumb trackId={tr.id}
                       rich={props.kartQuality === "max4k" || props.kartQuality === "high" ||
                         props.quality === "pretty"} />
-                    <span className="mt-1 block text-[16.5px] font-black">{tr.name}</span>
-                    <span className="block text-[13px] font-bold leading-snug text-white/70">{tr.desc}</span>
-                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                    <span className="mt-1 block text-[1.0312rem] font-black">{tr.name}</span>
+                    <span className="block text-[0.8125rem] font-bold leading-snug text-white/70">{tr.desc}</span>
+                    <span className={`text-[0.9062rem] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "選択中" : owned ? "所持" : `${fmtShort(tr.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                     {taBests[tr.id] && (
-                      <span className="block text-[13px] font-black text-[#81d4fa]">
+                      <span className="block text-[0.8125rem] font-black text-[#81d4fa]">
                         ベスト {fmtTime(taBests[tr.id]?.time ?? 0)}
                       </span>
                     )}
@@ -2301,8 +2301,8 @@ export function RaceScreen(props: {
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">キャラクター（コインで買える）</h3>
-            <p className="text-[14.5px] font-bold text-white/70">
+            <h3 className="mt-5 text-[1.1875rem] font-black text-[#ffd54f]">キャラクター（コインで買える）</h3>
+            <p className="text-[0.9062rem] font-bold text-white/70">
               全員に得意と苦手がある（最高速・加速・曲がり・重さ・ダート・滑空）。
               買えるキャラは少し強いくらい。無料のあかぎつねは弱点なしの万能型で十分勝てる。
               買ったキャラは塔でも使えて、{props.rebirthUnlocked ? "転生しても消えない" : "消えない"}。選ぶと上の3Dモデルに反映される。
@@ -2315,20 +2315,20 @@ export function RaceScreen(props: {
                   aria-label={`重量クラス ${wc}${wc === "全部" ? "" : "級"}のキャラクターを見る`}
                   aria-pressed={weightFilter === wc}
                   onClick={() => setWeightFilter(wc)}
-                  className={`rounded-full border-2 px-4 py-1.5 text-[15px] font-black active:scale-95 ${
+                  className={`rounded-full border-2 px-4 py-1.5 text-[0.9375rem] font-black active:scale-95 ${
                     weightFilter === wc
                       ? "border-[#ffd54f] bg-[#ffd54f] text-[#263238]"
                       : "border-white/30 bg-white/5 text-white"
                   }`}
                 >
                   {wc}{wc === "全部" ? "" : "級"}
-                  <span className="ml-1 text-[12.5px] opacity-75">
+                  <span className="ml-1 text-[0.7812rem] opacity-75">
                     {wc === "全部" ? SKINS.length
                       : SKINS.filter((sk) => raceWeightClass(sk) === wc).length}人
                   </span>
                 </button>
               ))}
-              <span className="self-center text-[13px] font-bold text-white/65">
+              <span className="self-center text-[0.8125rem] font-bold text-white/65">
                 軽量は曲がりと加速、重量は最高速とぶつかり合い、中量はバランス
               </span>
             </div>
@@ -2352,8 +2352,8 @@ export function RaceScreen(props: {
                     }`}
                   >
                     <SkinHead skin={sk} />
-                    <span className="mt-0.5 text-[15px] font-black leading-tight">{sk.name}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-black ${
+                    <span className="mt-0.5 text-[0.9375rem] font-black leading-tight">{sk.name}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[0.7188rem] font-black ${
                       raceWeightClass(sk) === "重量"
                         ? "bg-[#c62828] text-white"
                         : raceWeightClass(sk) === "軽量"
@@ -2365,7 +2365,7 @@ export function RaceScreen(props: {
                     <span className="mt-1.5 grid w-full grid-cols-2 gap-x-2 gap-y-1">
                       {raceStatBars(sk).map((bar) => (
                         <span key={bar.label} className="flex items-center gap-1">
-                          <span className="w-[34px] shrink-0 text-left text-[10.5px] font-black leading-none text-white/75">
+                          <span className="w-[34px] shrink-0 text-left text-[0.6562rem] font-black leading-none text-white/75">
                             {bar.label}
                           </span>
                           <span className="h-[6px] flex-1 overflow-hidden rounded-full bg-white/15">
@@ -2377,7 +2377,7 @@ export function RaceScreen(props: {
                         </span>
                       ))}
                     </span>
-                    <span className={`text-[13.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                    <span className={`text-[0.8438rem] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "出走中" : owned ? "所持" : `${fmtShort(sk.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
@@ -2385,8 +2385,8 @@ export function RaceScreen(props: {
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カート（コインで買える）</h3>
-            <p className="text-[14.5px] font-bold text-white/70">
+            <h3 className="mt-5 text-[1.1875rem] font-black text-[#ffd54f]">カート（コインで買える）</h3>
+            <p className="text-[0.9062rem] font-bold text-white/70">
               色とボディの形が違う。{props.rebirthUnlocked ? "買ったカートは転生しても消えない。" : "買ったカートは消えない。"}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -2411,10 +2411,10 @@ export function RaceScreen(props: {
                         className="h-6 w-10 shrink-0 rounded-md border border-white/50"
                         style={{ background: `linear-gradient(180deg, ${k.kart} 55%, ${k.kartDark} 55%)` }}
                       />
-                      <span className="text-[16.5px] font-black">{k.name}</span>
+                      <span className="text-[1.0312rem] font-black">{k.name}</span>
                     </span>
-                    <span className="mt-1 block text-[13.5px] font-bold text-white/70">{k.desc}</span>
-                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                    <span className="mt-1 block text-[0.8438rem] font-bold text-white/70">{k.desc}</span>
+                    <span className={`text-[0.9062rem] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "乗車中" : owned ? "所持" : `${fmtShort(k.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
@@ -2422,8 +2422,8 @@ export function RaceScreen(props: {
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">タイヤ（コインで買える）</h3>
-            <p className="text-[14.5px] font-bold text-white/70">
+            <h3 className="mt-5 text-[1.1875rem] font-black text-[#ffd54f]">タイヤ（コインで買える）</h3>
+            <p className="text-[0.9062rem] font-bold text-white/70">
               グリップ・最高速・ダート速度が変わる。ダート速度は道の外の土や雪の上で出せる速さ（最高速に対する割合）。
               {props.rebirthUnlocked ? "買ったタイヤは転生しても消えない。" : "買ったタイヤは消えない。"}
             </p>
@@ -2451,20 +2451,20 @@ export function RaceScreen(props: {
                       >
                         <span className="h-3 w-3 rounded-full" style={{ background: tr.hub }} />
                       </span>
-                      <span className="text-[16.5px] font-black">{tr.name}</span>
+                      <span className="text-[1.0312rem] font-black">{tr.name}</span>
                     </span>
-                    <span className="mt-1 block text-[13.5px] font-bold text-white/70">{tr.desc}</span>
+                    <span className="mt-1 block text-[0.8438rem] font-bold text-white/70">{tr.desc}</span>
                     <span className="mt-1 flex items-center gap-1.5">
-                      <span className="text-[12px] font-black text-[#d7ccc8]">ダート速度</span>
+                      <span className="text-[0.75rem] font-black text-[#d7ccc8]">ダート速度</span>
                       <span className="h-[7px] flex-1 overflow-hidden rounded-full bg-white/15">
                         <span
                           className="block h-full rounded-full bg-[#a1887f]"
                           style={{ width: `${raceTireDirtPct(tr)}%` }}
                         />
                       </span>
-                      <span className="text-[13px] font-black text-[#d7ccc8]">{raceTireDirtPct(tr)}%</span>
+                      <span className="text-[0.8125rem] font-black text-[#d7ccc8]">{raceTireDirtPct(tr)}%</span>
                     </span>
-                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                    <span className={`text-[0.9062rem] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "装着中" : owned ? "所持" : `${fmtShort(tr.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
@@ -2472,8 +2472,8 @@ export function RaceScreen(props: {
               })}
             </div>
 
-            <h3 className="mt-5 text-[19px] font-black text-[#ffd54f]">カイト（コインで買える）</h3>
-            <p className="text-[14.5px] font-bold text-white/70">
+            <h3 className="mt-5 text-[1.1875rem] font-black text-[#ffd54f]">カイト（コインで買える）</h3>
+            <p className="text-[0.9062rem] font-bold text-white/70">
               滑空区間で開く翼。高さ・滑空速度・空中での曲がりやすさが変わる。{props.rebirthUnlocked ? "買ったカイトは転生しても消えない。" : "買ったカイトは消えない。"}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -2498,10 +2498,10 @@ export function RaceScreen(props: {
                         <path d="M2 18 Q24 -6 46 18 Q24 10 2 18 Z" fill={kt.color} stroke="rgba(255,255,255,0.6)" />
                         <path d="M12 15 Q24 2 36 15 Q24 9 12 15 Z" fill={kt.color2} />
                       </svg>
-                      <span className="text-[16.5px] font-black">{kt.name}</span>
+                      <span className="text-[1.0312rem] font-black">{kt.name}</span>
                     </span>
-                    <span className="mt-1 block text-[13.5px] font-bold text-white/70">{kt.desc}</span>
-                    <span className={`text-[14.5px] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
+                    <span className="mt-1 block text-[0.8438rem] font-bold text-white/70">{kt.desc}</span>
+                    <span className={`text-[0.9062rem] font-black ${selected ? "text-[#ffd54f]" : owned ? "text-emerald-300" : afford ? "text-[#ffb74d]" : "text-white/45"}`}>
                       {selected ? "装着中" : owned ? "所持" : `${fmtShort(kt.price)}枚で買う${afford ? "" : "（不足）"}`}
                     </span>
                   </button>
@@ -2514,7 +2514,7 @@ export function RaceScreen(props: {
               aria-label={mode === "ta" ? "タイムアタックスタート" : "レーススタート"}
               disabled={starting}
               onClick={() => void startRace()}
-              className={`mt-6 w-full rounded-3xl py-4 text-[24px] font-black text-white active:scale-[0.98] disabled:opacity-60 ${
+              className={`mt-6 w-full rounded-3xl py-4 text-[1.5rem] font-black text-white active:scale-[0.98] disabled:opacity-60 ${
                 mode === "ta" ? "bg-[#0277bd]" : "bg-[#c62828]"
               }`}
             >
@@ -2528,7 +2528,7 @@ export function RaceScreen(props: {
               type="button"
               aria-label="集いの広間へ戻る"
               onClick={props.onClose}
-              className="mt-3 w-full rounded-3xl border border-white/50 bg-white/10 py-3 text-[18px] font-black text-white active:scale-[0.98]"
+              className="mt-3 w-full rounded-3xl border border-white/50 bg-white/10 py-3 text-[1.125rem] font-black text-white active:scale-[0.98]"
             >
               広間へ戻る
             </button>
@@ -2544,7 +2544,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="左へハンドル"
-          className={`${touchBtn} h-[min(7rem,21vw)] w-[min(7rem,21vw)] border-white/60 bg-black/45 text-[40px]`}
+          className={`${touchBtn} h-[min(7rem,21vw)] w-[min(7rem,21vw)] border-white/60 bg-black/45 text-[2.5rem]`}
           {...bind("left")}
         >
           ◀
@@ -2552,7 +2552,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="右へハンドル"
-          className={`${touchBtn} h-[min(7rem,21vw)] w-[min(7rem,21vw)] border-white/60 bg-black/45 text-[40px]`}
+          className={`${touchBtn} h-[min(7rem,21vw)] w-[min(7rem,21vw)] border-white/60 bg-black/45 text-[2.5rem]`}
           {...bind("right")}
         >
           ▶
@@ -2562,7 +2562,7 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="ブレーキ"
-          className={`${touchBtn} h-[min(5.5rem,17vw)] w-[min(5.5rem,17vw)] border-white/60 bg-black/45 text-[15px]`}
+          className={`${touchBtn} h-[min(5.5rem,17vw)] w-[min(5.5rem,17vw)] border-white/60 bg-black/45 text-[0.9375rem]`}
           {...bind("brake")}
         >
           ブレーキ
@@ -2570,11 +2570,11 @@ export function RaceScreen(props: {
         <button
           type="button"
           aria-label="ドリフト（押し続けて溜め、離すとブースト）"
-          className={`${touchBtn} h-[min(8rem,24vw)] w-[min(8rem,24vw)] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[21px]`}
+          className={`${touchBtn} h-[min(8rem,24vw)] w-[min(8rem,24vw)] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[1.3125rem]`}
           {...bind("drift")}
         >
           ドリフト
-          <span className="text-[14px] font-black">溜めて離す</span>
+          <span className="text-[0.875rem] font-black">溜めて離す</span>
         </button>
       </div>
       </>)}
@@ -2583,17 +2583,17 @@ export function RaceScreen(props: {
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 p-4">
           <div className="w-full max-w-[430px] rounded-3xl border-2 border-[#c9a227] bg-[#1d2b45] p-5 text-white ">
             <div className="text-center">
-              <div className="text-[17px] font-black tracking-wide text-[#ffd54f]">
+              <div className="text-[1.0625rem] font-black tracking-wide text-[#ffd54f]">
                 {result.mode === "ta"
                   ? `${raceTrackById(props.raceTrack).name} タイムアタック結果`
                   : "星屑グランプリ 結果"}
               </div>
               {result.mode === "ta" ? (
                 <>
-                  <div className="mt-1 text-[52px] font-black leading-none tabular-nums">
+                  <div className="mt-1 text-[3.25rem] font-black leading-none tabular-nums">
                     {result.dnf ? "時間切れ" : fmtTime(result.time)}
                   </div>
-                  <div className="mt-2 text-[17px] font-bold text-white/90">
+                  <div className="mt-2 text-[1.0625rem] font-bold text-white/90">
                     {result.isBest
                       ? <span className="text-[#ffd54f]">自己ベスト更新！ゴーストを保存した</span>
                       : taBests[props.raceTrack]
@@ -2608,7 +2608,7 @@ export function RaceScreen(props: {
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 flex justify-center gap-2 text-[15px] font-black">
+                  <div className="mt-2 flex justify-center gap-2 text-[0.9375rem] font-black">
                     {result.lapTimes.map((lt, i) => (
                       <span key={i} className={`rounded-lg px-2.5 py-1 tabular-nums ${
                         result.bestLap !== null && lt === result.bestLap
@@ -2618,7 +2618,7 @@ export function RaceScreen(props: {
                       </span>
                     ))}
                   </div>
-                  <div role="status" className="mt-3 rounded-2xl border border-[#4fc3f7]/70 bg-[#0277bd]/30 px-4 py-2.5 text-[16.5px] font-black text-[#b3e5fc]">
+                  <div role="status" className="mt-3 rounded-2xl border border-[#4fc3f7]/70 bg-[#0277bd]/30 px-4 py-2.5 text-[1.0312rem] font-black text-[#b3e5fc]">
                     {result.onlineText}
                   </div>
                   {pendingSubmits.filter((e) => e.state === "failed" &&
@@ -2628,7 +2628,7 @@ export function RaceScreen(props: {
                       type="button"
                       aria-label="オンライン登録をもう一度試す"
                       onClick={() => void doSubmit(e)}
-                      className="mt-3 w-full rounded-2xl bg-[#0277bd] px-4 py-3 text-[17px] font-black text-white active:scale-[0.98]"
+                      className="mt-3 w-full rounded-2xl bg-[#0277bd] px-4 py-3 text-[1.0625rem] font-black text-white active:scale-[0.98]"
                     >
                       オンライン登録をもう一度試す
                     </button>
@@ -2636,11 +2636,11 @@ export function RaceScreen(props: {
                 </>
               ) : (
                 <>
-                  <div className="mt-1 text-[54px] font-black leading-none">
+                  <div className="mt-1 text-[3.375rem] font-black leading-none">
                     {result.place}位
-                    <span className="text-[22px] text-white/70"> / 8人</span>
+                    <span className="text-[1.375rem] text-white/70"> / 8人</span>
                   </div>
-                  <div className="mt-2 text-[18px] font-bold text-white/90">
+                  <div className="mt-2 text-[1.125rem] font-bold text-white/90">
                     {result.dnf
                       ? "時間切れ。報酬と記録はない"
                       : <>タイム {fmtTime(result.time)}</>}
@@ -2657,7 +2657,7 @@ export function RaceScreen(props: {
               {result.rows.map((r, i) => (
                 <li
                   key={`${r.name}-${i}`}
-                  className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[16px] ${
+                  className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[1rem] ${
                     r.isPlayer ? "bg-[#ffd54f]/25 font-black" : "bg-white/5 font-bold"
                   }`}
                 >
@@ -2681,7 +2681,7 @@ export function RaceScreen(props: {
                 aria-label={result.mode === "ta" ? "もう一度タイムアタックする" : "もう一度レースする"}
                 disabled={starting}
                 onClick={() => void startRace(result.mode)}
-                className="flex-1 rounded-2xl bg-[#2e7d32] py-3.5 text-[19px] font-black active:scale-[0.98]"
+                className="flex-1 rounded-2xl bg-[#2e7d32] py-3.5 text-[1.1875rem] font-black active:scale-[0.98]"
               >
                 {result.mode === "ta" ? "もう一度" : "もう一度"}
               </button>
@@ -2689,7 +2689,7 @@ export function RaceScreen(props: {
                 type="button"
                 aria-label="ガレージでキャラとカートを選ぶ"
                 onClick={() => { startGenRef.current++; setResult(null); setInGarage(true); }}
-                className="flex-1 rounded-2xl border border-[#ffd54f]/70 bg-[#ffd54f]/15 py-3.5 text-[19px] font-black active:scale-[0.98]"
+                className="flex-1 rounded-2xl border border-[#ffd54f]/70 bg-[#ffd54f]/15 py-3.5 text-[1.1875rem] font-black active:scale-[0.98]"
               >
                 ガレージ
               </button>
@@ -2697,7 +2697,7 @@ export function RaceScreen(props: {
                 type="button"
                 aria-label="集いの広間へ戻る"
                 onClick={props.onClose}
-                className="flex-1 rounded-2xl border border-white/50 bg-white/10 py-3.5 text-[19px] font-black active:scale-[0.98]"
+                className="flex-1 rounded-2xl border border-white/50 bg-white/10 py-3.5 text-[1.1875rem] font-black active:scale-[0.98]"
               >
                 広間へ戻る
               </button>
