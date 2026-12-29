@@ -1530,7 +1530,11 @@ export function App() {
   const [importBusy, setImportBusy] = useState(false);
   const importingRef = useRef(false);
   const exportCodeRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const slotsSeqRef = useRef(0);
   const refreshSlots = useCallback(async () => {
+    // cg-round56: 時間切れ・順序ガードがなく、遅れた古い
+    // 一覧が削除・切替後の表示を上書きし得た
+    const seq = ++slotsSeqRef.current;
     if (shareModeRef.current) {
       // share version: the slot list is read from this
       // browser's own save mirrors
@@ -1555,8 +1559,9 @@ export function App() {
       return;
     }
     try {
-      const res = await api.listSaves({ ownerSecret: secretRef.current });
-      setSlotList(res.slots);
+      const res = await netTimeout(
+        api.listSaves({ ownerSecret: secretRef.current }), 8000);
+      if (slotsSeqRef.current === seq) setSlotList(res.slots);
     } catch { /* slot list retries on next open */ }
   }, []);
   // every save write currently on its way to storage, not just the
@@ -1628,7 +1633,11 @@ export function App() {
         return;
       }
       try {
-        await api.saveSave({ data, slot, ownerSecret: secretRef.current });
+        // cg-round56: 保存が固まると直列チェーン全体が止まり
+        // 以後の自動保存・削除・切替まで固まった
+        await netTimeout(
+          api.saveSave({ data, slot, ownerSecret: secretRef.current }),
+          20000);
         if (gen !== saveGen.current) return;
         setHasSave(true);
         if (!quiet || Date.now() - lastStatusAt.current > 10000) {
@@ -1900,11 +1909,15 @@ export function App() {
     const req = game.ghostSyncRequest();
     if (!req) return;
     ghostPollInFlight.current = true;
+    const pollSlot = slotRef.current;
     try {
-      const res = await api.accrueGhosts({
-          ...req, away, slot: slotRef.current,
+      // cg-round56: 時間切れがなく固まると精算が二度と
+      // 走らなかった。切替後の応答は別スロットへ入れない
+      const res = await netTimeout(api.accrueGhosts({
+          ...req, away, slot: pollSlot,
           ownerSecret: secretRef.current,
-        });
+        }), 10000);
+      if (slotRef.current !== pollSlot || deletingRef.current) return;
       game.applyGhostAccrual(res.added, res.applied, res.addedLog10);
     } catch {
       // settlement retries on the next poll; the display drip
@@ -2688,7 +2701,7 @@ export function App() {
       }
       knownPlayersRef.current = ids;
       if (res.chat.length > 0) {
-        chatSinceRef.current = res.chatLatest;
+        chatSinceRef.current = Math.max(chatSinceRef.current, res.chatLatest);
         setChatMessages((prev) => {
           const seen = new Set(prev.map((m) => m.id));
           const fresh = res.chat.filter((m) => !seen.has(m.id));
@@ -2798,12 +2811,13 @@ export function App() {
     if (!game || bestsSubmittedRef.current || !onlineEnabledRef.current)
       return;
     bestsSubmittedRef.current = true;
+    let failed = false;
     const save = game.snapshotSave();
     for (const [key, best] of Object.entries(save.best)) {
       const courseId = Number(key);
       if (!courseId || !best || best.rec.length < 4) continue;
       try {
-        await api.submitRecord({
+        await netTimeout(api.submitRecord({
           playerId,
           secret: secretRef.current,
           name: playerNameRef.current,
@@ -2820,11 +2834,12 @@ export function App() {
                   number,
                 ],
             ),
-        });
+        }), 10000);
       } catch {
-        // ranking submission retries on the next clear
+        failed = true; // 失敗分は次回再送（サーバーはベストだけ保持）
       }
     }
+    if (failed) bestsSubmittedRef.current = false;
   }, [playerId]);
 
   const rankingsSeqRef = useRef(0);
@@ -2850,10 +2865,13 @@ export function App() {
   }, [playerId]);
 
   const onlinePausedGameRef = useRef(false);
+  const chatFetchInFlight = useRef(false);
   const fetchChat = useCallback(async () => {
-    if (shareModeRef.current) return;
+    if (shareModeRef.current || chatFetchInFlight.current) return;
+    chatFetchInFlight.current = true;
     try {
-      const res = await api.getChatHistory({ since: chatSinceRef.current });
+      const res = await netTimeout(
+        api.getChatHistory({ since: chatSinceRef.current }), 8000);
       setChatMessages((prev) =>
         prev.filter((m) => Date.now() - m.at < 15 * 60 * 1000),
       );
@@ -2868,6 +2886,8 @@ export function App() {
       }
     } catch {
       // chat retries on the next heartbeat
+    } finally {
+      chatFetchInFlight.current = false;
     }
   }, []);
 
@@ -3089,13 +3109,12 @@ export function App() {
       } else {
         // on the title screen there is no fox to carry the
         // bubble, so the stamp goes out as a chat line instead
-        void api
-          .sendChat({
+        void netTimeout(api.sendChat({
             playerId,
             secret: secretRef.current,
             name: playerNameRef.current,
             text,
-          })
+          }), 10000)
           .then(() => fetchChat())
           .catch(() => undefined);
       }
@@ -3103,17 +3122,21 @@ export function App() {
     [syncOnline, playerId, fetchChat],
   );
 
+  const chatSendingRef = useRef(false);
   const sendChatMessage = useCallback(async (explicit?: string) => {
     const text = (explicit ?? chatInput).trim();
-    if (!text) return;
+    // cg-round56: 連打で同じ文が何通も送れ、固まると
+    // 入力欄が戻らなかった
+    if (!text || chatSendingRef.current) return;
+    chatSendingRef.current = true;
     setChatError(null);
     try {
-      const res = await api.sendChat({
+      const res = await netTimeout(api.sendChat({
         playerId,
         secret: secretRef.current,
         name: playerNameRef.current,
         text,
-      });
+      }), 10000);
       if (!res.ok) {
         setChatError(res.reason);
         return;
@@ -3124,8 +3147,7 @@ export function App() {
       // on the title screen there is no presence heartbeat, so
       // pull the log through a rankings-style refresh instead
       if (!startedRef.current) {
-        const sync = await api
-          .onlineSync({
+        const sync = await netTimeout(api.onlineSync({
             secret: secretRef.current,
             me: {
               id: playerId,
@@ -3149,10 +3171,10 @@ export function App() {
               discovered: hud?.discovered.length ?? 1,
             },
             chatSince: chatSinceRef.current,
-          })
+          }), 8000)
           .catch(() => null);
         if (sync && sync.chat.length > 0) {
-          chatSinceRef.current = sync.chatLatest;
+          chatSinceRef.current = Math.max(chatSinceRef.current, sync.chatLatest);
           setChatMessages((prev) => {
             const seen = new Set(prev.map((m) => m.id));
             return [
@@ -3163,19 +3185,27 @@ export function App() {
         }
       }
     } catch {
-      setChatError("送信できなかった。通信を確認してね");
+      setChatError("送信できなかった。通信を確認して、もう一度送ってね");
+    } finally {
+      chatSendingRef.current = false;
     }
   }, [chatInput, hud, playerId, syncOnline]);
 
+  const rivalSeqRef = useRef(0);
   const raceRival = useCallback(
     async (courseId: number, targetPlayerId?: string) => {
+      // cg-round56: 時間切れがなく「呼び出し中…」のまま
+      // 固まり、閉じた後の遅い応答が勝手に競争を始めた
+      const seq = ++rivalSeqRef.current;
       setRivalBusy(true);
       try {
-        const res = await api.getRivalGhost({
+        const res = await netTimeout(api.getRivalGhost({
           playerId,
           courseId,
           ...(targetPlayerId ? { targetPlayerId } : {}),
-        });
+        }), 8000);
+        if (rivalSeqRef.current !== seq || !onlinePanelRef.current)
+          return;
         if (!res.found) {
           showToast(
             "選んだステージのライバルゴーストはまだいない。君の記録が最初の挑戦状になる",
@@ -3195,15 +3225,18 @@ export function App() {
         closeOnline();
         if (!startedRef.current) startRef.current();
       } catch {
-        showToast("ライバルゴーストを読み込めなかった");
+        if (rivalSeqRef.current === seq)
+          showToast("ライバルゴーストを読み込めなかった。通信を確認して、もう一度選んでね");
       } finally {
-        setRivalBusy(false);
+        if (rivalSeqRef.current === seq) setRivalBusy(false);
       }
     },
     [playerId, showToast, closeOnline],
   );
 
   const clearRival = useCallback(() => {
+    rivalSeqRef.current += 1;
+    setRivalBusy(false);
     gameRef.current?.setRivalGhost(null);
     setRival(null);
   }, []);
@@ -3313,7 +3346,7 @@ export function App() {
     const skin = gameRef.current?.onlineSnapshot().skin ?? "akagitsune";
     void (async () => {
       try {
-        const res = await api.submitRecord({
+        const res = await netTimeout(api.submitRecord({
           playerId,
           secret: secretRef.current,
           name: playerNameRef.current,
@@ -3330,7 +3363,7 @@ export function App() {
                   number,
                 ],
             ),
-        });
+        }), 10000);
         if (res.accepted && res.isBest && res.total > 1)
           showToast(
             `オンライン記録更新！ ${(ALL_COURSES.find((c) => c.id === courseId)?.name ?? 'ステージ')} ${res.rank}位/${res.total}人（${time.toFixed(2)}秒）`,
@@ -3362,10 +3395,10 @@ export function App() {
     const code = localStorage.getItem("dev-code") ?? "";
     if (!code) return;
     await manualSave();
-    const res = await api.devCheat({
+    const res = await netTimeout(api.devCheat({
           code, kind, slot: slotRef.current,
           ownerSecret: secretRef.current,
-        }).catch(() => ({ ok: false, data: "" }));
+        }), 15000).catch(() => ({ ok: false, data: "" }));
     if (!res.ok || !res.data) {
       setDevError("チートに失敗した（コードを確認）");
       return;
@@ -3383,10 +3416,10 @@ export function App() {
       setDevError("コードを入れてね");
       return;
     }
-    void api.devCheat({
+    void netTimeout(api.devCheat({
       code, kind: "check", slot: slotRef.current,
       ownerSecret: secretRef.current,
-    })
+    }), 10000)
       .then((res) => {
         if (res.ok) {
           localStorage.setItem("dev-code", code);
@@ -3410,10 +3443,10 @@ export function App() {
     devVerifiedRef.current = true;
     const code = localStorage.getItem("dev-code");
     if (!code) return;
-    void api.devCheat({
+    void netTimeout(api.devCheat({
       code, kind: "check", slot: slotRef.current,
       ownerSecret: secretRef.current,
-    })
+    }), 10000)
       .then((res) => {
         if (!res.ok) {
           localStorage.removeItem("dev-code");
@@ -3436,9 +3469,9 @@ export function App() {
       pendingSave.current = null;
       await Promise.allSettled([...saveInFlight.current]);
       if (!shareModeRef.current)
-        await api.deleteSave({
+        await netTimeout(api.deleteSave({
             slot: slotRef.current, ownerSecret: secretRef.current,
-          });
+          }), 15000);
       try {
         window.localStorage.removeItem(`cg-save-local-${slotRef.current}`);
       } catch { /* ignore */ }
@@ -3480,15 +3513,16 @@ export function App() {
       let exists = false;
       if (fresh) {
         if (!shareModeRef.current)
-          await api.deleteSave({ slot, ownerSecret: secretRef.current })
+          await netTimeout(
+            api.deleteSave({ slot, ownerSecret: secretRef.current }), 15000)
             .catch(() => undefined);
         try { window.localStorage.removeItem(`cg-save-local-${slot}`); }
         catch { /* ignore */ }
       } else {
         try {
-          const res = await api.loadSave({
+          const res = await netTimeout(api.loadSave({
             slot, ownerSecret: secretRef.current,
-          });
+          }), 20000);
           if (res.data) {
             save = normalizeSave(JSON.parse(res.data) as unknown);
             exists = true;
@@ -3544,7 +3578,8 @@ export function App() {
     }
     try {
       if (!shareModeRef.current)
-          await api.deleteSave({ slot, ownerSecret: secretRef.current });
+          await netTimeout(
+            api.deleteSave({ slot, ownerSecret: secretRef.current }), 15000);
       try { window.localStorage.removeItem(`cg-save-local-${slot}`); }
       catch { /* ignore */ }
       setSlotConfirm(null);
@@ -3699,12 +3734,12 @@ export function App() {
       } else {
         // サーバー記録済みセーブと照合してから書く。
         // 拒否応答ではサーバー側は何も書かれていない
-        const res = await api.importTransferSave({
+        const res = await netTimeout(api.importTransferSave({
           data: JSON.stringify(save),
           slot: dest,
           exportedAt: pending.info.exportedAt,
           ownerSecret: secretRef.current,
-        });
+        }), 20000);
         if (!res.ok) {
           deletingRef.current = false;
           setImportError(res.reason === "rollback"
@@ -4322,12 +4357,18 @@ export function App() {
     }),
     [playerId],
   );
+  const tradeSeqRef = useRef(0);
   const syncTrade = useCallback(async () => {
     if (shareModeRef.current) return;
+    // cg-round56: 時間切れがなく、古い同期応答が購入直後の
+    // 財布・出品表示を上書きし得た
+    const seq = ++tradeSeqRef.current;
     try {
-      applyTradeState(await api.tradeSync(tradeAuthArgs()));
+      const res = await netTimeout(api.tradeSync(tradeAuthArgs()), 8000);
+      if (tradeSeqRef.current === seq) applyTradeState(res);
     } catch {
-      setTradeError("取引所につながらなかった。通信を確認してね");
+      if (tradeSeqRef.current === seq)
+        setTradeError("取引所につながらなかった。通信を確認して、開き直してね");
     }
   }, [applyTradeState, tradeAuthArgs]);
   // sold / received notices arrive even away from the board
@@ -4376,15 +4417,21 @@ export function App() {
     async (fn: () => Promise<ApiResponse<typeof api, "tradeSync">>) => {
       if (tradeBusy) return;
       setTradeBusy(true);
+      const seq = ++tradeSeqRef.current;
       try {
-        applyTradeState(await fn());
+        // cg-round56: 固まると全ボタンが死んだままだった。
+        // 時間切れ時はサーバーで成立している場合があるので
+        // 財布を読み直し、結果を確認してから再試行させる
+        const res = await netTimeout(fn(), 20000);
+        if (tradeSeqRef.current === seq) applyTradeState(res);
       } catch {
-        setTradeError("取引できなかった。通信を確認してね");
+        setTradeError("取引の結果を確認できなかった。財布の残高を確認してから、もう一度試してね");
+        void syncTrade();
       } finally {
         setTradeBusy(false);
       }
     },
-    [applyTradeState, tradeBusy],
+    [applyTradeState, tradeBusy, syncTrade],
   );
   const depositAmount = (amount: number, capped: boolean) => {
     const game = gameRef.current;
@@ -6958,12 +7005,12 @@ export function App() {
                   onClick={() => {
                     setFeedbackState("sending");
                     setFeedbackReason("");
-                    void api.sendFeedback({
+                    void netTimeout(api.sendFeedback({
                       playerId: playerIdRef.current,
                       secret: secretRef.current,
                       name: playerNameRef.current,
                       text: feedbackText.trim(),
-                    }).then((r) => {
+                    }), 10000).then((r) => {
                       if (r.ok) { setFeedbackState("sent"); setFeedbackText(""); }
                       else { setFeedbackState("error"); setFeedbackReason(r.reason); }
                     }).catch(() => setFeedbackState("error"));
