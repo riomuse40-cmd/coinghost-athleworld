@@ -1407,6 +1407,31 @@ export function App() {
   const [started, setStarted] = useState(false);
   const [hasSave, setHasSave] = useState(false);
   const [hud, setHud] = useState<HudState | null>(null);
+  // cg-resize77: width classes the HUD chrome reads must
+  // follow a window resize even while a panel is open or
+  // the fox stands still (no HUD emit re-renders then, so
+  // a bare window.innerWidth read stayed stale across the
+  // breakpoint). matchMedia fires only on crossing.
+  const [narrow640, setNarrow640] = useState(() =>
+    typeof window !== "undefined" &&
+    !!window.matchMedia?.("(max-width: 639px)").matches);
+  const [under1024, setUnder1024] = useState(() =>
+    typeof window !== "undefined" &&
+    !!window.matchMedia?.("(max-width: 1023px)").matches);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const q640 = window.matchMedia("(max-width: 639px)");
+    const q1024 = window.matchMedia("(max-width: 1023px)");
+    const on640 = () => setNarrow640(q640.matches);
+    const on1024 = () => setUnder1024(q1024.matches);
+    on640(); on1024();
+    q640.addEventListener("change", on640);
+    q1024.addEventListener("change", on1024);
+    return () => {
+      q640.removeEventListener("change", on640);
+      q1024.removeEventListener("change", on1024);
+    };
+  }, []);
   const [toast, setToast] = useState<string | null>(null);
   const [offline, setOffline] = useState<number | null>(null);
   const [offlineLog, setOfflineLog] = useState(-1);
@@ -5023,8 +5048,7 @@ export function App() {
   // the fox itself is under it (the minimap already did;
   // the facility row and the folded info entry now do too),
   // so the fox is never hidden behind a button row
-  const narrowHud = typeof window !== "undefined" &&
-    window.innerWidth < 640;
+  const narrowHud = narrow640;
   const hudFade = (zone: boolean): React.CSSProperties =>
     narrowHud && zone
       ? { opacity: 0.18, transition: "opacity 180ms ease-out" }
@@ -5457,8 +5481,7 @@ export function App() {
             opacity: hud && hud.mini.sx > 0.78 &&
               ((hud.mini.sy > 0.52) ||
                 (hud.mini.sy > 0.14 && hud.mini.sy < 0.44 &&
-                  typeof window !== "undefined" &&
-                  window.innerWidth < 1024))
+                  under1024))
               ? 0.22
               : hud && narrowHud && hud.mini.sx > 0.6 &&
                   hud.mini.sy > 0.08 && hud.mini.sy < 0.34

@@ -11695,6 +11695,11 @@ private bubbleCache: {
   private camLimitB = NaN;
   private camLimitPx = 0;
   private camLimitPy = 0;
+  // canvas CSS size at the previous draw: a resize seats
+  // the camera at once (see draw) instead of panning to
+  // the new frame under the per-frame cap
+  private prevCssW = 0;
+  private prevCssH = 0;
   private layerVisible = false;
   private layerRepaints = 0;
   // cg-hudavoid-0935: true while the cache layers
@@ -28327,6 +28332,19 @@ if ((this.save.quality === "auto" || this.normal) &&
     const profT = [performance.now(), 0, 0, 0, 0, 0];
     const cssW = this.cssW || window.innerWidth;
     const cssH = this.cssH || window.innerHeight;
+    // cg-resize77: the window itself changed size since
+    // the last draw. The frame seats at once below: the
+    // per-frame travel cap assumes the fox was on screen
+    // last frame at the same view size, but a shrink
+    // (1280→390: view 1240→680) left a fox near the old
+    // right edge off-screen while the cap panned at
+    // 720px/s for up to ~0.8s. A resize is the player's
+    // own window moving, like a teleport — seat, no pan.
+    const resized = this.prevCssW > 0 &&
+      (Math.abs(cssW - this.prevCssW) > 0.5 ||
+        Math.abs(cssH - this.prevCssH) > 0.5);
+    this.prevCssW = cssW;
+    this.prevCssH = cssH;
     // Resolution follows the quality setting. きれいMAX is
     // the gaming-PC mode: 200% supersampling over the
     // device pixel ratio, up to 4x total — a 4K-class
@@ -28593,7 +28611,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // ~22px while the fox barely moved (key-hold
     // traversal, 2026-12-24). First frame snaps so the
     // opening composition is unchanged.
-    if (this.camSeat < 0) this.camSeat = seat;
+    if (this.camSeat < 0 || resized) this.camSeat = seat;
     else this.camSeat += (seat - this.camSeat) *
       (1 - Math.exp(-this.frameDt * 6));
     seat = this.camSeat;
@@ -28604,13 +28622,22 @@ if ((this.save.quality === "auto" || this.normal) &&
       targetX, targetY, viewW, viewH, effBounds);
     const clampedX = clamped.x;
     const clampedY = clamped.y;
+    // cg-resize77: seat the frame on the resize draw
+    // itself (spectating keeps its own framing). The
+    // smoothing branches below then ease from the seat,
+    // the margin/wall clamps still have the last word,
+    // and the per-frame cap is skipped for this draw.
+    if (resized && !this.spectating) {
+      this.camX = clampedX;
+      this.camY = clampedY;
+    }
     // camera catch-up: at 23fps the old rates (10/9) left
     // the frame trailing ~3 frames behind the fox, which
     // reads as input lag even when physics answers at
     // once. 15/13 settles in about two frames at low fps
     // and is still smooth at 60; the fox-margin clamp
     // below remains the hard guarantee.
-    if (mainCamera && !camTeleport) {
+    if (mainCamera && !camTeleport && !resized) {
       // 横の不感帯 (2026-12-27): 狐が画面の中央帯
       // (24%〜76%) にいる間はカメラをほぼ止め、帯を
       // 出た分だけ滑らかに追う。ロープの振れ・登りの
@@ -28652,7 +28679,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.camX += (clampedX - this.camX) * kx;
       if (Math.abs(clampedX - this.camX) > viewW) this.camX = clampedX;
     }
-    if (this.spectating || this.inArena) {
+    if (this.spectating || this.inArena || resized) {
       const ky = 1 - Math.exp(-this.frameDt * 13);
       this.camY += (clampedY - this.camY) * ky;
       if (Math.abs(clampedY - this.camY) > viewH) this.camY = clampedY;
@@ -28903,7 +28930,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // last frame, and the budget includes its full step
     // toward the frame edge plus the excess. Teleports
     // seat at once; arena/spectate/practice are untouched.
-    if (mainCamera && !camTeleport) {
+    if (mainCamera && !camTeleport && !resized) {
       // per axis, so a fast fall cannot lend its budget
       // to a sideways snap (or the reverse)
       const excess = CAMERA_STEP_EXCESS *
