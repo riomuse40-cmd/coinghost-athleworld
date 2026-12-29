@@ -1435,11 +1435,11 @@ export function RaceScreen(props: {
 
       {paused && (
         <div
-          className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#0d1226]/80 p-4 pb-safe pt-safe"
+          className="absolute inset-0 z-30 flex overflow-y-auto bg-[#0d1226]/80 p-4 pb-safe pt-safe"
           role="dialog"
           aria-label="レースのポーズ"
         >
-          <div className="w-full max-w-[520px] rounded-3xl border-2 border-[#c9a227]/80 bg-[#141b3d] p-5 shadow-2xl">
+          <div className="m-auto w-full max-w-[520px] rounded-3xl border-2 border-[#c9a227]/80 bg-[#141b3d] p-5 shadow-2xl">
             <h2 className="text-center text-[26px] font-black text-[#f4ecd8]">
               ポーズ
             </h2>
@@ -1466,7 +1466,7 @@ export function RaceScreen(props: {
                     onClick={() => props.onSetKartQuality(q.id)}
                     className={`rounded-2xl px-2 py-2.5 text-center active:scale-[0.97] ${
                       selected
-                        ? "bg-[#1d2b45] text-white ring-4 ring-[#ffd93b]"
+                        ? "bg-[#1d2b45] text-white outline-4 outline-[#ffd93b]"
                         : "bg-white/10 text-white/85"
                     }`}
                   >
