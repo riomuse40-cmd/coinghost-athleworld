@@ -3983,7 +3983,9 @@ export function App() {
                     使用中
                   </span>
                 )}
-                <span className={`mt-0.5 block truncate text-[14px] font-bold ${dark ? "text-white/70" : "text-[#607d8b]"}`}>
+                {/* round52: the summary wraps instead of truncating,
+                    so coins/clears stay readable at 390px */}
+                <span className={`mt-0.5 block whitespace-normal break-words text-[14px] font-bold leading-snug ${dark ? "text-white/70" : "text-[#607d8b]"}`}>
                   {info?.exists
                     ? `コイン${fmtCoinsExp(info.coins, info.coinExp)}枚${info.rebirths > 0 ? ` ・ 転生${info.rebirths}回` : ""} ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
                     : "空きスロット（まだ何もない）"}
