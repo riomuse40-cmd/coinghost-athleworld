@@ -22,6 +22,6 @@
   "inspect": "検査AI試行: main/kart/play/gamble/duel/check経路へ並行依頼。応答はGroqのみ（main/kart/play/gamble経路ともGroq）、Cloudflareは本文なし（None）、duel経路は全AI無返答（zai/cohere timeout・openrouter除外中）。実質1社で5社は未達として記録し、成立として数えない。指摘は現行仕様の範囲で、採用する失点はなかった",
   "stage": "ステージ案は不要（放置・タイマーの是正でステージ変更なし）で3社未達として記録"
  },
- "publish": "後段で記録",
+ "publish": "本体2ファイル・sim1本・evidence（AI記録12点・実画面4枚）をMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpush commit c7cb4b4ほか（app.db・deploy/.env除外）、配信JS index-hhfbr1bh.js→index-x8hg0ms6.js・トップ200・/healthz 200 ok:trueを実物確認",
  "scoring": "採点なし。全カテゴリ100点は名乗らない"
 }
