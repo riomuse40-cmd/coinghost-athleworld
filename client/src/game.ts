@@ -17517,6 +17517,16 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.spectating || this.pvpDead()) return;
     const sub = this.light || this.perf || this.physics60
       ? 1 / 60 : 1 / 120;
+    // cg-round73: the debt cap below used to forgive every
+    // press-step past 0.05s of accumulated debt, so mashing
+    // edges faster than frames repay them (macro, multi-key
+    // drumming) ran physics faster than real time — and a
+    // burst of synthetic edges ran hundreds of steps inside
+    // one task. Past the cap the press simply waits for the
+    // next frame like any buffered input: the pressed flags
+    // stay set and update() consumes them, so no press is
+    // lost and physics time never exceeds real time.
+    if (this.pressStepDebt + sub > 0.05 + 1e-9) return;
     this.physDt = sub;
     this.step(sub);
     this.jumpPressed = false;
@@ -17535,27 +17545,28 @@ if ((this.save.quality === "auto" || this.normal) &&
     // or a jump release used to wait up to a whole frame
     // before physics saw it, which reads as input lag
     const wasHeld = this.input[name];
+    // cg-round73: record the finger in touchHeld and merge
+    // through syncKeys, so releasing the touch button while
+    // a key/pad still holds the same action keeps it held,
+    // and a later syncKeys cannot wipe the held finger
+    this.touchHeld[name] = down;
+    this.syncKeys();
     if (name === "attack") {
-      this.input.attack = down;
-      if (down) this.tryFire(); // no frame of input lag
+      if (down && !wasHeld) this.tryFire(); // no frame of input lag
     } else if (name === "jump") {
-      const fresh = down && !this.input.jump;
+      const fresh = down && !wasHeld;
       if (fresh) this.jumpPressed = true;
-      this.input.jump = down;
       if (fresh) this.pressStepNow();
     } else if (name === "dash") {
-      const fresh = down && !this.input.dash;
+      const fresh = down && !wasHeld;
       if (fresh) this.dashPressed = true;
-      this.input.dash = down;
       if (fresh) this.pressStepNow();
     } else if (name === "down") {
-      const fresh = down && !this.input.down;
+      const fresh = down && !wasHeld;
       if (fresh) this.downPressed = true;
-      this.input.down = down;
       if (fresh) this.pressStepNow();
     } else {
-      this.input[name] = down;
-      if (down !== wasHeld) this.pressStepNow();
+      if (this.input[name] !== wasHeld) this.pressStepNow();
     }
     if (!down && wasHeld &&
         (name === "jump" || name === "down"))
@@ -18007,6 +18018,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.bonkLock = 0;
     this.invuln = Math.max(this.invuln, 0.5);
     this.keysDown.clear();
+    this.touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
     this.input = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
     if (this.inPractice) {
       this.moveTo(300, PRAC_Y);
@@ -23784,16 +23796,24 @@ if ((this.save.quality === "auto" || this.normal) &&
   // one still counts as holding jump. Key repeat never re-triggers.
   private pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
   private padPrev = { jump: false, dash: false, down: false, attack: false, interact: false };
+  // cg-round73: touch buttons are a third held-source merged
+  // here, like keys and pad. They used to write this.input
+  // directly, so any syncKeys — a keyboard edge, or pollPad
+  // every frame while a pad is merely connected — wiped a
+  // finger still held on a touch button (touch dead with a
+  // pad connected; simultaneous touch+key dropped the touch).
+  private touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
   private syncKeys() {
     const k = this.keysDown;
     const p = this.pad;
-    this.input.left = k.has("arrowleft") || k.has("a") || p.left;
-    this.input.right = k.has("arrowright") || k.has("d") || p.right;
-    this.input.down = k.has("arrowdown") || k.has("s") || p.down;
+    const t = this.touchHeld;
+    this.input.left = k.has("arrowleft") || k.has("a") || p.left || t.left;
+    this.input.right = k.has("arrowright") || k.has("d") || p.right || t.right;
+    this.input.down = k.has("arrowdown") || k.has("s") || p.down || t.down;
     this.input.jump =
-      k.has("arrowup") || k.has("w") || k.has(" ") || p.jump;
-    this.input.dash = k.has("shift") || p.dash;
-    this.input.attack = k.has("f") || k.has("c") || k.has("l") || p.attack;
+      k.has("arrowup") || k.has("w") || k.has(" ") || p.jump || t.jump;
+    this.input.dash = k.has("shift") || p.dash || t.dash;
+    this.input.attack = k.has("f") || k.has("c") || k.has("l") || p.attack || t.attack;
   }
   // gamepad: stick/dpad move, A jump, X/B dash, Y interact,
   // RB attack. Polled once per frame; edge presses match
@@ -23846,6 +23866,14 @@ if ((this.save.quality === "auto" || this.normal) &&
 
   private onBlur = () => {
     this.keysDown.clear();
+    // cg-round73: a finger held through the blur may never
+    // deliver its pointerup, and a press queued just before
+    // the blur must not fire on refocus — clear every
+    // held-source and queued press, not only the keys
+    this.touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+    this.jumpPressed = false;
+    this.dashPressed = false;
+    this.downPressed = false;
     this.input = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
   };
 
