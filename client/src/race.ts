@@ -2621,6 +2621,58 @@ export function kartRenderPaceWaitMs(lastFrameCostMs: number): number {
   return Math.min(1500, Math.round(lastFrameCostMs * 0.35));
 }
 
+// 描画先の実寸（検査78巡目: 画面サイズ変更・リサイズ）。
+// 倍率は画素数上限と描画器の一辺上限の両方で抑えるが、
+// 一辺上限は幅・高さへ別々に掛けず倍率そのものを下げる。
+// 別々に丸めると、大きな窓×高い倍率で幅だけ上限に当たって
+// 縦横比が崩れ、視点と相手の形が横に伸びて見えた
+// （全体設定きれいMAX・横長窓で再現する形）。
+// 壊れた寸法・倍率でも有限な実寸を返す。
+export interface KartCanvasSize {
+  width: number; height: number; effScale: number;
+}
+export function kartCanvasSize(
+  cssW: number, cssH: number, renderScale: number,
+  pixelBudget: number, maxDim?: number,
+): KartCanvasSize {
+  const dim = (v: number, fb: number) =>
+    Number.isFinite(v) && v > 0 ? Math.min(v, 16384) : fb;
+  const w = Math.max(2, dim(cssW, 390));
+  const h = Math.max(2, dim(cssH, 590));
+  let scale = Number.isFinite(renderScale) && renderScale > 0
+    ? renderScale : 1;
+  if (Number.isFinite(pixelBudget) && pixelBudget > 0)
+    scale = Math.min(scale, Math.sqrt(pixelBudget / (w * h)));
+  if (maxDim && Number.isFinite(maxDim) && maxDim > 0)
+    scale = Math.min(scale, maxDim / Math.max(w, h));
+  scale = Math.max(scale, 2 / Math.max(w, h));
+  return {
+    width: Math.max(2, Math.round(w * scale)),
+    height: Math.max(2, Math.round(h * scale)),
+    effScale: scale,
+  };
+}
+
+// ガレージの3Dモデルの実寸（検査78巡目）。表示は親の幅
+// いっぱい×高さ230で固定なので、実寸の縦横比は表示と
+// 同じでなければならない。以前は実寸の幅だけ620で頭打ちに
+// していたため、親が620より広い窓ではモデルが横に伸び、
+// さらに窓幅を変えても実寸が追従しなかった。画素数の
+// 頭打ちは倍率を下げて守り、縦横比は崩さない。
+export function kartPreviewSize(
+  parentW: number, scale: number,
+): KartCanvasSize {
+  const w = Number.isFinite(parentW) && parentW > 0
+    ? Math.min(parentW, 16384) : 560;
+  const base = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const eff = base * Math.min(1, 620 / w);
+  return {
+    width: Math.max(2, Math.round(w * eff)),
+    height: Math.max(2, Math.round(230 * eff)),
+    effScale: eff,
+  };
+}
+
 // ドリフトの火花（2026-12-24）: 溜まり具合の段階ごとに
 // 色・大きさ・量を変えて、段階が一目で分かる形にする。
 // 1段目=青く小さく少なく、2段目=橙で大きく多く、

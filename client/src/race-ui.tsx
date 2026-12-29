@@ -16,7 +16,9 @@ courseCardArt,
 createRace,
 drawRace,
 drawRaceHud,
+kartCanvasSize,
 kartInitialScale,
+kartPreviewSize,
 kartRenderPaceWaitMs,
 kartRenderPlan,
 kartScaleStep,
@@ -1129,10 +1131,26 @@ export function RaceScreen(props: {
     // or a budget-capped canvas crops the scene's
     // right and bottom edges after a resize
     let effScaleCur = 1;
+    // 直前に描画先を合わせた表示寸法と画素比（検査78巡目）。
+    // 窓の表示寸法が変わらず画素比だけ変わる場合（ズーム・
+    // 別モニタへ移動）はResizeObserverが鳴らないため、
+    // コマごとに画素比を見て追従する。表示寸法そのものが
+    // 変わったときは、描画先が消えた画面を間合いの最中でも
+    // 次のコマで描き直し、HUDも待たずに描き直す。
+    let lastCssW = 0, lastCssH = 0, lastDpr = 0;
+    let resizeNeedsRender = false;
     const resize = () => {
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
       const h = parent?.clientHeight ?? window.innerHeight;
+      const dprNow = window.devicePixelRatio || 1;
+      const cssChanged = w !== lastCssW || h !== lastCssH ||
+        dprNow !== lastDpr;
+      lastCssW = w; lastCssH = h; lastDpr = dprNow;
+      if (cssChanged) {
+        resizeNeedsRender = true;
+        hudTimer = 0;
+      }
       if (!adaptive) {
         // 高画質・最高（4K）: 窓の大きさが変わっても
         // 目標画素数で描き直す（解像度を落とさない）。
@@ -1146,15 +1164,13 @@ export function RaceScreen(props: {
               planScale * scaleState.emergencyFactor);
         scaleState.renderScale = renderScale;
       }
-      const budgetScale = Math.sqrt(pixelBudget / Math.max(1, w * h));
-      const effScale = Math.min(renderScale, budgetScale);
-      effScaleCur = effScale;
-      const dimCap = limits.maxDim && limits.maxDim > 0
-        ? limits.maxDim : Infinity;
-      canvas.width = Math.min(dimCap,
-        Math.max(2, Math.round(w * effScale)));
-      canvas.height = Math.min(dimCap,
-        Math.max(2, Math.round(h * effScale)));
+      // 一辺上限は倍率で守る（kartCanvasSize）。幅・高さへ
+      // 別々に掛けると縦横比が崩れて視点が伸びた
+      const sized = kartCanvasSize(
+        w, h, renderScale, pixelBudget, limits.maxDim);
+      effScaleCur = sized.effScale;
+      canvas.width = sized.width;
+      canvas.height = sized.height;
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       canvas.dataset.kartQuality = props.kartQuality;
@@ -1188,6 +1204,10 @@ export function RaceScreen(props: {
       raf = requestAnimationFrame(frame);
       const rawDt = Math.max(0, (now - last) / 1000);
       last = now;
+      // 表示寸法が同じまま画素比だけ変わった（ズーム・
+      // 別モニタへ移動）ときも描画先を合わせ直す。
+      // 合わせないと古い倍率のまま粗く伸びて見えた
+      if ((window.devicePixelRatio || 1) !== lastDpr) resize();
       // 失われたコンテキストが復帰したら描画器を
       // 作り直す。作れない間は暗い下地のまま待つ
       // （真っ白な背景で固まらない）
@@ -1230,6 +1250,7 @@ export function RaceScreen(props: {
         const s = stateRef.current;
         if (!s) return;
         pausedRendered = true;
+        resizeNeedsRender = false;
         if (renderer) {
           renderer.setQuality(effQuality);
           renderer.render(s, 0);
@@ -1280,7 +1301,10 @@ export function RaceScreen(props: {
       // 間合い中も実時間ぶん（上限4秒。描画が数秒止まる
       // 端末でも実時間を捨てない。検査33巡目）だけ走行を
       // 進め、描画と画質調整だけ次のコマへ回す。
-      if (nowMs < paceUntil) {
+      // 窓の大きさが変わった直後は描画先が消えている。
+      // 間合い中でも1コマだけ描き直し、暗い下地のまま
+      // 最大1.5秒待たせない（検査78巡目）
+      if (nowMs < paceUntil && !resizeNeedsRender) {
         const sPace = stateRef.current;
         if (sPace) {
           const stepDt = Math.min(4, rawDt);
@@ -1401,6 +1425,7 @@ export function RaceScreen(props: {
         stepRace(s, inputRef.current, sub);
       accumulator = 0;
       const quality = effQuality;
+      resizeNeedsRender = false;
       if (renderer) {
         renderer.setQuality(quality);
         renderer.render(s, dt);
@@ -1586,12 +1611,23 @@ export function RaceScreen(props: {
         : previewQuality === "light" ? 0.95
         : previewQuality === "pretty" ? 1.8
         : previewQuality === "normal" ? 1.1 : 1.35;
-      canvas.width = Math.round(Math.min(w, 620) * scale);
-      canvas.height = Math.round(230 * scale);
+      // 実寸の縦横比を表示（親の幅×230）とそろえる。
+      // 幅だけ620で頭打ちにすると広い窓でモデルが横に
+      // 伸びた（検査78巡目）
+      const sized = kartPreviewSize(w, scale);
+      canvas.width = sized.width;
+      canvas.height = sized.height;
       canvas.style.width = "100%";
       canvas.style.height = "230px";
     };
     resize();
+    // ガレージ表示中の窓幅変更にも実寸を追従させる。
+    // 以前は開いたときの1回だけで、幅を変えると古い
+    // 実寸が引き伸ばされて見えた
+    const ro = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(resize) : null;
+    if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
+    let lastPreviewDpr = window.devicePixelRatio || 1;
     let raf = 0;
     let last = 0;
     let visible = true;
@@ -1603,6 +1639,12 @@ export function RaceScreen(props: {
     io?.observe(canvas);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      // ズーム・別モニタ移動で画素比だけ変わっても追従
+      const dprNow = window.devicePixelRatio || 1;
+      if (dprNow !== lastPreviewDpr) {
+        lastPreviewDpr = dprNow;
+        resize();
+      }
       // the garage opens on the course list with this
       // model far below the fold; rendering it unseen
       // was the garage's whole frame cost in 普通
@@ -1629,6 +1671,7 @@ export function RaceScreen(props: {
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
+      ro?.disconnect();
       io?.disconnect();
       preview.dispose();
     };
