@@ -176,9 +176,16 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [phase, setPhase] = useState<"pick" | "shown">("pick");
   const [msg, setMsg] = useState("残すカードをタップして、交換しよう");
   const doneRef = useRef(false);
+  // round 58: the exchange button only swaps away after
+  // the re-render, so a same-tick double press (or rapid
+  // presses queued on a slow device) ran exchange twice
+  // and added the gained score twice. Keyed by round.
+  const exchangedRoundRef = useRef(0);
   const hint = power >= 2 && phase === "pick" ? pokerHoldHint(hand) : new Set<number>();
 
   const exchange = () => {
+    if (exchangedRoundRef.current === round) return;
+    exchangedRoundRef.current = round;
     let rest = deck.slice(10);
     const draw = () => {
       const c = rest[0] as Card;
@@ -433,12 +440,17 @@ export function HighLowGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [revealed, setRevealed] = useState<Card | null>(null);
   const [msg, setMsg] = useState("次のカードは大きい？ 小さい？");
   const doneRef = useRef(false);
+  // round 58: revealed is state, so a same-tick double
+  // guess passed the guard twice and queued two advance
+  // timers, skipping a round. Keyed by round.
+  const guessedRoundRef = useRef(0);
   const current = deck[pos] as Card;
   const val = (r: number) => (r === 1 ? 14 : r);
   const higherPct = Math.round(((14 - val(current.rank)) / 13) * 100);
 
   const guess = (higher: boolean) => {
-    if (revealed) return;
+    if (revealed || guessedRoundRef.current === round) return;
+    guessedRoundRef.current = round;
     const nextCard = deck[pos + 1] as Card;
     const diff = val(nextCard.rank) - val(current.rank);
     const correct = diff === 0 || (higher ? diff > 0 : diff < 0);
@@ -711,6 +723,10 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [score, setScore] = useState(0);
   const [msg, setMsg] = useState("回して、タイミングよく止めよう");
   const doneRef = useRef(false);
+  // round 58: spinning is state; a same-tick double start
+  // spent two spins, and stopping two reels in one tick
+  // overwrote the first stop. The ref moves synchronously.
+  const spinningRef = useRef<boolean[]>([false, false, false]);
   const anySpinning = spinning.some(Boolean);
 
   useEffect(() => {
@@ -723,15 +739,17 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
   }, [anySpinning, spinning, power]);
 
   const startSpin = () => {
-    if (anySpinning || spinsLeft <= 0) return;
+    if (spinningRef.current.some(Boolean) || spinsLeft <= 0) return;
+    spinningRef.current = [true, true, true];
     setSpinsLeft((n) => n - 1);
     setSpinning([true, true, true]);
     setMsg("止めたいリールをタップ！");
   };
 
   const stopReel = (i: number) => {
-    if (!spinning[i]) return;
-    const next = spinning.map((v, j) => (j === i ? false : v));
+    if (!spinningRef.current[i]) return;
+    const next = spinningRef.current.map((v, j) => (j === i ? false : v));
+    spinningRef.current = next;
     setSpinning(next);
     if (next.some(Boolean)) return;
     const syms = reels.map((r) => SLOT_SYMBOLS[r] as string);

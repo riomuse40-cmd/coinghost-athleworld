@@ -2514,16 +2514,29 @@ export function DiceGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [flash, setFlash] = useState("");
   const doneRef = useRef(false);
   const scoreRef = useRef(0);
+  // round 58: rolled/rerolls are state, so a same-tick
+  // double confirm added the hand's points twice, and a
+  // double reroll at one reroll left drove the counter
+  // negative. Both guards move synchronously in refs.
+  const confirmedRoundRef = useRef(0);
+  const rerollsRef = useRef(maxRerolls);
 
   const roll = () => {
+    if (confirmedRoundRef.current === round && rolled) return;
+    if (rolled) {
+      if (rerollsRef.current <= 0) return;
+      rerollsRef.current -= 1;
+      setRerolls(rerollsRef.current);
+    }
     setDice((prev) =>
       prev.map((d, i) => (rolled && held[i] ? d : 1 + Math.floor(Math.random() * 6))));
-    if (rolled) setRerolls((r) => r - 1);
     setRolled(true);
     setFlash("");
   };
   const confirm = () => {
     if (!rolled || doneRef.current) return;
+    if (confirmedRoundRef.current === round) return;
+    confirmedRoundRef.current = round;
     const hand = diceHand(dice);
     const gained = hand.pts + power * 14;
     scoreRef.current += gained;
@@ -2540,6 +2553,7 @@ export function DiceGame({ perf, power, fee, onFinish }: CardGameProps) {
     setFlash(`${hand.name} +${gained}点。次の回戦へ`);
     setRound(round + 1);
     setHeld([false, false, false, false, false]);
+    rerollsRef.current = maxRerolls;
     setRerolls(maxRerolls);
     setRolled(false);
   };

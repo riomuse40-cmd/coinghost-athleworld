@@ -191,7 +191,11 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
     if (cashedAt !== null) {
       const gain = Math.floor(s.bet * cashedAt);
       const net = gain - s.bet;
-      setChips((c) => c + gain);
+      // round 58: keep the ref in step synchronously, so
+      // a settle pressed in the same tick as landing
+      // cannot settle the pre-gain chips shown on screen
+      chipsRef.current += gain;
+      setChips(chipsRef.current);
       setLastNet(net);
       setPhase("cashed");
       setMsg(`${cashedAt.toFixed(2)}倍で降りた！ +${net}点（墜落点は${crashAt.toFixed(2)}倍だった）`);
@@ -216,7 +220,8 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
       setMsg("賭け点が持ち点に合っていない。賭け点を直そう");
       return;
     }
-    setChips((c) => c - b);
+    chipsRef.current -= b;
+    setChips(chipsRef.current);
     // crash point from crashPointFor: always past 1.02x
     // before it can fall; payout power nudges the point
     // a little further out.
@@ -420,7 +425,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
           aria-label={`精算して持ち点${chips}点を得点にする`}
           className={btnCls(perf)}
           disabled={flying}
-          onClick={() => settle(chips)}
+          onClick={() => settle(chipsRef.current)}
         >
           精算
         </button>

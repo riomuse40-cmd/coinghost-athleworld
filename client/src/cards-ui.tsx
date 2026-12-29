@@ -779,7 +779,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
     deck: shuffledDeck(),
     mine: [] as Card[],
     dealer: [] as Card[],
-    phase: "bet" as "bet" | "play" | "dealer" | "result" | "done",
+    phase: "bet" as "bet" | "play" | "wait" | "dealer" | "result" | "done",
     bet: 100,
     msg: "1回戦。賭け点を選んでカードを配ろう",
   });
@@ -811,6 +811,11 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const settle = useCallback(() => {
     const s = st.current;
+    // round 58: settle exactly once per round. Rapid
+    // hit/stand/double presses used to queue several
+    // settle timers while the phase still read "play",
+    // and each one added the gain again.
+    if (s.phase === "result" || s.phase === "done") return;
     const mine = bjValue(s.mine);
     const dealer = bjValue(s.dealer);
     const bonus = 1 + power * 0.07;
@@ -863,6 +868,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const dealerPlay = useCallback(() => {
     const s = st.current;
+    if (s.phase !== "play" && s.phase !== "wait") return;
     s.phase = "dealer";
     s.msg = "ディーラーの番";
     setTick((v) => v + 1);
@@ -884,10 +890,12 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
     if (s.phase !== "play") return;
     s.mine.push(s.deck.shift() as Card);
     if (bjValue(s.mine) > 21) {
+      s.phase = "wait";
       s.msg = "バーストした…";
       setTick((v) => v + 1);
       later(settle, 800);
     } else if (bjValue(s.mine) === 21) {
+      s.phase = "wait";
       setTick((v) => v + 1);
       later(dealerPlay, 500);
     } else {
@@ -901,6 +909,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
     s.points -= s.bet;
     s.bet *= 2;
     s.mine.push(s.deck.shift() as Card);
+    s.phase = "wait";
     setTick((v) => v + 1);
     later(() => {
       if (bjValue(s.mine) > 21) settle();

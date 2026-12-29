@@ -160,12 +160,24 @@ function BetPicker(props: {
   );
 }
 
-function CashOut(props: { perf: boolean; chips: number; onCashOut: () => void }) {
+function CashOut(props: {
+  perf: boolean; chips: number; onCashOut: () => void;
+  // round 58: while a stake is in flight (reels turning,
+  // race running, card drawing) the chips on screen are
+  // already minus the stake and the payout has not
+  // landed, so settling then would forfeit the pending
+  // payout and the settled score would not match the
+  // chips shown a moment later. The button waits.
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
-      aria-label={`精算する（持ち点${props.chips}点が得点になる）`}
-      className={`rounded-2xl bg-[#2e7d32] px-6 py-3 font-black text-white active:scale-[0.98] ${
+      disabled={props.disabled}
+      aria-label={props.disabled
+        ? "精算は今の勝負が終わってから"
+        : `精算する（持ち点${props.chips}点が得点になる）`}
+      className={`rounded-2xl bg-[#2e7d32] px-6 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
         props.perf ? "text-[22px]" : "text-[20px]"
       }`}
       onClick={props.onCashOut}
@@ -235,6 +247,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const cashOut = () => {
     if (doneRef.current) return;
+    if (stateRef.current.spinning) { setFlash("今の勝負が終わってから精算しよう"); return; }
     doneRef.current = true;
     const c = stateRef.current.chips;
     onFinish(c, Math.min(1, c / 2500),
@@ -382,7 +395,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
         >
           {auto ? "オート停止" : "オート開始（速い）"}
         </button>
-        <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
+        <CashOut perf={perf} chips={chips} onCashOut={cashOut} disabled={spinning} />
       </div>
       <Msg perf={perf}>持ち点1000点で参加費とトントン。増やして精算しよう</Msg>
     </div>
@@ -664,6 +677,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const cashOut = () => {
     if (doneRef.current) return;
+    if (stateRef.current.spinning) { setFlash("今の勝負が終わってから精算しよう"); return; }
     doneRef.current = true;
     const c = stateRef.current.chips;
     onFinish(c, Math.min(1, c / 2500),
@@ -815,7 +829,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
         >
           {auto ? "オート停止" : "オート開始（速い）"}
         </button>
-        <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
+        <CashOut perf={perf} chips={chips} onCashOut={cashOut} disabled={spinning} />
       </div>
       <Msg perf={perf}>数字は1〜36だけ。0はないから、赤黒・大小・偶数奇数は全部ちょうど半分</Msg>
     </div>
@@ -855,6 +869,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const cashOut = () => {
     if (doneRef.current) return;
+    if (stateRef.current.racing) { setFlash("今の勝負が終わってから精算しよう"); return; }
     doneRef.current = true;
     const c = stateRef.current.chips;
     onFinish(c, Math.min(1, c / 2500),
@@ -996,7 +1011,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
         >
           {auto ? "オート停止" : "オート開始（速い）"}
         </button>
-        <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
+        <CashOut perf={perf} chips={chips} onCashOut={cashOut} disabled={racing} />
       </div>
     </div>
   );
@@ -1028,6 +1043,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const cashOut = () => {
     if (doneRef.current) return;
+    if (stateRef.current.spinning) { setFlash("今の勝負が終わってから精算しよう"); return; }
     doneRef.current = true;
     const c = stateRef.current.chips;
     onFinish(c, Math.min(1, c / 2500),
@@ -1161,7 +1177,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
         >
           {auto ? "オート停止" : "オート開始（速い）"}
         </button>
-        <CashOut perf={perf} chips={chips} onCashOut={cashOut} />
+        <CashOut perf={perf} chips={chips} onCashOut={cashOut} disabled={spinning} />
       </div>
     </div>
   );
@@ -1428,6 +1444,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const cashOut = () => {
     if (doneRef.current) return;
+    if (stateRef.current.busy) { setFlash("今の勝負が終わってから精算しよう"); return; }
     doneRef.current = true;
     const c = stateRef.current.chips;
     onFinish(c, Math.min(1, c / 2500),
@@ -1592,6 +1609,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   const cashOut = () => {
     if (doneRef.current) return;
+    if (stateRef.current.playing) { setFlash("今の勝負が終わってから精算しよう"); return; }
     doneRef.current = true;
     const c = stateRef.current.chips;
     onFinish(c, Math.min(1, c / 2500),
