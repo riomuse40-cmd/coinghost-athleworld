@@ -791,6 +791,7 @@ export function RaceScreen(props: {
     // 詰まってコールバック自体が数秒空くと、空けるたびに
     // 次の間合いが延びて二度と描かなくなるため
     let paceArmed = false;
+    let lastRenderFrameAt = 0;
     let accumulator = 0;
     let hudTimer = 0;
     let fpsEma = 60;
@@ -946,14 +947,39 @@ export function RaceScreen(props: {
         paceUntil = nowMs + kartRenderPaceWaitMs(heavyMs);
         paceArmed = false;
       }
-      if (nowMs < paceUntil) return;
+      // 間合いは描画だけ空ける。走行の計算まで止めると、
+      // 重いコマが続く端末では間合い1.5秒ごとに0.066秒
+      // しか進まず、カウントダウンだけで1分かかる
+      // スローモーションになる（2026-12-29ユーザー判定
+      // 「カートレースが超バグってる」、実画面で再現）。
+      // 間合い中も実時間ぶん（上限0.5秒）だけ走行を
+      // 進め、描画と画質調整だけ次のコマへ回す。
+      if (nowMs < paceUntil) {
+        const sPace = stateRef.current;
+        if (sPace) {
+          const stepDt = Math.min(0.5, rawDt);
+          const subCount = Math.max(1,
+            Math.ceil(stepDt / (1 / 60)));
+          const sub = stepDt / subCount;
+          for (let i = 0; i < subCount; i++)
+            stepRace(sPace, inputRef.current, sub);
+        }
+        return;
+      }
       const frameStartAt = performance.now();
       const dt = Math.min(0.066, rawDt);
-      if (rawDt > 0 && rawDt < 0.25) {
+      // 表示コマ数は実際に描いたコマの間隔で数える。
+      // 間合い中のrAF間隔（約16ミリ秒）で数えると、
+      // 描画が1コマ/秒でも「60コマ/秒」と出てしまう
+      // （2026-12-29実画面）。
+      const renderDt = lastRenderFrameAt > 0
+        ? (nowMs - lastRenderFrameAt) / 1000 : rawDt;
+      lastRenderFrameAt = nowMs;
+      if (renderDt > 0) {
         const emaK = effQuality === "performance" ||
           effQuality === "light" ? 0.14 : 0.06;
-        fpsEma += (1 / rawDt - fpsEma) * emaK;
-        frameMsEma += (rawDt * 1000 - frameMsEma) * emaK;
+        fpsEma += (1 / renderDt - fpsEma) * emaK;
+        frameMsEma += (renderDt * 1000 - frameMsEma) * emaK;
       }
       // adaptive resolution: shrink before dropping
       // frames, proportionally to how badly they miss;
@@ -1035,7 +1061,11 @@ export function RaceScreen(props: {
       // and the whole view juddered (user 2026-12-23).
       // Equal substeps keep drift/boost timing steady while
       // every frame moves the kart by the same amount.
-      accumulator = Math.min(dt, 4 / 60);
+      // The step cap is 0.5s of real time, not 4/60: on a
+      // device whose render blocks for seconds, capping at
+      // 4/60 discarded almost all elapsed time and the
+      // whole race ran in slow motion (2026-12-29).
+      accumulator = Math.min(rawDt, 0.5);
       const subCount = Math.max(1, Math.ceil(accumulator / (1 / 60)));
       const sub = accumulator / subCount;
       for (let i = 0; i < subCount; i++)
