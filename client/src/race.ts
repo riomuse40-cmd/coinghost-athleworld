@@ -1843,11 +1843,16 @@ export function stepRace(s: RaceState, input: RaceInput, dtRaw: number) {
   // drift side for as long as the drift button is
   // held, and counter-steering outweighs that pull,
   // so the arc can be widened or reversed by hand.
+  // ジャンプ台の空中では操舵できない（検査33巡目:
+  // 半分効いていたのを0にした）。滑空（カイト）は
+  // 空中でも操舵できる別物。ドリフトの横滑り自体は
+  // 慣性として残るが、スティック入力は空中で無効。
+  const airSteer = p.airT > 0 && !p.gliding ? 0 : steer;
   const latAccel = p.drifting
-    ? (p.driftDir * 3.6 + steer * 4.8) * speedLat *
+    ? (p.driftDir * 3.6 + airSteer * 4.8) * speedLat *
       (0.85 + 0.15 * grip) / Math.sqrt(me.weight)
-    : steer * 8.8 * speedLat * handling /
-      Math.sqrt(me.weight) * (p.airT > 0 ? 0.5 : 1);
+    : airSteer * 8.8 * speedLat * handling /
+      Math.sqrt(me.weight);
   // the stick cannot push sideways speed past what
   // the tires / kite can carry; inertia already past
   // the cap (a boost fading, a bump) is left alone

@@ -952,12 +952,13 @@ export function RaceScreen(props: {
       // しか進まず、カウントダウンだけで1分かかる
       // スローモーションになる（2026-12-29ユーザー判定
       // 「カートレースが超バグってる」、実画面で再現）。
-      // 間合い中も実時間ぶん（上限0.5秒）だけ走行を
+      // 間合い中も実時間ぶん（上限4秒。描画が数秒止まる
+      // 端末でも実時間を捨てない。検査33巡目）だけ走行を
       // 進め、描画と画質調整だけ次のコマへ回す。
       if (nowMs < paceUntil) {
         const sPace = stateRef.current;
         if (sPace) {
-          const stepDt = Math.min(0.5, rawDt);
+          const stepDt = Math.min(4, rawDt);
           const subCount = Math.max(1,
             Math.ceil(stepDt / (1 / 60)));
           const sub = stepDt / subCount;
@@ -1061,11 +1062,14 @@ export function RaceScreen(props: {
       // and the whole view juddered (user 2026-12-23).
       // Equal substeps keep drift/boost timing steady while
       // every frame moves the kart by the same amount.
-      // The step cap is 0.5s of real time, not 4/60: on a
+      // The step cap is 4s of real time, not 4/60: on a
       // device whose render blocks for seconds, capping at
-      // 4/60 discarded almost all elapsed time and the
-      // whole race ran in slow motion (2026-12-29).
-      accumulator = Math.min(rawDt, 0.5);
+      // 4/60 (then 0.5s) discarded elapsed time and the
+      // whole race ran in slow motion (2026-12-29, round
+      // 33). stepRace costs ~0.02ms, so 240 substeps of
+      // catch-up are ~5ms — real time is never discarded
+      // for any frame a player can actually sit through.
+      accumulator = Math.min(rawDt, 4);
       const subCount = Math.max(1, Math.ceil(accumulator / (1 / 60)));
       const sub = accumulator / subCount;
       for (let i = 0; i < subCount; i++)

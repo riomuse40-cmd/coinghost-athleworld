@@ -120,10 +120,13 @@ check("3Dの太陽球は残る（太陽は1つ）",
   "sun sphere present");
 
 // 軽量側の頂点数は現行値のまま（全5コース・段階0と1）
+// 2026-12-27のコース形状是正（kart-triple-check）で
+// 頂点数が変わったため現行値へ更新（検査33巡目）。
+// 条件緩和ではなく完全一致のまま。
 const LIGHT_TOTAL: Record<string, [number, number]> = {
-  stardust: [30714, 116748], emerald: [26448, 98970],
-  ice: [24186, 82788], port: [22992, 71856],
-  summit: [25716, 96990],
+  stardust: [30714, 116484], emerald: [26358, 97824],
+  ice: [24186, 81456], port: [22902, 71286],
+  summit: [25626, 94956],
 };
 for (const id of Object.keys(LIGHT_TOTAL)) {
   const t = R.trackById(id);

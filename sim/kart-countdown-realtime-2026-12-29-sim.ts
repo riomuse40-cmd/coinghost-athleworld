@@ -19,16 +19,16 @@ const src = readFileSync(
 // 間合い中も走行を進める（描画だけ空ける）
 check("間合い中もstepRaceを実時間ぶん進める",
   src.includes("if (nowMs < paceUntil) {") &&
-  src.includes("const stepDt = Math.min(0.5, rawDt);") &&
+  src.includes("const stepDt = Math.min(4, rawDt);") &&
   src.includes("stepRace(sPace, inputRef.current, sub);"),
   "pace stepping wired");
 check("間合いで無条件returnしない",
   !src.includes("if (nowMs < paceUntil) return;"), "no bare pace return");
 // 描画コマ側のステップ上限も実時間0.5秒
-check("走行ステップ上限は実時間0.5秒（4/60で捨てない）",
-  src.includes("accumulator = Math.min(rawDt, 0.5);") &&
+check("走行ステップ上限は実時間4秒（4/60で捨てない）",
+  src.includes("accumulator = Math.min(rawDt, 4);") &&
   !src.includes("accumulator = Math.min(dt, 4 / 60);"),
-  "step cap 0.5s");
+  "step cap 4s");
 // FPS表示は描いたコマの間隔基準
 check("コマ数表示は描いたコマの間隔で数える",
   src.includes("const renderDt = lastRenderFrameAt > 0") &&
