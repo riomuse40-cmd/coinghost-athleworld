@@ -6855,11 +6855,17 @@ export const EXPLORE_REWARDS: ExploreReward[] = (() => {
         name: `${weaponName}の強化石`,
         desc: `${weaponName}の段階 +3`,
         x: S + 11830, y: F - 990, xOff: 11830, h: 990 },
+      // 大きな強化石の高さ (2026-12-29 検査28巡目):
+      // h1020では行き止まり棚（h900）に立った狐の中心
+      // （h922）から98pxで取得判定96pxの外にあり、全40報酬
+      // で唯一、棚に立っても跳ばないと取れなかった。
+      // 1つ目の強化石と同じ棚から90px（h990）に揃える。
+      // 効果・段階・取得判定は不変
       { id: `explore-w${id}-2`, floor: id, tier: 2, kind: "weapon",
         weaponId, weaponLv: 3,
         name: `${weaponName}の大きな強化石`,
         desc: `${weaponName}の段階 +3`,
-        x: S + 17370, y: F - 1020, xOff: 17370, h: 1020 },
+        x: S + 17370, y: F - 990, xOff: 17370, h: 990 },
     );
   }
   return out;
