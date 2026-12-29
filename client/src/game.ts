@@ -10454,11 +10454,14 @@ export function buildWorld(): Scene {
       // 集いの広間 on floor 1's LEFT side: the authored
       // floor shifts east by HALL_W and the facilities
       // stand in the freed west wing, left to right —
-      // 帽子と服装の棚, ショップ, 取引所, 試し跳びの庭 — at a
-      // 220px pitch. Bodies and name plates clear each
-      // other by 90px+, the practice door's plate ends
-      // ~290px west of the workshop, and the
-      // workshop gallery starts east of every plate.
+      // 決闘場140, ショップ360, 星屑グランプリ474,
+      // 取引所624, 案内広場800, 遊び広場1020,
+      // ギャンブルホール1240 — and 試し跳びの庭1500 at
+      // the workshop's west edge (cg-hall-doors-r31:
+      // plates, bodies and the 56px near radius all clear
+      // each other, tightest 2px between ショップ and
+      // 星屑グランプリ; a fresh fox sees six of the eight,
+      // the duel gate and the garden stay hidden).
       shiftFrom(mark, HALL_W);
       ground(0, F, HALL_W);
       solids.push({
@@ -10475,36 +10478,33 @@ export function buildWorld(): Scene {
         // (378..570); at 624 the plates clear by 2px and
         // the board body still clears the practice door
         { x: 624, y: F, label: "取引所", prompt: "取引所を開く", kind: "trade" },
+        // the practice garden at the workshop's west edge,
+        // shown only once unlocked: its plate (~1415..1585)
+        // clears the gamble plate (~1133..1347) and the
+        // lower workshop row's first block (starts 1686);
+        // its fence (1444..1556) clears the cloud step
+        // below (ends 1440) by 4px
         { x: 1500, y: F, label: "試し跳びの庭", prompt: "練習場へ行く", kind: "practice" },
-      // the coin-play corner east of the practice door:
-        // its plate (~950..1090) clears the practice plate
-        // (~716..884)
+        // the coin-play corner: its plate (~957..1083)
+        // clears the guide board west of it and the
+        // gamble facade east of it
         { x: 1020, y: F, label: "遊び広場", prompt: "遊び広場でコインを使って遊ぶ", kind: "play" },
         // the gamble hall is a building of its own east of
-        // the plaza (v31 widened the hall by 220px for it):
-        // its plate (~1170..1310) clears the plaza plate and
-        // the workshop starts past HALL_W
+        // the plaza: its plate (~1133..1347) clears the
+        // plaza plate and its facade (ends 1323) clears
+        // the cloud step (starts 1330) by 7px
         { x: 1240, y: F, label: "ギャンブルホール", prompt: "ギャンブルホールに入る（台を選んで賭ける）", kind: "gamble" },
-        // the second duel gate, east of the gamble hall at
-        // the workshop's west edge: it appears only after
-        // floor 3's duel gate has been found (hallDuel), so
-        // a fox who found the arena can re-enter from floor
-        // 1. Its plate (~1447..1553) clears the gamble plate
-        // (ends ~1310) and the lower workshop row's first
-        // card (starts ~1656); its body (1456..1544) clears
-        // the gamble facade (ends ~1323) and the first
-        // lower block (starts 1686)
         { x: 800, y: F, label: "案内広場", prompt: "案内広場で遊んで覚える", kind: "guide" },
       );
       // a cloud step up to the workshop galleries: floor 1
       // has no air jump yet, and hopping up via a block top
       // (head-butting it on the way) was the only route to
       // the upper perks. Step -> gallery -> gallery, each
-      // rise a plain jump. The step sits west of the floor-1
-      // duel gate (body from 1456, plate bottom at F-153):
-      // 1330..1440 clears the gamble facade (ends ~1323),
-      // the gate body and its plate, and still overlaps the
-      // gallery's west end (1424) for the hop up.
+      // rise a plain jump. The step sits west of the
+      // practice garden fence (from 1444):
+      // 1330..1440 clears the gamble facade (ends 1323)
+      // by 7px and the fence by 4px, and still overlaps
+      // the gallery's west end (1424) for the hop up.
       routeTag = "施設";
       plat(1330, F - 150, 110, "cloud");
     } else {
