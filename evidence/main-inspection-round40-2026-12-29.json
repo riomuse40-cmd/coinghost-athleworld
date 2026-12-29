@@ -1,0 +1,40 @@
+{
+ "packet": "main-inspection-round40-2026-12-29",
+ "date": "2026-12-29",
+ "category": "main",
+ "spec": "SPEC-2026-12-24.3",
+ "screens": [
+  "390-settings-open.png",
+  "390-settings-slot2.png",
+  "390-tower.png",
+  "390-map.png",
+  "desktop-title.png",
+  "desktop-map.png"
+ ],
+ "settings": "390幅でタイトルから設定を開き、画質を自動→軽量、セーブスロット1→2（新規開始）、音量100→40%に変更して閉じ、再び開けてスロット2・音量40%保持を確認（390-settings-open/slot2）。技の入切は新規状態では所持技がなく項目自体が出ないため実画面未確認、simで設定定義の存在のみ固定",
+ "tower_map": "390幅で塔へ入り150枚・ミニマップ・HUD被りなし（390-tower）、地図を開き全体図とミニマップの地形形状・現在地一致（390-map）。通常幅タイトル未開放漏れなし（desktop-title）、Mキーで地図を開き全体図/ミニマップ一致（desktop-map）",
+ "locked": "新規状態で決闘・転生表示なし、ショップは？？？（通常幅・390幅とも）",
+ "sim": "sim40 ALL PASS 12件（壊した入力で赤6件含む）: 周回基礎27/405/1800/10500/33000/90000・影狐55%系列・祭壇3,000万×7、登り6本・探索32区間・全階技名指し、新規150枚未開放、入口実入力歩行跳躍で床下貫通なし（x343->1690,maxY656）、カメラ見える範囲パラメータ全階同一、設定定義存在",
+ "core": "run-checks.py core --category main PASS（変更ファイル指定）",
+ "ai": {
+  "inspect": "検査AI5社試行: NVIDIA・Groq・Z.ai回答、SiliconFlow・Cohereはエラーで未達（5社未達と明記）",
+  "stage": "ステージ案3社試行: Groqのみ回答、Gemini・Cohereはエラーで未達（3社未達と明記）。本体是正が要る失点はなく案は未採用"
+ },
+ "fix": "本体是正なし（失点なし）。sim40新規追加のみ。経済定数・価格・配当・セーブ形式・カメラ不変",
+ "publish": "sim40とevidenceをMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpushし配信JS・トップ・/healthz実物確認（結果はqueue記録）",
+ "unverified": [
+  "実セーブ設定",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定",
+  "検査AI5社",
+  "ステージ案3社",
+  "技入切の実画面（所持技なし）",
+  "全階登り・周回・探索の今巡実入力通し（各sim合格を土台とし今巡は入口実入力+数値固定）"
+ ],
+ "scoring": "採点していない。全カテゴリ100点は名乗らない"
+}
