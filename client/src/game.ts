@@ -480,7 +480,10 @@ export function seasonWindow(date: Date):
 // out, failures back off exponentially, and the status
 // line always matches the real state.
 export function onlineRetryDelay(failures: number): number {
-  const n = Math.max(0, Math.min(10, Math.floor(failures)));
+  // cg-round51: a non-finite count made the delay NaN and
+  // the retry timer never fired
+  const n = Math.max(0, Math.min(10,
+    Number.isFinite(failures) ? Math.floor(failures) : 0));
   return Math.min(30000, 1000 * 2 ** n);
 }
 export type OnlineStatus = "off" | "connecting" | "online" | "error";
@@ -18157,6 +18160,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.state = "play";
     this.projectiles = [];
     this.swings = [];
+    // cg-round51: shots/hits queued in the previous match
+    // must never be sent as this match's first heartbeat
+    this.shotQueue = [];
+    this.hitQueue = [];
     this.pvpHp = this.myMaxHp();
     this.matchKills.clear();
     this.myMatchKills = 0;
@@ -18340,15 +18347,15 @@ if ((this.save.quality === "auto" || this.normal) &&
   // The spectator never registers as a fighter (presence
   // reports inArena=false), cannot fire or be hit, and the
   // camera follows the two fighters' midpoint.
-  enterSpectate(mapSel = 0) {
-    if (!this.duelUnlocked()) { this.duelLockedToast(); return; }
+  enterSpectate(mapSel = 0): boolean {
+    if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
     // cg-round47: re-entering spectate from the stands used
     // to overwrite the return point with the seat itself,
     // stranding the fox in the arena on leave; keep the
     // original way back
     const reseat = this.spectating;
     if (this.inArena && this.arenaMode !== "spectate" &&
-        !this.leaveArena()) return; // locked in a match
+        !this.leaveArena()) return false; // locked in a match
     this.applyArenaMap(this.resolveArenaMap(mapSel));
     this.hallAt = 0; // 前の試合・観戦の自動復帰タイマーは持ち越さない
     this.arenaMode = "spectate";
@@ -18371,6 +18378,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.state = "play";
     this.projectiles = [];
     this.swings = [];
+    this.shotQueue = []; // cg-round51: no stale shots in the stands
+    this.hitQueue = [];
     // a seat on the left top tier of the chosen map,
     // facing the pit
     const seatYOff = Math.min(...this.arenaMap().spawnPoints
@@ -18392,6 +18401,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.toast("観戦中。ドラッグや矢印キーでカメラ移動、ホイールでズーム、Tabで選手を追える。下のボタンでロビーへ戻れる");
     this.sfx("start");
     this.emitHud();
+    return true;
   }
   get spectating(): boolean {
     return this.inArena && this.arenaMode === "spectate";
@@ -18846,10 +18856,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!this.inArena) return; // 既に出ているなら何もしない
     this.inArena = false;
     this.equalStats = false;
+    this.weaponRule = "all"; // cg-round51: rule ends with the match
     this.randomWeapon = "";
     this.bots = [];
     this.projectiles = [];
     this.swings = [];
+    this.shotQueue = [];
+    this.hitQueue = [];
     this.mouseFire = false;
     this.px = 470;
     this.py = HUB_Y - PH;
@@ -19098,10 +19111,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.hallAt = 0;
     this.inArena = false;
     this.equalStats = false;
+    this.weaponRule = "all"; // cg-round51: rule ends with the match
     this.randomWeapon = "";
     this.bots = [];
     this.projectiles = [];
     this.swings = [];
+    // cg-round51: unsent shots/hits belong to the match
+    // just left; sending them from the lobby or the next
+    // match would register fire nobody just made
+    this.shotQueue = [];
+    this.hitQueue = [];
     this.mouseFire = false;
     this.px = this.arenaReturn.x;
     this.py = this.arenaReturn.y;

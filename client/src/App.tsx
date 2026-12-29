@@ -2987,19 +2987,25 @@ export function App() {
       showToast("共有版では観戦はできない。機械戦を見てみてね");
       return;
     }
-    setMapPanel(false);
-    mapPausedGameRef.current = false;
-    setLobbyPanel(null);
-    lobbyPausedRef.current = false;
     if (!startedRef.current) startRef.current();
     gameRef.current?.setPaused(false);
     // 観戦状態にしてからロビーを閉じる。案内広場から来た
     // 場合の戻りは観戦中として保留され、観戦をやめて
-    // ロビーを閉じたときに案内広場へ戻る
-    gameRef.current?.enterSpectate(arenaMapSel);
+    // ロビーを閉じたときに案内広場へ戻る。試合中で抜け
+    // られないときはロビーを閉じずに留まる（51巡目）
+    const ok = gameRef.current?.enterSpectate(arenaMapSel);
+    if (!ok) {
+      if (onlinePanelRef.current || mapPanel)
+        gameRef.current?.setPaused(true);
+      return;
+    }
+    setMapPanel(false);
+    mapPausedGameRef.current = false;
+    setLobbyPanel(null);
+    lobbyPausedRef.current = false;
     closeOnline();
     gameRef.current?.setPaused(false);
-  }, [closeOnline, arenaMapSel, showToast]);
+  }, [closeOnline, arenaMapSel, showToast, mapPanel]);
   const startOnlineBattle = useCallback(
     (mode: ArenaMode = "online", teamSize = 2) => {
       if (shareModeRef.current) {
