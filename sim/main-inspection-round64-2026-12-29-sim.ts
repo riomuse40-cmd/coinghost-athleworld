@@ -129,11 +129,15 @@ check("wire-persist-mirror-throttle",
   appSrc.includes("(!soft || Date.now() - mirrorAt.current > 1500)") &&
   appSrc.includes("saveWriteBlockedRef.current &&") &&
   gameSrc.includes("this.cb.onSave(this.save, soft)"));
-// 離席精算は通常起動・スロット切替とも鏡像へ一度だけ足し、
-// savedAtを今にして二重精算を止める
+// 離席精算は通常起動・スロット切替とも鏡像保存以降だけを
+// 一度だけ足し、savedAtを今にして二重精算を止める
+// （round65: サーバー全額加算は重複するため applyMirrorOffline
+// へ置換。判定は緩めず新経路の両経路配線を固定する）
 check("wire-offline-unified",
-  (appSrc.match(/addCoinsLog10To\(/g) ?? []).length >= 2 &&
-  (appSrc.match(/save\.savedAt = Date\.now\(\);/g) ?? []).length >= 2);
+  (appSrc.match(/applyMirrorOffline\(save, Date\.now\(\)\)/g) ?? [])
+    .length === 2 &&
+  !appSrc.includes("setOffline(res.offlineAmount)") &&
+  gameSrc.includes("save.savedAt = now;"));
 check("wire-hide-flush", appSrc.includes('window.addEventListener("beforeunload", onHide)') &&
   appSrc.includes("writeSave(game.snapshotSave(), true)"));
 check("wire-away-poll", appSrc.includes("pollGhosts(true)") &&
