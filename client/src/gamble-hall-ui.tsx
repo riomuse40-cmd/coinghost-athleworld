@@ -35,6 +35,7 @@ import {
   initialGuideDetail, openGuideDetail, type GuideDetailState,
 } from "./play-guide";
 import { GuideSections } from "./play-guide-ui";
+import { guardHeldEnter, nextAutoState } from "./rapid-input";
 import {
 BingoGame, HorseRaceGame, PachinkoGame, PusherGame,
 RouletteGame, ScratchGame, WheelGame,
@@ -377,9 +378,19 @@ export function GambleHall(props: GambleHallProps) {
   // bet 145 and spun with no confirmation at all)
   const isAll = canBet && (betLog >= props.purseLog - 1e-9 ||
     (customLog === null && bet.kind === "share" && bet.share >= 1));
+  // 検査75巡目: オート中に賭け金を変えると、次の自動回転が
+  // 新しい額でそのまま賭けた。全ベットへ変えた場合は確認を
+  // 経ずに全額が賭かるため、賭け金の変更でオートを止める
+  const stopAutoOnBetChange = () => {
+    if (!stateRef.current.auto) return;
+    stateRef.current.auto = false;
+    setAuto(false);
+    setFlash("ベットを変えたのでオートを止めた");
+  };
   const applyBetText = () => {
     const parsed = parseBetInput(betText, props.purseLog);
     if (!parsed.ok) { setBetError(parsed.error); return; }
+    stopAutoOnBetChange();
     setCustomLog(parsed.log);
     setBetText(fmtLog10(parsed.log));
     setBetError("");
@@ -399,6 +410,7 @@ export function GambleHall(props: GambleHallProps) {
       setBetError(`所持金を超えている（所持 ${fmtLog10(props.purseLog)}枚）`);
       return;
     }
+    stopAutoOnBetChange();
     setCustomLog(next);
     setBetText(fmtLog10(next));
     setBetError("");
@@ -665,7 +677,7 @@ export function GambleHall(props: GambleHallProps) {
   customLogRef.current = customLog;
 
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
     if (next) spinRef.current();
@@ -706,8 +718,19 @@ export function GambleHall(props: GambleHallProps) {
       if (!stateRef.current.spinning)
         setFlash("タブを離れたのでオートを止めた");
     };
+    const onBlur = () => {
+      if (!stateRef.current.auto) return;
+      stateRef.current.auto = false;
+      setAuto(false);
+      if (!stateRef.current.spinning)
+        setFlash("画面を離れたのでオートを止めた");
+    };
     document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+    };
   }, []);
   useEffect(() => {
     if (!bigWin) return;
@@ -965,6 +988,7 @@ export function GambleHall(props: GambleHallProps) {
           aria-pressed={customLog === null && betIdx === i}
           className={chip(customLog === null && betIdx === i)}
           onClick={() => {
+            stopAutoOnBetChange();
             setBetIdx(i);
             setCustomLog(null);
             setBetError("");
@@ -1095,7 +1119,8 @@ export function GambleHall(props: GambleHallProps) {
   };
 
   return (
-    <div className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}>
+    <div className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}
+      onKeyDownCapture={guardHeldEnter}>
       {!perf && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_50%_0%,rgba(198,40,40,0.35),transparent_65%)]" />
       )}
@@ -1387,6 +1412,9 @@ export function GambleHall(props: GambleHallProps) {
                 setLeverPull(0);
               }}
               onKeyDown={(e) => {
+                // 押しっぱなしの自動リピートで精算のたびに
+                // 次の回転が始まらないよう、最初の1回だけ引く
+                if (e.repeat) return;
                 if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
                   e.preventDefault();
                   pullLever();

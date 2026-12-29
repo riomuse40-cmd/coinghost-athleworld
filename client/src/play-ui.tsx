@@ -32,6 +32,7 @@ AirHockeyGame, BaseballGame, BilliardsGame, BoxingGame,
 Connect4Game, HitBlowGame, SkiGame, SoccerPkGame,
 } from "./versus-games-ui";
 import { CrashGame, TightropeGame } from "./new-games-ui";
+import { guardHeldEnter } from "./rapid-input";
 import { stageFinish } from "./mini-stage";
 import { playGuideOf } from "./play-guide";
 import { GuideSections } from "./play-guide-ui";
@@ -699,6 +700,7 @@ export function PlayScreen(props: PlayScreenProps) {
       className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "mini-canvas-frame bg-[#0d2b26] text-white"}`}
       role="dialog"
       aria-label="遊び広場（厳選9種類のコイン遊び。ライバルと対戦してレートを上げ、コイン道具屋でコインの道具を買い、参加費を払って遊び、得点で報酬）"
+      onKeyDownCapture={guardHeldEnter}
     >
       <div className="cg-short-inner mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">

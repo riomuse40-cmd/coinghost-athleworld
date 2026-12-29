@@ -85,17 +85,31 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
     hiddenAt: 0, lastTick: 0,
   });
   useEffect(() => {
-    const onVisibility = () => {
+    // 検査75巡目: タブ非表示だけでなく、ウィンドウの
+    // フォーカス喪失（blur）でも飛行時計を止める。
+    // 見ていない間に倍率だけ進んで墜落しない
+    const onAway = () => {
       const s = st.current;
-      if (document.hidden) {
-        if (s.flying) s.hiddenAt = performance.now();
-      } else if (s.flying && s.hiddenAt > 0) {
+      if (s.flying && s.hiddenAt === 0) s.hiddenAt = performance.now();
+    };
+    const onBack = () => {
+      const s = st.current;
+      if (s.flying && s.hiddenAt > 0) {
         s.t0 = shiftCrashClock(s.t0, s.hiddenAt, performance.now());
         s.hiddenAt = 0;
       }
     };
+    const onVisibility = () => {
+      if (document.hidden) onAway(); else onBack();
+    };
     document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onAway);
+    window.addEventListener("focus", onBack);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onAway);
+      window.removeEventListener("focus", onBack);
+    };
   }, []);
   const audioRef = useRef<AudioContext | null>(null);
   const chipsRef = useRef(chips);

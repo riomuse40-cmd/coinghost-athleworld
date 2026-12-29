@@ -17,6 +17,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtShort } from "./game";
 import { ReelColumn } from "./reel";
 import type { CardGameProps } from "./cards-ui";
+import { nextAutoState } from "./rapid-input";
 
 // Round 50 (re-entry): leaving a seat unmounts the cabinet,
 // but its auto chain (interval/timeout) used to keep spinning
@@ -30,10 +31,21 @@ import type { CardGameProps } from "./cards-ui";
 function useSeatCleanup(
   doneRef: { current: boolean },
   stateRef: { current: { auto: boolean } },
+  setAuto: (v: boolean) => void,
 ) {
   useEffect(() => {
     doneRef.current = false;
+    // 検査75巡目: ウィンドウのフォーカスを失っても
+    // （タブは見えたまま別ウィンドウへ移る等）オートが
+    // 持ち点を消費し続けないよう止める。表示もそろえる
+    const onBlur = () => {
+      if (!stateRef.current.auto) return;
+      stateRef.current.auto = false;
+      setAuto(false);
+    };
+    window.addEventListener("blur", onBlur);
     return () => {
+      window.removeEventListener("blur", onBlur);
       doneRef.current = true;
       stateRef.current.auto = false;
     };
@@ -243,7 +255,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [streak, setStreak] = useState(0);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, spinning: false, auto: false });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -330,7 +342,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
   spinRef.current = spin;
 
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
     if (next) spinRef.current();
@@ -420,7 +432,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
     pops: [] as PPop[], feverUntil: 0, auto: true, strength: 1,
     launched: 0, jackpots: 0,
   });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -575,7 +587,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
   }, []);
 
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
   };
@@ -673,7 +685,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, spinning: false, auto: false, autoLeft: 0 });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -748,7 +760,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
   spinRef.current = spin;
 
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
     if (next) { stateRef.current.autoLeft = 30; spinRef.current(); }
@@ -865,7 +877,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, racing: false, auto: false, autoLeft: 0 });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -938,7 +950,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
   raceRef.current = race;
 
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
     if (next) { stateRef.current.autoLeft = 30; raceRef.current(); }
@@ -1039,7 +1051,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, spinning: false, auto: false, autoLeft: 0, angle: 0 });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1100,7 +1112,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
   const spinRef = useRef(spin);
   spinRef.current = spin;
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
     if (next) { stateRef.current.autoLeft = 30; spinRef.current(); }
@@ -1207,7 +1219,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
     coinsLeft: 100 + power * 12, score: 0, pile: [] as PCoin[],
     dropX: W / 2, auto: true, start: performance.now(),
   });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1354,7 +1366,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
     setHud({ coins: s.coinsLeft, score: s.score });
   };
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
   };
@@ -1440,7 +1452,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, auto: false, autoLeft: 0, busy: false });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1517,7 +1529,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
   const buyRef = useRef(buy);
   buyRef.current = buy;
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
     if (next) { stateRef.current.autoLeft = 30; buyRef.current(); }
@@ -1605,7 +1617,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
     card: [] as number[], drawn: new Set<number>(),
     linesPaid: new Set<string>(), stake: 0,
   });
-  useSeatCleanup(doneRef, stateRef);
+  useSeatCleanup(doneRef, stateRef, setAuto);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1699,7 +1711,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
   const startRef = useRef(startCard);
   startRef.current = startCard;
   const toggleAuto = () => {
-    const next = !auto;
+    const next = nextAutoState(stateRef.current.auto);
     setAuto(next);
     stateRef.current.auto = next;
     if (next) { stateRef.current.autoLeft = 30; startRef.current(); }
