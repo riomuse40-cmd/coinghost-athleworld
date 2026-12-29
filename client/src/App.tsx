@@ -37,6 +37,9 @@ fmtLog10, fmtShort,
 fmtCoinsExp, JACKPOT_EMPTY_LOG,
 iconDataUrl,
 normalizeSave,
+mirrorIsNewer,
+addCoinsTo,
+addCoinsLog10To,
 petDataUrl,
 characterDataUrl,
 skinById,
@@ -1398,6 +1401,8 @@ export function App() {
   const saveTimer = useRef<number | null>(null);
   const pendingSave = useRef<SaveData | null>(null);
   const pendingSince = useRef(0); // when the queued save first queued
+  // cg-round64: 鏡像を採用したら、起動後にサーバーへ送り直す
+  const mirrorPushRef = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [started, setStarted] = useState(false);
   const [hasSave, setHasSave] = useState(false);
@@ -1665,8 +1670,22 @@ export function App() {
   // second forever, and without a max wait the write (and its
   // savedAt, which offline earnings are measured from) would be
   // postponed indefinitely.
-  const persist = useCallback((save: SaveData) => {
+  const mirrorAt = useRef(0);
+  const persist = useCallback((save: SaveData, soft = false) => {
     if (deletingRef.current) return;
+    // cg-round64: 送信待ちの間も端末の鏡像を少しずつ新しく
+    // しておく。再読込・強制終了が送信より先でも、次回
+    // 読み込みで鏡像の新しさを見て巻き戻さない。影狐の
+    // 稼ぎで毎秒2回呼ばれるため間引く
+    if (!saveWriteBlockedRef.current &&
+        (!soft || Date.now() - mirrorAt.current > 1500)) {
+      mirrorAt.current = Date.now();
+      try {
+        window.localStorage.setItem(
+          `cg-save-local-${slotRef.current}`,
+          JSON.stringify({ ...save, savedAt: Date.now() }));
+      } catch { /* mirror is a fallback only */ }
+    }
     const gen = saveGen.current;
     if (!pendingSave.current) pendingSince.current = Date.now();
     pendingSave.current = save;
@@ -1751,6 +1770,41 @@ export function App() {
         if (!res) throw lastError ?? new Error("save load failed");
         if (res.data) {
           save = normalizeSave(JSON.parse(res.data) as unknown);
+          // cg-round64: 閉じる直前の購入・設定・転生・祭壇は
+          // 鏡像へは書かれてもサーバー送信が再読込で死ぬ
+          // ことがある。鏡像が新しければ鏡像を採用し、
+          // 離席の稼ぎは鏡像の時刻・率で一度だけ精算する
+          // （Game側の離席精算）。サーバー側の精算表示は
+          // 二重に出さない
+          let mirrorUsed = false;
+          try {
+            const raw = window.localStorage.getItem(
+              `cg-save-local-${slotRef.current}`);
+            if (raw) {
+              const mirror = normalizeSave(JSON.parse(raw) as unknown);
+              if (mirrorIsNewer(mirror.savedAt, mirror.recordGen ?? 0,
+                  res.savedAt, res.recordGen)) {
+                save = mirror;
+                mirrorUsed = true;
+                // 離席の稼ぎはサーバー精算分を一度だけ足し、
+                // savedAtを今にしてGame側の離席精算と
+                // 二重にならないようにする（切替と同じ経路）
+                if (res.offlineLog10 > 290) {
+                  const next = addCoinsLog10To(
+                    { coins: save.coins, coinExp: save.coinExp ?? 0 },
+                    res.offlineLog10);
+                  save.coins = next.coins; save.coinExp = next.coinExp;
+                } else if (res.offlineAmount > 0) {
+                  const next = addCoinsTo(
+                    { coins: save.coins, coinExp: save.coinExp ?? 0 },
+                    res.offlineAmount);
+                  save.coins = next.coins; save.coinExp = next.coinExp;
+                }
+                save.savedAt = Date.now();
+              }
+            }
+          } catch { /* broken mirror: server copy stands */ }
+          if (mirrorUsed) mirrorPushRef.current = true;
           if (!cancelled) {
             setHasSave(true);
             if (res.updatedAt)
@@ -1859,6 +1913,11 @@ export function App() {
         }
       }
       if (!cancelled) setLoaded(true);
+      if (mirrorPushRef.current && gameRef.current &&
+          !saveWriteBlockedRef.current) {
+        mirrorPushRef.current = false;
+        void writeSave(gameRef.current.snapshotSave(), true);
+      }
     })().catch((e) => {
       // last-resort guard: nothing in startup may leave
       // the title stuck on 読み込み中 or blank
@@ -3570,6 +3629,32 @@ export function App() {
           if (res.data) {
             save = normalizeSave(JSON.parse(res.data) as unknown);
             exists = true;
+            // cg-round64: 切替先でも新しい鏡像を優先する。
+            // 離席の稼ぎはサーバー精算分を鏡像へ一度だけ足す
+            try {
+              const raw = window.localStorage.getItem(
+                `cg-save-local-${slot}`);
+              if (raw) {
+                const mirror = normalizeSave(JSON.parse(raw) as unknown);
+                if (mirrorIsNewer(mirror.savedAt, mirror.recordGen ?? 0,
+                    res.savedAt, res.recordGen)) {
+                  save = mirror;
+                  if (res.offlineLog10 > 290) {
+                    const next = addCoinsLog10To(
+                      { coins: save.coins, coinExp: save.coinExp ?? 0 },
+                      res.offlineLog10);
+                    save.coins = next.coins; save.coinExp = next.coinExp;
+                  } else if (res.offlineAmount > 0) {
+                    const next = addCoinsTo(
+                      { coins: save.coins, coinExp: save.coinExp ?? 0 },
+                      res.offlineAmount);
+                    save.coins = next.coins; save.coinExp = next.coinExp;
+                  }
+                  save.savedAt = Date.now();
+                  mirrorPushRef.current = true;
+                }
+              }
+            } catch { /* broken mirror: server copy stands */ }
             if (res.offlineAmount > 0)
               window.setTimeout(() => {
                 setOffline(res.offlineAmount);
@@ -3610,6 +3695,10 @@ export function App() {
     }
     } finally {
       slotSwitchingRef.current = false;
+    }
+    if (mirrorPushRef.current && gameRef.current) {
+      mirrorPushRef.current = false;
+      void writeSave(gameRef.current.snapshotSave(), true);
     }
   };
 

@@ -920,6 +920,11 @@ export const Actions = {
       updatedAt: z.number().nullable(),
       offlineAmount: z.number(),
       offlineLog10: z.number(),
+      // cg-round64: 保存文書そのものの時刻と世代（離席精算で
+      // 進める前）。端末の鏡像がこれより新しいとき、閉じる
+      // 直前の購入・設定がサーバーへ届いていないと分かる
+      savedAt: z.number(),
+      recordGen: z.number(),
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -932,7 +937,7 @@ export const Actions = {
         )
         .limit(1);
       const row = rows[0];
-      if (!row) return { data: null, updatedAt: null, offlineAmount: 0, offlineLog10: -1 };
+      if (!row) return { data: null, updatedAt: null, offlineAmount: 0, offlineLog10: -1, savedAt: 0, recordGen: 0 };
       const now = Date.now();
       // a fresh session starts the server's fox clock now; away
       // time is paid by the offline settlement below, never twice
@@ -941,10 +946,12 @@ export const Actions = {
         .values({ owner, id: args.slot, lastAt: now, bank: 0 })
         .onConflictDoUpdate({
           target: [schema.ghostAccrual.owner, schema.ghostAccrual.id],
-          set: { lastAt: now, bank: 0 },
+          // cg-round64: 1枚未満の積み残し（bank）は再読込で
+          // 捨てない。時計だけ今へ進める
+          set: { lastAt: now },
         });
       const save = parseSave(row.data);
-      if (!save) return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1 };
+      if (!save) return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1, savedAt: 0, recordGen: 0 };
       // offline earnings, settled server-side: 75% of the written
       // rate for the whole time away (月影の札 raises it), once the
       // game has been closed for at least a minute
@@ -969,6 +976,7 @@ export const Actions = {
         return {
           data, updatedAt: now,
           offlineAmount: COIN_CAP, offlineLog10: amountLog,
+          savedAt, recordGen: num(save, "recordGen"),
         };
       }
       if (rate > 0 && elapsed >= 60) {
@@ -990,10 +998,11 @@ export const Actions = {
           return {
             data, updatedAt: now, offlineAmount: amount,
             offlineLog10: amount > 0 ? Math.log10(amount) : -1,
+            savedAt, recordGen: num(save, "recordGen"),
           };
         }
       }
-      return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1 };
+      return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1, savedAt, recordGen: num(save, "recordGen") };
     },
   }),
 

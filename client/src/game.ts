@@ -5159,6 +5159,27 @@ export function normalizeSave(raw: unknown): SaveData {
   };
 }
 
+// cg-round64: 再読込・中断復帰で購入・設定・転生・祭壇が
+// 巻き戻らないための判定。閉じる直前の保存は端末の鏡像へ
+// 同期で書かれるが、サーバーへの送信は再読込で死ぬことが
+// ある。その場合サーバーの写しは古く、鏡像が新しい。
+// 鏡像がサーバーの保存時刻（離席精算で進める前の時刻）より
+// 新しく、世代も後退していないときだけ鏡像を採用する。
+// 別端末が進めたセーブ（世代が先）は鏡像で上書きしない。
+// 壊れた値はサーバー側を採用する（false）。
+export function mirrorIsNewer(
+  mirrorSavedAt: number, mirrorGen: number,
+  serverSavedAt: number, serverGen: number,
+): boolean {
+  const ok = (n: number) => typeof n === "number" && Number.isFinite(n);
+  if (!ok(mirrorSavedAt) || !ok(mirrorGen) ||
+      !ok(serverSavedAt) || !ok(serverGen)) return false;
+  if (mirrorSavedAt <= 0) return false;
+  if (mirrorGen < serverGen) return false;
+  return mirrorSavedAt > serverSavedAt ||
+    (mirrorSavedAt === serverSavedAt && mirrorGen > serverGen);
+}
+
 export interface HudState {
   coins: number; // saturates at COIN_CAP, for price checks
   purseText: string; // true purse incl. overflow exponent
@@ -6224,7 +6245,8 @@ export interface RivalGhost {
 interface Callbacks {
   onHud: (h: HudState) => void;
   onToast: (msg: string) => void;
-  onSave: (s: SaveData) => void;
+  // soft=true は影狐の稼ぎだけの定期保存（鏡像の間引き可）
+  onSave: (s: SaveData, soft?: boolean) => void;
   onOffline: (amount: number, amountLog10?: number) => void;
   // a lap just cleared: the app submits the time and ghost
   // recording to the online ranking
@@ -23454,7 +23476,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.bubbleCache = null;
       this.ghostEcon.clear();
     }
-    this.cb.onSave(this.save);
+    this.cb.onSave(this.save, soft);
   }
 
   // one stage's fox lap time and payout, cached until something
