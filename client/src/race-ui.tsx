@@ -20,6 +20,7 @@ kartInitialScale,
 kartRenderPaceWaitMs,
 kartRenderPlan,
 kartScaleStep,
+netTimeout,
 raceReward,
 raceTimeLimit,
 restartRace,
@@ -474,6 +475,10 @@ interface RankingEntry {
   online: boolean; updatedAt: number;
 }
 interface RankingData {
+  // 取得したコースを一緒に持つ。コースを替えた直後に
+  // 前のコースの順位が新しいコース名の下へ出ないように
+  // （検査53巡目）
+  trackId: string;
   entries: RankingEntry[]; myRank: number; myTime: number; total: number;
 }
 
@@ -537,6 +542,9 @@ export function RaceScreen(props: {
     ghostTime: number;
     onlineText: string;
     dnf: boolean;
+    // 記録送信の通し番号。古い送信の応答が今の結果を
+    // 上書きしないための照合用（検査53巡目）
+    submitId: number;
   } | null>(null);
   const [mode, setMode] = useState<"gp" | "ta">("gp");
   const [weightFilter, setWeightFilter] =
@@ -664,12 +672,13 @@ export function RaceScreen(props: {
     }
     setRankingState("loading");
     try {
-      const res = await api.getRaceRanking({
+      const res = await netTimeout(api.getRaceRanking({
         playerId: pr.playerId,
         trackId: pr.raceTrack as "stardust" | "emerald" | "ice" | "port" | "summit",
-      });
+      }), 8000);
       if (seq !== rankingSeqRef.current) return;
       setRanking({
+        trackId: pr.raceTrack,
         entries: res.entries, myRank: res.myRank,
         myTime: res.myTime, total: res.total,
       });
@@ -684,6 +693,48 @@ export function RaceScreen(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inGarage, props.raceTrack, props.onlineEnabled, props.playerId]);
 
+  // 記録送信の失敗と再送（検査53巡目）。送信には時間切れ
+  // がなく、固まると「登録中…」のままで再送もできなかっ
+  // た。失敗した送信は中身ごと保持し、結果画面でも
+  // ガレージへ戻った後でも再送できる。再送は記録だけを
+  // 送り直すので、報酬が二重に払われることはない
+  // （精算は完走時にclaimedRefで1回だけ）。
+  type SubmitPayload = Parameters<typeof api.submitRaceTime>[0];
+  const [pendingSubmit, setPendingSubmit] = useState<{
+    id: number; payload: SubmitPayload;
+    state: "sending" | "failed";
+  } | null>(null);
+  const submitSeqRef = useRef(0);
+  const doSubmit = useCallback(async (entry: {
+    id: number; payload: SubmitPayload;
+  }) => {
+    setPendingSubmit({ ...entry, state: "sending" });
+    let text: string;
+    let failed = false;
+    try {
+      const res = await netTimeout(api.submitRaceTime(entry.payload), 10000);
+      text = res.accepted
+        ? res.isBest
+          ? `オンライン登録！ ${raceTrackById(entry.payload.trackId).name} ${res.rank}位／${res.total}人`
+          : `オンラインの自己ベストは ${fmtTime(res.bestTime)}（${res.rank}位／${res.total}人）`
+        : `オンライン登録できなかった: ${res.reason}`;
+    } catch {
+      failed = true;
+      text = "オンライン登録に失敗した（通信）。ベストとゴーストは今の端末に保存済み。「もう一度試す」で再送できる";
+    }
+    setPendingSubmit((cur) => cur && cur.id === entry.id
+      ? (failed ? { ...entry, state: "failed" as const } : null)
+      : cur);
+    setResult((r) => (r && r.mode === "ta" && r.submitId === entry.id
+      ? { ...r, onlineText: text } : r));
+    if (failed && !(resultRef.current &&
+        resultRef.current.submitId === entry.id)) {
+      // 結果画面を離れた後の失敗はガレージで知らせる
+      setNotice("オンライン登録に失敗した（通信）。ベストとゴーストは今の端末に保存済み。下のボタンで再送できる");
+    }
+    if (!failed) void fetchRanking();
+  }, [fetchRanking]);
+
   const ghostFromLocal = useCallback((trackId: string): GhostData | null => {
     const b = taBestsRef.current[trackId];
     if (!b || !b.samples?.length) return null;
@@ -695,31 +746,34 @@ export function RaceScreen(props: {
     };
   }, []);
 
+  // failed=true は通信失敗・時間切れ。「まだ記録がない」
+  // と混ぜると、回線のせいなのに相手がいないように
+  // 読めてしまう（検査53巡目）
   const fetchGhost = useCallback(async (
     targetPlayerId: string | undefined, source: "self" | "rival",
-  ): Promise<GhostData | null> => {
+  ): Promise<{ ghost: GhostData | null; failed: boolean }> => {
     const pr = propsRef.current;
-    if (!pr.onlineEnabled) return null;
+    if (!pr.onlineEnabled) return { ghost: null, failed: false };
     try {
       // never let a slow network hold the start hostage:
       // after 4s the TA starts ghost-less / with the local best
-      const res = await Promise.race([
-        api.getRaceGhost({
-          playerId: pr.playerId,
-          trackId: pr.raceTrack as "stardust" | "emerald" | "ice" | "port" | "summit",
-          ...(targetPlayerId ? { targetPlayerId } : {}),
-        }),
-        new Promise<never>((_, reject) =>
-          window.setTimeout(() => reject(new Error("ghost timeout")), 4000)),
-      ]);
-      if (!res.found || res.rec.length < 10) return null;
+      const res = await netTimeout(api.getRaceGhost({
+        playerId: pr.playerId,
+        trackId: pr.raceTrack as "stardust" | "emerald" | "ice" | "port" | "summit",
+        ...(targetPlayerId ? { targetPlayerId } : {}),
+      }), 4000);
+      if (!res.found || res.rec.length < 10)
+        return { ghost: null, failed: false };
       return {
-        name: res.name, skin: res.skin, kart: res.kart,
-        time: res.time, bestLap: res.bestLap,
-        lapTimes: res.lapTimes, samples: res.rec, source,
+        ghost: {
+          name: res.name, skin: res.skin, kart: res.kart,
+          time: res.time, bestLap: res.bestLap,
+          lapTimes: res.lapTimes, samples: res.rec, source,
+        },
+        failed: false,
       };
     } catch {
-      return null;
+      return { ghost: null, failed: true };
     }
   }, []);
 
@@ -733,16 +787,26 @@ export function RaceScreen(props: {
     let ghost: GhostData | null = null;
     if (runMode === "ta") {
       if (ghostChoice === "rival") {
-        ghost = await fetchGhost(rivalTarget?.id, "rival");
+        const got = await fetchGhost(rivalTarget?.id, "rival");
+        ghost = got.ghost;
         if (!ghost) {
           ghost = ghostFromLocal(pr.raceTrack);
-          setNotice(ghost
-            ? "ライバルのゴーストがまだいないから、自分のベストと競う"
-            : "ライバルのゴーストがまだいない。まず自分の記録を作ろう");
+          setNotice(got.failed
+            ? ghost
+              ? "ライバルのゴーストを取得できなかった（通信）。自分のベストと競う。ガレージでスタートを押し直すと再試行できる"
+              : "ライバルのゴーストを取得できなかった（通信）。記録なしで走れる。ガレージでスタートを押し直すと再試行できる"
+            : ghost
+              ? "ライバルのゴーストがまだいないから、自分のベストと競う"
+              : "ライバルのゴーストがまだいない。まず自分の記録を作ろう");
         }
       } else if (ghostChoice === "self") {
         ghost = ghostFromLocal(pr.raceTrack);
-        if (!ghost) ghost = await fetchGhost(pr.playerId, "self");
+        if (!ghost) {
+          const got = await fetchGhost(pr.playerId, "self");
+          ghost = got.ghost;
+          if (!ghost && got.failed)
+            setNotice("自分のゴーストを取得できなかった（通信）。記録なしで走れる。完走すればこの端末にベストが残る");
+        }
       }
     }
     if (gen !== startGenRef.current) {
@@ -1223,6 +1287,8 @@ export function RaceScreen(props: {
           const lapTimes = [...s.lapTimes];
           const finishTime = s.time;
           const samples = s.recSamples;
+          const submitId = pr.onlineEnabled && !s.dnf
+            ? ++submitSeqRef.current : 0;
           window.setTimeout(() => {
             // restarted during the coast: the old result
             // must not overlay (or re-pay from) the new race
@@ -1230,7 +1296,7 @@ export function RaceScreen(props: {
             setResult({
               mode: "ta", place, time: finishTime, reward,
               rows: [], bestLap, isBest, lapTimes,
-              ghostName, ghostTime, dnf: s.dnf,
+              ghostName, ghostTime, dnf: s.dnf, submitId,
               onlineText: s.dnf
                 ? "時間切れ。記録と報酬はない"
                 : pr.onlineEnabled
@@ -1238,33 +1304,21 @@ export function RaceScreen(props: {
                   : "オフライン（今の端末にベストとゴーストを保存した）",
             });
           }, 1200);
-          if (pr.onlineEnabled && !s.dnf) {
-            void (async () => {
-              let text: string;
-              try {
-                const res = await api.submitRaceTime({
-                  playerId: pr.playerId,
-                  secret: pr.secret,
-                  name: (pr.playerName || "名無しの狐").slice(0, 12),
-                  skin: pr.playerSkin,
-                  kart: pr.raceKart,
-                  trackId: trackId as "stardust" | "emerald" | "ice" | "port" | "summit",
-                  time: finishTime,
-                  lapTimes,
-                  rec: samples,
-                });
-                text = res.accepted
-                  ? res.isBest
-                    ? `オンライン登録！ ${raceTrackById(trackId).name} ${res.rank}位／${res.total}人`
-                    : `オンラインの自己ベストは ${fmtTime(res.bestTime)}（${res.rank}位／${res.total}人）`
-                  : `オンライン登録できなかった: ${res.reason}`;
-              } catch {
-                text = "オンライン登録に失敗した（ベストとゴーストは今の端末に保存済み）";
-              }
-              setResult((r) => (r && r.mode === "ta" && r.time === finishTime
-                ? { ...r, onlineText: text } : r));
-              void fetchRanking();
-            })();
+          if (submitId > 0) {
+            void doSubmit({
+              id: submitId,
+              payload: {
+                playerId: pr.playerId,
+                secret: pr.secret,
+                name: (pr.playerName || "名無しの狐").slice(0, 12),
+                skin: pr.playerSkin,
+                kart: pr.raceKart,
+                trackId: trackId as "stardust" | "emerald" | "ice" | "port" | "summit",
+                time: finishTime,
+                lapTimes,
+                rec: samples,
+              },
+            });
           }
         } else {
           // time-limit DNF: no reward, and the best
@@ -1314,6 +1368,7 @@ export function RaceScreen(props: {
               bestLap: s.lapTimes.length ? Math.min(...s.lapTimes) : null,
               isBest, lapTimes: [...s.lapTimes],
               ghostName: "", ghostTime: 0, onlineText: "", dnf: s.dnf,
+              submitId: 0,
             });
           }, 1400);
         }
@@ -1696,6 +1751,16 @@ export function RaceScreen(props: {
                 {notice}
               </div>
             )}
+            {pendingSubmit && pendingSubmit.state === "failed" && (
+              <button
+                type="button"
+                aria-label="オンライン登録をもう一度試す"
+                onClick={() => void doSubmit(pendingSubmit)}
+                className="mt-3 w-full rounded-2xl border-2 border-[#4fc3f7]/80 bg-[#0277bd]/40 px-4 py-3 text-[17px] font-black text-[#b3e5fc] active:scale-[0.98]"
+              >
+                オンライン登録をもう一度試す（{raceTrackById(pendingSubmit.payload.trackId).name} {fmtTime(pendingSubmit.payload.time)}）
+              </button>
+            )}
 
 
             {/* mode: 8人GP / TA(タイムアタック)+オンライン */}
@@ -1746,7 +1811,7 @@ export function RaceScreen(props: {
                 {taBests[props.raceTrack]
                   ? <> ・ 自分のベスト <span className="text-[#ffd54f]">{fmtTime(taBests[props.raceTrack]?.time ?? 0)}</span></>
                   : " ・ まだ記録なし"}
-                {ranking && ranking.myRank > 0
+                {ranking && ranking.trackId === props.raceTrack && ranking.myRank > 0
                   ? <> ・ オンライン <span className="text-[#81d4fa]">{ranking.myRank}位／{ranking.total}人</span></>
                   : ""}
                 。タイムアタックを完走するとタイムとゴーストがオンラインに登録される。
@@ -1785,12 +1850,12 @@ export function RaceScreen(props: {
                   ランキングを取得できなかった。「更新」を押すか、記録なしでタイムアタックは走れる。
                 </p>
               )}
-              {rankingState === "ok" && ranking && ranking.entries.length === 0 && (
+              {rankingState === "ok" && ranking && ranking.trackId === props.raceTrack && ranking.entries.length === 0 && (
                 <p className="mt-3 rounded-xl bg-white/5 px-3 py-2.5 text-[14.5px] font-bold text-white/80">
                   選んだコースはまだ誰もタイムアタックの記録を登録していない。最初の1位になろう。
                 </p>
               )}
-              {ranking && ranking.entries.length > 0 && (
+              {ranking && ranking.trackId === props.raceTrack && ranking.entries.length > 0 && (
                 <ol className="mt-3 space-y-1">
                   {ranking.entries.slice(0, 10).map((e) => (
                     <li
@@ -2329,6 +2394,17 @@ export function RaceScreen(props: {
                   <div role="status" className="mt-3 rounded-2xl border border-[#4fc3f7]/70 bg-[#0277bd]/30 px-4 py-2.5 text-[16.5px] font-black text-[#b3e5fc]">
                     {result.onlineText}
                   </div>
+                  {pendingSubmit && pendingSubmit.state === "failed" &&
+                    pendingSubmit.id === result.submitId && (
+                    <button
+                      type="button"
+                      aria-label="オンライン登録をもう一度試す"
+                      onClick={() => void doSubmit(pendingSubmit)}
+                      className="mt-3 w-full rounded-2xl bg-[#0277bd] px-4 py-3 text-[17px] font-black text-white active:scale-[0.98]"
+                    >
+                      オンライン登録をもう一度試す
+                    </button>
+                  )}
                 </>
               ) : (
                 <>

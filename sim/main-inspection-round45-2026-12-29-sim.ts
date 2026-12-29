@@ -95,7 +95,7 @@ function mk(coins: number, extra: any = {}) {
   check("ui-loaders-sanitize", src.includes("sanitizeTaBest(v)") && src.includes("if (!Number.isFinite(sec) || sec < 0) sec = 0;"));
   check("online-failure-state", src.includes('setRankingState("error")') && src.includes("ランキングを取得できなかった"));
   check("reward-claimed-once-guard", src.includes('s.phase === "finished" && !claimedRef.current') && src.includes("claimedRef.current = true;"));
-  check("ghost-fetch-timeout", src.includes("ghost timeout") && src.includes("4000"));
+  check("ghost-fetch-timeout", /netTimeout\(api\.getRaceGhost\(/.test(src) && src.includes("}), 4000)"));
 }
 
 // 精算は報酬額どおり1回ぶん（壊れた額は無効）

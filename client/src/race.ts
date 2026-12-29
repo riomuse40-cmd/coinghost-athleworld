@@ -1293,6 +1293,19 @@ export interface TaBestRecord {
   name: string;
   at: number;
 }
+// 通信の時間切れ（検査53巡目）。ランキング取得と記録
+// 送信には上限がなく、回線が固まると「読み込み中…」
+// 「登録中…」のまま再試行の入口もなかった。制限時間を
+// 過ぎたら理由つきで失敗にし、画面側は理由を表示して
+// 再試行できる。壊れた制限時間は既定値に整える。
+export function netTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  const limit = Number.isFinite(ms) && ms > 0 ? ms : 8000;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("net timeout")), limit)),
+  ]);
+}
 // 壊れた記録値（文字列・負数・NaN・壊れたサンプル）が
 // 端末保存に混ざると、表示がNaNになり、run.time < prev.time
 // が永遠に偽になってベストが二度と更新されなかった
