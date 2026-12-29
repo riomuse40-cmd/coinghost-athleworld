@@ -1814,6 +1814,33 @@ export function App() {
                 }
               }, 700);
           }
+        } else {
+          // cg-round67: サーバーにまだ保存がない新規セーブでも、
+          // 閉じる直前の賭け金・購入は鏡像へ書かれている。
+          // 鏡像を無視すると賭け金が巻き戻り、保留配当と
+          // 合わせて二重に得をする。鏡像が唯一の写しなら採用
+          try {
+            const raw = window.localStorage.getItem(
+              `cg-save-local-${slotRef.current}`);
+            if (raw) {
+              const mirror = normalizeSave(JSON.parse(raw) as unknown);
+              if (mirror.savedAt > 0) {
+                save = mirror;
+                const settled = applyMirrorOffline(save, Date.now());
+                mirrorPushRef.current = true;
+                if (!cancelled) {
+                  setHasSave(true);
+                  if (settled.amount > 0)
+                    window.setTimeout(() => {
+                      if (!cancelled) {
+                        setOffline(settled.amount);
+                        setOfflineLog(settled.amountLog);
+                      }
+                    }, 700);
+                }
+              }
+            }
+          } catch { /* broken mirror: fresh save stands */ }
         }
       } catch {
         // server unreachable: this is the share version —
@@ -3650,6 +3677,22 @@ export function App() {
                 setOffline(shownOffline);
                 setOfflineLog(shownOfflineLog);
               }, 700);
+          } else {
+            // cg-round67: 切替先も同じ。新規セーブの鏡像が
+            // 唯一の写しなら採用し、賭け金・購入を巻き戻さない
+            try {
+              const raw = window.localStorage.getItem(
+                `cg-save-local-${slot}`);
+              if (raw) {
+                const mirror = normalizeSave(JSON.parse(raw) as unknown);
+                if (mirror.savedAt > 0) {
+                  save = mirror;
+                  exists = true;
+                  applyMirrorOffline(save, Date.now());
+                  mirrorPushRef.current = true;
+                }
+              }
+            } catch { /* broken mirror: fresh save stands */ }
           }
         } catch {
           try {
@@ -9796,6 +9839,7 @@ export function App() {
         )}
         {gambleOpen && (
           <GambleHall
+            saveSlot={saveSlot}
             initialCabinet={gambleInitialCabinet}
             perf={hud?.quality === "performance"}
             pretty={hud?.quality === "pretty"}
