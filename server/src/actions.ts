@@ -605,7 +605,19 @@ async function voidEarlyRatedMatch(
       stayer.matchState !== "matched") return false;
   if (leaver.matchKills > 0 || stayer.matchKills > 0) return false;
   const pairedAt = Math.max(leaver.queueAt, stayer.queueAt);
-  if (!pairedAt || now - pairedAt >= 8000) return false;
+  if (!pairedAt) return false;
+  // cg-round72: the pairing write stamps both rows'
+  // updatedAt with the pairing time, and every heartbeat
+  // after that moves it. A leaver whose updatedAt never
+  // passed the pairing stamp never saw the match (the tab
+  // slept / closed on the queue) — but the silence check
+  // that finds them needs 12s, past this 8s window, so the
+  // stall this void exists for always landed as a
+  // disconnect loss. Never-arrived voids at any age; a
+  // leaver who did heartbeat into the match keeps the 8s
+  // early-dissolve window and is a disconnect after it.
+  if (leaver.updatedAt > pairedAt && now - pairedAt >= 8000)
+    return false;
   await Promise.all([
     Promise.resolve(db.update(schema.pvpPlayers).set({
       matchState: "", matchKey: "", opponentId: "", queueAt: 0,
@@ -2096,6 +2108,15 @@ export const Actions = {
         const leftQueue = !entering && inArena === 0 &&
           fighter.matchState === "waiting" &&
           now - fighter.queueAt < 30000;
+        // cg-round72: rated, in the arena, queue voided
+        // while away — rejoin the queue (see matchState
+        // below). Only this transition writes matchState
+        // from a plain heartbeat; writing "waiting" every
+        // beat could overwrite a pairing landing at the
+        // same moment.
+        const requeued = !entering && inArena === 1 &&
+          parsedMode.base === "rated" &&
+          fighter.matchState === "";
         fighter = {
           ...fighter,
           inArena,
@@ -2122,12 +2143,22 @@ export const Actions = {
           // those heartbeats until the result lands. Pairing
           // still requires inArena 1, so a preserved queue
           // never matches anyone from outside the arena.
+          // cg-round72: a rated fighter still standing in
+          // the arena whose queue was voided while they
+          // were away (matchState "") rejoins the queue on
+          // their next heartbeat. Without this the client
+          // waited out its search clock, switched to the
+          // CPU, and the result settled on nothing — the
+          // pending state was gone, so the rating silently
+          // never moved.
           matchState: entering
             ? parsedMode.base === "rated" ? "waiting" : ""
-            : leftQueue ? "" : fighter.matchState,
+            : leftQueue ? ""
+            : requeued ? "waiting" : fighter.matchState,
           queueAt: entering
             ? parsedMode.base === "rated" ? now : 0
-            : leftQueue ? 0 : fighter.queueAt,
+            : leftQueue ? 0
+            : requeued ? now : fighter.queueAt,
           matchKey: entering || inArena === 0 ? "" : fighter.matchKey,
           opponentId: entering || inArena === 0
             ? "" : fighter.opponentId,
@@ -2176,7 +2207,7 @@ export const Actions = {
           heartbeatSet.spawnSlot = fighter.spawnSlot;
           heartbeatSet.spawnPair = fighter.spawnPair;
         }
-        if (entering || leftQueue) {
+        if (entering || leftQueue || requeued) {
           heartbeatSet.matchState = fighter.matchState;
           heartbeatSet.queueAt = fighter.queueAt;
         }
@@ -2880,8 +2911,16 @@ export const Actions = {
           .limit(1);
         const leaving = fRows[0];
         if (leaving?.matchState === "matched" && leaving.opponentId) {
-          await resolveRatedMatch(
-            ctx, leaving.opponentId, args.id, Date.now());
+          // cg-round72: the same early-dissolve rule as the
+          // heartbeat paths — a pairing that never really
+          // started (no KO, leaver never arrived or left in
+          // the first seconds) voids instead of recording a
+          // disconnect loss through this door only
+          const voided = await voidEarlyRatedMatch(
+            ctx, args.id, leaving.opponentId, Date.now());
+          if (!voided)
+            await resolveRatedMatch(
+              ctx, leaving.opponentId, args.id, Date.now());
         }
         // a rated CPU fallback in progress ("cancelled")
         // keeps its pending settlement across a leave: this

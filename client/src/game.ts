@@ -19412,6 +19412,13 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   // the server's word on the fight, every heartbeat
   applyPvpState(state: PvpStateView, serverNow: number) {
+    // cg-round72: every heartbeat re-anchors the server
+    // clock estimate the respawn / invulnerability stamps
+    // are read on (see estServerNow)
+    if (serverNow > 0) {
+      this.serverNowAt = serverNow;
+      this.serverNowLocalAt = performance.now();
+    }
     // the settled rating record always lands, even mid-CPU
     // fight: the rated fallback result settles through this
     // same heartbeat, and its ack stops the resend
@@ -19505,6 +19512,23 @@ if ((this.save.quality === "auto" || this.normal) &&
             `レート ${this.rating}（${delta >= 0 ? "+" : ""}${delta}）`);
         }
       } else if (state.matchState === "waiting") {
+        // cg-round72: a pairing that dissolved before the
+        // fight (the opponent never arrived / left in the
+        // first seconds) puts this fox back in the queue.
+        // The search clock must restart with it — waitSince
+        // was cleared when the pairing landed, so the old
+        // code left the fox standing in an empty arena with
+        // no opponent, no countdown and no CPU fallback.
+        if (this.matchState === "matched" || this.waitSince < 0) {
+          if (this.matchState === "matched")
+            this.toast("相手が来なかったので、募集に戻るよ");
+          this.matchStarted = false;
+          this.countdownUntil = 0;
+          this.opponentName = "";
+          this.opponentRating = 0;
+          this.ratedCancelPending = false;
+          this.waitSince = this.time;
+        }
         this.matchState = "waiting";
       }
     }
@@ -21002,7 +21026,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     for (const t of this.practiceTargets)
       t.flash = Math.max(0, t.flash - dt);
     const invuln =
-      Date.now() < this.pvpInvulnUntil || this.pvpDead() ||
+      this.estServerNow() < this.pvpInvulnUntil || this.pvpDead() ||
       this.spectating || this.recruiting();
     // melee swing arcs age out, centred on the swinger's
     // body the whole time: the blade emanates from the
@@ -27810,7 +27834,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.cpuMode() && this.pvpDead() && this.cpuRespawnAt > 0
           ? Math.max(0, this.cpuRespawnAt - this.time)
           : this.pvpDead() && this.pvpRespawnAt > 0
-            ? Math.max(0, (this.pvpRespawnAt - Date.now()) / 1000)
+            ? Math.min(9.9, Math.max(0,
+              (this.pvpRespawnAt - this.estServerNow()) / 1000))
             : 0,
       arenaCount: !this.inArena
         ? 0
@@ -31306,6 +31331,19 @@ if ((this.save.quality === "auto" || this.normal) &&
   // (server time) can be sampled on the render clock
   private serverNowAt = 0;
   private serverNowLocalAt = 0;
+  // cg-round72: respawn / invulnerability stamps are server
+  // epochs, so they are read on the estimated server clock,
+  // never the device clock — a device clock set back made
+  // spawn protection (and the hit gate behind it) last
+  // forever, and one set ahead erased it and zeroed the
+  // respawn countdown. performance.now() does not move when
+  // the device clock is changed, and every heartbeat
+  // re-anchors the estimate, sleep included.
+  private estServerNow(): number {
+    if (this.serverNowAt <= 0) return Date.now();
+    return this.serverNowAt +
+      (performance.now() - this.serverNowLocalAt);
+  }
   private rivalGhost: RivalGhost | null = null;
   private rivalReturn: { x: number; y: number } | null = null;
   private rivalLimit = 0; // 時間切れまでの秒数
@@ -37695,7 +37733,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.drawAffilShape(cx - w / 2 - 11, topY + 6, 6, side);
     }
     ctx.fillStyle = frac > 0.5 ? "#66bb6a" : frac > 0.25 ? "#ffa726" : "#ef5350";
-    if (mine && Date.now() < this.pvpInvulnUntil) ctx.fillStyle = "#4dd0e1";
+    if (mine && this.estServerNow() < this.pvpInvulnUntil) ctx.fillStyle = "#4dd0e1";
     if (frac > 0) {
       roundRect(ctx, cx - w / 2, topY, Math.max(6, w * frac), 12, 6);
       ctx.fill();

@@ -242,7 +242,8 @@ const store = new Map<string, string>();
   // 募集途中で出た若い waiting は消え、後で負けにならない
   check("server-left-queue-clears-young-waiting",
     actionsSrc.includes("now - fighter.queueAt < 30000") &&
-    actionsSrc.includes("leftQueue ? \"\" : fighter.matchState"));
+    actionsSrc.includes("leftQueue ? \"\"") &&
+    actionsSrc.includes("requeued ? \"waiting\" : fighter.matchState"));
   // タブ非表示（onlineLeave）で機械戦の保留を消さない
   check("server-leave-keeps-aged-waiting",
     actionsSrc.includes("leaveNow - leaving.queueAt >= 30000"));
