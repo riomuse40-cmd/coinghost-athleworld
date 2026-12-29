@@ -1960,7 +1960,16 @@ export const Actions = {
             fighter.matchState === "finished" ||
             (fighter.matchState !== "cancelled" &&
               fighter.matchState !== "waiting");
-        } else if (entering && fighter.matchState === "cancelled") {
+        } else if (entering && (fighter.matchState === "cancelled" ||
+            // cg-round68: 募集の取消が届かないまま機械戦へ移り、
+            // 試合の途中で再読込すると保留は古い "waiting" の
+            // まま残る。別の形式へ入る遷移でそのまま消すと棄権
+            // 逃れになるため、募集時間を大きく超えた waiting
+            // も機械戦の保留として扱う。募集の途中で決闘場を
+            // 出た若い waiting は下の leftQueue で消える
+            (fighter.matchState === "waiting" &&
+              fighter.queueAt > 0 &&
+              now - fighter.queueAt >= 58000))) {
           // only a fresh pending CPU match counts as
           // abandoned: a "cancelled" left over from an old
           // session (its result report never landed, the
@@ -2019,6 +2028,14 @@ export const Actions = {
             .where(eq(schema.pvpPlayers.playerId, duelOtherId)));
         const revived =
           fighter.hp <= 0 && fighter.respawnAt > 0 && now >= fighter.respawnAt;
+        // cg-round68: 募集の途中で決闘場を出たら募集は終わり。
+        // 若い waiting を残すと、後で別の形式へ入ったときに
+        // 機械戦の保留と誤認して棄権の負けになり得た。募集
+        // 時間（20秒）と取消の猶予（10秒）を過ぎた waiting は
+        // 機械戦の保留なので、決闘場の外のハートビートでも残す
+        const leftQueue = !entering && inArena === 0 &&
+          fighter.matchState === "waiting" &&
+          now - fighter.queueAt < 30000;
         fighter = {
           ...fighter,
           inArena,
@@ -2047,10 +2064,10 @@ export const Actions = {
           // never matches anyone from outside the arena.
           matchState: entering
             ? parsedMode.base === "rated" ? "waiting" : ""
-            : fighter.matchState,
+            : leftQueue ? "" : fighter.matchState,
           queueAt: entering
             ? parsedMode.base === "rated" ? now : 0
-            : fighter.queueAt,
+            : leftQueue ? 0 : fighter.queueAt,
           matchKey: entering || inArena === 0 ? "" : fighter.matchKey,
           opponentId: entering || inArena === 0
             ? "" : fighter.opponentId,
@@ -2099,9 +2116,11 @@ export const Actions = {
           heartbeatSet.spawnSlot = fighter.spawnSlot;
           heartbeatSet.spawnPair = fighter.spawnPair;
         }
-        if (entering) {
+        if (entering || leftQueue) {
           heartbeatSet.matchState = fighter.matchState;
           heartbeatSet.queueAt = fighter.queueAt;
+        }
+        if (entering) {
           heartbeatSet.matchKills = fighter.matchKills;
           heartbeatSet.matchResult = fighter.matchResult;
           heartbeatSet.ratingDelta = fighter.ratingDelta;
@@ -2809,15 +2828,22 @@ export const Actions = {
         // fires on a mere tab hide too, and the CPU match
         // continues locally — its result settles on the next
         // heartbeats, or as an abandonment loss when another
-        // format is entered without one
-        const cpuPending = leaving?.matchState === "cancelled";
+        // format is entered without one. cg-round68: 取消が
+        // 届かないまま機械戦へ移った保留（募集時間を大きく
+        // 超えた "waiting"）も同じで、タブ非表示で消すと結果
+        // が精算されずレートが動かなかった。若い waiting は
+        // 募集の取りやめとして消す
+        const leaveNow = Date.now();
+        const cpuPending = leaving?.matchState === "cancelled" ||
+          (leaving?.matchState === "waiting" &&
+            leaveNow - leaving.queueAt >= 30000);
         await db
           .update(schema.pvpPlayers)
           .set({
             inArena: 0,
-            matchState: cpuPending ? "cancelled" : "",
+            matchState: cpuPending ? (leaving?.matchState ?? "") : "",
             queueAt: cpuPending ? (leaving?.queueAt ?? 0) : 0,
-            opponentId: "", matchKey: "", updatedAt: Date.now(),
+            opponentId: "", matchKey: "", updatedAt: leaveNow,
           })
           .where(eq(schema.pvpPlayers.playerId, args.id));
       }
@@ -2871,10 +2897,33 @@ export const Actions = {
           .limit(1))[0];
       }
       if (!fighter) return { ok: false, rating: 1500 };
-      // 人とのレート戦の最中は始めない
+      // 人とのレート戦の最中は始めない。募集が若い間も同じ
       if (fighter.matchState === "matched" ||
-          fighter.matchState === "waiting")
+          (fighter.matchState === "waiting" &&
+            now - fighter.queueAt < 58000))
         return { ok: false, rating: fighter.rating };
+      // cg-round68: 前の機械レート戦の保留が残ったまま新しい
+      // 保留で上書きすると、再読込で途中放棄した試合の負けが
+      // 消えて棄権逃れになった。新しい保留を作る前に、鮮度の
+      // ある保留（直接開始の cancelled、募集時間切れで機械戦へ
+      // 移ったはずの waiting）は棄権の負けとして一度だけ精算
+      // する。結果報告済みなら finished になっているので二重に
+      // はならない。古い保留は従来どおり精算せずに捨てる
+      const abandonedPending =
+        (fighter.matchState === "cancelled" &&
+          fighter.queueAt > 0 && now - fighter.queueAt < 600_000) ||
+        (fighter.matchState === "waiting" &&
+          now - fighter.queueAt >= 58000 &&
+          now - fighter.queueAt < 600_000);
+      if (abandonedPending &&
+          await settleRatedCpu(ctx, args.id, false, now)) {
+        const fresh = (await db
+          .select()
+          .from(schema.pvpPlayers)
+          .where(eq(schema.pvpPlayers.playerId, args.id))
+          .limit(1))[0];
+        if (fresh) fighter = fresh;
+      }
       await db.update(schema.pvpPlayers).set({
         matchState: "cancelled", queueAt: now, matchKey: "",
         opponentId: "", matchResult: "", ratingDelta: 0,

@@ -391,6 +391,9 @@ for (const mode of ["ffaCpu", "teamCpu"] as const) {
     g.save.weapon === handBefore,
     `hand=${handBefore}->${melee[0].id}->${handBefore}`);
   // gun-only: loadout fits ranged only, melee switch refused
+  // cg-round68: ロビーへ戻ってから入り直す実際の流れに合わせる
+  // （同じ試合への連打は59巡目のガードで作り直されない）
+  g.leaveArena(true);
   g.enterCpuArena(1, "cpu", 2, "gun", 0);
   const gunHand = G.weaponById(g.save.weapon);
   const gunBack = g.save.weapon2
@@ -406,6 +409,7 @@ for (const mode of ["ffaCpu", "teamCpu"] as const) {
   // body-boost skills (boots / feather / gear) switch off
   g.save.bootsLv = 10;
   g.save.featherLv = 2;
+  g.leaveArena(true); // cg-round68: ロビー経由で入り直す
   g.enterCpuArena(1, "cpu", 2, "sword", 0);
   const swordHand = G.weaponById(g.save.weapon);
   const swordBack = g.save.weapon2
