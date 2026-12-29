@@ -66,6 +66,49 @@ type PlayCategoryId, type PlayKind,
 type PlayRivalLevelId,
 } from "./play";
 
+// cg-round67: 記録送信の失敗・待ち行列はメモリ内だけに
+// あり、通信失敗直後に再読込すると再送できずオンライン
+// 記録だけ登録されなかった（コイン精算は終わっている）。
+// 送信待ちを端末へ残し、再読込後・通信復帰で再送する。
+// 合言葉は保存せず、再送時に今のものを付ける
+export interface PendingPlaySubmit {
+  kind: PlayKind;
+  score: number;
+  seq: number;
+}
+const PLAY_PENDING_KEY = "coinghost-play-pending-submit-v1";
+export function savePendingPlaySubmits(list: PendingPlaySubmit[]) {
+  try {
+    if (!list.length) window.localStorage.removeItem(PLAY_PENDING_KEY);
+    else window.localStorage.setItem(
+      PLAY_PENDING_KEY, JSON.stringify(list.slice(-8)));
+  } catch { /* 端末保存が使えない環境では従来どおり */ }
+}
+export function loadPendingPlaySubmits(): PendingPlaySubmit[] {
+  try {
+    const raw = window.localStorage.getItem(PLAY_PENDING_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<number>();
+    const out: PendingPlaySubmit[] = [];
+    for (const r of parsed as Record<string, unknown>[]) {
+      if (!r || typeof r !== "object") continue;
+      const kind = r.kind as PlayKind;
+      const score = r.score;
+      const seq = r.seq;
+      if (!PLAY_KINDS.some((k) => k.kind === kind)) continue;
+      if (typeof score !== "number" || !Number.isFinite(score) ||
+          score < 0 || score > 1e12) continue;
+      if (typeof seq !== "number" || !Number.isFinite(seq) ||
+          seq <= 0 || seen.has(seq)) continue;
+      seen.add(seq);
+      out.push({ kind, score: Math.floor(score), seq });
+    }
+    return out.slice(-8);
+  } catch { return []; }
+}
+
 export interface PlayScreenProps {
   // 転生を開放するまでは転生に触れる文を出さない
   rebirthUnlocked?: boolean;
@@ -478,8 +521,23 @@ export function PlayScreen(props: PlayScreenProps) {
   const [sending, setSending] = useState(false);
   const [failedSubmit, setFailedSubmit] = useState<
     { kind: PlayKind; score: number; seq: number } | null>(null);
+  // 送信待ち（待ち行列＋失敗＋送信中）の端末保存。成功で
+  // 消え、失敗・再読込では残って再送できる
+  const pendingSubmitsRef = useRef<PendingPlaySubmit[]>([]);
+  const inFlightSeqRef = useRef(0);
+  const rememberPending = (kind: PlayKind, score: number, seq: number) => {
+    if (!pendingSubmitsRef.current.some((q) => q.seq === seq))
+      pendingSubmitsRef.current.push({ kind, score, seq });
+    savePendingPlaySubmits(pendingSubmitsRef.current);
+  };
+  const forgetPending = (seq: number) => {
+    pendingSubmitsRef.current =
+      pendingSubmitsRef.current.filter((q) => q.seq !== seq);
+    savePendingPlaySubmits(pendingSubmitsRef.current);
+  };
   const submitScore = useCallback(
     async (kind: PlayKind, score: number, seq: number) => {
+      rememberPending(kind, score, seq);
       if (sendingRef.current) {
         // never drop a finished game's record just because
         // the previous submission is still in flight
@@ -488,6 +546,7 @@ export function PlayScreen(props: PlayScreenProps) {
         return;
       }
       sendingRef.current = true;
+      inFlightSeqRef.current = seq;
       setSending(true);
       try {
         const res = await netTimeout(api.submitPlayScore({
@@ -505,6 +564,7 @@ export function PlayScreen(props: PlayScreenProps) {
             : `オンライン登録できなかった（${res.reason}）`,
         } : r);
         setFailedSubmit((f) => f && f.seq === seq ? null : f);
+        forgetPending(seq);
       } catch {
         setResult((r) => r && r.seq === seq
           ? { ...r, rankText: "オンライン登録できなかった（通信エラー）。コインの精算は終わっている" }
@@ -512,6 +572,7 @@ export function PlayScreen(props: PlayScreenProps) {
         setFailedSubmit({ kind, score, seq });
       } finally {
         sendingRef.current = false;
+        inFlightSeqRef.current = 0;
         setSending(false);
       }
       void fetchRanking(kind);
@@ -520,6 +581,31 @@ export function PlayScreen(props: PlayScreenProps) {
     },
     [fetchRanking],
   );
+  // cg-round67: 再読込で残った送信待ちを復元して送り直し、
+  // 通信復帰でも失敗分を自動再送する（再送は記録登録
+  // だけでコインは増減しない）
+  useEffect(() => {
+    const restored = loadPendingPlaySubmits();
+    if (restored.length) {
+      pendingSubmitsRef.current = restored;
+      resultSeqRef.current = Math.max(
+        resultSeqRef.current, ...restored.map((q) => q.seq));
+      if (propsRef.current.onlineEnabled)
+        for (const q of restored)
+          void submitScore(q.kind, q.score, q.seq);
+    }
+    const onOnline = () => {
+      if (!propsRef.current.onlineEnabled) return;
+      for (const q of [...pendingSubmitsRef.current]) {
+        if (q.seq === inFlightSeqRef.current) continue;
+        if (submitQueueRef.current.some((x) => x.seq === q.seq)) continue;
+        void submitScore(q.kind, q.score, q.seq);
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const finish = useCallback(
     (sess: { kind: PlayKind; feeLog: number; rival: Rival } | null,
      score: number, ratio: number, note: string) => {
