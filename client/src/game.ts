@@ -3549,6 +3549,16 @@ export function normalizeCoins(coins: number, coinExp: number): CoinAmount {
     const folded = c * Math.pow(10, e);
     if (folded < 1e300) { c = folded; e = 0; }
   }
+  // round 50: log-space spending leaves residue just under
+  // a whole coin (147 - 100 = 46.9999999999), which reads
+  // as 47 in the plaza but 46 after a reload floors it —
+  // the purse must not lose a coin to float dust. Snap
+  // values within float noise of an integer; a genuine
+  // fractional purse (1.5枚) is far outside this band.
+  if (e === 0 && c < 1e15) {
+    const whole = Math.round(c);
+    if (Math.abs(c - whole) <= Math.max(1e-9, c * 1e-12)) c = whole;
+  }
   return { coins: c, coinExp: e };
 }
 // add a plain amount (<= COIN_CAP) to the purse
@@ -16405,8 +16415,14 @@ if ((this.save.quality === "auto" || this.normal) &&
   gambleBetLog10(betLogIn: number): boolean {
     // コインは整数。割合ベット（所持の1%など）で1.5枚の
     // ような小数コインを作らない（表示側も同じ切り捨て）。
+    // same relative epsilon as wholeBetLog (round 50):
+    // pow10(log10(50000)) lands a hair under 50000, and a
+    // bare floor charged 49,999 while settlement paid on
+    // the shown 50,000 — an all-in untouched seat gained
+    // a coin from float dust
     const betLog = betLogIn < 15
-      ? Math.log10(Math.max(1, Math.floor(Math.pow(10, betLogIn))))
+      ? Math.log10(Math.max(1,
+          Math.floor(Math.pow(10, betLogIn) * (1 + 1e-12))))
       : betLogIn;
     if (!Number.isFinite(betLog) || betLog < 0 ||
         betLog > this.purseLog10() + 1e-9)
