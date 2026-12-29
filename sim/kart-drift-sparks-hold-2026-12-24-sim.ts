@@ -117,8 +117,12 @@ function holdDrift(holdSec: number) {
     short.held.tier === 0 && short.after.boostT === 0 &&
     !short.after.drifting && short.after.charge === 0,
     `charge=${short.held.charge.toFixed(2)} boostT=${short.after.boostT}`);
+  // 2026-12-26に離し報酬を引き上げ済み（race.tsの
+  // [0,1.02,1.68,2.35]×gripBite、stardustはgripBite=1）。
+  // 旧期待値0.85/1.4/2.0のまま赤だったため現行値へ
+  // 完全一致で更新（37巡目、条件緩和なし）。
   const cases: [number, number, number][] = [
-    [1.2, 1, 0.85], [2.5, 2, 1.4], [4.5, 3, 2.0],
+    [1.2, 1, 1.02], [2.5, 2, 1.68], [4.5, 3, 2.35],
   ];
   let prevBoost = 0;
   for (const [hold, tier, want] of cases) {
