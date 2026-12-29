@@ -8124,12 +8124,15 @@ export function SkiGame({ light, perf, power, fee, onFinish }: CardGameProps) {
       if (e.key === "ArrowLeft") s.keys.delete("left");
       if (e.key === "ArrowRight") s.keys.delete("right");
     };
+    const onBlur = () => s.keys.clear();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -8162,11 +8165,13 @@ export function SkiGame({ light, perf, power, fee, onFinish }: CardGameProps) {
         <button type="button" aria-label="左へ曲がる" className={btnCls(perf)}
           onPointerDown={() => sRef.current.keys.add("left")}
           onPointerUp={() => sRef.current.keys.delete("left")}
-          onPointerLeave={() => sRef.current.keys.delete("left")}>◀ 左</button>
+          onPointerLeave={() => sRef.current.keys.delete("left")}
+          onPointerCancel={() => sRef.current.keys.delete("left")}>◀ 左</button>
         <button type="button" aria-label="右へ曲がる" className={btnCls(perf)}
           onPointerDown={() => sRef.current.keys.add("right")}
           onPointerUp={() => sRef.current.keys.delete("right")}
-          onPointerLeave={() => sRef.current.keys.delete("right")}>右 ▶</button>
+          onPointerLeave={() => sRef.current.keys.delete("right")}
+          onPointerCancel={() => sRef.current.keys.delete("right")}>右 ▶</button>
       </div>
       <Msg perf={perf}>門の間をくぐると+60点、外すと-40点。だんだん速くなる</Msg>
     </div>
