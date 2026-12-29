@@ -23733,6 +23733,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.state !== "play" || !this.activeCourseId) return;
     const c = courseById(this.courseId);
     const t = this.timer;
+    // a lap that never ran cannot settle: right after a
+    // clear the next lap re-arms at timer 0, and a broken
+    // clock (0 / negative / NaN / infinite) used to pay
+    // the base and speed bonus again on a repeat call
+    // (round52). A real lap is always far past this floor.
+    if (!Number.isFinite(t) || t < BEST_TIME_MIN) return;
     const par = c.par;
     const prevBest = this.save.best[String(c.id)]?.time ?? null;
     // first lap of this life on this course — NOT "stage not
