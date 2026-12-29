@@ -1344,18 +1344,38 @@ export function taBestUpdate(
   run: TaBestRecord & { dnf: boolean },
 ): { isBest: boolean; best: TaBestRecord | undefined } {
   const cleanPrev = sanitizeTaBest(prev);
-  const isBest = !run.dnf && (!cleanPrev || run.time < cleanPrev.time);
-  if (!isBest) return { isBest, best: cleanPrev };
-  const { dnf: _dnf, ...best } = run;
-  return { isBest, best };
+  // 記録0・負数・NaNの完走は記録として残さない（検査61巡目）:
+  // 0秒がベストになると以後どの記録も更新できなくなる
+  const cleanRun = run.dnf ? undefined : sanitizeTaBest(run);
+  const isBest = !!cleanRun && (!cleanPrev || cleanRun.time < cleanPrev.time);
+  if (!isBest || !cleanRun) return { isBest: false, best: cleanPrev };
+  return { isBest, best: cleanRun };
+}
+
+// タイム表示（検査61巡目）。59.999秒をそのまま丸めると
+// 「0:60.00」になり、表示と実タイムが食い違った。
+// 1/100秒へ丸めてから分へ繰り上げる。壊れた値は0表示。
+export function raceTimeText(sec: number): string {
+  const clean = Number.isFinite(sec) && sec > 0 ? sec : 0;
+  const centi = Math.round(clean * 100);
+  const m = Math.floor(centi / 6000);
+  const ss = Math.floor((centi - m * 6000) / 100);
+  const cc = centi - m * 6000 - ss * 100;
+  return `${m}:${String(ss).padStart(2, "0")}.${String(cc).padStart(2, "0")}`;
 }
 
 // coin reward by finishing place, scaled by how deep into
 // the tower the player has cleared so it stays a pleasant
 // side income and never rivals the athletic loop
 export function raceReward(place: number, clearedCount: number): number {
-  const base = [12000, 8000, 5600, 4000, 2800, 2000, 1400, 1000][place - 1] ?? 1000;
-  return Math.round(base * Math.pow(2, clamp(clearedCount, 0, 5)));
+  // 順位・クリア数の端と壊れた値でも報酬は有限に保つ
+  // （検査61巡目: NaNが報酬へ混ざると所持が壊れる）
+  const p = Number.isFinite(place) && place >= 1
+    ? Math.min(8, Math.floor(place)) : 8;
+  const cleared = Number.isFinite(clearedCount)
+    ? clamp(Math.floor(clearedCount), 0, 5) : 0;
+  const base = [12000, 8000, 5600, 4000, 2800, 2000, 1400, 1000][p - 1] ?? 1000;
+  return Math.round(base * Math.pow(2, cleared));
 }
 
 // ----- coins -----
@@ -2415,8 +2435,13 @@ export function kartRenderPlan(
   cssW: number, cssH: number, deviceDpr: number, weakCpu: boolean,
   limits?: { maxDim?: number; software?: boolean },
 ): KartRenderPlan {
-  const w = Math.max(2, cssW), h = Math.max(2, cssH);
-  const dpr = Math.max(1, deviceDpr || 1);
+  // 寸法の端と壊れた値（NaN・無限）でも計画は有限に保つ
+  // （検査61巡目: NaN寸法で描画先がNaNになり固まった）
+  const dim = (v: number, fb: number) =>
+    Number.isFinite(v) && v > 0 ? Math.min(v, 16384) : fb;
+  const w = Math.max(2, dim(cssW, 390)), h = Math.max(2, dim(cssH, 590));
+  const dpr = Math.min(4, Math.max(1,
+    Number.isFinite(deviceDpr) && deviceDpr > 0 ? deviceDpr : 1));
   const fixed = (
     targetPixels: number, keepOnSoftware: boolean,
   ): KartRenderPlan => {
@@ -2495,8 +2520,11 @@ export function kartInitialScale(
   cssW: number, cssH: number,
 ): number {
   if (setting === "max4k") return plan.scale;
-  return Math.min(plan.scale, Math.sqrt(1920 * 1080 /
-    Math.max(1, cssW * cssH)));
+  const area = Number.isFinite(cssW) && Number.isFinite(cssH) &&
+    cssW > 0 && cssH > 0 ? cssW * cssH : 390 * 590;
+  const start = Math.sqrt(1920 * 1080 / Math.max(1, area));
+  return Math.min(plan.scale, Number.isFinite(start) && start > 0
+    ? start : plan.scale);
 }
 export function kartScaleStep(
   setting: KartQuality, planScale: number,

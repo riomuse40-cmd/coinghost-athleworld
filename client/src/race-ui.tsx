@@ -23,6 +23,7 @@ kartScaleStep,
 netTimeout,
 raceReward,
 raceTimeLimit,
+raceTimeText,
 restartRace,
 sanitizeTaBest,
 setRacePaused,
@@ -405,12 +406,9 @@ function SkinHead({ skin }: { skin: SkinDef }) {
   );
 }
 
-const fmtTime = (sec: number) => {
-  if (!Number.isFinite(sec) || sec < 0) sec = 0;
-  const m = Math.floor(sec / 60);
-  const ss = sec - m * 60;
-  return `${m}:${ss.toFixed(2).padStart(5, "0")}`;
-};
+// 秒の繰り上がりはraceTimeText側で処理する（59.999秒が
+// 「0:60.00」になっていた、検査61巡目）
+const fmtTime = raceTimeText;
 
 interface BestRecord {
   time: number;

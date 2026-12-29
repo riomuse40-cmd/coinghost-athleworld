@@ -3096,10 +3096,12 @@ export const Actions = {
       const courses = [1, 2, 3, 4, 5, 6, 7].map((courseId) => {
         const rows = records.filter((r) => r.courseId === courseId);
         const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+        const rankOf = (time: number) =>
+          1 + rows.filter((r) => r.time < time).length;
         return {
           courseId,
-          entries: rows.slice(0, 10).map((r, i) => ({
-            rank: i + 1,
+          entries: rows.slice(0, 10).map((r) => ({
+            rank: rankOf(r.time),
             playerId: r.playerId,
             name: r.name,
             skin: r.skin,
@@ -3107,7 +3109,7 @@ export const Actions = {
             isMe: r.playerId === args.playerId,
             online: onlineIds.has(r.playerId),
           })),
-          myRank: myIdx >= 0 ? myIdx + 1 : 0,
+          myRank: myIdx >= 0 ? rankOf(rows[myIdx]?.time ?? 0) : 0,
           myTime: myIdx >= 0 ? (rows[myIdx]?.time ?? 0) : 0,
           total: rows.length,
         };
@@ -3946,10 +3948,15 @@ export const Actions = {
         players.filter((p) => now - p.lastSeen < ONLINE_WINDOW_MS)
           .map((p) => p.id));
       const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+      // 同タイムは同順位（検査61巡目）。登録直後の順位
+      // （submitRaceTime）は厳密に速い人数+1なのに、一覧は
+      // 行番号そのままで、同タイムの2人が別順位に見えた
+      const rankOf = (time: number) =>
+        1 + rows.filter((r) => r.time < time).length;
       return {
         trackId: args.trackId,
-        entries: rows.slice(0, 20).map((r, i) => ({
-          rank: i + 1,
+        entries: rows.slice(0, 20).map((r) => ({
+          rank: rankOf(r.time),
           playerId: r.playerId,
           name: r.name || "名無しの狐",
           skin: r.skin,
@@ -3960,7 +3967,7 @@ export const Actions = {
           online: onlineIds.has(r.playerId),
           updatedAt: r.updatedAt,
         })),
-        myRank: myIdx >= 0 ? myIdx + 1 : 0,
+        myRank: myIdx >= 0 ? rankOf(rows[myIdx]?.time ?? 0) : 0,
         myTime: myIdx >= 0 ? (rows[myIdx]?.time ?? 0) : 0,
         total: rows.length,
       };
@@ -4238,10 +4245,12 @@ export const Actions = {
         players.filter((p) => now - p.lastSeen < ONLINE_WINDOW_MS)
           .map((p) => p.id));
       const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+      const rankOf = (score: number) =>
+        1 + rows.filter((r) => r.score > score).length;
       return {
         kind: args.kind,
-        entries: rows.slice(0, 20).map((r, i) => ({
-          rank: i + 1,
+        entries: rows.slice(0, 20).map((r) => ({
+          rank: rankOf(r.score),
           playerId: r.playerId,
           name: r.name || "名無しの狐",
           skin: r.skin,
@@ -4251,7 +4260,7 @@ export const Actions = {
           online: onlineIds.has(r.playerId),
           updatedAt: r.updatedAt,
         })),
-        myRank: myIdx >= 0 ? myIdx + 1 : 0,
+        myRank: myIdx >= 0 ? rankOf(rows[myIdx]?.score ?? 0) : 0,
         myScore: myIdx >= 0 ? (rows[myIdx]?.score ?? 0) : 0,
         total: rows.length,
       };

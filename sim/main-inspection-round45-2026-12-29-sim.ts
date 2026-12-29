@@ -92,7 +92,8 @@ function mk(coins: number, extra: any = {}) {
   check("slower-run-keeps-best", R.taBestUpdate({ ...run, time: 90 }, run).isBest === false);
   check("dnf-never-best", R.taBestUpdate(undefined, { ...run, dnf: true }).isBest === false);
   const src = fs.readFileSync(new URL("../client/src/race-ui.tsx", import.meta.url), "utf8");
-  check("ui-loaders-sanitize", src.includes("sanitizeTaBest(v)") && src.includes("if (!Number.isFinite(sec) || sec < 0) sec = 0;"));
+  const raceSrc = fs.readFileSync(new URL("../client/src/race.ts", import.meta.url), "utf8");
+  check("ui-loaders-sanitize", src.includes("sanitizeTaBest(v)") && src.includes("const fmtTime = raceTimeText;") && raceSrc.includes("const clean = Number.isFinite(sec) && sec > 0 ? sec : 0;"));
   check("online-failure-state", src.includes('setRankingState("error")') && src.includes("ランキングを取得できなかった"));
   check("reward-claimed-once-guard", src.includes('s.phase === "finished" && !claimedRef.current') && src.includes("claimedRef.current = true;"));
   check("ghost-fetch-timeout", /netTimeout\(api\.getRaceGhost\(/.test(src) && src.includes("}), 4000)"));
