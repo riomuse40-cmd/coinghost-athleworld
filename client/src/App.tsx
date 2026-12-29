@@ -55,6 +55,8 @@ type ArenaMode,
 type WeaponDef,
 type WeaponRule,
 WEAPON_RULE_LABEL,
+sanitizeRating,
+sanitizeRecordCount,
 hpBarModel,
 ARENA_MAPS,
 PVP_SEND_MS,
@@ -314,16 +316,16 @@ function readAccountLocal(): AccountState {
         ? blob.glideAuto
         : legacy("cg-glide-auto") !== "off",
     settingsAt: typeof blob?.settingsAt === "number" ? blob.settingsAt : 0,
-    rating:
+    // cg-round47: a broken cached rating/record (Infinity,
+    // negative, fractional) showed raw in the lobby
+    rating: sanitizeRating(
       typeof blob?.rating === "number"
         ? blob.rating
-        : Number.isFinite(Number(legacy("cg-rating")))
-          && legacy("cg-rating")
+        : legacy("cg-rating")
           ? Number(legacy("cg-rating"))
-          : 1500,
-    ratedWins: typeof blob?.ratedWins === "number" ? blob.ratedWins : 0,
-    ratedLosses:
-      typeof blob?.ratedLosses === "number" ? blob.ratedLosses : 0,
+          : undefined),
+    ratedWins: sanitizeRecordCount(blob?.ratedWins),
+    ratedLosses: sanitizeRecordCount(blob?.ratedLosses),
     restoredFromLocal: Boolean(
       blob || legacy("cg-player-id") || legacy("cg-player-name"),
     ),
@@ -376,10 +378,9 @@ function readDeviceBackup(): AccountState | null {
       online: blob.online !== false,
       glideAuto: blob.glideAuto !== false,
       settingsAt: typeof blob.settingsAt === "number" ? blob.settingsAt : 0,
-      rating: typeof blob.rating === "number" ? blob.rating : 1500,
-      ratedWins: typeof blob.ratedWins === "number" ? blob.ratedWins : 0,
-      ratedLosses:
-        typeof blob.ratedLosses === "number" ? blob.ratedLosses : 0,
+      rating: sanitizeRating(blob.rating),
+      ratedWins: sanitizeRecordCount(blob.ratedWins),
+      ratedLosses: sanitizeRecordCount(blob.ratedLosses),
       restoredFromLocal: true,
       viaGoogle: false,
     };
@@ -2460,14 +2461,14 @@ export function App() {
           }
         }
         a.settingsAt = Math.max(a.settingsAt, res.settingsAt);
-        a.rating = res.rating;
-        a.ratedWins = res.ratedWins;
-        a.ratedLosses = res.ratedLosses;
+        a.rating = sanitizeRating(res.rating, a.rating);
+        a.ratedWins = sanitizeRecordCount(res.ratedWins);
+        a.ratedLosses = sanitizeRecordCount(res.ratedLosses);
         writeAccountLocal(a);
         setAccountInfo({
-          rating: res.rating,
-          ratedWins: res.ratedWins,
-          ratedLosses: res.ratedLosses,
+          rating: a.rating,
+          ratedWins: a.ratedWins,
+          ratedLosses: a.ratedLosses,
           wallet: res.wallet,
           createdAt: res.createdAt,
         });
@@ -2638,12 +2639,17 @@ export function App() {
       // showing the pre-match rating until the next load
       if (typeof res.pvp.rating === "number") {
         const a = accountRef.current as AccountState;
-        if (a.rating !== res.pvp.rating ||
-            a.ratedWins !== (res.pvp.ratedWins ?? a.ratedWins) ||
-            a.ratedLosses !== (res.pvp.ratedLosses ?? a.ratedLosses)) {
-          a.rating = res.pvp.rating;
-          a.ratedWins = res.pvp.ratedWins ?? a.ratedWins;
-          a.ratedLosses = res.pvp.ratedLosses ?? a.ratedLosses;
+        const nextRating = sanitizeRating(res.pvp.rating, a.rating);
+        const nextWins = sanitizeRecordCount(
+          res.pvp.ratedWins ?? a.ratedWins);
+        const nextLosses = sanitizeRecordCount(
+          res.pvp.ratedLosses ?? a.ratedLosses);
+        if (a.rating !== nextRating ||
+            a.ratedWins !== nextWins ||
+            a.ratedLosses !== nextLosses) {
+          a.rating = nextRating;
+          a.ratedWins = nextWins;
+          a.ratedLosses = nextLosses;
           writeAccountLocal(a);
           setAccountInfo((prev) => prev ? {
             ...prev,

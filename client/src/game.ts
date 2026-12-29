@@ -160,6 +160,21 @@ export const weaponFitsRule = (def: WeaponDef, rule: WeaponRule) =>
 export const WEAPON_RULE_LABEL: Record<WeaponRule, string> = {
   all: "自由", gun: "銃だけ", sword: "剣だけ", random: "ランダム武器",
 };
+// cg-round47: a broken rating/record value (NaN, Infinity,
+// negative, fractional, a string from a stale cache) used to
+// land raw in the lobby and result displays and poison every
+// later comparison. Every entry point — account cache,
+// account sync, arena heartbeat — shapes it here first, so
+// the record shown is always a whole number and keeps
+// updating from the next good value.
+export const sanitizeRating = (v: unknown, fallback = 1500): number =>
+  typeof v === "number" && Number.isFinite(v)
+    ? Math.max(0, Math.min(100000, Math.round(v)))
+    : fallback;
+export const sanitizeRecordCount = (v: unknown): number =>
+  typeof v === "number" && Number.isFinite(v)
+    ? Math.max(0, Math.min(1000000000, Math.floor(v)))
+    : 0;
 // 体力とステータスをそろえる選択の共通値: every fighter in
 // the match fights at this HP with no character correction,
 // no weapon strengthening and no body-boost skills, whoever
@@ -17324,9 +17339,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   // restored on entry so the HUD shows the real record
   // before any arena heartbeat
   applyAccountRating(rating: number, wins: number, losses: number) {
-    this.rating = rating;
-    this.ratedWins = wins;
-    this.ratedLosses = losses;
+    this.rating = sanitizeRating(rating, this.rating);
+    this.ratedWins = sanitizeRecordCount(wins);
+    this.ratedLosses = sanitizeRecordCount(losses);
     this.emitHud();
   }
 
@@ -17955,9 +17970,12 @@ if ((this.save.quality === "auto" || this.normal) &&
   // roll the match-only weapon and record the equalise
   // choice before beginArena reads either of them
   private setupDuelRule(rule: WeaponRule, equalStats: boolean) {
-    this.weaponRule = rule;
-    this.equalStats = equalStats;
-    this.randomWeapon = rule === "random"
+    // cg-round47: an unknown rule value read as gun-only
+    // with an undefined label; fall back to free choice
+    this.weaponRule = rule === "gun" || rule === "sword" ||
+      rule === "random" ? rule : "all";
+    this.equalStats = equalStats === true;
+    this.randomWeapon = this.weaponRule === "random"
       ? (WEAPONS[Math.floor(Math.random() * WEAPONS.length)] as WeaponDef).id
       : "";
   }
@@ -18085,7 +18103,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.applyArenaMap(this.resolveArenaMap(mapSel));
     this.arenaMode = mode;
     this.setupDuelRule(rule, equalStats);
-    this.teamSize = Math.max(1, Math.min(4, Math.round(teamSize)));
+    this.teamSize = Math.max(1, Math.min(4,
+      Number.isFinite(teamSize) ? Math.round(teamSize) : 2)); // cg-round47
     this.bots = [];
     this.beginArena();
     this.placeAtMyStart();
@@ -18245,11 +18264,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.inArena) this.leaveArena(true);
     this.applyArenaMap(this.resolveArenaMap(mapSel));
-    this.cpuDifficulty = Math.max(0, Math.min(3, Math.round(difficulty)));
+    this.cpuDifficulty = Math.max(0, Math.min(3,
+      Number.isFinite(difficulty) ? Math.round(difficulty) : 1)); // cg-round47
     this.cpuSkill = this.cpuDifficulty;
     this.arenaMode = mode;
     this.setupDuelRule(rule, equalStats);
-    this.teamSize = Math.max(1, Math.min(4, Math.round(teamSize)));
+    this.teamSize = Math.max(1, Math.min(4,
+      Number.isFinite(teamSize) ? Math.round(teamSize) : 2)); // cg-round47
     this.beginArena();
     this.pvpStreak = 0;
     this.cpuRespawnAt = 0;
@@ -18298,6 +18319,11 @@ if ((this.save.quality === "auto" || this.normal) &&
   // camera follows the two fighters' midpoint.
   enterSpectate(mapSel = 0) {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return; }
+    // cg-round47: re-entering spectate from the stands used
+    // to overwrite the return point with the seat itself,
+    // stranding the fox in the arena on leave; keep the
+    // original way back
+    const reseat = this.spectating;
     if (this.inArena && this.arenaMode !== "spectate" &&
         !this.leaveArena()) return; // locked in a match
     this.applyArenaMap(this.resolveArenaMap(mapSel));
@@ -18312,8 +18338,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.specDrag = null;
     this.bots = [];
     this.countdownUntil = 0;
-    this.arenaReturn = { x: this.px, y: this.py };
-    this.arenaReturnDistrict = { name: this.district, stageId: this.districtId };
+    if (!reseat) {
+      this.arenaReturn = { x: this.px, y: this.py };
+      this.arenaReturnDistrict = { name: this.district, stageId: this.districtId };
+    }
     this.inArena = true;
     this.activeCourseId = 0;
     this.courseId = 0;
@@ -18387,7 +18415,12 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   spectateZoomBy(factor: number) {
     if (!this.spectating) return;
-    this.specZoom = Math.max(0.55, Math.min(2.2, this.specZoom * factor));
+    // cg-round47: a NaN factor made specZoom NaN for good
+    // (max/min keep NaN) and the spectate camera broke
+    // until re-entry; ignore non-finite factors instead
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    const cur = Number.isFinite(this.specZoom) ? this.specZoom : 1;
+    this.specZoom = Math.max(0.55, Math.min(2.2, cur * factor));
     this.emitHud();
   }
   spectateReset() {
@@ -19101,10 +19134,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     // the settled rating record always lands, even mid-CPU
     // fight: the rated fallback result settles through this
     // same heartbeat, and its ack stops the resend
-    if (typeof state.rating === "number") this.rating = state.rating;
-    if (typeof state.ratedWins === "number") this.ratedWins = state.ratedWins;
+    if (typeof state.rating === "number")
+      this.rating = sanitizeRating(state.rating, this.rating);
+    if (typeof state.ratedWins === "number")
+      this.ratedWins = sanitizeRecordCount(state.ratedWins);
     if (typeof state.ratedLosses === "number")
-      this.ratedLosses = state.ratedLosses;
+      this.ratedLosses = sanitizeRecordCount(state.ratedLosses);
     if (this.ratedCpuResult && state.ratedCpuAck) {
       const predicted = this.ratedCpuPredicted;
       this.ratedCpuResult = "";
@@ -19154,7 +19189,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.ratedCancelPending = false;
         this.waitSince = -1;
         this.opponentName = state.opponentName ?? "";
-        this.opponentRating = state.opponentRating ?? 0;
+        this.opponentRating = sanitizeRating(state.opponentRating, 0);
         // both foxes were free to wander while searching;
         // re-place on the mirror pair the server assigned
         // (slot 0 left, slot 1 right, facing each other),
@@ -19171,7 +19206,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.sfx("start");
       } else if (state.matchState === "finished") {
         const won = state.matchResult === "win";
-        const delta = state.ratingDelta ?? 0;
+        const delta = Number.isFinite(state.ratingDelta)
+          ? Math.round(state.ratingDelta as number) : 0;
         this.matchState = "finished";
         if (!this.matchOver) {
           this.endMatch(won,
@@ -19190,19 +19226,25 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
     const wasDead = this.pvpHp <= 0;
-    this.pvpHp = state.hp;
-    this.pvpKills = state.kills;
-    this.pvpDeaths = state.deaths;
-    this.pvpScore = state.score;
-    this.pvpStreak = state.streak;
-    this.pvpRespawnAt = state.respawnAt;
-    this.pvpInvulnUntil = state.invulnUntil;
+    // cg-round47: broken heartbeat numbers must not poison
+    // the HUD or the saved record (a NaN kill count saved
+    // once made every later comparison dirty the save)
+    this.pvpHp = Number.isFinite(state.hp)
+      ? Math.max(0, Math.round(state.hp)) : this.pvpHp;
+    this.pvpKills = sanitizeRecordCount(state.kills);
+    this.pvpDeaths = sanitizeRecordCount(state.deaths);
+    this.pvpScore = sanitizeRecordCount(state.score);
+    this.pvpStreak = sanitizeRecordCount(state.streak);
+    this.pvpRespawnAt = Number.isFinite(state.respawnAt)
+      ? state.respawnAt : 0;
+    this.pvpInvulnUntil = Number.isFinite(state.invulnUntil)
+      ? state.invulnUntil : 0;
     if (
-      state.kills !== this.save.pvpKills ||
-      state.deaths !== this.save.pvpDeaths
+      this.pvpKills !== this.save.pvpKills ||
+      this.pvpDeaths !== this.save.pvpDeaths
     ) {
-      this.save.pvpKills = state.kills;
-      this.save.pvpDeaths = state.deaths;
+      this.save.pvpKills = this.pvpKills;
+      this.save.pvpDeaths = this.pvpDeaths;
       this.dirty(true);
     }
     // a fighter coming back from a KO respawns on the
