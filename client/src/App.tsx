@@ -2087,6 +2087,14 @@ export function App() {
   // duel map selection: -1 is random (resolved at entry),
   // 0..2 pick a map; online pools split by map
   const [arenaMapSel, setArenaMapSel] = useState(0);
+  // cg-round59: 機械レート戦の開始待ちのあいだに選択を変えたら、
+  // 表示どおりの選択で始める（押した時点の古い選択で始めない）
+  const arenaMapSelRef = useRef(arenaMapSel);
+  arenaMapSelRef.current = arenaMapSel;
+  const weaponRuleSelRef = useRef(weaponRuleSel);
+  weaponRuleSelRef.current = weaponRuleSel;
+  const equalStatsSelRef = useRef(equalStatsSel);
+  equalStatsSelRef.current = equalStatsSel;
   const shopReturnRef = useRef<"trade" | null>(null);
   // developer cheats: hidden until the dev code is entered
   // in settings, then remembered on this device only
@@ -2914,7 +2922,24 @@ export function App() {
     },
     [refreshRankings, fetchChat, syncOnline, applyGuideFlow],
   );
+  // cg-round59: 機械レート戦の開始待ちのあいだに別の対戦・
+  // 観戦を始めたりロビーを閉じたら、遅れて成功した応答で
+  // 今の試合・画面を上書きしない（世代で取り消す）
+  const duelStartGenRef = useRef(0);
+  // cg-round59: 開始・観戦・離脱の直後は画面が入れ替わるため、
+  // 連打の2回目が下に現れた別のボタン（観戦カメラ・チャット
+  // など）に落ちて意図しない操作になった。遷移直後の短い
+  // あいだだけ透明な覆いで受け止める
+  const [duelInputLock, setDuelInputLock] = useState(false);
+  const duelLockTimerRef = useRef(0);
+  const lockDuelInput = useCallback(() => {
+    setDuelInputLock(true);
+    window.clearTimeout(duelLockTimerRef.current);
+    duelLockTimerRef.current = window.setTimeout(
+      () => setDuelInputLock(false), 350);
+  }, []);
   const closeOnline = useCallback(() => {
+    duelStartGenRef.current += 1;
     onlinePanelRef.current = false;
     setOnlinePanel(false);
     if (onlinePausedGameRef.current) {
@@ -2948,6 +2973,7 @@ export function App() {
   // from the title it also starts the game itself
   const startCpuBattle = useCallback(
     (difficulty: number, mode: ArenaMode = "cpu", teamSize = 2) => {
+      duelStartGenRef.current += 1;
       setCpuDifficulty(difficulty);
       if (!startedRef.current) startRef.current();
       gameRef.current?.setPaused(false);
@@ -2961,6 +2987,7 @@ export function App() {
           gameRef.current?.setPaused(true);
         return;
       }
+      lockDuelInput();
       setMapPanel(false);
       mapPausedGameRef.current = false;
       setLobbyPanel(null);
@@ -2968,7 +2995,7 @@ export function App() {
       closeOnline();
       gameRef.current?.setPaused(false);
     },
-    [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel],
+    [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel, lockDuelInput],
   );
   // 直接の機械レート戦: サーバーに保留を作ってから開始。
   // 接続できないときは始めない（レートが動かない試合を
@@ -2981,6 +3008,13 @@ export function App() {
     // 画面から試合へ引き込まれ得た。失敗は理由を出して
     // ロビーに残り、再試行も機械戦開始もできる
     if (cpuRatedBusyRef.current) return;
+    // 前のレート結果が精算待ちならサーバーに新しい保留を
+    // 作らない（古い結果が新しい試合の精算に使われるため）
+    if (gameRef.current?.hasRatedResultPending()) {
+      showToast("前のレート戦の精算中だよ。少し待ってからもう一度押してね。通常の機械戦は遊べる");
+      return;
+    }
+    const gen = duelStartGenRef.current;
     cpuRatedBusyRef.current = true;
     setCpuRatedBusy(true);
     try {
@@ -2998,14 +3032,20 @@ export function App() {
       showToast("いまは機械レート戦を始められない。人のレート戦の最中かもしれない");
       return;
     }
+    if (duelStartGenRef.current !== gen) {
+      showToast("機械レート戦の開始を取りやめた。いまの対戦・画面をそのまま続けてね");
+      return;
+    }
     gameRef.current?.setPaused(false);
     const ok = gameRef.current?.enterCpuRatedArena(
-      arenaMapSel, weaponRuleSel, equalStatsSel);
+      arenaMapSelRef.current, weaponRuleSelRef.current,
+      equalStatsSelRef.current);
     if (!ok) {
       if (onlinePanelRef.current || mapPanel)
         gameRef.current?.setPaused(true);
       return;
     }
+    lockDuelInput();
     setMapPanel(false);
     mapPausedGameRef.current = false;
     setLobbyPanel(null);
@@ -3016,7 +3056,7 @@ export function App() {
       cpuRatedBusyRef.current = false;
       setCpuRatedBusy(false);
     }
-  }, [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel, playerId, showToast]);
+  }, [closeOnline, mapPanel, playerId, showToast, lockDuelInput]);
   // teleport to a cleared stage from the map, any time —
   // from the title it also starts the game itself
   const teleportToSpot = useCallback(
@@ -3032,6 +3072,7 @@ export function App() {
       gameRef.current?.teleportToSpot(kind, id);
     }, [showToast]);
   const startSpectate = useCallback(() => {
+    duelStartGenRef.current += 1;
     if (shareModeRef.current) {
       showToast("共有版では観戦はできない。機械戦を見てみてね");
       return;
@@ -3048,15 +3089,17 @@ export function App() {
         gameRef.current?.setPaused(true);
       return;
     }
+    lockDuelInput();
     setMapPanel(false);
     mapPausedGameRef.current = false;
     setLobbyPanel(null);
     lobbyPausedRef.current = false;
     closeOnline();
     gameRef.current?.setPaused(false);
-  }, [closeOnline, arenaMapSel, showToast, mapPanel]);
+  }, [closeOnline, arenaMapSel, showToast, mapPanel, lockDuelInput]);
   const startOnlineBattle = useCallback(
     (mode: ArenaMode = "online", teamSize = 2) => {
+      duelStartGenRef.current += 1;
       if (shareModeRef.current) {
         showToast("共有版ではオンライン決闘はできない。機械戦で腕試ししてね");
         return;
@@ -3070,6 +3113,7 @@ export function App() {
           gameRef.current?.setPaused(true);
         return;
       }
+      lockDuelInput();
       setMapPanel(false);
       mapPausedGameRef.current = false;
       setLobbyPanel(null);
@@ -3077,7 +3121,7 @@ export function App() {
       closeOnline();
       gameRef.current?.setPaused(false);
     },
-    [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel, showToast],
+    [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel, showToast, lockDuelInput],
   );
 
   // chat keeps arriving while the chat tab is open, even on
@@ -4952,7 +4996,9 @@ export function App() {
                   type="button"
                   aria-label="決闘場を出る"
                   className="h-9 rounded-full bg-[#6a1b9a]/70 px-2.5 text-[12.5px] font-black text-white active:bg-[#6a1b9a] max-sm:h-8 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-1.5 max-sm:text-[11px]"
-                  onClick={() => gameRef.current?.leaveArena()}
+                  onClick={() => {
+                    if (gameRef.current?.leaveArena()) lockDuelInput();
+                  }}
                 >
                   決闘場を出る
                 </button>
@@ -5647,7 +5693,10 @@ export function App() {
               type="button"
               aria-label="観戦をやめて決闘ロビーへ戻る"
               onClick={() => {
-                if (gameRef.current?.leaveArena()) openOnline("arena");
+                if (gameRef.current?.leaveArena()) {
+                  lockDuelInput();
+                  openOnline("arena");
+                }
               }}
               className="rounded-full bg-[#ffd93b] px-4 py-2.5 text-[15.5px] font-black text-[#4e2a00] ring-2 ring-white/70 active:scale-[0.97]"
             >
@@ -7413,7 +7462,10 @@ export function App() {
                           aria-label={hud.onlineLocked ? "試合中は決闘場を出られない" : "決闘場を出る"}
                           disabled={hud.onlineLocked}
                           onClick={() => {
-                            if (gameRef.current?.leaveArena()) closeOnline();
+                            if (gameRef.current?.leaveArena()) {
+                              lockDuelInput();
+                              closeOnline();
+                            }
                           }}
                           className="mt-3 w-full rounded-full bg-white py-3 text-[17px] font-black text-[#311b4d] active:scale-[0.98] disabled:opacity-50"
                         >
@@ -9693,6 +9745,9 @@ export function App() {
               gameRef.current?.rollGambleDuelDrop(source) ?? null}
             onClose={closeGamble}
           />
+        )}
+        {duelInputLock && (
+          <div aria-hidden className="absolute inset-0 z-[999]" />
         )}
       </OneScreen.Fill>
     </OneScreen>

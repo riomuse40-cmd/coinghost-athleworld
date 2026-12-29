@@ -13751,6 +13751,10 @@ private bubbleCache: {
   private myMatchKills = 0; // CPU modes
   private cpuMatchDeadline = 0; // CPU decision clock
   private matchOver = false;
+  // cg-round59: 連打・同時押しで開始が二重に走ると試合が
+  // 作り直され、カウントダウン・相手・観戦ズームが巻き戻った。
+  // 入場直後の同じ入場は「もう入っている」として何もしない
+  private lastArenaEnterAt = -9;
   private hallAt = 0; // game time to fly to the gathering hall after a match
   private arenaReturnDistrict = { name: "", stageId: 1 };
   private padCdUntil = 0;
@@ -18102,11 +18106,29 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.arenaMapSprite = null;
     this.fontEpoch += 1; // terrain layer repaints with the map
   }
+  // cg-round59: 前のレート結果がサーバー精算待ちのあいだに
+  // 次のレート戦を始めると、古い結果が新しい試合の精算に
+  // 使われて勝敗が逆に記録され得た。精算が終わるまで
+  // 次のレート戦は始めない（通常の機械戦は遊べる）
+  hasRatedResultPending(): boolean {
+    return this.ratedCpuResult !== "";
+  }
+  private arenaEnterMash(mode: ArenaMode): boolean {
+    return this.inArena && !this.spectating && !this.matchOver &&
+      this.arenaMode === mode &&
+      this.time - this.lastArenaEnterAt < 0.35;
+  }
   enterArena(
     mode: ArenaMode = "online", teamSize = 2, rule: WeaponRule = "all",
     mapSel = 0, equalStats = false,
   ): boolean {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
+    if (this.arenaEnterMash(mode)) return true; // 連打で作り直さない
+    if (mode === "rated" && this.hasRatedResultPending()) {
+      this.toast("前のレート戦の精算中だよ。少し待ってからもう一度押してね。通常の機械戦は遊べる");
+      this.sfx("deny");
+      return false;
+    }
     if (this.onlineLocked()) {
       this.toast("試合中は抜けられない。相手の切断か決着まで戦おう");
       return false;
@@ -18150,6 +18172,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     return true;
   }
   private beginArena() {
+    this.lastArenaEnterAt = this.time;
     this.hallAt = 0; // 前の試合の自動復帰タイマーを次の試合へ持ち越さない
     this.arenaSession += 1;
     this.arenaReturn = { x: this.px, y: this.py };
@@ -18274,6 +18297,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     rule: WeaponRule = "all", mapSel = 0, equalStats = false,
   ): boolean {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
+    if (this.arenaEnterMash(mode)) return true; // 連打で作り直さない
     if (this.onlineLocked()) {
       this.toast("試合中は抜けられない。相手の切断か決着まで戦おう");
       return false;
@@ -18329,6 +18353,19 @@ if ((this.save.quality === "auto" || this.normal) &&
   enterCpuRatedArena(
     mapSel = 0, rule: WeaponRule = "all", equalStats = false,
   ): boolean {
+    if (this.hasRatedResultPending()) {
+      this.toast("前のレート戦の精算中だよ。少し待ってからもう一度押してね。通常の機械戦は遊べる");
+      this.sfx("deny");
+      return false;
+    }
+    // 始まったばかりの通常機械戦を後からレート戦に変えない
+    if (this.inArena && !this.spectating && !this.matchOver &&
+        this.cpuRatingEq === 0 &&
+        this.time - this.lastArenaEnterAt < 0.35) {
+      this.toast("いまの試合が始まったばかりだよ");
+      this.sfx("deny");
+      return false;
+    }
     const skill = this.cpuSkillForRating(this.rating);
     const ok = this.enterCpuArena(
       Math.round(skill), "cpu", 2, rule, mapSel, equalStats);
@@ -18349,6 +18386,10 @@ if ((this.save.quality === "auto" || this.normal) &&
   // camera follows the two fighters' midpoint.
   enterSpectate(mapSel = 0): boolean {
     if (!this.duelUnlocked()) { this.duelLockedToast(); return false; }
+    if (this.spectating &&
+        this.resolveArenaMap(mapSel) === this.arenaMapId &&
+        this.time - this.lastArenaEnterAt < 0.35)
+      return true; // 同じ席の連打で席・ズームを作り直さない
     // cg-round47: re-entering spectate from the stands used
     // to overwrite the return point with the seat itself,
     // stranding the fox in the arena on leave; keep the
@@ -18357,6 +18398,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.inArena && this.arenaMode !== "spectate" &&
         !this.leaveArena()) return false; // locked in a match
     this.applyArenaMap(this.resolveArenaMap(mapSel));
+    this.lastArenaEnterAt = this.time;
     this.hallAt = 0; // 前の試合・観戦の自動復帰タイマーは持ち越さない
     this.arenaMode = "spectate";
     this.setupDuelRule("all", false);
@@ -18853,6 +18895,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   private flyToHall() {
     this.hallAt = 0;
+    this.lastArenaEnterAt = -9;
     if (!this.inArena) return; // 既に出ているなら何もしない
     this.inArena = false;
     this.equalStats = false;
@@ -19105,6 +19148,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     // leaving the rated CPU fallback mid-match abandons it
     const abandoned = this.abandonRatedCpu();
+    this.lastArenaEnterAt = -9;
     // 決着直後に自分で出たら集いの広間への自動復帰は取り消す
     // （2026-12-29 検査43巡目: 古いタイマーが次の試合の途中で
     // 強制復帰させていた）

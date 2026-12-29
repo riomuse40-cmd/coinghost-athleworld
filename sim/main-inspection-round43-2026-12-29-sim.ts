@@ -30,7 +30,7 @@ check("hallat-cleared-on-leave",
 check("hallat-cleared-on-begin",
   seg(game, "private beginArena()", 200).includes("this.hallAt = 0;"));
 check("hallat-cleared-on-spectate",
-  seg(game, "enterSpectate(mapSel = 0)", 600).includes("this.hallAt = 0;"));
+  seg(game, "enterSpectate(mapSel = 0)", 1000).includes("this.hallAt = 0;"));
 check("flytohall-noop-outside",
   seg(game, "private flyToHall()", 300).includes("if (!this.inArena) return;"));
 // 対戦中離脱: オンライン試合中は抜けられず、レート機械戦離脱は棄権1回
