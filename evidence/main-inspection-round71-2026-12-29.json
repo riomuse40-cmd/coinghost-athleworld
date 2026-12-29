@@ -1,0 +1,28 @@
+{
+ "packet": "main-inspection-round71-2026-12-29",
+ "category": "play-gamble",
+ "date": "2026-12-29",
+ "spec": "SPEC-2026-12-24.3",
+ "fix": "失点1件（台7種）を修正。非表示イベントの来ない長い空白（スリープ復帰）で壁時計期限型の台が復帰コマに一気に終わっていた: クラッシュは自動で降りる設定を飛び越えて墜落、星たたき・ブロック崩し・宝石そろえ・シューティング・計算バトル・リズム・エアホッケーは参加費を払ったまま即終了（エアホッケーは復帰コマに上限4秒ぶん物理も進んだ）。mini-stageにlongGapShiftMs（10秒超の空白だけ、70巡目と同じ境界）を置き、各台の時計・期限を空白ぶんずらして止める。10秒以下の空白は従来どおり実時間が進む。既存機構で固定: メインスロット回転中空白は保留配当ID照合で一度だけ精算・オートは非表示で停止し空白明け連射なし、脇台はティック数精算、パチンコ等dt上限型は空白で1コマ分だけ、端末時計変更はperformance.now型期限に無影響（Date.nowは回転IDだけ）。経済定数・価格・配当・セーブ形式不変（周回基礎27枚・影狐55%・祭壇3,000万×7/Lv、メインスロット強化なし・777=777倍）。ユーザーの実セーブは触っていない。",
+ "tests": "sim71 45件ALL PASS（空白境界0.016/4/10/10.01秒・1時間・8時間・負・NaN・Infinity・未設定、クラッシュ自動降り保持、期限型5台の残り時間保持、計算・リズム、配線、スロット精算1回、壊した入力含む。閾値を壊す変異で16件FAILの赤確認後に復元）。関係sim round67/62/58・gamble-auto・gamble-patrol・play-patrol ALL PASS。core gamble・core play PASS（条件緩和・assert削除・対象除外なし）。",
+ "screens_opened_by_me": [
+  "390幅 タイトル新規（390-title.png、決闘・転生漏れなし）",
+  "390幅 ギャンブルホールフロア150枚（390-gamble-floor.png、メインスロット777は777倍・被りなし）",
+  "390幅 ホール退出後タイトル（390-title-return.png、塔へ入る表示・決闘転生漏れなし）",
+  "390幅 遊び広場150枚（390-play-plaza.png、レート1500・被りなし）",
+  "通常幅 タイトル新規（desktop-title.png、決闘・転生漏れなし）"
+ ],
+ "screens_not_opened_unconfirmed": [
+  "長時間放置・スリープ復帰そのものの実画面（simで固定）",
+  "クラッシュ飛行中・期限型ミニゲーム中の放置復帰の実画面",
+  "端末時刻を変更した実機での復帰",
+  "ユーザーの実セーブでの放置復帰",
+  "実機FPS・手触り・ドパ・390x590実寸"
+ ],
+ "ai": {
+  "inspect": "検査AI試行: gamble/play/main/kart/duel/check経路へ並行依頼。応答はGroq（gamble・kart経路）・Gemini（play経路）・Cohere（duel経路）の3社、NVIDIA・Cloudflareは本文なし（None）。5社は未達として記録し、成立として数えない。指摘は現行仕様の範囲で、採用する失点はなかった",
+  "stage": "ステージ案は不要（放置・タイマーの是正でステージ変更なし）で3社未達として記録"
+ },
+ "publish": "本体5ファイル・sim1本・evidence（AI記録6点・実画面5枚）をMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpush commit 043f064（app.db・deploy/.env除外）、配信JS index-x8hg0ms6.js→index-ye5fzth3.js・トップ200・/healthz 200 ok:trueを実物確認",
+ "scoring": "採点なし。全カテゴリ100点は名乗らない"
+}
