@@ -488,6 +488,15 @@ export function RaceScreen(props: {
   onClose: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // 描画器は画質変更で作り直さない。作り直すたびに
+  // WebGLコンテキストと探査用コンテキストが増え、
+  // 弱い端末で上限に当たって背景が真っ白になった
+  // （2026-12-29再発判定）。画質はsetQualityで変える
+  const rendererRef = useRef<Race3D | null>(null);
+  useEffect(() => () => {
+    rendererRef.current?.dispose();
+    rendererRef.current = null;
+  }, []);
   const hudCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewViewRef = useRef({ yaw: 0, pitch: 0.12, lastDrag: 0 });
@@ -763,9 +772,24 @@ export function RaceScreen(props: {
     const provisional = planFor(
       canvas.parentElement?.clientWidth ?? window.innerWidth,
       canvas.parentElement?.clientHeight ?? window.innerHeight);
-    let renderer: Race3D | null = createRace3D(
-      canvas, provisional.quality,
+    let renderer: Race3D | null =
+      rendererRef.current && !rendererRef.current.isContextLost()
+        ? rendererRef.current
+        : createRace3D(canvas, provisional.quality,
+            props.kartQuality === "max4k");
+    rendererRef.current = renderer;
+    renderer?.setQuality(provisional.quality,
       props.kartQuality === "max4k");
+    // コンテキストが失われても真っ白のままにしない:
+    // 既定動作を止めて復帰を待ち、復帰したら次の
+    // コマで描画器を作り直す
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      if (rendererRef.current === renderer)
+        rendererRef.current = null;
+      renderer = null;
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost);
     limits = renderer
       ? { maxDim: renderer.maxDim, software: renderer.softwareRenderer }
       : { software: true };
@@ -881,6 +905,18 @@ export function RaceScreen(props: {
       raf = requestAnimationFrame(frame);
       const rawDt = (now - last) / 1000;
       last = now;
+      // 失われたコンテキストが復帰したら描画器を
+      // 作り直す。作れない間は暗い下地のまま待つ
+      // （真っ白な背景で固まらない）
+      if (!renderer && !fallbackCtx) {
+        renderer = createRace3D(canvas, effQuality,
+          propsRef.current.kartQuality === "max4k");
+        if (renderer) {
+          rendererRef.current = renderer;
+          pausedRendered = false;
+          resize();
+        }
+      }
       if (inGarageRef.current) {
         // garage covers the canvas; build the 3D circuit
         // once per selected track so starting never
@@ -1240,8 +1276,9 @@ export function RaceScreen(props: {
     return () => {
       cancelAnimationFrame(raf);
       ro?.disconnect();
-      renderer?.dispose();
-      renderer = null;
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      // 描画器は次回のループ（画質変更後）でも使う。
+      // 破棄は画面を閉じるときだけ（rendererRef）
     };
     // the loop restarts when quality changes so the
     // resolution cap and antialiasing follow it
@@ -1396,7 +1433,7 @@ export function RaceScreen(props: {
 
   return (
     <div className="cg-race-dialog absolute inset-0 z-40 bg-[#141b3d]" role="dialog" aria-label="星屑グランプリ">
-      <canvas ref={canvasRef} className="absolute inset-0" aria-label="レース画面" />
+      <canvas ref={canvasRef} className="absolute inset-0 bg-[#141b3d]" aria-label="レース画面" />
       <canvas
         ref={hudCanvasRef}
         className="pointer-events-none absolute inset-0"

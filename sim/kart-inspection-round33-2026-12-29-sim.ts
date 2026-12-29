@@ -169,6 +169,26 @@ for (const tr of G.RACE_TRACKS) {
     `glide=${art.glide.length} ramps=${art.ramps.length}`);
 }
 
+// 2026-12-29追加判定: 視点位置が変・背景が真っ白(再発)
+// 画質変更で描画器を作り直さず、探査コンテキストは
+// 一度だけ、喪失時は復帰で作り直し、下地は暗色。
+// レース状態が変わったらカメラ高さを初期化する
+const race3dSrc = readFileSync(
+  new URL("../client/src/race3d.ts", import.meta.url), "utf8");
+check("探査用WebGLコンテキストは一度だけ",
+  race3dSrc.includes("softwareRendererCache"));
+check("画質変更で描画器を使い回す",
+  ui.includes("rendererRef.current && !rendererRef.current.isContextLost()") &&
+  ui.includes("renderer?.setQuality(provisional.quality"));
+check("コンテキスト喪失から復帰して作り直す",
+  ui.includes('"webglcontextlost"') && ui.includes("e.preventDefault()") &&
+  ui.includes("if (!renderer && !fallbackCtx)"));
+check("描画先の下地は暗色で真っ白にならない",
+  ui.includes('className="absolute inset-0 bg-[#141b3d]"'));
+check("レース状態が変わったらカメラ高さを初期化",
+  race3dSrc.includes("if (s !== this.lastState)") &&
+  race3dSrc.includes("this.camY = Number.NaN;"));
+
 // 経済定数不変(報酬表)
 check("報酬1位12000・8位1000が不変",
   R.raceReward(1, 0) === 12000 && R.raceReward(8, 0) === 1000,

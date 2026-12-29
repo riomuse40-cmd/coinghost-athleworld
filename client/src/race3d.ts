@@ -2059,18 +2059,26 @@ const detailFor = (quality: RaceQuality): number =>
 // 960x540相当まで抑え、描き込み段階も落としていた）。
 // 最高（4K）の計画維持は race.ts の kartRenderPlan と
 // kartDetailFor が持ち、ここは名前の取得だけを行う。
+// 探査用WebGLコンテキストは一度だけ作る。画質変更の
+// たびに作って捨てると、弱い端末でコンテキスト上限に
+// 当たって本物の描画が真っ白になる（再発判定
+// 2026-12-29「背景が真っ白（以前も起きた）」）
+let softwareRendererCache: boolean | null = null;
 const isSoftwareRenderer = (): boolean => {
+  if (softwareRendererCache !== null) return softwareRendererCache;
   try {
     const probe = document.createElement("canvas")
       .getContext("webgl") as WebGLRenderingContext | null;
-    if (!probe) return false;
+    if (!probe) { softwareRendererCache = false; return false; }
     const dbg = probe.getExtension("WEBGL_debug_renderer_info");
     const name = dbg
       ? String(probe.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? "")
       : "";
     probe.getExtension("WEBGL_lose_context")?.loseContext();
-    return rendererNameIsSoftware(name);
+    softwareRendererCache = rendererNameIsSoftware(name);
+    return softwareRendererCache;
   } catch {
+    softwareRendererCache = false;
     return false;
   }
 };
@@ -2091,6 +2099,13 @@ export class Race3D {
   readonly maxDim: number;
   readonly softwareRenderer: boolean;
   camY = Number.NaN; // smoothed camera height
+  // 前のレース（やり直し前・別コース）のカメラ高さを
+  // 持ち越すと、開始直後の視点位置が変になる
+  // （2026-12-29判定）。状態が変わったら初期化する
+  private lastState: RaceState | null = null;
+  isContextLost(): boolean {
+    try { return this.gl.isContextLost(); } catch { return true; }
+  }
   private rollSmooth = 0;
   // cached attribute/uniform locations: string lookups
   // every frame were a steady tax on weak CPUs
@@ -2232,8 +2247,11 @@ export class Race3D {
     gl.depthFunc(gl.LEQUAL);
   }
 
-  setQuality(quality: RaceQuality) {
-    if (quality === this.quality) return;
+  setQuality(quality: RaceQuality, keepMaxDetail?: boolean) {
+    if (keepMaxDetail !== undefined &&
+        keepMaxDetail !== this.keepMaxDetail)
+      this.keepMaxDetail = keepMaxDetail;
+    else if (quality === this.quality) return;
     this.quality = quality;
     this.detail = kartDetailFor(quality,
       this.softwareRenderer, this.keepMaxDetail);
@@ -2404,6 +2422,11 @@ export class Race3D {
     const t = this.time;
     const perf = this.detail === 0;
     const light = this.detail === 1;
+    if (s !== this.lastState) {
+      this.lastState = s;
+      this.camY = Number.NaN;
+      this.rollSmooth = 0;
+    }
     this.ensureWorld(s.track);
     this.ensureKarts(s.looks);
     const p = s.player;
