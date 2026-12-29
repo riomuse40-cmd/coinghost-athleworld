@@ -9441,7 +9441,21 @@ export function buildWorld(): Scene {
       { id: `explore-c${id}-3`, ...branchEnd(3), base: base * 8 },
       { id: `explore-c${id}-4`, ...branchShelf(3, 4), base: base * 16 },
     );
-    shards.push({ id: `explore-s${id}`, x: S + 16920, y: F - 600, base });
+    // 星のかけらは行き止まりの中段棚の上に置く
+    // (2026-12-29 検査32巡目): 以前は全8階とも
+    // x16920・h600固定で、中段棚（16950から）の
+    // 西端の外・棚と棚の間の空中に浮き、支えの棚に
+    // 立っても取得判定（横42・縦52）の外だった。
+    // 隠しコインと同じく棚の上面から38pxに置き、
+    // 立ったまま取れる形に揃える。id・金額・取得
+    // 判定は不変
+    const shardShelf = (exploreSectionsOf(id)[2] as
+      ExploreSectionDef).deadEnd[1] as ExploreShelf;
+    shards.push({
+      id: `explore-s${id}`,
+      x: S + shardShelf[0] + shardShelf[2] / 2,
+      y: F - shardShelf[1] - 38, base,
+    });
     // a find on the upper route itself: the shelf road
     // east of the technique gate carries its own hidden
     // coins, so choosing the high branch over the ground
