@@ -23,6 +23,7 @@ kartScaleStep,
 raceReward,
 raceTimeLimit,
 restartRace,
+sanitizeTaBest,
 setRacePaused,
 standings,
 stepRace,
@@ -404,6 +405,7 @@ function SkinHead({ skin }: { skin: SkinDef }) {
 }
 
 const fmtTime = (sec: number) => {
+  if (!Number.isFinite(sec) || sec < 0) sec = 0;
   const m = Math.floor(sec / 60);
   const ss = sec - m * 60;
   return `${m}:${ss.toFixed(2).padStart(5, "0")}`;
@@ -418,7 +420,19 @@ interface BestRecord {
 const loadBest = (): BestRecord | null => {
   try {
     const raw = localStorage.getItem("coinghost-race-best");
-    return raw ? (JSON.parse(raw) as BestRecord) : null;
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== "object") return null;
+    const r = parsed as Record<string, unknown>;
+    const pos = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+    const time = pos(r.time);
+    if (!time) return null;
+    return {
+      time,
+      place: Math.max(1, Math.floor(pos(r.place)) || 8),
+      wins: Math.floor(pos(r.wins)),
+      races: Math.floor(pos(r.races)),
+    };
   } catch {
     return null;
   }
@@ -435,7 +449,13 @@ const loadTaBests = (): TaBestMap => {
   try {
     const raw = localStorage.getItem(TA_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" ? (parsed as TaBestMap) : {};
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: TaBestMap = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const clean = sanitizeTaBest(v);
+      if (clean) out[k] = clean;
+    }
+    return out;
   } catch {
     return {};
   }

@@ -1293,12 +1293,46 @@ export interface TaBestRecord {
   name: string;
   at: number;
 }
+// 壊れた記録値（文字列・負数・NaN・壊れたサンプル）が
+// 端末保存に混ざると、表示がNaNになり、run.time < prev.time
+// が永遠に偽になってベストが二度と更新されなかった
+// （検査45巡目）。読む側で形を整え、整わない記録は
+// 「記録なし」として扱う。正常な記録はそのまま通る。
+export function sanitizeTaBest(raw: unknown): TaBestRecord | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const time = r.time;
+  if (typeof time !== "number" || !Number.isFinite(time) || time <= 0) return undefined;
+  const num = (v: unknown, fb: number) =>
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? v : fb;
+  const lapTimes = Array.isArray(r.lapTimes)
+    ? r.lapTimes.filter((v): v is number =>
+        typeof v === "number" && Number.isFinite(v) && v > 0)
+    : [];
+  const samples: GhostSample[] = Array.isArray(r.samples)
+    ? r.samples.filter((v): v is GhostSample =>
+        Array.isArray(v) && v.length >= 4 &&
+        v.slice(0, 4).every((n) => typeof n === "number" && Number.isFinite(n)))
+        .map((v) => [v[0], v[1], v[2], v[3]] as GhostSample)
+    : [];
+  return {
+    time,
+    bestLap: num(r.bestLap, lapTimes.length ? Math.min(...lapTimes) : time / RACE_LAPS),
+    lapTimes,
+    samples,
+    skin: typeof r.skin === "string" ? r.skin : "akagitsune",
+    kart: typeof r.kart === "string" ? r.kart : "standard",
+    name: typeof r.name === "string" ? r.name : "",
+    at: typeof r.at === "number" && Number.isFinite(r.at) ? r.at : 0,
+  };
+}
 export function taBestUpdate(
   prev: TaBestRecord | undefined,
   run: TaBestRecord & { dnf: boolean },
 ): { isBest: boolean; best: TaBestRecord | undefined } {
-  const isBest = !run.dnf && (!prev || run.time < prev.time);
-  if (!isBest) return { isBest, best: prev };
+  const cleanPrev = sanitizeTaBest(prev);
+  const isBest = !run.dnf && (!cleanPrev || run.time < cleanPrev.time);
+  if (!isBest) return { isBest, best: cleanPrev };
   const { dnf: _dnf, ...best } = run;
   return { isBest, best };
 }

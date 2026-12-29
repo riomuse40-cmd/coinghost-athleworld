@@ -1,0 +1,39 @@
+{
+ "packet": "main-inspection-round45-2026-12-29",
+ "date": "2026-12-29",
+ "category": "kart",
+ "spec": "SPEC-2026-12-24.3",
+ "fix": "失点1件を修正。壊れたTA記録値（文字列・負数・NaNのtime、壊れたsamples/lapTimes）が端末保存に混ざると表示がNaNになり、run.time<prev.timeが永遠に偽でベストが二度と更新されなかった。race.tsにsanitizeTaBestを追加しtaBestUpdateとrace-uiのloadTaBestsで整形、loadBestも整形、fmtTimeは非有限・負数を0表示。正常記録は不変。経済定数・価格・配当・セーブ形式不変。",
+ "screens_opened_by_me": [
+  "390幅 ガレージ（150枚、390-garage.png）",
+  "390幅 タイムアタック・オンラインランキング（記録なし表示、390-ta-ranking.png）",
+  "390幅 カウントダウン1（空・山・相手通常寸法、390-countdown.png）",
+  "390幅 レース中ポーズ（画質 軽量→最高4K→普通、音量100→80%、390-pause-quality-volume.png）",
+  "390幅 画質変更後の走行（真っ白・視点異常・相手巨大なし、390-racing-after-quality.png）",
+  "通常幅 タイトル（未開放の決闘・転生漏れなし、150枚不変、desktop-title.png）",
+  "通常幅 ガレージ（画質 普通の保持表示、desktop-garage.png）"
+ ],
+ "screens_not_opened_unconfirmed": [
+  "ガレージ購入ボタンの実画面連打（simで固定）",
+  "オンライン失敗状態の実画面（sim/ソースで固定）",
+  "レース完走・精算の実画面（simで固定）",
+  "ユーザーの実セーブでのガレージ"
+ ],
+ "tests": "sim main-inspection-round45 ALL PASS 27件（購入連打20回で1回だけ請求・不足拒否・装備切替・画質音量繰り返し・壊れた記録値・精算額と壊れた額無効、壊した入力で赤）、core kart PASS。条件緩和・assert削除・対象除外なし",
+ "ai": {
+  "inspect": "検査AI試行: ask-ai kart経路でGroq 402→Cohere回答（購入連打・不足・装備・画質音量・TA・オンライン・精算の異常系観点）。応答1社のみで5社は未達として記録、成立として数えない",
+  "stage": "ステージ案は不要（購入・設定・記録検査）で3社未達として記録"
+ },
+ "publish": "本体2ファイル・sim1本・evidenceをMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpushし、配信JS・トップ・/healthzを実物確認（結果はqueue記録）",
+ "unconfirmed": [
+  "実セーブ設定",
+  "実機FPS",
+  "手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定",
+  "検査AI5社・ステージ案3社"
+ ],
+ "scoring": "採点なし"
+}
