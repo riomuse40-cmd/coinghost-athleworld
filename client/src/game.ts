@@ -3376,6 +3376,10 @@ export const gambleUpgradeCostLog10 = (
 export function gambleUpgradeBulk(
   def: GambleUpgradeDef, lv: number, count: number,
 ): { count: number; totalLog: number } {
+  // cg-round44: a NaN/fractional count must never quote a
+  // fractional level (NaN slipped past count<=0 and the
+  // level itself became NaN on purchase)
+  count = Number.isFinite(count) ? Math.floor(count) : 0;
   if (count <= 0) return { count: 0, totalLog: -1 };
   const first = gambleUpgradeCostLog10(def, lv);
   const g = def.growth;
@@ -3438,7 +3442,11 @@ export function stackBulkQuote(
     }
     max = lo;
   }
-  const count = want < 0 ? max : Math.min(want, max);
+  // cg-round44: NaN want quoted count NaN and hpLv/weaponLv
+  // became NaN for free; fractional want bought fractional
+  // levels. Levels are whole: floor, NaN buys nothing.
+  const wholeWant = Number.isNaN(want) ? 0 : Math.floor(want);
+  const count = wholeWant < 0 ? max : Math.min(wholeWant, max);
   return {
     count,
     totalLog: geom(count),
@@ -3467,7 +3475,8 @@ export function rebirthPerkBulkQuote(
     }
     max = lo;
   }
-  const count = want < 0 ? max : Math.min(want, max);
+  const wholeWant = Number.isNaN(want) ? 0 : Math.floor(want);
+  const count = wholeWant < 0 ? max : Math.min(wholeWant, max);
   return { count, total: sum(count), next: rebirthPerkCost(def, lv + count) };
 }
 
@@ -4550,12 +4559,15 @@ export function normalizeSave(raw: unknown): SaveData {
     totalShards: Math.max(nonNegInt(r.totalShards), nonNegInt(r.shards)),
     rebirthPerks,
     lifeEarned,
+    // cg-round44: broken stats (string/NaN/negative) used to
+    // ride through untouched and poison every later += 1
+    // and the settings readout; whole non-negative only
     stats: {
-      clears: r.stats?.clears ?? 0,
-      lowerClears: r.stats?.lowerClears ?? 0,
+      clears: nonNegInt(r.stats?.clears),
+      lowerClears: nonNegInt(r.stats?.lowerClears),
       earned: earnedTotal,
-      bonks: r.stats?.bonks ?? 0,
-      summons: r.stats?.summons ?? 0,
+      bonks: nonNegInt(r.stats?.bonks),
+      summons: nonNegInt(r.stats?.summons),
     },
     muted: !!r.muted,
     volume: typeof r.volume === "number" && Number.isFinite(r.volume)
@@ -15505,6 +15517,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     return this.purse();
   }
   spendCoins(n: number): boolean {
+    // cg-round44: NaN passed both comparisons and reported
+    // success; fractional amounts made fractional coins
+    if (!Number.isFinite(n)) return false;
+    n = Math.floor(n);
     if (n <= 0 || this.purse() < n) return false;
     this.spend(n);
     this.dirty();
@@ -16686,7 +16702,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const maxLog = purseLog - rateLog;
     const max = maxLog < 0 ? 0
       : maxLog > 300 ? 1e300 : Math.floor(Math.pow(10, maxLog));
-    const n = count < 0 ? max : Math.min(count, max);
+    const n = count < 0 ? max : Math.min(Math.floor(count), max);
     if (!(n >= 1)) {
       this.toast("星の欠片を買うコインが足りない");
       return false;
@@ -16705,7 +16721,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!this.rebirthUnlocked()) return false;
     if (this.shopLocked()) return false;
     const n = count < 0 ? this.save.shards
-      : Math.min(count, this.save.shards);
+      : Math.min(Math.floor(count), this.save.shards);
     if (!(n >= 1)) {
       this.toast("売れる星の欠片がない");
       return false;
