@@ -192,12 +192,15 @@ export function BreakoutGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (e.key === "ArrowLeft") s.keys.delete("left");
       if (e.key === "ArrowRight") s.keys.delete("right");
     };
+    const onBlur = () => s.keys.clear();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -230,11 +233,13 @@ export function BreakoutGame({ perf, power, fee, onFinish }: CardGameProps) {
         <button type="button" aria-label="バーを左へ" className={btnCls(perf)}
           onPointerDown={() => stateRef.current.keys.add("left")}
           onPointerUp={() => stateRef.current.keys.delete("left")}
-          onPointerLeave={() => stateRef.current.keys.delete("left")}>◀ 左</button>
+          onPointerLeave={() => stateRef.current.keys.delete("left")}
+          onPointerCancel={() => stateRef.current.keys.delete("left")}>◀ 左</button>
         <button type="button" aria-label="バーを右へ" className={btnCls(perf)}
           onPointerDown={() => stateRef.current.keys.add("right")}
           onPointerUp={() => stateRef.current.keys.delete("right")}
-          onPointerLeave={() => stateRef.current.keys.delete("right")}>右 ▶</button>
+          onPointerLeave={() => stateRef.current.keys.delete("right")}
+          onPointerCancel={() => stateRef.current.keys.delete("right")}>右 ▶</button>
       </div>
       <Msg perf={perf}>バーの端で返すと角度が変わる。★ブロックは2回当てる</Msg>
     </div>
@@ -2290,12 +2295,15 @@ export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (e.key === "ArrowLeft") s.keys.delete("left");
       if (e.key === "ArrowRight") s.keys.delete("right");
     };
+    const onBlur = () => s.keys.clear();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -2332,11 +2340,13 @@ export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
         <button type="button" aria-label="自機を左へ" className={btnCls(perf)}
           onPointerDown={() => stateRef.current.keys.add("left")}
           onPointerUp={() => stateRef.current.keys.delete("left")}
-          onPointerLeave={() => stateRef.current.keys.delete("left")}>◀ 左</button>
+          onPointerLeave={() => stateRef.current.keys.delete("left")}
+          onPointerCancel={() => stateRef.current.keys.delete("left")}>◀ 左</button>
         <button type="button" aria-label="自機を右へ" className={btnCls(perf)}
           onPointerDown={() => stateRef.current.keys.add("right")}
           onPointerUp={() => stateRef.current.keys.delete("right")}
-          onPointerLeave={() => stateRef.current.keys.delete("right")}>右 ▶</button>
+          onPointerLeave={() => stateRef.current.keys.delete("right")}
+          onPointerCancel={() => stateRef.current.keys.delete("right")}>右 ▶</button>
       </div>
       <Msg perf={perf}>弾は自動で出る。金の敵120点、大きい敵は5発。8機連続で得点2倍、16機で3倍。逃がすと連続が切れる</Msg>
     </div>
