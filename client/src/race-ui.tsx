@@ -554,6 +554,18 @@ export function RaceScreen(props: {
   const [rankingState, setRankingState] =
     useState<"idle" | "loading" | "ok" | "error" | "off">("idle");
   const [starting, setStarting] = useState(false);
+  // 開始の二重押しと、ゴースト読み込み中（最大4秒）の
+  // 文脈変化を止める（検査49巡目）。結果画面の「もう一度」
+  // はdisabledがなく、TAでは二つの開始が交錯して走行中の
+  // レースが後から来た開始に上書きされ得た。読み込み中に
+  // コース・モード・装備が変わる／ガレージへ戻ると世代が
+  // 進み、古い開始は取り消される
+  const startingRef = useRef(false);
+  const startGenRef = useRef(0);
+  const rankingSeqRef = useRef(0);
+  useEffect(() => { startGenRef.current++; },
+    [mode, ghostChoice, props.raceTrack, props.raceKart,
+     props.raceTire, props.raceKite, props.playerSkin]);
   const lastGhostRef = useRef<GhostData | null>(null);
   const [best, setBest] = useState<BestRecord | null>(() => loadBest());
   const propsRef = useRef(props);
@@ -642,6 +654,10 @@ export function RaceScreen(props: {
   // a TA finish registers
   const fetchRanking = useCallback(async () => {
     const pr = propsRef.current;
+    // コースを素早く替えると古いコースの応答が後から
+    // 届いて今のコースの表示を上書きし得た（検査49巡目）。
+    // 最後に始めた取得だけを反映する
+    const seq = ++rankingSeqRef.current;
     if (!pr.onlineEnabled) {
       setRankingState("off");
       return;
@@ -652,12 +668,14 @@ export function RaceScreen(props: {
         playerId: pr.playerId,
         trackId: pr.raceTrack as "stardust" | "emerald" | "ice" | "port" | "summit",
       });
+      if (seq !== rankingSeqRef.current) return;
       setRanking({
         entries: res.entries, myRank: res.myRank,
         myTime: res.myTime, total: res.total,
       });
       setRankingState("ok");
     } catch {
+      if (seq !== rankingSeqRef.current) return;
       setRankingState("error");
     }
   }, []);
@@ -706,6 +724,9 @@ export function RaceScreen(props: {
   }, []);
 
   const startRace = useCallback(async (modeOverride?: "gp" | "ta") => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    const gen = startGenRef.current;
     const pr = propsRef.current;
     const runMode = modeOverride ?? modeRef.current;
     setStarting(true);
@@ -723,6 +744,14 @@ export function RaceScreen(props: {
         ghost = ghostFromLocal(pr.raceTrack);
         if (!ghost) ghost = await fetchGhost(pr.playerId, "self");
       }
+    }
+    if (gen !== startGenRef.current) {
+      // 読み込み中にコース・モード・装備が変わったか
+      // ガレージへ戻った。古い文脈のまま始めず取り消す
+      startingRef.current = false;
+      setStarting(false);
+      setNotice("選択が変わったからスタートを取り消した。もう一度スタートを押して");
+      return;
     }
     lastGhostRef.current = ghost;
     const seed = Math.floor(Math.random() * 100000);
@@ -754,6 +783,7 @@ export function RaceScreen(props: {
     });
     claimedRef.current = false;
     setResult(null);
+    startingRef.current = false;
     setStarting(false);
     setPaused(false);
     setInGarage(false);
@@ -1597,7 +1627,7 @@ export function RaceScreen(props: {
             <button
               type="button"
               aria-label="コース選択へ戻る"
-              onClick={() => { closePause(); setResult(null); setInGarage(true); }}
+              onClick={() => { startGenRef.current++; closePause(); setResult(null); setInGarage(true); }}
               className="mt-2.5 w-full rounded-3xl border border-white/40 bg-white/10 py-3 text-[17px] font-black text-white active:scale-[0.98]"
             >
               コース選択へ戻る
@@ -2345,6 +2375,7 @@ export function RaceScreen(props: {
               <button
                 type="button"
                 aria-label={result.mode === "ta" ? "もう一度タイムアタックする" : "もう一度レースする"}
+                disabled={starting}
                 onClick={() => void startRace(result.mode)}
                 className="flex-1 rounded-2xl bg-[#2e7d32] py-3.5 text-[19px] font-black active:scale-[0.98]"
               >
@@ -2353,7 +2384,7 @@ export function RaceScreen(props: {
               <button
                 type="button"
                 aria-label="ガレージでキャラとカートを選ぶ"
-                onClick={() => { setResult(null); setInGarage(true); }}
+                onClick={() => { startGenRef.current++; setResult(null); setInGarage(true); }}
                 className="flex-1 rounded-2xl border border-[#ffd54f]/70 bg-[#ffd54f]/15 py-3.5 text-[19px] font-black active:scale-[0.98]"
               >
                 ガレージ
