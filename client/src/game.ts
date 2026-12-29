@@ -18085,6 +18085,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     return true;
   }
   private beginArena() {
+    this.hallAt = 0; // 前の試合の自動復帰タイマーを次の試合へ持ち越さない
     this.arenaSession += 1;
     this.arenaReturn = { x: this.px, y: this.py };
     this.arenaReturnDistrict = { name: this.district, stageId: this.districtId };
@@ -18280,6 +18281,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.inArena && this.arenaMode !== "spectate" &&
         !this.leaveArena()) return; // locked in a match
     this.applyArenaMap(this.resolveArenaMap(mapSel));
+    this.hallAt = 0; // 前の試合・観戦の自動復帰タイマーは持ち越さない
     this.arenaMode = "spectate";
     this.setupDuelRule("all", false);
     this.specMode = "all";
@@ -18765,7 +18767,10 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   private flyToHall() {
     this.hallAt = 0;
+    if (!this.inArena) return; // 既に出ているなら何もしない
     this.inArena = false;
+    this.equalStats = false;
+    this.randomWeapon = "";
     this.bots = [];
     this.projectiles = [];
     this.swings = [];
@@ -19011,6 +19016,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     // leaving the rated CPU fallback mid-match abandons it
     const abandoned = this.abandonRatedCpu();
+    // 決着直後に自分で出たら集いの広間への自動復帰は取り消す
+    // （2026-12-29 検査43巡目: 古いタイマーが次の試合の途中で
+    // 強制復帰させていた）
+    this.hallAt = 0;
     this.inArena = false;
     this.equalStats = false;
     this.randomWeapon = "";
@@ -20495,6 +20504,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   tryFire() {
     if (this.spectating || this.paused || !this.started || this.pvpDead())
       return;
+    // 決着後の結果表示中は撃てない（2026-12-29 検査43巡目:
+    // 攻撃押しっぱなし・連打で決着後に追加KOと報酬を稼げた）
+    if (this.inArena && this.matchOver) return;
     if (this.ropeStealsAttack() && this.tryRope()) return;
     if (!this.attackAllowedHere()) return;
     if (this.inArena && this.countingDown()) return; // 3, 2, 1 first
@@ -21891,6 +21903,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   ) {
     const b = this.bots[idx];
     if (!b || b.dead || this.time < b.invulnUntil) return;
+    if (this.matchOver) return; // 決着後の流れ弾で追加KO・報酬を出さない
     // one hit never takes more than 45% of max HP, same rule
     // as the online arena — no one-shot KOs at any gap
     const boosted = byPlayer
@@ -21955,6 +21968,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     attackerIdx?: number,
   ) {
     if (this.pvpHp <= 0 || this.time < this.cpuInvulnUntil) return;
+    if (this.matchOver) return; // 決着後に倒されて敗北表示と食い違わせない
     const maxHp = this.myMaxHp();
     const reduced = Math.max(
       1, Math.round(rawDmg * (1 - this.effectiveDuelStats().def / 100)),
