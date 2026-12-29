@@ -19153,6 +19153,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   drainPvpOutbox(): {
     shots: { x: number; y: number; angle: number; ageMs: number; weapon: string; weaponLv: number }[];
     hits: { shotId: number; pellet: number }[];
+    at: number; session: number;
   } {
     const now = performance.now();
     // cap at the server schema's limits, newest first
@@ -19169,7 +19170,37 @@ if ((this.save.quality === "auto" || this.normal) &&
     const hits = this.hitQueue.slice(-24);
     this.shotQueue = [];
     this.hitQueue = [];
-    return { shots, hits };
+    return { shots, hits, at: now, session: this.arenaSession };
+  }
+  // cg-round55: 送信に失敗した発射・命中を捨てない。失敗した
+  // ハートビートでキューごと消えると、命中が精算・レートに
+  // 届かなかった。同じ試合の間だけ戻し、古すぎる分は落とす
+  // （発射はサーバーの間隔判定が二重送信を弾き、命中は
+  // shotId+pelletで重複排除されるので再送は冪等）。
+  restorePvpOutbox(outbox: {
+    shots: { x: number; y: number; angle: number; ageMs: number; weapon: string; weaponLv: number }[];
+    hits: { shotId: number; pellet: number }[];
+    at: number; session: number;
+  }) {
+    if (!this.inArena || this.cpuMode() ||
+        outbox.session !== this.arenaSession) return;
+    const now = performance.now();
+    const elapsed = Math.max(0, now - outbox.at);
+    const shots = outbox.shots
+      .filter((sh) => sh.ageMs + elapsed <= 3000)
+      .map((sh) => ({
+        x: sh.x, y: sh.y, angle: sh.angle,
+        at: now - (sh.ageMs + elapsed),
+        weapon: sh.weapon, weaponLv: sh.weaponLv,
+      }));
+    this.shotQueue = [...shots, ...this.shotQueue].slice(-24);
+    if (elapsed <= 6000) {
+      const seen = new Set(
+        this.hitQueue.map((h) => `${h.shotId}:${h.pellet}`));
+      const hits = outbox.hits.filter(
+        (h) => !seen.has(`${h.shotId}:${h.pellet}`));
+      this.hitQueue = [...hits, ...this.hitQueue].slice(-48);
+    }
   }
   // the server's word on the fight, every heartbeat
   applyPvpState(state: PvpStateView, serverNow: number) {

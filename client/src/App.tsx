@@ -72,7 +72,7 @@ onlineStatusText,
 visiblePlaceFor,
 } from "./game";
 import { RaceScreen } from "./race-ui";
-import { KART_QUALITY_OPTIONS } from "./race";
+import { KART_QUALITY_OPTIONS, netTimeout } from "./race";
 import { PlayScreen } from "./play-ui";
 import { GambleHall } from "./gamble-hall-ui";
 import {
@@ -2405,7 +2405,10 @@ export function App() {
       for (;;) {
         accountSyncQueued.current = false;
         const a = accountRef.current as AccountState;
-        const res = await api.accountSync({
+        // cg-round55: 固まると同期中フラグが立ちっぱなしで
+        // レート・戦績の取得も名前変更の送信も二度と走らな
+        // かった。時間切れで失敗にして次回へ回す
+        const res = await netTimeout(api.accountSync({
           id: a.id,
           secret: a.secret,
           name: a.name,
@@ -2413,7 +2416,7 @@ export function App() {
           online: a.online,
           glideAuto: a.glideAuto,
           settingsAt: a.settingsAt,
-        });
+        }), 10000);
         if (!res.ok) {
           // a Google-minted credential the server refuses
           // was revoked: never mint a fresh fox over it —
@@ -2532,10 +2535,10 @@ export function App() {
       return;
     }
     syncInFlight.current = true;
+    const outbox = game.drainPvpOutbox();
     try {
       const snap = game.onlineSnapshot();
       game.setPlayerId(playerId);
-      const outbox = game.drainPvpOutbox();
       const syncStartedAt = performance.now();
       // a hung request (sleeping server, dropped link)
       // must time out so the retry below can run at all
@@ -2709,6 +2712,10 @@ export function App() {
         chatSinceRef.current = res.chatLatest;
       }
     } catch {
+      // cg-round55: 届かなかった発射・命中は次の再試行へ
+      // 持ち越す（同じ試合の間だけ。game側で期限・重複を
+      // 見て戻すので精算・レートは二重にならない）
+      game.restorePvpOutbox(outbox);
       setOnlineStatus("error");
       const delay = onlineRetryDelay(onlineFailRef.current);
       onlineFailRef.current += 1;
@@ -2820,17 +2827,25 @@ export function App() {
     }
   }, [playerId]);
 
+  const rankingsSeqRef = useRef(0);
   const refreshRankings = useCallback(async () => {
     if (shareModeRef.current) return;
+    // cg-round55: 時間切れがなく固まると「読み込み中…」の
+    // まま、遅れた古い応答が今のロビー表示を上書きし得た。
+    // 失敗しても前の表示は残し、更新ボタンで再試行できる
+    const seq = ++rankingsSeqRef.current;
     setRankingsLoading(true);
     try {
-      const res = await api.getRankings({ playerId });
+      const res = await netTimeout(api.getRankings({ playerId }), 8000);
+      if (rankingsSeqRef.current !== seq) return;
       setRankings(res);
       if (!startedRef.current) setOnlineCount(res.onlineCount);
     } catch {
-      setChatError("ランキングを読み込めなかった。通信を確認してね");
+      if (rankingsSeqRef.current !== seq) return;
+      setChatError("ランキングを読み込めなかった。通信を確認して、更新で再試行してね");
     } finally {
-      setRankingsLoading(false);
+      if (rankingsSeqRef.current === seq)
+        setRankingsLoading(false);
     }
   }, [playerId]);
 
@@ -2938,13 +2953,23 @@ export function App() {
   // 直接の機械レート戦: サーバーに保留を作ってから開始。
   // 接続できないときは始めない（レートが動かない試合を
   // レート戦と名乗らないため）
+  const cpuRatedBusyRef = useRef(false);
+  const [cpuRatedBusy, setCpuRatedBusy] = useState(false);
   const startCpuRatedBattle = useCallback(async () => {
+    // cg-round55: 時間切れも二重押しガードもなく、固まると
+    // 無反応のまま連打で保留を重ね、遅れて成功すると別の
+    // 画面から試合へ引き込まれ得た。失敗は理由を出して
+    // ロビーに残り、再試行も機械戦開始もできる
+    if (cpuRatedBusyRef.current) return;
+    cpuRatedBusyRef.current = true;
+    setCpuRatedBusy(true);
+    try {
     if (!startedRef.current) startRef.current();
     let res: { ok: boolean; rating: number };
     try {
-      res = await api.startRatedCpuMatch({
+      res = await netTimeout(api.startRatedCpuMatch({
         id: playerId, secret: secretRef.current,
-      });
+      }), 10000);
     } catch {
       showToast("接続できないので機械レート戦は始められない。通常の機械戦は遊べる");
       return;
@@ -2967,6 +2992,10 @@ export function App() {
     lobbyPausedRef.current = false;
     closeOnline();
     gameRef.current?.setPaused(false);
+    } finally {
+      cpuRatedBusyRef.current = false;
+      setCpuRatedBusy(false);
+    }
   }, [closeOnline, weaponRuleSel, arenaMapSel, equalStatsSel, mapPanel, playerId, showToast]);
   // teleport to a cleared stage from the map, any time —
   // from the title it also starts the game itself
@@ -7455,7 +7484,7 @@ export function App() {
                                 <span className="block text-[12px] font-bold opacity-80">近いレート同士を優先して探す</span>
                               </button>
                               <button type="button"
-                                disabled={!hud?.duelUnlocked || !onlineEnabled}
+                                disabled={!hud?.duelUnlocked || !onlineEnabled || cpuRatedBusy}
                                 aria-label="機械レート戦を始める（レート相当の機械と戦い、勝敗でレートが動く）"
                                 onClick={() => void startCpuRatedBattle()}
                                 className="mt-1.5 w-full rounded-2xl bg-white/16 py-3 text-[16px] font-black text-white ring-1 ring-[#ffd93b]/60 active:scale-[0.97] disabled:opacity-40">
