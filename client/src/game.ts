@@ -3301,7 +3301,7 @@ export interface SaveData {
   fishShinBestTier: number;
   gambleItems: Record<string, number>; // ギャンブル限定アイテム counts
   gambleLv: Record<string, number>; // ギャンブルホール強化 levels
-  gambleJackpotLog: number; // ジャックポット積立 log10 (0 = empty)
+  gambleJackpotLog: number; // ジャックポット積立 log10 (JACKPOT_EMPTY_LOG = empty)
   gambleSpins: number; // hall spins ever
   // ギャンブル限定武器の天井カウンタ: rolls since the last
   // drop per machine; survives rebirth like the weapons
@@ -3514,6 +3514,14 @@ export const gamblePayoutMul = (lv: Record<string, number>): number =>
 // 1穣無量大数^4 (1e300) and past the old 1e308 ceiling,
 // in memory, in the save document, and on screen.
 export const COIN_CAP = 1e308;
+// Empty marker for log10 amounts (jackpot pool, biggest
+// win). 0 used to mean empty, but log 0 is exactly
+// 1 coin and negative logs are sub-coin amounts, so a
+// pool or win of 1 coin or less could neither
+// accumulate, pay out, nor display (round 62).
+// -10 (a ten-billionth of a coin) sits below every
+// real contribution; old saves with 0 read as empty.
+export const JACKPOT_EMPTY_LOG = -10;
 export const clampCoin = (n: number): number =>
   Number.isNaN(n) ? 0
   : n === Infinity ? COIN_CAP
@@ -3805,10 +3813,10 @@ export function defaultSave(): SaveData {
     fishShinBestTier: 0,
     gambleItems: {},
     gambleLv: {},
-    gambleJackpotLog: 0,
+    gambleJackpotLog: JACKPOT_EMPTY_LOG,
     gambleSpins: 0,
     gambleDuelPity: { slot: 0, pachinko: 0 },
-    gambleWonLog: 0,
+    gambleWonLog: JACKPOT_EMPTY_LOG,
     quality: "auto",
     kartQuality: "follow",
     prettyScale: PRETTY_SCALE,
@@ -5107,12 +5115,16 @@ export function normalizeSave(raw: unknown): SaveData {
           return out;
         })(),
         gambleJackpotLog: typeof r.gambleJackpotLog === "number" &&
-          Number.isFinite(r.gambleJackpotLog)
-          ? Math.max(0, Math.min(100000, r.gambleJackpotLog)) : 0,
+          Number.isFinite(r.gambleJackpotLog) &&
+          r.gambleJackpotLog !== 0 &&
+          r.gambleJackpotLog > JACKPOT_EMPTY_LOG
+          ? Math.min(100000, r.gambleJackpotLog) : JACKPOT_EMPTY_LOG,
         gambleSpins: nonNegInt(r.gambleSpins),
         gambleWonLog: typeof r.gambleWonLog === "number" &&
-          Number.isFinite(r.gambleWonLog)
-          ? Math.max(0, Math.min(100000, r.gambleWonLog)) : 0,
+          Number.isFinite(r.gambleWonLog) &&
+          r.gambleWonLog !== 0 &&
+          r.gambleWonLog > JACKPOT_EMPTY_LOG
+          ? Math.min(100000, r.gambleWonLog) : JACKPOT_EMPTY_LOG,
       };
     })(),
     quality:
@@ -16456,13 +16468,19 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!Number.isFinite(winLog)) return;
     this.earnCoinsLog10(winLog);
     if (winLog > this.save.gambleWonLog)
-      this.save.gambleWonLog = winLog;
+      this.save.gambleWonLog = winLog === 0 ? 1e-9 : winLog;
     this.dirty();
     this.emitHud();
   }
   setGambleJackpotLog(log: number) {
+    // log 0 (exactly 1 coin) is stored a hair above 0:
+    // old saves used 0 for empty, so a stored 0 must
+    // keep reading as empty while a new 1-coin pool
+    // survives reload (round 62 audit)
     this.save.gambleJackpotLog =
-      Number.isFinite(log) ? Math.max(0, Math.min(100000, log)) : 0;
+      Number.isFinite(log) && log > JACKPOT_EMPTY_LOG
+        ? Math.min(100000, log === 0 ? 1e-9 : log)
+        : JACKPOT_EMPTY_LOG;
     this.dirty();
     this.emitHud();
   }
