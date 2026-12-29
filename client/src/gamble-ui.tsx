@@ -18,6 +18,29 @@ import { fmtShort } from "./game";
 import { ReelColumn } from "./reel";
 import type { CardGameProps } from "./cards-ui";
 
+// Round 50 (re-entry): leaving a seat unmounts the cabinet,
+// but its auto chain (interval/timeout) used to keep spinning
+// in the background — up to 30 more auto rounds per abandoned
+// seat, stacking with every re-entry on a weak device, and a
+// chips-zero cashOut could still fire onFinish for a seat
+// already forfeited. On unmount the seat is done and auto is
+// off, so every pending timer settles nothing and stops.
+// The setup half re-arms doneRef so a remount (StrictMode
+// double-mount in dev) never starts dead.
+function useSeatCleanup(
+  doneRef: { current: boolean },
+  stateRef: { current: { auto: boolean } },
+) {
+  useEffect(() => {
+    doneRef.current = false;
+    return () => {
+      doneRef.current = true;
+      stateRef.current.auto = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
 function Hud(props: { perf: boolean; children: ReactNode }) {
   return (
     <div
@@ -208,6 +231,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [streak, setStreak] = useState(0);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, spinning: false, auto: false });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -383,6 +407,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
     pops: [] as PPop[], feverUntil: 0, auto: true, strength: 1,
     launched: 0, jackpots: 0,
   });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -635,6 +660,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, spinning: false, auto: false, autoLeft: 0 });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -825,6 +851,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, racing: false, auto: false, autoLeft: 0 });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -997,6 +1024,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, spinning: false, auto: false, autoLeft: 0, angle: 0 });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1163,6 +1191,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
     coinsLeft: 100 + power * 12, score: 0, pile: [] as PCoin[],
     dropX: W / 2, auto: true, start: performance.now(),
   });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1395,6 +1424,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
   const [big, setBig] = useState(false);
   const doneRef = useRef(false);
   const stateRef = useRef({ chips: 1000, auto: false, autoLeft: 0, busy: false });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;
@@ -1558,6 +1588,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
     card: [] as number[], drawn: new Set<number>(),
     linesPaid: new Set<string>(), stake: 0,
   });
+  useSeatCleanup(doneRef, stateRef);
 
   const cashOut = () => {
     if (doneRef.current) return;

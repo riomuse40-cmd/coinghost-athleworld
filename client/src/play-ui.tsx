@@ -340,11 +340,17 @@ export function PlayScreen(props: PlayScreenProps) {
     total: number;
   } | null>(null);
   const [rankOpen, setRankOpen] = useState(false);
+  // round 50: switching tabs fast must not let an older
+  // kind's late ranking response overwrite (and blank) the
+  // current tab's ranking — only the last fetch lands
+  const rankingSeqRef = useRef(0);
   const fetchRanking = useCallback(async (kind: PlayKind) => {
+    const seq = ++rankingSeqRef.current;
     try {
       const res = await api.getPlayRanking({
         playerId: props.playerId, kind,
       });
+      if (rankingSeqRef.current !== seq) return;
       setRanking({
         kind,
         entries: res.entries.map((e) => ({
@@ -355,7 +361,7 @@ export function PlayScreen(props: PlayScreenProps) {
         total: res.total,
       });
     } catch {
-      setRanking(null);
+      if (rankingSeqRef.current === seq) setRanking(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.playerId]);
@@ -448,12 +454,17 @@ export function PlayScreen(props: PlayScreenProps) {
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const finish = useCallback(
-    (kind: PlayKind, sessionFeeLog: number, score: number, ratio: number, note: string) => {
-      // settle exactly once: only the live session of this
-      // kind may finish, and the gate closes behind it, so
-      // a duplicate end report can never pay twice
+    (sess: { kind: PlayKind; feeLog: number; rival: Rival } | null,
+     score: number, ratio: number, note: string) => {
+      // settle exactly once, by session identity (round 50):
+      // the end report must come from the live session object
+      // itself. Matching by kind alone let a timer left over
+      // from a quit game settle the NEXT session of the same
+      // kind after re-entry, closing it with the old score.
       const live = sessionRef.current;
-      if (!live || live.kind !== kind) return;
+      if (!sess || live !== sess) return;
+      const kind = sess.kind;
+      const sessionFeeLog = sess.feeLog;
       if (!gateRef.current.settle(live)) return;
       const rival = live.rival;
       const gearPower = playGearById(
@@ -1230,13 +1241,13 @@ export function PlayScreen(props: PlayScreenProps) {
             fishShinBestTier={props.fishShinBestTier}
             onBuyFishUpgrade={props.onBuyFishUpgrade}
             onFishRun={props.onFishRun}
-            onFinish={(score, ratio, note) => finish("fishing", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "archery" && (
           <ArcheryGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("archery", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "golf" && (
@@ -1252,145 +1263,145 @@ export function PlayScreen(props: PlayScreenProps) {
             puttShinBestTier={props.puttShinBestTier}
             onBuyPuttUpgrade={props.onBuyPuttUpgrade}
             onPuttRun={props.onPuttRun}
-            onFinish={(score, ratio, note) => finish("golf", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "bowling" && (
           <BowlingGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("bowling", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "crane" && (
           <CraneGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("crane", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "stack" && (
           <StackGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("stack", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "speed" && (
           <SpeedGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("speed", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "memory" && (
           <MemoryGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("memory", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "daifugo" && (
           <DaifugoGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("daifugo", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "blackjack" && (
           <BlackjackGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("blackjack", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "reversi" && (
           <ReversiGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("reversi", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "maze" && (
           <MazeGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("maze", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "poker" && (
           <PokerGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("poker", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "oldmaid" && (
           <OldMaidGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("oldmaid", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "highlow" && (
           <HighLowGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("highlow", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "gomoku" && (
           <GomokuGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("gomoku", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "slot" && (
           <SlotGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("slot", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "whack" && (
           <WhackGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("whack", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "rhythm" && (
           <RhythmGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("rhythm", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "merge" && (
           <MergeGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("merge", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "mines" && (
           <MinesGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("mines", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "breakout" && (
           <BreakoutGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("breakout", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "snake" && (
           <SnakeGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("snake", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "blocks" && (
           <BlocksGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("blocks", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "match3" && (
           <Match3Game
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("match3", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "darts" && (
           <DartsGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("darts", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "pong" && (
@@ -1406,73 +1417,73 @@ export function PlayScreen(props: PlayScreenProps) {
             pongShinBestTier={props.pongShinBestTier}
             onBuyPongUpgrade={props.onBuyPongUpgrade}
             onPongRun={props.onPongRun}
-            onFinish={(score, ratio, note) => finish("pong", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "shooting" && (
           <ShootingGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("shooting", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "math" && (
           <MathGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("math", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "dice" && (
           <DiceGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("dice", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "autoslot" && (
           <AutoSlotGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("autoslot", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "pachinko" && (
           <PachinkoGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("pachinko", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "roulette" && (
           <RouletteGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("roulette", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "horserace" && (
           <HorseRaceGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("horserace", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "wheel" && (
           <WheelGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("wheel", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "pusher" && (
           <PusherGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("pusher", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "scratch" && (
           <ScratchGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("scratch", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "bingo" && (
           <BingoGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("bingo", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "defense" && (
@@ -1486,7 +1497,7 @@ export function PlayScreen(props: PlayScreenProps) {
             defenseBestWave={props.defenseBestWave}
             onBuyDefenseUpgrade={props.onBuyDefenseUpgrade}
             onDefenseRun={props.onDefenseRun}
-            onFinish={(score, ratio, note) => finish("defense", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "boss" && (
@@ -1504,7 +1515,7 @@ export function PlayScreen(props: PlayScreenProps) {
             bossShinBestTier={props.bossShinBestTier}
             onBuyBossUpgrade={props.onBuyBossUpgrade}
             onBossRun={props.onBossRun}
-            onFinish={(score, ratio, note) => finish("boss", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "danmaku" && (
@@ -1512,7 +1523,7 @@ export function PlayScreen(props: PlayScreenProps) {
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
             equippedWeapon={props.equippedWeapon} equippedWeapon2={props.equippedWeapon2}
-            onFinish={(score, ratio, note) => finish("danmaku", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "sniper" && (
@@ -1520,7 +1531,7 @@ export function PlayScreen(props: PlayScreenProps) {
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             ownedWeapons={props.ownedWeapons} weaponLv={props.weaponLv}
             equippedWeapon={props.equippedWeapon} equippedWeapon2={props.equippedWeapon2}
-            onFinish={(score, ratio, note) => finish("sniper", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "slash" && (
@@ -1538,13 +1549,13 @@ export function PlayScreen(props: PlayScreenProps) {
             slashShinBestTier={props.slashShinBestTier}
             onBuySlashUpgrade={props.onBuySlashUpgrade}
             onSlashRun={props.onSlashRun}
-            onFinish={(score, ratio, note) => finish("slash", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "connect4" && (
           <Connect4Game
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("connect4", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "airhockey" && (
@@ -1560,7 +1571,7 @@ export function PlayScreen(props: PlayScreenProps) {
             hockeyShinBestTier={props.hockeyShinBestTier}
             onBuyHockeyUpgrade={props.onBuyHockeyUpgrade}
             onHockeyRun={props.onHockeyRun}
-            onFinish={(score, ratio, note) => finish("airhockey", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "baseball" && (
@@ -1576,7 +1587,7 @@ export function PlayScreen(props: PlayScreenProps) {
             battingShinBestTier={props.battingShinBestTier}
             onBuyBattingUpgrade={props.onBuyBattingUpgrade}
             onBattingRun={props.onBattingRun}
-            onFinish={(score, ratio, note) => finish("baseball", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "soccerpk" && (
@@ -1592,7 +1603,7 @@ export function PlayScreen(props: PlayScreenProps) {
             pkShinBestTier={props.pkShinBestTier}
             onBuyPkUpgrade={props.onBuyPkUpgrade}
             onPkRun={props.onPkRun}
-            onFinish={(score, ratio, note) => finish("soccerpk", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "boxing" && (
@@ -1609,31 +1620,31 @@ export function PlayScreen(props: PlayScreenProps) {
             boxingShinBestTier={props.boxingShinBestTier}
             onBuyBoxingUpgrade={props.onBuyBoxingUpgrade}
             onBoxingRun={props.onBoxingRun}
-            onFinish={(score, ratio, note) => finish("boxing", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "billiards" && (
           <BilliardsGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("billiards", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "ski" && (
           <SkiGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("ski", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "hitblow" && (
           <HitBlowGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("hitblow", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "crash" && (
           <CrashGame
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
-            onFinish={(score, ratio, note) => finish("crash", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
         {session?.kind === "tightrope" && (
@@ -1649,7 +1660,7 @@ export function PlayScreen(props: PlayScreenProps) {
             ropeShinBestTier={props.ropeShinBestTier}
             onBuyRopeUpgrade={props.onBuyRopeUpgrade}
             onRopeRun={props.onRopeRun}
-            onFinish={(score, ratio, note) => finish("tightrope", session.feeLog, score, ratio, note)}
+            onFinish={(score, ratio, note) => finish(session, score, ratio, note)}
           />
         )}
       </div>
