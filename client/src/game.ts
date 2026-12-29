@@ -14547,11 +14547,16 @@ if ((this.save.quality === "auto" || this.normal) &&
   private pointerWorld(e: PointerEvent): { x: number; y: number } {
     const cssW = this.cssW || window.innerWidth;
     const cssH = this.cssH || window.innerHeight;
-    const scale = !this.spectating && !this.inArena &&
-        !this.inPractice
-      ? cameraViewScale(cssW, cssH)
-      : viewScale(cssW, cssH) *
-        (this.spectating ? this.specZoom : 1);
+    // cg-resize80: aim through the scale actually drawn
+    // (camScaleCur), not the resize/zoom target it is
+    // still easing toward — the target scale put the
+    // reticle tens of world px off the pointer for the
+    // ~0.5s after a window resize in the arena
+    const scale = this.camScaleCur > 0 ? this.camScaleCur
+      : !this.spectating && !this.inArena && !this.inPractice
+        ? cameraViewScale(cssW, cssH)
+        : viewScale(cssW, cssH) *
+          (this.spectating ? this.specZoom : 1);
     return {
       x: this.camX + (e.clientX - this.rectLeft) / scale,
       y: this.camY + (e.clientY - this.rectTop) / scale,
@@ -14573,8 +14578,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   private onPointerMove = (e: PointerEvent) => {
     if (this.spectating && this.specDrag &&
         this.specDrag.id === e.pointerId) {
-      const scale = viewScale(this.cssW || window.innerWidth,
-        this.cssH || window.innerHeight) * this.specZoom;
+      const scale = this.camScaleCur > 0 ? this.camScaleCur
+        : viewScale(this.cssW || window.innerWidth,
+          this.cssH || window.innerHeight) * this.specZoom;
       this.specX = Math.max(0, Math.min(FLOOR_W,
         this.specX - (e.clientX - this.specDrag.x) / scale));
       this.specY = Math.max(ARENA_Y - FLOOR_H, Math.min(ARENA_Y,
@@ -28622,12 +28628,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       targetX, targetY, viewW, viewH, effBounds);
     const clampedX = clamped.x;
     const clampedY = clamped.y;
-    // cg-resize77: seat the frame on the resize draw
-    // itself (spectating keeps its own framing). The
-    // smoothing branches below then ease from the seat,
-    // the margin/wall clamps still have the last word,
-    // and the per-frame cap is skipped for this draw.
-    if (resized && !this.spectating) {
+    // cg-resize77/80: seat the frame on the resize draw
+    // itself, spectating included (round 80: a shrink
+    // left the followed fighters off-frame while the
+    // smoothing caught up; the seat keeps the same
+    // centre, so nothing the spectator chose moves).
+    // The smoothing branches below then ease from the
+    // seat, the margin/wall clamps still have the last
+    // word, and the per-frame cap is skipped here.
+    if (resized) {
       this.camX = clampedX;
       this.camY = clampedY;
     }
@@ -29328,7 +29337,11 @@ if ((this.save.quality === "auto" || this.normal) &&
         // HP label; the title+score line shrinks to fit
         // the panel instead of running off the right edge
         const narrow = cssW < 560;
-        const mw = narrow ? 168 : 202;
+        // cg-resize80: 150 at phone width keeps the panel
+        // clear of the DOM info column (54vw = 210px at
+        // 390 wide; the 168 panel started at x=204 and
+        // its left edge hid under the HP label)
+        const mw = narrow ? 150 : 202;
         const mh = narrow ? 64 : 76;
         const mx = cssW - mw - 12;
         const my = narrow ? 198 : 134;
@@ -29564,10 +29577,17 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.strokeText(String(n), cssW / 2, cssH / 2 - 40);
         ctx.fillStyle = "#ffd93b";
         ctx.fillText(String(n), cssW / 2, cssH / 2 - 40);
+        // cg-resize80: the mode label under the count
+        // shrinks to the window (at a fixed 23px the
+        // duel label ran off both edges at 390 wide)
+        const countLabel = this.rivalGhost ? "競争開始" : this.modeLabel();
         ctx.font = `900 23px ${FONT}`;
+        const countLabelW = ctx.measureText(countLabel).width;
+        if (countLabelW > cssW - 24)
+          ctx.font = `900 ${Math.max(13, Math.floor(23 * (cssW - 24) / countLabelW))}px ${FONT}`;
         ctx.fillStyle = "#ffffff";
-        ctx.strokeText(this.rivalGhost ? "競争開始" : this.modeLabel(), cssW / 2, cssH / 2 + 24);
-        ctx.fillText(this.rivalGhost ? "競争開始" : this.modeLabel(), cssW / 2, cssH / 2 + 24);
+        ctx.strokeText(countLabel, cssW / 2, cssH / 2 + 24);
+        ctx.fillText(countLabel, cssW / 2, cssH / 2 + 24);
         ctx.restore();
       }
       // in-place expiry: filter() allocated a fresh array
@@ -29586,7 +29606,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.textBaseline = "middle";
       this.koFeed.forEach((f, i) => {
         const w = ctx.measureText(f.text).width + 22;
-        const y = 238 + i * 34;
+        // cg-resize80: below the arena minimap at phone
+        // width (panel bottom 284 there, 232 on desktop)
+        const y = (cssW < 560 ? 292 : 238) + i * 34;
         ctx.fillStyle = "rgba(49,27,77,0.78)";
         roundRect(ctx, cssW - 12 - w, y, w, 30, 15);
         ctx.fill();
@@ -29611,8 +29633,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.textBaseline = "middle";
       // discovery banners are long; shrink to fit a phone width
       const rawW = ctx.measureText(this.banner).width;
-      if (rawW + 56 > cssW - 24)
-        ctx.font = `900 ${Math.max(15, Math.floor((bannerPx * (cssW - 80)) / rawW))}px ${FONT_DISPLAY}`;
+      // cg-resize80: in the arena at phone width the
+      // pill stops left of the minimap (x=222 there)
+      const bannerCap = this.inArena && cssW < 560
+        ? cssW - 216 : cssW - 24;
+      if (rawW + 56 > bannerCap)
+        ctx.font = `900 ${Math.max(13, Math.floor((bannerPx * Math.max(60, bannerCap - 56)) / rawW))}px ${FONT_DISPLAY}`;
       const tw = ctx.measureText(this.banner).width + 56;
       // anchored to the left edge under the top-left HUD column
       // (taller in a course, with its timer), so written things

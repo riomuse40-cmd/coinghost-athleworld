@@ -91,9 +91,11 @@ check("760幅以上は1240で頭打ち（窓幅で増えない）",
 check("リサイズ検出（前描画のCSSサイズと比較）",
   game.includes("const resized = this.prevCssW > 0") &&
   game.includes("this.prevCssW = cssW;"));
-check("リサイズ描画で即着座（観戦は除く）",
-  game.includes("if (resized && !this.spectating) {") &&
-  game.includes("this.camX = clampedX;"));
+// 80巡目で観戦も即着座へ変更（縮小で追う相手が画面外に
+// 残ったため）。判定は同じ強さで新しい仕様を見る
+check("リサイズ描画で即着座（観戦含む・80巡目）",
+  game.includes("if (resized) {\n      this.camX = clampedX;") &&
+  !game.includes("if (resized && !this.spectating)"));
 check("リサイズ描画は1フレーム移動上限を外す",
   (game.match(/!camTeleport && !resized/g) ?? []).length >= 2);
 check("リサイズ描画は座席イージングも即時",

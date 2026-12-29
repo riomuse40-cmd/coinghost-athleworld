@@ -5457,9 +5457,12 @@ export function App() {
             shows while the HUD itself is hidden; while a
             panel is open it sits at the bottom edge so it
             never covers the panel heading or its close
-            button (390x590 check, 2026-12-28) */}
+            button (390x590 check, 2026-12-28). At phone
+            width it narrows to 60vw so the purse chip
+            and the settings button stay uncovered
+            (round 80 duel resize check) */}
         {toast && (
-          <div className={`pointer-events-none absolute left-1/2 z-[70] w-max max-w-[min(82vw,22rem)] -translate-x-1/2 rounded-lg bg-[#1d2b45]/85 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94 ${panelOpen ? "bottom-4" : "top-2"}`}>
+          <div className={`pointer-events-none absolute left-1/2 z-[70] w-max max-w-[min(60vw,22rem)] sm:max-w-[min(82vw,22rem)] -translate-x-1/2 rounded-lg bg-[#1d2b45]/85 px-3 py-1.5 text-left text-[13.5px] font-bold leading-tight text-white/94 ${panelOpen ? "bottom-4" : "top-2"}`}>
             {toast}
           </div>
         )}
