@@ -24190,16 +24190,43 @@ if ((this.save.quality === "auto" || this.normal) &&
   ): BulkOption {
     const start = this.bulkLevel(b);
     const purseLog = this.purseLog10();
-    let count = 0;
-    let totalLog = -1;
-    const cap = want ?? 1_000_000;
-    while (count < cap) {
-      const costLog = this.bulkPriceLogAt(b, start + count);
-      const nextTotal = logAddAmount(totalLog, costLog);
-      if (want === null && nextTotal > purseLog + 1e-9) break;
-      totalLog = nextTotal;
-      count += 1;
+    // cg-round60: a 無量大数^1000級 purse affords hundreds of
+    // thousands of levels, and summing one by one froze the
+    // panel refresh (77ms here, far worse on a weak device,
+    // every cache expiry while standing by the block). Every
+    // bulk price curve grows by at least x2.07 a level, so
+    // the last 64 terms carry the total to double precision
+    // and the affordable count is a binary search over that
+    // total — same quote, same payment, no long loop.
+    const totalLogFor = (count: number): number => {
+      if (count <= 0) return -1;
+      let total = -Infinity;
+      for (let i = Math.max(0, count - 64); i < count; i++) {
+        const costLog = this.bulkPriceLogAt(b, start + i);
+        const hi = Math.max(total, costLog);
+        total = hi + Math.log10(1 + Math.pow(10, Math.min(total, costLog) - hi));
+      }
+      return total;
+    };
+    let count: number;
+    if (want !== null) {
+      count = want;
+    } else {
+      let lo = 0;
+      let hi = 1;
+      while (hi < 1_000_000 && totalLogFor(hi) <= purseLog + 1e-9) {
+        lo = hi;
+        hi = Math.min(1_000_000, hi * 2);
+      }
+      if (totalLogFor(hi) <= purseLog + 1e-9) lo = hi;
+      while (lo + 1 < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (totalLogFor(mid) <= purseLog + 1e-9) lo = mid;
+        else hi = mid;
+      }
+      count = lo;
     }
+    const totalLog = totalLogFor(count);
     const nextLog = this.bulkPriceLogAt(b, start + count);
     return {
       count,
@@ -24229,12 +24256,29 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!b || !this.started || this.bulkCourseBlocked(b) || this.inArena ||
         this.inPractice || b.kind === "upgrade" || b.kind === "rebirth")
       return null;
-    const key = `${b.kind}:${b.ref}:${this.bulkLevel(b)}`;
+    // cg-round60: the discount札 levels bend every price, so
+    // they belong in the key; and a purse change inside the
+    // cache window (a shadow-fox payout landing, a spend)
+    // must flip affordability and the 買えるだけ count at
+    // once, not up to 700ms later. The cached quote stays
+    // valid exactly while every option's affordability flag
+    // still matches the purse and the next level past
+    // 買えるだけ is still out of reach.
+    const key = `${b.kind}:${b.ref}:${this.bulkLevel(b)}:` +
+      `${this.perk("merchant")}:${this.perk("unitcraft")}:` +
+      `${this.perk("ghostcall")}:${this.rebirthPerkLv("shonin")}`;
     const now = performance.now();
+    const purseLogNow = this.purseLog10();
     if (this.bulkCache && this.bulkCache.key === key &&
-        now - this.bulkCache.at < 700)
+        now - this.bulkCache.at < 700 &&
+        this.bulkCache.info.options.every((o, i, arr) =>
+          o.affordable === (o.count > 0 && o.totalLog <= purseLogNow + 1e-9) &&
+          (i < arr.length - 1 || o.count >= 1_000_000 ||
+            o.nextLog > purseLogNow + 1e-9 ||
+            o.totalLog + Math.log10(1 + Math.pow(10, o.nextLog - o.totalLog)) >
+              purseLogNow + 1e-9)))
       return { ...this.bulkCache.info, purse: this.purse(),
-        purseLog: this.purseLog10() };
+        purseLog: purseLogNow };
     const info = this.blockInfo(b);
     const max = this.bulkQuote(b, null);
     // The panel ALWAYS shows by a repeatable block, even
@@ -39906,10 +39950,14 @@ export const fmtShort = (n: number): string => {
   // fractional coins (a 1%-of-purse bet on 150 coins is
   // 1.5) keep one decimal instead of rounding to 2, so
   // the bet, the net and the purse all tell the same story
-  if (a < 10000)
-    return sign + (Number.isInteger(a)
+  if (a < 10000) {
+    const body = Number.isInteger(a)
       ? fmtExact(a)
-      : a.toFixed(1).replace(/\.0$/, ""));
+      : a.toFixed(1).replace(/\.0$/, "");
+    // cg-round60: -0.04 rounds to a body of "0"; a purse or
+    // net reading "-0" is a display bug, not a debt
+    return (body === "0" ? "" : sign) + body;
+  }
   const trim = (v: number, digits: number) =>
     v.toFixed(digits).replace(/\.?0+$/, "");
   // 万億兆京垓… all the way up: late-game purses pass 兆
