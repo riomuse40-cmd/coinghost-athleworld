@@ -2271,11 +2271,16 @@ function FishingGame(props: FishingProps) {
     const upKey = (e: KeyboardEvent) => {
       if (e.code === "Space") st.current.holding = false;
     };
+    // cg-round79: フォーカス喪失でkeyupを取り逃がすと
+    // 長押し状態が残るため、離れた時点で解く
+    const onBlur = () => { st.current.holding = false; };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", upKey);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", upKey);
+      window.removeEventListener("blur", onBlur);
     };
   }, [press]);
 
@@ -3068,11 +3073,14 @@ function ArcheryGame({ light, perf, power, fee, onFinish }: GameProps) {
       if (e.code === "Space") { e.preventDefault(); if (!e.repeat) shoot(); }
     };
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
+    const onBlur = () => keys.current.clear();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
   }, [shoot]);
 
@@ -3965,11 +3973,17 @@ function GolfGame(props: GolfProps) {
       keys.current.delete(e.code);
       if (e.code === "Space") releaseShot();
     };
+    const onBlur = () => {
+      keys.current.clear();
+      st.current.charging = false;
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", upKey);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", upKey);
+      window.removeEventListener("blur", onBlur);
     };
   }, [ensureAudio, releaseShot]);
 
@@ -4224,6 +4238,7 @@ function GolfGame(props: GolfProps) {
           onPointerDown={() => { keys.current.add("ArrowLeft"); }}
           onPointerUp={() => keys.current.delete("ArrowLeft")}
           onPointerLeave={() => keys.current.delete("ArrowLeft")}
+          onPointerCancel={() => keys.current.delete("ArrowLeft")}
         >←</button>
         <button
           type="button"
@@ -4232,6 +4247,7 @@ function GolfGame(props: GolfProps) {
           onPointerDown={() => { keys.current.add("ArrowRight"); }}
           onPointerUp={() => keys.current.delete("ArrowRight")}
           onPointerLeave={() => keys.current.delete("ArrowRight")}
+          onPointerCancel={() => keys.current.delete("ArrowRight")}
         >→</button>
         <div className="flex-1">
           <Bar label="強さ" value={s.charge} color="#f57c00" perf={perf} />
@@ -5157,11 +5173,17 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
       keys.current.delete(e.code);
       if (e.code === "Space") release();
     };
+    const onBlur = () => {
+      keys.current.clear();
+      st.current.charging = false;
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
   }, [release]);
 
@@ -5196,6 +5218,7 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
           onPointerDown={() => { keys.current.add("ArrowLeft"); }}
           onPointerUp={() => keys.current.delete("ArrowLeft")}
           onPointerLeave={() => keys.current.delete("ArrowLeft")}
+          onPointerCancel={() => keys.current.delete("ArrowLeft")}
         >←</button>
         <button
           type="button" aria-label="右へ曲げる（投げる前は狙いを右へ）"
@@ -5203,6 +5226,7 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
           onPointerDown={() => { keys.current.add("ArrowRight"); }}
           onPointerUp={() => keys.current.delete("ArrowRight")}
           onPointerLeave={() => keys.current.delete("ArrowRight")}
+          onPointerCancel={() => keys.current.delete("ArrowRight")}
         >→</button>
         <div className="flex-1">
           <Bar label="強さ" value={s.charge} color="#f57c00" perf={perf} />
@@ -5453,11 +5477,14 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
       if (e.code === "Space") { e.preventDefault(); if (!e.repeat) drop(); }
     };
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
+    const onBlur = () => keys.current.clear();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
   }, [drop]);
 
@@ -5492,6 +5519,7 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
           onPointerDown={() => keys.current.add("ArrowLeft")}
           onPointerUp={() => keys.current.delete("ArrowLeft")}
           onPointerLeave={() => keys.current.delete("ArrowLeft")}
+          onPointerCancel={() => keys.current.delete("ArrowLeft")}
         >←</button>
         <button
           type="button" aria-label="アームを右へ"
@@ -5499,6 +5527,7 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
           onPointerDown={() => keys.current.add("ArrowRight")}
           onPointerUp={() => keys.current.delete("ArrowRight")}
           onPointerLeave={() => keys.current.delete("ArrowRight")}
+          onPointerCancel={() => keys.current.delete("ArrowRight")}
         >→</button>
       </div>
       <button
@@ -5951,11 +5980,17 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
       const k = map[e.code];
       if (k) keys.current.delete(k);
     };
+    const onBlur = () => {
+      keys.current.clear();
+      st.current.drag = null;
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
   }, []);
 
