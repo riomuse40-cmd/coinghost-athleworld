@@ -19,8 +19,14 @@ export const fmtNetLog = (log: number): string => {
 };
 
 // コインは整数。割合ベットは切り捨てて表示=支払いを保つ。
+// The (1 + 1e-12) nudge keeps an exact typed amount
+// exact: coeffLog10 round-trips 1234 to 1233.9999…,
+// which a bare floor would bet as 1233.
 export const wholeBetLog = (log: number): number =>
-  log < 15 ? Math.log10(Math.max(1, Math.floor(Math.pow(10, log)))) : log;
+  log < 15
+    ? Math.log10(Math.max(1,
+        Math.floor(Math.pow(10, log) * (1 + 1e-12))))
+    : log;
 
 export const logAdd = (a: number, b: number): number => {
   if (a <= 0) return b;

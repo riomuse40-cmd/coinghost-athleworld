@@ -16591,7 +16591,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     kind: PlayKind, score: number, rewardLog: number,
     match?: { outcome: "win" | "lose" | "draw"; rivalRating: number },
   ): number {
-    const s = Math.max(0, Math.floor(score));
+    // a broken score (Infinity from a runaway counter)
+    // must never poison the best: Infinity would display
+    // as-is and no later score could ever beat it
+    const s = Number.isFinite(score)
+      ? Math.max(0, Math.floor(score)) : 0;
     if (s > (this.save.playBest[kind] ?? 0)) this.save.playBest[kind] = s;
     let ratingDelta = 0;
     if (match) {
