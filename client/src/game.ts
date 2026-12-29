@@ -14026,6 +14026,7 @@ private bubbleCache: {
     canvas.addEventListener("pointerdown", this.onPointerDown);
     canvas.addEventListener("wheel", this.onWheel, { passive: false });
     window.addEventListener("pointerup", this.onPointerUp);
+    window.addEventListener("pointercancel", this.onPointerUp); // cg-round76: 中断でも押しっぱなしを残さない
     const w = window as unknown as Record<string, unknown>;
     w.__coinGhost = {
       grant: (n: number) => {
@@ -14535,6 +14536,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("wheel", this.onWheel);
     window.removeEventListener("pointerup", this.onPointerUp);
+    window.removeEventListener("pointercancel", this.onPointerUp);
   }
 
   private pointerWorld(e: PointerEvent): { x: number; y: number } {
@@ -23871,6 +23873,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     // the blur must not fire on refocus — clear every
     // held-source and queued press, not only the keys
     this.touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+    // cg-round76: マウス押しっぱなし射撃はblurで消えていなかった。
+    // 別ウィンドウで離すとpointerupが来ず、戻った瞬間から
+    // 押しっぱなし扱いで撃ち続けた。照準の指・観戦ドラッグも同じ
+    this.mouseFire = false;
+    this.aimTouchId = null;
+    this.specDrag = null;
     this.jumpPressed = false;
     this.dashPressed = false;
     this.downPressed = false;

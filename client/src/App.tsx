@@ -1,3 +1,4 @@
+import { guardHeldEnter } from "./rapid-input"; // cg-round76
 import {
   Component, useCallback, useEffect, useRef, useState,
   type ReactNode,
@@ -7421,7 +7422,7 @@ export function App() {
         )}
 
         {onlinePanel && (
-          <div className="cg-duel-wrap absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+          <div className="cg-duel-wrap absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4" onKeyDownCapture={guardHeldEnter}>
             <div className="cg-duel-panel flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-white/97 ">
               <div className="cg-duel-head p-5 pb-0">
                 <div className="flex items-center justify-between gap-2">
@@ -7502,7 +7503,7 @@ export function App() {
                   <button
                     type="button"
                     aria-label={onlineEnabled ? "オンラインを切る" : "オンラインに接続する"}
-                    onClick={() => toggleOnline(!onlineEnabled)}
+                    onClick={() => toggleOnline(!onlineEnabledRef.current)}
                     className={`shrink-0 rounded-full px-3.5 py-2 text-[14.5px] font-black text-white active:scale-[0.97] ${
                       onlineEnabled ? "bg-[#43a047]" : "bg-[#90a4ae]"
                     }`}
@@ -7675,7 +7676,7 @@ export function App() {
                             <button type="button"
                               aria-pressed={equalStatsSel}
                               aria-label={`体力とステータスをそろえる選択を${equalStatsSel ? "切る" : "入れる"}`}
-                              onClick={() => setEqualStatsSel(!equalStatsSel)}
+                              onClick={() => setEqualStatsSel((v) => !v)}
                               className={`mt-2.5 w-full rounded-2xl px-3 py-2.5 text-left text-[15px] font-black active:scale-[0.98] ${
                                 equalStatsSel
                                   ? "bg-[#ffd93b] text-[#4e2a00]"
