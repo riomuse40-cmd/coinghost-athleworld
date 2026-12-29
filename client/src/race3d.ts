@@ -2181,7 +2181,7 @@ export class Race3D {
   ) {
     this.keepMaxDetail = keepMaxDetail;
     const software = isSoftwareRenderer();
-    const gl = canvas.getContext("webgl", {
+    const gl = (canvas.getContext("webgl", {
       // antialiasing on everywhere except performance:
       // jagged edges were half of "the picture is bad",
       // and the adaptive resolution defends frame rate.
@@ -2194,7 +2194,13 @@ export class Race3D {
       preserveDrawingBuffer: false,
       desynchronized: true,
       powerPreference: "high-performance",
-    }) as WebGLRenderingContext | null;
+    }) ?? canvas.getContext("webgl", {
+      // 弱い端末が上の属性で作れないときは素の属性で
+      // もう一度。ここで諦めると2D予備に落ちて視点も
+      // 背景も変わってしまう（2026-12-29判定）
+      antialias: false, alpha: false, depth: true,
+      stencil: false, preserveDrawingBuffer: false,
+    })) as WebGLRenderingContext | null;
     if (!gl) throw new Error("no webgl");
     this.gl = gl;
     this.quality = quality;
@@ -3087,6 +3093,10 @@ export class Race3D {
     gl.deleteBuffer(this.skyBuf);
     gl.deleteBuffer(this.shadowBuf);
     gl.deleteBuffer(this.ptBuf);
+    // コンテキスト自体を返す。返さないとガレージとレースを
+    // 開くたびに溜まり、上限で3Dが作れなくなって2D予備
+    // （真っ白背景・巨大キャラ）に落ちる（2026-12-29判定）
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }
 
@@ -3274,6 +3284,7 @@ export class KartPreview {
   dispose() {
     this.free(this.body); this.free(this.wheel);
     this.free(this.kite); this.free(this.ground);
+    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }
 

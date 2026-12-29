@@ -1,0 +1,61 @@
+{
+ "packet": "main-inspection-round35-2026-12-29",
+ "spec": "SPEC-2026-12-24.3",
+ "category": "duel",
+ "locked": {
+  "title_390": "決闘・転生表示なし、ショップは？？？",
+  "tower_390": "所持150枚、決闘ボタン・転生表示なし"
+ },
+ "cpu_match": {
+  "entry": "発見後（サンドボックス内チートで解放）決闘ロビー体力110/110",
+  "difficulty": "鬼",
+  "result": "敗北 0-3、相手161/180（攻撃実入力で削った）",
+  "return": "集いの広間へ自動復帰",
+  "purse": "150枚のまま一致"
+ },
+ "random_weapon": {
+  "weapon": "流星の金槌 段階10",
+  "result": "敗北 0-3、相手99/180",
+  "return": "集いの広間へ自動復帰",
+  "purse": "150枚のまま一致"
+ },
+ "hp": "ロビー110/110=HUD110/110=頭上110/110、390結果0/110一致",
+ "floor": "円形の闘技場の床・足場は統一素材で実画面確認（desktop-duel-fighting.png）",
+ "fix": "390幅で情報欄がミニマップへ被ったため max-sm 幅 72vw→54vw、再撮影で解消（390-duel-after-fix.png）",
+ "screens": [
+  "390-duel-after-fix.png",
+  "390-duel-countdown.png",
+  "390-duel-fighting.png",
+  "390-duel-lobby.png",
+  "390-duel-result-before-fix.png",
+  "390-title-locked.png",
+  "390-tower-locked.png",
+  "desktop-duel-fighting.png",
+  "desktop-duel-lobby.png",
+  "desktop-duel-result.png",
+  "desktop-random-result.png",
+  "desktop-random-weapon.png",
+  "desktop-return-hall.png"
+ ],
+ "sims": [
+  "duel-inspection-round35-2026-12-29-sim ALL PASS 5件（壊した入力で赤）",
+  "duel-hp-floor-random-2026-12-26-sim ALL PASS",
+  "duel-full-loop-2026-12-25-sim ALL PASS",
+  "core duel PASS"
+ ],
+ "ai": {
+  "inspect": "Cohere1社のみ応答（一般論）、zai timeout。検査AI5社・ステージ案3社は未達として記録、成立として数えない"
+ },
+ "unverified": [
+  "実セーブ設定",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定",
+  "検査AI5社・ステージ案3社"
+ ],
+ "scoring": "採点なし、全カテゴリ100点を名乗らない"
+}

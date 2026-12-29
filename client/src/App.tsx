@@ -4785,7 +4785,6 @@ export function App() {
     <OneScreen className={hud?.quality === "pretty" ? "pretty-type bg-[#0d1230]" : "perf-light bg-[#0d1230]"} maxWidth="100%">
       <OneScreen.Fill className="relative touch-none overflow-hidden select-none">
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label="コインゴースト アスレワールド ゲーム画面" />
-
         {/* HUD: one compact panel at the top-left — purse,
             place, objective, efficiency/timer and the
             technique switches, nothing else. Lifetime stats
@@ -4963,7 +4962,7 @@ export function App() {
                 賭け場
               </button>
           </div>
-          <div className={`cg-hud-info order-2 max-w-[min(46vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight sm:order-1 ${hudInfoOpen || hud?.inArena || hud?.inPractice || hud?.inCourse ? "flex" : "hidden"} sm:flex max-sm:max-w-[min(72vw,16rem)] max-sm:basis-full ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
+          <div className={`cg-hud-info order-2 max-w-[min(46vw,14.5rem)] flex-col rounded-lg px-2 py-0.5 text-left leading-tight sm:order-1 ${hudInfoOpen || hud?.inArena || hud?.inPractice || hud?.inCourse ? "flex" : "hidden"} sm:flex max-sm:max-w-[min(54vw,16rem)] max-sm:basis-full ${hud?.quality === "performance" ? "bg-[#1d2b45]/58" : "bg-[#1d2b45]/30"}`}>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={`whitespace-nowrap font-extrabold text-white/92 ${hud?.quality === "performance" ? "text-[17px]" : "text-[14px]"}`}>
                 {hud?.place ?? "翡翠の回廊"}

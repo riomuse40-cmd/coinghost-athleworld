@@ -3486,7 +3486,7 @@ export function drawRace(
   const theme = s.track.theme;
   const t = s.time + (s.phase === "countdown" ? 3.45 - s.countT : 0);
   // horizon pitches over hills and lifts while gliding
-  const horizon = viewH * (0.44 + s.cam.pitch) - p.height * viewH * 0.03;
+  const horizon = viewH * (0.40 + s.cam.pitch) - p.height * viewH * 0.03;
   // camera roll: the whole scene leans into the curve
   ctx.save();
   if (!perf && Math.abs(s.cam.roll) > 0.0005) {
@@ -3497,8 +3497,27 @@ export function drawRace(
 
   // ----- sky -----
   if (perf) {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, viewW, viewH);
+    // パフォーマンスでも空と山はコースの色で平らに描く。
+    // 真っ白な背景は「背景がバグってる」判定（2026-12-29）。
+    // 塗りは数回だけなので軽さは変わらない
+    ctx.fillStyle = theme.sky[1];
+    ctx.fillRect(0, 0, viewW, horizon);
+    ctx.fillStyle = theme.sky[3];
+    ctx.fillRect(0, horizon * 0.82, viewW, horizon * 0.18 + 2);
+    ctx.fillStyle = theme.mountainFar;
+    ctx.beginPath();
+    ctx.moveTo(0, horizon + 2);
+    for (let i = 0; i <= 8; i++) {
+      const mx = (i / 8) * viewW;
+      const my = horizon - viewH * (0.10 + 0.09 *
+        Math.abs(Math.sin(i * 2.3 + s.bgOffset * 6)));
+      ctx.lineTo(mx, my);
+    }
+    ctx.lineTo(viewW, horizon + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = theme.ground[1];
+    ctx.fillRect(0, horizon, viewW, viewH - horizon);
   } else {
     const sky = ctx.createLinearGradient(0, 0, 0, horizon * 1.25);
     sky.addColorStop(0, theme.sky[0]);
@@ -3739,7 +3758,7 @@ export function drawRace(
     const b1 = perf ? 0 : seg.curve * p1.w * 0.013;
     const b2 = perf ? 0 : seg.curve * p2.w * 0.013;
     // ground (water / gorge under the glide zone)
-    ctx.fillStyle = perf ? "#e8f5e9"
+    ctx.fillStyle = perf ? theme.ground[0]
       : inGlide ? theme.water
       : alt ? theme.ground[0] : theme.ground[1];
     ctx.fillRect(0, p2.y, viewW, p1.y - p2.y + 1);
@@ -4069,7 +4088,7 @@ export function drawRace(
         const destX = lerp(pr.x, next?.x ?? pr.x, pct) +
           (scale * c.x * ROAD_WIDTH * viewW) / 2;
         const destY = lerp(pr.y, next?.y ?? pr.y, pct);
-        const destW = (scale * 760 * viewW) / 2;
+        const destW = Math.min(viewW * 0.30, (scale * 300 * viewW) / 2);
         if (destW < 6) continue;
         const isGhost = s.mode === "ta" && c.look === 1;
         if (isGhost) ctx.globalAlpha = 0.45;
@@ -4101,7 +4120,7 @@ export function drawRace(
 
   // ----- player kart -----
   const speedPct = p.speed / MAX_SPEED;
-  const kartW = Math.min(Math.max(viewW * 0.40, 170), viewH * 0.46, 430) *
+  const kartW = Math.min(Math.max(viewW * 0.13, 110), viewH * 0.30, 230) *
     (1 - speedPct * 0.045 - (p.boostT > 0 ? 0.03 : 0));
   const bounce = p.offroad && p.speed > 400
     ? Math.abs(Math.sin(t * 34)) * viewH * 0.012
@@ -4110,7 +4129,7 @@ export function drawRace(
   // camera has not caught up with its line
   const kartX = viewW / 2 + (p.x - s.cam.x) * viewW * 0.3 +
     p.steerVis * viewW * 0.012 - p.angle * viewW * 0.02;
-  const kartY = viewH * 0.985 - bounce;
+  const kartY = viewH * 0.975 - bounce;
   const kartLift = p.height * viewH * 0.16 +
     (p.hopT > 0 ? Math.sin((1 - p.hopT / 0.22) * Math.PI) * viewH * 0.018 : 0);
 
