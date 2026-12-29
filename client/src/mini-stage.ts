@@ -11,6 +11,25 @@
 // stay light. きれいMAX resolution is untouched: this
 // layer only paints inside the existing canvas.
 
+// cg-round71: a long blank with no visibilitychange
+// (device sleep, a frozen tab) used to run every
+// wall-clock deadline out at once on the first frame
+// back: the crash rocket fell past its auto-cashout,
+// timed plaza games finished on the spot with the fee
+// spent. dt-clamped games already froze through the
+// blank; deadline games now shift their clock by the
+// blank instead. Only blanks past 10s count (round 70's
+// kart threshold): ordinary jank still costs real time.
+export function longGapShiftMs(
+  lastTickMs: number, nowMs: number,
+): number {
+  if (!Number.isFinite(lastTickMs) || !Number.isFinite(nowMs) ||
+      lastTickMs <= 0)
+    return 0;
+  const gap = nowMs - lastTickMs;
+  return gap > 10000 ? gap : 0;
+}
+
 // Finish pass, called at the very end of each game's
 // draw (after entities, particles and popups). Accent
 // is the game's own colour so the frame belongs to the

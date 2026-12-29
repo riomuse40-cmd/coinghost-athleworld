@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { fmtShort } from "./game";
 import type { CardGameProps } from "./cards-ui";
+import { longGapShiftMs } from "./mini-stage";
 
 const SUITS = ["♠", "♥", "♦", "♣"] as const;
 const rankLabel = (r: number) =>
@@ -855,9 +856,20 @@ export function WhackGame({ perf, power, fee, onFinish }: CardGameProps) {
   useEffect(() => {
     stateRef.current.end = performance.now() + duration * 1000;
     let nextSpawn = 0;
+    let lastTick = performance.now();
     const iv = window.setInterval(() => {
       const now = performance.now();
       const s = stateRef.current;
+      // cg-round71: a long blank (sleep) shifts the
+      // deadline and live targets instead of ending the
+      // game on the first tick back
+      const shift = longGapShiftMs(lastTick, now);
+      lastTick = now;
+      if (shift > 0) {
+        s.end += shift;
+        nextSpawn += shift;
+        for (const tg of s.targets) tg.until += shift;
+      }
       const left = Math.max(0, (s.end - now) / 1000);
       setTimeLeft(left);
       if (left <= 0) {
@@ -994,9 +1006,15 @@ export function RhythmGame({ perf, power, fee, onFinish }: CardGameProps) {
 
   useEffect(() => {
     let raf = 0;
+    let lastTick = performance.now();
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      const t = (performance.now() - startRef.current) / 1000;
+      // cg-round71: a long blank shifts the chart clock
+      // instead of missing every remaining note at once
+      const nowMs = performance.now();
+      startRef.current += longGapShiftMs(lastTick, nowMs);
+      lastTick = nowMs;
+      const t = (nowMs - startRef.current) / 1000;
       setNow(t);
       let changed = false;
       for (const n of notesRef.current) {

@@ -9,7 +9,7 @@
 // keeps a plain background and big text.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtShort } from "./game";
-import { stageFinish } from "./mini-stage";
+import { longGapShiftMs, stageFinish } from "./mini-stage";
 import type { CardGameProps } from "./cards-ui";
 import {
 PONG_OPPONENTS, PONG_SHIN_SCORE_DIVISOR, PONG_SHIN_SHARD_MUL,
@@ -102,6 +102,8 @@ export function BreakoutGame({ perf, power, fee, onFinish }: CardGameProps) {
     };
     const step = () => { const now = performance.now();
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
+      // cg-round71: a long blank shifts the deadline
+      s.end += longGapShiftMs(last, now);
       last = now;
       const left = Math.max(0, (s.end - now) / 1000);
       if (left <= 0) { finish(`ブロック崩し ${s.score}点（${s.level}面まで）`); return; }
@@ -630,8 +632,13 @@ export function Match3Game({ perf, power, fee, onFinish }: CardGameProps) {
     s.board = freshBoard();
     setBoard([...s.board]);
     s.end = performance.now() + duration * 1000;
+    let lastTick = performance.now();
     const iv = window.setInterval(() => {
-      const left = Math.max(0, (s.end - performance.now()) / 1000);
+      // cg-round71: a long blank shifts the deadline
+      const nowMs = performance.now();
+      s.end += longGapShiftMs(lastTick, nowMs);
+      lastTick = nowMs;
+      const left = Math.max(0, (s.end - nowMs) / 1000);
       setHud((h) => ({ ...h, time: Math.ceil(left) }));
       if (left <= 0 && !doneRef.current) {
         doneRef.current = true;
@@ -2182,6 +2189,8 @@ export function ShootingGame({ perf, power, fee, onFinish }: CardGameProps) {
     let lastHud = 0;
     const step = () => { const now = performance.now();
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
+      // cg-round71: a long blank shifts the deadline
+      s.end += longGapShiftMs(last, now);
       last = now;
       const left = Math.max(0, (s.end - now) / 1000);
       if (left <= 0) { finish(`シューティング ${s.score}点（${s.kills}機撃墜）`); return; }
@@ -2401,10 +2410,17 @@ export function MathGame({ perf, power, fee, onFinish }: CardGameProps) {
   };
 
   useEffect(() => {
+    let lastTick = performance.now();
     const iv = window.setInterval(() => {
       const s = stateRef.current;
+      const nowMs = performance.now();
+      // cg-round71: a long blank shifts the question
+      // clock instead of timing the question out
+      if (!s.locked && !doneRef.current)
+        s.qStart += longGapShiftMs(lastTick, nowMs);
+      lastTick = nowMs;
       if (s.locked || doneRef.current) return;
-      const left = perQ - (performance.now() - s.qStart) / 1000;
+      const left = perQ - (nowMs - s.qStart) / 1000;
       setTimeLeft(Math.max(0, left));
       if (left <= 0) {
         s.locked = true;

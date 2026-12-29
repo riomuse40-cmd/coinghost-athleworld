@@ -13,7 +13,7 @@
 // shadows, パフォーマンス is flat shapes and big text.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtShort } from "./game";
-import { stageFinish, stageHitRing, stageShadow } from "./mini-stage";
+import { longGapShiftMs, stageFinish, stageHitRing, stageShadow } from "./mini-stage";
 import type { CardGameProps } from "./cards-ui";
 import {
 C4_COLS, C4_ROWS, c4BestCol, c4DropRow, c4RankedCols,
@@ -850,7 +850,23 @@ export function AirHockeyGame(props: HockeyProps) {
       // the old 33ms cap, under which the wall-clock timer
       // ran out while the puck moved in slow motion and
       // even an idle opponent never got scored on
-      const dtRaw = Math.max(0, Math.min(4, (now - last) / 1000));
+      let dtRaw = Math.max(0, Math.min(4, (now - last) / 1000));
+      // cg-round71: a long blank (sleep, no
+      // visibilitychange) shifts the match clock instead
+      // of ending the match on the first frame back;
+      // short blanks keep the real-time substep behaviour
+      const shift = longGapShiftMs(last, now);
+      if (shift > 0) {
+        s.end += shift;
+        s.startAt += shift;
+        if (s.finishAt) s.finishAt += shift;
+        s.freezeUntil += shift;
+        s.lastTouchAt += shift;
+        // the wake frame itself advances one frame only:
+        // the capped 4s of physics must not play out
+        // unattended while the match clock stood still
+        dtRaw = Math.min(dtRaw, 1 / 60);
+      }
       last = now;
       const subSteps = Math.max(1, Math.ceil(dtRaw / (1 / 60)));
       const dt = dtRaw / subSteps;

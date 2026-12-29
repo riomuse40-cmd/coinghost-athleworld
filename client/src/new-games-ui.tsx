@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CardGameProps } from "./cards-ui";
 import { crashPointFor } from "./play";
-import { stageFinish, stageShadow } from "./mini-stage";
+import { longGapShiftMs, stageFinish, stageShadow } from "./mini-stage";
 
 function Hud(props: { perf: boolean; children: ReactNode }) {
   return (
@@ -82,7 +82,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
   const st = useRef({
     flying: false, t0: 0, crashAt: 1, bet: 0, autoAt: 0,
     trail: [] as { t: number; m: number }[], done: false, beepAt: 1,
-    hiddenAt: 0,
+    hiddenAt: 0, lastTick: 0,
   });
   useEffect(() => {
     const onVisibility = () => {
@@ -259,6 +259,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
     s.trail = [{ t: 0, m: 1 }];
     s.beepAt = 1.25;
     s.t0 = performance.now();
+    s.lastTick = s.t0;
     s.flying = true;
     setPhase("flying");
     setMult(1);
@@ -267,7 +268,14 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
     beep(520, 0.1);
     const tick = () => {
       if (!s.flying) return;
-      const t = (performance.now() - s.t0) / 1000;
+      // cg-round71: sleep with no visibilitychange jumped
+      // the multiplier past the crash point (and past the
+      // auto-cashout) on the first frame back; shift the
+      // flight clock by the blank like the hidden path
+      const nowMs = performance.now();
+      s.t0 += longGapShiftMs(s.lastTick, nowMs);
+      s.lastTick = nowMs;
+      const t = (nowMs - s.t0) / 1000;
       // multiplier grows exponentially; ~2x at 3.5s, ~10x at 11.5s
       const m = Math.exp(t * 0.2);
       s.trail.push({ t, m: Math.min(m, s.crashAt) });
@@ -296,7 +304,12 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
   const cashOut = () => {
     const s = st.current;
     if (!s.flying) return;
-    const t = (performance.now() - s.t0) / 1000;
+    // a tap landing before the first frame back from a
+    // long blank gets the same clock shift as the tick
+    const nowMs = performance.now();
+    s.t0 += longGapShiftMs(s.lastTick, nowMs);
+    s.lastTick = nowMs;
+    const t = (nowMs - s.t0) / 1000;
     const m = Math.exp(t * 0.2);
     if (m < 1.02) return; // 1.02倍までは降りられない
     if (m >= s.crashAt) { endFlight(null); return; }
