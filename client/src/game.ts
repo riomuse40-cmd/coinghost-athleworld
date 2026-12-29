@@ -13837,10 +13837,20 @@ private bubbleCache: {
   // the pending match later reading as an abandonment.
   // Only the fallback match ever sets this — manual CPU,
   // casual, FFA and team results are never reported.
+  // cg-round68: 保留結果には持ち主のIDを付けて保存する。
+  // アカウント切替・再ログインのあとに前の持ち主の結果を
+  // 新しい持ち主の保留へ精算しないため。IDなしの旧形式は
+  // 持ち主不明としてそのまま引き継ぐ
+  private ratedCpuResultOwner = "";
   private ratedCpuResult: "" | "win" | "loss" | "draw" = (() => {
     try {
-      const kept = window.localStorage.getItem("cg-rated-cpu-result");
-      return kept === "win" || kept === "loss" || kept === "draw" ? kept : "";
+      const kept = window.localStorage.getItem("cg-rated-cpu-result") ?? "";
+      const [result = "", owner = ""] = kept.split("|");
+      if (result === "win" || result === "loss" || result === "draw") {
+        this.ratedCpuResultOwner = owner;
+        return result;
+      }
+      return "";
     } catch {
       return "";
     }
@@ -18028,6 +18038,20 @@ if ((this.save.quality === "auto" || this.normal) &&
   // ----- PvP arena -----
   setPlayerId(id: string) {
     this.myPlayerId = id;
+    // cg-round68: 別の持ち主の保留結果は送らない。持ち主の
+    // レートはサーバー側の保留精算（棄権扱い）に任せ、ここ
+    // では新しい持ち主の試合へ結果を持ち込まない
+    if (id && this.ratedCpuResult && this.ratedCpuResultOwner &&
+        this.ratedCpuResultOwner !== id) {
+      this.ratedCpuResult = "";
+      this.ratedCpuResultOwner = "";
+      this.ratedCpuPredicted = 0;
+      try {
+        window.localStorage.removeItem("cg-rated-cpu-result");
+      } catch {
+        // storage unavailable: the in-memory clear still applies
+      }
+    }
   }
   isInArena() {
     return this.inArena;
@@ -18935,9 +18959,12 @@ if ((this.save.quality === "auto" || this.normal) &&
   // before the ack lands
   private queueRatedCpuResult(won: boolean | "draw"): number {
     this.ratedCpuResult = won === "draw" ? "draw" : won ? "win" : "loss";
+    this.ratedCpuResultOwner = this.myPlayerId;
     try {
-      window.localStorage.setItem(
-        "cg-rated-cpu-result", this.ratedCpuResult);
+      window.localStorage.setItem("cg-rated-cpu-result",
+        this.myPlayerId
+          ? `${this.ratedCpuResult}|${this.myPlayerId}`
+          : this.ratedCpuResult);
     } catch {
       // storage unavailable: the heartbeat resend still applies
     }
@@ -18982,6 +19009,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.earnCoins(reward);
       void reward; // cg-no-earn-display: purse total only
     }
+    // cg-round68: 決着の報酬はその場で保存へ回す。最後の
+    // 撃破の dirty は報酬より前に走り、時間切れ・通信での
+    // 決着では dirty 自体が無かったため、結果表示中の
+    // 再読込・強制終了で報酬だけが消えてレート精算と
+    // 食い違った
+    this.dirty();
     // who won, written out with the winner's name, held on
     // screen a few seconds — then the fox flies to the
     // gathering hall (the lobby). The result line bypasses
@@ -19387,6 +19420,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.ratedCpuResult && state.ratedCpuAck) {
       const predicted = this.ratedCpuPredicted;
       this.ratedCpuResult = "";
+      this.ratedCpuResultOwner = "";
       this.ratedCpuPredicted = 0;
       try {
         window.localStorage.removeItem("cg-rated-cpu-result");
