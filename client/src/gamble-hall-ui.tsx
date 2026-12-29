@@ -1136,7 +1136,7 @@ export function GambleHall(props: GambleHallProps) {
           </span>
           {(props.fps ?? 0) > 0 && (
             <span
-              className={`whitespace-nowrap font-bold tabular-nums ${perf ? "text-[14px]" : "text-[11px] text-white/45"}`}
+              className={`hidden whitespace-nowrap font-bold tabular-nums min-[560px]:inline ${perf ? "text-[14px]" : "text-[11px] text-white/45"}`}
               aria-label={`1秒のコマ数 ${props.fps}、入力遅延 平均${props.inputMs ?? 0}ミリ秒 最大${props.inputMaxMs ?? 0}ミリ秒`}
             >
               {props.fps}コマ/秒{(props.inputMs ?? 0) > 0 ? <span className="hidden sm:inline"> ・ 入力{props.inputMs}ミリ秒（最大{props.inputMaxMs ?? 0}ミリ秒）</span> : ""}
