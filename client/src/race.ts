@@ -61,6 +61,39 @@ export interface RaceInput {
   trick: boolean; // press in the air off a ramp: landing boost
 }
 
+// 入力源のOR統合（検査74巡目）。同じ操作に複数の
+// 入力源がある（左=←/A、トリック=↑/W/Space/Z/X、
+// タッチボタン、同じボタンの2本指）ため、単一の
+// booleanへ直接書くと、同時に押した一方を離した
+// 瞬間に、もう一方が押しっぱなしでも入力が落ちた。
+// カウントダウンで↑+Spaceを押してSpaceを離すと
+// 回転が切れてスタートダッシュが消え、タッチ
+// ドリフト+Shiftでも同じことが起きた。源ごとに
+// 保持し、操作は源のORで決める。clearは全源を
+// 消す（ポーズ・開始・フォーカス喪失）。消した後に
+// 押しっぱなしのキーが自動リピートで復活しない
+// よう、呼び出し側はリピートを源に加えない
+export class KartInputSources {
+  private held = new Map<string, keyof RaceInput>();
+  press(source: string, action: keyof RaceInput) {
+    this.held.set(source, action);
+  }
+  release(source: string) {
+    this.held.delete(source);
+  }
+  clear() {
+    this.held.clear();
+  }
+  snapshot(): RaceInput {
+    const input: RaceInput = {
+      left: false, right: false, drift: false,
+      brake: false, trick: false,
+    };
+    for (const action of this.held.values()) input[action] = true;
+    return input;
+  }
+}
+
 export interface CpuRacer {
   look: number; // index into looks[1..]
   dist: number;

@@ -22,6 +22,7 @@ kartRenderPlan,
 kartScaleStep,
 netTimeout,
 kartGapNeedsPause,
+KartInputSources,
 raceReward,
 raceTimeLimit,
 raceTimeText,
@@ -618,6 +619,13 @@ export function RaceScreen(props: {
   const previewViewRef = useRef({ yaw: 0, pitch: 0.12, lastDrag: 0 });
   const inGarageRef = useRef(true);
   const inputRef = useRef<RaceInput>({ left: false, right: false, drift: false, brake: false, trick: false });
+  // 入力は源ごとのOR（検査74巡目）。←+Aや↑+Space、
+  // タッチドリフト+Shiftを同時に押して一方を離すと、
+  // 押しっぱなしのもう一方まで落ちていた
+  const inputSourcesRef = useRef(new KartInputSources());
+  const syncInput = useCallback(() => {
+    inputRef.current = inputSourcesRef.current.snapshot();
+  }, []);
   const stateRef = useRef<RaceState | null>(null);
   const claimedRef = useRef(false);
   const [result, setResult] = useState<{
@@ -685,6 +693,7 @@ export function RaceScreen(props: {
   const resultRef = useRef<typeof result>(null);
   resultRef.current = result;
   const clearInput = useCallback(() => {
+    inputSourcesRef.current.clear();
     inputRef.current = {
       left: false, right: false, drift: false,
       brake: false, trick: false,
@@ -1000,11 +1009,18 @@ export function RaceScreen(props: {
     });
     claimedRef.current = false;
     setResult(null);
+    // ガレージ・結果画面で押しっぱなしのキーを
+    // カウントダウンへ持ち込まない（検査74巡目）。
+    // 持ち込むと回転が「3」より前から始まった扱いで
+    // エンジンが止まり、ハンドルも切れたまま始まった。
+    // 自動リピートは源に加えないので、押し直すまで
+    // 入力は入らない
+    clearInput();
     startingRef.current = false;
     setStarting(false);
     setPaused(false);
     setInGarage(false);
-  }, [fetchGhost, ghostChoice, ghostFromLocal, rivalTarget, setInGarage, setPaused]);
+  }, [clearInput, fetchGhost, ghostChoice, ghostFromLocal, rivalTarget, setInGarage, setPaused]);
 
   // animation loop: fixed-step physics at 60Hz, WebGL 3D
   // rendering with adaptive resolution under a hard
@@ -1624,18 +1640,15 @@ export function RaceScreen(props: {
   // a ramp even while Shift is held through the drift.
   // Down/S brake, Esc back to the hall
   useEffect(() => {
-    const set = (key: string, down: boolean) => {
+    const actionOf = (key: string): keyof RaceInput | null => {
       const k = key.toLowerCase();
-      const input = inputRef.current;
-      if (k === "arrowleft" || k === "a") input.left = down;
-      else if (k === "arrowright" || k === "d") input.right = down;
-      else if (k === "shift") input.drift = down;
-      else if (k === "arrowup" || k === "w" || k === " " ||
-               k === "z" || k === "x")
-        input.trick = down;
-      else if (k === "arrowdown" || k === "s") input.brake = down;
-      else return false;
-      return true;
+      if (k === "arrowleft" || k === "a") return "left";
+      if (k === "arrowright" || k === "d") return "right";
+      if (k === "shift") return "drift";
+      if (k === "arrowup" || k === "w" || k === " " ||
+          k === "z" || k === "x") return "trick";
+      if (k === "arrowdown" || k === "s") return "brake";
+      return null;
     };
     const onDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -1644,29 +1657,45 @@ export function RaceScreen(props: {
            target.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") {
         e.preventDefault();
+        // Esc押しっぱなしの自動リピートでポーズが
+        // 開閉を繰り返し、離した瞬間の偶然で状態が
+        // 決まっていた（検査74巡目）。1回の押下は
+        // 1回の開閉だけ
+        if (e.repeat) return;
         // selection screen: back to the hall. Racing:
         // open the pause. Paused: back to the race.
         if (pausedRef.current) closePause();
         else if (!openPause()) propsRef.current.onClose();
         return;
       }
-      if (!pausedRef.current && set(e.key, true)) e.preventDefault();
+      const action = actionOf(e.key);
+      // 自動リピートは源に加えない: ポーズ・開始で
+      // 消した入力が、押しっぱなしのまま復活しない
+      if (action && !e.repeat && !pausedRef.current) {
+        inputSourcesRef.current.press(`key:${e.key.toLowerCase()}`, action);
+        syncInput();
+      }
+      if (action) e.preventDefault();
       e.stopPropagation();
     };
     const onUp = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target &&
-          (target.tagName === "INPUT" || target.tagName === "SELECT" ||
-           target.tagName === "TEXTAREA")) return;
-      if (set(e.key, false)) e.preventDefault();
+      const action = actionOf(e.key);
+      if (action) {
+        // 入力欄へフォーカスが移った後の離しでも
+        // 源は消す（押しっぱなしの残留防止）
+        inputSourcesRef.current.release(`key:${e.key.toLowerCase()}`);
+        syncInput();
+        const target = e.target as HTMLElement | null;
+        if (!target || (target.tagName !== "INPUT" &&
+            target.tagName !== "SELECT" && target.tagName !== "TEXTAREA"))
+          e.preventDefault();
+      }
       e.stopPropagation();
     };
     // Leaving the window mid-hold loses the keyup, so a
     // held drift/steer would stick on return and the
-    // charge would never release. Clear every key.
-    const onBlur = () => {
-      inputRef.current = { left: false, right: false, drift: false, brake: false, trick: false };
-    };
+    // charge would never release. Clear every source.
+    const onBlur = () => clearInput();
     window.addEventListener("keydown", onDown, true);
     window.addEventListener("keyup", onUp, true);
     window.addEventListener("blur", onBlur);
@@ -1675,19 +1704,24 @@ export function RaceScreen(props: {
       window.removeEventListener("keyup", onUp, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [closePause, openPause]);
+  }, [clearInput, closePause, openPause, syncInput]);
 
   const bind = (key: keyof RaceInput) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault();
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      inputRef.current[key] = true;
+      // 指ごとに源を分ける: 同じボタンの2本指や
+      // キーボード併用で、一方を離しても残りが残る
+      inputSourcesRef.current.press(`touch:${key}:${e.pointerId}`, key);
+      syncInput();
     },
-    onPointerUp: () => {
-      inputRef.current[key] = false;
+    onPointerUp: (e: React.PointerEvent) => {
+      inputSourcesRef.current.release(`touch:${key}:${e.pointerId}`);
+      syncInput();
     },
-    onPointerCancel: () => {
-      inputRef.current[key] = false;
+    onPointerCancel: (e: React.PointerEvent) => {
+      inputSourcesRef.current.release(`touch:${key}:${e.pointerId}`);
+      syncInput();
     },
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
@@ -2494,17 +2528,7 @@ export function RaceScreen(props: {
           type="button"
           aria-label="ドリフト（押し続けて溜め、離すとブースト）"
           className={`${touchBtn} h-[min(8rem,24vw)] w-[min(8rem,24vw)] flex-col border-[#ffd54f] bg-[#e65100]/85 text-[21px]`}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-            inputRef.current.drift = true;
-          }}
-          onPointerUp={() => {
-            inputRef.current.drift = false;
-          }}
-          onPointerCancel={() => {
-            inputRef.current.drift = false;
-          }}
+          {...bind("drift")}
         >
           ドリフト
           <span className="text-[14px] font-black">溜めて離す</span>
