@@ -1,0 +1,87 @@
+[AI: groq]
+## 前提条件（テスト設計の土台）
+
+| 項目 | 内容 |
+|------|------|
+| 物理更新 | `requestAnimationFrame` の **実時間 dt**（上限 **4 s/フレーム**）→ sub‑step **1/60 s**（≈16.67 ms）|
+| タブ非表示 | 自動 **PAUSE**（`document.hidden` が `true` の間はレースロジックを停止）|
+| 完走精算 | `claimed` フラグで **1回だけ** 報酬/順位を確定 |
+| TA記録保存 | 端末時計は **保存時刻** のみ使用。サーバーは **合計ラップタイム・ゴーストサンプル数・ベストラップ** を検証 |
+| 時刻の単位 | ミリ秒 (ms) で管理し、内部的には **signed 64‑bit** (`Number`) で保持 |
+
+---
+
+## 1. 長時間放置／復帰で **順位・記録・報酬** が二重計上・巻き戻り・固まりにならないか  
+
+### 1‑1. 壊れ方（具体例）
+
+| ケース | 破壊メカニズム | 発生日数/時間 |
+|-------|----------------|---------------|
+| **① ダブルクレーム** | `claimed` フラグが **リセット** される（例：ローカルストレージが `sessionStorage` で保持され、タブ閉鎖→再オープンで消える） | **≥ 12 h** の放置、または **タブ復帰後 30 s** 以内に `claimReward()` が再度呼び出される |
+| **② ランキング巻き戻り** | ランキングソートに使用する `finishTime` が **デバイス時計の巻き戻し** によって過去のタイムになる | 端末時計 **-10 s 以上** 変更、または **24 h** 前に保存したタイムと比較したときに **負の差** が出た |
+| **③ 固まり（タイマー停止）** | `raceState` が **PAUSE** から **RESUME** へ遷移しないまま `dt` が **0** になる（例：`visibilitychange` が 2 回連続で発火し、`isPaused` が `true` のまま） | **≥ 5 min** の非アクティブ、かつ **画面ロック** → `visibilitychange` が発火しないケース |
+| **④ 報酬二重付与** | `rewardClaimed` が **ローカルキャッシュ** のみで管理され、端末再起動でリセットされる | **端末再起動** 後 **30 s** 以内に `claimReward()` が再実行される |
+| **⑤ スコアロス** | `raceTimer` が **int32** にキャストされ、**2 147 483 647 ms（≈35 min 48 s）** を超えると負数になる | **35 min以上** のレース（長時間放置で `dt` が累積） |
+
+### 1‑2. 確認方法（数値・境界）
+
+| テスト項目 | 境界値 | 期待結果 | 計測/チェックポイント |
+|-----------|--------|----------|------------------------|
+| **ダブルクレーム防止** | `idle ≥ 12 h` かつ `claimed === true` | 再復帰時 `claimed` が **false に変わらない** | `localStorage.getItem('claimed')` が **"true"** のままか、サーバー応答 `rewardAlreadyClaimed` が **200** であること |
+| **ランキング巻き戻り防止** | 端末時計 **-10 s** 以上の巻き戻し | `finishTime` が **サーバー側最新タイム** ≤ `clientFinishTime` になる | `clientFinishTime - serverLastFinishTime ≥ 0` をアサート |
+| **タイマー固まり防止** | `idle ≥ 5 min`（タブ非表示） | `raceTimer` が **pause→resume** 後 **+ idleTime** 分だけ進む（最大 dt 4 s が 4 s/フレームで補完） | `raceTimerAfterResume - raceTimerBeforePause ≈ idleTime (±0.1 s)` |
+| **報酬二重付与防止** | 端末再起動後 **30 s** 以内に `claimReward()` 呼び出し | `rewardCount` が **+1 だけ** 増える | `GET /player/reward` の **累計** が **+1** であることを確認 |
+| **スコアロス防止** | `raceTimer > 2 147 483 647 ms`（≈35 min） | タイマーは **Number**（64‑bit）で保持し負数にならない | `raceTimer` が **NaN** または **<0** でないことを `assert(raceTimer >= 0)` |
+
+**テスト実装例（Jest + Puppeteer）**
+
+```js
+test('double claim must not happen after 12h idle', async () => {
+  await page.evaluate(() => {
+    window.game.startRace();   // → claimed = false
+    window.game.finishRace();  // → claimed = true (reward granted)
+  });
+  // Simulate 12h idle (fast‑forward system clock)
+  await page.evaluate(() => {
+    const now = Date.now() + 12 * 60 * 60 * 1000;
+    Date.now = () => now;               // mock global clock
+    window.dispatchEvent(new Event('visibilitychange')); // hidden → pause
+    // no resume yet
+  });
+  // Resume
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const claimed = await page.evaluate(() => window.game.claimed);
+  expect(claimed).toBe(true);   // still true → not reset
+});
+```
+
+---
+
+## 2. **カウントダウン・ラップタイマー・TA記録・ゴースト・ランキング** の時刻判定が放置後も正しいか  
+
+### 2‑1. 壊れ方（具体例）
+
+| 項目 | 破壊シナリオ | 発生条件 |
+|------|--------------|----------|
+| **カウントダウン** | `startTime` が **pause中に更新** され、`remaining` が **負** になる | `idle ≥ 10 min`、`dt` が 0 になる（visibilitychange が無視） |
+| **ラップタイマー** | ラップ完了時に **サブステップがスキップ** され、`lapTime` が **前回ラップの 2 倍** になる | `dt` が **4 s** 以上（最大フレーム上限）で **ラップ境界** を跨ぐ |
+| **TA記録** | サーバー側検証で **サンプル数が 0**、もしくは **合計ラップタイムが不自然に大きい** | `idle ≥ 30 min` で `ghostBuffer` が **GarbageCollect** される |
+| **ゴースト** | `ghostSamples` が **時間順にソートされず**、再生時に **ジャンプ** が発生 | `idle ≥ 1 h` 後に `ghostSamples` が **Array.splice** で破壊的に変更 |
+| **ランキング** | `scoreTimestamp` が **非同期保存失敗** で **null** になる | ネットワーク切断中に **10 min** 放置 → 保存タイムアウト |
+
+### 2‑2. 確認方法（数値・境界）
+
+| 項目 | 境界 | 期待判定 | 確認手順 |
+|------|------|----------|----------|
+| **カウントダウン** | `idle ≤ 10 min` → `remaining >= 0` <br> `idle > 10 min` → `remaining` が **0 に clamp** | `remaining = Math.max(0, endTime - now)` が **負にならない** | `console.assert(remaining >= 0)` をフレーム毎に走らせ、`visibilitychange` 前後で比較 |
+| **ラップタイマー** | `dt_max = 4 s` <br> ラップ境界で **Δt > 1 s** の場合は **補完** | `lapTime = previousLapTime + clamp(dt,0,1s) + (dt - clamp)` → **最大 1.5×** になる | ラップ完了時に `lapTime` と `expectedLapTime` を比較し、**許容誤差 150 ms** 以内かテスト |
+| **TA記録** | `ghostSampleMax = 10 000` <br> `idle ≤ 30 min` でサンプル数が **減らない** | `samples.length >= minSamples (≈ 300)` かつ **サーバー側** `lapSum === Σ(samples.timeDiff)` | 送信前に `JSON.stringify(ghost)` のサイズが **≥ 30 KB**（≈300 samples）か検証 |
+| **ゴースト** | `idle ≤ 1 h` → `samples` は **時間昇順** <br> `idle > 1 h` → **再ソート** が必要 | `samples[i].t < samples[i+1].t` が **常に true** | `Array.every((s,i)=> s.t < samples[i+1]?.t)` を `resume` 時に走査 |
+| **ランキング** | `saveTimeout = 8 s` <br> `networkLoss ≤ 10 min` | タイムスタンプが **null** になることは **NG** | 保存完了コールバックで `assert(timestamp !== null)`、失敗時は `fallback = serverTime` に切り替え |
+
+**自動テスト例（Playwright）**
+
+```js
+test('lap timer must not double count after >4s frame gap', async ({page}) => {
+  await page.goto('/race');
+  await page.evaluate(() => window.game.start

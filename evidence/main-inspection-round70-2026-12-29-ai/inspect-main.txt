@@ -1,0 +1,41 @@
+[AI: groq]
+以下は **「2Dゲーム内の 3D カートレース」** における **長時間放置・タイマー系統テスト** です。  
+前提条件は質問文の通り  
+* 物理ステップは `requestAnimationFrame` の実時間 `dt`（上限 4 s/フレーム、サブステップ 1/60）  
+* タブが非表示になると自動的に **ゲーム全体がポーズ** される  
+* 完走時の報酬・順位確定は `claimed` フラグで **1 回だけ** 精算する  
+* TA（タイムアタック）記録はサーバー側で **ラップ合計・ゴーストサンプル数・最低タイム** を検証  
+* 端末時計は **TA 記録保存時** のみ使用  
+
+---
+
+## 1. レース中・ポーズ中・ガレージ・結果表示中の長時間放置と復帰で、**順位・記録・報酬が二重計上・巻き戻り・固まり** にならないか
+
+| # | シナリオ | 放置時間（目安） | 期待される正常動作 | 壊れ方（具体例） | 発生条件（数値・境界） | 確認方法（テスト手順） |
+|---|----------|------------------|-------------------|------------------|------------------------|--------------------------|
+| 1‑1 | **レース中にタブ非表示 → 1 h 後復帰** | 3 600 s (1 h) | タイマーは **停止**（dt が 0 になる） → 復帰時に `dt` が 0 で開始し、残りレースタイムは変わらない | **タイムが跳ね上がる**：復帰後 `raceTimer` が `+3 600 s` され、順位が最下位へリセット | `document.hidden` → `visibilitychange` で `isPaused=true` が **ON** → 復帰時に `isPaused` が **OFF** だが `lastTimestamp` が更新されずに **差分が 3 600 s** になる | 1. スクリプトで `visibilitychange` を手動発火。2. `performance.now()` をモックし、+3 600 000 ms の差分を与える。3. `raceTimer` の値を `assert.equal` で 0 かつ `lapCount` が変わっていないことを確認。 |
+| 1‑2 | **ポーズメニューで 24 h 放置** | 86 400 s (24 h) | `pauseMenu.isOpen` → `isPaused=true` のまま、**報酬計算は実行されない**。復帰後 `claimed` が **未変更** のまま 1 回だけ精算される | **二重報酬**：復帰後 `onRaceFinish()` が二度呼び出され、`player.coins += reward` が 2 回実行 | `onPauseResume` が **2 回目** に `raceFinished` フラグがリセットされているかどうか。リセットが 0 → 1 の境界 (bool) が欠落 → 再度 `claimReward()` が走る | 1. ポーズ → `setTimeout(() => resume(), 86400000)`（24 h）をモック。2. `claimed` フラグが `true` のままか、`false` に戻っていないか確認。3. `player.coins` 増減を `pre`/`post` で比較し、Δ が **reward** の 1 倍だけであることを検証。 |
+| 1‑3 | **ガレージで 48 h 放置** | 172 800 s (48 h) | ガレージは **ステートレス**：保存データは **ローカルストレージ** にあるが **タイマーは走らない**。復帰後 `garageTimer` = 0、車のカスタマイズはそのまま | **タイマーが進み続ける**：`garageTimer` が 48 h 加算され、`garageLevelUp` が大量に走り、UI がフリーズ | `garageTimer` が `setInterval(1000)` で走り続くかどうか。上限 `MAX_GARAGE_TIME = 86400` (1 day) を超えると `overflow` が起きる | 1. ガレージ画面へ遷移 → `setTimeout(()=>{},172800000)` をモック。2. `garageTimer` の最終値が `<= MAX_GARAGE_TIME` であることを `assert.ok`。3. `levelUp` カウントが期待範囲 (0–5) に収まっているか確認。 |
+| 1‑4 | **結果表示中で 10 min 放置** | 600 s (10 min) | `resultScreen.isVisible` → **自動クローズ** されるか `autoCloseDelay = 300 s`。放置時間が `autoCloseDelay` を超えても **報酬は 1 回だけ** `claimReward()` が走る | **報酬二重**：`autoClose` が走った後、ユーザーが手動で `OK` を押すと `claimReward()` が再度実行 | `autoCloseDelay` = 300 s、`rewardClaimed` が `false` → `true` の変化が **1 回** だけかどうか。二重呼び出しは `callCount > 1` になる | 1. `resultScreen.show()` → `setTimeout(()=>{},600000)` (10 min) モック。2. `claimReward` の呼び出し回数をスパイ (`sinon.spy`) で測定。3. `assert.equal(spy.callCount, 1)`. |
+| 1‑5 | **レース中にシステムクラッシュ → 再起動後 5 min 待機** | 300 s | `localSave` に **現在のラップ/タイム/順位** が永続化。再起動時は **復元** し、`claimed` が `false` のまま。復帰後 `raceTimer` が **0 から再開** し、順位は保存時点のまま | **順位巻き戻り**：復元時に `rank` が **0** になる、もしくは **-1** になる。報酬が **0** で `claimed` が `true` になる | `rank` が `>=0 && < playerCount` の範囲外になるケース (`rank < 0 || rank >= MAX_PLAYERS`). 保存時 `rank` が **int32** → オーバーフロー (`>2,147,483,647`) が起きると `-2147483648` になる | 1. `saveState` → `JSON.stringify` に `rank: 2147483647` を入れる。2. 再起動シミュレート → `loadState`。3. `assert.ok(rank >=0 && rank < MAX_PLAYERS)`. 4. `claimed` が `false` であることを確認。 |
+
+### 重要な数値・境界
+
+| 項目 | 正常上限 | 異常トリガー |
+|------|----------|--------------|
+| `dt` の最大許容値 | **4 s** (4000 ms) | > **4 s** → 物理ステップは **skip** し、`physicsStuck = true` |
+| ポーズ中の `setInterval` / `setTimeout` 走査間隔 | **≤ 1 s**（UI アニメは止める） | **≥ 30 s** → UI がロック、`freeze` |
+| `garageTimer` の最大保存時間 | **86 400 s** (1 day) | > **86 400 s** → `garageTimer` が **int32 overflow** → `-2147483648` |
+| `autoCloseDelay`（結果画面） | **300 s** (5 min) | **≥ 600 s** → 2 回目の `claimReward` が走る |
+| `rank` の有効範囲 | `0 … (MAX_PLAYERS‑1)` | `rank < 0` or `rank >= MAX_PLAYERS` → 順位巻き戻り |
+| `claimed` フラグ | `false → true` 1 回だけ | `claimed` が `false` にリセットされる（例：ポーズ復帰時に `reset()` が走る） |
+
+---
+
+## 2. カウントダウン・ラップタイマー・TA 記録・ゴースト・ランキングの **時刻判定** が放置後も正しいか
+
+| # | 対象 | 正常判定基準（数値） | 破綻例 | 発生条件（境界） | 確認手順 |
+|---|------|----------------------|--------|-------------------|----------|
+| 2‑1 | **レース開始カウントダウン** (`startCountdown = 5 s`) | 放置中は **減少しない**。復帰後も **5 s** からカウント開始 | `countdown` が **-2 s** になる、または **+3 s** になる | `visibilitychange` → `paused=true` → `lastTick` が更新されずに `now - lastTick > 10 s`（2 倍以上） | 1. `startCountdown = 5` でレース開始直前に `document.hidden=true`。2. 10 s 後に復帰。3. `assert.equal(countdown, 5)`。 |
+| 2‑2 | **ラップタイマー** (`lapTime` が 0‑開始) | ラップが **進行中は凍結**。復帰時 `lapTime` が **変化しない** | `lapTime` が **+120 s** になる（放置分が加算） | `dt > MAX_DT_FOR_LAP = 4 s` が 30 回以上連続で発生 → 合計 > **120 s** | 1. `requestAnimationFrame` のコールバックで `dt` を **4 s** に固定し、30 フレーム実行（合計 120 s）。2. `lapTime` が `0` のままか `assert.equal(lapTime, 0)`。 |
+| 2‑3 | **TA 記録保存時刻** (`recordedAt = Date.now()`) | `recordedAt` は **サーバー受信時** の UNIX epoch (ms) | 端末時計が **-1 day** に戻ると `recordedAt` が過去になる | `Date.now()` が **現在時刻 - 86 400 000 ms** 未満 | 1. `Date.now` をモック → `now - 86 400
