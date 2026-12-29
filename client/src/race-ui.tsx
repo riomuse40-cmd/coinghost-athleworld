@@ -572,8 +572,14 @@ export function RaceScreen(props: {
   const startGenRef = useRef(0);
   const rankingSeqRef = useRef(0);
   useEffect(() => { startGenRef.current++; },
-    [mode, ghostChoice, props.raceTrack, props.raceKart,
+    [mode, ghostChoice, rivalTarget, props.raceTrack, props.raceKart,
      props.raceTire, props.raceKite, props.playerSkin]);
+  // 読み込み中に広間へ戻ると画面ごと消える。古い開始が
+  // 消えた画面でレースを作らないよう、離脱でも取り消す
+  // （検査57巡目。ライバル選択の変更も上の世代に含めた:
+  // ゴースト読み込み中に別のライバルを選ぶと、表示は
+  // 新しいライバルなのに古いゴーストで始まっていた）
+  useEffect(() => () => { startGenRef.current++; }, []);
   const lastGhostRef = useRef<GhostData | null>(null);
   const [best, setBest] = useState<BestRecord | null>(() => loadBest());
   const propsRef = useRef(props);
@@ -700,15 +706,25 @@ export function RaceScreen(props: {
   // 送り直すので、報酬が二重に払われることはない
   // （精算は完走時にclaimedRefで1回だけ）。
   type SubmitPayload = Parameters<typeof api.submitRaceTime>[0];
-  const [pendingSubmit, setPendingSubmit] = useState<{
+  // 失敗した送信は待ち行列で保持する（検査57巡目）。
+  // 1件だけ持つ形では、再送しないまま次のTAを完走すると
+  // 前の失敗が新しい送信に上書きされて再送できなくなった。
+  // 同じ送信の連打はsubmittingRefで二重送信にしない
+  const [pendingSubmits, setPendingSubmits] = useState<{
     id: number; payload: SubmitPayload;
     state: "sending" | "failed";
-  } | null>(null);
+  }[]>([]);
+  const submittingRef = useRef<Set<number>>(new Set());
   const submitSeqRef = useRef(0);
   const doSubmit = useCallback(async (entry: {
     id: number; payload: SubmitPayload;
   }) => {
-    setPendingSubmit({ ...entry, state: "sending" });
+    if (submittingRef.current.has(entry.id)) return;
+    submittingRef.current.add(entry.id);
+    setPendingSubmits((cur) => [
+      ...cur.filter((e) => e.id !== entry.id),
+      { ...entry, state: "sending" as const },
+    ]);
     let text: string;
     let failed = false;
     try {
@@ -722,9 +738,11 @@ export function RaceScreen(props: {
       failed = true;
       text = "オンライン登録に失敗した（通信）。ベストとゴーストは今の端末に保存済み。「もう一度試す」で再送できる";
     }
-    setPendingSubmit((cur) => cur && cur.id === entry.id
-      ? (failed ? { ...entry, state: "failed" as const } : null)
-      : cur);
+    submittingRef.current.delete(entry.id);
+    setPendingSubmits((cur) => failed
+      ? cur.map((e) => e.id === entry.id
+        ? { ...entry, state: "failed" as const } : e)
+      : cur.filter((e) => e.id !== entry.id));
     setResult((r) => (r && r.mode === "ta" && r.submitId === entry.id
       ? { ...r, onlineText: text } : r));
     if (failed && !(resultRef.current &&
@@ -1751,16 +1769,17 @@ export function RaceScreen(props: {
                 {notice}
               </div>
             )}
-            {pendingSubmit && pendingSubmit.state === "failed" && (
+            {pendingSubmits.filter((e) => e.state === "failed").map((e) => (
               <button
+                key={e.id}
                 type="button"
                 aria-label="オンライン登録をもう一度試す"
-                onClick={() => void doSubmit(pendingSubmit)}
+                onClick={() => void doSubmit(e)}
                 className="mt-3 w-full rounded-2xl border-2 border-[#4fc3f7]/80 bg-[#0277bd]/40 px-4 py-3 text-[17px] font-black text-[#b3e5fc] active:scale-[0.98]"
               >
-                オンライン登録をもう一度試す（{raceTrackById(pendingSubmit.payload.trackId).name} {fmtTime(pendingSubmit.payload.time)}）
+                オンライン登録をもう一度試す（{raceTrackById(e.payload.trackId).name} {fmtTime(e.payload.time)}）
               </button>
-            )}
+            ))}
 
 
             {/* mode: 8人GP / TA(タイムアタック)+オンライン */}
@@ -2394,17 +2413,18 @@ export function RaceScreen(props: {
                   <div role="status" className="mt-3 rounded-2xl border border-[#4fc3f7]/70 bg-[#0277bd]/30 px-4 py-2.5 text-[16.5px] font-black text-[#b3e5fc]">
                     {result.onlineText}
                   </div>
-                  {pendingSubmit && pendingSubmit.state === "failed" &&
-                    pendingSubmit.id === result.submitId && (
+                  {pendingSubmits.filter((e) => e.state === "failed" &&
+                    e.id === result.submitId).map((e) => (
                     <button
+                      key={e.id}
                       type="button"
                       aria-label="オンライン登録をもう一度試す"
-                      onClick={() => void doSubmit(pendingSubmit)}
+                      onClick={() => void doSubmit(e)}
                       className="mt-3 w-full rounded-2xl bg-[#0277bd] px-4 py-3 text-[17px] font-black text-white active:scale-[0.98]"
                     >
                       オンライン登録をもう一度試す
                     </button>
-                  )}
+                  ))}
                 </>
               ) : (
                 <>
