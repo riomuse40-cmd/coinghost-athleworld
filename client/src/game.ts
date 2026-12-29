@@ -5180,6 +5180,71 @@ export function mirrorIsNewer(
     (mirrorSavedAt === serverSavedAt && mirrorGen > serverGen);
 }
 
+// cg-round65: 鏡像採用時の離席精算。サーバーの
+// offlineAmount は古いサーバー保存時刻から今までの全額で、
+// サーバー保存→鏡像保存の間は鏡像へ既にオンライン稼ぎが
+// 入っているため、その全額を鏡像へ足すと重複する。鏡像を
+// 採用したときは鏡像の savedAt 以降だけを、鏡像自身の
+// ghostRate / ghostRateLog10（枚/秒）と月影の札で、
+// サーバーと同じ条件（60秒以上・75%）で一度だけ精算する。
+// 通常額は枚数、巨大額は log10 で返し、表示用の amount は
+// 巨大額では COIN_CAP に飽和させる（サーバーと同じ形）。
+export interface MirrorOfflineSettlement {
+  amount: number; // whole coins (COIN_CAP past the log regime)
+  amountLog: number; // log10 coins, -1 = none
+}
+export function mirrorOfflineSettlement(
+  save: Pick<SaveData, "savedAt" | "ghostRate" | "ghostRateLog10" | "perks">,
+  now: number,
+): MirrorOfflineSettlement {
+  const none: MirrorOfflineSettlement = { amount: 0, amountLog: -1 };
+  if (!Number.isFinite(now) || !Number.isFinite(save.savedAt) ||
+      save.savedAt <= 0) return none;
+  const elapsed = (now - save.savedAt) / 1000;
+  if (elapsed < 60) return none;
+  const moonLv = save.perks?.moonseal;
+  const factor = 1 + 0.25 *
+    (typeof moonLv === "number" && Number.isFinite(moonLv)
+      ? Math.max(0, moonLv) : 0);
+  const rate = typeof save.ghostRate === "number" &&
+    Number.isFinite(save.ghostRate) ? Math.max(0, save.ghostRate) : 0;
+  const rateLog = typeof save.ghostRateLog10 === "number" &&
+    Number.isFinite(save.ghostRateLog10) ? save.ghostRateLog10 : -1;
+  if (rate <= 0 && rateLog < 0) return none;
+  const amountLog = rateLog >= 0
+    ? rateLog + Math.log10(elapsed * 0.75 * factor)
+    : -1;
+  if (amountLog > 290)
+    return { amount: COIN_CAP, amountLog };
+  const amount = rate > 0
+    ? Math.floor(rate * elapsed * 0.75 * factor)
+    : Math.floor(Math.pow(10, amountLog) + 1e-6);
+  if (!(amount > 0)) return none;
+  return { amount: clampCoin(amount), amountLog: Math.log10(amount) };
+}
+
+// 鏡像へ精算分を一度だけ足し、savedAt を今へ進めて
+// Game 側の離席精算（applyOffline）と二重にならないように
+// する。起動時・スロット切替時の両経路がこれを使う。
+export function applyMirrorOffline(
+  save: SaveData, now: number,
+): MirrorOfflineSettlement {
+  const settled = mirrorOfflineSettlement(save, now);
+  if (settled.amountLog > 290) {
+    const next = addCoinsLog10To(
+      { coins: save.coins, coinExp: save.coinExp ?? 0 },
+      settled.amountLog);
+    save.coins = next.coins; save.coinExp = next.coinExp;
+  } else if (settled.amount > 0) {
+    const next = addCoinsTo(
+      { coins: save.coins, coinExp: save.coinExp ?? 0 },
+      settled.amount);
+    save.coins = next.coins; save.coinExp = next.coinExp;
+  }
+  save.savedAt = now;
+  return settled;
+}
+
 export interface HudState {
   coins: number; // saturates at COIN_CAP, for price checks
   purseText: string; // true purse incl. overflow exponent
