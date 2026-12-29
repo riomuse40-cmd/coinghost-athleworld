@@ -61,6 +61,11 @@ export function settleGhostIncome(
   input: GhostSettleInput,
 ): GhostSettleResult {
   const rows = input.rows.map((r) => ({ ...r }));
+  // a broken elapsed time settles nothing: negative or
+  // non-finite seconds used to drive the bank negative
+  // (or NaN), eating later income (round52)
+  if (!Number.isFinite(input.effectiveSec) || input.effectiveSec <= 0)
+    return { rows, paidTotal: 0, lapDone: [], pendingLog: input.pendingLog };
   if (input.rateLogPerMin > 290) {
     const amountLog = input.rateLogPerMin - Math.log10(60) +
       Math.log10(input.effectiveSec);
@@ -134,6 +139,8 @@ const logAdd = (a, b) => {
 };
 const settleGhostIncome = (input) => {
   const rows = input.rows.map((r) => ({ ...r }));
+  if (!Number.isFinite(input.effectiveSec) || input.effectiveSec <= 0)
+    return { rows, paidTotal: 0, lapDone: [], pendingLog: input.pendingLog };
   if (input.rateLogPerMin > 290) {
     const amountLog = input.rateLogPerMin - Math.log10(60) +
       Math.log10(input.effectiveSec);
