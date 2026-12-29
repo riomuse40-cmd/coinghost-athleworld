@@ -38,8 +38,7 @@ fmtCoinsExp, JACKPOT_EMPTY_LOG,
 iconDataUrl,
 normalizeSave,
 mirrorIsNewer,
-addCoinsTo,
-addCoinsLog10To,
+applyMirrorOffline,
 petDataUrl,
 characterDataUrl,
 skinById,
@@ -1777,6 +1776,11 @@ export function App() {
           // （Game側の離席精算）。サーバー側の精算表示は
           // 二重に出さない
           let mirrorUsed = false;
+          // cg-round65: 表示も実際に足した分と一致させる。
+          // 鏡像採用時はサーバー全額ではなく鏡像保存以降の
+          // 精算分だけを表示する
+          let shownOffline = res.offlineAmount;
+          let shownOfflineLog = res.offlineLog10;
           try {
             const raw = window.localStorage.getItem(
               `cg-save-local-${slotRef.current}`);
@@ -1786,21 +1790,13 @@ export function App() {
                   res.savedAt, res.recordGen)) {
                 save = mirror;
                 mirrorUsed = true;
-                // 離席の稼ぎはサーバー精算分を一度だけ足し、
-                // savedAtを今にしてGame側の離席精算と
-                // 二重にならないようにする（切替と同じ経路）
-                if (res.offlineLog10 > 290) {
-                  const next = addCoinsLog10To(
-                    { coins: save.coins, coinExp: save.coinExp ?? 0 },
-                    res.offlineLog10);
-                  save.coins = next.coins; save.coinExp = next.coinExp;
-                } else if (res.offlineAmount > 0) {
-                  const next = addCoinsTo(
-                    { coins: save.coins, coinExp: save.coinExp ?? 0 },
-                    res.offlineAmount);
-                  save.coins = next.coins; save.coinExp = next.coinExp;
-                }
-                save.savedAt = Date.now();
+                // cg-round65: サーバーの offlineAmount は古い
+                // サーバー保存から今までの全額で、鏡像保存
+                // までの分は鏡像へ既に入っている。鏡像の
+                // savedAt 以降だけを一度だけ精算する
+                const settled = applyMirrorOffline(save, Date.now());
+                shownOffline = settled.amount;
+                shownOfflineLog = settled.amountLog;
               }
             }
           } catch { /* broken mirror: server copy stands */ }
@@ -1809,12 +1805,12 @@ export function App() {
             setHasSave(true);
             if (res.updatedAt)
               setSaveStatus({ kind: "saved", at: res.updatedAt });
-            // offline shadow-fox earnings, settled on the server
-            if (res.offlineAmount > 0)
+            // offline shadow-fox earnings actually credited
+            if (shownOffline > 0)
               window.setTimeout(() => {
                 if (!cancelled) {
-                  setOffline(res.offlineAmount);
-                  setOfflineLog(res.offlineLog10);
+                  setOffline(shownOffline);
+                  setOfflineLog(shownOfflineLog);
                 }
               }, 700);
           }
@@ -3630,7 +3626,10 @@ export function App() {
             save = normalizeSave(JSON.parse(res.data) as unknown);
             exists = true;
             // cg-round64: 切替先でも新しい鏡像を優先する。
-            // 離席の稼ぎはサーバー精算分を鏡像へ一度だけ足す
+            // cg-round65: 離席の稼ぎは鏡像保存以降だけを
+            // 一度だけ精算し、表示もその分に合わせる
+            let shownOffline = res.offlineAmount;
+            let shownOfflineLog = res.offlineLog10;
             try {
               const raw = window.localStorage.getItem(
                 `cg-save-local-${slot}`);
@@ -3639,26 +3638,17 @@ export function App() {
                 if (mirrorIsNewer(mirror.savedAt, mirror.recordGen ?? 0,
                     res.savedAt, res.recordGen)) {
                   save = mirror;
-                  if (res.offlineLog10 > 290) {
-                    const next = addCoinsLog10To(
-                      { coins: save.coins, coinExp: save.coinExp ?? 0 },
-                      res.offlineLog10);
-                    save.coins = next.coins; save.coinExp = next.coinExp;
-                  } else if (res.offlineAmount > 0) {
-                    const next = addCoinsTo(
-                      { coins: save.coins, coinExp: save.coinExp ?? 0 },
-                      res.offlineAmount);
-                    save.coins = next.coins; save.coinExp = next.coinExp;
-                  }
-                  save.savedAt = Date.now();
+                  const settled = applyMirrorOffline(save, Date.now());
+                  shownOffline = settled.amount;
+                  shownOfflineLog = settled.amountLog;
                   mirrorPushRef.current = true;
                 }
               }
             } catch { /* broken mirror: server copy stands */ }
-            if (res.offlineAmount > 0)
+            if (shownOffline > 0)
               window.setTimeout(() => {
-                setOffline(res.offlineAmount);
-                setOfflineLog(res.offlineLog10);
+                setOffline(shownOffline);
+                setOfflineLog(shownOfflineLog);
               }, 700);
           }
         } catch {
