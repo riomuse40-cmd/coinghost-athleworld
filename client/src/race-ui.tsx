@@ -467,6 +467,98 @@ const saveTaBests = (map: TaBestMap) => {
   }
 };
 
+// 送信できていないTA記録の待ち行列は端末にも残す
+// （検査66巡目）。メモリ内だけでは、通信失敗の直後に
+// 再読込すると再送ボタンごと消え、ベストは端末にある
+// のにオンライン記録だけが永遠に登録されなかった。
+// 秘密の合言葉は保存せず、再送時に今の合言葉を付ける。
+const PENDING_SUBMIT_KEY = "coinghost-race-pending-submit-v1";
+const PENDING_TRACKS = ["stardust", "emerald", "ice", "port", "summit"];
+interface PendingSubmitRecord {
+  id: number;
+  payload: {
+    playerId: string; secret: string; name: string; skin: string;
+    kart: string;
+    trackId: "stardust" | "emerald" | "ice" | "port" | "summit";
+    time: number; lapTimes: number[];
+    rec: [number, number, number, number][];
+  };
+}
+export const sanitizePendingSubmit = (v: unknown): PendingSubmitRecord | null => {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const p = r.payload as Record<string, unknown> | null;
+  if (!p || typeof p !== "object") return null;
+  const id = typeof r.id === "number" && Number.isFinite(r.id)
+    ? Math.floor(r.id) : 0;
+  const time = typeof p.time === "number" ? p.time : NaN;
+  if (id <= 0 || !Number.isFinite(time) || time <= 0 || time >= 3600)
+    return null;
+  if (typeof p.playerId !== "string" || !p.playerId) return null;
+  if (typeof p.trackId !== "string" ||
+      !PENDING_TRACKS.includes(p.trackId)) return null;
+  const lapTimes = Array.isArray(p.lapTimes)
+    ? p.lapTimes.filter((x): x is number =>
+        typeof x === "number" && Number.isFinite(x) && x > 0)
+    : [];
+  const rec: [number, number, number, number][] = [];
+  if (Array.isArray(p.rec)) {
+    for (const row of p.rec) {
+      if (Array.isArray(row) && row.length >= 4 &&
+          row.slice(0, 4).every((x) =>
+            typeof x === "number" && Number.isFinite(x))) {
+        rec.push([row[0] as number, row[1] as number,
+          row[2] as number, row[3] as number]);
+      }
+    }
+  }
+  const str = (x: unknown, fallback: string) =>
+    typeof x === "string" && x ? x.slice(0, 64) : fallback;
+  return {
+    id,
+    payload: {
+      playerId: p.playerId,
+      secret: "",
+      name: str(p.name, "名無しの狐").slice(0, 12),
+      skin: str(p.skin, "akagitsune"),
+      kart: str(p.kart, "standard"),
+      trackId: p.trackId as PendingSubmitRecord["payload"]["trackId"],
+      time, lapTimes, rec,
+    },
+  };
+};
+export const loadPendingSubmits = (): PendingSubmitRecord[] => {
+  try {
+    const raw = localStorage.getItem(PENDING_SUBMIT_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<number>();
+    const out: PendingSubmitRecord[] = [];
+    for (const v of parsed) {
+      const clean = sanitizePendingSubmit(v);
+      if (clean && !seen.has(clean.id)) {
+        seen.add(clean.id);
+        out.push(clean);
+      }
+    }
+    return out.slice(-8);
+  } catch {
+    return [];
+  }
+};
+export const savePendingSubmits = (list: PendingSubmitRecord[]) => {
+  try {
+    if (list.length === 0) localStorage.removeItem(PENDING_SUBMIT_KEY);
+    else localStorage.setItem(PENDING_SUBMIT_KEY, JSON.stringify(
+      list.slice(-8).map((e) => ({
+        id: e.id,
+        payload: { ...e.payload, secret: "" },
+      }))));
+  } catch {
+    // storage full / private mode: the in-memory queue remains
+  }
+};
+
 interface RankingEntry {
   rank: number; playerId: string; name: string; skin: string;
   kart: string; time: number; bestLap: number; isMe: boolean;
@@ -617,6 +709,22 @@ export function RaceScreen(props: {
     clearInput();
     setPaused(false);
   }, [clearInput, setPaused]);
+  // タブを隠す・アプリを切り替える中断では自動で
+  // ポーズする（検査66巡目）。非表示中は描画の
+  // コールバックが止まり、復帰した最初のコマで
+  // 最大4秒ぶんの走行が一気に進んでいた（重い端末の
+  // 実時間を捨てないための上限4秒が、そのまま
+  // 無操作運転になっていた）。ポーズ中は復帰コマの
+  // 時刻で基準が更新されるので、再開しても跳ばない。
+  // ガレージ・結果表示中はopenPauseが何もしない
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) openPause();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibility);
+  }, [openPause]);
   // 最初からやり直す: same course, same field, same
   // seed (restartRace). The dropped race never finished,
   // so its record and reward were never claimed; the
@@ -708,12 +816,22 @@ export function RaceScreen(props: {
   // 1件だけ持つ形では、再送しないまま次のTAを完走すると
   // 前の失敗が新しい送信に上書きされて再送できなくなった。
   // 同じ送信の連打はsubmittingRefで二重送信にしない
+  // 再読込前に送信できなかった記録は、失敗した送信として
+  // 戻してガレージから再送できるようにする（検査66巡目）
   const [pendingSubmits, setPendingSubmits] = useState<{
     id: number; payload: SubmitPayload;
     state: "sending" | "failed";
-  }[]>([]);
+  }[]>(() => loadPendingSubmits().map((e) => ({
+    ...e, state: "failed" as const,
+  })));
+  const pendingSubmitsRef = useRef(pendingSubmits);
+  pendingSubmitsRef.current = pendingSubmits;
+  useEffect(() => {
+    savePendingSubmits(pendingSubmits);
+  }, [pendingSubmits]);
   const submittingRef = useRef<Set<number>>(new Set());
-  const submitSeqRef = useRef(0);
+  const submitSeqRef = useRef(
+    pendingSubmits.reduce((m, e) => Math.max(m, e.id), 0));
   const doSubmit = useCallback(async (entry: {
     id: number; payload: SubmitPayload;
   }) => {
@@ -726,7 +844,12 @@ export function RaceScreen(props: {
     let text: string;
     let failed = false;
     try {
-      const res = await netTimeout(api.submitRaceTime(entry.payload), 10000);
+      // 端末から戻した送信には合言葉が入っていないので、
+      // 今の合言葉を付けてから送る（検査66巡目）
+      const payload = entry.payload.secret
+        ? entry.payload
+        : { ...entry.payload, secret: propsRef.current.secret };
+      const res = await netTimeout(api.submitRaceTime(payload), 10000);
       text = res.accepted
         ? res.isBest
           ? `オンライン登録！ ${raceTrackById(entry.payload.trackId).name} ${res.rank}位／${res.total}人`
@@ -750,6 +873,19 @@ export function RaceScreen(props: {
     }
     if (!failed) void fetchRanking();
   }, [fetchRanking]);
+
+  // 通信が戻ったら、失敗した記録送信を一度だけ自動で
+  // 再送する（検査66巡目）。記録の登録だけで報酬は
+  // 払い直さないので、二重計上にはならない
+  useEffect(() => {
+    const onOnline = () => {
+      if (!propsRef.current.onlineEnabled) return;
+      for (const e of pendingSubmitsRef.current)
+        if (e.state === "failed") void doSubmit(e);
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [doSubmit]);
 
   const ghostFromLocal = useCallback((trackId: string): GhostData | null => {
     const b = taBestsRef.current[trackId];
