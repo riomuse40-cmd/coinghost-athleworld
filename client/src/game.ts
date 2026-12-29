@@ -3921,7 +3921,13 @@ const RETIRED_ABILITY_COST: Record<string, number> = {
 // A stored best time is kept exactly as run — 0.8s stays
 // 0.8s — but a corrupt entry (missing, NaN, zero, a
 // recording that is not a list of points) is dropped
-// instead of poisoning the fox rate or the HUD.
+// instead of poisoning the fox rate or the HUD. A lap
+// under a tenth of a second (or over a day) cannot have
+// been run on any course: left in place it could never
+// be beaten, so the record would stop updating and the
+// fox rate would be built on it forever (round48).
+export const BEST_TIME_MIN = 0.1;
+export const BEST_TIME_MAX = 86400;
 function sanitizeBest(
   raw: Record<string, BestRecord> | undefined,
 ): Record<string, BestRecord> {
@@ -3931,7 +3937,8 @@ function sanitizeBest(
     const id = Number(k);
     if (!Number.isInteger(id) || id < 1 || id > 7) continue;
     if (!rec || typeof rec.time !== "number" ||
-        !Number.isFinite(rec.time) || rec.time <= 0) continue;
+        !Number.isFinite(rec.time) ||
+        rec.time < BEST_TIME_MIN || rec.time > BEST_TIME_MAX) continue;
     out[k] = {
       time: rec.time,
       rec: Array.isArray(rec.rec)
@@ -23000,7 +23007,8 @@ if ((this.save.quality === "auto" || this.normal) &&
   // to par.
   private lapTime(courseId: number) {
     const best = this.save.best[String(courseId)];
-    return best && Number.isFinite(best.time) && best.time > 0
+    return best && Number.isFinite(best.time) &&
+        best.time >= BEST_TIME_MIN && best.time <= BEST_TIME_MAX
       ? best.time
       : courseById(courseId).par;
   }
@@ -23700,7 +23708,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     // a lap has already been finished; rebirth wipes it, so
     // the bonus honestly returns next life.
     const isFirstClear = prevBest === null;
-    const isNewBest = prevBest === null || t < prevBest;
+    // a corrupt stored best (impossible time) never blocks
+    // the record: the next real lap replaces it (round48)
+    const prevValid = prevBest !== null && Number.isFinite(prevBest) &&
+      prevBest >= BEST_TIME_MIN && prevBest <= BEST_TIME_MAX;
+    const isNewBest = Number.isFinite(t) && t >= BEST_TIME_MIN &&
+      (!prevValid || t < (prevBest as number));
     const base = this.clearBase(c.id);
     // the speed reward (see speedBonusRate) is where lap
     // efficiency turns into coins
@@ -23710,7 +23723,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         (1 + 0.15 * this.perk("timebonus") + 0.2 * this.perk("lapbell")),
     );
     const bestBonus =
-      isNewBest && prevBest !== null
+      isNewBest && prevValid
         ? Math.round(base * 0.15 * (1 + 0.5 * this.perk("recordpen")))
         : 0;
 
@@ -23752,7 +23765,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       1 +
       bonusRate * (1 + 0.15 * this.perk("timebonus") +
         0.2 * this.perk("lapbell")) +
-      (isNewBest && prevBest !== null
+      (isNewBest && prevValid
         ? 0.15 * (1 + 0.5 * this.perk("recordpen")) : 0) +
       (sealLv > 0
         ? seals.filter((x) => x.isNew).length *
@@ -23802,7 +23815,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (unlockedNext) this.toast(unlockedNext);
     else if (newSeals.length)
       this.toast(`${newSeals.map((x) => x.name).join("・")}を手に入れた`);
-    else if (isNewBest && prevBest !== null)
+    else if (isNewBest && prevValid)
       this.toast(`最速を塗り替えた。影狐の走りも速くなった`);
     if (!rival) this.enterCourse(c.id, true);
     this.confetti(this.px + PW / 2, this.py, 70);

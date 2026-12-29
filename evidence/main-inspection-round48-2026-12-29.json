@@ -1,0 +1,31 @@
+{
+ "packet": "main-inspection-round48-2026-12-29",
+ "category": "main",
+ "date": "2026-12-29",
+ "fix": "失点2件を修正。(1)物理的にあり得ない最速タイム（1e-9秒等）が正規化を素通りし、記録が二度と更新されず影狐収入の基礎になっていた→BEST_TIME_MIN=0.1秒/BEST_TIME_MAX=1日で壊れた記録を落とし、lapTimeと周回精算でも壊れた旧記録が更新を塞がないようにした（0.8秒の正規記録は保持）。(2)セーブスロット切替のガードが最初のawaitの後に立っていたため、2スロット連打で切替が交錯し得た→slotSwitchingRefを同期的に立ててから保存・読込する。関係simの失点1件も修正: shop-patrolの秘密商品条件にエモート所持が未設定で133/144になっていた→sim側にownedEmotesを設定しALL PASS。経済定数・価格・配当・セーブ形式不変。",
+ "screens_opened_by_me": [
+  "390幅 タイトル（未開放の決闘・転生漏れなし、390-title.png）",
+  "390幅 設定 セーブスロット（スロット1使用中、390-settings-slots.png）",
+  "390幅 設定 スロット2新規開始後（スロット2使用中・スロット1はコイン150枚保持、390-settings-slot2.png）",
+  "390幅 設定 スロット1へ戻した後（スロット1使用中コイン150枚・スロット2も150枚で混ざりなし、390-settings-slot1-back.png）",
+  "通常幅 タイトル（スロット1コイン150枚・クリア0階、desktop-title.png）",
+  "通常幅 設定 画質（自動選択中、desktop-settings-quality.png）",
+  "通常幅 設定 画質を普通へ変更後（普通選択、desktop-settings-quality-normal.png）",
+  "通常幅 設定 閉じて開き直した後（普通のまま保持、desktop-settings-reopened-normal.png）",
+  "通常幅 塔内1階工房（150枚・ショップ？？？で未開放・決闘転生漏れなし・影狐800枚/刻印120枚表示、desktop-workshop.png）"
+ ],
+ "screens_not_opened_unconfirmed": [
+  "ショップ購入ボタンの実画面連打（未開放のためsimで固定）",
+  "衣装・ペット・軌跡の装備切替の実画面（所持品なしのためsimで固定、顔が隠れないかは未確認）",
+  "技入切・音量スライダーの実画面操作（技未所持、simで固定）",
+  "ユーザーの実セーブでの設定・スロット・ショップ",
+  "再読み込み後の画質保持（同一セッション内の開閉保持のみ確認）"
+ ],
+ "sim": "sim48 ALL PASS 37件（購入連打・不足・装備切替・壊れた記録・設定保持・スロットガード、壊した入力で赤4件→修正後緑）。関係sim: shop-patrol ALL PASS（修正後）・save-patrol ALL PASS・clothes-patrol ALL PASS・technique-patrol ALL PASS。core main PASS 165.1s",
+ "ai": {
+  "inspect": "検査AI試行: ask-ai main経路でZ.ai回答（NVIDIA timeout代替）。応答1社のみで5社は未達として記録、成立として数えない",
+  "stage": "ステージ案試行: ask-ai main経路でNVIDIA回答1社のみ、3社は未達として記録"
+ },
+ "publish": "本体2ファイル・sim2本・evidenceをMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpushし、配信JS・トップ・/healthzを実物確認（結果はqueue記録）",
+ "scoring": "採点なし。全カテゴリ100点は名乗らない"
+}

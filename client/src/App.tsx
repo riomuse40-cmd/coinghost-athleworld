@@ -1571,6 +1571,10 @@ export function App() {
   // in that window (a hide-flush then would carry the old life
   // past the delete and resurrect it on the next load)
   const deletingRef = useRef(false);
+  // slot switch in flight: claimed synchronously before the
+  // first await, so a double tap on two slots cannot run
+  // two switches interleaved and mix the saves (round48)
+  const slotSwitchingRef = useRef(false);
   const startedRef = useRef(false);
   const submitClearRef = useRef<
     (courseId: number, time: number, rec: number[][]) => void
@@ -3428,8 +3432,11 @@ export function App() {
   // rating and wallet are shared; progress is per slot.
   const switchSlot = async (slot: number, fresh: boolean) => {
     const game = gameRef.current;
-    if (!game || deletingRef.current || importingRef.current) return;
+    if (!game || deletingRef.current || importingRef.current ||
+        slotSwitchingRef.current) return;
     if (slot === slotRef.current && !fresh) return;
+    slotSwitchingRef.current = true;
+    try {
     await manualSave();
     saveGen.current += 1;
     deletingRef.current = true;
@@ -3487,6 +3494,9 @@ export function App() {
       void refreshSlots();
     } finally {
       deletingRef.current = false;
+    }
+    } finally {
+      slotSwitchingRef.current = false;
     }
   };
 
