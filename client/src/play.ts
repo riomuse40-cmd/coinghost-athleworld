@@ -735,8 +735,12 @@ export const PLAY_MAX_MULT = 2.6;
 export function playMatchRewardMult(
   score: number, rivalScore: number,
 ): number {
-  const x = rivalScore > 0
-    ? Math.max(0, score) / rivalScore : 0;
+  // a 0-point rival is the extreme of the ratio, not a
+  // zero reward: beating 0 pays like a rout, and 0-0 is
+  // a draw like any other tie (round 62)
+  if (!(rivalScore > 0))
+    return Math.max(0, score) > 0 ? 2 : 0.95;
+  const x = Math.max(0, score) / rivalScore;
   if (x <= 0) return 0;
   if (x < 1) return 0.72 * x * x;
   if (x === 1) return 0.95;

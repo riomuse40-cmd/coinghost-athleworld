@@ -61,8 +61,10 @@ function mk(coins: number, extra: any = {}) {
     n.playPlays.golf === 2, JSON.stringify(n.playPlays));
   check("broken-rating-default", n.playRating === 1500 && n.playWins === 0,
     `rating=${n.playRating} wins=${n.playWins}`);
+  // round62: empty is JACKPOT_EMPTY_LOG, and a negative
+  // jackpot log is a real sub-coin pool, kept as-is
   check("broken-gamble-stats-clean", n.gambleSpins === 0 &&
-    n.gambleWonLog === 0 && n.gambleJackpotLog === 0,
+    n.gambleWonLog === G.JACKPOT_EMPTY_LOG && n.gambleJackpotLog === -4,
     `spins=${n.gambleSpins} won=${n.gambleWonLog}`);
   check("broken-gamble-lv-clean", n.gambleLv.payout === undefined &&
     n.gambleLv.luck === undefined && n.gambleLv.speed === 1,
@@ -95,7 +97,7 @@ function mk(coins: number, extra: any = {}) {
   check("neg-score-inf-reward-safe", g.save.playBest.golf === 200 &&
     g.purse() === 150, `purse=${g.purse()}`);
   g.gambleWinLog10(NaN); g.gambleWinLog10(Infinity);
-  check("gamble-win-broken-safe", g.save.gambleWonLog === 0 &&
+  check("gamble-win-broken-safe", g.save.gambleWonLog === G.JACKPOT_EMPTY_LOG &&
     g.purse() === 150, `won=${g.save.gambleWonLog} purse=${g.purse()}`);
 }
 

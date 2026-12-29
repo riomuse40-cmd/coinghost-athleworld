@@ -34,7 +34,7 @@ effectDataUrl,
 fmtMul,
 fmtRate,
 fmtLog10, fmtShort,
-fmtCoinsExp,
+fmtCoinsExp, JACKPOT_EMPTY_LOG,
 iconDataUrl,
 normalizeSave,
 petDataUrl,
@@ -9727,9 +9727,9 @@ export function App() {
             purseText={hud?.purseText ?? fmtCoinsExp(hud?.coins ?? 0, hud?.coinExp ?? 0)}
             purseLog={hud?.purseLog ?? -Infinity}
             gambleLv={hud?.gambleLv ?? {}}
-            jackpotLog={hud?.gambleJackpotLog ?? 0}
+            jackpotLog={hud?.gambleJackpotLog ?? JACKPOT_EMPTY_LOG}
             spins={hud?.gambleSpins ?? 0}
-            wonLog={hud?.gambleWonLog ?? 0}
+            wonLog={hud?.gambleWonLog ?? JACKPOT_EMPTY_LOG}
             itemKinds={Object.keys(hud?.gambleItems ?? {}).length}
             onBet={(betLog) => gameRef.current?.gambleBetLog10(betLog) ?? false}
             onWin={(winLog) => gameRef.current?.gambleWinLog10(winLog)}

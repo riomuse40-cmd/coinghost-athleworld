@@ -17,7 +17,8 @@
 // same way: fee in, chips out as coins.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  fmtLog10, GAMBLE_DUEL_DROPS, isFourKDisplay, rewardSpectacle,
+  fmtLog10, GAMBLE_DUEL_DROPS, isFourKDisplay, JACKPOT_EMPTY_LOG,
+  rewardSpectacle,
   weaponById, type GambleDuelSource, type QualityMode,
 } from "./game";
 import { ReelColumn } from "./reel";
@@ -44,7 +45,8 @@ RouletteGame, ScratchGame, WheelGame,
 // file used to export are re-exported so callers and
 // sims keep importing them from here.
 import {
-  BET_UNITS, fmtNetLog, logAdd, parseBetInput, wholeBetLog,
+  BET_UNITS, fmtNetLog, logAdd, parseBetInput, sessionNetStep,
+  wholeBetLog,
   type BetParse,
 } from "./gamble-bet";
 export { BET_UNITS, parseBetInput, wholeBetLog, type BetParse };
@@ -405,7 +407,9 @@ export function GambleHall(props: GambleHallProps) {
     beep(440, 0, 0.05); beep(330, 0.07, 0.06);
     // jackpot pool grows from every bet
     const poolRate = SLOT_POOL_RATE; // ジャックポット積立は固定率（強化なし）
-    let poolLog = logAdd(p.jackpotLog, curBetLog + Math.log10(poolRate));
+    let poolLog = logAdd(
+      p.jackpotLog > JACKPOT_EMPTY_LOG ? p.jackpotLog : -Infinity,
+      curBetLog + Math.log10(poolRate));
     p.onJackpot(poolLog);
 
     const grids = Array.from({ length: machines }, () =>
@@ -449,8 +453,8 @@ export function GambleHall(props: GambleHallProps) {
         (totalMul > 0 && machines > 1 ? `他の台で当たり（${machines}台ぶん平均）` : "");
       const inFever = false;
       const effMul = totalMul; // 配当表どおり、強化・フィーバー倍率なし
-      let winLog = effMul > 0 ? curBetLog + Math.log10(effMul) : -1;
-      if (jackpotHit && poolLog > 0) {
+      let winLog = effMul > 0 ? curBetLog + Math.log10(effMul) : -Infinity;
+      if (jackpotHit && Number.isFinite(poolLog)) {
         winLog = logAdd(winLog, poolLog);
         poolLog = curBetLog; // reseed
         p.onJackpot(poolLog);
@@ -501,7 +505,7 @@ export function GambleHall(props: GambleHallProps) {
         };
         window.requestAnimationFrame(count);
         fanfare(tier);
-      } else if (winLog > 0 && winLog < curBetLog) {
+      } else if (effMul > 0 && winLog < curBetLog) {
         setShownNetSign(-1);
         setShownWinLog(curBetLog + Math.log10(1 - Math.pow(10, winLog - curBetLog)));
         beep(196, 0, 0.08);
@@ -531,25 +535,16 @@ export function GambleHall(props: GambleHallProps) {
       setSessionNetLog((prev) => {
         const deltaLog = winLog > curBetLog
           ? winLog + Math.log10(1 - Math.pow(10, curBetLog - winLog))
-          : winLog >= 0 && winLog < curBetLog
+          : effMul > 0 && winLog < curBetLog
             ? curBetLog + Math.log10(1 - Math.pow(10, winLog - curBetLog))
-            : winLog < 0 ? curBetLog : -1;
+            : effMul === 0 ? curBetLog : -1;
         const deltaSign = winLog > curBetLog ? 1
           : winLog < curBetLog ? -1 : 0;
-        if (deltaSign === 0) return prev;
-        if (sessionSignRef.current === 0 || prev <= 0) {
-          sessionSignRef.current = deltaSign;
-          setSessionSign(deltaSign);
-          return deltaLog;
-        }
-        if (sessionSignRef.current === deltaSign) return logAdd(prev, deltaLog);
-        if (deltaLog > prev) {
-          const rest = deltaLog + Math.log10(1 - Math.pow(10, prev - deltaLog));
-          sessionSignRef.current = deltaSign;
-          setSessionSign(deltaSign);
-          return rest;
-        }
-        return prev + Math.log10(1 - Math.pow(10, deltaLog - prev));
+        const next = sessionNetStep(
+          prev, sessionSignRef.current, deltaLog, deltaSign);
+        sessionSignRef.current = next.sign;
+        setSessionSign(next.sign);
+        return next.log;
       });
       // limited-item drops, boosted by the drop upgrade
       const dropRolls = 1;
@@ -691,20 +686,11 @@ export function GambleHall(props: GambleHallProps) {
           ? feeLog + Math.log10(effMul - 1)
           : effMul < 1 ? feeLog + Math.log10(1 - effMul) : -1;
         const deltaSign = effMul > 1 ? 1 : effMul < 1 ? -1 : 0;
-        if (deltaSign === 0) return prev;
-        if (sessionSignRef.current === 0 || prev <= 0) {
-          sessionSignRef.current = deltaSign;
-          setSessionSign(deltaSign);
-          return deltaLog;
-        }
-        if (sessionSignRef.current === deltaSign) return logAdd(prev, deltaLog);
-        if (deltaLog > prev) {
-          const rest = deltaLog + Math.log10(1 - Math.pow(10, prev - deltaLog));
-          sessionSignRef.current = deltaSign;
-          setSessionSign(deltaSign);
-          return rest;
-        }
-        return prev + Math.log10(1 - Math.pow(10, deltaLog - prev));
+        const next = sessionNetStep(
+          prev, sessionSignRef.current, deltaLog, deltaSign);
+        sessionSignRef.current = next.sign;
+        setSessionSign(next.sign);
+        return next.log;
       });
     }
     const names = props.onDrop(
@@ -1050,12 +1036,12 @@ export function GambleHall(props: GambleHallProps) {
               所持金 {props.purseText}枚
             </span>
             <span className={`font-black text-[#f9a825] ${perf ? "text-[20px]" : "text-[18px]"}`}>
-              ジャックポット積立 {props.jackpotLog > 0 ? `${fmtLog10(props.jackpotLog)}枚` : "—"}
+              ジャックポット積立 {props.jackpotLog > JACKPOT_EMPTY_LOG ? `${fmtNetLog(props.jackpotLog)}枚` : "—"}
             </span>
           </div>
           <div className={`mt-0.5 flex flex-wrap gap-x-4 font-bold tabular-nums ${perf ? "text-[16px]" : "text-[14.5px] opacity-85"}`}>
             <span>通算{props.spins.toLocaleString("ja-JP")}回転</span>
-            <span>最高配当 {props.wonLog > 0 ? `${fmtLog10(props.wonLog)}枚` : "—"}</span>
+            <span>最高配当 {props.wonLog > JACKPOT_EMPTY_LOG ? `${fmtNetLog(props.wonLog)}枚` : "—"}</span>
             <span>限定アイテム {props.itemKinds}種所持</span>
           </div>
           <div className="mt-0.5">

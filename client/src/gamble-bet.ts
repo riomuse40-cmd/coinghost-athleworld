@@ -12,6 +12,7 @@ import { fmtLog10 } from "./game";
 // 1.05倍) still moves the purse, so it is shown as a
 // decimal instead of vanishing behind a log >= 0 gate.
 export const fmtNetLog = (log: number): string => {
+  if (!Number.isFinite(log)) return "0";
   if (log >= 0) return fmtLog10(log);
   const v = 10 ** log;
   const text = v >= 0.005 ? v.toFixed(2) : v.toPrecision(1);
@@ -28,9 +29,17 @@ export const wholeBetLog = (log: number): number =>
         Math.floor(Math.pow(10, log) * (1 + 1e-12))))
     : log;
 
+// Add two log10 amounts. Only -Infinity means "none":
+// log 0 is exactly 1 coin and a negative log is a
+// sub-coin amount, both real money here (a 50-coin bet
+// feeds the jackpot pool exactly 1 coin, a 7-coin bet
+// settled at 1.05x nets +0.35). The old a<=0/b<=0 gate
+// silently dropped every amount of 1 coin or less —
+// small bets never grew the pool and sub-coin session
+// nets never moved the display (round 62).
 export const logAdd = (a: number, b: number): number => {
-  if (a <= 0) return b;
-  if (b <= 0) return a;
+  if (!Number.isFinite(a)) return b;
+  if (!Number.isFinite(b)) return a;
   const hi = Math.max(a, b);
   return hi + Math.log10(1 + Math.pow(10, Math.min(a, b) - hi));
 };
@@ -114,11 +123,46 @@ export function parseBetInput(raw: string, purseLog: number): BetParse {
   // (10^log10(151) lands a hair under 151 and floors to
   // 150) instead of the printed rejection (round 42)
   if (log > purseLog + 1e-9)
-    return { ok: false, error: `所持金を超えている（所持 ${fmtLog10(purseLog)}枚）` };
+    return { ok: false, error: `所持金を超えている（所持 ${fmtNetLog(purseLog)}枚）` };
   // コインは整数: a plain decimal entry (1.5枚) used to
   // display and settle on 1.5 while the purse was charged
   // the floored 1 — floor here so display, charge and
   // payout base are the same whole coin (round 42)
   log = wholeBetLog(log);
+  // whole-coin flooring rounds a sub-coin share UP to
+  // 1 coin, so a purse under 1 coin (fractional purses
+  // exist) could accept a 100% entry it cannot pay and
+  // only refuse later at the lever — reject here with
+  // the same over-purse reason (round 62)
+  if (log > purseLog + 1e-9)
+    return { ok: false, error: `所持金を超えている（所持 ${fmtNetLog(purseLog)}枚）` };
   return { ok: true, log };
 }
+
+// One step of the hall session net (signed log10): a
+// same-sign delta adds, an opposite delta subtracts,
+// and an exact cancel returns sign 0 so the display
+// hides instead of showing +0. The previous inline
+// copies reset whenever the running net was 1 coin or
+// less (prev <= 0), losing sub-coin nets entirely.
+export const sessionNetStep = (
+  prevLog: number, prevSign: number,
+  deltaLog: number, deltaSign: number,
+): { log: number; sign: number } => {
+  if (deltaSign === 0 || !Number.isFinite(deltaLog))
+    return { log: prevLog, sign: prevSign };
+  if (prevSign === 0) return { log: deltaLog, sign: deltaSign };
+  if (prevSign === deltaSign)
+    return { log: logAdd(prevLog, deltaLog), sign: prevSign };
+  if (deltaLog > prevLog)
+    return {
+      log: deltaLog + Math.log10(1 - Math.pow(10, prevLog - deltaLog)),
+      sign: deltaSign,
+    };
+  if (deltaLog < prevLog)
+    return {
+      log: prevLog + Math.log10(1 - Math.pow(10, deltaLog - prevLog)),
+      sign: prevSign,
+    };
+  return { log: 0, sign: 0 };
+};
