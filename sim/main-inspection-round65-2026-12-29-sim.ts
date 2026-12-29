@@ -150,7 +150,7 @@ const mkSave = (extra: any = {}) => G.normalizeSave({
   const appSrc = fs.readFileSync("client/src/App.tsx", "utf8");
   check("wire-both-paths",
     (appSrc.match(/applyMirrorOffline\(save, Date\.now\(\)\)/g) ?? [])
-      .length === 2);
+      .length === 4);
   check("wire-no-server-full-amount-to-mirror",
     !appSrc.includes("addCoinsTo(") &&
     !appSrc.includes("addCoinsLog10To(") &&

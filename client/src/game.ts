@@ -5200,7 +5200,11 @@ export function mirrorOfflineSettlement(
   const none: MirrorOfflineSettlement = { amount: 0, amountLog: -1 };
   if (!Number.isFinite(now) || !Number.isFinite(save.savedAt) ||
       save.savedAt <= 0) return none;
-  const elapsed = (now - save.savedAt) / 1000;
+  // cg-round69: one bounded week at most, matching the
+  // server — a clock set back before saving cannot turn
+  // the mirror stamp into years of away earnings
+  const elapsed = Math.min(7 * 24 * 3600,
+    (now - save.savedAt) / 1000);
   if (elapsed < 60) return none;
   const moonLv = save.perks?.moonseal;
   const factor = 1 + 0.25 *
@@ -23727,6 +23731,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.save.lifeEarned = clampCoin(this.save.lifeEarned + gross);
     this.ghostPending = clampCoin(Math.max(0, this.ghostPending - added));
     this.ghostSpent = 0;
+    // cg-round69: the log-space spent report is settled by
+    // this answer too; leaving it set resent the same spent
+    // amount on every later poll, deducting it repeatedly
+    this.ghostSpentLog = -1;
     this.emitHud();
   }
 
@@ -25567,10 +25575,14 @@ if ((this.save.quality === "auto" || this.normal) &&
     // settled by the server, so this loop never triggers a save
     this.ghostHudAcc += elapsed;
     if (this.ghostsRt.length === 0) return;
+    // cg-round69: cap the gap at the server's one-week
+    // settlement bound; past it the display drip would
+    // outrun every confirmation and stay spendable forever
+    const capped = Math.min(elapsed, 7 * 24 * 3600);
     const effective =
-      elapsed <= 2
-        ? elapsed
-        : 2 + (elapsed - 2) * 0.75 * (1 + 0.25 * this.perk("moonseal"));
+      capped <= 2
+        ? capped
+        : 2 + (capped - 2) * 0.75 * (1 + 0.25 * this.perk("moonseal"));
     // The settlement arithmetic itself is the pure
     // calculation in ghost-settle.ts (Worker split
     // trial): past the double ceiling the drip moves in

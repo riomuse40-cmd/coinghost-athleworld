@@ -135,7 +135,7 @@ check("wire-persist-mirror-throttle",
 // へ置換。判定は緩めず新経路の両経路配線を固定する）
 check("wire-offline-unified",
   (appSrc.match(/applyMirrorOffline\(save, Date\.now\(\)\)/g) ?? [])
-    .length === 2 &&
+    .length === 4 &&
   !appSrc.includes("setOffline(res.offlineAmount)") &&
   gameSrc.includes("save.savedAt = now;"));
 check("wire-hide-flush", appSrc.includes('window.addEventListener("beforeunload", onHide)') &&

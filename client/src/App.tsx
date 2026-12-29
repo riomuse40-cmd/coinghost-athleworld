@@ -2962,8 +2962,11 @@ export function App() {
     try {
       const res = await netTimeout(
         api.getChatHistory({ since: chatSinceRef.current }), 8000);
+      // cg-round69: prune by the server's clock, not the
+      // device's — a clock set ahead vanished fresh chat,
+      // one set back kept expired chat on screen
       setChatMessages((prev) =>
-        prev.filter((m) => Date.now() - m.at < 15 * 60 * 1000),
+        prev.filter((m) => res.serverNow - m.at < 15 * 60 * 1000),
       );
       if (res.chat.length > 0) {
         chatSinceRef.current = res.chatLatest;

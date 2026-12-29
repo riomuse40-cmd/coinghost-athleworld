@@ -66,6 +66,12 @@ export function settleGhostIncome(
   // (or NaN), eating later income (round52)
   if (!Number.isFinite(input.effectiveSec) || input.effectiveSec <= 0)
     return { rows, paidTotal: 0, lapDone: [], pendingLog: input.pendingLog };
+  // cg-round69: one step never pays for more than a week —
+  // the same cap the server accrual applies — so a tab
+  // asleep for a month cannot inflate the display drip
+  // past what settlement will confirm
+  input = { ...input,
+    effectiveSec: Math.min(input.effectiveSec, 7 * 24 * 3600) };
   if (input.rateLogPerMin > 290) {
     const amountLog = input.rateLogPerMin - Math.log10(60) +
       Math.log10(input.effectiveSec);
@@ -110,8 +116,14 @@ export function settleOfflineGhostIncome(
   elapsedSec: number,
   moonsealLv: number,
 ): OfflineGhostResult {
-  if (rateLogPerMin < 0 || elapsedSec <= 0)
+  // cg-round69: broken or clock-shifted elapsed settles
+  // nothing or one bounded week, never NaN or an explosion
+  if (!Number.isFinite(rateLogPerMin) || rateLogPerMin < 0 ||
+      !Number.isFinite(elapsedSec) || elapsedSec <= 0)
     return { amountLog: -1, amount: 0 };
+  elapsedSec = Math.min(elapsedSec, 7 * 24 * 3600);
+  if (!Number.isFinite(moonsealLv) || moonsealLv < 0)
+    moonsealLv = 0;
   const amountLog = rateLogPerMin - Math.log10(60) +
     Math.log10(elapsedSec * 0.75 * (1 + 0.25 * moonsealLv));
   return {
@@ -141,6 +153,12 @@ const settleGhostIncome = (input) => {
   const rows = input.rows.map((r) => ({ ...r }));
   if (!Number.isFinite(input.effectiveSec) || input.effectiveSec <= 0)
     return { rows, paidTotal: 0, lapDone: [], pendingLog: input.pendingLog };
+  // cg-round69: one step never pays for more than a week —
+  // the same cap the server accrual applies — so a tab
+  // asleep for a month cannot inflate the display drip
+  // past what settlement will confirm
+  input = { ...input,
+    effectiveSec: Math.min(input.effectiveSec, 7 * 24 * 3600) };
   if (input.rateLogPerMin > 290) {
     const amountLog = input.rateLogPerMin - Math.log10(60) +
       Math.log10(input.effectiveSec);
@@ -169,8 +187,11 @@ const settleGhostIncome = (input) => {
   return { rows, paidTotal, lapDone, pendingLog: input.pendingLog };
 };
 const settleOfflineGhostIncome = (rateLogPerMin, elapsedSec, moonsealLv) => {
-  if (rateLogPerMin < 0 || elapsedSec <= 0)
+  if (!Number.isFinite(rateLogPerMin) || rateLogPerMin < 0 ||
+      !Number.isFinite(elapsedSec) || elapsedSec <= 0)
     return { amountLog: -1, amount: 0 };
+  elapsedSec = Math.min(elapsedSec, 7 * 24 * 3600);
+  if (!Number.isFinite(moonsealLv) || moonsealLv < 0) moonsealLv = 0;
   const amountLog = rateLogPerMin - Math.log10(60) +
     Math.log10(elapsedSec * 0.75 * (1 + 0.25 * moonsealLv));
   return { amountLog,

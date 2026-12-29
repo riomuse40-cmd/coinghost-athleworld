@@ -42,6 +42,13 @@ function parseSave(data: string): SaveJson | null {
 // 無量大数無量大数無量大数 (10^204), still finite, so no
 // wallet, payout or save field can become Infinity/NaN
 const COIN_CAP = 1e308;
+// cg-round69: one settlement never pays for more than a
+// week, however the clocks got there — a device clock set
+// back before saving (savedAt far in the past), a tab
+// asleep for a month, and a plain long absence all settle
+// the same bounded week the online accrual always capped
+// at, instead of an unbounded explosion
+const GHOST_ELAPSED_CAP_SEC = 7 * 24 * 3600;
 const clampCoin = (n: number): number =>
   Number.isNaN(n) ? 0
   : n === Infinity ? COIN_CAP
@@ -958,7 +965,33 @@ export const Actions = {
       const rate = num(save, "ghostRate");
       const rateLog = num(save, "ghostRateLog10");
       const savedAt = num(save, "savedAt");
-      const elapsed = savedAt > 0 ? (now - savedAt) / 1000 : 0;
+      // cg-round69: a savedAt far in the future is a device
+      // clock that was set ahead when saving. Left alone it
+      // suppresses offline earnings until real time catches
+      // up with the stamp; clamp the stored stamp to now so
+      // away time from here on settles normally. The
+      // returned savedAt stays the original for the client's
+      // mirror comparison
+      if (savedAt > now + 5 * 60 * 1000) {
+        save.savedAt = now;
+        await db
+          .update(schema.saves)
+          .set({ data: JSON.stringify(save), updatedAt: now })
+          .where(
+            and(
+              eq(schema.saves.owner, owner),
+              eq(schema.saves.id, args.slot),
+            ),
+          );
+        return {
+          data: JSON.stringify(save), updatedAt: now,
+          offlineAmount: 0, offlineLog10: -1,
+          savedAt, recordGen: num(save, "recordGen"),
+        };
+      }
+      const elapsed = savedAt > 0
+        ? Math.min(GHOST_ELAPSED_CAP_SEC, (now - savedAt) / 1000)
+        : 0;
       if (rateLog > 290 && elapsed >= 60) {
         const amountLog = rateLog +
           Math.log10(elapsed * 0.75 * moonsealFactor(save));
@@ -1070,7 +1103,7 @@ export const Actions = {
       const save = saveRow ? parseSave(saveRow.data) : null;
       if (!saveRow || !save) return { added: 0, applied: false, addedLog10: -1 };
       const elapsed = Math.min(
-        7 * 24 * 3600,
+        GHOST_ELAPSED_CAP_SEC,
         Math.max(0, (now - accrual.lastAt) / 1000),
       );
       // while the game is open the written rate is paid in full;
@@ -1082,9 +1115,29 @@ export const Actions = {
         : Math.min(elapsed, 180) +
           Math.max(0, elapsed - 180) * 0.75 * moonsealFactor(save);
       if (args.rateLog10 > 290) {
-        const grossLog = args.rateLog10 + Math.log10(effective);
-        const totalLog = logAddAmount(accrual.bankLog, grossLog);
-        const netLog = logSubAmount(totalLog, args.spentLog10);
+        // cg-round69: spent can exceed this interval's gross
+        // (the display drip ran at full rate while settlement
+        // was skipped — a kart race, a hidden tab — and the
+        // server discounts past 180s). The excess is a debt
+        // carried in bankLog (< -1 encodes -(debtLog + 2);
+        // -1 stays "none"), paid from later income exactly
+        // like the ordinary path's negative bank. Returning
+        // added=COIN_CAP with addedLog10=-1 here made the
+        // client earn the coin cap outright
+        const grossLog = effective > 0
+          ? args.rateLog10 + Math.log10(effective) : -1;
+        const totalLog = logAddAmount(
+          accrual.bankLog >= 0 ? accrual.bankLog : -1, grossLog);
+        const debtLog = accrual.bankLog < -1
+          ? -accrual.bankLog - 2 : -1;
+        const obligations = logAddAmount(args.spentLog10, debtLog);
+        const netLog = logSubAmount(totalLog, obligations);
+        let nextBankLog = -1;
+        if (netLog < 0 && obligations >= 0) {
+          const excessLog = totalLog >= 0
+            ? logSubAmount(obligations, totalLog) : obligations;
+          if (excessLog >= 0) nextBankLog = -(excessLog + 2);
+        }
         creditSaveLog(save, grossLog, netLog, now);
         save.ghostRate = args.ratePerSec;
         save.ghostRateLog10 = args.rateLog10;
@@ -1096,18 +1149,25 @@ export const Actions = {
           );
         await db
           .update(schema.ghostAccrual)
-          .set({ lastAt: now, bank: 0, bankLog: -1 })
+          .set({ lastAt: now, bank: 0, bankLog: nextBankLog })
           .where(
             and(
               eq(schema.ghostAccrual.owner, owner),
               eq(schema.ghostAccrual.id, args.slot),
             ),
           );
-        return { added: COIN_CAP, applied: true, addedLog10: netLog };
+        return {
+          added: netLog >= 0 ? COIN_CAP : 0,
+          applied: true, addedLog10: netLog,
+        };
       }
       const gross = clampCoin(args.ratePerSec * effective);
-      const bank = clampCoin(accrual.bank + gross - args.spent) *
-        (accrual.bank + gross - args.spent < 0 ? -1 : 1);
+      // cg-round69: a debt carried from the log regime folds
+      // into the ordinary bank once, never resurfacing later
+      const logDebt = accrual.bankLog < -1
+        ? Math.pow(10, Math.min(308, -accrual.bankLog - 2)) : 0;
+      const bankRaw = accrual.bank + gross - args.spent - logDebt;
+      const bank = clampCoin(bankRaw) * (bankRaw < 0 ? -1 : 1);
       const added = Math.trunc(bank);
       creditSave(save, Math.round(gross), added, now);
       save.ghostRate = args.ratePerSec;
@@ -1119,7 +1179,7 @@ export const Actions = {
         );
       await db
         .update(schema.ghostAccrual)
-        .set({ lastAt: now, bank: bank - added })
+        .set({ lastAt: now, bank: bank - added, bankLog: -1 })
         .where(
           and(
             eq(schema.ghostAccrual.owner, owner),
@@ -3361,6 +3421,10 @@ export const Actions = {
         }),
       ),
       chatLatest: z.number(),
+      // cg-round69: the client prunes by server time, so a
+      // device clock set ahead cannot vanish fresh chat
+      // and one set back cannot keep expired chat
+      serverNow: z.number(),
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -3391,6 +3455,7 @@ export const Actions = {
         chatLatest: rows.length
           ? (rows[rows.length - 1]?.id ?? args.since)
           : args.since,
+        serverNow: now,
       };
     },
   }),
