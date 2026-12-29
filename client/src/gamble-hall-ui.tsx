@@ -78,6 +78,9 @@ export interface GambleHallProps {
   duelPity: { slot: number; pachinko: number };
   // 決闘を発見するまでは決闘武器の名前も出さない
   duelUnlocked?: boolean;
+  // セーブスロット（1〜3）: 回転中の再読込で保留した配当を
+  // 別のスロットへ払わないための照合用
+  saveSlot?: number;
   // 案内の個別解説から直接座る台（"slot" か脇台の id）
   initialCabinet?: string;
   ownedWeapons: string[];
@@ -169,6 +172,67 @@ export const SIDE_DIVISORS: Record<string, number> = {
   pachinko: 4950, pusher: 8000, poker: 1290,
   highlow: 1410, dice: 1770, minislot: 665,
 };
+
+// cg-round67: メインスロットは回転開始で賭け金を引き、
+// 結果も開始時点で決まっているのに、配当はリール停止後の
+// 精算でしか払われなかった。回転中に再読込・強制終了すると
+// 賭け金と積立だけが保存され、当たっていた回転の配当が
+// 消えた（負け回転の払い戻しにすると結果を見てからの
+// 再読込で賭け直せるため、保留するのは確定した配当）。
+// 開始時に確定配当を端末へ残し、精算で消す。残っていたら
+// 次にホールへ入ったときに同じスロットへ一度だけ払う。
+export interface PendingSlotSpin {
+  id: number;
+  slot: number;
+  betLog: number;
+  winLog: number | null; // null = 配当なし
+  poolAfterLog: number | null; // ジャックポット時の積立リセット先
+  effMul: number;
+  tier: number;
+  jackpot: boolean;
+  label: string;
+}
+const SLOT_PENDING_KEY = "coinghost-slot-pending-v1";
+export function savePendingSlotSpin(p: PendingSlotSpin | null): boolean {
+  try {
+    if (!p) window.localStorage.removeItem(SLOT_PENDING_KEY);
+    else window.localStorage.setItem(SLOT_PENDING_KEY, JSON.stringify(p));
+    return true;
+  } catch { return false; /* 端末保存が使えない環境では従来どおり */ }
+}
+export function loadPendingSlotSpin(): PendingSlotSpin | null {
+  try {
+    const raw = window.localStorage.getItem(SLOT_PENDING_KEY);
+    if (!raw) return null;
+    const r = JSON.parse(raw) as Record<string, unknown>;
+    const num = (v: unknown): number | null =>
+      typeof v === "number" && Number.isFinite(v) ? v : null;
+    const id = num(r.id);
+    const slot = num(r.slot);
+    const betLog = num(r.betLog);
+    const effMul = num(r.effMul);
+    const tier = num(r.tier);
+    if (id === null || id <= 0 ||
+        slot === null || !Number.isInteger(slot) || slot < 1 || slot > 3 ||
+        betLog === null || betLog < 0 || betLog > 100000 ||
+        effMul === null || effMul < 0 || effMul > 100000 ||
+        tier === null || !Number.isInteger(tier) || tier < 0 || tier > 4)
+      return null;
+    const winLog = r.winLog === null ? null : num(r.winLog);
+    const poolAfterLog = r.poolAfterLog === null ? null : num(r.poolAfterLog);
+    if ((r.winLog !== null && (winLog === null || winLog < 0 || winLog > 100000)) ||
+        (r.poolAfterLog !== null &&
+          (poolAfterLog === null || poolAfterLog < 0 || poolAfterLog > 100000)))
+      return null;
+    // 配当なしなのに倍率だけある／その逆は壊れた記録
+    if ((effMul > 0) !== (winLog !== null)) return null;
+    return {
+      id, slot, betLog, winLog, poolAfterLog, effMul, tier,
+      jackpot: r.jackpot === true,
+      label: typeof r.label === "string" ? r.label.slice(0, 60) : "",
+    };
+  } catch { return null; }
+}
 
 export function GambleHall(props: GambleHallProps) {
   const { perf } = props;
@@ -275,6 +339,25 @@ export function GambleHall(props: GambleHallProps) {
   const [sideKey, setSideKey] = useState(0);
   const [muted, setMuted] = useState(false);
   const stateRef = useRef({ spinning: false, auto: false, streak: 0, fever: 0 });
+  const sessionSignRef = useRef(0);
+  // セッション収支へ1回ぶんを足す（メインスロット精算と
+  // 再読込で保留された配当の受け取りで共通）
+  const applySessionNet = (betLog: number, winLog: number, effMul: number) => {
+    setSessionNetLog((prev) => {
+      const deltaLog = winLog > betLog
+        ? winLog + Math.log10(1 - Math.pow(10, betLog - winLog))
+        : effMul > 0 && winLog < betLog
+          ? betLog + Math.log10(1 - Math.pow(10, winLog - betLog))
+          : effMul === 0 ? betLog : -1;
+      const deltaSign = winLog > betLog ? 1
+        : winLog < betLog ? -1 : 0;
+      const next = sessionNetStep(
+        prev, sessionSignRef.current, deltaLog, deltaSign);
+      sessionSignRef.current = next.sign;
+      setSessionSign(next.sign);
+      return next.log;
+    });
+  };
   const audioRef = useRef<AudioContext | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -433,41 +516,58 @@ export function GambleHall(props: GambleHallProps) {
     // (light, flash text, sound) starts the moment the
     // middle reel shows the pair, never before
     reachRef.current = reach;
+    // 結果は開始時点で確定している。精算前に再読込・
+    // 強制終了されても配当が消えないよう、確定配当を
+    // 端末へ残してからリールを回す（cg-round67）
+    let totalMul = 0;
+    let jackpotHit = false;
+    for (const g of grids) {
+      const r = gridMultiplier(g);
+      totalMul += r.mul / machines;
+      if (r.jackpot) jackpotHit = true;
+    }
+    // the label must describe the grid on screen, never
+    // a hidden machine the player cannot see
+    const mainResult = gridMultiplier(main);
+    const bestLabel = mainResult.label ||
+      (totalMul > 0 && machines > 1 ? `他の台で当たり（${machines}台ぶん平均）` : "");
+    const effMul = totalMul; // 配当表どおり、強化・フィーバー倍率なし
+    let winLog = effMul > 0 ? curBetLog + Math.log10(effMul) : -Infinity;
+    let poolAfterLog: number | null = null;
+    if (jackpotHit && Number.isFinite(poolLog)) {
+      winLog = logAdd(winLog, poolLog);
+      poolAfterLog = curBetLog; // reseed
+    }
+    // honest tiers: a payout at or below the bet is not a
+    // win, however big the gross number looks (the other-AI
+    // audit flagged "+16.5万枚" at 1.00x as the top ドパ killer)
+    const profit = winLog > curBetLog;
+    // staged by the best single line: 777x / 50x / 10x
+    // each get their own演出, count-up and pause
+    const tier = winTierFor(mainResult.bestPay, jackpotHit, profit);
+    const spinId = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+    const pendingSaved = savePendingSlotSpin({
+      id: spinId,
+      slot: p.saveSlot ?? 1,
+      betLog: curBetLog,
+      winLog: effMul > 0 && Number.isFinite(winLog) ? winLog : null,
+      poolAfterLog, effMul, tier, jackpot: jackpotHit,
+      label: bestLabel,
+    });
     reelTimersRef.current = durs.map((d, col) =>
       window.setTimeout(() => stopReelRef.current(col), d));
     settleRef.current = () => {
+      // ホールを閉じて開き直した場合は入場時の精算が
+      // 先に払っている。保留記録が自分の回転のもので
+      // なければ二重払いを避けて何もしない
+      if (pendingSaved && loadPendingSlotSpin()?.id !== spinId) return;
+      // 保留記録を消してから払う（同じ同期処理の中で
+      // 終わるので、再読込が割り込んで二重払いにはならない）
+      savePendingSlotSpin(null);
       setReachGlow(0);
       setGrid(main);
-
-      let totalMul = 0;
-      let jackpotHit = false;
-      for (const g of grids) {
-        const r = gridMultiplier(g);
-        totalMul += r.mul / machines;
-        if (r.jackpot) jackpotHit = true;
-      }
-      // the label must describe the grid on screen, never
-      // a hidden machine the player cannot see
-      const mainResult = gridMultiplier(main);
-      const bestLabel = mainResult.label ||
-        (totalMul > 0 && machines > 1 ? `他の台で当たり（${machines}台ぶん平均）` : "");
-      const inFever = false;
-      const effMul = totalMul; // 配当表どおり、強化・フィーバー倍率なし
-      let winLog = effMul > 0 ? curBetLog + Math.log10(effMul) : -Infinity;
-      if (jackpotHit && Number.isFinite(poolLog)) {
-        winLog = logAdd(winLog, poolLog);
-        poolLog = curBetLog; // reseed
-        p.onJackpot(poolLog);
-      }
-      // honest tiers: a payout at or below the bet is not a
-      // win, however big the gross number looks (the other-AI
-      // audit flagged "+16.5万枚" at 1.00x as the top ドパ killer)
-      const profit = winLog > curBetLog;
-      // staged by the best single line: 777x / 50x / 10x
-      // each get their own演出, count-up and pause
-      const tier = winTierFor(mainResult.bestPay, jackpotHit, profit);
-      void inFever;
-      setWinCells(gridMultiplier(main).cells);
+      if (poolAfterLog !== null) p.onJackpot(poolAfterLog);
+      setWinCells(mainResult.cells);
       if (effMul > 0) p.onWin(winLog);
       // 連チャン counts profitable spins only; a below-bet
       // return used to grow the combo while losing money
@@ -532,20 +632,7 @@ export function GambleHall(props: GambleHallProps) {
       // session net in log space with a sign, from the
       // amount actually paid (winLog, jackpot pool
       // included) — effMul alone undercounted a jackpot
-      setSessionNetLog((prev) => {
-        const deltaLog = winLog > curBetLog
-          ? winLog + Math.log10(1 - Math.pow(10, curBetLog - winLog))
-          : effMul > 0 && winLog < curBetLog
-            ? curBetLog + Math.log10(1 - Math.pow(10, winLog - curBetLog))
-            : effMul === 0 ? curBetLog : -1;
-        const deltaSign = winLog > curBetLog ? 1
-          : winLog < curBetLog ? -1 : 0;
-        const next = sessionNetStep(
-          prev, sessionSignRef.current, deltaLog, deltaSign);
-        sessionSignRef.current = next.sign;
-        setSessionSign(next.sign);
-        return next.log;
-      });
+      applySessionNet(curBetLog, winLog, effMul);
       // limited-item drops, boosted by the drop upgrade
       const dropRolls = 1;
       const names: string[] = [];
@@ -576,7 +663,6 @@ export function GambleHall(props: GambleHallProps) {
   betIdxRef.current = betIdx;
   const customLogRef = useRef(customLog);
   customLogRef.current = customLog;
-  const sessionSignRef = useRef(0);
 
   const toggleAuto = () => {
     const next = !auto;
@@ -585,6 +671,44 @@ export function GambleHall(props: GambleHallProps) {
     if (next) spinRef.current();
   };
   useEffect(() => () => { stateRef.current.auto = false; }, []);
+  // cg-round67: 回転中の再読込で保留された確定配当を、
+  // 同じスロットでホールへ入ったときに一度だけ払う。
+  // 別のスロットの保留はそのスロットへ戻るまで残す
+  useEffect(() => {
+    const pending = loadPendingSlotSpin();
+    if (!pending || pending.slot !== (propsRef.current.saveSlot ?? 1)) return;
+    savePendingSlotSpin(null);
+    const p = propsRef.current;
+    if (pending.poolAfterLog !== null) p.onJackpot(pending.poolAfterLog);
+    if (pending.winLog !== null) p.onWin(pending.winLog);
+    applySessionNet(pending.betLog,
+      pending.winLog ?? -Infinity, pending.effMul);
+    const names: string[] = [];
+    if (pending.tier >= 1 && Math.random() < 0.5)
+      names.push(...p.onDrop("win", Math.min(1, pending.effMul / 20)));
+    const duelWeapon = p.onDuelDrop("slot");
+    if (duelWeapon)
+      names.unshift(`${p.duelUnlocked ? "決闘" : ""}武器「${duelWeapon}」`);
+    if (names.length) setDrops(names.slice(0, 4));
+    setFlash(pending.winLog !== null
+      ? `${pending.jackpot ? "ジャックポット！！ " : ""}前回の回転の配当 ${fmtLog10(pending.winLog)}枚を受け取った${pending.label ? `（${pending.label}）` : ""}`
+      : "前回の回転ははずれだった（賭け金は精算済み）");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // cg-round67: タブ非表示の間もオートのタイマーは
+  // 間引かれながら回り続け、見ていない間に賭け続けた。
+  // 非表示でオートだけ止め、今の回転は精算まで進める
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden || !stateRef.current.auto) return;
+      stateRef.current.auto = false;
+      setAuto(false);
+      if (!stateRef.current.spinning)
+        setFlash("タブを離れたのでオートを止めた");
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
   useEffect(() => {
     if (!bigWin) return;
     const t = window.setTimeout(() => setBigWin(null), 3900);

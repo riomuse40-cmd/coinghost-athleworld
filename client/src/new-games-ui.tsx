@@ -43,6 +43,20 @@ const chipCls = (perf: boolean, active: boolean) =>
 // 上がってから墜落する。1.00倍の即撃墜はない。
 // 配当強化（power）は墜落点を少しだけ先へずらす。
 
+// cg-round67: 飛行の時計は実時間で進むため、タブ非表示で
+// 描画が止まっている間も倍率だけ進み、復帰した瞬間に
+// 墜落扱いになった（自動で降りる設定でも墜落判定が先）。
+// 非表示だった時間ぶん開始時刻をずらして飛行を止める
+export function shiftCrashClock(
+  t0: number, hiddenAt: number, visibleAt: number,
+): number {
+  if (!Number.isFinite(t0) || !Number.isFinite(hiddenAt) ||
+      !Number.isFinite(visibleAt) || hiddenAt <= 0 ||
+      visibleAt <= hiddenAt)
+    return t0;
+  return t0 + (visibleAt - hiddenAt);
+}
+
 const CRASH_BETS = [100, 250, 500, 1000] as const;
 const AUTO_CASHOUTS = [0, 1.5, 2, 3, 5] as const;
 
@@ -68,7 +82,21 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
   const st = useRef({
     flying: false, t0: 0, crashAt: 1, bet: 0, autoAt: 0,
     trail: [] as { t: number; m: number }[], done: false, beepAt: 1,
+    hiddenAt: 0,
   });
+  useEffect(() => {
+    const onVisibility = () => {
+      const s = st.current;
+      if (document.hidden) {
+        if (s.flying) s.hiddenAt = performance.now();
+      } else if (s.flying && s.hiddenAt > 0) {
+        s.t0 = shiftCrashClock(s.t0, s.hiddenAt, performance.now());
+        s.hiddenAt = 0;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
   const audioRef = useRef<AudioContext | null>(null);
   const chipsRef = useRef(chips);
   chipsRef.current = chips;
