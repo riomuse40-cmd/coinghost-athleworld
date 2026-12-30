@@ -8678,6 +8678,32 @@ export function sealMaskRects(
   // 互換のため関数は残し、常に対象なしを返す。
   return [];
 }
+// 床下の岩面 (2026-12-31): カメラ下限500では390幅の
+// 縦長画面で見える下端が地面から500px下まで届き、
+// スラブ厚340pxの下に下の階の登り棚 (地面から約430px
+// 下) が映った (6階工房の画面下端で実測)。狐がこの階の
+// 地面より上にいる間は、スラブ下端から画面下端までを
+// スラブと同じ岩面で覆い、下の階を映さない。狐が開口
+// から下り始めたら (足が地面より下) 覆いは外れ、登り
+// の竪穴が見える。透明化ではなく不透明な岩面で、
+// 見える範囲も狐の大きさも変えない。純粋な幾何なので
+// simが全階・両幅で直接判定できる。
+export const SLAB_DEPTH = 340;
+export function belowSlabMaskRect(args: {
+  districtId: number; floorY: number; feetY: number;
+  camX: number; camY: number; viewW: number; viewH: number;
+  inArena: boolean; inPractice: boolean; spectating: boolean;
+}): SealMaskRect | null {
+  if (args.inArena || args.inPractice || args.spectating)
+    return null;
+  if (args.districtId < 1 || args.districtId > 8) return null;
+  if (args.feetY > args.floorY + 8) return null;
+  const top = args.floorY + SLAB_DEPTH;
+  const bottom = args.camY + args.viewH;
+  if (bottom <= top + 2) return null;
+  return { x: args.camX - 8, y: top,
+    w: args.viewW + 16, h: bottom - top + 8 };
+}
 // Ease the effective camera limits toward the current
 // compartment's bounds (2026-12-25): only a widening
 // limit glides (720px/s, so topping the roof or entering
@@ -29886,6 +29912,52 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.camY + viewH > ARENA_Y - 950 && this.camY < ARENA_Y + 120)
       this.drawArenaDecor(viewW);
     if (!this.perf && !this.light && !this.shed) this.drawAltarDecor(viewW);
+    // 床下の岩面: スラブ下端より下に下の階を映さない
+    // (belowSlabMaskRect)。影狐や他の狐より先に描くので
+    // 下の階の姿も覆われる。狐自身はこの後に描かれる
+    {
+      const F = this.districtId === 8 ? TOP_Y
+        : this.districtId === 7 ? HIDDEN_Y
+        : STAGE_Y[Math.min(6, Math.max(1, this.districtId))] as number;
+      const mask = belowSlabMaskRect({
+        districtId: this.districtId, floorY: F,
+        feetY: this.py + PH, camX: this.camX, camY: this.camY,
+        viewW, viewH, inArena: this.inArena,
+        inPractice: this.inPractice,
+        spectating: this.spectating,
+      });
+      if (mask) {
+        const th = themeAt(F + 10);
+        if (this.perf) {
+          ctx.fillStyle = "#232c44";
+          ctx.fillRect(mask.x, mask.y, mask.w, mask.h);
+        } else if (this.light) {
+          ctx.fillStyle = th.ground;
+          ctx.fillRect(mask.x, mask.y, mask.w, mask.h);
+        } else {
+          const rock = ctx.createLinearGradient(
+            0, F, 0, F + SLAB_DEPTH + 220);
+          rock.addColorStop(0, th.ground);
+          rock.addColorStop(1, blendHex(th.deep, th.ground, 0.4));
+          ctx.fillStyle = rock;
+          ctx.fillRect(mask.x, mask.y, mask.w, mask.h);
+          // スラブの地層の続きとして帯を引く
+          for (let band = 0; band < 3; band++) {
+            const by = mask.y + 26 + band * 56;
+            if (by > mask.y + mask.h - 12) break;
+            ctx.fillStyle = band % 2
+              ? "rgba(0,0,0,0.22)" : "rgba(255,255,255,0.05)";
+            ctx.beginPath();
+            ctx.moveTo(mask.x, by);
+            for (let x = mask.x; x <= mask.x + mask.w; x += 56)
+              ctx.lineTo(x, by + Math.sin(x * 0.02 + band * 1.7) * 5);
+            ctx.lineTo(mask.x + mask.w, by + 16);
+            ctx.lineTo(mask.x, by + 16);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+      }
+    }
     profT[3] = performance.now();
     this.drawGhosts();
     this.drawRivalGhost();
