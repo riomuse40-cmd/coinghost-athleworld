@@ -10161,6 +10161,18 @@ export function buildWorld(): Scene {
       // to the goal bridge. No spikes, no ferry, no pit —
       // the first lap teaches spring and steps.
       floorGround(F, c.id, EAST_X);
+      // 緩急 (2026-12-30): 入口からバネまでの平地を
+      // そのまま走るだけの区間が同入力2.88秒と最長
+      // だった。バネの手前に大理石の跳び越え壁を
+      // 2つ置き、跳ぶ緩急を付ける (高さ90px、通常
+      // 跳躍187pxで余裕。段にすると棚へ直接跳べて
+      // バネと西行きを丸ごと省く近道になり周回が
+      // 1.4秒速くなった実測のため、着地は地面へ
+      // 戻る壁にした)。失敗しても地面へ落ちるだけ
+      solids.push({ x: 860, y: F - 90, w: 44, h: 90,
+        kind: "brick", route: routeTag });
+      solids.push({ x: 1010, y: F - 90, w: 44, h: 90,
+        kind: "brick", route: routeTag });
       spring(1150, F, 1340);
       // wide shelves with generous overlap at every turn
       // (the old 300-320px shelves left only ~30px of
@@ -13110,6 +13122,10 @@ private bubbleCache: {
     const h = this.autoHeight(a.floor);
     while (a.wi < wps.length - 1) {
       const wp = wps[a.wi] as AutoWp;
+      // 跳び越え壁 (2026-12-30): 壁の東へ出たら次へ
+      if (wp[2] === "hurdle" && cx > wp[0] + 50) {
+        a.wi += 1; a.dashed = false; continue;
+      }
       // cg-device-report-1222: overshooting a waypoint and
       // landing past it (the glide flare setting down on
       // the roof instead of the 980 landing) also advances;
@@ -13330,6 +13346,12 @@ private bubbleCache: {
         if (a.held) a.rel = 2; else jump = true;
       } else if (a.held && !this.grounded && this.vy < -150 && dh > 0)
         jump = true;
+    } else if (mode === "hurdle") {
+      // 跳び越え壁 (2026-12-30): 助走のまま跳んで越える。
+      // 面で止まってからでは真上に跳ぶだけになる
+      right = true; left = false;
+      if (this.grounded && cx > tx - 190) jump = true;
+      else if (!this.grounded) jump = a.held;
     } else if (mode === "walk") {
       // plain walking along the gallery: jumping here only
       // bonks the slabs and blocks overhead
@@ -13352,7 +13374,11 @@ private bubbleCache: {
       // sits 30px under the roof) never met the dh>45
       // jump rule, so the pilot walked into the roof face
       // forever; stepup waypoints hop any rise over 10px
-      if (mode === "stepup" && this.grounded && dh > 10 &&
+      // 1F跳び越え壁 (2026-12-30): 面で止まったら跳ぶ。
+      // 押しっぱなしでは跳び直せないため一回ごとに離す
+      if (this.grounded && Math.abs(this.vx) < 25 &&
+          Math.abs(dx) > 60 && dh >= -10) jump = !a.held;
+      else if (mode === "stepup" && this.grounded && dh > 10 &&
           Math.abs(dx) < 420) jump = true;
       else if (mode !== "spring" && this.grounded && dh > 45 &&
           dh <= 650 && Math.abs(dx) < 420) jump = true;
@@ -13406,7 +13432,9 @@ private bubbleCache: {
     if (f === 5) return this.autoLap5Input();
     if (f === 6) return this.autoLap6Input();
     const wps: Record<number, AutoWp[]> = {
-      1: [[1150, 0, "spring"], [1450, 230, "spring"],
+      1: [[882, 90, "hurdle"], [1032, 90, "hurdle"],
+        [1150, 0, "spring"],
+        [1450, 230, "spring"],
         [1050, 360], [1210, 490], [1260, 620], [1440, 760]],
       2: [[1310, 0], [1480, 300], [1250, 430],
         [1330, 560], [1230, 670], [1440, 760]],
