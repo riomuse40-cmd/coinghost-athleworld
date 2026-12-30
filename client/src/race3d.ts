@@ -2503,7 +2503,15 @@ export class Race3D {
     // horizon stays level: no camera roll, ever
     const up: V3 = [0, 1, 0];
     const canvas = gl.canvas as HTMLCanvasElement;
-    const aspect = canvas.width / Math.max(1, canvas.height);
+    // 構図は表示上の形で決める。描画先の画素数が窓の
+    // 大きさや画質切替に追いつく前のコマで、バッファの
+    // 縦横比を使うと自車と相手だけ巨大に見えた
+    // （2026-12-31 翡翠渓谷の開始直後に実画面で確認）。
+    // 表示比で投影すれば、バッファが表示へ伸ばされても
+    // 前の高く遠い構図のままになる。
+    const aspect = canvas.clientWidth > 0 && canvas.clientHeight > 0
+      ? canvas.clientWidth / canvas.clientHeight
+      : canvas.width / Math.max(1, canvas.height);
     const speedPct = p.speed / MAX_SPEED;
     // fixed FOV (aspect only): speed/boost FOV swing
     // was half the nausea
