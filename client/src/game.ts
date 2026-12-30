@@ -8224,8 +8224,19 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           // 緩急を詰める。高さ・幅は不変で通常跳躍187pxで
           // 両方向越えられ、帰り道は歩いて帰れるまま。
           // 最初の岩は分岐の石段 (x0+600..900) の東に置く
-          const offs = [1400, 1920, 2440, 2960, 3480, 4000,
-            4520, 5040, 5560];
+          // 区間2の西の幹道も詰める (2026-12-30 分岐先
+          // 密度判定): 台座の報酬 (x4500、6Fは5100) から
+          // 区間2最初の岩 (x6600) まで地面が平らで、
+          // 分岐の石段 (x5800) まで跳ぶ緩急がなかった。
+          // 報酬の東と区間境に岩を2つ足す (6Fは報酬が
+          // 東にあるので区間境の1つだけ)。通常跳躍で
+          // 両方向越えられ、帰り道は歩いて帰れるまま
+          const offs = index === 1
+            ? [...(id === 6 ? [] : [-450]), 30,
+              1400, 1920, 2440, 2960, 3480, 4000,
+              4520, 5040, 5560]
+            : [1400, 1920, 2440, 2960, 3480, 4000,
+              4520, 5040, 5560];
           hurdles = offs.map((o, k) => [
             x0 + o + ((id * 31 + index * 17 + k * 23) % 60),
             78 + ((id * 13 + index * 7 + k * 19) % 50), 44,
@@ -8246,6 +8257,20 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             slabs.push([gapX, 1610,
               Math.max(a[1], b[1]) + 300, 36]);
           }
+          // 分岐先の岩柱 (2026-12-30 分岐先密度判定):
+          // 頂上棚の東は通常幅・390幅とも画面の右半分が
+          // 何もない暗がりで、分岐の部屋が開けっ放しに
+          // 見えた (全階区間2〜4の分岐先画面で確認)。
+          // 頂上棚の東150pxに天井から岩柱を下ろして
+          // 部屋の東壁にし、下端は頂上棚の300px上で
+          // 止めるので下り棚への跳び・落下はその下を
+          // 通る。帰り道の地面は塞がない
+          const peak = branch[branch.length - 1] as
+            ExploreShelf;
+          slabs.push([peak[0] + peak[2] + 150, 1610,
+            peak[1] + 300, 54]);
+          slabs.push([peak[0] + peak[2] + 420, 1610,
+            peak[1] + 380, 40]);
         }
         for (let sx = ceilFrom; sx < ceilTo; sx += 450) {
           const sw = Math.min(450, ceilTo - sx);
@@ -33258,11 +33283,19 @@ if ((this.save.quality === "auto" || this.normal) &&
           // and pale cracks, so the exploration chambers
           // read as cave, never as workshop stone. Teeth
           // stay inside the collision box.
+          // 岩の明度 (2026-12-30 分岐先密度判定): 旧色
+          // #171126 は洞窟背景とほぼ同色で、岩柱を足して
+          // も画面では空きに見えた。岩を一段明るくし
+          // 左右の縁に淡い線を入れて、部屋の壁として
+          // 読めるようにする (当たり判定は不変)
           const rock = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
-          rock.addColorStop(0, blendHex(theme.deep, "#241b33", 0.55));
-          rock.addColorStop(1, "#171126");
+          rock.addColorStop(0, blendHex(theme.deep, "#3a2d52", 0.65));
+          rock.addColorStop(1, "#241a38");
           ctx.fillStyle = rock;
           ctx.fillRect(s.x, s.y, s.w, s.h);
+          ctx.fillStyle = "rgba(232,221,196,0.28)";
+          ctx.fillRect(s.x, s.y, 2.5, s.h);
+          ctx.fillRect(s.x + s.w - 2.5, s.y, 2.5, s.h);
           ctx.fillStyle = "rgba(0,0,0,0.35)";
           ctx.beginPath();
           const teeth = Math.max(2, Math.round(s.w / 54));
