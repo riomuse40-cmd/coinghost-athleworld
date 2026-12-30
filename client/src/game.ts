@@ -7674,6 +7674,15 @@ export interface ExploreSectionDef {
   // 380px+, and at the fork both ways and the first
   // shelf read in one screen under the stepped rock.
   cave: [number, number, number, number][];
+  // 入口の跳び越え岩 (2026-12-30): [x, h, w] rock
+  // hurdles standing on the ground road inside the
+  // entrance tunnel (section 1 only, every floor).
+  // The tunnel was one flat hold-right run (same-input
+  // 2.45s measured), so two low rock walls make the
+  // single path a jump rhythm before the fork; the
+  // plain 187px jump clears them both ways, the fork,
+  // ceiling and technique gate are untouched.
+  hurdles: [number, number, number][];
   deadEnd: ExploreShelf[];
   returnLane: ExploreShelf[];
   steps: [number, number, number][];
@@ -7750,6 +7759,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
       const [x0, x1] = bounds[index] as [number, number];
       let branch: ExploreShelf[] = [];
       let fork: [number, number, number][] = [];
+      let hurdles: [number, number, number][] = [];
       let cave: [number, number, number, number][] = [];
       let deadEnd: ExploreShelf[] = [];
       let returnLane: ExploreShelf[] = [];
@@ -7773,6 +7783,20 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // west of the gate wall at 3600, so the gate
         // band stays bare and no branch hops the gate.
         fork = forkFor(id, index, FORK_SHIFT);
+        // 入口の跳び越え岩 (2026-12-30): the tunnel
+        // floor was flat from the field mouth to the
+        // fork steps, a 2.45s hold-right run. Two rock
+        // walls on the road (h68-87 against the 187px
+        // plain jump, positions and heights varied per
+        // floor like the fork steps) turn the single
+        // path into run-jump-run-jump before it forks.
+        // Both stand west of the fork steps with landing
+        // room, clear of the hanging teeth, and the same
+        // plain jump brings the fox home west over them.
+        hurdles = [
+          [235 + ((id * 29) % 40), 68 + ((id * 13) % 16), 44],
+          [500 + ((id * 17) % 20), 74 + ((id * 11) % 14), 44],
+        ];
         if (id >= 7) {
           // no technique gate: an open shelf lane the
           // whole way, rising and falling
@@ -8279,7 +8303,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         mid: [x0 + 2400, st.high],
         reward,
         returnTo: [x0 + FORK_SHIFT + 300, 140],
-        branch, fork, cave, deadEnd, returnLane, steps, movers,
+        branch, fork, hurdles, cave, deadEnd, returnLane, steps, movers,
       });
     }
   }
@@ -9758,6 +9782,12 @@ export function buildWorld(): Scene {
         solids.push({
           x: S + x, y: F - h, w, h, kind: "brick",
           route: "探索", fork: true,
+        });
+      // 入口の跳び越え岩: rock walls on the tunnel road
+      for (const [x, h, w] of sec.hurdles)
+        solids.push({
+          x: S + x, y: F - h, w, h, kind: "brick",
+          route: "探索",
         });
       // 洞窟の岩: ceiling, hanging pillars, chamber walls
       for (const [x, topH, bottomH, w] of sec.cave)

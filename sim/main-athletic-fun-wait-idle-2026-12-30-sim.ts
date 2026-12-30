@@ -81,6 +81,7 @@ function pilot(id: number, techs: string[],
   const h = () => F - (g.py + 44);
   const m = new Meter();
   let wi = 0, held = false, blocked = 0, done = false;
+  let jumpHold = 0;
   for (let i = 0; i < 60 * maxSec; i++) {
     while (wi < route.length - 1) {
       const wp = route[wi] as [number, number];
@@ -107,7 +108,29 @@ function pilot(id: number, techs: string[],
     else blocked = 0;
     if (g.grounded && dh > 40 && Math.abs(dx) < 460)
       jump = true;
-    else if (g.grounded && blocked > 18) jump = true;
+    // 面で止まったら跳躍を保持して跳び越える
+    // (2026-12-30 探索入口の岩壁。1フレームだけの
+    // 跳躍では低く跳んで壁を越えられず、実プレイヤー
+    // の押し続けと合わなかった)
+    else if (g.grounded && blocked > 18 && jumpHold === 0)
+      jumpHold = 18;
+    // 壁が見えたら助走のまま跳ぶ (2026-12-30):
+    // 実プレイヤーは跳び越え壁を見て手前で跳ぶ。
+    // 面に当たって止まってから跳ぶ操縦では入口の
+    // 計測が待ちだらけになり実プレイと合わない
+    if (g.grounded && jumpHold === 0 && Math.abs(dx) > 70) {
+      const dir = Math.sign(dx);
+      const wallAhead = (g.scene.solids as any[]).some((s) => {
+        if (s.oneWay || s.kind === "block" ||
+            s.kind === "barrier") return false;
+        const face = dir > 0 ? s.x - (g.px + 34)
+          : g.px - (s.x + s.w);
+        return face > 30 && face < 130 &&
+          s.y < g.py + 44 - 28 && s.y + s.h > g.py + 10;
+      });
+      if (wallAhead) jumpHold = 18;
+    }
+    if (jumpHold > 0) { jump = true; jumpHold--; }
     else if (!g.grounded && !g.gliding && dh > 24 &&
         g.vy > -60 && g.airJumps < g.airJumpMax)
       jump = !held;
@@ -116,8 +139,21 @@ function pilot(id: number, techs: string[],
       jump = g.gliding ? true : !held;
     else if (held && !g.grounded && g.vy < -150 && dh > 0)
       jump = true;
+    // 壁の面へ向けてはダッシュしない (2026-12-30):
+    // 壁前で地面ちょうどに着いたままダッシュを連打
+    // すると重力が止まり接地判定が立たず、パイロット
+    // が壁前で永久に止まった
+    const wallNear = (g.scene.solids as any[]).some((s) => {
+      if (s.oneWay || s.kind === "block" ||
+          s.kind === "barrier") return false;
+      const face = dx > 0 ? s.x - (g.px + 34)
+        : g.px - (s.x + s.w);
+      return face > -10 && face < 220 &&
+        s.y < g.py + 44 - 28 && s.y + s.h > g.py + 10;
+    });
     if (!g.grounded && Math.abs(dx) > 320 && dh > -80 &&
-        dh < 100 && g.dashCd <= 0 && g.vy > -100)
+        dh < 100 && g.dashCd <= 0 && g.vy > -100 &&
+        !wallNear)
       dash = true;
     if (!g.grounded && g.vy > 0 && Math.abs(dx) < 160 &&
         dh <= 0 && dh > -160) {
