@@ -7163,15 +7163,17 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 24, h: 970, w: 300, kind: "platform" },
       { x: 350, h: 1030, w: 210, kind: "platform" },
     ], movers: [] },
-  { floor: 2, move: "狭い雲棚と渡し雲を三段ジャンプで登る",
+  { floor: 2, move: "狭い雲棚を三段ジャンプで登る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
       { x: 545, h: 880, w: 170, kind: "cloud" },
       { x: 325, h: 990, w: 110, kind: "cloud" },
       { x: 430, h: 1120, w: 200, kind: "cloud" },
     ],
-    movers: [{ x: 90, h: 1080, dx: 170, dy: 0, w: 130,
-      period: 3.4, phase: 0.4 }] },
+    // 渡し雲は撤去 (2026-12-30): 登り本線 (430/1120→
+    // 屋根) の西へ外れた行き先のない棚で、周期3.4秒の
+    // 待ちだけが残っていた。無駄地形として消す
+    movers: [] },
   { floor: 3, move: "氷の画廊から段を上がってダッシュで天井下を渡る",
     gallery: [{ x: 24, w: 700, kind: "ice" }],
     shelves: [
@@ -7185,15 +7187,19 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 530, h: 620, w: 206, kind: "ice", oneWay: false },
       { x: 515, h: 980, w: 190, kind: "ice" },
     ], movers: [] },
-  { floor: 4, move: "上下する雲から滑空で深い垂れ壁の下を潜る",
+  { floor: 4, move: "雲棚を跳び移って滑空で深い垂れ壁の下を潜る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
       { x: 24, h: 620, w: 130, kind: "cloud" },
+      // 上下する雲は静止棚へ (2026-12-30): 周期3秒の
+      // 乗り待ちが登りの真ん中にあった。旧移動棚の
+      // 到達高さに静止棚を置き、待ちだけをなくす。
+      // 上昇は620→880→1080で二段ジャンプの範囲
+      { x: 24, h: 880, w: 130, kind: "cloud" },
       { x: 24, h: 1080, w: 90, kind: "cloud" },
       { x: 570, h: 980, w: 130, kind: "cloud" },
     ],
-    movers: [{ x: 24, h: 760, dx: 0, dy: -140, w: 130,
-      period: 3, phase: 0.2 }] },
+    movers: [] },
   { floor: 5, move: "煙突の休み雲を星屑ロープで登る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
@@ -7863,8 +7869,14 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // では5Fの上昇が15px・8Fが25pxしかなく、棚同士が
         // 重なって平らな段に見えた。[-30,25,-20]で全階
         // 45px以上の上昇を残し、先の棚920への段も保つ
+        // 緩急を強める (2026-12-30 面白さ判定): 旧
+        // [35,-30,25]/[-30,25,-20]では全区間が同じ単調
+        // 上昇の繰り返しだった。区間3は真ん中を落として
+        // 平らな休み→大きな上昇、区間4は低い入り→大き
+        // な上昇→平ら、と跳ぶ形そのものを変える。上昇は
+        // その階の技の範囲内 (最大は5Fロープの437px)
         const secDelta: Record<number, [number, number, number]> = {
-          1: [0, 0, 0], 2: [35, -30, 25], 3: [-30, 25, -20],
+          1: [0, 0, 0], 2: [45, -95, 35], 3: [-70, 55, -45],
         };
         const secWidth: Record<number, [number, number, number]> = {
           1: [0.92, 1, 0.95], 2: [1.05, 0.85, 1.1],
@@ -8120,9 +8132,14 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
               topShelf = Math.max(topShelf, shh);
           const under = Math.max(430, topShelf + 360) +
             ((Math.round(sx / 600) * 37 + v) % 50);
-          // rock fills upward to h2400: the slab top is
-          // never a walkable bypass over the athletic
-          slabs.push([sx, 2400, under, sw]);
+          // rock fills upward to h1610, the underside of
+          // the floor above's ground slab: the slab top is
+          // never a walkable bypass over the athletic, and
+          // never protrudes into the floor above (h2400
+          // stuck 450px into the floor above's airspace
+          // and blocked its tunnel and ground road —
+          // 2026-12-30, 2F entrance / 4F・6F return stuck)
+          slabs.push([sx, 1610, under, sw]);
           // one stalactite tooth per slab, only where no
           // shelf stands under the tooth itself
           for (const cand of [140, 300, 460]) {
@@ -13550,7 +13567,7 @@ private bubbleCache: {
       1: [[420, 285]],
       2: [[500, 285]],
       3: [[94, 540]],
-      4: [[120, 285, "walk"], [89, 620], [89, 800]],
+      4: [[120, 285, "walk"], [89, 620], [89, 880]],
       5: [[114, 620]],
       6: [[104, 500]],
     };
