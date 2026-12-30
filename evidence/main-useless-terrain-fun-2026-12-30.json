@@ -1,0 +1,113 @@
+{
+ "packet": "main-useless-terrain-fun-2026-12-30",
+ "date_jst": "2026-12-30 23:40-2026-12-31 00:00",
+ "spec": "SPEC-2026-12-24.3",
+ "scan": {
+  "solids": 2064,
+  "movers": 43,
+  "spikes": 36,
+  "springs": 50,
+  "roleless_classified": "役割不明27件は境界壁・練習場壁11件と煙突等の構造壁16件に分類でき、無駄足場は0",
+  "buried_coins": 0,
+  "duplicate_terrain": 0,
+  "orphan_shelves": 0,
+  "block_door_overlap": 0,
+  "contained": "包含固体111件は洞窟岩柱(後描きで柱として見える)と天井岩の上階地面への食い込みのみ、見えない埋没固体0",
+  "ground_gaps": "全階地面の大きな切れ目なし(登り口160pxのみ)"
+ },
+ "defects_found_and_fixed": [
+  "4階周回の帰り渡し棚 patrol(1020,F-720,220,0,200) がリフトシャフト西壁1368を72px貫通し、東端に立つ狐が壁に押されて落ちた。西端940へ移し東端1360で壁の8px西に止まる形へ是正(行程・周期・高さ不変)",
+  "6階周回の往復雲 patrol(1040,F-720,0,-120,200) が岩のまぐさ(1000..1180,h766..792)を貫通し、乗った狐が岩へ26pxめり込んで通り抜けた。まぐさ東・煙突西壁1300の間1180..1290、幅110、高さ740→840へ是正。720雲から跳び乗り、上端から壁上900を跳び越えて休み雲へ戻れることを実入力で確認"
+ ],
+ "mono_table_sec": {
+  "climb1F": {
+   "mono": 0.33,
+   "wait": 0.08
+  },
+  "climb4F": {
+   "mono": 0.38,
+   "wait": 0.03
+  },
+  "lap1F": {
+   "mono": 1.43,
+   "note": "工房接近。買物移動を塞ぐため対象外"
+  },
+  "lap2F-ferry": {
+   "mono": 0.22
+  },
+  "lap4F-lift-idle": {
+   "mono": 1.1,
+   "carriedIdle": 1.08,
+   "pump_mono": 0.05
+  },
+  "lap5F-lift-idle": {
+   "mono": 1.15,
+   "carriedIdle": 1.13,
+   "pump_mono": 0.05
+  },
+  "explore1F-entrance": {
+   "mono": 0.98
+  },
+  "explore1F-branch2": {
+   "mono": 0.57
+  },
+  "explore1F-ground-return": {
+   "mono": 0.85,
+   "wait": 0.65
+  }
+ },
+ "mono_judgement": "強制区間で同入力継続が1秒を超えるのはリフト乗りっぱなし(漕ぎで0.05秒)と工房接近のみ。探索幹道帰還は0.85秒まで短縮済み。今回の是正2件は理不尽な落下・めり込みの除去で、単調区間の新規悪化なし",
+ "sims": [
+  "sim/main-useless-terrain-fun-2026-12-30-sim.ts ALL PASS(走査・実入力乗車・壊した入力2件で赤)",
+  "exploration-patrol ALL PASS",
+  "main-left-athletic ALL PASS",
+  "main-floor-variety ALL PASS",
+  "main-fivefold-5f-lap2f-cloud ALL PASS",
+  "main-explore-four-branches ALL PASS",
+  "main-athletic-fun-wait-idle ALL PASS(単調表)",
+  "core main PASS 108.9s(full未実行)"
+ ],
+ "broken_inputs_red": [
+  "無駄足場(役割なし浮き棚)を1つ戻すと走査が赤",
+  "旧位置の棚2台(4階1020・6階1040幅200)は掃引貫通で赤"
+ ],
+ "screens_opened_by_me": {
+  "desktop": [
+   "desktop-title-fresh(新規、決闘・転生漏れなし、ショップ???、還元率表示なし)",
+   "desktop-4f-ferry(渡し棚東端がシャフト壁の西で止まる)",
+   "desktop-6f-mover(往復雲がまぐさ東・煙突西壁の間)"
+  ],
+  "390": [
+   "390-title-fresh",
+   "390-4f-ferry",
+   "390-6f-mover"
+  ],
+  "note": "撮影用CGSHOT一時ボタンは除去済み(client/src内0件、配信JS内0件)"
+ },
+ "ai_inspection": "検査AI8社同時依頼(Groq/Cohere/NVIDIA/Z.ai/Gemini/OpenRouter/SambaNova/SiliconFlow)、実質応答2社(Groq/Cohere)で5社未達。NVIDIAはNone、他はエラー。Groqの透明パネル案は透明化廃止仕様に反し不採用、凹み・入力取りこぼし指摘は実測なしのため不採用。Cohereの単調対策は一般論で、幹道段差は帰還を塞ぐため不採用",
+ "ai_stage": "ステージ案3社同時依頼(Cohere/SambaNova/OpenRouter)、実質応答1社(Cohere)で3社未達。Cohere案は矢印ブロック(案内表示)と入口1本道の作り替えを含み仕様に反するため不採用",
+ "push": {
+  "commits": [
+   "4a9aa95 本体game.ts+走査sim"
+  ],
+  "excluded": [
+   "app.db",
+   "deploy/.env"
+  ],
+  "deployed_js": "index-8hte0rca.js→index-39fzw9y6.js",
+  "top": 200,
+  "healthz": "200 ok:true",
+  "deployed_js_checks": "CGSHOT 0件・還元率 0件・777は777倍あり"
+ },
+ "economy": "不変(周回基礎27枚・影狐55%・祭壇3,000万×7/Lv・スロット777=777倍、価格・配当・セーブ形式不変)",
+ "unverified": [
+  "ユーザーの実セーブそのもの",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "検査AI5社・ステージ案3社の応答",
+  "面白さの最終判定"
+ ],
+ "scoring": "採点なし。全カテゴリ100点を名乗らない"
+}
