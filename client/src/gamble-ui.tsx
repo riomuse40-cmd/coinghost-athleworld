@@ -58,8 +58,8 @@ function Hud(props: { perf: boolean; children: ReactNode }) {
     <div
       className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-2 font-black tabular-nums ${
         props.perf
-          ? "bg-[#eceff1] text-[20px] text-[#102027]"
-          : "bg-white/12 text-[18px] text-white"
+          ? "bg-[#eceff1] text-[1.25rem] text-[#102027]"
+          : "bg-white/12 text-[1.125rem] text-white"
       }`}
       role="status"
     >
@@ -73,8 +73,8 @@ function Msg(props: { perf: boolean; big?: boolean; children: ReactNode }) {
     <p
       className={`mt-2 text-center font-black tabular-nums ${
         props.big
-          ? "text-[34px] text-[#f9a825]"
-          : props.perf ? "text-[20px] text-[#102027]" : "text-[18px] text-white"
+          ? "text-[2.125rem] text-[#f9a825]"
+          : props.perf ? "text-[1.25rem] text-[#102027]" : "text-[1.125rem] text-white"
       }`}
       role="status"
     >
@@ -85,7 +85,7 @@ function Msg(props: { perf: boolean; big?: boolean; children: ReactNode }) {
 
 const btnCls = (perf: boolean) =>
   `rounded-2xl px-5 py-3 font-black active:scale-[0.98] disabled:opacity-40 ${
-    perf ? "bg-[#102027] text-[21px] text-white" : "bg-white/15 text-[19px] text-white"
+    perf ? "bg-[#102027] text-[1.3125rem] text-white" : "bg-white/15 text-[1.1875rem] text-white"
   }`;
 
 const chipBtn = (perf: boolean, active: boolean) =>
@@ -93,7 +93,7 @@ const chipBtn = (perf: boolean, active: boolean) =>
     active
       ? "bg-[#c62828] text-white"
       : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
-  } ${perf ? "text-[20px]" : "text-[18px]"}`;
+  } ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`;
 
 const BETS = [10, 50, 100, 250, 500] as const;
 
@@ -118,7 +118,7 @@ function BetPicker(props: {
   };
   return (
     <div className="mt-2 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="賭け点">
-      <span className={`font-black ${props.perf ? "text-[19px]" : "text-[17px]"}`}>賭け点</span>
+      <span className={`font-black ${props.perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}>賭け点</span>
       {BETS.map((b) => (
         <button
           key={b}
@@ -150,15 +150,15 @@ function BetPicker(props: {
           onKeyDown={(e) => { if (e.key === "Enter") apply(); }}
           className={`h-10 w-36 rounded-full px-3.5 font-black tabular-nums outline-none ${
             props.perf
-              ? "bg-[#eceff1] text-[17px] text-[#102027] ring-2 ring-[#102027]/30"
-              : "bg-black/40 text-[16px] text-white ring-1 ring-white/35 placeholder:text-white/45"
+              ? "bg-[#eceff1] text-[1.0625rem] text-[#102027] ring-2 ring-[#102027]/30"
+              : "bg-black/40 text-[1rem] text-white ring-1 ring-white/35 placeholder:text-white/45"
           }`}
         />
         <button type="button" aria-label="入力した賭け点を設定する"
           className={chipBtn(props.perf, false)} onClick={apply}>
           設定
         </button>
-        <span className={`font-black tabular-nums ${props.perf ? "text-[17px]" : "text-[15px] text-[#ffd54f]"}`}
+        <span className={`font-black tabular-nums ${props.perf ? "text-[1.0625rem]" : "text-[0.9375rem] text-[#ffd54f]"}`}
           role="status">
           いま {props.bet === "all" ? props.chips : Math.min(props.bet, props.chips)}点
         </span>
@@ -190,7 +190,7 @@ function CashOut(props: {
         ? "精算は今の勝負が終わってから"
         : `精算する（持ち点${props.chips}点が得点になる）`}
       className={`rounded-2xl bg-[#2e7d32] px-6 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-        props.perf ? "text-[22px]" : "text-[20px]"
+        props.perf ? "text-[1.375rem]" : "text-[1.25rem]"
       }`}
       onClick={props.onCashOut}
     >
@@ -214,13 +214,13 @@ export function BigWin(props: { perf: boolean; text: string }) {
           style={{
             left: `${(i * 53) % 100}%`,
             animationDelay: `${(i % 6) * 0.14}s`,
-            fontSize: 18 + (i % 4) * 8,
+            fontSize: `${(18 + (i % 4) * 8) / 16}rem`,
           }}
         >
           ★
         </span>
       ))}
-      <div className="dopa-pop relative text-[36px] font-black leading-tight text-[#b71c1c] tabular-nums">
+      <div className="dopa-pop relative text-[2.25rem] font-black leading-tight text-[#b71c1c] tabular-nums">
         {props.text}
       </div>
     </div>
@@ -371,7 +371,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
             spinKey={spinKey}
             durationMs={280 + col * 80}
             perf={perf}
-            textClass={perf ? "text-[52px]" : "text-[48px]"}
+            textClass={perf ? "text-[3.25rem]" : "text-[3rem]"}
           />
         ))}
       </div>
@@ -390,7 +390,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-label="スロットを回す"
           disabled={spinning || auto}
           className={`rounded-2xl bg-[#c62828] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-            perf ? "text-[24px]" : "text-[22px]"
+            perf ? "text-[1.5rem]" : "text-[1.375rem]"
           }`}
           onClick={spin}
         >
@@ -402,7 +402,7 @@ export function AutoSlotGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート停止" : "オート開始（速い）"}
@@ -619,7 +619,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート発射中（止める）" : "オート発射"}
@@ -640,7 +640,7 @@ export function PachinkoGame({ perf, power, fee, onFinish }: CardGameProps) {
           type="button"
           aria-label={`精算する（得点${hud.score}点で終了）`}
           className={`rounded-2xl bg-[#2e7d32] px-6 py-3 font-black text-white active:scale-[0.98] ${
-            perf ? "text-[22px]" : "text-[20px]"
+            perf ? "text-[1.375rem]" : "text-[1.25rem]"
           }`}
           onClick={cashOut}
         >
@@ -778,7 +778,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
           className="flex h-44 w-44 items-center justify-center rounded-full font-black text-white tabular-nums"
           style={{
             background: shown < 0 ? (perf ? "#90a4ae" : "#37474f") : shownColor,
-            fontSize: 76,
+            fontSize: "4.75rem",
             border: "10px solid #f9a825",
           }}
           role="img"
@@ -810,7 +810,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
         <div className="mt-2 flex items-center justify-center gap-3">
           <button type="button" aria-label="数字を1減らす" className={btnCls(perf)}
             onClick={() => setNumber((n) => ((n + 34) % 36) + 1)}>−</button>
-          <span className={`font-black tabular-nums ${perf ? "text-[34px]" : "text-[30px]"}`}>
+          <span className={`font-black tabular-nums ${perf ? "text-[2.125rem]" : "text-[1.875rem]"}`}>
             {number}番
           </span>
           <button type="button" aria-label="数字を1増やす" className={btnCls(perf)}
@@ -824,7 +824,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-label="ルーレットを回す"
           disabled={spinning || auto}
           className={`rounded-2xl bg-[#c62828] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-            perf ? "text-[24px]" : "text-[22px]"
+            perf ? "text-[1.5rem]" : "text-[1.375rem]"
           }`}
           onClick={spin}
         >
@@ -836,7 +836,7 @@ export function RouletteGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート停止" : "オート開始（速い）"}
@@ -976,13 +976,13 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
             }`}
             onClick={() => setPick(i)}
           >
-            <span className={`flex items-baseline justify-between font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>
+            <span className={`flex items-baseline justify-between font-black ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}>
               <span>{i + 1}. {r.name}{pick === i ? "（賭け中）" : ""}</span>
               <span className="tabular-nums">{raceOdds(i)}倍</span>
             </span>
             <span className={`relative mt-1 block h-6 overflow-hidden rounded-full ${perf ? "bg-white" : "bg-black/30"}`}>
               <span
-                className="absolute top-0 flex h-6 w-16 items-center justify-center rounded-full text-[15px] font-black text-white"
+                className="absolute top-0 flex h-6 w-16 items-center justify-center rounded-full text-[0.9375rem] font-black text-white"
                 style={{
                   left: `calc(${(progress[i] as number) * 100}% - ${(progress[i] as number) * 64}px)`,
                   background: r.color,
@@ -1006,7 +1006,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-label="レースを始める"
           disabled={racing || auto}
           className={`rounded-2xl bg-[#c62828] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-            perf ? "text-[24px]" : "text-[22px]"
+            perf ? "text-[1.5rem]" : "text-[1.375rem]"
           }`}
           onClick={race}
         >
@@ -1018,7 +1018,7 @@ export function HorseRaceGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート停止" : "オート開始（速い）"}
@@ -1128,7 +1128,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
       <div className="relative mx-auto mt-3 h-72 w-72">
         <div
           aria-hidden
-          className="absolute left-1/2 top-[-6px] z-10 -translate-x-1/2 text-[34px] font-black text-[#c62828]"
+          className="absolute left-1/2 top-[-6px] z-10 -translate-x-1/2 text-[2.125rem] font-black text-[#c62828]"
         >
           ▼
         </div>
@@ -1151,7 +1151,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
               aria-hidden
               className="absolute left-1/2 top-1/2 font-black text-white tabular-nums"
               style={{
-                fontSize: v >= 10 ? 26 : 21,
+                fontSize: v >= 10 ? "1.625rem" : "1.3125rem",
                 transform: `translate(-50%, -50%) rotate(${i * segAngle + segAngle / 2}deg) translateY(-104px)`,
               }}
             >
@@ -1172,7 +1172,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-label="ホイールを回す"
           disabled={spinning || auto}
           className={`rounded-2xl bg-[#c62828] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-            perf ? "text-[24px]" : "text-[22px]"
+            perf ? "text-[1.5rem]" : "text-[1.375rem]"
           }`}
           onClick={spin}
         >
@@ -1184,7 +1184,7 @@ export function WheelGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート停止" : "オート開始（速い）"}
@@ -1398,7 +1398,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート投入中（止める）" : "オート投入"}
@@ -1407,7 +1407,7 @@ export function PusherGame({ perf, power, fee, onFinish }: CardGameProps) {
           type="button"
           aria-label={`精算する（得点${hud.score}点で終了）`}
           className={`rounded-2xl bg-[#2e7d32] px-6 py-3 font-black text-white active:scale-[0.98] ${
-            perf ? "text-[22px]" : "text-[20px]"
+            perf ? "text-[1.375rem]" : "text-[1.25rem]"
           }`}
           onClick={cashOut}
         >
@@ -1554,9 +1554,9 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
             <div
               key={i}
               className={`flex aspect-square items-center justify-center rounded-2xl font-black ${
-                open && sym ? "bg-white text-[52px]"
-                : perf ? "bg-[#90a4ae] text-[30px] text-white"
-                : "bg-[#546e7a] text-[28px] text-white"
+                open && sym ? "bg-white text-[3.25rem]"
+                : perf ? "bg-[#90a4ae] text-[1.875rem] text-white"
+                : "bg-[#546e7a] text-[1.75rem] text-white"
               }`}
               style={open && sym ? { color: sym.color } : undefined}
             >
@@ -1577,7 +1577,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-label="スクラッチくじを買う"
           disabled={auto}
           className={`rounded-2xl bg-[#c62828] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-            perf ? "text-[24px]" : "text-[22px]"
+            perf ? "text-[1.5rem]" : "text-[1.375rem]"
           }`}
           onClick={buy}
         >
@@ -1589,7 +1589,7 @@ export function ScratchGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート停止" : "オート開始（速い）"}
@@ -1741,10 +1741,10 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
             <div
               key={i}
               className={`flex aspect-square items-center justify-center rounded-xl font-black tabular-nums ${
-                inLine ? "bg-[#f9a825] text-[#263238] text-[24px]"
-                : hit ? "bg-[#2e7d32] text-white text-[24px]"
-                : perf ? "bg-[#eceff1] text-[#102027] text-[24px]"
-                : "bg-white/12 text-white text-[22px]"
+                inLine ? "bg-[#f9a825] text-[#263238] text-[1.5rem]"
+                : hit ? "bg-[#2e7d32] text-white text-[1.5rem]"
+                : perf ? "bg-[#eceff1] text-[#102027] text-[1.5rem]"
+                : "bg-white/12 text-white text-[1.375rem]"
               }`}
             >
               {n === 0 ? "★" : n > 0 ? n : "?"}
@@ -1764,7 +1764,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-label="ビンゴカードを買う"
           disabled={auto}
           className={`rounded-2xl bg-[#c62828] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-            perf ? "text-[24px]" : "text-[22px]"
+            perf ? "text-[1.5rem]" : "text-[1.375rem]"
           }`}
           onClick={startCard}
         >
@@ -1776,7 +1776,7 @@ export function BingoGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-pressed={auto}
           className={`rounded-2xl px-6 py-3 font-black active:scale-[0.98] ${
             auto ? "bg-[#f9a825] text-[#263238]" : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-          } ${perf ? "text-[22px]" : "text-[20px]"}`}
+          } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
           onClick={toggleAuto}
         >
           {auto ? "オート停止" : "オート開始（速い）"}

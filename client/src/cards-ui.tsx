@@ -49,13 +49,13 @@ function PlayingCard(props: {
   const { card, faceDown, selected, glow, small, perf } = props;
   const red = card && (card.suit === 1 || card.suit === 2);
   const inner = faceDown || !card ? (
-    <span className={small ? "text-[20px]" : "text-[26px]"}>★</span>
+    <span className={small ? "text-[1.25rem]" : "text-[1.625rem]"}>★</span>
   ) : (
     <>
-      <span className={`font-black leading-none ${small ? "text-[17px]" : "text-[21px]"}`}>
+      <span className={`font-black leading-none ${small ? "text-[1.0625rem]" : "text-[1.3125rem]"}`}>
         {rankLabel(card.rank)}
       </span>
-      <span className={`leading-none ${small ? "text-[16px]" : "text-[20px]"}`}>
+      <span className={`leading-none ${small ? "text-[1rem]" : "text-[1.25rem]"}`}>
         {SUITS[card.suit]}
       </span>
     </>
@@ -82,7 +82,7 @@ function PlayingCard(props: {
 
 function Hud(props: { perf: boolean; children: React.ReactNode }) {
   return (
-    <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${props.perf ? "text-[20px]" : "text-[18px]"}`}>
+    <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${props.perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
       {props.children}
     </div>
   );
@@ -90,7 +90,7 @@ function Hud(props: { perf: boolean; children: React.ReactNode }) {
 
 function Msg(props: { perf: boolean; children: React.ReactNode }) {
   return (
-    <p className={`mt-2 min-h-[1.6em] font-black ${props.perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+    <p className={`mt-2 min-h-[1.6em] font-black ${props.perf ? "text-[1.375rem]" : "text-[1.25rem]"}`} role="status">
       {props.children}
     </p>
   );
@@ -232,7 +232,7 @@ export function SpeedGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
-        <div className={`font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
+        <div className={`font-black ${perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9688rem]"}`}>
           機械の手札（山札{s.cpuDeck.length}枚）
         </div>
         <div className="mt-1.5 flex gap-1.5">
@@ -245,7 +245,7 @@ export function SpeedGame({ perf, power, fee, onFinish }: CardGameProps) {
             <PlayingCard key={i} card={c} perf={perf} label={`場のカード${rankLabel(c.rank)}`} />
           ))}
         </div>
-        <div className={`mt-3 font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
+        <div className={`mt-3 font-black ${perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9688rem]"}`}>
           あなたの手札（山札{s.myDeck.length}枚）
         </div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -694,19 +694,19 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
-        <div className={`font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
+        <div className={`font-black ${perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9688rem]"}`}>
           場{s.fieldBy >= 0 ? `（${s.fieldBy === 0 ? "あなた" : `機械${s.fieldBy}`}が出した）` : ""}
         </div>
         <div className="mt-1.5 flex min-h-20 flex-wrap items-center gap-1.5">
           {s.field.length === 0 ? (
-            <span className={`font-black ${perf ? "text-[18px] text-[#102027]" : "text-[16px]"}`}>
+            <span className={`font-black ${perf ? "text-[1.125rem] text-[#102027]" : "text-[1rem]"}`}>
               場は空。好きなカードを出せる
             </span>
           ) : s.field.map((c) => (
             <PlayingCard key={c.id} card={c} perf={perf} label={`場の${rankLabel(c.rank)}`} />
           ))}
         </div>
-        <div className={`mt-2 font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
+        <div className={`mt-2 font-black ${perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9688rem]"}`}>
           あなたの手札（{s.hands[0]?.length}枚）タップで選ぶ
         </div>
         <div className="mt-1.5 flex flex-wrap gap-1.5 pt-3">
@@ -733,7 +733,7 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
           disabled={!myTurn}
           className={`flex-1 rounded-2xl py-4 font-black text-white ${
             myTurn ? "bg-[#2e7d32]" : "bg-[#90a4ae]"
-          } ${perf ? "text-[24px]" : "text-[21px]"}`}
+          } ${perf ? "text-[1.5rem]" : "text-[1.3125rem]"}`}
           onClick={myPlay}
         >
           出す
@@ -746,7 +746,7 @@ export function DaifugoGame({ perf, power, fee, onFinish }: CardGameProps) {
             myTurn && s.field.length > 0
               ? perf ? "bg-[#37474f] text-white" : "bg-white/15 text-white"
               : "bg-[#90a4ae] text-white"
-          } ${perf ? "text-[24px]" : "text-[21px]"}`}
+          } ${perf ? "text-[1.5rem]" : "text-[1.3125rem]"}`}
           onClick={() => { s.selected.clear(); applyPass(0); }}
         >
           パス
@@ -931,7 +931,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
       <div className={`mt-3 rounded-2xl p-3 ${perf ? "bg-[#eceff1]" : "bg-white/10"}`}>
-        <div className={`font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
+        <div className={`font-black ${perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9688rem]"}`}>
           ディーラー{s.phase === "dealer" || s.phase === "result"
             ? `（${bjValue(s.dealer)}）` : ""}
         </div>
@@ -944,7 +944,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
             />
           ))}
         </div>
-        <div className={`mt-2 font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px]"}`}>
+        <div className={`mt-2 font-black ${perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9688rem]"}`}>
           あなた{s.mine.length ? `（${myVal}）` : ""}
           {s.phase === "play" && power >= 1 ? ` ・ 引くとバースト${bustP}%` : ""}
           {s.phase === "play" && power >= 2
@@ -958,7 +958,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
         </div>
       </div>
       <Msg perf={perf}>{s.msg}</Msg>
-      <p className={`mb-2 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+      <p className={`mb-2 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-85`}>
         勝ちは賭け点の1.9倍、ブラックジャックは3.2倍、引き分けは賭け点が戻る
       </p>
       {s.phase === "bet" && (
@@ -972,14 +972,14 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
               onChange={(e) => { setBetText(e.target.value); setBetError(""); }}
               className={`h-11 min-w-0 flex-1 rounded-full px-3.5 font-black tabular-nums outline-none ${
                 perf
-                  ? "bg-[#eceff1] text-[17px] text-[#102027] ring-2 ring-[#102027]/30"
-                  : "bg-black/40 text-[16px] text-white ring-1 ring-white/35 placeholder:text-white/45"
+                  ? "bg-[#eceff1] text-[1.0625rem] text-[#102027] ring-2 ring-[#102027]/30"
+                  : "bg-black/40 text-[1rem] text-white ring-1 ring-white/35 placeholder:text-white/45"
               }`}
             />
             <button
               type="button"
               aria-label="入力した賭け点で配る"
-              className={`rounded-2xl bg-[#6a1b9a] px-5 py-3 font-black text-white ${perf ? "text-[20px]" : "text-[18px]"}`}
+              className={`rounded-2xl bg-[#6a1b9a] px-5 py-3 font-black text-white ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}
               onClick={() => {
                 const t = betText.replace(/[,，\s]/g, "");
                 const v = Number(t);
@@ -1006,7 +1006,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
               disabled={s.points < b}
               className={`flex-1 rounded-2xl py-4 font-black text-white ${
                 s.points < b ? "bg-[#90a4ae]" : "bg-[#6a1b9a]"
-              } ${perf ? "text-[22px]" : "text-[20px]"}`}
+              } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
               onClick={() => deal(b)}
             >
               {b}点賭ける
@@ -1018,14 +1018,14 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button" aria-label="カードを1枚引く（ヒット）"
-            className={`flex-1 rounded-2xl bg-[#0277bd] py-4 font-black text-white ${perf ? "text-[22px]" : "text-[20px]"}`}
+            className={`flex-1 rounded-2xl bg-[#0277bd] py-4 font-black text-white ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
             onClick={hit}
           >
             ヒット
           </button>
           <button
             type="button" aria-label="引かずに止める（スタンド）"
-            className={`flex-1 rounded-2xl bg-[#2e7d32] py-4 font-black text-white ${perf ? "text-[22px]" : "text-[20px]"}`}
+            className={`flex-1 rounded-2xl bg-[#2e7d32] py-4 font-black text-white ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
             onClick={dealerPlay}
           >
             スタンド
@@ -1035,7 +1035,7 @@ export function BlackjackGame({ perf, power, fee, onFinish }: CardGameProps) {
             disabled={s.mine.length !== 2 || s.points < s.bet}
             className={`flex-1 rounded-2xl py-4 font-black text-white ${
               s.mine.length === 2 && s.points >= s.bet ? "bg-[#c62828]" : "bg-[#90a4ae]"
-            } ${perf ? "text-[22px]" : "text-[20px]"}`}
+            } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
             onClick={doubleDown}
           >
             ダブル

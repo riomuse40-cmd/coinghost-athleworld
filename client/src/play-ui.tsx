@@ -704,15 +704,15 @@ export function PlayScreen(props: PlayScreenProps) {
     >
       <div className="cg-short-inner mx-auto w-full max-w-3xl px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className={`${perf ? "text-[30px]" : "text-[26px]"} font-black leading-tight`}>
+          <h2 className={`${perf ? "text-[1.875rem]" : "text-[1.625rem]"} font-black leading-tight`}>
             遊び広場
           </h2>
-          <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#102027] text-[20px] text-white" : "bg-white/15 text-[18px]"}`}>
+          <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#102027] text-[1.25rem] text-white" : "bg-white/15 text-[1.125rem]"}`}>
             コイン {props.purseText}枚
           </span>
           {/* cg-no-earn-display: plaza header shows the
               purse total only, no session earned amount */}
-          <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#f9a825] text-[18px] text-[#263238]" : "bg-[#f9a825] text-[16px] text-[#263238]"}`}>
+          <span className={`rounded-full px-3 py-1 font-black tabular-nums ${perf ? "bg-[#f9a825] text-[1.125rem] text-[#263238]" : "bg-[#f9a825] text-[1rem] text-[#263238]"}`}>
             レート {props.playRating}（{playLeague(props.playRating)}）
             ・{props.playWins}勝{props.playLosses}敗{props.playDraws}分
             {props.playStreak >= 2 ? `・${props.playStreak}連勝中` : ""}
@@ -722,7 +722,7 @@ export function PlayScreen(props: PlayScreenProps) {
             <button
               type="button"
               aria-label="集いの広間へ戻る"
-              className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#37474f] text-[19px] text-white" : "bg-white/15 text-[17px] text-white"}`}
+              className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#37474f] text-[1.1875rem] text-white" : "bg-white/15 text-[1.0625rem] text-white"}`}
               onClick={props.onClose}
             >
               広間へ戻る
@@ -732,7 +732,7 @@ export function PlayScreen(props: PlayScreenProps) {
             <button
               type="button"
               aria-label="途中でやめる（参加費は戻らず、報酬もなし）"
-              className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#37474f] text-[19px] text-white" : "bg-white/15 text-[17px] text-white"}`}
+              className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#37474f] text-[1.1875rem] text-white" : "bg-white/15 text-[1.0625rem] text-white"}`}
               onClick={() => setQuitAsk(true)}
             >
               やめる
@@ -740,11 +740,11 @@ export function PlayScreen(props: PlayScreenProps) {
           )}
           {session && quitAsk && (
             <>
-              <span className="text-[16px] font-black">参加費は戻らないよ。本当にやめる？</span>
+              <span className="text-[1rem] font-black">参加費は戻らないよ。本当にやめる？</span>
               <button
                 type="button"
                 aria-label="本当にやめて遊び広場へ戻る"
-                className="rounded-full bg-[#c62828] px-4 py-2 text-[17px] font-black text-white"
+                className="rounded-full bg-[#c62828] px-4 py-2 text-[1.0625rem] font-black text-white"
                 onClick={() => {
                   gateRef.current.cancel(sessionRef.current);
                   setSession(null); setQuitAsk(false);
@@ -755,7 +755,7 @@ export function PlayScreen(props: PlayScreenProps) {
               <button
                 type="button"
                 aria-label="やめずに続ける"
-                className={`rounded-full px-4 py-2 text-[17px] font-black ${perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"}`}
+                className={`rounded-full px-4 py-2 text-[1.0625rem] font-black ${perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"}`}
                 onClick={() => setQuitAsk(false)}
               >
                 続ける
@@ -771,13 +771,13 @@ export function PlayScreen(props: PlayScreenProps) {
                 className={`mt-3 rounded-2xl p-4 text-center ${perf ? "bg-[#fff8e1] text-[#102027] ring-2 ring-[#f9a825]" : `mini-result text-[#263238] ${result.rewardLog > result.feeLog ? "mini-result-win" : ""}`}`}
                 role="status"
               >
-                <div className="text-[20px] font-black">
+                <div className="text-[1.25rem] font-black">
                   {result.note}{result.best ? " ベスト更新！" : ""}
                 </div>
-                <div className="mt-1 text-[18px] font-bold tabular-nums">
+                <div className="mt-1 text-[1.125rem] font-bold tabular-nums">
                   得点 {result.score.toLocaleString("ja-JP")} ・ 参加費 {fmtLog10(result.feeLog)}枚
                 </div>
-                <div className={`relative text-[30px] font-black leading-tight ${
+                <div className={`relative text-[1.875rem] font-black leading-tight ${
                   result.rewardLog > result.feeLog
                     ? "dopa-pop text-[#e65100]" : "text-[#607d8b]"
                 }`}>
@@ -787,7 +787,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         style={{
                           left: `${(i * 61) % 100}%`,
                           animationDelay: `${(i % 5) * 0.13}s`,
-                          fontSize: 15 + (i % 3) * 7,
+                          fontSize: `${(15 + (i % 3) * 7) / 16}rem`,
                           color: "#f9a825",
                         }}>★</span>
                     ))}
@@ -799,25 +799,25 @@ export function PlayScreen(props: PlayScreenProps) {
                         ? "参加費が全額戻った"
                         : "参加費の一部が戻った"}
                 </div>
-                <div className="text-[22px] font-black tabular-nums">
+                <div className="text-[1.375rem] font-black tabular-nums">
                   戻ったコイン {result.rewardLog < 0
                     ? "0" : fmtLog10(result.rewardLog)}枚
                 </div>
-                <div className="text-[16px] font-bold tabular-nums opacity-75">
+                <div className="text-[1rem] font-bold tabular-nums opacity-75">
                   コイン合計 {props.purseText}枚
                 </div>
                 {result.matchText && (
-                  <div className="text-[19px] font-black text-[#2e7d32]">{result.matchText}</div>
+                  <div className="text-[1.1875rem] font-black text-[#2e7d32]">{result.matchText}</div>
                 )}
                 {result.rankText && (
-                  <div className="text-[17px] font-black">{result.rankText}</div>
+                  <div className="text-[1.0625rem] font-black">{result.rankText}</div>
                 )}
                 {failedSubmit && failedSubmit.seq === result.seq && (
                   <button
                     type="button"
                     aria-label="オンライン登録をもう一度送る（コインは増減しない）"
                     disabled={sending}
-                    className="mt-2 rounded-2xl bg-[#37474f] px-6 py-2.5 text-[18px] font-black text-white active:scale-[0.98] disabled:opacity-40"
+                    className="mt-2 rounded-2xl bg-[#37474f] px-6 py-2.5 text-[1.125rem] font-black text-white active:scale-[0.98] disabled:opacity-40"
                     onClick={() => void submitScore(
                       failedSubmit.kind, failedSubmit.score, failedSubmit.seq)}
                   >
@@ -828,7 +828,7 @@ export function PlayScreen(props: PlayScreenProps) {
                   type="button"
                   aria-label={`同じ参加費${fmtLog10(result.feeLog)}枚でもう1回${def.name}を始める`}
                   disabled={props.purseLog < result.feeLog}
-                  className={`mt-2 rounded-2xl bg-[#f57c00] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[23px]" : "text-[21px]"}`}
+                  className={`mt-2 rounded-2xl bg-[#f57c00] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[1.4375rem]" : "text-[1.3125rem]"}`}
                   onClick={() => {
                     if ((PLAY_FEES_LOG as number[]).includes(result.feeLog))
                       setFee(result.feeLog);
@@ -846,12 +846,12 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="ギャンブルホールへ行く（遊び広場とは別の独立した賭け場）"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "border-4 border-[#102027] bg-[#c62828] text-[23px] text-white" : "bg-[linear-gradient(120deg,#5d0000_0%,#8e0000_38%,#c62828_68%,#ef6c00_100%)] text-[22px] text-white ring-2 ring-[#c9a227]/80"
+                  perf ? "border-4 border-[#102027] bg-[#c62828] text-[1.4375rem] text-white" : "bg-[linear-gradient(120deg,#5d0000_0%,#8e0000_38%,#c62828_68%,#ef6c00_100%)] text-[1.375rem] text-white ring-2 ring-[#c9a227]/80"
                 }`}
                 onClick={() => props.onOpenGamble?.()}
               >
                 ギャンブルホールへ
-                <span className={`block font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
+                <span className={`block font-bold ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"}`}>
                   遊び広場とは別に独立。メインスロットは777で777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍・斜め3連で2倍。他の台も連勝ボーナスで跳ねる
                 </span>
               </button>
@@ -859,12 +859,12 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="討伐戦（武器で戦う防衛戦・ボス討伐・剣戟アリーナ）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[21px] text-white" : "bg-[linear-gradient(120deg,#2a0a4a_0%,#4a148c_55%,#6a1b9a_100%)] text-[20px] text-white ring-2 ring-[#c9a227]/70"
+                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[1.3125rem] text-white" : "bg-[linear-gradient(120deg,#2a0a4a_0%,#4a148c_55%,#6a1b9a_100%)] text-[1.25rem] text-white ring-2 ring-[#c9a227]/70"
                 }`}
                 onClick={() => { setCategory("pve"); setTab("defense"); setResult(null); }}
               >
                 討伐戦（武器で戦う）
-                <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
+                <span className={`block font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}>
                   防衛戦・ボス討伐・剣戟アリーナ（持っている武器が使える）
                 </span>
               </button>
@@ -872,12 +872,12 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="勝負アリーナ（機械と直接対決するエアホッケー・バッティング・キック対決・ボクシング）を見る"
                 className={`col-span-2 rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "border-4 border-[#102027] bg-[#ad1457] text-[21px] text-white" : "bg-[linear-gradient(120deg,#2a0a4a_0%,#6a1b9a_34%,#ad1457_68%,#ef6c00_100%)] text-[20px] text-white ring-2 ring-[#c9a227]/80"
+                  perf ? "border-4 border-[#102027] bg-[#ad1457] text-[1.3125rem] text-white" : "bg-[linear-gradient(120deg,#2a0a4a_0%,#6a1b9a_34%,#ad1457_68%,#ef6c00_100%)] text-[1.25rem] text-white ring-2 ring-[#c9a227]/80"
                 }`}
                 onClick={() => { setCategory("versus"); setTab("airhockey"); setResult(null); }}
               >
                 勝負アリーナ
-                <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
+                <span className={`block font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}>
                   エアホッケー・バッティング・キック対決・ボクシング（機械が本気で相手）
                 </span>
               </button>
@@ -885,13 +885,13 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="コイン道具屋へ（コインで買える道具を見る）"
                 className={`rounded-2xl px-3 py-3 text-left font-black leading-tight ${
-                  perf ? "border-4 border-[#102027] bg-[#f9a825] text-[20px] text-[#263238]" : "bg-[linear-gradient(140deg,#ffe082_0%,#f9a825_60%,#ef6c00_100%)] text-[19px] text-[#263238] ring-2 ring-[#c9a227]/80"
+                  perf ? "border-4 border-[#102027] bg-[#f9a825] text-[1.25rem] text-[#263238]" : "bg-[linear-gradient(140deg,#ffe082_0%,#f9a825_60%,#ef6c00_100%)] text-[1.1875rem] text-[#263238] ring-2 ring-[#c9a227]/80"
                 }`}
                 onClick={() => document.getElementById("play-shop")
                   ?.scrollIntoView({ behavior: "smooth", block: "start" })}
               >
                 コイン道具屋
-                <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
+                <span className={`block font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}>
                   コインで買える道具 公開中{PLAY_PUBLISHED.size}種×12段階
                 </span>
               </button>
@@ -899,13 +899,13 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-label="超高額コレクションへ（無量大数級のコインで買える宝物を見る）"
                 className={`rounded-2xl px-2 py-3 text-left font-black leading-tight ${
-                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[18px] text-white" : "bg-[linear-gradient(140deg,#2a0a4a_0%,#4a148c_60%,#7b1fa2_100%)] text-[16.5px] text-white ring-2 ring-[#c9a227]/70"
+                  perf ? "border-4 border-[#102027] bg-[#4a148c] text-[1.125rem] text-white" : "bg-[linear-gradient(140deg,#2a0a4a_0%,#4a148c_60%,#7b1fa2_100%)] text-[1.0312rem] text-white ring-2 ring-[#c9a227]/70"
                 }`}
                 onClick={() => document.getElementById("play-collection")
                   ?.scrollIntoView({ behavior: "smooth", block: "start" })}
               >
                 <span className="whitespace-nowrap">超高額コレクション</span>
-                <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"}`}>
+                <span className={`block font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}>
                   無量大数〜無量大数^4級の宝物（{props.ownedPlayCollection.length}/{PLAY_COLLECTION.length}所持）
                 </span>
               </button>
@@ -923,7 +923,7 @@ export function PlayScreen(props: PlayScreenProps) {
                     category === c.id
                       ? "bg-[#2e7d32] text-white"
                       : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
-                  } ${perf ? "text-[19px]" : "text-[16.5px]"}`}
+                  } ${perf ? "text-[1.1875rem]" : "text-[1.0312rem]"}`}
                   onClick={() => setCategory(c.id)}
                 >
                   {c.name}
@@ -948,7 +948,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         : "bg-[linear-gradient(150deg,#ffe082_0%,#f9a825_65%,#ef6c00_100%)] text-[#263238] ring-2 ring-[#c9a227]"
                       : perf ? "bg-[#eceff1] text-[#102027] ring-2 ring-[#102027]/40"
                         : "bg-[linear-gradient(165deg,rgba(255,255,255,0.16)_0%,rgba(255,255,255,0.07)_100%)] text-white ring-1 ring-[#c9a227]/40"
-                  } ${perf ? "text-[19px]" : "text-[15.5px] sm:text-[17px]"}`}
+                  } ${perf ? "text-[1.1875rem]" : "text-[0.9688rem] sm:text-[1.0625rem]"}`}
                   onClick={() => {
                   setTab(k.kind); setResult(null);
                   window.setTimeout(() => document
@@ -956,7 +956,7 @@ export function PlayScreen(props: PlayScreenProps) {
                     ?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
                 }}
                 >
-                  <span aria-hidden className={`block ${perf ? "text-[22px]" : "text-[20px] leading-none"}`}>
+                  <span aria-hidden className={`block ${perf ? "text-[1.375rem]" : "text-[1.25rem] leading-none"}`}>
                     {KIND_SYMBOL[k.kind] ?? "★"}
                   </span>
                   <span className="block [word-break:keep-all]">
@@ -967,11 +967,11 @@ export function PlayScreen(props: PlayScreenProps) {
                     : k.kind === "dice" ? "ダイス"
                     : k.name.replace("星屑", "").replace("星", "")}
                   </span>
-                  <span className={`hidden font-bold sm:block ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
+                  <span className={`hidden font-bold sm:block ${perf ? "text-[0.9375rem]" : "text-[0.8438rem]"} opacity-80`}>
                     {k.tagline}
                   </span>
                   {k.kind === playFeaturedKind() && (
-                    <span className="mt-0.5 block rounded-full bg-[#c62828] px-1 py-px text-[12px] font-black text-white">
+                    <span className="mt-0.5 block rounded-full bg-[#c62828] px-1 py-px text-[0.75rem] font-black text-white">
                       今日のおすすめ 報酬1.25倍
                     </span>
                   )}
@@ -984,7 +984,7 @@ export function PlayScreen(props: PlayScreenProps) {
             </div>
             {["defense", "boss", "danmaku", "sniper", "slash"].includes(tab) && (
               <div
-                className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}
+                className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[1.125rem] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[1.0312rem]"}`}
                 role="status"
               >
                 武器は2つまで持てる。手に持つ {weaponById(props.equippedWeapon).name}
@@ -996,15 +996,15 @@ export function PlayScreen(props: PlayScreenProps) {
                 未所持の武器は討伐戦では使えない
               </div>
             )}
-            <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>
+            <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"} opacity-85`}>
               ベスト {((props.playBest[tab] ?? 0)).toLocaleString("ja-JP")}点 ・
               遊んだ回数 {props.playPlays[tab] ?? 0}回 ・
               報酬は得点次第で最大 参加費×{PLAY_MAX_MULT}
             </p>
-            <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-85`}>
+            <p className={`mt-1 font-bold tabular-nums ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"} opacity-85`}>
               広場の記録：合計 {totalPlays}回 ・ 称号「{playTitle}」
             </p>
-            <div className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[18px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[16.5px]"}`}>
+            <div className={`mt-2 rounded-2xl p-3 font-black leading-snug ${perf ? "bg-[#fff8e1] text-[1.125rem] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/20 text-[1.0312rem]"}`}>
               対戦：ライバルより高得点で勝ち。勝てば報酬アップ＆レート上昇、
               連勝でさらにボーナス（最大+16%）、負ければレート下降。
               いまのレート {props.playRating}（{playLeague(props.playRating)}）
@@ -1022,20 +1022,20 @@ export function PlayScreen(props: PlayScreenProps) {
                       rivalLevel === l.id
                         ? "bg-[#c62828] text-white"
                         : perf ? "bg-white text-[#102027] ring-2 ring-[#90a4ae]" : "bg-white/15 text-white"
-                    } ${perf ? "text-[19px]" : "text-[16.5px]"}`}
+                    } ${perf ? "text-[1.1875rem]" : "text-[1.0312rem]"}`}
                     onClick={() => setRivalLevel(l.id)}
                   >
                     {l.name} 約{Math.round(PLAY_RIVAL_TARGET[tab] * l.targetMul * playRivalRatingFactor(props.playRating)).toLocaleString("ja-JP")}点
                   </button>
                 ))}
               </div>
-              <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+              <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-85`}>
                 普通はオンラインの狐のベスト記録が相手（いなければ機械・普通）。
                 強い・最強の機械に勝つと報酬1.2倍・1.3倍とレートも大きく上がる。機械の調子で目標は毎回少しぶれる
               </p>
             </div>
             <div className="mt-3">
-              <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>参加費</div>
+              <div className={`font-black ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}>参加費</div>
               <div className="mt-1 flex flex-wrap gap-2">
                 {PLAY_FEES_LOG.filter((f, i) =>
                   f <= props.purseLog || fee === f ||
@@ -1050,7 +1050,7 @@ export function PlayScreen(props: PlayScreenProps) {
                       fee === f
                         ? "bg-[#2e7d32] text-white"
                         : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
-                    } ${perf ? "text-[20px]" : "text-[18px]"}`}
+                    } ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}
                     onClick={() => { setFee(f); setAllInAsk(false); }}
                   >
                     {fmtLog10(f)}枚
@@ -1064,7 +1064,7 @@ export function PlayScreen(props: PlayScreenProps) {
                     fee === "all"
                       ? "bg-[#c62828] text-white"
                       : perf ? "bg-[#ffcdd2] text-[#b71c1c]" : "bg-[#c62828]/35 text-[#ffcdd2]"
-                  } ${perf ? "text-[20px]" : "text-[18px]"}`}
+                  } ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}
                   onClick={() => { setFee("all"); setAllInAsk(false); }}
                 >
                   全ベット
@@ -1076,7 +1076,7 @@ export function PlayScreen(props: PlayScreenProps) {
                   role="alertdialog"
                   aria-label="全ベットの確認"
                 >
-                  <p className={`font-black leading-snug ${perf ? "text-[21px]" : "text-[19px]"}`}>
+                  <p className={`font-black leading-snug ${perf ? "text-[1.3125rem]" : "text-[1.1875rem]"}`}>
                     所持コイン全部 {props.purseText}枚を
                     {def.name}の参加費にするよ。
                     得点が低ければ、コインはほぼ0枚になる。
@@ -1086,7 +1086,7 @@ export function PlayScreen(props: PlayScreenProps) {
                     <button
                       type="button"
                       aria-label={`本当に全ベットで${def.name}を始める`}
-                      className={`flex-1 rounded-2xl bg-[#c62828] py-4 font-black text-white ${perf ? "text-[24px]" : "text-[21px]"}`}
+                      className={`flex-1 rounded-2xl bg-[#c62828] py-4 font-black text-white ${perf ? "text-[1.5rem]" : "text-[1.3125rem]"}`}
                       onClick={() => start()}
                     >
                       本当に全ベットする
@@ -1094,7 +1094,7 @@ export function PlayScreen(props: PlayScreenProps) {
                     <button
                       type="button"
                       aria-label="全ベットをやめる"
-                      className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[21px] text-white" : "bg-white/15 text-[19px] text-white"}`}
+                      className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[1.3125rem] text-white" : "bg-white/15 text-[1.1875rem] text-white"}`}
                       onClick={() => setAllInAsk(false)}
                     >
                       やめる
@@ -1114,7 +1114,7 @@ export function PlayScreen(props: PlayScreenProps) {
                       : fee === "all"
                         ? "bg-[#c62828] text-white active:scale-[0.99]"
                         : "bg-[#f57c00] text-white active:scale-[0.99]"
-                  } ${perf ? "text-[26px]" : "text-[23px]"}`}
+                  } ${perf ? "text-[1.625rem]" : "text-[1.4375rem]"}`}
                   onClick={() => start()}
                 >
                   {fee === "all"
@@ -1126,7 +1126,7 @@ export function PlayScreen(props: PlayScreenProps) {
                       : `参加費 ${fmtLog10(fee)}枚で${def.name}を始める`}
                 </button>
               )}
-              <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+              <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
                 途中でやめると参加費は戻らない。{props.rebirthUnlocked ? "道具は転生しても残る" : "道具は消えない"}
               </p>
             </div>
@@ -1135,7 +1135,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 type="button"
                 aria-expanded={rankOpen}
                 aria-label={`${def.name}のオンラインランキングを${rankOpen ? "閉じる" : "開く"}`}
-                className={`w-full text-left font-black ${perf ? "text-[19px]" : "text-[17px]"}`}
+                className={`w-full text-left font-black ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}
                 onClick={() => setRankOpen((v) => !v)}
               >
                 オンライン対戦ランキング（{def.name}）
@@ -1154,7 +1154,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         key={e.rank}
                         className={`flex items-baseline gap-2 rounded-xl px-3 py-1.5 font-bold tabular-nums ${
                           e.isMe ? "bg-[#f9a825] text-[#263238]" : ""
-                        } ${perf ? "text-[18px]" : "text-[16px]"}`}
+                        } ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}
                       >
                         <span className="w-10 shrink-0 font-black">{e.rank}位</span>
                         <span className="min-w-0 flex-1 truncate">
@@ -1164,13 +1164,13 @@ export function PlayScreen(props: PlayScreenProps) {
                       </li>
                     ))}
                     {ranking.myRank > 10 && (
-                      <li className={`px-3 py-1 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
+                      <li className={`px-3 py-1 font-bold ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"}`}>
                         あなたは{ranking.myRank}位。上の人を抜かそう
                       </li>
                     )}
                   </ol>
                 ) : (
-                  <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
+                  <p className={`mt-2 font-bold ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"}`}>
                     {!props.onlineEnabled
                       ? "オンラインがオフのためランキングは表示できない"
                       : rankFetch && rankFetch.kind === tab
@@ -1187,7 +1187,7 @@ export function PlayScreen(props: PlayScreenProps) {
                 <button
                   type="button"
                   aria-label={`${def.name}のランキングを更新する`}
-                  className={`mt-2 rounded-full px-4 py-1.5 font-black ${perf ? "bg-[#37474f] text-[16px] text-white" : "bg-white/15 text-[15px] text-white"}`}
+                  className={`mt-2 rounded-full px-4 py-1.5 font-black ${perf ? "bg-[#37474f] text-[1rem] text-white" : "bg-white/15 text-[0.9375rem] text-white"}`}
                   onClick={() => void fetchRanking(tab)}
                 >
                   ランキングを更新
@@ -1196,7 +1196,7 @@ export function PlayScreen(props: PlayScreenProps) {
             </div>
 
             <div className="mt-4" id="play-shop">
-              <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>
+              <div className={`font-black ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}>
                 コイン道具屋（コインで買う道具・いま：{gear.name} 強さ{gear.power}）
               </div>
               {(() => {
@@ -1214,14 +1214,14 @@ export function PlayScreen(props: PlayScreenProps) {
                       ? `${def.name}の道具を買えるだけ一気に買う（${affordable.length}個まで）`
                       : `${def.name}の道具はまだ買えない`}
                     disabled={affordable.length === 0}
-                    className={`mt-2 w-full rounded-2xl bg-[#f9a825] py-3 font-black tabular-nums text-[#263238] active:scale-[0.99] disabled:opacity-40 ${perf ? "text-[21px]" : "text-[19px]"}`}
+                    className={`mt-2 w-full rounded-2xl bg-[#f9a825] py-3 font-black tabular-nums text-[#263238] active:scale-[0.99] disabled:opacity-40 ${perf ? "text-[1.3125rem]" : "text-[1.1875rem]"}`}
                     onClick={() => props.onBuyGearAll(tab)}
                   >
                     買えるだけ一気に買う（残り{unowned.length}個）
                   </button>
                 );
               })()}
-              <p className={`mt-1 font-bold leading-snug ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
+              <p className={`mt-1 font-bold leading-snug ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"} opacity-90`}>
                 いまの効果：{gearEffectText(tab, gear.power)}
                 ・報酬+{(gear.power * 1).toFixed(0)}%
                 （道具の強さ1ごとに報酬+1%、ボーナス合計は上限1.3倍）
@@ -1251,14 +1251,14 @@ export function PlayScreen(props: PlayScreenProps) {
                         else props.onBuyGear(g.id);
                       }}
                     >
-                      <span className={`block font-black leading-tight ${perf ? "text-[20px]" : "text-[18px]"}`}>
+                      <span className={`block font-black leading-tight ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
                         {g.name}
                         {equipped ? "（装備中）" : ""}
                       </span>
-                      <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+                      <span className={`block font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-85`}>
                         {g.desc}
                       </span>
-                      <span className={`mt-1 block font-black leading-snug ${perf ? "text-[16.5px]" : "text-[15px]"}`}>
+                      <span className={`mt-1 block font-black leading-snug ${perf ? "text-[1.0312rem]" : "text-[0.9375rem]"}`}>
                         強さ{g.power}・効果：{gearEffectText(g.kind, g.power)}
                         ・報酬+{(g.power * 1).toFixed(0)}%
                         {equipped
@@ -1273,7 +1273,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         owned ? "bg-black/15"
                         : afford ? "bg-[#f9a825] text-[#263238]"
                         : "bg-black/20"
-                      } ${perf ? "text-[19px]" : "text-[17px]"}`}>
+                      } ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}>
                         {owned ? (equipped ? "使っている" : "持ち替える")
                           : afford ? `買う ${fmtShort(g.price)}枚`
                           : `${fmtShort(g.price)}枚（あと${fmtShort(g.price - props.coins)}枚）`}
@@ -1285,7 +1285,7 @@ export function PlayScreen(props: PlayScreenProps) {
             </div>
 
             <div className="mt-4" id="play-collection">
-              <div className={`font-black ${perf ? "text-[19px]" : "text-[17px]"}`}>
+              <div className={`font-black ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}>
                 超高額コレクション（無量大数級のコインで買う宝物・
                 {props.ownedPlayCollection.length}/{PLAY_COLLECTION.length}所持・
                 報酬+{props.ownedPlayCollection.length * 3}%）
@@ -1310,17 +1310,17 @@ export function PlayScreen(props: PlayScreenProps) {
                       } ${!owned && !afford ? "opacity-60" : ""}`}
                       onClick={() => props.onBuyCollection(c.id)}
                     >
-                      <span className={`block font-black leading-tight ${perf ? "text-[20px]" : "text-[18px]"}`}>
+                      <span className={`block font-black leading-tight ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
                         {c.name}{owned ? "（所持）" : ""}
                       </span>
-                      <span className={`block font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+                      <span className={`block font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-85`}>
                         {c.desc}{props.rebirthUnlocked ? "・転生しても残る" : ""}
                       </span>
                       <span className={`mt-1 inline-block rounded-full px-3 py-1 font-black tabular-nums ${
                         owned ? "bg-white/20"
                         : afford ? "bg-[#f9a825] text-[#263238]"
                         : "bg-black/20"
-                      } ${perf ? "text-[19px]" : "text-[17px]"}`}>
+                      } ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}>
                         {owned ? "手に入れた"
                           : afford ? `買う ${fmtShort(c.price)}枚`
                           : `${fmtShort(c.price)}枚（あと${fmtShort(c.price - props.coins)}枚）`}
@@ -1333,13 +1333,13 @@ export function PlayScreen(props: PlayScreenProps) {
 
             <details className={`mt-4 rounded-2xl p-3 ${perf ? "bg-[#fff8e1] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/15"}`}>
               <summary
-                className={`cursor-pointer font-black ${perf ? "text-[19px]" : "text-[17px]"}`}
+                className={`cursor-pointer font-black ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}
                 aria-label="ギャンブル限定アイテム一覧を開く"
               >
                 ギャンブル限定アイテム（{Object.keys(props.gambleItems).length}/{GAMBLE_ITEMS.length}種・
                 報酬+{(Object.keys(props.gambleItems).length * 0.3).toFixed(1)}%）
               </summary>
-              <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+              <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-85`}>
                 ギャンブルで勝ったり高得点を出すと落ちる。売っていない。
                 1種ごとに広場の報酬+0.3%{props.rebirthUnlocked ? "、転生しても残る" : ""}。
                 余った分（2個目から）はコインに交換できる。各1個は残るのでボーナスは減らない
@@ -1347,7 +1347,7 @@ export function PlayScreen(props: PlayScreenProps) {
               <button
                 type="button"
                 aria-label="限定アイテムの余りを全部コインに交換する"
-                className={`mt-2 rounded-full px-4 py-2 font-black ${perf ? "bg-[#f9a825] text-[18px] text-[#263238]" : "bg-[#f9a825] text-[16.5px] text-[#263238]"}`}
+                className={`mt-2 rounded-full px-4 py-2 font-black ${perf ? "bg-[#f9a825] text-[1.125rem] text-[#263238]" : "bg-[#f9a825] text-[1.0312rem] text-[#263238]"}`}
                 onClick={() => props.onExchangeGambleItems()}
               >
                 余りを全部コインに交換
@@ -1362,7 +1362,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         count > 0
                           ? perf ? "bg-white" : "bg-white/15"
                           : "opacity-45"
-                      } ${perf ? "text-[16px]" : "text-[14.5px]"}`}
+                      } ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}
                     >
                       <span className="font-black">
                         [{GAMBLE_RARITIES[item.rarity]}]
@@ -1372,7 +1372,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         <button
                           type="button"
                           aria-label={`${item.name}の余り${count - 1}個をコインに交換する`}
-                          className="ml-2 rounded-full bg-[#2e7d32] px-3 py-1 text-[13.5px] font-black text-white"
+                          className="ml-2 rounded-full bg-[#2e7d32] px-3 py-1 text-[0.8438rem] font-black text-white"
                           onClick={() => props.onExchangeGambleItems(item.id)}
                         >
                           余り{count - 1}個を{fmtLog10(gambleItemValueLog(item.rarity, props.clearedCount) + Math.log10(count - 1))}枚に交換
@@ -1388,7 +1388,7 @@ export function PlayScreen(props: PlayScreenProps) {
         )}
 
         {session && (
-          <p className={`mt-3 rounded-2xl p-3 text-center font-black tabular-nums ${perf ? "bg-[#fff8e1] text-[20px] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/25 text-[18px]"}`} role="status">
+          <p className={`mt-3 rounded-2xl p-3 text-center font-black tabular-nums ${perf ? "bg-[#fff8e1] text-[1.25rem] text-[#102027] ring-2 ring-[#f9a825]" : "bg-[#f9a825]/25 text-[1.125rem]"}`} role="status">
             対戦相手：{session.rival.name}{session.rival.online ? "（オンライン）" : ""}
             ・目標 {session.rival.score.toLocaleString("ja-JP")}点を超えれば勝ち
             （報酬{session.rival.winMul}倍・レート上昇）
@@ -1840,13 +1840,13 @@ function Bar(props: { label: string; value: number; color: string; perf: boolean
   const v = Math.max(0, Math.min(100, props.value));
   return (
     <div className="flex items-center gap-2">
-      <span className={`w-24 shrink-0 font-black ${props.perf ? "text-[18px]" : "text-[16px]"}`}>
+      <span className={`w-24 shrink-0 font-black ${props.perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         {props.label}
       </span>
       <div className={`h-6 flex-1 overflow-hidden rounded-full ${props.perf ? "bg-[#cfd8dc]" : "bg-white/20"}`}>
         <div className="h-full rounded-full" style={{ width: `${v}%`, background: props.color }} />
       </div>
-      <span className={`w-14 shrink-0 text-right font-black tabular-nums ${props.perf ? "text-[18px]" : "text-[16px]"}`}>
+      <span className={`w-14 shrink-0 text-right font-black tabular-nums ${props.perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         {Math.round(v)}
       </span>
     </div>
@@ -2310,7 +2310,7 @@ function FishingGame(props: FishingProps) {
   if (s.phase === "select") {
     return (
       <div className="mt-3">
-        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
           <span>星屑釣り</span>
           <span>潮の星屑 {props.fishShards}個</span>
           <span>参加費 {fmtShort(fee)}枚</span>
@@ -2338,11 +2338,11 @@ function FishingGame(props: FishingProps) {
                     : "bg-white/12 text-white"
               }`}
             >
-              <span className="block text-[16.5px]">{m.name}</span>
+              <span className="block text-[1.0312rem]">{m.name}</span>
             </button>
           ))}
         </div>
-        <p className={`mt-1.5 text-[14px] font-bold ${perf ? "text-[#37474f]" : "text-white/85"}`}>
+        <p className={`mt-1.5 text-[0.875rem] font-bold ${perf ? "text-[#37474f]" : "text-white/85"}`}>
           {(FISH_MODES.find((m) => m.id === mode) as
             typeof FISH_MODES[number]).desc}
           {mode === "shin" && !selBeaten &&
@@ -2365,10 +2365,10 @@ function FishingGame(props: FishingProps) {
                   locked ? "bg-[#455a64] text-white/50"
                     : sp.tier === spotTier ? "bg-[#0277bd] text-white"
                     : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/15 text-white"
-                } ${perf ? "text-[19px]" : "text-[17px]"}`}
+                } ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}
               >
                 {locked ? "？？？" : sp.name}
-                <span className="block text-[14px] font-bold opacity-85">
+                <span className="block text-[0.875rem] font-bold opacity-85">
                   {locked ? "前の釣り場で目標を達成すると開く"
                     : `目標${fishSpotTarget(sp, lv)}点・5匹${lv > 0 ? `・再戦学習${lv}段` : ""}`}
                 </span>
@@ -2376,7 +2376,7 @@ function FishingGame(props: FishingProps) {
             );
           })}
         </div>
-        <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
+        <p className={`mt-2 font-bold ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"} opacity-90`}>
           {spot.desc}。魚は{fishOfTier(spot.tier).map((f) => f.name).join("・")}。
           5匹の合計{effTarget}点で釣り場達成、潮の星屑を持ち帰る
           {rematchLv > 0 ? `。再戦学習${rematchLv}段で合わせの猶予が狭く、魚の引きが強く、目標も上がる` : ""}
@@ -2394,7 +2394,7 @@ function FishingGame(props: FishingProps) {
                 >{def.mark}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-black">{def.name} {lv}段</span>
-                  <span className="block text-[13.5px] font-bold opacity-85">
+                  <span className="block text-[0.8438rem] font-bold opacity-85">
                     {fishUpgradeText(def.id, lv)} → {fishUpgradeText(def.id, lv + 1)}
                   </span>
                 </span>
@@ -2419,7 +2419,7 @@ function FishingGame(props: FishingProps) {
             {FISH_DEFS.map((f) => {
               const count = props.fishDex[f.id] ?? 0;
               return (
-                <div key={f.id} className={`rounded-xl px-2 py-1.5 text-[13.5px] font-bold ${count > 0 ? (perf ? "bg-white" : "bg-white/15") : "opacity-45"}`}>
+                <div key={f.id} className={`rounded-xl px-2 py-1.5 text-[0.8438rem] font-bold ${count > 0 ? (perf ? "bg-white" : "bg-white/15") : "opacity-45"}`}>
                   <span className="font-black" style={{ color: count > 0 ? f.color : undefined }}>
                     {count > 0 ? f.name : "？？？"}
                   </span>
@@ -2444,13 +2444,13 @@ function FishingGame(props: FishingProps) {
             };
             startRound(spotTier);
           }}
-          className={`mt-3 w-full rounded-2xl bg-[#0277bd] py-5 font-black text-white ${perf ? "text-[28px]" : "text-[24px]"}`}
+          className={`mt-3 w-full rounded-2xl bg-[#0277bd] py-5 font-black text-white ${perf ? "text-[1.75rem]" : "text-[1.5rem]"}`}
         >{effMode === "streak"
           ? `${spot.name}から連釣挑戦を始める`
           : effMode === "shin"
             ? `${spot.name}で真剣釣り`
             : `${spot.name}で釣る`}</button>
-        <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+        <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
           投げて待ち、大きく沈んだら合わせ、長押しと離しで糸の張りを保つ。突進と跳躍の予告が出たら緩める。制限150秒
         </p>
       </div>
@@ -2465,12 +2465,12 @@ function FishingGame(props: FishingProps) {
     const carry = run.shards + fishStreakShardBonus(run.wins);
     return (
       <div className="mt-3">
-        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
           <span>連釣挑戦</span>
           <span>{run.wins}連勝</span>
           <span>潮の星屑 {carry}個</span>
         </div>
-        <p className={`mt-3 text-[19px] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
+        <p className={`mt-3 text-[1.1875rem] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
           {run.wins}連勝！ 次は{next.name}
           （目標{fishSpotTarget(next, nextLv)}点・{next.desc}）。
           目標に届かないと連勝は終わり、得点も下がる
@@ -2480,7 +2480,7 @@ function FishingGame(props: FishingProps) {
             type="button"
             aria-label="次の釣り場へ進む"
             onClick={() => startRound(nextTier)}
-            className="w-full rounded-2xl bg-[#0277bd] px-4 py-3.5 text-[20px] font-black text-white active:scale-[0.98]"
+            className="w-full rounded-2xl bg-[#0277bd] px-4 py-3.5 text-[1.25rem] font-black text-white active:scale-[0.98]"
           >
             次の釣り場へ進む（{next.name}）
           </button>
@@ -2499,7 +2499,7 @@ function FishingGame(props: FishingProps) {
               });
               finishRef.current(score, score / 900, note);
             }}
-            className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
+            className={`w-full rounded-2xl px-4 py-3 text-[1.125rem] font-black active:scale-[0.98] ${
               perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
             }`}
           >
@@ -2523,7 +2523,7 @@ function FishingGame(props: FishingProps) {
     : "";
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap items-center gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+      <div className={`flex flex-wrap items-center gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
         {runState.current.mode === "streak" &&
           <span>連釣 {runState.current.wins}連勝中</span>}
         {runState.current.mode === "shin" && <span>真剣釣り</span>}
@@ -2546,7 +2546,7 @@ function FishingGame(props: FishingProps) {
         className="mt-2 w-full rounded-2xl"
         aria-label="釣り場の絵。浮きが大きく沈んだら合わせ、長押しと離しで糸の張りを保ちながら巻き取る"
       />
-      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"} ${warnText ? "text-[#ff5252]" : ""}`} role="status">
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[1.375rem]" : "text-[1.25rem]"} ${warnText ? "text-[#ff5252]" : ""}`} role="status">
         {warnText || s.msg}
       </p>
       {s.phase === "reel" && (
@@ -2558,7 +2558,7 @@ function FishingGame(props: FishingProps) {
               : s.fight.tension >= par.sweetLo && s.fight.tension <= par.sweetHi
                 ? "#ffb300" : "#90caf9"}
           />
-          <p className={`font-bold ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-80`}>
+          <p className={`font-bold ${perf ? "text-[0.9375rem]" : "text-[0.8438rem]"} opacity-80`}>
             張りは{Math.round(par.sweetLo)}〜{Math.round(par.sweetHi)}が適正。満タンが続くと糸が切れ、緩み続けると針が外れる
           </p>
         </div>
@@ -2568,7 +2568,7 @@ function FishingGame(props: FishingProps) {
         aria-label={btnLabel}
         className={`mt-3 w-full touch-none select-none rounded-2xl py-5 font-black text-white ${
           s.phase === "bite" ? "bg-[#e53935]" : "bg-[#0277bd]"
-        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        } ${perf ? "text-[1.75rem]" : "text-[1.5rem]"}`}
         onPointerDown={(e) => { e.preventDefault(); press(); st.current.holding = true; }}
         onPointerUp={() => { st.current.holding = false; }}
         onPointerLeave={() => { st.current.holding = false; }}
@@ -2576,7 +2576,7 @@ function FishingGame(props: FishingProps) {
       >
         {btnLabel}
       </button>
-      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+      <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
         スペースキーでも同じ操作
       </p>
     </div>
@@ -3092,7 +3092,7 @@ function ArcheryGame({ light, perf, power, fee, onFinish }: GameProps) {
   const s = st.current;
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
         <span>星的当て</span>
         <span>矢 {s.arrows}本</span>
         <span>得点 {s.score}</span>
@@ -3105,7 +3105,7 @@ function ArcheryGame({ light, perf, power, fee, onFinish }: GameProps) {
         onPointerMove={aimFromPointer}
         onPointerDown={(e) => { aimFromPointer(e); shoot(); }}
       />
-      <p className={`mt-2 font-bold ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <p className={`mt-2 font-bold ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         的をタップ／クリックで撃つ。金色3倍・風船2倍・星は矢+1、黒い爆弾は-60点。矢印キー＋スペースでも撃てる
       </p>
     </div>
@@ -4016,10 +4016,10 @@ function GolfGame(props: GolfProps) {
     const carry = run.shards + puttStreakShardBonus(run.wins);
     return (
       <div className="mt-3">
-        <div className={`font-black tabular-nums ${perf ? "text-[22px]" : "text-[20px]"}`}>
+        <div className={`font-black tabular-nums ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}>
           連巡り挑戦 {run.wins}連勝中
         </div>
-        <p className={`mt-2 font-bold ${perf ? "text-[18px]" : "text-[16px]"} opacity-90`}>
+        <p className={`mt-2 font-bold ${perf ? "text-[1.125rem]" : "text-[1rem]"} opacity-90`}>
           {s.msg}。持ち点を精算して切り上げると芝の星屑{carry}個を持ち帰る。
           次は{next.name}（目標{puttTargetStrokes(next, nextLv)}打・
           {next.courses.map((ci) => GOLF_COURSES[ci]?.name).join("、")}）。
@@ -4029,13 +4029,13 @@ function GolfGame(props: GolfProps) {
           type="button"
           aria-label={`次の巡り${next.name}へ進む`}
           onClick={() => startTour(nextTier)}
-          className={`mt-3 w-full rounded-2xl bg-[#2e7d32] py-5 font-black text-white ${perf ? "text-[26px]" : "text-[23px]"}`}
+          className={`mt-3 w-full rounded-2xl bg-[#2e7d32] py-5 font-black text-white ${perf ? "text-[1.625rem]" : "text-[1.4375rem]"}`}
         >次の巡りへ進む（{next.name}）</button>
         <button
           type="button"
           aria-label={`いま切り上げて芝の星屑${carry}個を持ち帰る`}
           onClick={() => { s.done = true; settleStreak(); }}
-          className={`mt-2 w-full rounded-2xl bg-[#f57c00] py-5 font-black text-white ${perf ? "text-[26px]" : "text-[23px]"}`}
+          className={`mt-2 w-full rounded-2xl bg-[#f57c00] py-5 font-black text-white ${perf ? "text-[1.625rem]" : "text-[1.4375rem]"}`}
         >持ち点を精算して切り上げる（芝の星屑{carry}個）</button>
       </div>
     );
@@ -4043,7 +4043,7 @@ function GolfGame(props: GolfProps) {
   if (s.phase === "select") {
     return (
       <div className="mt-3">
-        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+        <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
           <span>星屑パット</span>
           <span>芝の星屑 {props.puttShards}個</span>
           <span>参加費 {fmtShort(fee)}枚</span>
@@ -4064,11 +4064,11 @@ function GolfGame(props: GolfProps) {
               className={`rounded-2xl px-2 py-3 font-black ${
                 mode === m.id ? "bg-[#f57c00] text-white"
                   : "bg-white/15 text-white"
-              } ${perf ? "text-[19px]" : "text-[17px]"}`}
+              } ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}
             >{m.name}</button>
           ))}
         </div>
-        <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
+        <p className={`mt-2 font-bold ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"} opacity-90`}>
           {PUTT_MODES.find((m) => m.id === mode)?.desc}
           {mode === "shin" && tourTier > props.puttBestTier
             ? "。選んだ巡りはまだ達成していないので一巡りになる" : ""}
@@ -4088,14 +4088,14 @@ function GolfGame(props: GolfProps) {
                   locked ? "bg-[#455a64] text-white/50"
                     : t.tier === tourTier ? "bg-[#2e7d32] text-white"
                     : "bg-white/15 text-white"
-                } ${perf ? "text-[19px]" : "text-[17px]"}`}
+                } ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}
               >
                 {locked ? "？？？" : t.name}
-                <span className="block text-[14px] font-bold opacity-85">
+                <span className="block text-[0.875rem] font-bold opacity-85">
                   {locked ? "前の巡りを達成すると開く"
                     : `目標${puttTargetStrokes(t, lv + (effMode === "shin" ? 1 : 0))}打・基準${puttParTotal(t)}打${lv > 0 ? `・再戦学習${lv}段` : ""}`}
                 </span>
-                <span className="block text-[13px] font-bold opacity-75">
+                <span className="block text-[0.8125rem] font-bold opacity-75">
                   {locked ? "？？？"
                     : t.courses.map((ci) => GOLF_COURSES[ci]?.name).join("・")}
                 </span>
@@ -4103,13 +4103,13 @@ function GolfGame(props: GolfProps) {
             );
           })}
         </div>
-        <p className={`mt-2 font-bold ${perf ? "text-[17px]" : "text-[15.5px]"} opacity-90`}>
+        <p className={`mt-2 font-bold ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"} opacity-90`}>
           {tour.desc}。3ホール合計{target}打以内で巡り達成、芝の星屑を持ち帰る
           {rematchEff > 0 ? `。再戦学習${rematchEff}段で傾斜と芝の目が強く、カップが小さい` : ""}
           {effMode === "streak" ? "。勝てば次の巡りへ進むか切り上げるか選べる" : ""}
           {effMode === "shin" ? "。真剣巡りは芝の星屑1.5倍、得点は割り引かれる" : ""}
         </p>
-        <p className={`mt-1 font-bold ${perf ? "text-[15px]" : "text-[14px]"} opacity-80`}>
+        <p className={`mt-1 font-bold ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"} opacity-80`}>
           永続強化と道具が強いほど広場の得点は割り引かれる。強化は巡りの達成と芝の星屑に効く
         </p>
         <div className="mt-2 grid gap-1.5">
@@ -4124,7 +4124,7 @@ function GolfGame(props: GolfProps) {
                 >{def.mark}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-black">{def.name} 段階{lv}</span>
-                  <span className="block text-[13.5px] font-bold opacity-85">
+                  <span className="block text-[0.8438rem] font-bold opacity-85">
                     {puttUpgradeText(def.id, lv)} → {puttUpgradeText(def.id, lv + 1)}
                   </span>
                 </span>
@@ -4151,11 +4151,11 @@ function GolfGame(props: GolfProps) {
             };
             startTour(tourTier);
           }}
-          className={`mt-3 w-full rounded-2xl bg-[#2e7d32] py-5 font-black text-white ${perf ? "text-[28px]" : "text-[24px]"}`}
+          className={`mt-3 w-full rounded-2xl bg-[#2e7d32] py-5 font-black text-white ${perf ? "text-[1.75rem]" : "text-[1.5rem]"}`}
         >{effMode === "streak" ? `${tour.name}から連巡り挑戦`
           : effMode === "shin" ? `${tour.name}で真剣巡り`
           : `${tour.name}を始める`}</button>
-        <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+        <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
           方向を決めて長押しで溜め、離して打つ。風・芝・傾斜・芝の目はホールごとに変わる。制限150秒
         </p>
       </div>
@@ -4174,7 +4174,7 @@ function GolfGame(props: GolfProps) {
   const condChips = puttCondChips(s.cond, baseExtras.slopeDeg, baseExtras.grainDeg);
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-black tabular-nums ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-black tabular-nums ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         {effMode === "streak" &&
           <span>連巡り{streakRun.current.wins}連勝中</span>}
         {effMode === "shin" && <span>真剣巡り</span>}
@@ -4198,7 +4198,7 @@ function GolfGame(props: GolfProps) {
         onPointerDown={aimFromPointer}
         onPointerMove={(e) => { if (e.buttons > 0) aimFromPointer(e); }}
       />
-      <p className={`mt-1.5 min-h-[1.4em] font-black ${perf ? "text-[20px]" : "text-[18px]"}`} role="status">
+      <p className={`mt-1.5 min-h-[1.4em] font-black ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`} role="status">
         {s.msg}
       </p>
       {/* pre-putt conditions at a glance: four chips, the
@@ -4209,8 +4209,8 @@ function GolfGame(props: GolfProps) {
             key={chip.label}
             className={`min-w-0 flex-1 rounded-xl px-1 py-1 text-center leading-tight ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"}`}
           >
-            <span className="block text-[11px] font-bold opacity-75">{chip.label}</span>
-            <span className="block whitespace-nowrap text-[15px] font-black">{chip.value}</span>
+            <span className="block text-[0.6875rem] font-bold opacity-75">{chip.label}</span>
+            <span className="block whitespace-nowrap text-[0.9375rem] font-black">{chip.value}</span>
           </div>
         ))}
         <button
@@ -4218,11 +4218,11 @@ function GolfGame(props: GolfProps) {
           aria-expanded={showCondDetail}
           aria-label={showCondDetail ? "条件の詳しい説明を閉じる" : "条件の詳しい説明を開く"}
           onClick={() => setShowCondDetail((v) => !v)}
-          className={`shrink-0 rounded-xl px-2.5 font-black ${perf ? "bg-[#37474f] text-[15px] text-white" : "bg-white/15 text-[14px] text-white"}`}
+          className={`shrink-0 rounded-xl px-2.5 font-black ${perf ? "bg-[#37474f] text-[0.9375rem] text-white" : "bg-white/15 text-[0.875rem] text-white"}`}
         >{showCondDetail ? "閉じる" : "詳しく"}</button>
       </div>
       {showCondDetail && (
-        <p className={`mt-1.5 font-bold leading-snug ${perf ? "text-[15px]" : "text-[14px]"} opacity-90`}>
+        <p className={`mt-1.5 font-bold leading-snug ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"} opacity-90`}>
           条件は{puttCondText(s.cond, baseExtras.slopeDeg, baseExtras.grainDeg)}。
           {GOLF_SCENES[env.courseIdx ?? 0]?.hint ?? "傾斜と芝の目を読んで打つ"}。
           刻むは予測が長く安全、一気に狙うは予測が短いが基準打数以内で入れば得点+20。
@@ -4234,7 +4234,7 @@ function GolfGame(props: GolfProps) {
         <button
           type="button"
           aria-label="方向を左へ"
-          className={`rounded-2xl px-5 py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          className={`rounded-2xl px-5 py-3 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`}
           onPointerDown={() => { keys.current.add("ArrowLeft"); }}
           onPointerUp={() => keys.current.delete("ArrowLeft")}
           onPointerLeave={() => keys.current.delete("ArrowLeft")}
@@ -4243,7 +4243,7 @@ function GolfGame(props: GolfProps) {
         <button
           type="button"
           aria-label="方向を右へ"
-          className={`rounded-2xl px-5 py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          className={`rounded-2xl px-5 py-3 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`}
           onPointerDown={() => { keys.current.add("ArrowRight"); }}
           onPointerUp={() => keys.current.delete("ArrowRight")}
           onPointerLeave={() => keys.current.delete("ArrowRight")}
@@ -4264,10 +4264,10 @@ function GolfGame(props: GolfProps) {
             onClick={() => { s.stance = v; setTick((n) => n + 1); }}
             className={`rounded-2xl py-2 font-black leading-tight text-white ${
               s.stance === v ? "bg-[#ef6c00]" : "bg-white/15"
-            } ${perf ? "text-[19px]" : "text-[17px]"}`}
+            } ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}
           >
             {PUTT_STANCE_NAME[v]}
-            <span className="block text-[11.5px] font-bold opacity-85">{sub}</span>
+            <span className="block text-[0.7188rem] font-bold opacity-85">{sub}</span>
           </button>
         ))}
       </div>
@@ -4281,10 +4281,10 @@ function GolfGame(props: GolfProps) {
             onClick={() => { s.spinSel = v; setTick((n) => n + 1); }}
             className={`rounded-2xl py-2 font-black leading-tight text-white ${
               s.spinSel === v ? "bg-[#6a1b9a]" : "bg-white/15"
-            } ${perf ? "text-[19px]" : "text-[17px]"}`}
+            } ${perf ? "text-[1.1875rem]" : "text-[1.0625rem]"}`}
           >
             {label}
-            <span className="block text-[11.5px] font-bold opacity-85">{sub}</span>
+            <span className="block text-[0.7188rem] font-bold opacity-85">{sub}</span>
           </button>
         ))}
       </div>
@@ -4294,7 +4294,7 @@ function GolfGame(props: GolfProps) {
         disabled={s.rolling || s.done || s.holeDone}
         className={`mt-2.5 w-full touch-none select-none rounded-2xl py-4 font-black tabular-nums text-white ${
           s.rolling || s.done || s.holeDone ? "bg-[#90a4ae]" : "bg-[#2e7d32]"
-        } ${perf ? "text-[26px]" : "text-[22px]"}`}
+        } ${perf ? "text-[1.625rem]" : "text-[1.375rem]"}`}
         onPointerDown={(e) => {
           e.preventDefault();
           ensureAudio();
@@ -5196,7 +5196,7 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
   };
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
         <span>星屑ボウリング {Math.min(3, s.throwIdx + 1)}投目 / 3投</span>
         <span>得点 {s.score}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
@@ -5208,13 +5208,13 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
         onPointerDown={aimFromPointer}
         onPointerMove={(e) => { if (e.buttons > 0) aimFromPointer(e); }}
       />
-      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`} role="status">
         {s.msg}
       </p>
       <div className="flex items-center gap-2">
         <button
           type="button" aria-label="左へ曲げる（投げる前は狙いを左へ）"
-          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`}
           onPointerDown={() => { keys.current.add("ArrowLeft"); }}
           onPointerUp={() => keys.current.delete("ArrowLeft")}
           onPointerLeave={() => keys.current.delete("ArrowLeft")}
@@ -5222,7 +5222,7 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
         >←</button>
         <button
           type="button" aria-label="右へ曲げる（投げる前は狙いを右へ）"
-          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`}
+          className={`rounded-2xl px-5 py-4 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`}
           onPointerDown={() => { keys.current.add("ArrowRight"); }}
           onPointerUp={() => keys.current.delete("ArrowRight")}
           onPointerLeave={() => keys.current.delete("ArrowRight")}
@@ -5238,7 +5238,7 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
         disabled={s.rolling || s.done}
         className={`mt-3 w-full touch-none select-none rounded-2xl py-5 font-black text-white ${
           s.rolling || s.done ? "bg-[#90a4ae]" : "bg-[#6a1b9a]"
-        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        } ${perf ? "text-[1.75rem]" : "text-[1.5rem]"}`}
         onPointerDown={(e) => {
           e.preventDefault();
           if (!s.rolling && !s.done) {
@@ -5251,7 +5251,7 @@ function BowlingGame({ light, perf, power, fee, onFinish }: GameProps) {
       >
         {s.rolling ? "転がっている…" : "長押しで溜めて、離して投げる"}
       </button>
-      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+      <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
         弱すぎるとピンまで届かない。端に寄りすぎるとガターになる
       </p>
     </div>
@@ -5497,7 +5497,7 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
   };
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
         <span>星屑クレーン {Math.min(3, s.tries + 1)}回目 / 3回</span>
         <span>得点 {s.score}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
@@ -5509,13 +5509,13 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
         onPointerDown={dragClaw}
         onPointerMove={(e) => { if (e.buttons > 0) dragClaw(e); }}
       />
-      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`} role="status">
         {s.msg}
       </p>
       <div className="flex gap-2">
         <button
           type="button" aria-label="アームを左へ"
-          className={`flex-1 rounded-2xl py-4 font-black ${perf ? "bg-[#37474f] text-[26px] text-white" : "bg-white/15 text-[24px] text-white"}`}
+          className={`flex-1 rounded-2xl py-4 font-black ${perf ? "bg-[#37474f] text-[1.625rem] text-white" : "bg-white/15 text-[1.5rem] text-white"}`}
           onPointerDown={() => keys.current.add("ArrowLeft")}
           onPointerUp={() => keys.current.delete("ArrowLeft")}
           onPointerLeave={() => keys.current.delete("ArrowLeft")}
@@ -5523,7 +5523,7 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
         >←</button>
         <button
           type="button" aria-label="アームを右へ"
-          className={`flex-1 rounded-2xl py-4 font-black ${perf ? "bg-[#37474f] text-[26px] text-white" : "bg-white/15 text-[24px] text-white"}`}
+          className={`flex-1 rounded-2xl py-4 font-black ${perf ? "bg-[#37474f] text-[1.625rem] text-white" : "bg-white/15 text-[1.5rem] text-white"}`}
           onPointerDown={() => keys.current.add("ArrowRight")}
           onPointerUp={() => keys.current.delete("ArrowRight")}
           onPointerLeave={() => keys.current.delete("ArrowRight")}
@@ -5536,12 +5536,12 @@ function CraneGame({ light, perf, power, fee, onFinish }: GameProps) {
         disabled={s.phase !== "move"}
         className={`mt-3 w-full rounded-2xl py-5 font-black text-white ${
           s.phase !== "move" ? "bg-[#90a4ae]" : "bg-[#00838f]"
-        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        } ${perf ? "text-[1.75rem]" : "text-[1.5rem]"}`}
         onClick={drop}
       >
         {s.phase === "move" ? "落として掴む" : "アームが動いている…"}
       </button>
-      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+      <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
         金の星と王冠は重い。中心を掴まないと持ち上げ途中で落ちる
       </p>
     </div>
@@ -5750,7 +5750,7 @@ function StackGame({ light, perf, power, fee, onFinish }: GameProps) {
   const s = st.current;
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
         <span>星屑つみあげ {s.level}段 / 10段</span>
         <span>得点 {s.score}</span>
         {s.combo >= 2 && <span>{s.combo}連続ぴったり</span>}
@@ -5762,7 +5762,7 @@ function StackGame({ light, perf, power, fee, onFinish }: GameProps) {
         aria-label="ブロックつみあげ。左右に動くブロックをタイミングよく落として重ねる。キャンバスをタップしても落とせる"
         onPointerDown={(e) => { e.preventDefault(); drop(); }}
       />
-      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`} role="status">
         {s.msg}
       </p>
       <button
@@ -5771,12 +5771,12 @@ function StackGame({ light, perf, power, fee, onFinish }: GameProps) {
         disabled={s.done || !!s.falling}
         className={`mt-1 w-full touch-none select-none rounded-2xl py-5 font-black text-white ${
           s.done || s.falling ? "bg-[#90a4ae]" : "bg-[#ef6c00]"
-        } ${perf ? "text-[28px]" : "text-[24px]"}`}
+        } ${perf ? "text-[1.75rem]" : "text-[1.5rem]"}`}
         onPointerDown={(e) => { e.preventDefault(); drop(); }}
       >
         落とす！
       </button>
-      <p className={`mt-1 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+      <p className={`mt-1 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
         段が上がるほど速くなる。ぴったり重なると幅が少し戻る
       </p>
     </div>
@@ -6006,7 +6006,7 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
   const padBtn = (label: string, key: string, glyph: string) => (
     <button
       type="button" aria-label={label}
-      className={`rounded-2xl px-6 py-4 font-black ${perf ? "bg-[#37474f] text-[26px] text-white" : "bg-white/15 text-[24px] text-white"}`}
+      className={`rounded-2xl px-6 py-4 font-black ${perf ? "bg-[#37474f] text-[1.625rem] text-white" : "bg-white/15 text-[1.5rem] text-white"}`}
       onPointerDown={() => keys.current.add(key)}
       onPointerUp={() => keys.current.delete(key)}
       onPointerLeave={() => keys.current.delete(key)}
@@ -6015,7 +6015,7 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
   );
   return (
     <div className="mt-3">
-      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[20px]" : "text-[18px]"}`}>
+      <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
         <span>星屑迷路</span>
         <span>星 {s.starCount} / 5</span>
         <span>残り {left}秒</span>
@@ -6035,7 +6035,7 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
         onPointerCancel={() => { s.drag = null; }}
         onPointerLeave={() => { s.drag = null; }}
       />
-      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+      <p className={`mt-2 min-h-[1.6em] font-black ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`} role="status">
         {s.msg}
       </p>
       <div className="flex items-center justify-center gap-2">
@@ -6046,7 +6046,7 @@ function MazeGame({ light, perf, power, fee, onFinish }: GameProps) {
         </div>
         {padBtn("右へ転がす", "ArrowRight", "→")}
       </div>
-      <p className={`mt-1 text-center font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-80`}>
+      <p className={`mt-1 text-center font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-80`}>
         迷路をドラッグしても転がせる。星は1個100点、速いほど残り時間ボーナス
       </p>
     </div>

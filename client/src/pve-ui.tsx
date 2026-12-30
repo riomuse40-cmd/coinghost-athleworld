@@ -175,8 +175,8 @@ function Hud(props: { perf: boolean; children: ReactNode }) {
     <div
       className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-2 font-black tabular-nums ${
         props.perf
-          ? "bg-[#eceff1] text-[20px] text-[#102027]"
-          : "mini-hud bg-white/12 text-[18px] text-white"
+          ? "bg-[#eceff1] text-[1.25rem] text-[#102027]"
+          : "mini-hud bg-white/12 text-[1.125rem] text-white"
       }`}
       role="status"
     >
@@ -190,7 +190,7 @@ function Msg(props: { perf: boolean; children: ReactNode }) {
     <p
       key={String(props.children)}
       className={`mt-2 text-center font-black ${
-        props.perf ? "text-[20px] text-[#102027]" : "mini-msg text-[18px] text-white"
+        props.perf ? "text-[1.25rem] text-[#102027]" : "mini-msg text-[1.125rem] text-white"
       }`}
       role="status"
     >
@@ -201,7 +201,7 @@ function Msg(props: { perf: boolean; children: ReactNode }) {
 
 const btnCls = (perf: boolean) =>
   `rounded-2xl px-5 py-3 font-black active:scale-[0.98] ${
-    perf ? "bg-[#102027] text-[21px] text-white" : "bg-white/15 text-[19px] text-white"
+    perf ? "bg-[#102027] text-[1.3125rem] text-white" : "bg-white/15 text-[1.1875rem] text-white"
   }`;
 
 const W = 720;
@@ -290,15 +290,15 @@ function PveGate(props: {
     };
     return (
       <div className="mt-3">
-        <p className={`text-center font-black ${perf ? "text-[22px]" : "text-[20px]"}`}>
+        <p className={`text-center font-black ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}>
           {props.title} ・ 武器を選ぶ
         </p>
         {props.header}
         <div className="mt-2 flex flex-wrap items-center justify-center gap-2" role="status">
-          <span className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#c62828] text-[18px] text-white" : "bg-[#c62828] text-[16px] text-white"}`}>
+          <span className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#c62828] text-[1.125rem] text-white" : "bg-[#c62828] text-[1rem] text-white"}`}>
             手に持つ {hand ? `${hand.name}（威力${hand.dmg}）` : "なし"}
           </span>
-          <span className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#eceff1] text-[18px] text-[#102027]" : "bg-white/12 text-[16px] text-white"}`}>
+          <span className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#eceff1] text-[1.125rem] text-[#102027]" : "bg-white/12 text-[1rem] text-white"}`}>
             背負う {back ? `${back.name}（威力${back.dmg}）` : "なし"}
           </span>
         </div>
@@ -326,11 +326,11 @@ function PveGate(props: {
                 }`}
               >
                 <span className="min-w-0 flex-1 leading-tight">
-                  <span className={`block truncate font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>
+                  <span className={`block truncate font-black ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
                     {def.name}
                     {slot ? `（${slot}）` : ""}
                   </span>
-                  <span className={`block font-bold tabular-nums ${perf ? "text-[15px]" : "text-[13.5px]"} opacity-85`}>
+                  <span className={`block font-bold tabular-nums ${perf ? "text-[0.9375rem]" : "text-[0.8438rem]"} opacity-85`}>
                     {isMelee(def) ? `近距離 リーチ${(def.range / 40).toFixed(1)}メートル` : "遠距離"}
                     {" "}威力{pick.dmg}
                     {pick.lv > 0 ? ` 強化${pick.lv}` : ""}
@@ -343,7 +343,7 @@ function PveGate(props: {
                       type="button"
                       aria-label={`${def.name}を手に持つ`}
                       aria-pressed={def.id === handId}
-                      className={`shrink-0 rounded-full px-3 py-2 font-black ${def.id === handId ? "bg-[#c62828] text-white" : perf ? "bg-white text-[#102027] ring-2 ring-[#90a4ae]" : "bg-white/15 text-white"} ${perf ? "text-[17px]" : "text-[15px]"}`}
+                      className={`shrink-0 rounded-full px-3 py-2 font-black ${def.id === handId ? "bg-[#c62828] text-white" : perf ? "bg-white text-[#102027] ring-2 ring-[#90a4ae]" : "bg-white/15 text-white"} ${perf ? "text-[1.0625rem]" : "text-[0.9375rem]"}`}
                       onClick={() => assign(def.id, "hand")}
                     >
                       手
@@ -352,7 +352,7 @@ function PveGate(props: {
                       type="button"
                       aria-label={`${def.name}を背負う`}
                       aria-pressed={def.id === backId}
-                      className={`shrink-0 rounded-full px-3 py-2 font-black ${def.id === backId ? "bg-[#6a1b9a] text-white" : perf ? "bg-white text-[#102027] ring-2 ring-[#90a4ae]" : "bg-white/15 text-white"} ${perf ? "text-[17px]" : "text-[15px]"}`}
+                      className={`shrink-0 rounded-full px-3 py-2 font-black ${def.id === backId ? "bg-[#6a1b9a] text-white" : perf ? "bg-white text-[#102027] ring-2 ring-[#90a4ae]" : "bg-white/15 text-white"} ${perf ? "text-[1.0625rem]" : "text-[0.9375rem]"}`}
                       onClick={() => assign(def.id, "back")}
                     >
                       背
@@ -363,7 +363,7 @@ function PveGate(props: {
                     type="button"
                     disabled
                     aria-label={`${def.name}は未所持のため討伐戦では使えない`}
-                    className={`shrink-0 rounded-full px-3 py-2 font-black opacity-60 ${perf ? "bg-[#cfd8dc] text-[17px] text-[#455a64]" : "bg-white/10 text-[15px] text-white"}`}
+                    className={`shrink-0 rounded-full px-3 py-2 font-black opacity-60 ${perf ? "bg-[#cfd8dc] text-[1.0625rem] text-[#455a64]" : "bg-white/10 text-[0.9375rem] text-white"}`}
                   >
                     未所持
                   </button>
@@ -376,7 +376,7 @@ function PveGate(props: {
           type="button"
           disabled={!hand}
           aria-label={hand ? `${props.title}を始める` : "所持している武器がないため始められない"}
-          className={`mt-3 w-full rounded-2xl py-4 font-black ${hand ? "bg-[#f57c00] text-white active:scale-[0.99]" : "bg-[#90a4ae] text-white"} ${perf ? "text-[26px]" : "text-[23px]"}`}
+          className={`mt-3 w-full rounded-2xl py-4 font-black ${hand ? "bg-[#f57c00] text-white active:scale-[0.99]" : "bg-[#90a4ae] text-white"} ${perf ? "text-[1.625rem]" : "text-[1.4375rem]"}`}
           onClick={() => {
             if (!hand) return;
             currentRef.current = hand;
@@ -395,7 +395,7 @@ function PveGate(props: {
     <div>
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
         <span
-          className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#c62828] text-[18px] text-white" : "bg-[#c62828] text-[16px] text-white"}`}
+          className={`rounded-full px-4 py-2 font-black ${perf ? "bg-[#c62828] text-[1.125rem] text-white" : "bg-[#c62828] text-[1rem] text-white"}`}
           role="status"
         >
           手 {current.name}（威力{current.dmg}）
@@ -404,7 +404,7 @@ function PveGate(props: {
           <button
             type="button"
             aria-label={`武器を持ち替える（Rキー）。背負っている武器は${handFirst ? back.name : hand.name}`}
-            className={`rounded-full px-4 py-2 font-black active:scale-[0.98] ${perf ? "bg-[#6a1b9a] text-[18px] text-white" : "bg-[#6a1b9a] text-[16px] text-white"}`}
+            className={`rounded-full px-4 py-2 font-black active:scale-[0.98] ${perf ? "bg-[#6a1b9a] text-[1.125rem] text-white" : "bg-[#6a1b9a] text-[1rem] text-white"}`}
             onClick={swap}
           >
             持ち替え ⇄ {handFirst ? back.name : hand.name}
@@ -749,12 +749,12 @@ function DefensePermanentPanel(props: PveGameProps) {
       role="group"
       aria-label="防衛戦の永続強化。守護の星屑で買えて消えない"
     >
-      <p className={`text-center font-black leading-tight ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <p className={`text-center font-black leading-tight ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         防衛の永続強化（消えない）
         <span className="tabular-nums"> ・ 守護の星屑 {shards}個</span>
         {best > 0 && <span className="tabular-nums"> ・ 最高記録 第{best}波まで守り切った</span>}
       </p>
-      <p className={`text-center font-bold leading-tight ${perf ? "text-[14px]" : "text-[13px]"} opacity-85`}>
+      <p className={`text-center font-bold leading-tight ${perf ? "text-[0.875rem]" : "text-[0.8125rem]"} opacity-85`}>
         波を守り切るたび守護の星屑を持ち帰る。5波ごとに戦線が変わり、敵は強くなり続ける。得点は永続強化と道具が強いほど割り引かれる。強化は守れる波と守護の星屑に効く
       </p>
       <div className="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -765,17 +765,17 @@ function DefensePermanentPanel(props: PveGameProps) {
           return (
             <div key={def.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1 ${perf ? "bg-white" : "bg-white/10"}`}>
               <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[16px] font-black text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[1rem] font-black text-white"
                 style={{ background: def.color }}
                 aria-hidden="true"
               >
                 {def.mark}
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className={`block truncate font-black ${perf ? "text-[15px]" : "text-[14px]"}`}>
+                <span className={`block truncate font-black ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"}`}>
                   {def.name} 段階{lv}
                 </span>
-                <span className={`block font-bold leading-tight ${perf ? "text-[12.5px]" : "text-[11.5px]"} opacity-85`}>
+                <span className={`block font-bold leading-tight ${perf ? "text-[0.7812rem]" : "text-[0.7188rem]"} opacity-85`}>
                   {defenseUpgradeText(def.id, lv)}
                   {" → "}
                   {defenseUpgradeText(def.id, lv + 1)}
@@ -785,7 +785,7 @@ function DefensePermanentPanel(props: PveGameProps) {
                 type="button"
                 disabled={!afford}
                 aria-label={`${def.name}を守護の星屑${cost}個で強化する（いま段階${lv}、${defenseUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。守護の星屑が足りない"}`}
-                className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[15px]" : "text-[14px]"}`}
+                className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"}`}
                 style={afford ? { background: def.color } : undefined}
                 onClick={() => props.onBuyDefenseUpgrade?.(def.id)}
               >
@@ -1826,12 +1826,12 @@ function DefenseInner(props: PveGameProps & { loadout: Loadout }) {
         {builds.length > 0 && (
           <span className="flex flex-wrap gap-1" role="status" aria-label="選んだ強化">
             {builds.slice(-8).map((b, i) => (
-              <span key={i} className="rounded-full px-2.5 py-0.5 text-[13px] font-black text-white" style={{ background: b.color }}>
+              <span key={i} className="rounded-full px-2.5 py-0.5 text-[0.8125rem] font-black text-white" style={{ background: b.color }}>
                 {b.mark} {b.name}
               </span>
             ))}
             {builds.length > 8 && (
-              <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-black ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/15 text-white"}`}>
+              <span className={`rounded-full px-2.5 py-0.5 text-[0.8125rem] font-black ${perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/15 text-white"}`}>
                 強化 合計{builds.length}個
               </span>
             )}
@@ -1843,7 +1843,7 @@ function DefenseInner(props: PveGameProps & { loadout: Loadout }) {
               type="button"
               aria-label={musicOff ? "防衛戦の音楽を出す" : "防衛戦の音楽を消す"}
               aria-pressed={!musicOff}
-              className="rounded-full bg-[#37474f] px-3 py-1 text-[14px] font-black text-white active:scale-[0.97]"
+              className="rounded-full bg-[#37474f] px-3 py-1 text-[0.875rem] font-black text-white active:scale-[0.97]"
               onClick={toggleMusic}
             >
               音楽 {musicOff ? "消" : "出"}
@@ -1854,7 +1854,7 @@ function DefenseInner(props: PveGameProps & { loadout: Loadout }) {
             aria-label={retreatArm
               ? "本当に撤退して精算する（守護の星屑は持ち帰れる）"
               : "撤退して精算する（もう一度押すと確定）"}
-            className={`rounded-full px-3 py-1 text-[14px] font-black text-white active:scale-[0.97] ${retreatArm ? "bg-[#c62828]" : "bg-[#6a1b9a]"}`}
+            className={`rounded-full px-3 py-1 text-[0.875rem] font-black text-white active:scale-[0.97] ${retreatArm ? "bg-[#c62828]" : "bg-[#6a1b9a]"}`}
             onClick={() => {
               if (retreatArm) finishRef.current(true);
               else {
@@ -1879,11 +1879,11 @@ function DefenseInner(props: PveGameProps & { loadout: Loadout }) {
         />
         {choices && (
           <div className={`absolute inset-0 mt-2 flex flex-col items-center justify-start gap-1 overflow-y-auto rounded-2xl p-2 ${perf ? "bg-white/95 text-[#102027]" : "bg-[#0d1226]/88 text-white"}`} role="dialog" aria-label={`第${hud.cleared}波を守り切った。強化を1つ選ぶ`}>
-            <p className={`font-black leading-tight ${perf ? "text-[20px]" : "text-[18px]"}`}>
+            <p className={`font-black leading-tight ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
               第{hud.cleared}波を守り切った！ 強化を1つ選ぼう
             </p>
             {nextPreview && (
-              <p className={`max-w-xl text-center font-bold leading-tight ${perf ? "text-[15px]" : "text-[14px]"}`} role="status">
+              <p className={`max-w-xl text-center font-bold leading-tight ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"}`} role="status">
                 {nextPreview}同じ強化を続けると、敵は対策の編成を用意してくる
               </p>
             )}
@@ -1892,7 +1892,7 @@ function DefenseInner(props: PveGameProps & { loadout: Loadout }) {
               for (const x of builds) counts[x.id] = (counts[x.id] ?? 0) + 1;
               const active = defSynergyMods(counts).active;
               return active.length > 0 ? (
-                <p className={`max-w-xl text-center font-black leading-tight ${perf ? "text-[14px]" : "text-[13px]"}`} role="status">
+                <p className={`max-w-xl text-center font-black leading-tight ${perf ? "text-[0.875rem]" : "text-[0.8125rem]"}`} role="status">
                   発動中の相乗: {active.map((a) => `${a.synergy.name}${a.level > 1 ? ` ${a.level}段` : ""}`).join("・")}
                 </p>
               ) : null;
@@ -1911,11 +1911,11 @@ function DefenseInner(props: PveGameProps & { loadout: Loadout }) {
                 <button key={b.id} type="button" aria-label={`強化 ${b.name}（${b.desc}）を選んで次の波へ${syn && partner ? `。${partner.name}と組むと${syn.name}。${syn.text}${completes ? "。選ぶと相乗が発動する" : ""}` : ""}`}
                   className="rounded-2xl p-2 text-center font-black leading-tight text-white active:scale-[0.98]"
                   style={{ background: b.color, outline: completes ? "3px solid #ffd54f" : undefined }} onClick={() => pickBuild(b)}>
-                  <span className="block text-[22px] leading-none">{b.mark}</span>
-                  <span className={`mt-0.5 block ${perf ? "text-[16px]" : "text-[15px]"}`}>{b.name}</span>
-                  <span className={`block font-bold leading-tight ${perf ? "text-[13px]" : "text-[12px]"}`}>{b.desc}</span>
+                  <span className="block text-[1.375rem] leading-none">{b.mark}</span>
+                  <span className={`mt-0.5 block ${perf ? "text-[1rem]" : "text-[0.9375rem]"}`}>{b.name}</span>
+                  <span className={`block font-bold leading-tight ${perf ? "text-[0.8125rem]" : "text-[0.75rem]"}`}>{b.desc}</span>
                   {syn && partner && (
-                    <span className={`mt-0.5 block rounded-lg bg-black/25 px-1 py-0.5 font-black leading-tight ${perf ? "text-[12.5px]" : "text-[11.5px]"}`}>
+                    <span className={`mt-0.5 block rounded-lg bg-black/25 px-1 py-0.5 font-black leading-tight ${perf ? "text-[0.7812rem]" : "text-[0.7188rem]"}`}>
                       {completes
                         ? `選ぶと${syn.name}が発動！`
                         : `${partner.mark}と組むと${syn.name}`}
@@ -1983,7 +1983,7 @@ function BossPermanentPanel(props: PveGameProps & {
       role="group"
       aria-label="ボス討伐の相手選択と永続強化。討伐の星屑で買えて消えない"
     >
-      <p className={`text-center font-black leading-tight ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <p className={`text-center font-black leading-tight ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         ボスを選ぶ（勝つと次のボスと舞台が開く）
         <span className="tabular-nums"> ・ 討伐の星屑 {shards}個</span>
         {best > 0 && (
@@ -2027,19 +2027,19 @@ function BossPermanentPanel(props: PveGameProps & {
                   : locked
                     ? perf ? "bg-[#cfd8dc] text-[#78909c]" : "bg-white/5 text-white/40"
                     : perf ? "bg-white text-[#102027]" : "bg-white/12 text-white"
-              } ${perf ? "text-[16px]" : "text-[14.5px]"}`}
+              } ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}
               onClick={() => props.setTier(o.tier)}
             >
-              <span className="block text-[11px] font-black opacity-80">{o.tier}人目{o.tier < 8 ? " →" : ""}</span>
+              <span className="block text-[0.6875rem] font-black opacity-80">{o.tier}人目{o.tier < 8 ? " →" : ""}</span>
               {locked ? "？？？" : o.name}
-              <span className="block text-[11.5px] font-bold opacity-85">
+              <span className="block text-[0.7188rem] font-bold opacity-85">
                 {locked ? "未解放" : wins > 0 ? `再戦の段階${wins}` : o.title}
               </span>
             </button>
           );
         })}
       </div>
-      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[15px]" : "text-[13.5px]"}`} role="status">
+      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[0.9375rem]" : "text-[0.8438rem]"}`} role="status">
         {opp.title} {opp.name} ・ 舞台 {opp.stage} ・ 技 {patternNames}
         {rematchLv > 0 ? ` ・ 再戦学習の段階${rematchLv}（体と一撃が重く、予告と隙が短い）` : ""}
         <span className="block opacity-85">{opp.trait}</span>
@@ -2067,15 +2067,15 @@ function BossPermanentPanel(props: PveGameProps & {
               props.mode === m
                 ? "bg-[#c62828] text-white"
                 : perf ? "bg-white text-[#102027]" : "bg-white/12 text-white"
-            } ${perf ? "text-[16px]" : "text-[14.5px]"}`}
+            } ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}
             onClick={() => props.setMode(m)}
           >
             {label}
-            <span className="block text-[11.5px] font-bold opacity-85">{sub}</span>
+            <span className="block text-[0.7188rem] font-bold opacity-85">{sub}</span>
           </button>
         ))}
       </div>
-      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[15px]" : "text-[13.5px]"}`} role="status">
+      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[0.9375rem]" : "text-[0.8438rem]"}`} role="status">
         {props.mode === "streak"
           ? `${opp.name}から上のボスへ進む。勝つたびに体力が3割戻り、切り上げるか続けるか選べる。負けると終わりで、得点は勝った戦いの平均に連勝の上乗せ。討伐の星屑は連勝の分だけ余分に持ち帰る`
           : props.mode === "shin"
@@ -2084,7 +2084,7 @@ function BossPermanentPanel(props: PveGameProps & {
               : `真剣勝負は一度勝ったボスだけに挑める。${opp.name}にはまだ勝っていないため一騎打ちになる`
             : "一騎打ちは選んだボスとの1戦。勝つと次のボスと舞台が開く"}
       </p>
-      <p className={`mt-0.5 text-center font-bold leading-tight opacity-85 ${perf ? "text-[14px]" : "text-[12.5px]"}`}>
+      <p className={`mt-0.5 text-center font-bold leading-tight opacity-85 ${perf ? "text-[0.875rem]" : "text-[0.7812rem]"}`}>
         得点は永続強化と道具の分だけ割り引いて換算する。強化は勝ちやすさと討伐の星屑に効く
       </p>
       <div className="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -2095,17 +2095,17 @@ function BossPermanentPanel(props: PveGameProps & {
           return (
             <div key={def.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1 ${perf ? "bg-white" : "bg-white/10"}`}>
               <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[16px] font-black text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[1rem] font-black text-white"
                 style={{ background: def.color }}
                 aria-hidden="true"
               >
                 {def.mark}
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className={`block truncate font-black ${perf ? "text-[15px]" : "text-[14px]"}`}>
+                <span className={`block truncate font-black ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"}`}>
                   {def.name} 段階{lv}
                 </span>
-                <span className={`block font-bold leading-tight ${perf ? "text-[12.5px]" : "text-[11.5px]"} opacity-85`}>
+                <span className={`block font-bold leading-tight ${perf ? "text-[0.7812rem]" : "text-[0.7188rem]"} opacity-85`}>
                   {bossUpgradeText(def.id, lv)}
                   {" → "}
                   {bossUpgradeText(def.id, lv + 1)}
@@ -2115,7 +2115,7 @@ function BossPermanentPanel(props: PveGameProps & {
                 type="button"
                 disabled={!afford}
                 aria-label={`${def.name}を討伐の星屑${cost}個で強化する（いま段階${lv}、${bossUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。討伐の星屑が足りない"}`}
-                className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[15px]" : "text-[14px]"}`}
+                className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"}`}
                 style={afford ? { background: def.color } : undefined}
                 onClick={() => {
                   if (props.onBuyBossUpgrade?.(def.id)) {
@@ -4339,7 +4339,7 @@ function SlashPermanentPanel(props: PveGameProps & {
       role="group"
       aria-label="剣戟アリーナの相手選択と永続強化。剣の星屑で買えて消えない"
     >
-      <p className={`text-center font-black leading-tight ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <p className={`text-center font-black leading-tight ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         1対1で8人の剣士に挑む。勝つと次の剣士と舞台が開く（開いている剣士 {unlocked}/8人）
         <span className="tabular-nums"> ・ 剣の星屑 {shards}個</span>
         {best > 0 && (
@@ -4383,19 +4383,19 @@ function SlashPermanentPanel(props: PveGameProps & {
                   : locked
                     ? perf ? "bg-[#cfd8dc] text-[#78909c]" : "bg-white/5 text-white/40"
                     : perf ? "bg-white text-[#102027]" : "bg-white/12 text-white"
-              } ${perf ? "text-[16px]" : "text-[14.5px]"}`}
+              } ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}
               onClick={() => props.setTier(o.tier)}
             >
-              <span className="block text-[11px] font-black opacity-80">{o.tier}人目{o.tier < 8 ? " →" : ""}</span>
+              <span className="block text-[0.6875rem] font-black opacity-80">{o.tier}人目{o.tier < 8 ? " →" : ""}</span>
               {locked ? "？？？" : o.name}
-              <span className="block text-[11.5px] font-bold opacity-85">
+              <span className="block text-[0.7188rem] font-bold opacity-85">
                 {locked ? "未解放" : wins > 0 ? `再戦の段階${wins}` : o.title}
               </span>
             </button>
           );
         })}
       </div>
-      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[15px]" : "text-[13.5px]"}`} role="status">
+      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[0.9375rem]" : "text-[0.8438rem]"}`} role="status">
         {opp.tier}人目 {opp.title} {opp.name} ・ 舞台 {opp.stage} ・ 得意技 {opp.specialName}
         {rematchLv > 0 ? ` ・ 再戦学習の段階${rematchLv}（体と一太刀が重く、構えが短く、読みが鋭い）` : ""}
         <span className="block opacity-85">{opp.trait}</span>
@@ -4418,15 +4418,15 @@ function SlashPermanentPanel(props: PveGameProps & {
               props.mode === m
                 ? "bg-[#c62828] text-white"
                 : perf ? "bg-white text-[#102027]" : "bg-white/12 text-white"
-            } ${perf ? "text-[16px]" : "text-[14.5px]"}`}
+            } ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}
             onClick={() => props.setMode(m)}
           >
             {label}
-            <span className="block text-[11.5px] font-bold opacity-85">{sub}</span>
+            <span className="block text-[0.7188rem] font-bold opacity-85">{sub}</span>
           </button>
         ))}
       </div>
-      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[15px]" : "text-[13.5px]"}`} role="status">
+      <p className={`mt-1 text-center font-bold leading-tight ${perf ? "text-[0.9375rem]" : "text-[0.8438rem]"}`} role="status">
         {props.mode === "streak"
           ? `${opp.name}から上の剣士へ進む。勝つたびに体力が3割戻り、切り上げるか続けるか選べる。負けると終わりで、得点は勝った試合の平均に連勝の上乗せ。剣の星屑は連勝の分だけ余分に持ち帰る`
           : props.mode === "shin"
@@ -4435,7 +4435,7 @@ function SlashPermanentPanel(props: PveGameProps & {
               : `真剣勝負は一度勝った相手だけに挑める。${opp.name}にはまだ勝っていないため一騎打ちになる`
             : "一騎打ちは選んだ剣士との1戦。勝つと次の剣士と舞台が開く"}
       </p>
-      <p className={`mt-0.5 text-center font-bold leading-tight opacity-85 ${perf ? "text-[14px]" : "text-[12.5px]"}`}>
+      <p className={`mt-0.5 text-center font-bold leading-tight opacity-85 ${perf ? "text-[0.875rem]" : "text-[0.7812rem]"}`}>
         得点は永続強化と道具の分だけ割り引いて換算する。強化は勝ちやすさと剣の星屑に効く
       </p>
       <div className="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -4446,17 +4446,17 @@ function SlashPermanentPanel(props: PveGameProps & {
           return (
             <div key={def.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1 ${perf ? "bg-white" : "bg-white/10"}`}>
               <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[16px] font-black text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[1rem] font-black text-white"
                 style={{ background: def.color }}
                 aria-hidden="true"
               >
                 {def.mark}
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className={`block truncate font-black ${perf ? "text-[15px]" : "text-[14px]"}`}>
+                <span className={`block truncate font-black ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"}`}>
                   {def.name} 段階{lv}
                 </span>
-                <span className={`block font-bold leading-tight ${perf ? "text-[12.5px]" : "text-[11.5px]"} opacity-85`}>
+                <span className={`block font-bold leading-tight ${perf ? "text-[0.7812rem]" : "text-[0.7188rem]"} opacity-85`}>
                   {slashUpgradeText(def.id, lv)}
                   {" → "}
                   {slashUpgradeText(def.id, lv + 1)}
@@ -4466,7 +4466,7 @@ function SlashPermanentPanel(props: PveGameProps & {
                 type="button"
                 disabled={!afford}
                 aria-label={`${def.name}を剣の星屑${cost}個で強化する（いま段階${lv}、${slashUpgradeText(def.id, lv + 1)}になる）${afford ? "" : "。剣の星屑が足りない"}`}
-                className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[15px]" : "text-[14px]"}`}
+                className={`shrink-0 rounded-full px-2.5 py-1.5 font-black tabular-nums ${afford ? "text-white active:scale-[0.97]" : perf ? "bg-[#cfd8dc] text-[#607d8b]" : "bg-white/10 text-white/45"} ${perf ? "text-[0.9375rem]" : "text-[0.875rem]"}`}
                 style={afford ? { background: def.color } : undefined}
                 onClick={() => props.onBuySlashUpgrade?.(def.id)}
               >
@@ -6528,7 +6528,7 @@ function SlashInner(props: PveGameProps & {
             type="button"
             aria-label={musicOff ? "剣戟アリーナの音楽を出す" : "剣戟アリーナの音楽を消す"}
             aria-pressed={!musicOff}
-            className="rounded-full bg-[#37474f] px-3 py-1 text-[14px] font-black text-white active:scale-[0.97]"
+            className="rounded-full bg-[#37474f] px-3 py-1 text-[0.875rem] font-black text-white active:scale-[0.97]"
             onClick={() => {
               const v = !musicOff;
               setMusicOff(v);
@@ -6540,7 +6540,7 @@ function SlashInner(props: PveGameProps & {
         )}
       </Hud>
       <div
-        className={`mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-1.5 font-black tabular-nums ${perf ? "bg-[#eceff1] text-[17px] text-[#102027]" : "bg-white/12 text-[15.5px] text-white"}`}
+        className={`mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-1.5 font-black tabular-nums ${perf ? "bg-[#eceff1] text-[1.0625rem] text-[#102027]" : "bg-white/12 text-[0.9688rem] text-white"}`}
         role="status"
         aria-label={`自分の体力${hud.meHp}、相手の体力${hud.cpuHp}`}
       >

@@ -37,15 +37,15 @@ function CardView(props: {
   const { card, faceDown, selected, glow, small, perf } = props;
   const red = card && (card.suit === 1 || card.suit === 2);
   const inner = faceDown || !card ? (
-    <span className={small ? "text-[20px]" : "text-[26px]"}>★</span>
+    <span className={small ? "text-[1.25rem]" : "text-[1.625rem]"}>★</span>
   ) : card.rank === 0 ? (
-    <span className={`font-black ${small ? "text-[15px]" : "text-[18px]"}`}>ジョーカー</span>
+    <span className={`font-black ${small ? "text-[0.9375rem]" : "text-[1.125rem]"}`}>ジョーカー</span>
   ) : (
     <>
-      <span className={`font-black leading-none ${small ? "text-[17px]" : "text-[21px]"}`}>
+      <span className={`font-black leading-none ${small ? "text-[1.0625rem]" : "text-[1.3125rem]"}`}>
         {rankLabel(card.rank)}
       </span>
-      <span className={`leading-none ${small ? "text-[16px]" : "text-[20px]"}`}>
+      <span className={`leading-none ${small ? "text-[1rem]" : "text-[1.25rem]"}`}>
         {SUITS[card.suit]}
       </span>
     </>
@@ -72,7 +72,7 @@ function CardView(props: {
 
 function Hud(props: { perf: boolean; children: React.ReactNode }) {
   return (
-    <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${props.perf ? "text-[20px]" : "text-[18px]"}`}>
+    <div className={`flex flex-wrap gap-x-4 font-black tabular-nums ${props.perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
       {props.children}
     </div>
   );
@@ -80,7 +80,7 @@ function Hud(props: { perf: boolean; children: React.ReactNode }) {
 
 function Msg(props: { perf: boolean; children: React.ReactNode }) {
   return (
-    <p className={`mt-2 min-h-[1.6em] font-black ${props.perf ? "text-[22px]" : "text-[20px]"}`} role="status">
+    <p className={`mt-2 min-h-[1.6em] font-black ${props.perf ? "text-[1.375rem]" : "text-[1.25rem]"}`} role="status">
       {props.children}
     </p>
   );
@@ -98,7 +98,7 @@ function BigButton(props: {
         props.disabled ? "bg-[#90a4ae]"
         : props.danger ? "bg-[#c62828]"
         : "bg-[#f57c00] active:scale-[0.99]"
-      } ${props.perf ? "text-[24px]" : "text-[21px]"}`}
+      } ${props.perf ? "text-[1.5rem]" : "text-[1.3125rem]"}`}
       onClick={props.onClick}
     >
       {props.label}
@@ -240,7 +240,7 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
         <span>得点 {score}</span>
         <span>参加費 {fmtShort(fee)}枚</span>
       </Hud>
-      <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>機械の手札</p>
+      <p className={`mt-3 font-black ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>機械の手札</p>
       <div className="mt-1 flex flex-wrap gap-2">
         {cpu.map((c) => (
           <CardView
@@ -249,7 +249,7 @@ export function PokerGame({ perf, power, fee, onFinish }: CardGameProps) {
           />
         ))}
       </div>
-      <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <p className={`mt-3 font-black ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         あなたの手札{phase === "pick" ? "（タップで残す）" : `（${POKER_NAMES[pokerEval(hand).cat]}）`}
       </p>
       <div className="mt-1 flex flex-wrap gap-2 pt-3">
@@ -401,7 +401,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
       <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/25" role="img" aria-label={`残り手札 あなた${mine.length}枚 機械${cpu.length}枚`}>
         <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.max(0, 100 - (mine.length + cpu.length) * 2)}%` }} />
       </div>
-      <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <p className={`mt-3 font-black ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         機械の手札 {cpu.length}枚（タップして引く）{mine.length <= 3 || cpu.length <= 3 ? "・終盤戦！" : ""}
       </p>
       <div className="mt-1 flex flex-wrap gap-1.5">
@@ -414,7 +414,7 @@ export function OldMaidGame({ perf, power, fee, onFinish }: CardGameProps) {
           />
         ))}
       </div>
-      <p className={`mt-3 font-black ${perf ? "text-[18px]" : "text-[16px]"}`}>
+      <p className={`mt-3 font-black ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
         あなたの手札 {mine.length}枚
       </p>
       <div className="mt-1 flex flex-wrap gap-1.5">
@@ -490,14 +490,14 @@ export function HighLowGame({ perf, power, fee, onFinish }: CardGameProps) {
       </Hud>
       <div className="mt-4 flex items-center justify-center gap-4">
         <CardView card={current} perf={perf} label={`今のカード ${SUITS[current.suit]}${rankLabel(current.rank)}`} />
-        <span className={`font-black ${perf ? "text-[30px]" : "text-[26px]"}`}>→</span>
+        <span className={`font-black ${perf ? "text-[1.875rem]" : "text-[1.625rem]"}`}>→</span>
         <CardView
           card={revealed ?? undefined} faceDown={!revealed} perf={perf}
           label={revealed ? `次のカード ${SUITS[revealed.suit]}${rankLabel(revealed.rank)}` : "次のカード（伏せ）"}
         />
       </div>
       {power >= 2 && !revealed && (
-        <p className={`mt-2 text-center font-bold tabular-nums ${perf ? "text-[18px]" : "text-[16px]"}`}>
+        <p className={`mt-2 text-center font-bold tabular-nums ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
           大きい確率 約{higherPct}% ・ 小さい確率 約{100 - higherPct}%
         </p>
       )}
@@ -505,14 +505,14 @@ export function HighLowGame({ perf, power, fee, onFinish }: CardGameProps) {
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button
           type="button" aria-label="次は大きい（ハイ）" disabled={!!revealed}
-          className={`rounded-2xl py-5 font-black text-white ${revealed ? "bg-[#90a4ae]" : "bg-[#c62828] active:scale-[0.99]"} ${perf ? "text-[26px]" : "text-[23px]"}`}
+          className={`rounded-2xl py-5 font-black text-white ${revealed ? "bg-[#90a4ae]" : "bg-[#c62828] active:scale-[0.99]"} ${perf ? "text-[1.625rem]" : "text-[1.4375rem]"}`}
           onClick={() => guess(true)}
         >
           大きい ↑
         </button>
         <button
           type="button" aria-label="次は小さい（ロー）" disabled={!!revealed}
-          className={`rounded-2xl py-5 font-black text-white ${revealed ? "bg-[#90a4ae]" : "bg-[#1565c0] active:scale-[0.99]"} ${perf ? "text-[26px]" : "text-[23px]"}`}
+          className={`rounded-2xl py-5 font-black text-white ${revealed ? "bg-[#90a4ae]" : "bg-[#1565c0] active:scale-[0.99]"} ${perf ? "text-[1.625rem]" : "text-[1.4375rem]"}`}
           onClick={() => guess(false)}
         >
           小さい ↓
@@ -692,7 +692,7 @@ export function GomokuGame({ perf, power, fee, onFinish }: CardGameProps) {
             type="button"
             aria-label={`盤の${Math.floor(i / GOMOKU_N) + 1}行${(i % GOMOKU_N) + 1}列${s === 1 ? "（黒）" : s === 2 ? "（白）" : "に置く"}`}
             disabled={s !== 0 || turn !== "me"}
-            className={`flex aspect-square items-center justify-center rounded-full text-[20px] font-black leading-none ${
+            className={`flex aspect-square items-center justify-center rounded-full text-[1.25rem] font-black leading-none ${
               s === 1 ? "bg-[#263238] text-[#263238]"
               : s === 2 ? "bg-white text-white ring-2 ring-[#90a4ae]"
               : perf ? "bg-[#efebe9]" : "bg-[#a1887f]"
@@ -792,7 +792,7 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
             type="button"
             aria-label={spinning[i] ? `${i + 1}番目のリールを止める` : `${i + 1}番目のリール（${SLOT_SYMBOLS[r]}）`}
             disabled={!spinning[i]}
-            className={`relative h-28 w-24 overflow-hidden rounded-2xl text-[54px] font-black ${
+            className={`relative h-28 w-24 overflow-hidden rounded-2xl text-[3.375rem] font-black ${
               spinning[i]
                 ? "bg-[#fff8e1] text-[#e65100] ring-4 ring-[#f9a825] active:scale-95"
                 : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white text-[#263238]"
@@ -828,7 +828,7 @@ export function SlotGame({ perf, power, fee, onFinish }: CardGameProps) {
         disabled={anySpinning || spinsLeft <= 0}
         onClick={startSpin}
       />
-      <p className={`mt-2 font-bold ${perf ? "text-[16px]" : "text-[14.5px]"} opacity-85`}>
+      <p className={`mt-2 font-bold ${perf ? "text-[1rem]" : "text-[0.9062rem]"} opacity-85`}>
         3つそろうと ★1000点・7は900点・◆600点・♥520点・●460点・♣400点。2つで200点、星1つで90点
       </p>
     </div>
@@ -963,7 +963,7 @@ export function WhackGame({ perf, power, fee, onFinish }: CardGameProps) {
                 ? kind === "bomb" ? "爆弾（たたくと減点）"
                   : kind === "gold" ? "金の星をたたく" : "星をたたく"
                 : `穴${i + 1}`}
-              className={`flex aspect-square items-center justify-center rounded-2xl text-[52px] font-black active:scale-95 ${
+              className={`flex aspect-square items-center justify-center rounded-2xl text-[3.25rem] font-black active:scale-95 ${
                 kind === "gold" ? "bg-[#ffd54f] text-[#e65100] ring-4 ring-[#f9a825]"
                 : kind === "bomb" ? "bg-[#263238] text-white"
                 : kind === "star" ? "bg-[#fff8e1] text-[#f9a825]"
@@ -1085,7 +1085,7 @@ export function RhythmGame({ perf, power, fee, onFinish }: CardGameProps) {
             className={`relative border-x ${perf ? "border-[#cfd8dc]" : "border-white/15"} active:bg-white/20`}
             onPointerDown={() => tapLane(lane)}
           >
-            <span className={`absolute bottom-2 left-0 right-0 text-center font-black ${perf ? "text-[18px] text-[#607d8b]" : "text-[16px] text-white/60"}`}>
+            <span className={`absolute bottom-2 left-0 right-0 text-center font-black ${perf ? "text-[1.125rem] text-[#607d8b]" : "text-[1rem] text-white/60"}`}>
               {(RHYTHM_KEYS[lane] as string).toUpperCase()}
             </span>
           </button>
@@ -1100,7 +1100,7 @@ export function RhythmGame({ perf, power, fee, onFinish }: CardGameProps) {
             <span
               key={i}
               aria-hidden
-              className={`pointer-events-none absolute flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-full text-[30px] font-black ${
+              className={`pointer-events-none absolute flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-full text-[1.875rem] font-black ${
                 n.judged === "miss" ? "bg-[#90a4ae] text-white opacity-50"
                 : "bg-[#ffd54f] text-[#e65100]"
               }`}
@@ -1242,7 +1242,7 @@ export function MergeGame({ perf, power, fee, onFinish }: CardGameProps) {
             key={i}
             aria-label={v ? `タイル ${v}` : "空き"}
             className={`flex aspect-square items-center justify-center rounded-xl font-black tabular-nums ${tileColor(v)} ${
-              v >= 1024 ? "text-[22px]" : v >= 128 ? "text-[26px]" : "text-[30px]"
+              v >= 1024 ? "text-[1.375rem]" : v >= 128 ? "text-[1.625rem]" : "text-[1.875rem]"
             }`}
           >
             {v || ""}
@@ -1252,11 +1252,11 @@ export function MergeGame({ perf, power, fee, onFinish }: CardGameProps) {
       <Msg perf={perf}>{msg}</Msg>
       <div className="mx-auto grid max-w-[400px] grid-cols-3 gap-2">
         <span />
-        <button type="button" aria-label="上へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`} onClick={() => move("up")}>↑</button>
+        <button type="button" aria-label="上へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`} onClick={() => move("up")}>↑</button>
         <span />
-        <button type="button" aria-label="左へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`} onClick={() => move("left")}>←</button>
-        <button type="button" aria-label="下へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`} onClick={() => move("down")}>↓</button>
-        <button type="button" aria-label="右へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[24px] text-white" : "bg-white/15 text-[22px] text-white"}`} onClick={() => move("right")}>→</button>
+        <button type="button" aria-label="左へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`} onClick={() => move("left")}>←</button>
+        <button type="button" aria-label="下へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`} onClick={() => move("down")}>↓</button>
+        <button type="button" aria-label="右へ滑らせる" className={`rounded-2xl py-3 font-black ${perf ? "bg-[#37474f] text-[1.5rem] text-white" : "bg-white/15 text-[1.375rem] text-white"}`} onClick={() => move("right")}>→</button>
       </div>
       <BigButton
         perf={perf}
@@ -1392,7 +1392,7 @@ export function MinesGame({ perf, power, fee, onFinish }: CardGameProps) {
                 showMine ? "bg-[#c62828] text-white"
                 : isOpen ? `${perf ? "bg-white" : "bg-[#eceff1]"} ${numColor[near] ?? ""}`
                 : perf ? "bg-[#90a4ae] text-white" : "bg-[#607d8b] text-white"
-              } ${i === hintIdx ? "ring-4 ring-[#66bb6a]" : ""} text-[19px]`}
+              } ${i === hintIdx ? "ring-4 ring-[#66bb6a]" : ""} text-[1.1875rem]`}
               onClick={() => tap(i)}
             >
               {showMine ? "●" : isOpen ? (near || "") : flags.has(i) ? "⚑" : ""}
@@ -1408,7 +1408,7 @@ export function MinesGame({ perf, power, fee, onFinish }: CardGameProps) {
         className={`w-full rounded-2xl py-4 font-black ${
           flagMode ? "bg-[#c62828] text-white"
           : perf ? "bg-[#37474f] text-white" : "bg-white/15 text-white"
-        } ${perf ? "text-[22px]" : "text-[20px]"}`}
+        } ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
         onClick={() => setFlagMode((v) => !v)}
       >
         {flagMode ? "旗モード中（タップで旗）" : "旗モードにする"}

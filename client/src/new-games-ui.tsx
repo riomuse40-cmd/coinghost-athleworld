@@ -13,8 +13,8 @@ function Hud(props: { perf: boolean; children: ReactNode }) {
     <div
       className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-2 font-black tabular-nums ${
         props.perf
-          ? "bg-[#eceff1] text-[20px] text-[#102027]"
-          : "mini-hud bg-white/12 text-[18px] text-white"
+          ? "bg-[#eceff1] text-[1.25rem] text-[#102027]"
+          : "mini-hud bg-white/12 text-[1.125rem] text-white"
       }`}
       role="status"
     >
@@ -25,7 +25,7 @@ function Hud(props: { perf: boolean; children: ReactNode }) {
 
 const btnCls = (perf: boolean) =>
   `rounded-2xl px-5 py-3 font-black active:scale-[0.98] ${
-    perf ? "bg-[#102027] text-[21px] text-white" : "bg-white/15 text-[19px] text-white"
+    perf ? "bg-[#102027] text-[1.3125rem] text-white" : "bg-white/15 text-[1.1875rem] text-white"
   }`;
 const chipCls = (perf: boolean, active: boolean) =>
   `rounded-full px-4 py-2 font-black tabular-nums active:scale-[0.97] ${
@@ -34,7 +34,7 @@ const chipCls = (perf: boolean, active: boolean) =>
       : perf
         ? "bg-[#eceff1] text-[#102027]"
         : "bg-white/12 text-white"
-  } ${perf ? "text-[19px]" : "text-[16.5px]"}`;
+  } ${perf ? "text-[1.1875rem]" : "text-[1.0312rem]"}`;
 
 // ---------- 星屑クラッシュ ----------
 // 倍率が指数で跳ね上がる星のロケット。墜落する前に
@@ -353,7 +353,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
           className={`pointer-events-none absolute inset-x-0 top-3 text-center font-black tabular-nums ${
             phase === "crashed" ? "text-[#ef5350]" : perf ? "text-[#102027]" : "text-white"
           }`}
-          style={{ fontSize: perf ? 44 : 52 }}
+          style={{ fontSize: perf ? "2.75rem" : "3.25rem" }}
           role="status"
           aria-label={`現在の倍率 ${mult.toFixed(2)}倍`}
         >
@@ -414,8 +414,8 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
           }}
           className={`h-10 w-36 rounded-full px-3.5 font-black tabular-nums outline-none ${
             perf
-              ? "bg-[#eceff1] text-[17px] text-[#102027] ring-2 ring-[#102027]/30"
-              : "bg-black/40 text-[16px] text-white ring-1 ring-white/35 placeholder:text-white/45"
+              ? "bg-[#eceff1] text-[1.0625rem] text-[#102027] ring-2 ring-[#102027]/30"
+              : "bg-black/40 text-[1rem] text-white ring-1 ring-white/35 placeholder:text-white/45"
           }`}
         />
         <button type="button" aria-label="入力した賭け点を設定する"
@@ -451,7 +451,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
           </button>
         ))}
       </div>
-      <p className={`text-center font-black ${perf ? "text-[20px] text-[#102027]" : "text-[18px] text-white"}`} role="status">
+      <p className={`text-center font-black ${perf ? "text-[1.25rem] text-[#102027]" : "text-[1.125rem] text-white"}`} role="status">
         {msg}
       </p>
       <div className="flex gap-2">
@@ -459,7 +459,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
           <button
             type="button"
             aria-label={`今降りて${potential}点を受け取る`}
-            className="flex-1 rounded-2xl bg-[#2e7d32] px-5 py-4 text-[22px] font-black text-white active:scale-[0.98]"
+            className="flex-1 rounded-2xl bg-[#2e7d32] px-5 py-4 text-[1.375rem] font-black text-white active:scale-[0.98]"
             onClick={cashOut}
           >
             降りる！ {potential.toLocaleString("ja-JP")}点
@@ -468,7 +468,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
           <button
             type="button"
             aria-label={`${Math.min(bet, chips)}点を賭けて打ち上げる`}
-            className="flex-1 rounded-2xl bg-[#c62828] px-5 py-4 text-[22px] font-black text-white active:scale-[0.98] disabled:opacity-50"
+            className="flex-1 rounded-2xl bg-[#c62828] px-5 py-4 text-[1.375rem] font-black text-white active:scale-[0.98] disabled:opacity-50"
             disabled={chips < 10}
             onClick={launch}
           >
@@ -1461,7 +1461,7 @@ export function TightropeGame(props: TightropeGameProps) {
     <button
       type="button"
       aria-label={aria}
-      className={`flex-1 rounded-2xl px-2 py-5 text-[21px] font-black text-white active:scale-[0.97] ${
+      className={`flex-1 rounded-2xl px-2 py-5 text-[1.3125rem] font-black text-white active:scale-[0.97] ${
         accent ? "bg-[#c62828]" : perf ? "bg-[#102027]" : "bg-white/15"}`}
       onPointerDown={(e) => { e.preventDefault(); apply(true); }}
       onPointerUp={() => apply(false)}
@@ -1484,8 +1484,8 @@ export function TightropeGame(props: TightropeGameProps) {
             : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"}`}
         onClick={() => setMode(m)}
       >
-        <span className="block text-[17px]">{label}</span>
-        <span className="block text-[13px] opacity-85">{desc}</span>
+        <span className="block text-[1.0625rem]">{label}</span>
+        <span className="block text-[0.8125rem] opacity-85">{desc}</span>
       </button>
     );
     return (
@@ -1502,7 +1502,7 @@ export function TightropeGame(props: TightropeGameProps) {
           <button
             type="button"
             aria-label={music ? "音楽を止める" : "音楽を流す"}
-            className="rounded-full bg-white/15 px-3 py-1 text-[15px] font-black text-white"
+            className="rounded-full bg-white/15 px-3 py-1 text-[0.9375rem] font-black text-white"
             style={perf ? { background: "#102027" } : undefined}
             onClick={() => setMusic((m) => !m)}
           >
@@ -1535,10 +1535,10 @@ export function TightropeGame(props: TightropeGameProps) {
                 } ${open ? "" : "opacity-45"}`}
                 onClick={() => setTier(c.tier)}
               >
-                <span className="block text-[17px]">
+                <span className="block text-[1.0625rem]">
                   {c.tier}. {c.name}{open ? "" : "（未開放）"}
                 </span>
-                <span className="block text-[13px] opacity-85">
+                <span className="block text-[0.8125rem] opacity-85">
                   {c.title}・{c.length}メートル・星{c.stars}個
                   {lv > 0 ? `・クリア${lv}回で条件が締まった` : ""}
                 </span>
@@ -1548,9 +1548,9 @@ export function TightropeGame(props: TightropeGameProps) {
         </div>
         <div className={`rounded-2xl px-4 py-3 font-black ${
           perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"}`}>
-          <p className="text-[19px]">{def.name}（{def.title}）{def.length}メートル</p>
-          <p className="text-[15px] opacity-90">{def.trait}</p>
-          <p className="text-[15px] opacity-90">
+          <p className="text-[1.1875rem]">{def.name}（{def.title}）{def.length}メートル</p>
+          <p className="text-[0.9375rem] opacity-90">{def.trait}</p>
+          <p className="text-[0.9375rem] opacity-90">
             制限{ropeTimeLimit(def.timeLimit,
               clearLv + (effMode === "shin" ? ROPE_SHIN_CLEAR_BONUS : 0))}秒・
             突風の強さ{Math.round(ropeGust(def.gust,
@@ -1563,16 +1563,16 @@ export function TightropeGame(props: TightropeGameProps) {
             {clearLv > 0 ? `・再挑戦${clearLv}回目で条件が締まっている` : ""}
             {effMode === "shin" ? "・真剣渡りで条件が一段締まる" : ""}
           </p>
-          <p className="text-[15px] opacity-90">
+          <p className="text-[0.9375rem] opacity-90">
             クリアで風の星屑{5 + 3 * def.tier}個＋星3個ごとに1個。
             進む・止まる・しゃがむと左右の傾き戻しで渡ろう
           </p>
-          <p className="text-[15px] opacity-90">
+          <p className="text-[0.9375rem] opacity-90">
             得点は永続強化と道具の分だけ割り引いて換算する。
             強化は渡りやすさと風の星屑に効く
           </p>
           {mode === "shin" && !shinOpen && (
-            <p className="text-[15px] opacity-90">
+            <p className="text-[0.9375rem] opacity-90">
               真剣渡りは渡り切った綱だけ。{def.name}は一本渡りになる
             </p>
           )}
@@ -1600,17 +1600,17 @@ export function TightropeGame(props: TightropeGameProps) {
                   }
                 }}
               >
-                <span className="block text-[16px]">
+                <span className="block text-[1rem]">
                   <span
                     className="mr-1 inline-block rounded-md px-1.5 text-white"
                     style={{ background: u.color }}
                   >{u.mark}</span>
                   {u.name} {lv}段
                 </span>
-                <span className="block text-[13px] opacity-85">
+                <span className="block text-[0.8125rem] opacity-85">
                   {ropeUpgradeText(u.id, lv)} → {ropeUpgradeText(u.id, lv + 1)}
                 </span>
-                <span className="block text-[13px] opacity-85">
+                <span className="block text-[0.8125rem] opacity-85">
                   風の星屑{cost}個（消えない）
                 </span>
               </button>
@@ -1621,7 +1621,7 @@ export function TightropeGame(props: TightropeGameProps) {
           type="button"
           aria-label={`${def.name}を渡り始める`}
           disabled={!unlocked}
-          className="rounded-2xl bg-[#c62828] px-5 py-4 text-[22px] font-black text-white active:scale-[0.98] disabled:opacity-45"
+          className="rounded-2xl bg-[#c62828] px-5 py-4 text-[1.375rem] font-black text-white active:scale-[0.98] disabled:opacity-45"
           onClick={start}
         >
           {effMode === "streak"
@@ -1648,7 +1648,7 @@ export function TightropeGame(props: TightropeGameProps) {
         <button
           type="button"
           aria-label={music ? "音楽を止める" : "音楽を流す"}
-          className="rounded-full bg-white/15 px-3 py-1 text-[15px] font-black text-white"
+          className="rounded-full bg-white/15 px-3 py-1 text-[0.9375rem] font-black text-white"
           style={perf ? { background: "#102027" } : undefined}
           onClick={() => setMusic((m) => !m)}
         >
@@ -1671,7 +1671,7 @@ export function TightropeGame(props: TightropeGameProps) {
         aria-label="狐の綱渡りの画面。進む・止まる・しゃがむと左右で傾きを戻して綱を渡る"
       />
       <p className={`text-center font-black ${
-        perf ? "text-[19px] text-[#102027]" : "text-[17px] text-white/90"}`}
+        perf ? "text-[1.1875rem] text-[#102027]" : "text-[1.0625rem] text-white/90"}`}
         role="status">
         {hud.msg}
       </p>
@@ -1680,7 +1680,7 @@ export function TightropeGame(props: TightropeGameProps) {
           <button
             type="button"
             aria-label={`次の綱${hud.nextName}へ進む`}
-            className="flex-1 rounded-2xl bg-[#c62828] px-2 py-5 text-[20px] font-black text-white active:scale-[0.97]"
+            className="flex-1 rounded-2xl bg-[#c62828] px-2 py-5 text-[1.25rem] font-black text-white active:scale-[0.97]"
             onClick={continueStreak}
           >
             次の綱へ進む（{hud.nextName}）
@@ -1688,7 +1688,7 @@ export function TightropeGame(props: TightropeGameProps) {
           <button
             type="button"
             aria-label="持ち点を精算して切り上げる"
-            className={`flex-1 rounded-2xl px-2 py-5 text-[20px] font-black text-white active:scale-[0.97] ${
+            className={`flex-1 rounded-2xl px-2 py-5 text-[1.25rem] font-black text-white active:scale-[0.97] ${
               perf ? "bg-[#102027]" : "bg-white/15"}`}
             onClick={cashOut}
           >
@@ -1708,7 +1708,7 @@ export function TightropeGame(props: TightropeGameProps) {
         </div>
       )}
       <p className={`text-center font-black ${
-        perf ? "text-[17px] text-[#102027]" : "text-[15px] text-white/75"}`}>
+        perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9375rem] text-white/75"}`}>
         傾いた向きと反対へ押し戻そう。突風と鳥の予告が出たらしゃがみ、
         風の合間に進もう。星は20点、渡った割合とクリアで得点が伸びる
       </p>

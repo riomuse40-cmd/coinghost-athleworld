@@ -892,7 +892,7 @@ export function GambleHall(props: GambleHallProps) {
     `shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 font-black tabular-nums active:scale-[0.97] sm:px-3.5 sm:py-2 ${
       active ? "bg-[#c62828] text-white"
       : perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
-    } ${perf ? "text-[17px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`;
+    } ${perf ? "text-[1.0625rem] sm:text-[1.1875rem]" : "text-[0.9062rem] sm:text-[1.0312rem]"}`;
 
   const cabinet = (
     id: string, name: string, symbol: string, color: string,
@@ -929,7 +929,7 @@ export function GambleHall(props: GambleHallProps) {
             />
           ))}
         </span>
-        <span className={`font-display block px-3 pt-1.5 text-center font-black leading-tight ${perf ? "text-[23px]" : "text-[21px]"}`}
+        <span className={`font-display block px-3 pt-1.5 text-center font-black leading-tight ${perf ? "text-[1.4375rem]" : "text-[1.3125rem]"}`}
           style={perf ? undefined : { color: "#f4ecd8" }}>
           {name}
         </span>
@@ -940,16 +940,16 @@ export function GambleHall(props: GambleHallProps) {
         }`}>
           <span
             aria-hidden
-            className={`relative font-black ${perf ? "text-[54px]" : "text-[58px]"}`}
+            className={`relative font-black ${perf ? "text-[3.375rem]" : "text-[3.625rem]"}`}
             style={perf ? { color: "#102027" } : { color }}
           >
             {symbol}
           </span>
         </span>
-        <span className={`block px-3 pt-2.5 text-center font-bold leading-snug ${perf ? "text-[16.5px]" : "text-[15px] text-white/88"}`}>
+        <span className={`block px-3 pt-2.5 text-center font-bold leading-snug ${perf ? "text-[1.0312rem]" : "text-[0.9375rem] text-white/88"}`}>
           {desc}
         </span>
-        <span className={`block px-3 pb-1 text-center font-black leading-snug ${perf ? "text-[16.5px]" : "text-[15px] text-[#ffd54f]"}`}>
+        <span className={`block px-3 pb-1 text-center font-black leading-snug ${perf ? "text-[1.0312rem]" : "text-[0.9375rem] text-[#ffd54f]"}`}>
           {pay}
         </span>
         {/* coin slot, lever and stool */}
@@ -966,8 +966,8 @@ export function GambleHall(props: GambleHallProps) {
           aria-label={`${name}の解説を見る（進め方・勝ち方・賭け方・報酬）`}
           className={`w-full rounded-full py-2 font-black active:scale-[0.98] ${
             perf
-              ? "border-[3px] border-[#102027] bg-[#fff8e1] text-[17px] text-[#102027]"
-              : "bg-[linear-gradient(120deg,#8d6e00_0%,#c9a227_55%,#e3c565_100%)] text-[15.5px] text-[#241a00]"
+              ? "border-[3px] border-[#102027] bg-[#fff8e1] text-[1.0625rem] text-[#102027]"
+              : "bg-[linear-gradient(120deg,#8d6e00_0%,#c9a227_55%,#e3c565_100%)] text-[0.9688rem] text-[#241a00]"
           }`}
           onClick={() => setGuideDetail((st) => openGuideDetail(st, id))}
         >
@@ -980,7 +980,7 @@ export function GambleHall(props: GambleHallProps) {
   const betPanel = (
     <div className={`mt-2 flex flex-wrap items-center gap-1 rounded-3xl px-3 py-2 ${panel}`}
       role="group" aria-label="ベット額（コイン投入額）">
-      <span className={`font-black ${perf ? "text-[17px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`}>コイン投入</span>
+      <span className={`font-black ${perf ? "text-[1.0625rem] sm:text-[1.1875rem]" : "text-[0.9062rem] sm:text-[1.0312rem]"}`}>コイン投入</span>
       {BETS.map((b, i) => (
         <button
           key={b.label} type="button"
@@ -998,7 +998,7 @@ export function GambleHall(props: GambleHallProps) {
           {b.label}
         </button>
       ))}
-      <span className={`font-black tabular-nums text-[#f9a825] ${perf ? "text-[17px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`}
+      <span className={`font-black tabular-nums text-[#f9a825] ${perf ? "text-[1.0625rem] sm:text-[1.1875rem]" : "text-[0.9062rem] sm:text-[1.0312rem]"}`}
         role="status" aria-label={`いまの賭け金 ${canBet ? fmtLog10(betLog) : "0"}枚`}>
         いまの賭け金 {canBet ? `${fmtLog10(betLog)}枚` : "足りない"}
       </span>
@@ -1013,8 +1013,8 @@ export function GambleHall(props: GambleHallProps) {
           onKeyDown={(e) => { if (e.key === "Enter") applyBetText(); }}
           className={`h-10 min-w-0 flex-1 rounded-full px-3.5 font-black tabular-nums outline-none ${
             perf
-              ? "bg-[#eceff1] text-[17px] text-[#102027] ring-2 ring-[#102027]/30"
-              : "bg-black/45 text-[16px] text-white ring-1 ring-[#ffd54f]/50 placeholder:text-white/45"
+              ? "bg-[#eceff1] text-[1.0625rem] text-[#102027] ring-2 ring-[#102027]/30"
+              : "bg-black/45 text-[1rem] text-white ring-1 ring-[#ffd54f]/50 placeholder:text-white/45"
           }`}
         />
         <button type="button" aria-label="入力した賭け金を設定する"
@@ -1032,12 +1032,12 @@ export function GambleHall(props: GambleHallProps) {
         </button>
       </span>
       {betError ? (
-        <span className={`w-full font-black text-[#ef9a9a] ${perf ? "text-[16px]" : "text-[14.5px]"}`}
+        <span className={`w-full font-black text-[#ef9a9a] ${perf ? "text-[1rem]" : "text-[0.9062rem]"}`}
           role="alert">
           {betError}
         </span>
       ) : (
-        <span className={`w-full font-bold ${perf ? "text-[15px]" : "text-[13px] text-white/65"}`}>
+        <span className={`w-full font-bold ${perf ? "text-[0.9375rem]" : "text-[0.8125rem] text-white/65"}`}>
           数字・単位（万・億・兆…無量大数）・割合（25%）で入力できる
         </span>
       )}
@@ -1057,17 +1057,17 @@ export function GambleHall(props: GambleHallProps) {
         ))}
       </div>
       <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
-        <span aria-hidden className={`font-black leading-none ${perf ? "text-[28px] sm:text-[34px]" : "text-[28px] sm:text-[36px]"}`}
+        <span aria-hidden className={`font-black leading-none ${perf ? "text-[1.75rem] sm:text-[2.125rem]" : "text-[1.75rem] sm:text-[2.25rem]"}`}
           style={perf ? { color: "#102027" } : { color }}>
           {symbol}
         </span>
-        <span className={`font-black ${perf ? "text-[20px] sm:text-[24px]" : "text-[19px] text-[#ffd54f] sm:text-[22px]"}`}>
+        <span className={`font-black ${perf ? "text-[1.25rem] sm:text-[1.5rem]" : "text-[1.1875rem] text-[#ffd54f] sm:text-[1.375rem]"}`}>
           {name}の台
         </span>
         <span className="flex-1" />
         {leaveAsk ? (
           <>
-            <span className={`font-black ${perf ? "text-[17px]" : "text-[15.5px]"}`}>
+            <span className={`font-black ${perf ? "text-[1.0625rem]" : "text-[0.9688rem]"}`}>
               遊んでいる途中だよ。ベットは戻らない。本当に離れる？
             </span>
             <button type="button" aria-label="本当に台を離れる"
@@ -1110,7 +1110,7 @@ export function GambleHall(props: GambleHallProps) {
     const owned = props.ownedWeapons.includes(def.weaponId);
     const unit = source === "slot" ? "回転" : "回";
     return (
-      <p key={source} className={`font-bold tabular-nums ${perf ? "text-[15.5px]" : "text-[13.5px] text-white/85"}`} role="status">
+      <p key={source} className={`font-bold tabular-nums ${perf ? "text-[0.9688rem]" : "text-[0.8438rem] text-white/85"}`} role="status">
         {owned
           ? `決闘武器「${name}」所持済み（${def.sourceLabel}限定・決闘で使える）`
           : `決闘武器「${name}」は${def.sourceLabel}限定：1${unit}ごとに${(def.rate * 100).toFixed(def.rate < 0.01 ? 1 : 0)}%・${def.pity}${unit}で確定（あと${def.pity - props.duelPity[source]}${unit}）`}
@@ -1128,15 +1128,15 @@ export function GambleHall(props: GambleHallProps) {
         {/* the header rides the top edge so 店を出る is
             reachable at any scroll depth / screen height */}
         <div className={`sticky top-0 z-20 -mx-3 flex flex-nowrap items-center gap-1.5 px-3 py-1.5 sm:flex-wrap sm:gap-2 sm:py-2 ${perf ? "bg-white" : "bg-[#120826]"}`}>
-          <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[19px] text-[#102027]" : "neon-sign text-[19px] text-[#ffd54f]"} sm:text-[26px]`}>
+          <h2 className={`shrink-0 whitespace-nowrap font-black ${perf ? "text-[1.1875rem] text-[#102027]" : "neon-sign text-[1.1875rem] text-[#ffd54f]"} sm:text-[1.625rem]`}>
             ギャンブルホール
           </h2>
-          <span className={`hidden font-bold sm:block ${perf ? "text-[16px]" : "text-[14px] text-white/70"}`}>
+          <span className={`hidden font-bold sm:block ${perf ? "text-[1rem]" : "text-[0.875rem] text-white/70"}`}>
             台を選んで座って遊ぶ、賭け専用の館
           </span>
           {(props.fps ?? 0) > 0 && (
             <span
-              className={`hidden whitespace-nowrap font-bold tabular-nums min-[560px]:inline ${perf ? "text-[14px]" : "text-[11px] text-white/45"}`}
+              className={`hidden whitespace-nowrap font-bold tabular-nums min-[560px]:inline ${perf ? "text-[0.875rem]" : "text-[0.6875rem] text-white/45"}`}
               aria-label={`1秒のコマ数 ${props.fps}、入力遅延 平均${props.inputMs ?? 0}ミリ秒 最大${props.inputMaxMs ?? 0}ミリ秒`}
             >
               {props.fps}コマ/秒{(props.inputMs ?? 0) > 0 ? <span className="hidden sm:inline"> ・ 入力{props.inputMs}ミリ秒（最大{props.inputMaxMs ?? 0}ミリ秒）</span> : ""}
@@ -1155,7 +1155,7 @@ export function GambleHall(props: GambleHallProps) {
           <button
             type="button"
             aria-label="ギャンブルホールを出て集いの広間へ戻る"
-            className={`shrink-0 whitespace-nowrap rounded-full bg-[#37474f] px-3 py-1.5 font-black text-white active:scale-[0.97] sm:px-4 sm:py-2 ${perf ? "text-[16px] sm:text-[19px]" : "text-[14.5px] sm:text-[16.5px]"}`}
+            className={`shrink-0 whitespace-nowrap rounded-full bg-[#37474f] px-3 py-1.5 font-black text-white active:scale-[0.97] sm:px-4 sm:py-2 ${perf ? "text-[1rem] sm:text-[1.1875rem]" : "text-[0.9062rem] sm:text-[1.0312rem]"}`}
             onClick={() => {
               // leaving the hall mid-seat forfeits the bet,
               // same as leaving the seat: confirm first, and
@@ -1181,14 +1181,14 @@ export function GambleHall(props: GambleHallProps) {
         {view !== "slot" && (
         <div className={`cg-gamble-summary mt-2 rounded-3xl px-4 py-3 ${panel}`} role="status">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums">
-            <span className={`font-black ${perf ? "text-[24px]" : "text-[22px]"}`}>
+            <span className={`font-black ${perf ? "text-[1.5rem]" : "text-[1.375rem]"}`}>
               所持金 {props.purseText}枚
             </span>
-            <span className={`font-black text-[#f9a825] ${perf ? "text-[20px]" : "text-[18px]"}`}>
+            <span className={`font-black text-[#f9a825] ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
               ジャックポット積立 {props.jackpotLog > JACKPOT_EMPTY_LOG ? `${fmtNetLog(props.jackpotLog)}枚` : "—"}
             </span>
           </div>
-          <div className={`mt-0.5 flex flex-wrap gap-x-4 font-bold tabular-nums ${perf ? "text-[16px]" : "text-[14.5px] opacity-85"}`}>
+          <div className={`mt-0.5 flex flex-wrap gap-x-4 font-bold tabular-nums ${perf ? "text-[1rem]" : "text-[0.9062rem] opacity-85"}`}>
             <span>通算{props.spins.toLocaleString("ja-JP")}回転</span>
             <span>最高配当 {props.wonLog > JACKPOT_EMPTY_LOG ? `${fmtNetLog(props.wonLog)}枚` : "—"}</span>
             <span>限定アイテム {props.itemKinds}種所持</span>
@@ -1209,7 +1209,7 @@ export function GambleHall(props: GambleHallProps) {
               <button
                 type="button"
                 aria-label={`${guideDetailOf(guideDetail)!.name}の台に座る`}
-                className={`flex-1 rounded-2xl bg-[#c62828] px-6 py-3.5 font-black text-white active:scale-[0.98] ${perf ? "text-[22px]" : "text-[20px]"}`}
+                className={`flex-1 rounded-2xl bg-[#c62828] px-6 py-3.5 font-black text-white active:scale-[0.98] ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}
                 onClick={() => {
                   const id = guideDetail.detailId!;
                   setGuideDetail((st) => closeGuideDetail(st));
@@ -1234,7 +1234,7 @@ export function GambleHall(props: GambleHallProps) {
 
         {view === "floor" && !guideDetailOf(guideDetail) && (
           <>
-            <p className={`cg-gamble-prompt mt-3 text-center font-black ${perf ? "text-[21px] text-[#102027]" : "text-[19px] text-white"}`} role="status">
+            <p className={`cg-gamble-prompt mt-3 text-center font-black ${perf ? "text-[1.3125rem] text-[#102027]" : "text-[1.1875rem] text-white"}`} role="status">
               {flash || "どの台に座る？ 台を選ぶだけではコインは減らないよ"}
             </p>
             {drops.length > 0 && (
@@ -1271,14 +1271,14 @@ export function GambleHall(props: GambleHallProps) {
                 style={{
                   left: `${(i * 37) % 100}%`,
                   animationDelay: `${(i % 7) * 0.11}s`,
-                  fontSize: 18 + (i % 4) * 10,
+                  fontSize: `${(18 + (i % 4) * 10) / 16}rem`,
                   color: i % 3 ? "#ffd54f" : "#ff7043",
                 }}>★</span>
             ))}
             <div className="dopa-pop absolute inset-x-0 top-[18%] text-center font-black text-[#ffd54f]"
-              style={{ fontSize: 54 }}>
+              style={{ fontSize: "3.375rem" }}>
               {bigWin.mul >= 30 ? "超大当たり！" : "大当たり！"}
-              <span className="block text-[34px] text-white">
+              <span className="block text-[2.125rem] text-white">
                 {bigWin.mul.toFixed(1)}倍
               </span>
             </div>
@@ -1299,12 +1299,12 @@ export function GambleHall(props: GambleHallProps) {
                 style={{
                   left: `${(i * 37) % 100}%`,
                   animationDelay: `${(i % 7) * 0.11}s`,
-                  fontSize: 16 + (i % 4) * 9,
+                  fontSize: `${(16 + (i % 4) * 9) / 16}rem`,
                   color: "#ffd54f",
                 }}>●</span>
             ))}
             <div className="flex flex-wrap items-baseline justify-center gap-x-4 tabular-nums" role="status">
-              <span key={props.purseText} className={`font-black ${perf ? "text-[20px] sm:text-[23px]" : "coin-pop text-[19px] sm:text-[22px]"}`}>
+              <span key={props.purseText} className={`font-black ${perf ? "text-[1.25rem] sm:text-[1.4375rem]" : "coin-pop text-[1.1875rem] sm:text-[1.375rem]"}`}>
                 所持金 {props.purseText}枚
               </span>
               {sessionSign !== 0 && (
@@ -1312,7 +1312,7 @@ export function GambleHall(props: GambleHallProps) {
                   今回 {sessionSign > 0 ? "+" : "-"}{fmtNetLog(sessionNetLog)}枚
                 </span>
               )}
-              <span className={`font-black ${perf ? "text-[17px] sm:text-[20px]" : "text-[14.5px] sm:text-[17px]"}`}>
+              <span className={`font-black ${perf ? "text-[1.0625rem] sm:text-[1.25rem]" : "text-[0.9062rem] sm:text-[1.0625rem]"}`}>
                 777=777倍・★★★50倍・◆◆◆10倍・●▲■✦4倍
               </span>
               {streak >= 2 && (
@@ -1323,19 +1323,19 @@ export function GambleHall(props: GambleHallProps) {
               {shownNetSign > 0 ? (
                 <div className={`dopa-pop font-black tabular-nums leading-tight ${
                   winTier >= 2 ? "text-[#f9a825]" : "text-[#66bb6a]"
-                } ${perf ? "text-[40px]" : winTier >= 2 ? "text-[44px]" : "text-[36px]"}`}>
+                } ${perf ? "text-[2.5rem]" : winTier >= 2 ? "text-[2.75rem]" : "text-[2.25rem]"}`}>
                   +{fmtNetLog(shownWinLog)}枚
                 </div>
               ) : shownNetSign < 0 ? (
-                <div className={`font-black tabular-nums leading-tight text-[#90a4ae] ${perf ? "text-[22px]" : "text-[20px]"}`}>
+                <div className={`font-black tabular-nums leading-tight text-[#90a4ae] ${perf ? "text-[1.375rem]" : "text-[1.25rem]"}`}>
                   -{fmtNetLog(shownWinLog)}枚
                 </div>
               ) : null}
-              <p className={`font-black tabular-nums ${perf ? "text-[17px] sm:text-[19px]" : "text-[15px] sm:text-[16.5px]"}`}>
+              <p className={`font-black tabular-nums ${perf ? "text-[1.0625rem] sm:text-[1.1875rem]" : "text-[0.9375rem] sm:text-[1.0312rem]"}`}>
                 {flash || "横3列は配当表どおり・斜め3連は2倍・777は積立全部も"}
               </p>
               {drops.length > 0 && (
-                <p className={`font-black text-[#ba68c8] ${perf ? "text-[18px]" : "text-[16px]"}`}>
+                <p className={`font-black text-[#ba68c8] ${perf ? "text-[1.125rem]" : "text-[1rem]"}`}>
                   限定アイテム入手：{drops.join("、")}
                 </p>
               )}
@@ -1364,7 +1364,7 @@ export function GambleHall(props: GambleHallProps) {
                   pretty={pretty}
                   stopped={stopped[col]}
                   winRows={winCells.filter((i) => i % 3 === col).map((i) => Math.floor(i / 3))}
-                  textClass={perf ? "text-[40px] sm:text-[48px]" : "text-[36px] sm:text-[44px]"}
+                  textClass={perf ? "text-[2.5rem] sm:text-[3rem]" : "text-[2.25rem] sm:text-[2.75rem]"}
                 />
               ))}
             </div>
@@ -1442,7 +1442,7 @@ export function GambleHall(props: GambleHallProps) {
                     : leverPull > 0 ? "top 0.16s cubic-bezier(0.55,0,0.85,0.36), transform 0.16s ease-in"
                     : "top 0.46s cubic-bezier(0.18,1.9,0.36,1), transform 0.46s cubic-bezier(0.18,1.9,0.36,1)",
                   transform: `translateX(-50%) scale(${1 + leverPull * 0.22}) rotate(${leverPull * 14}deg)`,
-                  fontSize: 20,
+                  fontSize: "1.25rem",
                 }}
               >
                 ★
@@ -1462,7 +1462,7 @@ export function GambleHall(props: GambleHallProps) {
               <button key={label} type="button"
                 aria-label={`${label}リールを止める`}
                 disabled={!spinning || stopped[col]}
-                className={`rounded-2xl py-2 sm:py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[19px]" : "bg-[#283593] text-[18px] "}`}
+                className={`rounded-2xl py-2 sm:py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[1.1875rem]" : "bg-[#283593] text-[1.125rem] "}`}
                 onClick={() => stopReel(col)}>
                 {stopped[col] && spinning ? "停止" : `${label}を止める`}
               </button>
@@ -1472,7 +1472,7 @@ export function GambleHall(props: GambleHallProps) {
               <div className="flex flex-wrap justify-center gap-2">
                 <button type="button"
                   aria-label="全ベットを確定して回す"
-                  className="rounded-2xl bg-[#c62828] px-6 py-3 text-[20px] font-black text-white active:scale-[0.98]"
+                  className="rounded-2xl bg-[#c62828] px-6 py-3 text-[1.25rem] font-black text-white active:scale-[0.98]"
                   onClick={() => { setConfirmAll(false); spinRef.current(); }}>
                   本当に全部賭ける！
                 </button>
@@ -1488,7 +1488,7 @@ export function GambleHall(props: GambleHallProps) {
                 <button type="button"
                   aria-label="スロットを回す"
                   disabled={spinning || auto || !canBet}
-                  className={`shrink-0 rounded-2xl bg-[#c62828] px-6 py-2 font-black text-white active:scale-[0.98] disabled:opacity-40 sm:px-7 sm:py-2.5 ${perf ? "text-[23px] sm:text-[26px]" : "text-[22px] sm:text-[24px]"}`}
+                  className={`shrink-0 rounded-2xl bg-[#c62828] px-6 py-2 font-black text-white active:scale-[0.98] disabled:opacity-40 sm:px-7 sm:py-2.5 ${perf ? "text-[1.4375rem] sm:text-[1.625rem]" : "text-[1.375rem] sm:text-[1.5rem]"}`}
                   onClick={() => {
                     if (isAll) { setConfirmAll(true); return; }
                     spinRef.current();
@@ -1502,7 +1502,7 @@ export function GambleHall(props: GambleHallProps) {
                   className={`min-w-0 flex-1 rounded-2xl px-4 py-2 font-black active:scale-[0.98] disabled:opacity-40 sm:py-2.5 ${
                     auto ? "bg-[#f9a825] text-[#263238]"
                     : perf ? "bg-[#102027] text-white" : "bg-white/15 text-white"
-                  } ${perf ? "text-[21px]" : "text-[18px]"}`}
+                  } ${perf ? "text-[1.3125rem]" : "text-[1.125rem]"}`}
                   onClick={() => {
                     if (!auto && isAll && !confirmAll) {
                       setConfirmAll(true);
@@ -1516,7 +1516,7 @@ export function GambleHall(props: GambleHallProps) {
               </div>
             )}
           </div>
-            <p className={`mt-2 text-center font-bold ${perf ? "text-[14px] sm:text-[16px]" : "text-[12.5px] text-white/80 sm:text-[14.5px]"}`}>
+            <p className={`mt-2 text-center font-bold ${perf ? "text-[0.875rem] sm:text-[1rem]" : "text-[0.7812rem] text-white/80 sm:text-[0.9062rem]"}`}>
               配当表（横にそろった1列）：777=777倍 ★★★=50倍 ◆◆◆=10倍 ●▲■✦=4倍。斜めにそろった3連は図柄によらず2倍（空白は除く）。図柄は7が3.6%・他は各約14.7%・空白8%。777は積立全部ももらえる
             </p>
             <div className="mt-0.5 text-center">{duelDropLine("slot")}</div>
@@ -1534,12 +1534,12 @@ export function GambleHall(props: GambleHallProps) {
             {betPanel}
             <div className={`mt-2 rounded-3xl px-3 py-3 ${panel}`}>
               {flash && (
-                <p className={`text-center font-black tabular-nums ${perf ? "text-[21px]" : "text-[19px]"}`} role="status">
+                <p className={`text-center font-black tabular-nums ${perf ? "text-[1.3125rem]" : "text-[1.1875rem]"}`} role="status">
                   {flash}
                 </p>
               )}
               {shownNetSign !== 0 && (
-                <p className={`text-center font-black tabular-nums ${shownNetSign > 0 ? "text-[#66bb6a]" : "text-[#90a4ae]"} ${perf ? "text-[26px]" : "text-[24px]"}`} role="status">
+                <p className={`text-center font-black tabular-nums ${shownNetSign > 0 ? "text-[#66bb6a]" : "text-[#90a4ae]"} ${perf ? "text-[1.625rem]" : "text-[1.5rem]"}`} role="status">
                   {shownNetSign > 0 ? "+" : "-"}{fmtNetLog(shownWinLog)}枚
                   <span className="ml-3 text-white">所持金 {props.purseText}枚</span>
                 </p>
@@ -1554,17 +1554,17 @@ export function GambleHall(props: GambleHallProps) {
               )}
               {sideFeeLog >= 0 ? sideGame : (
                 <div className="py-4 text-center">
-                  <p className={`font-black ${perf ? "text-[20px]" : "text-[18px]"}`}>
+                  <p className={`font-black ${perf ? "text-[1.25rem]" : "text-[1.125rem]"}`}>
                     {seatedGame.desc}。{seatedGame.pay}
                   </p>
-                  <p className={`mt-1 font-bold ${perf ? "text-[17px]" : "text-[15.5px] opacity-85"}`}>
+                  <p className={`mt-1 font-bold ${perf ? "text-[1.0625rem]" : "text-[0.9688rem] opacity-85"}`}>
                     {`${(SIDE_DIVISORS[seatedGame.id] ?? 1000).toLocaleString("ja-JP")}点でベットとトントン。基準点を超えた分が利益になるよ`}
                   </p>
                   {confirmAll && isAll ? (
                     <div className="mt-3 flex flex-wrap justify-center gap-2">
                       <button type="button"
                         aria-label="全ベットを確定してコインを入れる"
-                        className="rounded-2xl bg-[#c62828] px-6 py-3 text-[20px] font-black text-white active:scale-[0.98]"
+                        className="rounded-2xl bg-[#c62828] px-6 py-3 text-[1.25rem] font-black text-white active:scale-[0.98]"
                         onClick={() => { setConfirmAll(false); startSide(); }}>
                         本当に全部入れる！
                       </button>
@@ -1578,7 +1578,7 @@ export function GambleHall(props: GambleHallProps) {
                     <button type="button"
                       aria-label={`${seatedGame.name}にコインを入れて遊ぶ（${canBet ? fmtLog10(betLog) : "0"}枚）`}
                       disabled={!canBet}
-                      className={`mt-3 rounded-2xl bg-[#c62828] px-8 py-3.5 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[24px]" : "text-[22px]"}`}
+                      className={`mt-3 rounded-2xl bg-[#c62828] px-8 py-3.5 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[1.5rem]" : "text-[1.375rem]"}`}
                       onClick={startSide}>
                       コインを入れて遊ぶ（{canBet ? fmtLog10(betLog) : "足りない"}枚）
                     </button>

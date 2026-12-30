@@ -27,8 +27,8 @@ function Hud(props: { perf: boolean; children: ReactNode }) {
     <div
       className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-2 font-black tabular-nums ${
         props.perf
-          ? "bg-[#eceff1] text-[20px] text-[#102027]"
-          : "mini-hud bg-white/12 text-[18px] text-white"
+          ? "bg-[#eceff1] text-[1.25rem] text-[#102027]"
+          : "mini-hud bg-white/12 text-[1.125rem] text-white"
       }`}
       role="status"
     >
@@ -42,7 +42,7 @@ function Msg(props: { perf: boolean; children: ReactNode }) {
     <p
       key={String(props.children)}
       className={`mt-2 text-center font-black ${
-        props.perf ? "text-[20px] text-[#102027]" : "mini-msg text-[18px] text-white"
+        props.perf ? "text-[1.25rem] text-[#102027]" : "mini-msg text-[1.125rem] text-white"
       }`}
       role="status"
     >
@@ -54,8 +54,8 @@ function Msg(props: { perf: boolean; children: ReactNode }) {
 const btnCls = (perf: boolean) =>
   `rounded-2xl px-5 py-3 font-black active:scale-[0.98] ${
     perf
-      ? "bg-[#102027] text-[21px] text-white"
-      : "bg-white/15 text-[19px] text-white"
+      ? "bg-[#102027] text-[1.3125rem] text-white"
+      : "bg-white/15 text-[1.1875rem] text-white"
   }`;
 
 const W = 720;
@@ -743,7 +743,7 @@ export function Match3Game({ perf, power, fee, onFinish }: CardGameProps) {
             type="button"
             aria-label={`宝石${i + 1}（${GEM_SHAPES[v]}）${selected === i ? "・選択中" : ""}`}
             aria-pressed={selected === i}
-            className={`flex aspect-square items-center justify-center rounded-xl text-[30px] font-black ${
+            className={`flex aspect-square items-center justify-center rounded-xl text-[1.875rem] font-black ${
               perf ? "bg-[#eceff1]" : "bg-white/10"
             } ${selected === i ? "ring-4 ring-[#f9a825]" : ""}`}
             style={{ color: GEM_COLORS[v] }}
@@ -1348,7 +1348,7 @@ export function PongGame(props: PongProps) {
           <span>回転の星屑 {shards}個</span>
           <span>参加費 {fmtShort(fee)}枚</span>
         </Hud>
-        <p className={`mt-2 font-black ${perf ? "text-[17px] text-[#102027]" : "text-[15.5px] text-white"}`}>
+        <p className={`mt-2 font-black ${perf ? "text-[1.0625rem] text-[#102027]" : "text-[0.9688rem] text-white"}`}>
           相手を選ぼう。先に7点取れば勝ちで、次の相手と台が開く。
           同じ相手は勝つたび足が速くなり、読みと狙いのずれが減って、弱点も覚えてくる
           {props.pongBestTier > 0 &&
@@ -1378,11 +1378,11 @@ export function PongGame(props: PongProps) {
                     : "bg-white/12 text-white"
               }`}
             >
-              <span className="block text-[16.5px]">{m.name}</span>
+              <span className="block text-[1.0312rem]">{m.name}</span>
             </button>
           ))}
         </div>
-        <p className={`mt-1.5 text-[14px] font-bold ${perf ? "text-[#37474f]" : "text-white/85"}`}>
+        <p className={`mt-1.5 text-[0.875rem] font-bold ${perf ? "text-[#37474f]" : "text-white/85"}`}>
           {(PONG_MODES.find((m) => m.id === mode) as
             typeof PONG_MODES[number]).desc}
           {mode === "shin" && !selBeaten &&
@@ -1415,18 +1415,18 @@ export function PongGame(props: PongProps) {
                       : "bg-white/12 text-white"
                 } ${locked ? "opacity-45" : ""}`}
               >
-                <span className="block text-[16px]">
+                <span className="block text-[1rem]">
                   {o.tier}. {o.title} {o.name}{beaten ? " ★" : ""}
                 </span>
-                <span className="block text-[13px] font-bold opacity-85">
+                <span className="block text-[0.8125rem] font-bold opacity-85">
                   {locked ? "前の相手に勝つと開く"
                     : `${o.table}・足の速さ${Math.round(pongSpeed(o.speed, wins) * 100)}`}
                   {wins > 0 && `（再戦学習${wins}段）`}
                 </span>
-                <span className="block text-[13px] font-bold opacity-75">
+                <span className="block text-[0.8125rem] font-bold opacity-75">
                   {o.trait}
                 </span>
-                <span className="block text-[13px] font-bold opacity-75">
+                <span className="block text-[0.8125rem] font-bold opacity-75">
                   得意な球質: {o.signature}・{o.stance}
                 </span>
               </button>
@@ -1459,23 +1459,23 @@ export function PongGame(props: PongProps) {
                   } ${afford ? "" : "opacity-55"}`}
                 >
                   <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[17px] text-white"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[1.0625rem] text-white"
                     style={{ background: def.color }}
                   >{def.mark}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15.5px]">{def.name} {lv}段</span>
-                    <span className="block text-[13px] font-bold opacity-80">
+                    <span className="block text-[0.9688rem]">{def.name} {lv}段</span>
+                    <span className="block text-[0.8125rem] font-bold opacity-80">
                       {pongUpgradeText(def.id, lv)} → {pongUpgradeText(def.id, lv + 1)}
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-[#f9a825] px-2 py-1 text-[14px] text-[#263238]">
+                  <span className="shrink-0 rounded-full bg-[#f9a825] px-2 py-1 text-[0.875rem] text-[#263238]">
                     {cost}個
                   </span>
                 </button>
               );
             })}
           </div>
-          <p className="mt-2 text-[13.5px] font-bold opacity-80">
+          <p className="mt-2 text-[0.8438rem] font-bold opacity-80">
             回転の星屑は試合で持ち帰る。勝つと{5 + 3 * tier}個以上、長いラリーとスマッシュの決め球でも増える。放置では1個も入らない。
             永続強化と道具が強いほど広場の得点は割り引かれる。強化は勝ちやすさと回転の星屑に効く
           </p>
@@ -1484,7 +1484,7 @@ export function PongGame(props: PongProps) {
           type="button"
           aria-label="星屑卓球を始める"
           onClick={startMatch}
-          className="mt-3 w-full rounded-2xl bg-[#c62828] px-4 py-3.5 text-[22px] font-black text-white active:scale-[0.98]"
+          className="mt-3 w-full rounded-2xl bg-[#c62828] px-4 py-3.5 text-[1.375rem] font-black text-white active:scale-[0.98]"
         >
           {effMode === "streak"
             ? `${selOpp.name}から勝ち抜き挑戦を始める（先に7点・${selOpp.table}から）`
@@ -1511,7 +1511,7 @@ export function PongGame(props: PongProps) {
           <span>{choice.wins}連勝</span>
           <span>回転の星屑 {choice.shards}個</span>
         </Hud>
-        <p className={`mt-3 text-[19px] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
+        <p className={`mt-3 text-[1.1875rem] font-black ${perf ? "text-[#102027]" : "text-white"}`}>
           {choice.wins}連勝！ 次は{choice.nextName}
           （{next.table}・足の速さ{Math.round(pongSpeed(next.speed, nextWins) * 100)}・
           得意な球質: {next.signature}）。
@@ -1522,7 +1522,7 @@ export function PongGame(props: PongProps) {
             type="button"
             aria-label="次の相手へ進む"
             onClick={() => { setChoice(null); startBout(nextTier); }}
-            className="w-full rounded-2xl bg-[#c62828] px-4 py-3.5 text-[20px] font-black text-white active:scale-[0.98]"
+            className="w-full rounded-2xl bg-[#c62828] px-4 py-3.5 text-[1.25rem] font-black text-white active:scale-[0.98]"
           >
             次の相手へ進む（{choice.nextName}）
           </button>
@@ -1530,7 +1530,7 @@ export function PongGame(props: PongProps) {
             type="button"
             aria-label="持ち点を精算して切り上げる"
             onClick={() => settleStreak()}
-            className={`w-full rounded-2xl px-4 py-3 text-[18px] font-black active:scale-[0.98] ${
+            className={`w-full rounded-2xl px-4 py-3 text-[1.125rem] font-black active:scale-[0.98] ${
               perf ? "bg-[#eceff1] text-[#102027]" : "bg-white/12 text-white"
             }`}
           >
@@ -2481,7 +2481,7 @@ export function MathGame({ perf, power, fee, onFinish }: CardGameProps) {
       </div>
       <div
         className={`mt-3 rounded-2xl p-6 text-center font-black tabular-nums ${
-          perf ? "bg-[#eceff1] text-[44px] text-[#102027]" : "bg-white/12 text-[40px] text-white"
+          perf ? "bg-[#eceff1] text-[2.75rem] text-[#102027]" : "bg-white/12 text-[2.5rem] text-white"
         }`}
         role="status"
         aria-label={`問題 ${q.text}`}
@@ -2495,7 +2495,7 @@ export function MathGame({ perf, power, fee, onFinish }: CardGameProps) {
             type="button"
             aria-label={`答え ${c}`}
             className={`rounded-2xl py-4 font-black tabular-nums active:scale-[0.98] ${
-              perf ? "bg-[#102027] text-[30px] text-white" : "bg-[#f9a825] text-[28px] text-[#263238]"
+              perf ? "bg-[#102027] text-[1.875rem] text-white" : "bg-[#f9a825] text-[1.75rem] text-[#263238]"
             }`}
             onClick={() => answer(c)}
           >
@@ -2608,8 +2608,8 @@ export function DiceGame({ perf, power, fee, onFinish }: CardGameProps) {
             onClick={() =>
               setHeld((prev) => prev.map((h, j) => (j === i ? !h : h)))}
           >
-            <span className="text-[44px] leading-none">{DICE_FACES[d - 1]}</span>
-            <span className="text-[14px]">{held[i] ? "残す" : `${d}`}</span>
+            <span className="text-[2.75rem] leading-none">{DICE_FACES[d - 1]}</span>
+            <span className="text-[0.875rem]">{held[i] ? "残す" : `${d}`}</span>
           </button>
         ))}
       </div>
@@ -2633,7 +2633,7 @@ export function DiceGame({ perf, power, fee, onFinish }: CardGameProps) {
           aria-label="選んだ役で確定する"
           disabled={!rolled}
           className={`rounded-2xl bg-[#f57c00] px-6 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${
-            perf ? "text-[22px]" : "text-[20px]"
+            perf ? "text-[1.375rem]" : "text-[1.25rem]"
           }`}
           onClick={confirm}
         >

@@ -38,11 +38,11 @@ export function GuideSections(props: {
       }}
     >
       <div className="flex items-baseline gap-3">
-        <span aria-hidden className={perf ? "text-[20px]" : "text-[18px] text-[#e3c565]"}>
+        <span aria-hidden className={perf ? "text-[1.25rem]" : "text-[1.125rem] text-[#e3c565]"}>
           ◆
         </span>
         <h3 className={`font-display font-black leading-tight ${
-          perf ? "text-[26px]" : "text-[24px] sm:text-[27px]"
+          perf ? "text-[1.625rem]" : "text-[1.5rem] sm:text-[1.6875rem]"
         } ${perf || light ? "" : "text-[#f4ecd8]"}`}>
           {entry.name}
         </h3>
@@ -54,12 +54,12 @@ export function GuideSections(props: {
         {SECTIONS.map((s) => (
           <div key={s.key}>
             <dt className={`font-black tracking-wide ${
-              perf ? "text-[19px]" : "text-[16px]"
+              perf ? "text-[1.1875rem]" : "text-[1rem]"
             } ${perf ? "" : light ? "text-[#8d6e00]" : "text-[#e3c565]"}`}>
               {s.label}
             </dt>
             <dd className={`mt-1 font-bold leading-relaxed ${
-              perf ? "text-[19px]" : "text-[16.5px] sm:text-[17.5px]"
+              perf ? "text-[1.1875rem]" : "text-[1.0312rem] sm:text-[1.0938rem]"
             } ${perf || light ? "" : "text-white/92"}`}>
               {entry[s.key]}
             </dd>
@@ -93,13 +93,13 @@ export function GuideListButton(props: {
       onClick={props.onOpen}
     >
       <span className={`block font-black leading-tight ${
-        perf ? "text-[21px]" : "text-[19px]"
+        perf ? "text-[1.3125rem]" : "text-[1.1875rem]"
       } ${perf || light ? "" : "text-[#f4ecd8]"}`}>
         {entry.name}
         <span aria-hidden className={`float-right ${perf ? "" : "text-[#e3c565]"}`}>›</span>
       </span>
       <span className={`mt-1 block font-bold leading-snug ${
-        perf ? "text-[16px]" : "text-[14.5px]"
+        perf ? "text-[1rem]" : "text-[0.9062rem]"
       } ${perf ? "" : light ? "text-[#455a75]" : "text-white/80"}`}>
         {entry.win}
       </span>
