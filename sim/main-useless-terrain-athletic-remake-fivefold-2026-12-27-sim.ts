@@ -506,9 +506,14 @@ function pilot(g: any, floor: number,
         if (p.h() > wp[1] + 80) { wi += 1; continue; }
         break;
       }
+      // 同じ高さの到達は160px以内 (2026-12-30): 230pxでは
+      // 5F西の休み雲の東端(cx184)で東の休み雲(cx389,h620)
+      // へ着いた扱いになり、煙突目標へ切り替えて西壁の
+      // 外側へ跳び、壁面にロープを掛けて停滞した。棚の
+      // 間は下の縁跳びで渡ってから到達にする
       if (g.grounded &&
           ((Math.abs(p.cx() - wp[0]) < 55 && Math.abs(p.h() - wp[1]) < 80) ||
-           (Math.abs(p.h() - wp[1]) < 35 && Math.abs(p.cx() - wp[0]) < 230) ||
+           (Math.abs(p.h() - wp[1]) < 35 && Math.abs(p.cx() - wp[0]) < 160) ||
            (p.h() > wp[1] - 60 && Math.abs(p.cx() - wp[0]) < 130))) wi += 1;
       else break;
     }
@@ -561,14 +566,20 @@ function pilot(g: any, floor: number,
         (g.ropeLen <= 90 || p.h() > wp[1] - 30))
       attack = i % 6 === 3;
     if (mode === "chimney5" || mode === "chimney6") {
+      // 攻撃キーは押して離す (2026-12-30): 押しっぱなしは
+      // 本体のエッジ検出で一度しか効かず、壁面に掛けた
+      // ロープから離れられず43秒停滞した。rope区間と
+      // 同じく6フレームに1回だけ押す
       if (g.ropeAnchor) {
         jump = true;
-        if (g.ropeLen <= 80 && p.h() < wp[1] - 120) { attack = true; jump = false; }
+        if (g.ropeLen <= 80 && p.h() < wp[1] - 120) {
+          attack = i % 6 === 0; jump = false;
+        }
         // ロープ上端では離して押し直し、棚へ跳び移る
         // (2026-12-26: 押し続けの壁キック救済はもうない)
         else if (p.h() > wp[1] - 90) jump = !held;
       } else if (g.grounded && p.h() < wp[1] - 60) jump = true;
-      else if (!g.grounded && g.vy > -80) attack = true;
+      else if (!g.grounded && g.vy > -80) attack = i % 6 === 0;
     }
     if (mode === "glide" && !g.grounded && g.airJumps >= g.airJumpMax) jump = true;
     if (mode === "glide4") {
@@ -699,6 +710,26 @@ function pilot(g: any, floor: number,
       Math.abs(FLOOR_Y(floor) - t.y - p.h()) < 4 &&
       OFF(floor) + p.cx() - 55 >= t.x &&
       OFF(floor) + p.cx() - 55 < t.x + t.w);
+    // 同じ高さの棚へは縁で跳んで渡る (2026-12-30): 5Fの
+    // 休み雲同士(西24..184・東310..470、h620)は歩いては
+    // 渡れず、跳ばない操縦は隙間へ落ちる。実プレイは
+    // 縁で跳ぶ。目標方向の足元55px先に同じ高さの棚が
+    // なければ跳ぶ
+    const edgeAhead = g.grounded && !g.standingMover &&
+      Math.abs(dh) < 35 && Math.abs(dx) > 70 &&
+      !g.scene.solids.some((t: any) =>
+        Math.abs(FLOOR_Y(floor) - t.y - p.h()) < 4 &&
+        OFF(floor) + p.cx() + Math.sign(dx) * 55 >= t.x &&
+        OFF(floor) + p.cx() + Math.sign(dx) * 55 < t.x + t.w);
+    if (edgeAhead) jump = true;
+    // 面で止まったら跳ぶ (2026-12-30): 幹道の跳び越え岩
+    // の面で止まったまま目標が遠いと跳ばずに停滞した。
+    // 実プレイは岩を見て跳ぶ
+    if (g.grounded && Math.abs(g.vx) < 25 && Math.abs(dx) > 60 &&
+        mode !== "lift" && mode !== "spring" &&
+        mode !== "glide4" && mode !== "glide5" &&
+        mode !== "lift4" && mode !== "lift5" &&
+        mode !== "dashbed4") jump = !held;
     if (g.grounded && dh > 40 && Math.abs(dx) < (dh > 200 ? 300 : 460) &&
         !(dh > 200 && ((dx < -10 && !atWestEdge) || Math.abs(g.vx) > 200)) &&
         mode !== "spring" && mode !== "dashbed4" && mode !== "lift5" &&
@@ -770,7 +801,13 @@ function pilot(g: any, floor: number,
         "vy", Math.round(g.vy), "gr", g.grounded, "wi", wi,
         "district", g.districtId, "seat", g.camSeat?.toFixed(2),
         "kicks", g.airKicks, "glide", g.gliding,
-        "airJ", g.airJumps, "/", g.airJumpMax);
+        "airJ", g.airJumps, "/", g.airJumpMax,
+        "vx", Math.round(g.vx),
+        "rope", g.ropeAnchor
+          ? `${Math.round(g.ropeAnchor.x - OFF(floor))},` +
+            `${Math.round(FLOOR_Y(floor) - g.ropeAnchor.y)}` +
+            ` len=${Math.round(g.ropeLen)}`
+          : "-");
     if (opts.done?.(p.cx(), p.h()))
       return { ok: true, frames: i, maxPen, penWhat, maxCamJump, camJumpAt,
         districtSeq, placeSeq, minScreenX: minSX, maxScreenX: maxSX,

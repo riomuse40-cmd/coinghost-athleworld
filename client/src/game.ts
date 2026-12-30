@@ -6058,10 +6058,11 @@ function buildAutoMeasureText(
 type AutoInput = {
   left: boolean; right: boolean; down: boolean;
   jump: boolean; dash: boolean; attack: boolean;
+  rope: boolean;
 };
 const AUTO_NO_INPUT: AutoInput = {
   left: false, right: false, down: false,
-  jump: false, dash: false, attack: false,
+  jump: false, dash: false, attack: false, rope: false,
 };
 type AutoWp = [number, number, string?];
 interface AutoFloorData {
@@ -6414,7 +6415,7 @@ export const ABILITIES: AbilityDef[] = [
     id: "rope", name: "星屑ロープ", short: "ロープ",
     cost: 10200000, soldAt: 5, requiredFor: 6,
     desc: "地形・足場・壁・建物にロープを掛けて振り子で渡り、登れる",
-    how: "掛けたい向きへ左右・上を押しながらFキー。向きを押さなければ向いている斜め上へ掛かる。画面を押した場所へも掛かる。↑を押し続けると登り、↓で伸ばし、左右で振れる。Fキーでいつでも離れ、↑を押し直すと跳んで離れる",
+    how: "掛けたい向きへ左右・上を押しながらQキー。向きを押さなければ向いている斜め上へ掛かる。画面を押した場所へも掛かる。↑を押し続けると登り、↓で伸ばし、左右で振れる。Qキーでいつでも離れ、↑を押し直すと跳んで離れる。攻撃はFキーで、ロープとは被らない",
     where: "次の煙突は星屑ロープで登って先へ進む",
   },
 ];
@@ -8189,15 +8190,59 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         const ceilTo = index === 0
           ? (id >= 7 ? 4400 : 2700)
           : index === 3 ? 23380 : x1;
+        // 幹道＋4分岐 (2026-12-30 user: 探索マップの意味
+        // がわからない / 1ステージで4つくらい分岐して
+        // ほしい): each floor is one trunk road with four
+        // branch chambers off it (the four sections). The
+        // trunk itself is no longer a flat walk: rock
+        // hurdles stand on it in every section so the
+        // ground way east and home west is a jump rhythm,
+        // and each branch lane is walled into its own
+        // chamber by rock pillars between its shelves, so
+        // a branch reads as a separate cave room with its
+        // reward at the far end, not shelves floating
+        // over the road. Lanterns (drawExploreLanterns)
+        // mark the fork, every branch shelf and the
+        // reward, so the way to take is read from light
+        // and terrain alone. Hurdles keep clear of the
+        // fork steps, the spring, rewards and the
+        // dead-end chambers; the plain jump clears them
+        // both ways, so the way home is always walked.
+        if (index >= 1) {
+          const offs = index === 1
+            ? [1500, 2150, 2800, 3450, 4750]
+            : index === 2
+              ? [1500, 2150, 2800, 3450, 4100]
+              : [1500, 2150, 2800, 3450, 4100, 4750];
+          hurdles = offs.map((o, k) => [
+            x0 + o + ((id * 31 + index * 17 + k * 23) % 60),
+            78 + ((id * 13 + index * 7 + k * 19) % 50), 44,
+          ] as [number, number, number]);
+        }
         const slabs: [number, number, number, number][] = [];
-        for (let sx = ceilFrom; sx < ceilTo; sx += 600) {
-          const sw = Math.min(600, ceilTo - sx);
+        // branch chamber pillars between consecutive
+        // branch shelves (sections 2-4): rock from the
+        // ceiling mass down to 300px over the higher
+        // shelf, so the jump arc passes under it and
+        // each shelf sits in its own pocket of the cave
+        if (index >= 1) {
+          for (let k = 0; k + 1 < branch.length; k++) {
+            const a = branch[k] as ExploreShelf;
+            const b = branch[k + 1] as ExploreShelf;
+            const gapX = Math.round((a[0] + a[2] + b[0]) / 2) - 18;
+            if (b[0] - (a[0] + a[2]) < 60) continue;
+            slabs.push([gapX, 1610,
+              Math.max(a[1], b[1]) + 300, 36]);
+          }
+        }
+        for (let sx = ceilFrom; sx < ceilTo; sx += 450) {
+          const sw = Math.min(450, ceilTo - sx);
           let topShelf = 0;
           for (const [shx, shh, shw] of shelvesHere)
             if (shx + shw > sx && shx < sx + sw)
               topShelf = Math.max(topShelf, shh);
-          const under = Math.max(430, topShelf + 360) +
-            ((Math.round(sx / 600) * 37 + v) % 50);
+          const under = Math.max(380, topShelf + 270) +
+            ((Math.round(sx / 450) * 37 + v) % 30);
           // rock fills upward to h1610, the underside of
           // the floor above's ground slab: the slab top is
           // never a walkable bypass over the athletic, and
@@ -8206,16 +8251,18 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           // and blocked its tunnel and ground road —
           // 2026-12-30, 2F entrance / 4F・6F return stuck)
           slabs.push([sx, 1610, under, sw]);
-          // one stalactite tooth per slab, only where no
+          // two stalactite teeth per slab, only where no
           // shelf stands under the tooth itself
-          for (const cand of [140, 300, 460]) {
-            const tx = sx + cand + (v % 40);
+          let teeth = 0;
+          for (const cand of [90, 230, 360]) {
+            if (teeth >= 2) break;
+            const tx = sx + cand + (v % 30);
             if (tx + 48 > sx + sw) continue;
             if (shelvesHere.some(([shx, , shw]) =>
               tx + 48 > shx && tx < shx + shw)) continue;
             slabs.push([tx, under,
-              Math.max(300, under - 150 - (v % 50)), 48]);
-            break;
+              Math.max(320, under - 120 - (v % 40)), 48]);
+            teeth++;
           }
         }
         if (index === 0) {
@@ -10247,13 +10294,19 @@ export function buildWorld(): Scene {
       // crosses a ferry cloud patrolling east-west at 560
       // — timing the ride, not another zigzag step. The
       // ferry stands past the double-jump wall, so it can
-      // never carry a fox over the gate it follows
-      patrol(1100, F - 565, 180, 0, 220, 3.2, 0.4);
+      // never carry a fox over the gate it follows.
+      // 作り直し (2026-12-30): 真横の往復は乗りっぱなし
+      // 無操作1.37秒・単調1.57秒だった。斜め上り(東180・
+      // 上45)で周期を3.2→2.8秒にし、東端で跳んで670棚
+      // へ移る緩急にする。幅220は乗る窓を狭めないため
+      // 維持。同じ場所に重なっていた上下雲(1050,h560)は
+      // 渡し雲と重なって入力なしで運ぶだけだったので撤去
+      // (失敗しても地面へ落ち、二段ジャンプで壁を戻れる)
+      patrol(1100, F - 565, 180, -45, 220, 2.8, 0.4);
       // 作り直し (2026-12-30): 渡し雲の先は横バネで
       // 飛んで昇降棚へ乗り継ぐ帰り道にする
       step(1100, 670, 300);
       spring(1160, F - 670, 980, 360);
-      patrol(1050, F - 560, 0, -55, 200, 2.2, 0.2);
     } else if (c.id === 3) {
       // 蒼氷の聖堂: 三段ジャンプ mandatory — a 450px crystal
       // wall (double tops ~346, triple ~505). No spring
@@ -11553,7 +11606,7 @@ export class Game {
   private ropeAttachAt = 0;
   private ropeJumpArmed = false; // ↑を一度離してから押し直すと跳んで離れる
   private ropeToastAt = 0;
-  private prevAttackInput = false;
+  private prevRopeInput = false;
   private pointerAimAt = -99; // 画面を押した場所への狙いの時刻
   private lastKickLock = 0;
   private wallCoyote = 0;
@@ -11850,7 +11903,7 @@ export class Game {
   private sfxCombo = 0;
   private sfxComboAt = -99;
   private ghostsRt: GhostRt[] = [];
-  private input = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+  private input = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
   private jumpPressed = false;
   private dashPressed = false;
   private downPressed = false;
@@ -12600,6 +12653,11 @@ private bubbleCache: {
     const a = this.auto as AutoState;
     const prev = this.input;
     const next: AutoInput = { ...AUTO_NO_INPUT, ...inp };
+    // auto pilots author the rope press as `attack`
+    // (their only action button); it is the rope, never
+    // a weapon — the auto fox carries no weapon
+    if (inp.rope === undefined && inp.attack) next.rope = true;
+    next.attack = false;
     this.input = next;
     if (next.jump && !prev.jump) this.jumpPressed = true;
     if (next.dash && !prev.dash) this.dashPressed = true;
@@ -15436,7 +15494,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       };
       const noInput = () => {
         this.input = { left: false, right: false, down: false,
-          jump: false, dash: false, attack: false };
+          jump: false, dash: false, attack: false, rope: false };
       };
       await section("drawStill", 600, noInput, () => this.draw());
       out.drawnAvg = Math.round(this.cullDrawnEma * 10) / 10;
@@ -17885,7 +17943,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.pressStepDebt = Math.min(0.05, this.pressStepDebt + sub);
   }
 
-  touch(name: "left" | "right" | "down" | "jump" | "dash" | "attack", down: boolean, stamp = 0) {
+  touch(name: "left" | "right" | "down" | "jump" | "dash" | "attack" | "rope", down: boolean, stamp = 0) {
     this.unlockAudio();
     if (down) this.stampInput(stamp,
       name === "left" || name === "right" ? "move" : name);
@@ -17903,6 +17961,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.syncKeys();
     if (name === "attack") {
       if (down && !wasHeld) this.tryFire(); // no frame of input lag
+    } else if (name === "rope") {
+      if (down && !wasHeld) this.tryRope();
     } else if (name === "jump") {
       const fresh = down && !wasHeld;
       if (fresh) this.jumpPressed = true;
@@ -18368,8 +18428,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.bonkLock = 0;
     this.invuln = Math.max(this.invuln, 0.5);
     this.keysDown.clear();
-    this.touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
-    this.input = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+    this.touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
+    this.input = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
     if (this.inPractice) {
       this.moveTo(300, PRAC_Y);
       this.inPractice = true;
@@ -21075,7 +21135,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.time < this.ropeCdUntil) return false;
     if (this.ropeAnchor) {
-      // Fキーはいつでも離れる。勢いはそのまま残す。
+      // Qキーはいつでも離れる。勢いはそのまま残す。
       this.ropeAnchor = null;
       this.ropeLen = 0;
       this.ropeCdUntil = this.time + 0.1;
@@ -21095,7 +21155,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         const cap = this.ropeGateCap(gx, gy);
         this.toast(cap
           ? `${cap.techName}がないと登れない壁`
-          : "掛かる地形が届かない。壁や足場へ近づいてFキー");
+          : "掛かる地形が届かない。壁や足場へ近づいてQキー");
       }
       return false;
     }
@@ -21218,27 +21278,21 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
   }
   // 武器の攻撃は決闘と試し跳びの庭だけ。通常ステージでは
-  // 攻撃キーで武器は出ない（星屑ロープだけは塔でも使う）
+  // 攻撃キー(F)で武器は出ない。ロープはQキーで塔でも使う
   private attackAllowedHere() {
     return this.inArena || this.inPractice;
   }
-  // 試し跳びの庭のFキー (2026-12-28 検査8巡目): 庭では
-  // 技が全部貸し出されるため、ロープ優先のままだと素のFで
-  // ロープが地形に掛かり、武器56種が1つも撃てなかった
-  // (trial-garden sim 発射0/56)。案内どおり、庭では素のFは
-  // 武器の攻撃、左右・上キー+Fは星屑ロープ、掛かっている
-  // 間のFは離れる。塔では素のFも従来どおりロープ。
-  private ropeStealsAttack() {
-    return !this.inPractice || this.ropeAnchor !== null ||
-      this.input.left || this.input.right || this.input.jump;
-  }
+  // ロープと攻撃は別キー (2026-12-30 user: Fキーの
+  // ロープと攻撃が被っている): F/C/L is only the
+  // weapon, E is only the 星屑ロープ, everywhere —
+  // tower, trial garden and arena alike. No direction
+  // modifier, no context switch.
   tryFire() {
     if (this.spectating || this.paused || !this.started || this.pvpDead())
       return;
     // 決着後の結果表示中は撃てない（2026-12-29 検査43巡目:
     // 攻撃押しっぱなし・連打で決着後に追加KOと報酬を稼げた）
     if (this.inArena && this.matchOver) return;
-    if (this.ropeStealsAttack() && this.tryRope()) return;
     if (!this.attackAllowedHere()) return;
     if (this.inArena && this.countingDown()) return; // 3, 2, 1 first
     if (this.inArena && this.waitingForOpponent()) return; // rated search
@@ -24149,15 +24203,15 @@ if ((this.save.quality === "auto" || this.normal) &&
   // Physical keys are tracked in a set and the logical input is
   // derived from it, so holding ↑ and Space together and releasing
   // one still counts as holding jump. Key repeat never re-triggers.
-  private pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
-  private padPrev = { jump: false, dash: false, down: false, attack: false, interact: false };
+  private pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
+  private padPrev = { jump: false, dash: false, down: false, attack: false, rope: false, interact: false };
   // cg-round73: touch buttons are a third held-source merged
   // here, like keys and pad. They used to write this.input
   // directly, so any syncKeys — a keyboard edge, or pollPad
   // every frame while a pad is merely connected — wiped a
   // finger still held on a touch button (touch dead with a
   // pad connected; simultaneous touch+key dropped the touch).
-  private touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+  private touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
   private syncKeys() {
     const k = this.keysDown;
     const p = this.pad;
@@ -24169,6 +24223,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       k.has("arrowup") || k.has("w") || k.has(" ") || p.jump || t.jump;
     this.input.dash = k.has("shift") || p.dash || t.dash;
     this.input.attack = k.has("f") || k.has("c") || k.has("l") || p.attack || t.attack;
+    // ロープはQキー (2026-12-30 user: Fキーのロープと
+    // 攻撃が被っている): attack (F/C/L) and rope (Q)
+    // never share a key, in the tower, the garden or
+    // the arena. Touch and pad split the same way.
+    this.input.rope = k.has("q") || p.rope || t.rope;
   }
   // gamepad: stick/dpad move, A jump, X/B dash, Y interact,
   // RB attack. Polled once per frame; edge presses match
@@ -24185,7 +24244,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (!gp) {
       this.padSeen = false;
       if (this.pad.left || this.pad.right || this.pad.jump) {
-        this.pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+        this.pad = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
         this.syncKeys();
       }
       return;
@@ -24200,6 +24259,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.pad.jump = btn(0) || ay < -0.6 || btn(12);
     this.pad.dash = btn(2) || btn(1) || btn(6);
     this.pad.attack = btn(5) || btn(7);
+    this.pad.rope = btn(4);
     const interact = btn(3);
     if (this.pad.jump && !this.padPrev.jump) {
       this.jumpPressed = true;
@@ -24215,7 +24275,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.pad.attack && !this.padPrev.attack) this.tryFire();
     if (interact && !this.padPrev.interact && this.started && !this.paused) this.interact();
-    this.padPrev = { jump: this.pad.jump, dash: this.pad.dash, down: this.pad.down, attack: this.pad.attack, interact };
+    this.padPrev = { jump: this.pad.jump, dash: this.pad.dash, down: this.pad.down, attack: this.pad.attack, rope: this.pad.rope, interact };
     this.syncKeys();
   }
 
@@ -24225,7 +24285,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // deliver its pointerup, and a press queued just before
     // the blur must not fire on refocus — clear every
     // held-source and queued press, not only the keys
-    this.touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+    this.touchHeld = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
     // cg-round76: マウス押しっぱなし射撃はblurで消えていなかった。
     // 別ウィンドウで離すとpointerupが来ず、戻った瞬間から
     // 押しっぱなし扱いで撃ち続けた。照準の指・観戦ドラッグも同じ
@@ -24235,7 +24295,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.jumpPressed = false;
     this.dashPressed = false;
     this.downPressed = false;
-    this.input = { left: false, right: false, down: false, jump: false, dash: false, attack: false };
+    this.input = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false };
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -25342,11 +25402,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.paused) return; // time itself freezes in the pause menu
     this.time += dt;
-    // fresh attack press throws/releases the 星屑ロープ
-    // (庭の素のFは武器。ropeStealsAttack参照)
-    if (this.input.attack && !this.prevAttackInput &&
-        this.ropeStealsAttack()) this.tryRope();
-    this.prevAttackInput = this.input.attack;
+    // fresh E press throws/releases the 星屑ロープ;
+    // F is the weapon only and never ropes
+    if (this.input.rope && !this.prevRopeInput) this.tryRope();
+    this.prevRopeInput = this.input.rope;
     // my victim respawns now: I re-place on the mirror
     // side of their respawn pair at the same moment
     if (this.relocateAt > 0 && this.time >= this.relocateAt) {
@@ -30321,7 +30380,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     const id = this.districtId;
     if (id < 1 || id > 8) return 0;
     const fieldX = this.px + PW / 2 - this.exploreStartX(id);
-    return Math.max(0, Math.min(1, (fieldX + 100) / 350));
+    // 入口から洞窟 (2026-12-30): the melt used to finish
+    // 250px inside the field, so the entrance screen
+    // still showed open sky and mountains over a flat
+    // road and read as nowhere. The cave wall now
+    // closes over the last stretch of the east room, so
+    // the mouth of the cave is already cave.
+    return Math.max(0, Math.min(1, (fieldX + 700) / 500));
   }
   private drawBackdropArea(
     x: number, y: number, w: number, h: number,
@@ -35049,6 +35114,54 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (!inside && Math.sin(t * 1.7 + fw.y) > 0.86) {
         ctx.fillStyle = "rgba(255,217,59,0.95)";
         star4(ctx, fw.x + 6, fw.y + fw.h - 14, 5.5);
+      }
+    }
+    // 分岐の灯り (2026-12-30 user: 探索マップの意味が
+    // わからない): warm lanterns mark the trunk road,
+    // every fork, each branch shelf and the branch
+    // reward, so the cave's shape — one road east, four
+    // branch chambers climbing off it to a reward — is
+    // read from light and terrain alone, no guidance
+    // text. Pure drawing: no pickup, no economy change.
+    if (this.districtId >= 1 && this.districtId <= 8 &&
+        !this.inArena && !this.inPractice) {
+      const fid = this.districtId;
+      const S = this.exploreStartX(fid);
+      const F = this.floorYOf(fid);
+      const lantern = (lx: number, ly: number, big = false) => {
+        if (lx < left - 160 || lx > right + 160) return;
+        const flick = this.flat ? 1
+          : 0.85 + 0.15 * Math.sin(t * 3.1 + lx * 0.013);
+        const r = (big ? 78 : 52) * flick;
+        const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, r);
+        glow.addColorStop(0, "rgba(255,213,79,0.68)");
+        glow.addColorStop(1, "rgba(255,213,79,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+        ctx.fillStyle = "#3a2c14";
+        ctx.fillRect(lx - 7, ly - 12, 14, 5);
+        ctx.fillStyle = "#ffd54f";
+        ctx.beginPath();
+        ctx.arc(lx, ly, big ? 10 : 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff8e1";
+        ctx.beginPath();
+        ctx.arc(lx, ly, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      // trunk road lanterns, low over the ground way
+      for (let tx = 350; tx < EXPLORE_W; tx += 650)
+        lantern(S + tx, F - 185);
+      for (const sec of exploreSectionsOf(fid)) {
+        // fork lantern over the stone steps
+        lantern(S + sec.entry[0], F - 215, true);
+        // branch shelf lanterns climb with the lane
+        for (const [sx, sh, sw] of sec.branch)
+          lantern(S + sx + sw / 2, F - sh - 72);
+        for (const [sx, sh, sw] of sec.deadEnd)
+          lantern(S + sx + sw / 2, F - sh - 72);
+        // reward lantern, the branch's far end
+        lantern(S + sec.reward[0], F - sec.reward[1] - 95, true);
       }
     }
     // hidden coin caches: a little pile with a sparkle

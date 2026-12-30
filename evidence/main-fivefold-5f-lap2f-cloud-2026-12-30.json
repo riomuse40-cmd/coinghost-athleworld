@@ -1,0 +1,96 @@
+{
+ "packet": "main-fivefold-5f-lap2f-cloud-2026-12-30",
+ "spec": "SPEC-2026-12-24.3",
+ "date": "2026-12-30",
+ "fivefold_5f": {
+  "diagnosis": "sim操縦の旧期待陳腐化。到達判定230pxで西雲から東雲到達扱い→煙突西壁外cx263,h926で壁面ロープ、攻撃押しっぱなし(エッジ検出)で離脱できず停滞。本体は東雲から81フレームで休み雲h1320到達を実キー確認",
+  "fix": "到達判定160px、縁跳び操縦、ロープ離脱を6フレームに1回押下、面で止まったら跳ぶ操縦(glide/lift/spring等除外)",
+  "result": "五重sim ALL PASS。5F登り390/1280とも12.6秒・待機0.3秒・最大停滞0.1秒・ロープ20回・貫通0",
+  "broken_input": "旧操縦で壁面ロープ停滞再現(cx263、最後3秒移動0.0px)を新simで赤固定"
+ },
+ "lap2f_ferry": {
+  "before": {
+   "sec": 2.92,
+   "idle": 1.37,
+   "mono": 1.57
+  },
+  "change": "重なる上下雲撤去、渡し雲を斜め上りpatrol(1100,F-565,180,-45,220,2.8,0.4)へ。幅220維持、二段ジャンプ壁300px不変",
+  "after_ride": {
+   "sec": 1.53,
+   "idle": 0.22,
+   "mono": 0.38
+  },
+  "after_wait_idle_sim": {
+   "sec": 0.67,
+   "idle": 0,
+   "mono": 0.22
+  },
+  "broken_input": "旧値2.92/1.37/1.57は判定で赤。二段なしでは300壁を越えない(最大cx1363,h187)、落ちても戻れる"
+ },
+ "explore": {
+  "user": "2026-12-30 19:23 探索マップの意味がわからない/1ステージで4つくらい分岐",
+  "shape": "入口1本道→幹道→1階4分岐区間。各分岐は棚列アスレ、先に報酬(武器台座/特殊報酬/隠しコイン)、地面幹道を歩いて帰れる。報酬ID・位置・価格・セーブキー不変",
+  "density": {
+   "cave_rocks": 894,
+   "hurdles": 144,
+   "old": "洞窟岩約520・跳び越え岩16は赤"
+  },
+  "changes": "区間2以降幹道に跳び越え岩、天井スラブ450px間隔で下げ牙2本、分岐棚間に岩柱、洞窟背景切替を早める、幹道650px間隔・分岐入口・棚・報酬に灯り(半径拡大)",
+  "sim": "explore-four-branches ALL PASS。1〜8階各4分岐、幹道帰還cx15000→入口45.6秒・跳躍12回・最大停止0.0秒、分岐登りcx7621 h925到達"
+ },
+ "rope_attack": {
+  "user": "2026-12-30 19:25 Fキーのロープと攻撃が被っている",
+  "fix": "攻撃F/C/L、星屑ロープQキー(Eは入口・施設と被るためQへ)。タッチ別ボタン、パッド攻撃5/7・ロープ4、案内文更新",
+  "sim": "rope-attack-key-split ALL PASS。実キーで塔Fではロープ掛からずQで掛かりQで離れる、庭Fは武器のみQはロープのみ"
+ },
+ "kart": {
+  "user": "2026-12-30 19:28 カートレースもお前が確認しろ",
+  "screens_opened": [
+   "desktop-kart-select",
+   "desktop-kart-start(出発直後8位・47キロ/時)",
+   "desktop-kart-racing(走行中0:12.92・65キロ/時)"
+  ],
+  "judgement": "開始直後・走行中とも視点は高く遠く道先が広くカートは下中央で小さい前の構図。背景真っ白なし(空・山・草地・道が見える)。相手カートは巨大でない。走行中画面は無操作でダートへ出た状態で、操縦感は未確認。カート視点は変更していない"
+ },
+ "screens_opened": [
+  "390-explore-entrance",
+  "390-explore-branch",
+  "390-climb5",
+  "390-lap2-ferry",
+  "desktop-explore-entrance",
+  "desktop-explore-branch",
+  "desktop-map(1階全体図)",
+  "desktop-kart-select",
+  "desktop-kart-start",
+  "desktop-kart-racing"
+ ],
+ "screens_note": "探索入口は洞窟天井・牙・幹道の灯り・跳び越え岩が見える。分岐画面は棚列と灯りが登る向きに並ぶ。全体図では東の探索帯は見えるが4分岐の細部は全体図の縮尺では読み取れない。意味の分かりやすさ・面白さはユーザー最終判定待ちで未確認。撮影用CGSHOTは全削除しclient/src内0件",
+ "sims": [
+  "fivefold ALL PASS",
+  "wait-idle ALL PASS(lap2F-ferry 0.67秒・無操作0・単調0.22)",
+  "fivefold-5f-lap2f-cloud ALL PASS",
+  "explore-four-branches ALL PASS",
+  "explore-entrance-mono ALL PASS",
+  "rope-attack-key-split ALL PASS",
+  "core main PASS 144.5秒(full未実行。1回目は経済sim300秒時間切れ、単独再実行でPASS)"
+ ],
+ "ai": {
+  "inspect": "5社同時依頼(NVIDIA・SiliconFlow・Z.ai・Gemini・Groq)、実質応答Groqのみ。検査AI5社未達",
+  "stage": "3社同時依頼(Cohere・SambaNova・OpenRouter)、実質応答Cohereのみ。ステージ案3社未達",
+  "note": "探索4分岐・灯り・Qキー分離は追加指示後の変更でAI検査未依頼"
+ },
+ "economy": "不変(周回基礎27枚・影狐55%・祭壇3,000万×7/Lv・スロット777=777倍、価格・配当・セーブ形式不変、還元率表示なし)",
+ "unverified": [
+  "実セーブ設定",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "探索の意味の分かりやすさ・面白さ・カート視点のユーザー最終判定",
+  "検査AI5社・ステージ案3社未達分",
+  "left-athletic・floor-varietyの既存失敗(今回未再実行、切り分け未了)",
+  "探索パトロール全階完走(1階ログのみ)"
+ ],
+ "scoring": "採点していない。全カテゴリ100点は名乗らない",
+ "push": "pending"
+}

@@ -110,11 +110,12 @@ check("技なし通常跳躍でも探索入口を通れる", plain.done,
 // 通常跳躍187pxで越えられる高さ、技ゲート帯にない
 for (let id = 1; id <= 8; id++) {
   const secs = G.exploreSectionsOf(id);
-  const hs = secs.flatMap((s: any) => s.hurdles);
+  // 入口区間の岩壁だけを見る (2026-12-30 幹道＋4分岐:
+  // 区間2以降の幹道にも跳び越え岩が立つ)
+  const hs = (secs[0] as any).hurdles;
   const forkX = (secs[0] as any).fork[0][0];
   check(`${id}F 入口の岩壁は2つだけ`,
-    hs.length === 2 &&
-    (secs[0] as any).hurdles.length === 2,
+    hs.length === 2,
     JSON.stringify(hs));
   check(`${id}F 岩壁は分岐より西で通常跳躍の範囲`,
     hs.every(([x, h, w]: number[]) =>

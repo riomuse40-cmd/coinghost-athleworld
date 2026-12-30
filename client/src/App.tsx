@@ -5333,7 +5333,7 @@ export function App() {
       : null;
   const touchBtn =
     "flex items-center justify-center rounded-full bg-[#1d2b45]/55 text-white font-black active:bg-[#1d2b45]/80 select-none touch-none max-sm:bg-[#1d2b45]/45";
-  const bind = (name: "left" | "right" | "down" | "jump" | "dash" | "attack") => ({
+  const bind = (name: "left" | "right" | "down" | "jump" | "dash" | "attack" | "rope") => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault();
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -5863,7 +5863,7 @@ export function App() {
                 試し跳びの庭
               </div>
               <p className="mt-0.5 text-[0.875rem] font-bold leading-snug text-[#607d8b]">
-                武器も技も全部試せる。コインも所持状態も変わらない。素のFキーは武器の攻撃、左右・上キー+Fキーは星屑ロープ。
+                武器も技も全部試せる。コインも所持状態も変わらない。Fキーは武器の攻撃、Qキーは星屑ロープ。被らない。
               </p>
               <div className="mt-3 text-[0.96875rem] font-black text-[#37474f]">
                 庭で試す技（押すと入切が変わる）
@@ -6169,6 +6169,13 @@ export function App() {
                   <button type="button" aria-label="武器を持ち替える（Rキー）" className={`${touchBtn} flex h-14 w-14 flex-col items-center justify-center bg-[#6a1b9a]/80 text-[0.8125rem] font-black leading-none active:bg-[#6a1b9a]`} onClick={() => gameRef.current?.switchWeapon()}>
                     持ち替え
                     <span className="mt-1 text-[0.75rem] font-black opacity-90">Rキー</span>
+                  </button>
+                )}
+                {(hud?.inPractice ||
+                  (hud?.abilities ?? []).some((a) => a.id === "rope" && a.owned)) && (
+                  <button type="button" aria-label="星屑ロープ（Qキー）" className={`${touchBtn} flex ${isMobileKeys ? "h-[min(5.5rem,19vw)] w-[min(5.5rem,19vw)] text-[1.0625rem] max-sm:h-[18vw] max-sm:w-[18vw]" : "h-16 w-16 text-[0.9375rem]"} flex-col items-center justify-center bg-[#00838f]/80 font-black leading-none active:bg-[#00838f]`} {...bind("rope")}>
+                    ロープ
+                    <span className="mt-1 text-[0.75rem] font-black opacity-90">Qキー</span>
                   </button>
                 )}
                 {(hud?.inArena || hud?.inPractice) && (
@@ -8890,7 +8897,7 @@ export function App() {
                   <li>ダッシュ：Shiftキー</li>
                   <li>滑空：空中で上キーを押し直して翼を開く、下キーで急降下</li>
                   <li>壁キック：二段・三段ジャンプを使い切ったあと、空中で壁に触れた状態で上キーを押し直す（最初から使える移動補助）</li>
-                  <li>星屑ロープ：掛けたい向きへ左右・上キーを押しながらFキー／Cキー。地形・足場・壁・建物に掛かる。画面を押した場所へも掛かる。上キーを押し続けると登り、下キーで伸ばし、左右キーで振れる。Fキーでいつでも離れ、上キーを押し直すと跳んで離れる</li>
+                  <li>星屑ロープ：掛けたい向きへ左右・上キーを押しながらQキー。地形・足場・壁・建物に掛かる。画面を押した場所へも掛かる。上キーを押し続けると登り、下キーで伸ばし、左右キーで振れる。Qキーでいつでも離れ、上キーを押し直すと跳んで離れる。攻撃はFキーで、ロープとは被らない</li>
                   {(hud?.duelFound || hud?.practiceUnlocked) && (
                   <li>武器の攻撃：Fキー／Cキー（{hud?.duelFound ? "決闘" : ""}{hud?.duelFound && hud?.practiceUnlocked ? "と" : ""}{hud?.practiceUnlocked ? "試し跳びの庭" : ""}だけ）</li>
                   )}
@@ -9020,7 +9027,7 @@ export function App() {
                 <>
                   <p className="mt-3 text-[0.90625rem] font-bold leading-relaxed text-[#607d8b]">
                     {hud?.inPractice
-                      ? "試し跳びの庭では全武器を試し使いできる。未所持でも手持ち・背負いにできて、コインも所持状態も変わらない。素のFキーは武器の攻撃、左右・上キー+Fキーは星屑ロープ。R持ち替え、[ ]で武器切替。東の的ダミーで間合いを確認しよう。"
+                      ? "試し跳びの庭では全武器を試し使いできる。未所持でも手持ち・背負いにできて、コインも所持状態も変わらない。Fキーは武器の攻撃、Qキーは星屑ロープ。被らない。R持ち替え、[ ]で武器切替。東の的ダミーで間合いを確認しよう。"
                       : `武器は2つまで持てる。手持ちと背負いを選んで、${hud?.duelFound ? "決闘中は" : ""}Rキー（スマホは持ち替えボタン）で持ち替える。`}
                     いまは手持ち「{weaponById(hud?.weapon ?? "pachinko").name}」
                     {hud?.weapon2 ? `・背負い「${weaponById(hud.weapon2).name}」` : "・背負いなし"}。

@@ -78,8 +78,13 @@ export function step(g: any, inp: any = {}) {
   const prev = g.input;
   const next = {
     left: false, right: false, down: false,
-    jump: false, dash: false, attack: false, ...inp,
+    jump: false, dash: false, attack: false, rope: false, ...inp,
   };
+  // 旧simの attack は塔ではロープ押下の意味だった
+  // (2026-12-30 F/E分離): 庭・決闘では武器のまま、
+  // 塔ではロープへ読み替える。明示の rope が優先
+  if (inp.rope === undefined && inp.attack &&
+      !g.inPractice && !g.inArena) next.rope = true;
   g.input = next;
   if (next.jump && !prev.jump) g.jumpPressed = true;
   if (next.dash && !prev.dash) g.dashPressed = true;
