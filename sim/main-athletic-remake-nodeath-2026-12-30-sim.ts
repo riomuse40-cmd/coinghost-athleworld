@@ -67,11 +67,37 @@ for (const c of G.COURSES) {
     bed, "spike bed");
 }
 
-// 登り: 中間棚の拍が各階にあり、経路が門の先で増えている
+// 登り: 中間棚の拍が各階にあり、経路の経由点は8以上
+// (2026-12-30: 5階だけ7点だったため入口の休み雲2枚を
+// どちらも経由点にして経路側を直し、緩和を戻した)
 for (const d of G.CLIMB_ATHLETIC) {
   check(`${d.floor}階登り: 中間棚と経路の拍`,
-    d.shelves.length >= 2 && d.route.length >= 7,
+    d.shelves.length >= 2 && d.route.length >= 8,
     `shelves=${d.shelves.length} route=${d.route.length}`);
+}
+// 壊した入力: 経由点を1つ欠いた経路表は判定で落ちる
+check("壊した入力: 経由点7点の登り経路は落ちる",
+  G.CLIMB_ATHLETIC.every((d: any) =>
+    d.route.slice(0, 7).length < 8),
+  "route.slice(0,7)");
+// 5階の受け皿雲は封印壁の東面とリフトの西端の隙間に
+// あり、封印壁 (横736..758) と画廊の東端を塞がない
+{
+  const fy = G.COURSES[4].floorY, off = G.floorOff ? G.floorOff(5) : 1840;
+  const catchCloud = scene.movers.find((m: any) =>
+    m.patrol && Math.abs(m.y0 - fy) < 400 &&
+    m.x0 - off >= 758 && m.x0 - off + m.w <= 860);
+  check("5階周回: 受け皿雲は封印壁とリフトの隙間",
+    !!catchCloud && fy - catchCloud.y0 <= 280 &&
+    fy - (catchCloud.y0 + catchCloud.dy) <= 300,
+    catchCloud
+      ? `x=${catchCloud.x0 - off} top=${fy - catchCloud.y0}..${fy - (catchCloud.y0 + catchCloud.dy)}`
+      : "なし");
+  const sealBlock = scene.movers.some((m: any) =>
+    m.patrol && Math.abs(m.y0 - fy) < 600 &&
+    m.x0 - off < 758 && m.x0 - off + m.w > 736);
+  check("5階: 巡回棚が封印壁を貫通しない", !sealBlock,
+    `sealBlock=${sealBlock}`);
 }
 // 探索: 各階に分岐バネと往復棚、入口1本道に棘なし
 for (const c of G.COURSES) {

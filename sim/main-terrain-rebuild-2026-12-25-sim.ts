@@ -103,11 +103,11 @@ if (climb) {
   // 空でも通った)。
   const climbShapeOk = (t: any) =>
     t.sections >= 3 &&
-    Array.isArray(t.route) && t.route.length >= 7 &&
+    Array.isArray(t.route) && t.route.length >= 8 &&
     t.route.some((w: any) =>
       typeof w[2] === "string" &&
       w[2].startsWith(GATE_TECH[t.floor] as string));
-  check("登りが全階3区間以上・経由点7以上・その階の技区間あり",
+  check("登りが全階3区間以上・経由点8以上・その階の技区間あり",
     climb.every(climbShapeOk),
     climb.map((t) =>
       `${t.floor}F:${t.sections}区間/経由${t.route.length}`).join(" "));
@@ -394,7 +394,11 @@ function climbPilot(id: number) {
     // 上書きしない (ropeは↑押し続けで巻き上げるため
     // 汎用の押し直しが入ると登れない)
     if (mode !== "double" && mode !== "rope") {
-      if (g.grounded && dh > 40 && Math.abs(dx) < 460) jump = true;
+      // 5F入口の休み雲2枚 (2026-12-30経路へ追加) は
+      // 同じ高さで126px空く。実プレイと同じく跳んで渡る
+      if (id === 5 && wi === 1 && g.grounded &&
+          Math.abs(dh) < 10 && dx > 60) jump = true;
+      else if (g.grounded && dh > 40 && Math.abs(dx) < 460) jump = true;
       else if (!g.grounded && !g.gliding && dh > 24 && g.vy > -60 &&
           g.airJumps < g.airJumpMax) jump = !held;
       else if (held && !g.grounded && g.vy < -150 && dh > 0)

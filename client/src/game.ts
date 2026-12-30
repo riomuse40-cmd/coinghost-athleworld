@@ -7435,7 +7435,11 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // 煙突を出た先の中間雲は置かない (2026-12-30):
       // ロープの振れを邪魔して登階が止まった実測のため
     ],
-    route: [[389, 620], [417, 1320, "chimney5"], [700, 1480],
+    // 入口の2枚の休み雲 (24..184・310..470、高さ620) を
+    // どちらも経由点にする: 西の雲から東の雲への跳び移りが
+    // 煙突前の拍で、経路表が実地形の全ての足場を名指しする
+    route: [[104, 620], [389, 620], [417, 1320, "chimney5"],
+      [700, 1480],
       [1020, 1480, "pillar5"], [1100, 1560, "rope"],
       [1095, 1860, "rope"], [1095, 1950]],
     cache: { x: 1020, h: 1518 } },
@@ -10408,10 +10412,17 @@ export function buildWorld(): Scene {
       // 検査: 動く棚が固体を貫通する唯一の本編箇所).
       // West of the shelf a fall lands on the ground and
       // walks back to the lift.
-      // 作り直し (2026-12-30): 滑空を外したときの受け皿
-      // として、棘棚の西に往復する雲を置く。落ちても
-      // 死なず、雲からリフトへ戻って跳び直せる
-      patrol(680, F - 300, 0, -140, 190, 2.6, 0.4);
+      // 作り直し (2026-12-30): リフトを外したときの受け皿
+      // として、封印壁の東面 (758) とリフトの西端 (860) の
+      // 隙間に往復する雲を置く。落ちても死なず、雲から
+      // リフトへ跳び戻れる。
+      // 680・高さ300〜440では封印壁 (736..758) を貫通し、
+      // 画廊の東端で買物移動の狐を壁へ押し付けて
+      // 14秒止めた (2026-12-30 自動通し回復5回で詰まり)。
+      // 棘棚の上 (1030・高さ230〜280) では滑空の潜り線に
+      // 干渉して周回が止まった実測のため、潜り線の西へ。
+      // 上端280からの跳躍連鎖では着地900へ届かない
+      patrol(760, F - 230, 0, -50, 96, 2.6, 0.4);
       plat(1010, F - 180, 606, "platform", false);
       spikes.push({ x: 1010, y: F - 206, w: 606, h: 26 });
       // lip over the landing's east part: climbing the
@@ -12978,10 +12989,19 @@ private bubbleCache: {
     // shelf directly above a lower target (the waypoint
     // glide lands there): drop through the one-way shelf
     // instead of steering in place until the stall limit.
+    // On a solid block top the down pulse does nothing
+    // (2026-12-30: 5F upper block top, 横位置432で停止):
+    // walk east off the block instead.
     if (this.grounded && Math.abs(cx - step.tx) < 40 &&
-        h - step.th > 200)
+        h - step.th > 200) {
+      const feetY = this.py + PH;
+      const under = this.scene.solids.find((s) =>
+        Math.abs(s.y - feetY) < 3 &&
+        this.px + PW > s.x && this.px < s.x + s.w);
+      if (under && !under.oneWay) return { right: true };
       return Math.floor(a.stepT * 30) % 2 === 0
         ? { down: true } : {};
+    }
     if (this.grounded &&
         Math.abs(cx - step.tx) < 14 && Math.abs(h - step.th) < 30) {
       a.steps.shift();
@@ -13315,10 +13335,19 @@ private bubbleCache: {
       // bonks the slabs and blocks overhead
     } else {
       // a waypoint well below the shelf underfoot: walk off
-      // the east edge and drop to it instead of standing at
+      // the edge toward it and drop instead of standing at
       // its centre forever (the upper-climb shelves end
-      // over the roof beside the stone steps)
-      if (this.grounded && dh < -70) { right = true; left = false; }
+      // over the roof beside the stone steps). Walking
+      // east unconditionally pinned the pilot against the
+      // 5F seal wall when the target lay west below a
+      // patrol cloud at the gallery's east end
+      // (2026-12-30: 横位置719で14秒停止を繰り返した)
+      // commit to one edge: switching at dx=-10 oscillated
+      // on a block top (centre of the target below) forever;
+      // only a target far west sends the pilot west
+      if (this.grounded && dh < -70) {
+        right = dx >= -80; left = dx < -80;
+      }
       // cg-device-report-1222: a low step (the 4F lip top
       // sits 30px under the roof) never met the dh>45
       // jump rule, so the pilot walked into the roof face
