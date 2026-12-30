@@ -3979,7 +3979,34 @@ export function normalizeSave(raw: unknown): SaveData {
     x?: number;
     bestLower?: Record<string, BestRecord>;
   };
-  const version = r.v ?? 1;
+  // cg-settings-malformed-1231: a save whose numbers were
+  // stringified ("12345", "0.5") or whose stage lists hold
+  // strings / fractions / objects used to lose the purse
+  // to 0, leak "11" and NaN into discovered, and keep a
+  // NaN savedAt — settings then opened on a wiped or
+  // poisoned state (or not at all on the player's save).
+  // Numeric strings read as the number they spell; any
+  // other non-number is missing, never coerced by JS
+  // arithmetic into a string concatenation or NaN.
+  const numLike = (v: unknown): number | undefined => {
+    if (typeof v === "number")
+      return Number.isFinite(v) ? v : undefined;
+    if (typeof v === "string" && v.trim() !== "") {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    }
+    return undefined;
+  };
+  const nonNegInt = (v: unknown) => {
+    const n = numLike(v);
+    return n === undefined ? 0 : Math.max(0, Math.floor(n));
+  };
+  const stageId = (v: unknown, max: number): number | undefined => {
+    const n = numLike(v);
+    return n !== undefined && Number.isInteger(n) && n >= 1 && n <= max
+      ? n : undefined;
+  };
+  const version = Math.max(1, Math.floor(numLike(r.v) ?? 1));
   const oldVersion = version < 2;
   // v6 rebuilt the tower as one stage per floor (six stages), so old
   // best times / shadow recordings no longer match a route; coins,
@@ -4083,47 +4110,48 @@ export function normalizeSave(raw: unknown): SaveData {
   const layoutChanged = version < 6;
   const movesChanged = version < 7;
   const paceChanged = version < 8;
-  const rawUpgrades =
-    r.upgrades && typeof r.upgrades === "object" ? r.upgrades : {};
+  const rawUpgrades: Record<string, unknown> =
+    r.upgrades && typeof r.upgrades === "object"
+      ? (r.upgrades as Record<string, unknown>) : {};
+  const upLv = (id: string) => nonNegInt(rawUpgrades[id]);
   const upgrades: Record<string, number> = {};
   let refund = 0;
   if (movesChanged) {
-    if ((rawUpgrades.jump ?? 0) > 0 || (rawUpgrades.double ?? 0) > 0)
+    if (upLv("jump") > 0 || upLv("double") > 0)
       upgrades.double = 1;
-    if ((rawUpgrades.double ?? 0) > 0) upgrades.triple = 1;
+    if (upLv("double") > 0) upgrades.triple = 1;
     for (const id of ["dash", "glide", "rope"])
-      if ((rawUpgrades[id] ?? 0) > 0) upgrades[id] = 1;
+      if (upLv(id) > 0) upgrades[id] = 1;
     for (const [id, cost] of Object.entries(RETIRED_ABILITY_COST)) {
-      const lv = Math.min(20, Math.floor(rawUpgrades[id] ?? 0));
+      const lv = Math.min(20, upLv(id));
       for (let i = 1; i < lv; i++)
         refund += Math.round((cost * Math.pow(1.45, i)) / 10) * 10;
     }
   } else {
     for (const id of ABILITY_IDS)
-      if ((rawUpgrades[id] ?? 0) > 0) upgrades[id] = 1;
+      if (upLv(id) > 0) upgrades[id] = 1;
   }
   // 壁キック購入済みセーブは星屑ロープ所持へ移行する
   // (user 2026-12-23): the bought last technique keeps its
   // place, only the move changes — nobody loses the purchase
-  if ((rawUpgrades.wallkick ?? 0) > 0) upgrades.rope = 1;
-  const legacyCoins = typeof r.coins === "number" ? r.coins : r.x;
+  if (upLv("wallkick") > 0) upgrades.rope = 1;
+  const legacyCoins = numLike(r.coins) ?? numLike(r.x);
   // a purse that overflowed to Infinity was saved as JSON
   // null (or, in a hand-carried code, the literal value):
   // restore it at the finite ceiling instead of wiping the
   // player's wealth to zero
   const overflowed = (v: unknown) =>
-    v === null || v === Infinity;
+    v === null || v === Infinity ||
+    (typeof v === "string" && Number(v) === Infinity);
   let coins = overflowed(r.coins)
     ? COIN_CAP
-    : typeof legacyCoins === "number" && Number.isFinite(legacyCoins)
+    : legacyCoins !== undefined
       ? Math.min(COIN_CAP, Math.max(0, Math.floor(legacyCoins)))
       : 0;
   coins += refund;
   if (oldVersion) {
     coins +=
-      (rawUpgrades.speed ?? 0) * 50 +
-      (rawUpgrades.magnet ?? 0) * 50 +
-      (rawUpgrades.heart ?? 0) * 100;
+      upLv("speed") * 50 + upLv("magnet") * 50 + upLv("heart") * 100;
   }
   // old saves cleared themed floors (grass/sunset/ice/star); each old
   // emblem maps onto the new stages that theme became
@@ -4133,11 +4161,17 @@ export function normalizeSave(raw: unknown): SaveData {
     const themeStages: Record<number, number[]> = {
       1: [1, 2], 2: [3], 3: [4, 5], 4: [6],
     };
-    for (const id of rawCleared)
-      for (const st of themeStages[id] ?? []) clearedSet.add(st);
+    for (const rawId of rawCleared) {
+      const id = stageId(rawId, 7);
+      if (id !== undefined)
+        for (const st of themeStages[id] ?? []) clearedSet.add(st);
+    }
     if (r.crown) for (const st of [1, 2, 3, 4, 5, 6]) clearedSet.add(st);
   } else {
-    for (const id of rawCleared) if (id >= 1 && id <= 7) clearedSet.add(id);
+    for (const rawId of rawCleared) {
+      const id = stageId(rawId, 7);
+      if (id !== undefined) clearedSet.add(id);
+    }
   }
   const cleared = [...clearedSet].sort((a, b) => a - b);
   // every stage is open from the start; the field only remains so
@@ -4153,12 +4187,12 @@ export function normalizeSave(raw: unknown): SaveData {
     const out: Record<string, number> = {};
     if (!src || typeof src !== "object") return out;
     for (const [k, v] of Object.entries(src)) {
-      const key = layoutChanged ? themeStage[k] : k;
+      const rawStage = stageId(k, 7);
+      if (rawStage === undefined) continue;
+      const key = layoutChanged
+        ? themeStage[String(rawStage)] : String(rawStage);
       if (!key) continue;
-      const n = Number(key);
-      if (n < 1 || n > 7) continue;
-      const level = Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
-      out[key] = Math.max(out[key] ?? 0, level);
+      out[key] = Math.max(out[key] ?? 0, nonNegInt(v));
     }
     return out;
   };
@@ -4166,11 +4200,7 @@ export function normalizeSave(raw: unknown): SaveData {
   if (oldVersion && Object.keys(unit).length === 0) {
     const lv = Math.min(
       5,
-      Math.max(
-        rawUpgrades.coinvalue ?? 0,
-        rawUpgrades.reward ?? 0,
-        rawUpgrades.ghostpay ?? 0,
-      ),
+      Math.max(upLv("coinvalue"), upLv("reward"), upLv("ghostpay")),
     );
     if (lv > 0) {
       unit = {};
@@ -4182,7 +4212,7 @@ export function normalizeSave(raw: unknown): SaveData {
   const perks: Record<string, number> = {};
   if (r.perks && typeof r.perks === "object") {
     for (const [k, v] of Object.entries(r.perks)) {
-      const lv = Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+      const lv = nonNegInt(v);
       if (k === "wallclaw" && lv > 0) {
         // 壁蹴りの爪は廃止（2026-12-23）: wallclawRefund —
         // bought levels come back as coins at the shelf's
@@ -4247,7 +4277,7 @@ export function normalizeSave(raw: unknown): SaveData {
   // (x2600) the first time the save reloaded after rebirth
   const kokuinLv =
     r.rebirthPerks && typeof r.rebirthPerks === "object"
-      ? Math.max(0, Math.floor(Number(r.rebirthPerks["kokuin"]) || 0))
+      ? nonNegInt((r.rebirthPerks as Record<string, unknown>)["kokuin"])
       : 0;
   const provenSet = new Set<number>([1]);
   for (const id of cleared) {
@@ -4264,8 +4294,8 @@ export function normalizeSave(raw: unknown): SaveData {
     for (const [k, v] of Object.entries(rec)) if (v > 0) provenSet.add(Number(k));
   if (r.best && typeof r.best === "object" && !layoutChanged)
     for (const k of Object.keys(r.best)) {
-      const n = Number(k);
-      if (n >= 1 && n <= 7) provenSet.add(n);
+      const n = stageId(k, 7);
+      if (n !== undefined) provenSet.add(n);
     }
   for (const [k, v] of Object.entries(perks)) {
     if (v <= 0) continue;
@@ -4304,8 +4334,10 @@ export function normalizeSave(raw: unknown): SaveData {
       unit[k] = Math.max(0, (unit[k] ?? 0) - kokuinLv);
   const discoveredSet = new Set<number>(provenSet);
   if (!repairDiscovery && Array.isArray(r.discovered))
-    for (const id of r.discovered)
-      if (id >= 1 && id <= 8) discoveredSet.add(id);
+    for (const rawId of r.discovered) {
+      const id = stageId(rawId, 8);
+      if (id !== undefined) discoveredSet.add(id);
+    }
   const hiddenFound = repairDiscovery
     ? provenSet.has(7)
     : !!r.hiddenFound || discoveredSet.has(7);
@@ -4320,10 +4352,6 @@ export function normalizeSave(raw: unknown): SaveData {
         ] ?? 1)
       : 1;
   coins = clampCoin(Math.floor(coins / denomination));
-  const nonNegInt = (v: unknown) =>
-    typeof v === "number" && Number.isFinite(v)
-      ? Math.max(0, Math.floor(v))
-      : 0;
   const rebirthPerks: Record<string, number> = {};
   if (r.rebirthPerks && typeof r.rebirthPerks === "object") {
     for (const [k, v] of Object.entries(r.rebirthPerks)) {
@@ -4335,11 +4363,13 @@ export function normalizeSave(raw: unknown): SaveData {
   const earnedTotal = overflowed(r.stats?.earned)
     ? COIN_CAP
     : clampCoin(
-        ((r.stats?.earned ?? 0) * (version < 10 ? 100 : 1)) / denomination);
+        ((numLike(r.stats?.earned) ?? 0) * (version < 10 ? 100 : 1)) /
+          denomination);
+  const lifeEarnedRaw = numLike(r.lifeEarned);
   const lifeEarned = overflowed(r.lifeEarned)
     ? COIN_CAP
-    : typeof r.lifeEarned === "number" && Number.isFinite(r.lifeEarned)
-      ? clampCoin(Math.floor(r.lifeEarned / denomination))
+    : lifeEarnedRaw !== undefined
+      ? clampCoin(Math.floor(lifeEarnedRaw / denomination))
       : clampCoin(Math.floor(earnedTotal));
   const ownedList = (
     rawList: unknown, valid: (id: string) => boolean, always: string[],
@@ -4390,7 +4420,7 @@ export function normalizeSave(raw: unknown): SaveData {
   // used here.
   const duelFoundProof =
     (Array.isArray(r.discovered) &&
-      r.discovered.some((id) => typeof id === "number" && id >= 3)) ||
+      r.discovered.some((id) => (stageId(id, 8) ?? 0) >= 3)) ||
     cleared.some((id) => id >= 3) ||
     (upgrades.dash ?? 0) > 0 || (upgrades.glide ?? 0) > 0 ||
     (upgrades.rope ?? 0) > 0 ||
@@ -4400,12 +4430,10 @@ export function normalizeSave(raw: unknown): SaveData {
     [unit, ghosts, ghostSpeed].some((rec) =>
       Object.entries(rec).some(([k, v]) => v > 0 && Number(k) >= 3)) ||
     (r.best && typeof r.best === "object" &&
-      Object.keys(r.best).some((k) => Number(k) >= 3));
+      Object.keys(r.best).some((k) => (stageId(k, 7) ?? 0) >= 3));
   const purseNorm = normalizeCoins(
     coins,
-    typeof r.coinExp === "number" && Number.isFinite(r.coinExp)
-      ? Math.min(1_000_000, Math.max(0, Math.floor(r.coinExp)))
-      : 0,
+    Math.min(1_000_000, nonNegInt(r.coinExp)),
   );
   // cg-whitescreen-1224: a corrupted or hand-carried save
   // can hold best entries that are null, strings, or hold
@@ -4419,14 +4447,13 @@ export function normalizeSave(raw: unknown): SaveData {
   if (r.best && typeof r.best === "object") {
     for (const [k, rec] of Object.entries(r.best)) {
       if (!rec || typeof rec !== "object") continue;
-      const time = (rec as BestRecord).time;
-      if (typeof time !== "number" || !Number.isFinite(time) ||
-          time <= 0) continue;
+      const time = numLike((rec as BestRecord).time);
+      if (time === undefined || time <= 0) continue;
       const pts = Array.isArray((rec as BestRecord).rec)
-        ? (rec as BestRecord).rec.filter(
-            (pt) => Array.isArray(pt) &&
-              pt.every((v) => typeof v === "number" &&
-                Number.isFinite(v)))
+        ? (rec as BestRecord).rec
+            .filter((pt) => Array.isArray(pt) &&
+              pt.every((v) => numLike(v) !== undefined))
+            .map((pt) => pt.map((v) => numLike(v) as number))
         : [];
       cleanedBest[k] = { time, rec: pts };
     }
@@ -4453,8 +4480,10 @@ export function normalizeSave(raw: unknown): SaveData {
     priceSeen: (() => {
       if (Array.isArray(r.priceSeen)) {
         const seen = new Set<number>([1]);
-        for (const id of r.priceSeen)
-          if (id >= 1 && id <= 8) seen.add(id);
+        for (const rawId of r.priceSeen) {
+          const id = stageId(rawId, 8);
+          if (id !== undefined) seen.add(id);
+        }
         return [...seen].sort((a, b) => a - b);
       }
       const seen = new Set<number>([1]);
@@ -4613,9 +4642,10 @@ export function normalizeSave(raw: unknown): SaveData {
       summons: nonNegInt(r.stats?.summons),
     },
     muted: !!r.muted,
-    volume: typeof r.volume === "number" && Number.isFinite(r.volume)
-      ? Math.max(0, Math.min(1, r.volume))
-      : 1,
+    volume: (() => {
+      const v = numLike(r.volume);
+      return v === undefined ? 1 : Math.max(0, Math.min(1, v));
+    })(),
     glideAuto: r.glideAuto !== false, // old saves start ON
     techOff: Array.isArray(r.techOff)
       ? [...new Set((r.techOff as unknown[]).map((id) =>
@@ -4777,8 +4807,8 @@ export function normalizeSave(raw: unknown): SaveData {
         if (raw && typeof raw === "object")
           for (const kind of PLAY_KIND_IDS) {
             const v = (raw as Record<string, unknown>)[kind];
-            if (typeof v === "number" && Number.isFinite(v) && v > 0)
-              out[kind] = Math.floor(v);
+            if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+              out[kind] = Math.floor(numLike(v) as number);
           }
         return out;
       };
@@ -4808,8 +4838,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.defenseUpgrades && typeof r.defenseUpgrades === "object")
             for (const def of DEFENSE_UPGRADES) {
               const v = (r.defenseUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4820,8 +4850,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.boxingUpgrades && typeof r.boxingUpgrades === "object")
             for (const def of BOXING_UPGRADES) {
               const v = (r.boxingUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4835,8 +4865,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.boxingTierWins && typeof r.boxingTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.boxingTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4848,8 +4878,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.battingUpgrades && typeof r.battingUpgrades === "object")
             for (const def of BATTING_UPGRADES) {
               const v = (r.battingUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4860,8 +4890,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.battingTierWins && typeof r.battingTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.battingTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4873,8 +4903,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.pkUpgrades && typeof r.pkUpgrades === "object")
             for (const def of PK_UPGRADES) {
               const v = (r.pkUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4885,8 +4915,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.pkTierWins && typeof r.pkTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.pkTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4898,8 +4928,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.hockeyUpgrades && typeof r.hockeyUpgrades === "object")
             for (const def of HOCKEY_UPGRADES) {
               const v = (r.hockeyUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4912,8 +4942,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.hockeyTierWins && typeof r.hockeyTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.hockeyTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4925,8 +4955,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.pongUpgrades && typeof r.pongUpgrades === "object")
             for (const def of PONG_UPGRADES) {
               const v = (r.pongUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4939,8 +4969,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.pongTierWins && typeof r.pongTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.pongTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4952,8 +4982,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.slashUpgrades && typeof r.slashUpgrades === "object")
             for (const def of SLASH_UPGRADES) {
               const v = (r.slashUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4966,8 +4996,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.slashTierWins && typeof r.slashTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.slashTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4979,8 +5009,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.ropeUpgrades && typeof r.ropeUpgrades === "object")
             for (const def of ROPE_UPGRADES) {
               const v = (r.ropeUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -4993,8 +5023,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.ropeTierWins && typeof r.ropeTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.ropeTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5006,8 +5036,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.bossUpgrades && typeof r.bossUpgrades === "object")
             for (const def of BOSS_UPGRADES) {
               const v = (r.bossUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5020,8 +5050,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.bossTierWins && typeof r.bossTierWins === "object")
             for (let t = 1; t <= 8; t++) {
               const v = (r.bossTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5033,8 +5063,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.puttUpgrades && typeof r.puttUpgrades === "object")
             for (const def of PUTT_UPGRADES) {
               const v = (r.puttUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5047,8 +5077,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.puttTierWins && typeof r.puttTierWins === "object")
             for (let t = 1; t <= 6; t++) {
               const v = (r.puttTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5058,8 +5088,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.fishUpgrades && typeof r.fishUpgrades === "object")
             for (const def of FISH_UPGRADES) {
               const v = (r.fishUpgrades as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5069,8 +5099,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.fishTierWins && typeof r.fishTierWins === "object")
             for (let t = 1; t <= 6; t++) {
               const v = (r.fishTierWins as Record<string, unknown>)[String(t)];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[String(t)] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[String(t)] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5079,8 +5109,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.fishDex && typeof r.fishDex === "object")
             for (const def of FISH_DEFS) {
               const v = (r.fishDex as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5091,8 +5121,8 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.gambleItems && typeof r.gambleItems === "object")
             for (const item of GAMBLE_ITEMS) {
               const v = (r.gambleItems as Record<string, unknown>)[item.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[item.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[item.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
@@ -5100,8 +5130,7 @@ export function normalizeSave(raw: unknown): SaveData {
           const raw = (r.gambleDuelPity && typeof r.gambleDuelPity === "object")
             ? r.gambleDuelPity as Record<string, unknown> : {};
           const cap = (v: unknown, max: number) =>
-            typeof v === "number" && Number.isFinite(v)
-              ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
+            Math.min(max, nonNegInt(v));
           return { slot: cap(raw.slot, 119), pachinko: cap(raw.pachinko, 39) };
         })(),
         gambleLv: (() => {
@@ -5109,22 +5138,22 @@ export function normalizeSave(raw: unknown): SaveData {
           if (r.gambleLv && typeof r.gambleLv === "object")
             for (const def of GAMBLE_UPGRADES) {
               const v = (r.gambleLv as Record<string, unknown>)[def.id];
-              if (typeof v === "number" && Number.isFinite(v) && v > 0)
-                out[def.id] = Math.floor(v);
+              if (numLike(v) !== undefined && (numLike(v) as number) > 0)
+                out[def.id] = Math.floor(numLike(v) as number);
             }
           return out;
         })(),
-        gambleJackpotLog: typeof r.gambleJackpotLog === "number" &&
-          Number.isFinite(r.gambleJackpotLog) &&
-          r.gambleJackpotLog !== 0 &&
-          r.gambleJackpotLog > JACKPOT_EMPTY_LOG
-          ? Math.min(100000, r.gambleJackpotLog) : JACKPOT_EMPTY_LOG,
+        gambleJackpotLog: (() => {
+          const v = numLike(r.gambleJackpotLog);
+          return v !== undefined && v !== 0 && v > JACKPOT_EMPTY_LOG
+            ? Math.min(100000, v) : JACKPOT_EMPTY_LOG;
+        })(),
         gambleSpins: nonNegInt(r.gambleSpins),
-        gambleWonLog: typeof r.gambleWonLog === "number" &&
-          Number.isFinite(r.gambleWonLog) &&
-          r.gambleWonLog !== 0 &&
-          r.gambleWonLog > JACKPOT_EMPTY_LOG
-          ? Math.min(100000, r.gambleWonLog) : JACKPOT_EMPTY_LOG,
+        gambleWonLog: (() => {
+          const v = numLike(r.gambleWonLog);
+          return v !== undefined && v !== 0 && v > JACKPOT_EMPTY_LOG
+            ? Math.min(100000, v) : JACKPOT_EMPTY_LOG;
+        })(),
       };
     })(),
     quality:
@@ -5142,20 +5171,13 @@ export function normalizeSave(raw: unknown): SaveData {
     // any scale learned under the old adaptive policy is
     // discarded: きれいMAX always supersamples at full strength
     prettyScale: PRETTY_SCALE,
-    savedAt: typeof r.savedAt === "number" ? r.savedAt : 0,
-    recordGen:
-      typeof r.recordGen === "number" && Number.isFinite(r.recordGen)
-        ? Math.max(0, Math.floor(r.recordGen))
-        : 0,
-    ghostRate:
-      typeof r.ghostRate === "number" && Number.isFinite(r.ghostRate)
-        ? clampCoin(r.ghostRate)
-        : 0,
-    ghostRateLog10:
-      typeof r.ghostRateLog10 === "number" &&
-        Number.isFinite(r.ghostRateLog10)
-        ? Math.max(-1, Math.min(100000, r.ghostRateLog10))
-        : -1,
+    savedAt: Math.max(0, numLike(r.savedAt) ?? 0),
+    recordGen: nonNegInt(r.recordGen),
+    ghostRate: clampCoin(numLike(r.ghostRate) ?? 0),
+    ghostRateLog10: (() => {
+      const v = numLike(r.ghostRateLog10);
+      return v === undefined ? -1 : Math.max(-1, Math.min(100000, v));
+    })(),
   };
 }
 
@@ -8751,7 +8773,9 @@ export const altarCost = (lv: number) => {
   return Number.isFinite(raw) ? Math.round(raw) : COIN_CAP;
 };
 export const altarCostLog = (lv: number): number =>
-  Math.log10(30_000_000) + lv * Math.log10(7);
+  Number.isFinite(lv)
+    ? Math.log10(30_000_000) + Math.max(0, lv) * Math.log10(7)
+    : lv > 0 ? 1_000_000 : Math.log10(30_000_000);
 export const ALTAR_TITLES = [
   "星屑の祭壇", "灯火の塔", "旗はためく塔", "花火の塔",
   "星冠の塔", "極光の塔", "伝説の塔",
@@ -41172,8 +41196,14 @@ const fmtNum = fmtShort;
 // 万/億/…/無量大数^N notation, for amounts past the
 // double ceiling (coins × 10^coinExp)
 export const fmtCoinsExp = (coins: number, coinExp: number): string => {
-  if (!coinExp || coinExp <= 0 || !(coins > 0)) return fmtShort(coins);
-  const log = Math.log10(coins) + coinExp;
+  // a malformed slot summary can carry coinExp=1e308 (the
+  // save itself caps at 1e6): clamp before it becomes a
+  // 300-digit exponent on the settings slot row
+  const exp = Number.isFinite(coinExp)
+    ? Math.min(Math.max(coinExp, 0), 1_000_000)
+    : coinExp > 0 ? 1_000_000 : 0;
+  if (exp <= 0 || !(coins > 0)) return fmtShort(coins);
+  const log = (Number.isFinite(coins) ? Math.log10(coins) : 308) + exp;
   if (log < 308) return fmtShort(Math.pow(10, log));
   return fmtLog10(log);
 };
@@ -41182,7 +41212,9 @@ export const fmtLog10 = (log: number): string => {
   if (!Number.isFinite(log) || log < 0) return "0";
   if (log < 308) return fmtShort(Math.pow(10, log));
   const exp68 = log / 68;
-  if (exp68 >= 100) return `無量大数^${Math.round(exp68)}`;
+  if (exp68 >= 100)
+    return `無量大数^${exp68 >= 10_000_000
+      ? exp68.toExponential(1) : Math.round(exp68)}`;
   const mant = Math.pow(10, log - Math.floor(log));
   const trim = (v: number) => v.toFixed(1).replace(/\.0$/, "");
   return exp68 >= 10
