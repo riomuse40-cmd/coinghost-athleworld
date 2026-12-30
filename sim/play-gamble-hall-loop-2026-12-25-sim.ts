@@ -87,7 +87,7 @@ check("1枚未満の増減も座席に表示される",
   hall.includes("fmtNetLog") &&
   !hall.includes("shownWinLog >= 0 && shownNetSign !== 0"));
 check("精算は1回だけ（座席・各台の二重精算防止）",
-  hall.includes("if (sideFeeLog < 0) return; // no seated fee: nothing to settle twice") &&
+  hall.includes("if (!seat || sideSeatRef.current !== seat) return;") &&
   hall.includes("setSideFeeLog(-1);") &&
   fresh.includes("if (st.current.done) return;") &&
   (gamble.match(/if \(doneRef\.current\) return;/g) ?? []).length >= 5);

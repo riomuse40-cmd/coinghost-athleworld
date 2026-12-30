@@ -572,7 +572,16 @@ export function GambleHall(props: GambleHallProps) {
       // ホールを閉じて開き直した場合は入場時の精算が
       // 先に払っている。保留記録が自分の回転のもので
       // なければ二重払いを避けて何もしない
-      if (pendingSaved && loadPendingSlotSpin()?.id !== spinId) return;
+      if (pendingSaved && loadPendingSlotSpin()?.id !== spinId) {
+        // 2026-12-30 user report: after one spin the buttons
+        // stayed dead until leaving the hall. This early
+        // return (pending record already settled by a
+        // re-entry) never cleared spinning, so 回す/lever
+        // stayed disabled forever. Always re-arm.
+        s.spinning = false;
+        setSpinning(false);
+        return;
+      }
       // 保留記録を消してから払う（同じ同期処理の中で
       // 終わるので、再読込が割り込んで二重払いにはならない）
       savePendingSlotSpin(null);
@@ -732,6 +741,26 @@ export function GambleHall(props: GambleHallProps) {
       window.removeEventListener("blur", onBlur);
     };
   }, []);
+  // 2026-12-30 user report: one spin, then no button
+  // worked until leaving the hall. Whatever path leaves
+  // spinning stuck (a throttled reel timer on a weak
+  // device, an exception mid-settle), force the reels
+  // stopped and settle within 9s so 回す always re-arms
+  // in the same seat. Normal spins settle in <=3.4s.
+  useEffect(() => {
+    if (!spinning) return;
+    const t = window.setTimeout(() => {
+      if (!stateRef.current.spinning) return;
+      stopReelRef.current(0);
+      stopReelRef.current(1);
+      stopReelRef.current(2);
+      if (stateRef.current.spinning) {
+        stateRef.current.spinning = false;
+        setSpinning(false);
+      }
+    }, 9000);
+    return () => window.clearTimeout(t);
+  }, [spinning]);
   useEffect(() => {
     if (!bigWin) return;
     const t = window.setTimeout(() => setBigWin(null), 3900);
@@ -767,6 +796,7 @@ export function GambleHall(props: GambleHallProps) {
   const leaveSeat = () => {
     if (sideFeeLog >= 0 && !leaveAsk) { setLeaveAsk(true); return; }
     setLeaveAsk(false);
+    setConfirmAll(false);
     sideSeatRef.current = null;
     setSideFeeLog(-1);
     stateRef.current.auto = false;
@@ -1537,9 +1567,18 @@ export function GambleHall(props: GambleHallProps) {
               <div className="flex flex-nowrap items-stretch justify-center gap-2">
                 <button type="button"
                   aria-label="スロットを回す"
-                  disabled={spinning || auto || !canBet}
+                  disabled={spinning || auto}
                   className={`shrink-0 rounded-2xl bg-[#c62828] px-6 py-2 font-black text-white active:scale-[0.98] disabled:opacity-40 sm:px-7 sm:py-2.5 ${perf ? "text-[1.4375rem] sm:text-[1.625rem]" : "text-[1.375rem] sm:text-[1.5rem]"}`}
                   onClick={() => {
+                    // a fixed/custom bet left above the purse
+                    // after a loss must not leave a dead
+                    // button: drop to 所持の1% and say so
+                    if (!canBet) {
+                      setCustomLog(null);
+                      setBetIdx(4);
+                      setFlash("ベットが所持を超えたので、所持の1%に下げた。もう一度回そう");
+                      return;
+                    }
                     if (isAll) { setConfirmAll(true); return; }
                     spinRef.current();
                   }}>
@@ -1627,9 +1666,16 @@ export function GambleHall(props: GambleHallProps) {
                   ) : (
                     <button type="button"
                       aria-label={`${seatedGame.name}にコインを入れて遊ぶ（${canBet ? fmtLog10(betLog) : "0"}枚）`}
-                      disabled={!canBet}
-                      className={`mt-3 rounded-2xl bg-[#c62828] px-8 py-3.5 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[1.5rem]" : "text-[1.375rem]"}`}
-                      onClick={startSide}>
+                      className={`mt-3 rounded-2xl bg-[#c62828] px-8 py-3.5 font-black text-white active:scale-[0.98] ${perf ? "text-[1.5rem]" : "text-[1.375rem]"}`}
+                      onClick={() => {
+                        if (!canBet) {
+                          setCustomLog(null);
+                          setBetIdx(4);
+                          setFlash("ベットが所持を超えたので、所持の1%に下げた。もう一度入れよう");
+                          return;
+                        }
+                        startSide();
+                      }}>
                       コインを入れて遊ぶ（{canBet ? fmtLog10(betLog) : "足りない"}枚）
                     </button>
                   )}
