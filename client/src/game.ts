@@ -7378,7 +7378,10 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // 立つと頭が開口雲にめり込んだ。2F・6Fと同じ
       // 1860で68px空く。1660からの上昇200pxと、
       // 開口までの90pxはどちらも通常の跳躍範囲
-      { x: -780, h: 1860, w: 160, kind: "platform" },
+      // 作り直し (2026-12-31): 下の棚と真縦に揃った
+      // 最上棚を東へずらして細くし、最後の跳躍にも
+      // 方向転換の拍を作る。開口の真下の範囲内
+      { x: -750, h: 1860, w: 140, kind: "platform" },
       // 作り直し (2026-12-30): 1380→1660の長い上昇の
       // 中間に細い棚を挟み、方向を変える拍を作る
       { x: -190, h: 1520, w: 180, kind: "platform" },
@@ -7388,7 +7391,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       [455, 1030, "double"], [205, 1155, "double"],
       [-280, 1380, "double"], [-100, 1520, "double"],
       [-700, 1660, "double"],
-      [-700, 1860], [-700, 1950]],
+      [-680, 1860], [-700, 1950]],
     cache: { x: -280, h: 1418 } },
   { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
     sections: 3, gate: [630, 880],
@@ -7412,12 +7415,14 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       { x: 490, h: 1475, w: 190, kind: "ice" },
       { x: 1030, h: 1445, w: 130, kind: "ice" },
       { x: 1025, h: 1855, w: 140, kind: "ice" },
-      // 作り直し (2026-12-30): 屋根から西棚への上昇に
-      // 氷の中間棚を挟み、滑りながら方向を変える
-      { x: 760, h: 1240, w: 170, kind: "ice" },
+      // 作り直し (2026-12-30/31): 屋根から西棚への
+      // 上昇に氷の中間棚を挟む。3階は西寄りの細い
+      // 氷棚で、滑りながら早く方向を変える形。
+      // 4階・6階と同位置同幅だった単調を解消
+      { x: 700, h: 1230, w: 140, kind: "ice" },
     ],
     route: [[180, 620], [620, 620, "dash"], [610, 980],
-      [800, 1062], [845, 1240], [585, 1475],
+      [800, 1062], [770, 1230], [585, 1475],
       [1095, 1445, "dash"],
       [1095, 1855], [1095, 1950]],
     cache: { x: 585, h: 1513 } },
@@ -7435,12 +7440,14 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // 中心1105は不変、発進棚との高さ差も不変)
       { x: 1050, h: 1440, w: 110, kind: "cloud" },
       { x: 1025, h: 1845, w: 150, kind: "cloud" },
-      // 作り直し (2026-12-30): 発進棚への上昇に中間の
-      // 雲を挟む
-      { x: 760, h: 1240, w: 170, kind: "cloud" },
+      // 作り直し (2026-12-30/31): 発進棚への上昇に
+      // 中間の雲を挟む。4階は少し高く広い休み雲で、
+      // 滑空前に息を整える形。3階・6階と同位置
+      // 同幅だった単調を解消
+      { x: 745, h: 1255, w: 200, kind: "cloud" },
     ],
     route: [[64, 1080], [635, 980, "glide4"], [800, 1062, "stepup"],
-      [845, 1240], [555, 1450], [1105, 1440, "glide"],
+      [845, 1255], [555, 1450], [1105, 1440, "glide"],
       [1105, 1845],
       [1105, 1950]],
     cache: { x: 555, h: 1488 } },
@@ -7481,12 +7488,14 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // x990 w180 は西端30pxが頂上の床スラブ内部へ
       // 埋まっていた (2026-12-27 無駄地形検査で検出)。
       { x: 1020, h: 1860, w: 160, kind: "platform" },
-      // 作り直し (2026-12-30): 屋根から西棚への上昇に
-      // 中間の石棚を挟む
-      { x: 760, h: 1240, w: 170, kind: "platform" },
+      // 作り直し (2026-12-30/31): 屋根から西棚への
+      // 上昇に中間の石棚を挟む。6階は少し高く細い
+      // 石棚で、跳躍の伸びを要求する形。3階・4階と
+      // 同位置同幅だった単調を解消
+      { x: 730, h: 1265, w: 150, kind: "platform" },
     ],
     route: [[215, 620], [655, 620, "dash"], [610, 1095],
-      [800, 1062], [845, 1240], [625, 1445],
+      [800, 1062], [805, 1265], [625, 1445],
       [1105, 1325, "dash"],
       [1080, 1860, "rope"], [1080, 1950]],
     cache: { x: 625, h: 1483 } },
@@ -10356,6 +10365,15 @@ export function buildWorld(): Scene {
       // tops ~346). Flat runway to its foot, wide
       // one-way steps home. No pit, spikes or ferry before it.
       floorGround(F, c.id, EAST_X);
+      // 作り直し (2026-12-31): 入口から壁までの平地
+      // 560pxを走るだけだった。1階と同じ跳び越え壁
+      // 2つで跳ぶ緩急を付ける。高さ90pxは通常跳躍
+      // 187pxで越えられ、失敗しても地面へ落ちるだけ。
+      // 二段ジャンプ必須の壁そのものは不変
+      solids.push({ x: 950, y: F - 90, w: 44, h: 90,
+        kind: "brick", route: routeTag });
+      solids.push({ x: 1130, y: F - 90, w: 44, h: 90,
+        kind: "brick", route: routeTag });
       wall(1380, F, 300, "double");
       step(1424, 300, 116);
       step(1100, 450, 200);
@@ -10382,6 +10400,15 @@ export function buildWorld(): Scene {
       // before it, so nothing but the third jump clears it;
       // the ice steps home are wide and one-way home.
       floorGround(F, c.id, EAST_X);
+      // 作り直し (2026-12-31): 入口から壁までの平地
+      // 560pxを走るだけだった。氷の跳び越え壁2つで
+      // 滑りながら跳ぶ緩急を付ける。高さ90pxは通常
+      // 跳躍187pxで越えられ、失敗しても地面へ落ちる
+      // だけ。三段ジャンプ必須の壁そのものは不変
+      solids.push({ x: 950, y: F - 90, w: 44, h: 90,
+        kind: "ice", route: routeTag });
+      solids.push({ x: 1130, y: F - 90, w: 44, h: 90,
+        kind: "ice", route: routeTag });
       wall(1380, F, 450, "triple");
       step(1424, 450, 116, "ice");
       step(1040, 580, 340, "ice");
@@ -10610,6 +10637,13 @@ export function buildWorld(): Scene {
       // and kicks between the two walls, the same shape the
       // practice garden teaches; wide clouds step home.
       floorGround(F, c.id, EAST_X);
+      // 作り直し (2026-12-31): 入口から煙突までの
+      // 平地480pxを走るだけだった。跳び越え壁1つで
+      // 跳ぶ緩急を付ける。高さ80pxは通常跳躍187pxで
+      // 越えられ、失敗しても地面へ落ちるだけ。
+      // 煙突の壁キック必須の形は不変
+      solids.push({ x: 1030, y: F - 80, w: 44, h: 80,
+        kind: "brick", route: routeTag });
       // the chimney walls now run all the way to the goal
       // ledge (900), past the rest cloud (590): the first
       // climb after learning the kick is a long one, and
@@ -13603,9 +13637,11 @@ private bubbleCache: {
         [1150, 0, "spring"],
         [1450, 230, "spring"],
         [1050, 360], [1210, 490], [1260, 620], [1440, 760]],
-      2: [[1310, 0], [1480, 300], [1250, 430],
+      2: [[972, 90, "hurdle"], [1152, 90, "hurdle"],
+        [1310, 0], [1480, 300], [1250, 430],
         [1330, 560], [1230, 670], [1440, 760]],
-      3: [[1310, 0], [1480, 450], [1250, 570],
+      3: [[972, 90, "hurdle"], [1152, 90, "hurdle"],
+        [1310, 0], [1480, 450], [1250, 570],
         [1330, 690], [1440, 760]],
     };
     return this.autoWaypointInput(wps[f] as AutoWp[], 85, 80);
@@ -24757,7 +24793,9 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.emitHud();
   }
 
-  private die() {
+  // 棘で死ななくなった (2026-12-30) ため本編からは
+  // 呼ばれない。simの回帰用に残す
+  die() {
     this.deaths += 1;
     const feathered = this.reviveCharges > 0;
     if (feathered) {
