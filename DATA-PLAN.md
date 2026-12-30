@@ -9956,3 +9956,8 @@ fullチェック初回は壁キック将来性simで2件FAILした。二段・�
 - カート開始直後・走行中を通常幅と390幅で自分で開き、前の構図・背景真っ白なし・相手巨大なしを確認。カート本体未変更。
 - 新sim ALL PASS、explore-four-branches・五重・rope-attack・kart-camera ALL PASS、core main PASS 157.9秒（1回目経済sim timeout、再実行PASS）、core kart PASS。left-athleticは300秒timeout未完（FAIL0）。
 - 検査AI実質2社（Groq・Gemini）・ステージ案実質1社（Cohere）で未達。未確認: 6F煙突雲実画面、チート解錠操作、実機FPS・手触り・ドパ・面白さ、390x590実寸、実2台、4K実表示。採点なし。
+
+## 2026-12-30 gamble-repeat-spin（21:41判定対応）
+- ギャンブルで1回回すと出ないと回せずボタンも押せない判定。メインスロット精算の早期returnがspinningを戻さない詰み経路を修正、9秒見張りで強制精算・再武装、ベット超過でも回す/投入ボタンが押せて所持の1%へ下げる、台を離れると全ベット確認を消す。
+- 各台を実入力で通した: メインスロット・ルーレット・競馬・ホイール・コイン落とし・スクラッチ・ビンゴ・ブラックジャック・ポーカー・ハイ＆ロー・ダイス・ミニスロット・パチンコ（同じ席で連続/再投入）。クラッシュは座席表示まで。修正後メインスロット・ルーレット同じ席2回を再確認。
+- sim: gamble-repeat-spin ALL PASS（壊した入力で赤）、gamble-auto・hall-loop・gamble-patrol ALL PASS。経済定数・配当・セーブ形式不変、777=777倍。
