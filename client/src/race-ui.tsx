@@ -694,6 +694,31 @@ export function RaceScreen(props: {
   }, []);
   const resultRef = useRef<typeof result>(null);
   resultRef.current = result;
+  // cg-round86: keyboard-only operation of the kart sheets.
+  // The dialog is modal, so Tab cycles inside the open sheet
+  // (garage / pause / result) or, while racing, inside the
+  // dialog's own buttons — never to the hall behind it.
+  // Sheets take focus when opened from the keyboard, racing
+  // parks focus on the dialog itself so Space stays the
+  // trick key, and closing returns focus to the opener.
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const keyboardModeRef = useRef(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const openerLabelRef = useRef<string | null>(null);
+  const keysHeldRef = useRef<Set<string>>(new Set());
+  const focusablesIn = useCallback((root: ParentNode | null) =>
+    root ? Array.from(root.querySelectorAll<HTMLElement>(
+      "button:not([disabled]), input:not([disabled]), " +
+      "select:not([disabled]), textarea:not([disabled]), " +
+      "summary, a[href], [tabindex]:not([tabindex='-1'])"))
+      .filter((el) => el.offsetParent !== null ||
+        el === document.activeElement) : [], []);
+  const focusSheetFirst = useCallback((sheet: string) => {
+    const el = focusablesIn(dialogRef.current?.querySelector(
+      `[data-cg-kart-sheet="${sheet}"]`) ?? null)[0];
+    el?.focus();
+    return !!el;
+  }, [focusablesIn]);
   const clearInput = useCallback(() => {
     inputSourcesRef.current.clear();
     inputRef.current = {
@@ -721,6 +746,38 @@ export function RaceScreen(props: {
     clearInput();
     setPaused(false);
   }, [clearInput, setPaused]);
+  useEffect(() => {
+    // opened from the keyboard: the entrance button still
+    // holds focus behind the dialog. Move into the garage
+    // and remember the opener for the return trip. A pointer
+    // open leaves focus on the body (App blurs the clicked
+    // button), so nothing is stolen then.
+    // capture synchronously: the title unmounts behind the
+    // dialog, so by the next tick focus has dropped to the
+    // body and the opener is only findable by its label
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body &&
+        dialogRef.current && !dialogRef.current.contains(active)) {
+      keyboardModeRef.current = true;
+      openerRef.current = active;
+      openerLabelRef.current = active.getAttribute("aria-label");
+    }
+    return () => {
+      if (!keyboardModeRef.current) return;
+      const back = openerRef.current;
+      const label = openerLabelRef.current;
+      window.setTimeout(() => {
+        const el = back?.isConnected ? back
+          : label ? document.querySelector<HTMLElement>(
+              `button[aria-label="${CSS.escape(label)}"]`)
+          : Array.from(document.querySelectorAll<HTMLElement>("button"))
+              .find((b) => b.textContent?.includes("星屑グランプリ"))
+              ?? null;
+        el?.focus();
+      }, 0);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // タブを隠す・アプリを切り替える中断では自動で
   // ポーズする（検査66巡目）。非表示中は描画の
   // コールバックが止まり、復帰した最初のコマで
@@ -755,6 +812,32 @@ export function RaceScreen(props: {
     inGarageRef.current = v;
     setInGarageState(v);
   }, []);
+  useEffect(() => {
+    // modal sheets take focus however they were opened;
+    // :focus-visible keeps the ring keyboard-only, and a
+    // sheet whose opener unmounted would otherwise leave
+    // focus on the body behind the dialog
+    if (paused) { focusSheetFirst("pause"); return; }
+    if (result) {
+      // the finish can land while Space (trick) is still
+      // held; focusing a button then would let the keyup
+      // click it. Wait for the key to come up first.
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries++;
+        if (!keysHeldRef.current.has(" ") || tries > 40) {
+          window.clearInterval(t);
+          if (resultRef.current && !pausedRef.current)
+            focusSheetFirst("result");
+        }
+      }, 50);
+      return () => window.clearInterval(t);
+    }
+    if (inGarage) { focusSheetFirst("garage"); return; }
+    // racing: park focus on the dialog so Space/Shift are
+    // race keys, not a leftover sheet button
+    dialogRef.current?.focus();
+  }, [inGarage, paused, result, focusSheetFirst]);
   // garage feedback lives inside the garage: the tower
   // toast renders underneath this screen, so a purchase
   // (or a shortfall) used to happen in silence
@@ -1694,10 +1777,59 @@ export function RaceScreen(props: {
       return null;
     };
     const onDown = (e: KeyboardEvent) => {
+      keyboardModeRef.current = true;
+      keysHeldRef.current.add(e.key.toLowerCase());
       const target = e.target as HTMLElement | null;
+      const sheetOpen = inGarageRef.current || pausedRef.current ||
+        !!resultRef.current;
+      if (e.key === "Tab") {
+        // Tab cycles inside the open sheet, or inside the
+        // dialog while racing; it never reaches the hall
+        // behind the modal. Shift+Tab must not leave a
+        // drift source held from the Shift press.
+        e.preventDefault();
+        e.stopPropagation();
+        inputSourcesRef.current.release("key:shift");
+        syncInput();
+        const sheet = pausedRef.current ? "pause"
+          : resultRef.current ? "result"
+          : inGarageRef.current ? "garage" : null;
+        const root = sheet
+          ? dialogRef.current?.querySelector(
+              `[data-cg-kart-sheet="${sheet}"]`)
+          : dialogRef.current;
+        const items = focusablesIn(root ?? null);
+        if (items.length === 0) return;
+        const first = items[0]!;
+        const last = items[items.length - 1]!;
+        const active = document.activeElement;
+        const idx = items.indexOf(active as HTMLElement);
+        if (idx < 0) (e.shiftKey ? last : first).focus();
+        else if (e.shiftKey)
+          items[(idx - 1 + items.length) % items.length]!.focus();
+        else items[(idx + 1) % items.length]!.focus();
+        return;
+      }
       if (e.key !== "Escape" && target &&
           (target.tagName === "INPUT" || target.tagName === "SELECT" ||
            target.tagName === "TEXTAREA")) return;
+      if (sheetOpen && e.key !== "Escape") {
+        // a sheet is up: Space/Enter decide the focused
+        // button, arrows move sliders and scroll, Shift is
+        // only Shift+Tab. Race keys must not fire, stick,
+        // or swallow the sheet's own keys (検査86巡目:
+        // Space on a garage button used to be eaten as the
+        // trick key and the button never fired).
+        e.stopPropagation();
+        return;
+      }
+      if (!sheetOpen && e.key === " " && target &&
+          target.tagName === "BUTTON") {
+        // racing with a dialog button focused (Tab reached
+        // it): Space decides that button, it is not a trick
+        e.stopPropagation();
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         // Esc押しっぱなしの自動リピートでポーズが
@@ -1722,7 +1854,22 @@ export function RaceScreen(props: {
       e.stopPropagation();
     };
     const onUp = (e: KeyboardEvent) => {
+      keysHeldRef.current.delete(e.key.toLowerCase());
       const action = actionOf(e.key);
+      const target0 = e.target as HTMLElement | null;
+      const sheetOpen = inGarageRef.current || pausedRef.current ||
+        !!resultRef.current;
+      if (sheetOpen || (e.key === " " && target0 &&
+          target0.tagName === "BUTTON")) {
+        // mirror of the keydown sheet rule: releasing Space
+        // on a focused button is its click, not a trick end
+        if (action) {
+          inputSourcesRef.current.release(`key:${e.key.toLowerCase()}`);
+          syncInput();
+        }
+        e.stopPropagation();
+        return;
+      }
       if (action) {
         // 入力欄へフォーカスが移った後の離しでも
         // 源は消す（押しっぱなしの残留防止）
@@ -1738,7 +1885,9 @@ export function RaceScreen(props: {
     // Leaving the window mid-hold loses the keyup, so a
     // held drift/steer would stick on return and the
     // charge would never release. Clear every source.
-    const onBlur = () => clearInput();
+    const onBlur = () => { keysHeldRef.current.clear(); clearInput(); };
+    const onPointer = () => { keyboardModeRef.current = false; };
+    window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onDown, true);
     window.addEventListener("keyup", onUp, true);
     window.addEventListener("blur", onBlur);
@@ -1746,8 +1895,9 @@ export function RaceScreen(props: {
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pointerdown", onPointer, true);
     };
-  }, [clearInput, closePause, openPause, syncInput]);
+  }, [clearInput, closePause, focusablesIn, openPause, syncInput]);
 
   const bind = (key: keyof RaceInput) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -1773,7 +1923,7 @@ export function RaceScreen(props: {
     "flex items-center justify-center rounded-full border-2 font-black text-white select-none touch-none active:scale-95";
 
   return (
-    <div className="cg-race-dialog absolute inset-0 z-40 bg-[#141b3d]" role="dialog" aria-label="星屑グランプリ">
+    <div ref={dialogRef} tabIndex={-1} data-cg-panel="kart" className="cg-race-dialog absolute inset-0 z-40 bg-[#141b3d] outline-none" role="dialog" aria-label="星屑グランプリ">
       <canvas ref={canvasRef} className="absolute inset-0 bg-[#141b3d]" aria-label="レース画面" />
       <canvas
         ref={hudCanvasRef}
@@ -1813,6 +1963,7 @@ export function RaceScreen(props: {
 
       {paused && (
         <div
+          data-cg-kart-sheet="pause"
           className="absolute inset-0 z-30 flex overflow-y-auto bg-[#0d1226]/80 p-4 pb-safe pt-safe"
           role="dialog"
           aria-label="レースのポーズ"
@@ -1939,7 +2090,7 @@ export function RaceScreen(props: {
           garage text now */}
 
       {inGarage && (
-        <div className="absolute inset-0 z-20 overflow-y-auto bg-[#141b3d]/97 p-4 pb-safe pt-safe">
+        <div data-cg-kart-sheet="garage" className="absolute inset-0 z-20 overflow-y-auto bg-[#141b3d]/97 p-4 pb-safe pt-safe">
           <div className="mx-auto w-full max-w-[680px]">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-[1.625rem] font-black text-[#f4ecd8]">星屑グランプリ</h2>
@@ -2580,7 +2731,7 @@ export function RaceScreen(props: {
       </>)}
 
       {result && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 p-4">
+        <div data-cg-kart-sheet="result" className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 p-4">
           <div className="w-full max-w-[430px] rounded-3xl border-2 border-[#c9a227] bg-[#1d2b45] p-5 text-white ">
             <div className="text-center">
               <div className="text-[1.0625rem] font-black tracking-wide text-[#ffd54f]">
