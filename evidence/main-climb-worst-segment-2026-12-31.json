@@ -1,0 +1,72 @@
+{
+ "packet": "main-climb-worst-segment-2026-12-31",
+ "date_jst": "2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "issue": "上の階への登りアスレ全階で同入力継続(mono)・無操作待ち(wait/carried)・技を使わない区間を実キー操縦で計測し、最悪区間をその階の身体能力強化を使わせる判断の要る形へ最小変更で作り替える",
+ "found": [
+  "区間操縦(実キー)で判断なしに右を押し続けるだけの最長区間は6F入口ダッシュ棚[215,620]->[655,620,dash] mono0.88秒(区間1.45秒)。西棚幅210で着地から東端まで助走が長かった",
+  "本体自動操縦通し登りのmono最悪は5F煙突0.95秒だが、ロープ巻き取り中に中心へ寄せ・掛け直す判断区間のため作り替え対象外とし理由を明記",
+  "wait/carriedは全区間ほぼ0(最大wait0.13秒)。3F/6Fダッシュ渡りmono0.57-0.67秒は滑空/ロープ所持時点で門でなく対象技OFFで越えられない条件を満たせないため対象外",
+  "4F滑空区間[64,1080]->[635,980,glide4]は本体自動操縦が25秒級停滞する既知の限界(今回対象外、未確認として明記)。5F煙突/ロープ・6Fロープは区間操縦未完(操縦側の限界)として表に残した"
+ ],
+ "fix": "client/src/game.ts LEFT_ATHLETIC 6F西ダッシュ棚 {x:110,h:620,w:210} -> w:150(東端320->260)。助走を短くし着地したらすぐダッシュ判断。隙間270->330pxで門は強くなり、地形追加なし。本体変更はこの1箇所のみ",
+ "measurements": {
+  "before": {
+   "6f_entry_mono_s": 0.88,
+   "6f_entry_segment_s": 1.45,
+   "gap_px": 270
+  },
+  "after": {
+   "6f_entry_mono_s": 0.55,
+   "6f_entry_segment_s": 0.57,
+   "gap_px": 330,
+   "end_cx": 651,
+   "dash_travel_px": 429
+  },
+  "both_directions": "ダッシュあり到達(endCx651)。ダッシュOFF・技なしは東棚へ届かず停止(endCx247,h620)。右押しっぱなしでは越えられない。跳躍・滑空・ロープ総動員(ダッシュOFF、20秒再試行)でも門を越えられず(reached=false、門の高さh>560での最大cx287、東棚590)",
+  "broken_input_red": "旧mono0.88秒は判定mono<=0.7で赤になることをsimに固定",
+  "auto_climb_times_s": {
+   "1F": 8.38,
+   "2F": 7.45,
+   "3F": 6.63,
+   "5F": 16.9,
+   "6F": 13.65,
+   "note": "6F通し時間は変更前後とも13.65秒で不変。4Fは滑空停滞のため完走扱いにしない"
+  },
+  "segment_mono_max_after": {
+   "1F": 0.77,
+   "2F": 0.38,
+   "3F": 0.55,
+   "6F_entry": 0.55,
+   "6F_dash_crossing": 0.67
+  }
+ },
+ "sims": [
+  "sim/main-climb-worst-segment-2026-12-31-sim.ts ALL PASS(全階区間表・自動操縦通し表・両方向判定・壊した入力赤・開始直後死亡なし・カメラ全階同一・coreRegression)",
+  "sim/main-climb-lap-fun-2026-12-31-sim.ts ALL PASS",
+  "run-checks.py core --category main --changed client/src/App.tsx client/src/game.ts PASS 170.5秒(full未実行。1回目は並行ビルド競合で経済simが300秒タイムアウト赤、単独再実行で合格)"
+ ],
+ "screens_opened_by_me": [
+  "390幅 6F入口ダッシュ棚(evidence/main-climb-worst-segment-2026-12-31-screens/390-6f-entry.png)",
+  "390幅 3F登り西棚(390-3f-climb.png)",
+  "通常幅 6F入口ダッシュ棚(desktop-6f-entry.png)",
+  "通常幅 3F登り(desktop-3f-climb.png)",
+  "通常幅 1F工房(desktop-1f-workshop.png、周回基礎27枚表示)",
+  "タイトル新規状態(監査キャプチャ通常幅・390幅: ショップは？？？で未開放、決闘・転生漏れなし、還元率表示なし、ギャンブル777は777倍)",
+  "撮影用一時パネルCGSHOTは撮影後に全削除しclient/src内0件を確認"
+ ],
+ "inspection_ai": "9社へ依頼(NVIDIA/SiliconFlow/Groq/Cohere/Cloudflare/Gemini/SambaNova/OpenRouter/Z.ai)、実質応答4社(Groq/Cohere/Gemini/Cloudflare、いずれも使用仕様版SPEC-2026-12-24.3明記・失点なし)。NVIDIAは90秒タイムアウト、SiliconFlow/SambaNova/OpenRouter/Z.aiはエラー。5社未達は未達として記録し完了扱いにしない。連打なし。依頼文と返答はevidence/main-climb-worst-segment-2026-12-31-ai/",
+ "publish": "公開push後に実物確認して更新",
+ "invariants": "経済定数・価格・配当・セーブ形式不変(周回基礎27枚、影狐55%、星屑の祭壇3,000万x7/Lv、メインスロット777=777倍・★★★50倍・◆◆◆10倍・その他3連4倍・77の2連配当なし・空白8%)。カート視点・カメラ下限500・探索分岐・周回アスレ無変更。扉移動・中間チェックポイント・誘導文字追加なし。チー牛要素・指示語・還元率表示なし。ユーザーの実セーブ不触",
+ "unverified": [
+  "ユーザーの実セーブそのもの・設定",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "検査AI5社未達分(実質4社)",
+  "4F滑空区間の自動操縦停滞(既知の限界、今回対象外)",
+  "5F煙突mono0.95秒は判断区間として未作り替え",
+  "全アスレの面白さの最終判定・採点はしていない。全カテゴリ100点を名乗らない"
+ ]
+}
