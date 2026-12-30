@@ -23901,6 +23901,15 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable))
       return; // typing chat / a name: keys belong to the field
     const k = e.key.toLowerCase();
+    // cg-round85: keyboard-only operation must not fight the
+    // game keys. A focused select keeps its arrow/Space
+    // choice, Space on a focused button/link activates it
+    // (not a jump), and Shift held for Shift+Tab focus
+    // travel is not a dash. Jump stays on the up key / W.
+    if (target?.tagName === "SELECT") return;
+    const onControl = !!target && (target.tagName === "BUTTON" ||
+      target.tagName === "A" || target.getAttribute?.("role") === "button");
+    if (onControl && (k === " " || k === "shift")) return;
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(k))
       e.preventDefault();
     this.unlockAudio();

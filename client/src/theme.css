@@ -574,3 +574,21 @@ h1, h2, h3, .font-display {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 248, 225, 0.18);
   border-radius: 14px;
 }
+
+/* cg-round85: keyboard focus must always be visible, on
+   dark sheets and gold buttons alike. A gold ring with a
+   dark outer edge reads on every surface the main sheets
+   use; mouse/touch focus (:focus without -visible) keeps
+   its current look. Outline is not shadow/animation, so
+   perf-light keeps it too. */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #ffd93b;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(13, 18, 38, 0.85);
+}

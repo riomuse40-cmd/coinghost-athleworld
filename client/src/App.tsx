@@ -4993,6 +4993,26 @@ export function App() {
         else closeLobby();
         return;
       }
+      if (help && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        setHelp(false);
+        return;
+      }
+      if (lockerPanel && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        setLockerPanel(false);
+        return;
+      }
+      if (guidePanel && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        setGuideDetail((st) => closeGuideDetail(st));
+        applyGuideFlow(closeGuidePanel(guideFlowRef.current));
+        if (lobbyPausedRef.current) {
+          lobbyPausedRef.current = false;
+          gameRef.current?.setPaused(false);
+        }
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const typing = target &&
         (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
@@ -5032,7 +5052,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop, lockerPanel, guidePanel]);
+  }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop, lockerPanel, guidePanel, applyGuideFlow]);
 
   // cg-blitcrop-0736: while any sheet is up, the title,
   // HUD, minimap and touch pads behind it are not painted
@@ -5044,6 +5064,123 @@ export function App() {
     mapPanel || !!lobbyPanel || raceOpen || playOpen || gambleOpen || guidePanel || lockerPanel;
   const bulk =
     started && !panelOpen ? hud?.bulk ?? null : null;
+  // cg-round85: keyboard-only operation. A sheet opened from
+  // the keyboard takes focus inside itself, Tab cycles only
+  // within the sheet (never to the title/HUD hidden behind
+  // it), and closing returns focus to the opener instead of
+  // dropping it into a closed sheet or the page body. Mouse
+  // and touch opening never steals focus, and a pointer
+  // click blurs its button afterwards so Space/Shift stay
+  // game keys instead of re-firing the clicked button.
+  // Held Enter is guarded on every main sheet, not only the
+  // duel/gamble/play wraps, so a held key cannot buy twice.
+  const keyboardModeRef = useRef(false);
+  const panelReturnFocusRef = useRef<HTMLElement | null>(null);
+  const panelReturnLabelRef = useRef<string | null>(null);
+  const panelKey = settings ? "settings" : onlinePanel ? "online"
+    : lobbyPanel ?? (mapPanel ? "map" : guidePanel ? "guide"
+    : lockerPanel ? "locker" : help ? "help" : paused ? "pause" : null);
+  const prevPanelKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const onKeyMode = () => { keyboardModeRef.current = true; };
+    const onPointerMode = () => { keyboardModeRef.current = false; };
+    const onHeldEnter = (e: KeyboardEvent) => guardHeldEnter(e);
+    const onPointerClick = (e: MouseEvent) => {
+      if (e.detail <= 0) {
+        // keyboard activation: remember the opener so a sheet
+        // opened by it can return focus here on close
+        const btn = (e.target as HTMLElement | null)?.closest?.("button");
+        if (btn) {
+          panelReturnFocusRef.current = btn as HTMLElement;
+          panelReturnLabelRef.current = btn.getAttribute("aria-label");
+        }
+        return;
+      }
+      const btn = (e.target as HTMLElement | null)?.closest?.("button");
+      if (btn && document.activeElement === btn) btn.blur();
+    };
+    window.addEventListener("keydown", onKeyMode, true);
+    window.addEventListener("keydown", onHeldEnter, true);
+    window.addEventListener("pointerdown", onPointerMode, true);
+    document.addEventListener("click", onPointerClick);
+    return () => {
+      window.removeEventListener("keydown", onKeyMode, true);
+      window.removeEventListener("keydown", onHeldEnter, true);
+      window.removeEventListener("pointerdown", onPointerMode, true);
+      document.removeEventListener("click", onPointerClick);
+    };
+  }, []);
+  useEffect(() => {
+    const prev = prevPanelKeyRef.current;
+    prevPanelKeyRef.current = panelKey;
+    if (prev === panelKey || !keyboardModeRef.current) return;
+    if (panelKey) {
+      if (!prev && !panelReturnFocusRef.current) {
+        const active = document.activeElement;
+        panelReturnFocusRef.current =
+          active instanceof HTMLElement && active !== document.body
+            ? active : null;
+        panelReturnLabelRef.current =
+          panelReturnFocusRef.current?.getAttribute("aria-label") ?? null;
+      }
+      const t = window.setTimeout(() => {
+        const panel = document.querySelector(
+          `[data-cg-panel="${panelKey}"]`);
+        const first = panel?.querySelector<HTMLElement>(
+          "button:not([disabled]), input:not([disabled]), " +
+          "select:not([disabled]), textarea:not([disabled]), " +
+          "a[href], [tabindex]:not([tabindex='-1'])");
+        first?.focus();
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+    const back = panelReturnFocusRef.current;
+    const label = panelReturnLabelRef.current;
+    panelReturnFocusRef.current = null;
+    panelReturnLabelRef.current = null;
+    // the opener may have been re-created while the sheet
+    // was up; re-find it by its label, after the sheet has
+    // unmounted, so focus never drops to the page body
+    const t = window.setTimeout(() => {
+      const el = back?.isConnected ? back
+        : label ? document.querySelector<HTMLElement>(
+            `button[aria-label="${CSS.escape(label)}"]`)
+        : null;
+      el?.focus();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [panelKey]);
+  useEffect(() => {
+    if (!panelKey) return;
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const panel = document.querySelector(
+        `[data-cg-panel="${panelKey}"]`);
+      if (!panel) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(
+        "button:not([disabled]), input:not([disabled]), " +
+        "select:not([disabled]), textarea:not([disabled]), " +
+        "a[href], [tabindex]:not([tabindex='-1'])"))
+        .filter((el) => el.offsetParent !== null ||
+          el === document.activeElement);
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement;
+      if (!panel.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onTab, true);
+    return () => window.removeEventListener("keydown", onTab, true);
+  }, [panelKey]);
   // cg-390hud-1227: narrow-screen chrome steps aside when
   // the fox itself is under it (the minimap already did;
   // the facility row and the folded info entry now do too),
@@ -6244,7 +6381,7 @@ export function App() {
 
         {/* pause */}
         {paused && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+          <div data-cg-panel="pause" className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 ">
               <div className="text-[1.75rem] font-black tracking-wide text-[#1d2b45]">ポーズ</div>
               <p className="mt-1 text-[1rem] font-bold leading-relaxed text-[#607d8b]">
@@ -6566,7 +6703,7 @@ export function App() {
             degrades to the fallback panel below, game alive. */}
         {settings && guardSettings(() => (
           <SettingsBoundary onClose={closeSettings}>
-          <div className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1d2b45]/55 p-4">
+          <div data-cg-panel="settings" className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-lg touch-pan-y overflow-y-auto overscroll-contain rounded-[2rem] bg-white/97 p-6 pt-0 ">
               <div className="cg-settings-head sticky top-0 z-10 -mx-6 flex items-center justify-between gap-3 bg-white px-6 pb-2 pt-5">
                 <div className="font-display text-[1.5rem] font-black text-[#1d2b45]">設定</div>
@@ -7264,7 +7401,7 @@ export function App() {
 
         {/* online: presence, rankings, rival ghosts, chat */}
         {mapPanel && (
-          <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/80 p-3">
+          <div data-cg-panel="map" className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b1e]/80 p-3">
             <div className="max-h-full w-full max-w-3xl overflow-y-auto rounded-3xl bg-[#0d1230] p-4 text-white ring-2 ring-[#c9a227]/80">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-[200px] flex-1">
@@ -7448,7 +7585,7 @@ export function App() {
         )}
 
         {onlinePanel && (
-          <div className="cg-duel-wrap absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4" onKeyDownCapture={guardHeldEnter}>
+          <div data-cg-panel="online" className="cg-duel-wrap absolute inset-0 flex items-center justify-center bg-[#1d2b45]/55 p-4" onKeyDownCapture={guardHeldEnter}>
             <div className="cg-duel-panel flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-white/97 ">
               <div className="cg-duel-head p-5 pb-0">
                 <div className="flex items-center justify-between gap-2">
@@ -8386,7 +8523,7 @@ export function App() {
             選び、装備中がタイルに明記される。表示は着た姿
             と同じ描画 (characterDataUrl)。 */}
         {lockerPanel && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/60 p-3">
+          <div data-cg-panel="locker" className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/60 p-3">
             <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-4 ">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[1.5rem] font-black text-[#1d2b45]">装備ロッカー</h2>
@@ -8567,7 +8704,7 @@ export function App() {
         )}
 
         {guidePanel && (
-          <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[#070b1e]/70 p-3 sm:items-center">
+          <div data-cg-panel="guide" className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[#070b1e]/70 p-3 sm:items-center">
             <div className="my-auto max-h-[calc(100svh-1.5rem)] w-full max-w-md overflow-y-auto rounded-3xl bg-[linear-gradient(168deg,#141b42_0%,#0d1230_55%,#070b1e_100%)] p-5 text-white ring-2 ring-[#c9a227]/80"
               style={{ outline: "1px solid rgba(227,197,101,0.5)", outlineOffset: 3, boxShadow: "0 18px 44px rgba(0,0,0,0.55)" }}>
               <h2 className="font-display text-[1.75rem] font-black text-[#f4ecd8]">案内広場</h2>
@@ -8668,7 +8805,7 @@ export function App() {
         )}
 
         {lobbyPanel === "shop" && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+          <div data-cg-panel="shop" className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 ">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="font-display text-[1.5rem] font-black text-[#1d2b45]">ショップ</div>
@@ -9026,7 +9163,7 @@ export function App() {
 
         {/* 集いの広間: 取引所 */}
         {lobbyPanel === "trade" && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
+          <div data-cg-panel="trade" className="absolute inset-0 z-50 flex items-center justify-center bg-[#1d2b45]/55 p-4">
             <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white/97 p-5 ">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-display text-[1.375rem] font-black text-[#1d2b45]">取引所</div>
@@ -9364,7 +9501,7 @@ export function App() {
 
         {/* help */}
         {help && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/50 p-4">
+          <div data-cg-panel="help" className="absolute inset-0 flex items-center justify-center bg-[#1d2b45]/50 p-4">
             <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white/97 p-6 ">
               <div className="font-display text-[1.5rem] font-black text-[#1d2b45]">旅の手引き</div>
               <div className="mt-3 space-y-3 text-[1.0625rem] font-bold leading-relaxed text-[#455a75]">
