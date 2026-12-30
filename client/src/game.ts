@@ -7356,20 +7356,28 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // 1860で68px空く。1660からの上昇200pxと、
       // 開口までの90pxはどちらも通常の跳躍範囲
       { x: -780, h: 1860, w: 160, kind: "platform" },
+      // 作り直し (2026-12-30): 1380→1660の長い上昇の
+      // 中間に細い棚を挟み、方向を変える拍を作る
+      { x: -190, h: 1520, w: 180, kind: "platform" },
     ],
     route: [[528, 428, "double"], [522, 720, "double"],
       [320, 850, "double"], [164, 970, "double"],
       [455, 1030, "double"], [205, 1155, "double"],
-      [-280, 1380, "double"], [-700, 1660, "double"],
+      [-280, 1380, "double"], [-100, 1520, "double"],
+      [-700, 1660, "double"],
       [-700, 1860], [-700, 1950]],
     cache: { x: -280, h: 1418 } },
   { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
     sections: 3, gate: [630, 880],
     shelves: [
       { x: 1030, h: 1860, w: 130, kind: "cloud" },
+      // 作り直し (2026-12-30): 屋根から柱棚への上昇に
+      // 中間の雲を挟む
+      { x: 820, h: 1280, w: 170, kind: "cloud" },
     ],
     route: [[660, 428, "blocktop"], [630, 880], [380, 990],
-      [530, 1120], [800, 1062], [1076, 1455, "triple"],
+      [530, 1120], [800, 1062], [905, 1280],
+      [1076, 1455, "triple"],
       [1095, 1860, "triple"],
       [1095, 1950]],
     cache: { x: 1076, h: 1493 } },
@@ -7381,9 +7389,13 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       { x: 490, h: 1475, w: 190, kind: "ice" },
       { x: 1030, h: 1445, w: 130, kind: "ice" },
       { x: 1025, h: 1855, w: 140, kind: "ice" },
+      // 作り直し (2026-12-30): 屋根から西棚への上昇に
+      // 氷の中間棚を挟み、滑りながら方向を変える
+      { x: 760, h: 1240, w: 170, kind: "ice" },
     ],
     route: [[180, 620], [620, 620, "dash"], [610, 980],
-      [800, 1062], [585, 1475], [1095, 1445, "dash"],
+      [800, 1062], [845, 1240], [585, 1475],
+      [1095, 1445, "dash"],
       [1095, 1855], [1095, 1950]],
     cache: { x: 585, h: 1513 } },
   { floor: 4, move: "西の高い雲棚から長く滑空して東の雲棚へ渡る",
@@ -7400,9 +7412,13 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // 中心1105は不変、発進棚との高さ差も不変)
       { x: 1050, h: 1440, w: 110, kind: "cloud" },
       { x: 1025, h: 1845, w: 150, kind: "cloud" },
+      // 作り直し (2026-12-30): 発進棚への上昇に中間の
+      // 雲を挟む
+      { x: 760, h: 1240, w: 170, kind: "cloud" },
     ],
     route: [[64, 1080], [635, 980, "glide4"], [800, 1062, "stepup"],
-      [555, 1450], [1105, 1440, "glide"], [1105, 1845],
+      [845, 1240], [555, 1450], [1105, 1440, "glide"],
+      [1105, 1845],
       [1105, 1950]],
     cache: { x: 555, h: 1488 } },
   { floor: 5, move: "煙突の柱から開口の雲棚へ星屑ロープで登る",
@@ -7416,6 +7432,8 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // 開口雲 (1950) との頭上空間が43pxで、立つと
       // 頭が開口雲にめり込んだ。2F・6Fと同じ1860
       { x: 1025, h: 1860, w: 140, kind: "cloud" },
+      // 煙突を出た先の中間雲は置かない (2026-12-30):
+      // ロープの振れを邪魔して登階が止まった実測のため
     ],
     route: [[389, 620], [417, 1320, "chimney5"], [700, 1480],
       [1020, 1480, "pillar5"], [1100, 1560, "rope"],
@@ -7436,9 +7454,13 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       // x990 w180 は西端30pxが頂上の床スラブ内部へ
       // 埋まっていた (2026-12-27 無駄地形検査で検出)。
       { x: 1020, h: 1860, w: 160, kind: "platform" },
+      // 作り直し (2026-12-30): 屋根から西棚への上昇に
+      // 中間の石棚を挟む
+      { x: 760, h: 1240, w: 170, kind: "platform" },
     ],
     route: [[215, 620], [655, 620, "dash"], [610, 1095],
-      [800, 1062], [625, 1445], [1105, 1325, "dash"],
+      [800, 1062], [845, 1240], [625, 1445],
+      [1105, 1325, "dash"],
       [1080, 1860, "rope"], [1080, 1950]],
     cache: { x: 625, h: 1483 } },
 ];
@@ -9741,6 +9763,17 @@ export function buildWorld(): Scene {
         });
       for (const [x, h, dx, dy, w, period, phase] of sec.movers)
         patrol(S + x, F - h, dx, dy, w, period, phase);
+      // 作り直し (2026-12-30 user: すべてのアスレを普通に
+      // 面白く): 分岐の先の地面に横バネを置き、分岐棚へ
+      // 飛び乗る入口の拍を作る。区間2以降は分岐棚の上を
+      // 往復する棚も置き、乗って進む区間を作る。入口の
+      // 1本道と分岐の形、技ゲート帯は変えない
+      spring(S + sec.entry[0] + 320, F, 1050, 340);
+      if (sec.index >= 1) {
+        const mid = sec.branch[2] as ExploreShelf;
+        patrol(S + mid[0], F - (mid[1] + 150), 260, 0, 220,
+          2.8, sec.index * 0.23);
+      }
     }
     if (id >= 7)
       // 入口の区間の報酬: floors 7 and the summit teach
@@ -10136,8 +10169,11 @@ export function buildWorld(): Scene {
       // 緩急 (2026-12-28): 広い棚→細い棚→広い棚→細い棚。
       // 上昇は全て通常跳躍の範囲内で、新規の周回は
       // 失敗しても地面へ落ちて最初のバネへ戻れる。
-      step(1020, 215, 540);
-      step(760, 375, 340);
+      // 作り直し (2026-12-30): バネで上がって広い段へ、
+      // 横バネで飛んで細い棚を跳び継ぎ、昇降棚で
+      // ゴールへ。失敗しても地面へ落ちて戻れるだけ
+      step(1000, 215, 420); // 幅広い段（移動棚は自動通しが詰まった実測で戻した）
+      step(760, 375, 300);
       // floor 1's own move (2026-12-23): a sideways spring
       // on the 360 shelf throws the fox east and up onto
       // the 490 shelf — the first floor teaches springs,
@@ -10146,8 +10182,9 @@ export function buildWorld(): Scene {
       // no wall-kick element on floor 1 at all: the first
       // course is spring and steps only, every shelf
       // reachable with the plain jump
-      step(1000, 480, 560);
-      step(1140, 630, 360);
+      step(1000, 480, 420);
+      step(1240, 600, 220);
+      patrol(1120, F - 630, 0, -105, 260, 2.4, 0.3);
       // 東の平地の救済バネは撤去 (2026-12-27): 着地先が
       // 読めない平地のバネは意味不明に見えた。棚を外して
       // 東へ落ちても、西へ歩いて最初のバネへ戻れる。
@@ -10166,7 +10203,11 @@ export function buildWorld(): Scene {
       // ferry stands past the double-jump wall, so it can
       // never carry a fox over the gate it follows
       patrol(1100, F - 565, 180, 0, 220, 3.2, 0.4);
+      // 作り直し (2026-12-30): 渡し雲の先は横バネで
+      // 飛んで昇降棚へ乗り継ぐ帰り道にする
       step(1100, 670, 300);
+      spring(1160, F - 670, 980, 360);
+      patrol(1050, F - 560, 0, -55, 200, 2.2, 0.2);
     } else if (c.id === 3) {
       // 蒼氷の聖堂: 三段ジャンプ mandatory — a 450px crystal
       // wall (double tops ~346, triple ~505). No spring
@@ -10193,6 +10234,9 @@ export function buildWorld(): Scene {
       // (760) と横に重なる範囲の頭上空間が38pxで、
       // 立つと頭が橋にめり込んだ。670なら68px空く
       step(1230, 670, 200, "ice");
+      // 作り直し (2026-12-30): 最後は氷の昇降棚に乗って
+      // ゴール橋へ。滑る棚と動く棚の組み合わせ
+      patrol(950, F - 600, 0, -90, 210, 2.4, 0.5);
     } else if (c.id === 4) {
       // 深淵の泉: ダッシュ mandatory — a 420px spike bed
       // under a 130px ceiling. A hop plus air-dash crosses
@@ -10202,13 +10246,17 @@ export function buildWorld(): Scene {
       // runway in, flat landing out, a lift to the altar
       // shelf and a flat run east into the goal.
       floorGround(F, c.id, EAST_X);
-      spikes.push({ x: 920, y: F - 26, w: 420, h: 26 });
+      // 作り直し (2026-12-30 user: スタートの後はすぐ
+      // 死ぬ要素をなくして): 棘床を東へ寄せ、門から
+      // 160pxの安全な助走を置く。棘に触れても死なず
+      // 足場へ戻るだけ (周回中の棘は即死にしない)
+      spikes.push({ x: 980, y: F - 26, w: 360, h: 26 });
       solids.push({
         x: 830, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 130,
         kind: "brick", icon: "dash",
       }); // entry wall: the gate gap at its foot, no climbing over
       solids.push({
-        x: 874, y: F - 180, w: 460, h: 50, kind: "brick", icon: "dash",
+        x: 934, y: F - 180, w: 400, h: 50, kind: "brick", icon: "dash",
       }); // ceiling slab: 130px of headroom over the bed
       movers.push({
         // dy -640 (2026-12-29 検査17巡目): -618では上端で
@@ -10245,6 +10293,10 @@ export function buildWorld(): Scene {
       // a fox that overshoots the lift, distinct from the
       // dash tunnel and the lift that carry the lap
       patrol(1095, F - 600, 0, -160, 190, 3.0, 0.2);
+      // 作り直し (2026-12-30): 橋の西にもう1台、横に
+      // 往復する棚を置き、リフトを外しても跳び継いで
+      // 戻れる帰り道にする (棘床の上は通らない高さ)
+      patrol(1020, F - 720, 220, 0, 200, 2.6, 0.6);
     } else if (c.id === 5) {
       // 紫苑の回廊: 滑空 mandatory — a lift to a high cloud,
       // then the same dive-and-flare shape the floor-4
@@ -10356,6 +10408,10 @@ export function buildWorld(): Scene {
       // 検査: 動く棚が固体を貫通する唯一の本編箇所).
       // West of the shelf a fall lands on the ground and
       // walks back to the lift.
+      // 作り直し (2026-12-30): 滑空を外したときの受け皿
+      // として、棘棚の西に往復する雲を置く。落ちても
+      // 死なず、雲からリフトへ戻って跳び直せる
+      patrol(680, F - 300, 0, -140, 190, 2.6, 0.4);
       plat(1010, F - 180, 606, "platform", false);
       spikes.push({ x: 1010, y: F - 206, w: 606, h: 26 });
       // lip over the landing's east part: climbing the
@@ -10417,6 +10473,10 @@ export function buildWorld(): Scene {
       // fox could never stand on it (2026-12-25 measured:
       // the landing looped against the lintel's east face)
       plat(1180, F - 720, 120, "cloud");
+      // 作り直し (2026-12-30): 帰り道は往復雲に乗って
+      // 煙突の休み雲へ戻れる形にする
+      patrol(1040, F - 720, 0, -120, 200, 2.4, 0.2);
+      spring(1120, F - 650, 900, 300);
       plat(1400, F - 900, 216, "platform", true);
     } else {
       // 星屑の秘回廊 (2026-12-28 作り直し): バネ3連の
@@ -10433,6 +10493,9 @@ export function buildWorld(): Scene {
       plat(900, F - 470, 340, "cloud");
       spring(980, F - 470, 1220);
       plat(1080, F - 640, 180, "cloud");
+      // 作り直し (2026-12-30): バネ3連の合間に往復雲を
+      // 挟み、乗って待つ拍を作る
+      patrol(1240, F - 520, -200, 0, 210, 2.6, 0.3);
     }
 
     sealHall(F);
@@ -22907,6 +22970,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       ownedHats: this.save.ownedHats,
       outfit: this.save.outfit,
       ownedOutfits: this.save.ownedOutfits,
+      // emotes are shop purchases too: ownership, the
+      // equipped one and the locker slots all carry over
+      ownedEmotes: this.save.ownedEmotes,
+      equippedEmote: this.save.equippedEmote,
+      emoteSlots: this.save.emoteSlots,
       exploreRewards: this.save.exploreRewards,
       altarLv: this.save.altarLv,
       altarDonated: this.save.altarDonated,
@@ -27294,9 +27362,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.airDashUsed = false;
       this.jumpCutDone = true;
       this.descending = false;
-      // remember the last safe foothold outside a course,
-      // clear of any spike bed, for climb-spike returns
-      if (!this.activeCourseId) {
+      // remember the last safe foothold, clear of any spike
+      // bed, for spike returns — inside a lap too, so a
+      // spike touch puts the fox back on the foothold it
+      // jumped from instead of killing the run (2026-12-30
+      // user: スタートの後はすぐ死ぬ要素をなくして)
+      {
         const cx = this.px + PW / 2;
         let overSpikes = false;
         {
@@ -27428,9 +27499,22 @@ if ((this.save.quality === "auto" || this.normal) &&
             break;
           }
           if (this.activeCourseId) {
-            this.toast("トゲに触れた");
-            this.shake = Math.max(this.shake, 7);
-            this.die();
+            // no death in a lap (2026-12-30 user): back to
+            // the foothold the jump started from, timer
+            // still running — the gate still has to be
+            // crossed for real, the run is never reset
+            this.toast("トゲに触れた。足場に戻った");
+            this.shake = Math.max(this.shake, 5);
+            this.burst(this.px + PW / 2, sp.y, "#ff5252", 12, 240);
+            this.px = this.lastSafe.x;
+            this.py = this.lastSafe.y;
+            this.snapPet();
+            this.vx = 0;
+            this.vy = 0;
+            this.gliding = false;
+            this.dashTime = 0;
+            this.invuln = 0.4;
+            this.sfx("die");
             return;
           }
           // back to the last safe foothold — never a bounce:
@@ -27476,7 +27560,16 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.activeCourseId) {
       const cs = this.courseStart(this.activeCourseId);
       if (this.py > cs.floorY + 380) {
-        this.die();
+        // falling out of a lap is not a death either:
+        // back to the last safe foothold, timer running
+        this.toast("落ちた。足場に戻った");
+        this.px = this.lastSafe.x;
+        this.py = this.lastSafe.y;
+        this.snapPet();
+        this.vx = 0;
+        this.vy = 0;
+        this.gliding = false;
+        this.invuln = 0.4;
         return;
       }
     } else if (!this.inArena && !this.inPractice && this.py > HUB_Y + 520) {
@@ -33402,7 +33495,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           `人生をリセット。星の欠片1個で全コイン+20%（いま${fmtMul(this.rebirthMul())}）`,
           gain > 0
             ? `星の欠片+${fmtNum(gain)}個もらえる。頭で叩くと転生画面へ`
-            : "条件：星の欠片1個以上（紋章1つ、または生涯400万枚で1個）",
+            : "条件：星の欠片1個以上（紋章1つ、または生涯12億枚で1個）",
         ],
         face: "rebirth",
         scope: "all",

@@ -400,7 +400,7 @@ for (let id = 1; id <= 6; id++) {
     // fin eased to x500 and the landing shelf widened
     // west to x560 on 2026-12-25 (upper-athletic bugs)
     t4.some((t: any) => t.x - OFF(4) === 500 && F4 - t.y === 1160) &&
-    t4.some((t: any) => t.x - OFF(4) === 560 && F4 - t.y === 980));
+    t4.some((t: any) => t.x - OFF(4) === 570 && F4 - t.y === 980));
 }
 
 // ---------- 登階を通常装備の実入力で渡る ----------
