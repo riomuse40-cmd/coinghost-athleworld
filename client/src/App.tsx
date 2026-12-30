@@ -170,7 +170,7 @@ class SettingsBoundary extends Component<
 // separately: a throw degrades only that section and
 // the rest of settings stays open and usable.
 class SectionBoundary extends Component<
-  { children: ReactNode }, { failed: boolean }
+  { children: ReactNode; label?: string }, { failed: boolean }
 > {
   override state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -178,9 +178,26 @@ class SectionBoundary extends Component<
     console.error("settings section render failed", error);
   }
   override render() {
-    return this.state.failed ? null : this.props.children;
+    if (!this.state.failed) return this.props.children;
+    // cg-settings-malformed-1231: a section that fails
+    // says so by name instead of silently vanishing, so
+    // the player (and any inspection) can tell a degraded
+    // section from a missing feature; the rest stays open
+    return this.props.label ? (
+      <div role="status" className="mt-2 rounded-xl bg-[#fff8e1] px-3 py-2 text-[0.875rem] font-black text-[#6d5a1f] ring-1 ring-[#c9a227]">
+        {this.props.label}の表示でつまずいた。セーブは消えていないよ。
+      </div>
+    ) : null;
   }
 }
+
+// Fallback for a whole settings section (guardSettings):
+// named, visible, and the other sections stay usable.
+const settingsSectionFallback = (name: string) => (
+  <div role="status" className="mt-4 rounded-2xl bg-[#fff8e1] p-3.5 text-[0.9375rem] font-black text-[#6d5a1f] ring-1 ring-[#c9a227]">
+    {name}の表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
+  </div>
+);
 
 const fmtTime = (t: number) => {
   const m = Math.floor(t / 60);
@@ -309,7 +326,8 @@ function readAccountLocal(): AccountState {
     id,
     secret,
     name: name.slice(0, 12),
-    nameAt: typeof blob?.nameAt === "number" ? blob.nameAt : 0,
+    nameAt: typeof blob?.nameAt === "number" &&
+      Number.isFinite(blob.nameAt) ? Math.max(0, blob.nameAt) : 0,
     online:
       typeof blob?.online === "boolean"
         ? blob.online
@@ -318,7 +336,9 @@ function readAccountLocal(): AccountState {
       typeof blob?.glideAuto === "boolean"
         ? blob.glideAuto
         : legacy("cg-glide-auto") !== "off",
-    settingsAt: typeof blob?.settingsAt === "number" ? blob.settingsAt : 0,
+    settingsAt: typeof blob?.settingsAt === "number" &&
+      Number.isFinite(blob.settingsAt)
+      ? Math.max(0, blob.settingsAt) : 0,
     // cg-round47: a broken cached rating/record (Infinity,
     // negative, fractional) showed raw in the lobby
     rating: sanitizeRating(
@@ -377,10 +397,13 @@ function readDeviceBackup(): AccountState | null {
       secret: blob.secret,
       name: (typeof blob.name === "string" && blob.name
         ? blob.name : "名無しの狐").slice(0, 12),
-      nameAt: typeof blob.nameAt === "number" ? blob.nameAt : 0,
+      nameAt: typeof blob.nameAt === "number" &&
+        Number.isFinite(blob.nameAt) ? Math.max(0, blob.nameAt) : 0,
       online: blob.online !== false,
       glideAuto: blob.glideAuto !== false,
-      settingsAt: typeof blob.settingsAt === "number" ? blob.settingsAt : 0,
+      settingsAt: typeof blob.settingsAt === "number" &&
+        Number.isFinite(blob.settingsAt)
+        ? Math.max(0, blob.settingsAt) : 0,
       rating: sanitizeRating(blob.rating),
       ratedWins: sanitizeRecordCount(blob.ratedWins),
       ratedLosses: sanitizeRecordCount(blob.ratedLosses),
@@ -3805,7 +3828,7 @@ export function App() {
       const code = await encodeSaveCode(snap, slotRef.current);
       setExportCode(code);
       setExportSummary(
-        `スロット${slotRef.current} ・ コイン${fmtCoinsExp(snap.coins, snap.coinExp ?? 0)}枚${snap.rebirths > 0 ? ` ・ 転生${snap.rebirths}回` : ""} ・ クリア${snap.cleared.length}階${snap.crown ? " ・ 星冠" : ""}`,
+        `スロット${slotRef.current} ・ コイン${fmtCoinsExp(snap.coins, snap.coinExp ?? 0)}枚${snap.rebirths > 0 ? ` ・ 転生${fmtShort(snap.rebirths)}回` : ""} ・ クリア${snap.cleared.length}階${snap.crown ? " ・ 星冠" : ""}`,
       );
     } catch {
       setExportSummary("コードを作れなかった。もう一度試してね。");
@@ -4163,7 +4186,7 @@ export function App() {
                   <p className={`text-[0.90625rem] font-black leading-relaxed ${label}`}>
                     スロット{importPending.info.slot}のセーブ
                     （コイン{fmtCoinsExp(importPending.info.coins, importPending.info.coinExp)}枚 ・
-                    {importPending.info.rebirths > 0 ? `転生${importPending.info.rebirths}回 ・ ` : ""}
+                    {importPending.info.rebirths > 0 ? `転生${fmtShort(importPending.info.rebirths)}回 ・ ` : ""}
                     クリア{importPending.info.cleared}階
                     {importPending.info.crown ? " ・ 星冠" : ""}）を
                     スロット{importDest}に読み込むよ。
@@ -4255,7 +4278,7 @@ export function App() {
                     so coins/clears stay readable at 390px */}
                 <span className={`mt-0.5 block whitespace-normal break-words text-[0.875rem] font-bold leading-snug ${dark ? "text-white/70" : "text-[#607d8b]"}`}>
                   {info?.exists
-                    ? `コイン${fmtCoinsExp(info.coins, info.coinExp)}枚${info.rebirths > 0 ? ` ・ 転生${info.rebirths}回` : ""} ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
+                    ? `コイン${fmtCoinsExp(info.coins, info.coinExp)}枚${info.rebirths > 0 ? ` ・ 転生${fmtShort(info.rebirths)}回` : ""} ・ クリア${info.cleared}階${info.crown ? " ・ 星冠" : ""}`
                     : "空きスロット（まだ何もない）"}
                 </span>
               </span>
@@ -6326,8 +6349,10 @@ export function App() {
               >
                 設定（画質・音量・技の入切）
               </button>
-              {guardSettings(() => transferPanel(true), () => null)}
-              {guardSettings(() => slotPicker(true), () => null)}
+              {guardSettings(() => transferPanel(true),
+                () => settingsSectionFallback("引き継ぎコード"))}
+              {guardSettings(() => slotPicker(true),
+                () => settingsSectionFallback("セーブスロット"))}
               {googleAuth?.configured && (
                 googleAuth.loggedIn ? (
                   <p className="mt-2 text-center text-[0.875rem] font-bold text-[#a5d6a7]">
@@ -6937,7 +6962,7 @@ export function App() {
                   </>
                 )}
               </div>
-              </>), () => null)}
+              </>), () => settingsSectionFallback("チートコード"))}
               {guardSettings(() => (<>
               <div className="mt-3 text-[1.0625rem] font-black text-[#37474f]">
                 携帯モード／パソコンモード
@@ -6971,7 +6996,7 @@ export function App() {
               <p className="mt-2 text-[0.875rem] font-bold leading-snug text-[#78909c]">
                 携帯では左右・上（跳ぶ）・下・ダッシュのキーが大きくなる。パソコンでは画面のキーを消してキーボード操作に集中できる。
               </p>
-              </>), () => null)}
+              </>), () => settingsSectionFallback("操作する端末"))}
               {guardSettings(() => slotPicker(false), () => (
                 <div className="mt-4 rounded-2xl bg-[#fff8e1] p-3.5 text-[0.9375rem] font-black text-[#6d5a1f] ring-1 ring-[#c9a227]">
                   セーブスロットの表示でつまずいた。セーブは消えていないよ。設定を閉じて開き直してみてね。
@@ -7084,7 +7109,7 @@ export function App() {
               >
                 ショップで武器・キャラ・装備を買う
               </button>
-              </>), () => null)}
+              </>), () => settingsSectionFallback("アカウント"))}
               {guardSettings(() => (<>
               {(hud?.abilities ?? []).some((a) => a.owned) && (
               <div className="mt-4 rounded-2xl bg-[#e1f5fe] px-4 py-3.5 ring-2 ring-[#0277bd]/45">
@@ -7117,7 +7142,7 @@ export function App() {
                 </div>
               </div>
               )}
-              </>), () => null)}
+              </>), () => settingsSectionFallback("能力ON/OFF"))}
               {guardSettings(() => (<>
               {hud?.rebirthUnlocked && (<>
               <div className="mt-5 text-[1.0625rem] font-black text-[#37474f]">
@@ -7128,7 +7153,7 @@ export function App() {
                   <span className="flex min-w-0 items-center gap-1.5 text-[1.03125rem] font-black text-[#4527a0]">
                     <SectionBoundary><ItemIcon id="hoshi" size={20} /></SectionBoundary>
                     {(hud?.altarLv ?? 0) > 0
-                      ? `祭壇 段階${hud?.altarLv} ・ すべてのコイン+${(hud?.altarLv ?? 0) * 2}%`
+                      ? `祭壇 段階${fmtShort(hud?.altarLv ?? 0)} ・ すべてのコイン+${fmtLog10(Math.log10(hud?.altarLv ?? 1) + Math.log10(2))}%`
                       : "まだ注いでいない"}
                   </span>
                   {(hud?.altarDonated ?? 0) > 0 && (
@@ -7150,18 +7175,18 @@ export function App() {
                   className="mt-2.5 w-full rounded-full bg-[#7b1fa2] py-3 text-[1.03125rem] font-black text-white active:scale-[0.98] disabled:bg-[#ce93d8] disabled:opacity-70"
                 >
                   {(hud?.purseLog ?? -1) >= (hud?.altarCostLog ?? 6)
-                    ? `注ぐ（${fmtLog10(hud?.altarCostLog ?? 6)}枚 → 段階${(hud?.altarLv ?? 0) + 1}）`
+                    ? `注ぐ（${fmtLog10(hud?.altarCostLog ?? 6)}枚 → 段階${fmtShort((hud?.altarLv ?? 0) + 1)}）`
                     : `注ぐには${fmtLog10(hud?.altarCostLog ?? 6)}枚必要`}
                 </button>
                 <div className="mt-2">
-<SectionBoundary>                  <BulkRow options={stackBulkOptions(
+<SectionBoundary label="星屑の祭壇のまとめ注ぎ">                  <BulkRow options={stackBulkOptions(
                     "星屑の祭壇", 30_000_000, 7, hud?.altarLv ?? 0,
                     hud?.purseLog ?? -Infinity,
                     (count) => gameRef.current?.donateAltar(count))} /></SectionBoundary>
                 </div>
               </div>
               </>)}
-              </>), () => null)}
+              </>), () => settingsSectionFallback("星屑の祭壇"))}
               {guardSettings(() => (<>
               <div className="mt-5 text-[1.0625rem] font-black text-[#37474f]">
                 画質とラグ
@@ -7398,7 +7423,7 @@ export function App() {
                   </button>
                 </div>
               )}
-              </>), () => null)}
+              </>), () => settingsSectionFallback("画質"))}
               {guardSettings(() => (<>
               <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#eceff1] px-4 py-3">
                 <span className="text-[1.03125rem] font-black text-[#37474f]">効果音</span>
@@ -7464,7 +7489,7 @@ export function App() {
                   今すぐ保存
                 </button>
               </div>
-              </>), () => null)}
+              </>), () => settingsSectionFallback("効果音と自動保存"))}
               {guardSettings(() => (<>
               <div className="mt-5 rounded-2xl bg-[#141b3d] px-4 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="text-[1.0625rem] font-black text-[#e3c565]">フィードバック</div>
@@ -7515,7 +7540,7 @@ export function App() {
                   </p>
                 )}
               </div>
-              </>), () => null)}
+              </>), () => settingsSectionFallback("フィードバック"))}
               <button
                 type="button"
                 className="mt-5 w-full rounded-full bg-[#f57c00] py-3.5 text-base font-black text-white active:scale-[0.98]"
