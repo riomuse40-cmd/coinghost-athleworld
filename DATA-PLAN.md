@@ -9948,3 +9948,11 @@ fullチェック初回は壁キック将来性simで2件FAILした。二段・�
 - sim89 268 PASS（壊した入力で赤）、入口可読ALL PASS、カートカメラALL PASS、core main PASS 92.4s。探索パトロールは4F/6F帰還が天井岩上で詰まる形を検出（厚岩化後1F帰還PASS、4F/6Fはsim実行が重く未完）。五重sim既存FAIL残存。
 - 実画面（開いた分）: desktop-e1/e4（分岐入口）、desktop-t1（入口通路）、desktop-d1（行き止まり小部屋）、desktop-map1f（1階全体図）、desktop-kart-start（開始直後・背景真っ白なし・相手巨大なし）、desktop-kart-race。撮影用一時パネルは除去済み。
 - 検査AI実質3社・ステージ案実質1社で未達。未確認: 実機FPS・手触り・ドパ・390x590実寸・実2台・4K実表示・面白さ最終判定・カート視点の最終判定・滑空中の実画面。
+
+## 2026-12-30 main-patrol-complete-kart-screen
+- exploration-patrol全階完走: 分割1-8階2.6-3.8秒ALL PASS、一括18.3秒PASS74・FAIL0、貫通全階0。原因はF攻撃/Qロープ分離後にsim操縦がattackをロープへ読み替えず煙突で空回り＋操縦走査CPU。読み替え・部分集合化・停滞脱出で是正、上限240秒×2・assert・対象不変。
+- 6F煙突雲の西出口を洞窟天井岩が塞ぐ実地形欠陥を修正（雲h1180を天井計算へ追加、天井下面約h1450）。
+- チートコード欄を設定先頭へ移動し「チートコード（開発者専用）」として復活（2026-12-30 21:10ユーザー判定「チートの欄がなくなっている」対応。欄は設定最下部に埋もれていた）。通常幅・390幅の設定画面で自分で開いて確認。
+- カート開始直後・走行中を通常幅と390幅で自分で開き、前の構図・背景真っ白なし・相手巨大なしを確認。カート本体未変更。
+- 新sim ALL PASS、explore-four-branches・五重・rope-attack・kart-camera ALL PASS、core main PASS 157.9秒（1回目経済sim timeout、再実行PASS）、core kart PASS。left-athleticは300秒timeout未完（FAIL0）。
+- 検査AI実質2社（Groq・Gemini）・ステージ案実質1社（Cohere）で未達。未確認: 6F煙突雲実画面、チート解錠操作、実機FPS・手触り・ドパ・面白さ、390x590実寸、実2台、4K実表示。採点なし。
