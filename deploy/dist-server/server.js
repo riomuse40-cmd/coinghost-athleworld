@@ -14465,6 +14465,7 @@ function parseSave(data) {
   }
 }
 var COIN_CAP = 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000;
+var GHOST_ELAPSED_CAP_SEC = 7 * 24 * 3600;
 var clampCoin = (n) => Number.isNaN(n) ? 0 : n === Infinity ? COIN_CAP : n === -Infinity ? 0 : Math.min(COIN_CAP, Math.max(0, n));
 function num(obj, key) {
   const v = obj[key];
@@ -14635,7 +14636,7 @@ var presenceSchema = object2({
   duelDef: number3().int().min(0).max(30).optional(),
   arenaSession: number3().int().min(0).max(1e9).optional(),
   ratedCancel: boolean3().optional(),
-  ratedCpuResult: _enum(["win", "loss"]).optional(),
+  ratedCpuResult: _enum(["win", "loss", "draw"]).optional(),
   ecoLog: number3().min(0).max(1e5).optional(),
   ecoLabel: string3().max(24).optional()
 });
@@ -14735,17 +14736,19 @@ async function resolveRatedMatch(ctx, winnerId, loserId, now) {
         resolvedAt: now,
         updatedAt: now
       }).where(eq(pvpPlayers.playerId, winnerId));
-    if (loser.matchState !== "finished")
+    if (loser.matchState !== "finished") {
+      const lossDelta = Math.min(delta, loser.rating);
       await db.update(pvpPlayers).set({
-        rating: Math.max(0, loser.rating - delta),
+        rating: loser.rating - lossDelta,
         ratedLosses: loser.ratedLosses + 1,
         matchLosses: loser.matchLosses + 1,
         matchState: "finished",
         matchResult: "loss",
-        ratingDelta: -delta,
+        ratingDelta: -lossDelta,
         resolvedAt: now,
         updatedAt: now
       }).where(eq(pvpPlayers.playerId, loserId));
+    }
     return;
   }
   const expected = 1 / (1 + Math.pow(10, (loser.rating - winner.rating) / 400));
@@ -14762,12 +14765,12 @@ async function resolveRatedMatch(ctx, winnerId, loserId, now) {
       updatedAt: now
     }).where(eq(pvpPlayers.playerId, winnerId))),
     Promise.resolve(db.update(pvpPlayers).set({
-      rating: Math.max(0, loser.rating - delta),
+      rating: loser.rating - Math.min(delta, loser.rating),
       ratedLosses: loser.ratedLosses + 1,
       matchLosses: loser.matchLosses + 1,
       matchState: "finished",
       matchResult: "loss",
-      ratingDelta: -delta,
+      ratingDelta: -Math.min(delta, loser.rating),
       resolvedAt: now,
       updatedAt: now
     }).where(eq(pvpPlayers.playerId, loserId)))
@@ -14785,7 +14788,9 @@ async function voidEarlyRatedMatch(ctx, leaverId, stayerId, now) {
   if (leaver.matchKills > 0 || stayer.matchKills > 0)
     return false;
   const pairedAt = Math.max(leaver.queueAt, stayer.queueAt);
-  if (!pairedAt || now - pairedAt >= 8000)
+  if (!pairedAt)
+    return false;
+  if (leaver.updatedAt > pairedAt && now - pairedAt >= 8000)
     return false;
   await Promise.all([
     Promise.resolve(db.update(pvpPlayers).set({
@@ -14809,7 +14814,8 @@ async function voidEarlyRatedMatch(ctx, leaverId, stayerId, now) {
   ]);
   return true;
 }
-async function settleRatedCpu(ctx, playerId, won, now) {
+async function settleRatedCpu(ctx, playerId, result, now) {
+  const won = result === true;
   const db = ctx.db();
   const rows = await db.select().from(pvpPlayers).where(eq(pvpPlayers.playerId, playerId)).limit(1);
   const fighter = rows[0];
@@ -14820,15 +14826,16 @@ async function settleRatedCpu(ctx, playerId, won, now) {
     return false;
   const cpuRating = fighter.rating;
   const expected = 1 / (1 + Math.pow(10, (cpuRating - fighter.rating) / 400));
-  const delta = won ? Math.max(1, Math.round(32 * (1 - expected))) : -Math.max(1, Math.round(32 * expected));
+  const rawDelta = result === "draw" ? 0 : won ? Math.max(1, Math.round(32 * (1 - expected))) : -Math.max(1, Math.round(32 * expected));
+  const delta = Math.max(0, fighter.rating + rawDelta) - fighter.rating;
   await db.update(pvpPlayers).set({
-    rating: Math.max(0, fighter.rating + delta),
+    rating: fighter.rating + delta,
     ratedWins: fighter.ratedWins + (won ? 1 : 0),
-    ratedLosses: fighter.ratedLosses + (won ? 0 : 1),
+    ratedLosses: fighter.ratedLosses + (result === false ? 1 : 0),
     matchWins: fighter.matchWins + (won ? 1 : 0),
-    matchLosses: fighter.matchLosses + (won ? 0 : 1),
+    matchLosses: fighter.matchLosses + (result === false ? 1 : 0),
     matchState: "finished",
-    matchResult: won ? "win" : "loss",
+    matchResult: result === "draw" ? "draw" : won ? "win" : "loss",
     ratingDelta: delta,
     queueAt: 0,
     matchKey: "",
@@ -15025,7 +15032,9 @@ var Actions = {
       data: string3().nullable(),
       updatedAt: number3().nullable(),
       offlineAmount: number3(),
-      offlineLog10: number3()
+      offlineLog10: number3(),
+      savedAt: number3(),
+      recordGen: number3()
     }),
     async handler(ctx, args) {
       const db = ctx.db();
@@ -15033,19 +15042,31 @@ var Actions = {
       const rows = await db.select().from(saves).where(and(eq(saves.owner, owner), eq(saves.id, args.slot))).limit(1);
       const row = rows[0];
       if (!row)
-        return { data: null, updatedAt: null, offlineAmount: 0, offlineLog10: -1 };
+        return { data: null, updatedAt: null, offlineAmount: 0, offlineLog10: -1, savedAt: 0, recordGen: 0 };
       const now = Date.now();
       await db.insert(ghostAccrual).values({ owner, id: args.slot, lastAt: now, bank: 0 }).onConflictDoUpdate({
         target: [ghostAccrual.owner, ghostAccrual.id],
-        set: { lastAt: now, bank: 0 }
+        set: { lastAt: now }
       });
       const save = parseSave(row.data);
       if (!save)
-        return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1 };
+        return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1, savedAt: 0, recordGen: 0 };
       const rate = num(save, "ghostRate");
       const rateLog = num(save, "ghostRateLog10");
       const savedAt = num(save, "savedAt");
-      const elapsed = savedAt > 0 ? (now - savedAt) / 1000 : 0;
+      if (savedAt > now + 5 * 60 * 1000) {
+        save.savedAt = now;
+        await db.update(saves).set({ data: JSON.stringify(save), updatedAt: now }).where(and(eq(saves.owner, owner), eq(saves.id, args.slot)));
+        return {
+          data: JSON.stringify(save),
+          updatedAt: now,
+          offlineAmount: 0,
+          offlineLog10: -1,
+          savedAt,
+          recordGen: num(save, "recordGen")
+        };
+      }
+      const elapsed = savedAt > 0 ? Math.min(GHOST_ELAPSED_CAP_SEC, (now - savedAt) / 1000) : 0;
       if (rateLog > 290 && elapsed >= 60) {
         const amountLog = rateLog + Math.log10(elapsed * 0.75 * moonsealFactor(save));
         creditSaveLog(save, amountLog, amountLog, now);
@@ -15055,7 +15076,9 @@ var Actions = {
           data,
           updatedAt: now,
           offlineAmount: COIN_CAP,
-          offlineLog10: amountLog
+          offlineLog10: amountLog,
+          savedAt,
+          recordGen: num(save, "recordGen")
         };
       }
       if (rate > 0 && elapsed >= 60) {
@@ -15068,11 +15091,13 @@ var Actions = {
             data,
             updatedAt: now,
             offlineAmount: amount,
-            offlineLog10: amount > 0 ? Math.log10(amount) : -1
+            offlineLog10: amount > 0 ? Math.log10(amount) : -1,
+            savedAt,
+            recordGen: num(save, "recordGen")
           };
         }
       }
-      return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1 };
+      return { data: row.data, updatedAt: row.updatedAt, offlineAmount: 0, offlineLog10: -1, savedAt, recordGen: num(save, "recordGen") };
     }
   }),
   accrueGhosts: defineAction({
@@ -15113,26 +15138,40 @@ var Actions = {
       const save = saveRow ? parseSave(saveRow.data) : null;
       if (!saveRow || !save)
         return { added: 0, applied: false, addedLog10: -1 };
-      const elapsed = Math.min(7 * 24 * 3600, Math.max(0, (now - accrual.lastAt) / 1000));
+      const elapsed = Math.min(GHOST_ELAPSED_CAP_SEC, Math.max(0, (now - accrual.lastAt) / 1000));
       const effective = args.away ? Math.min(elapsed, 2) + Math.max(0, elapsed - 2) * 0.75 * moonsealFactor(save) : Math.min(elapsed, 180) + Math.max(0, elapsed - 180) * 0.75 * moonsealFactor(save);
       if (args.rateLog10 > 290) {
-        const grossLog = args.rateLog10 + Math.log10(effective);
-        const totalLog = logAddAmount(accrual.bankLog, grossLog);
-        const netLog = logSubAmount(totalLog, args.spentLog10);
+        const grossLog = effective > 0 ? args.rateLog10 + Math.log10(effective) : -1;
+        const totalLog = logAddAmount(accrual.bankLog >= 0 ? accrual.bankLog : -1, grossLog);
+        const debtLog = accrual.bankLog < -1 ? -accrual.bankLog - 2 : -1;
+        const obligations = logAddAmount(args.spentLog10, debtLog);
+        const netLog = logSubAmount(totalLog, obligations);
+        let nextBankLog = -1;
+        if (netLog < 0 && obligations >= 0) {
+          const excessLog = totalLog >= 0 ? logSubAmount(obligations, totalLog) : obligations;
+          if (excessLog >= 0)
+            nextBankLog = -(excessLog + 2);
+        }
         creditSaveLog(save, grossLog, netLog, now);
         save.ghostRate = args.ratePerSec;
         save.ghostRateLog10 = args.rateLog10;
         await db.update(saves).set({ data: JSON.stringify(save), updatedAt: now }).where(and(eq(saves.owner, owner), eq(saves.id, args.slot)));
-        await db.update(ghostAccrual).set({ lastAt: now, bank: 0, bankLog: -1 }).where(and(eq(ghostAccrual.owner, owner), eq(ghostAccrual.id, args.slot)));
-        return { added: COIN_CAP, applied: true, addedLog10: netLog };
+        await db.update(ghostAccrual).set({ lastAt: now, bank: 0, bankLog: nextBankLog }).where(and(eq(ghostAccrual.owner, owner), eq(ghostAccrual.id, args.slot)));
+        return {
+          added: netLog >= 0 ? COIN_CAP : 0,
+          applied: true,
+          addedLog10: netLog
+        };
       }
       const gross = clampCoin(args.ratePerSec * effective);
-      const bank = clampCoin(accrual.bank + gross - args.spent) * (accrual.bank + gross - args.spent < 0 ? -1 : 1);
+      const logDebt = accrual.bankLog < -1 ? Math.pow(10, Math.min(308, -accrual.bankLog - 2)) : 0;
+      const bankRaw = accrual.bank + gross - args.spent - logDebt;
+      const bank = clampCoin(bankRaw) * (bankRaw < 0 ? -1 : 1);
       const added = Math.trunc(bank);
       creditSave(save, Math.round(gross), added, now);
       save.ghostRate = args.ratePerSec;
       await db.update(saves).set({ data: JSON.stringify(save), updatedAt: now }).where(and(eq(saves.owner, owner), eq(saves.id, args.slot)));
-      await db.update(ghostAccrual).set({ lastAt: now, bank: bank - added }).where(and(eq(ghostAccrual.owner, owner), eq(ghostAccrual.id, args.slot)));
+      await db.update(ghostAccrual).set({ lastAt: now, bank: bank - added, bankLog: -1 }).where(and(eq(ghostAccrual.owner, owner), eq(ghostAccrual.id, args.slot)));
       return { added, applied: true, addedLog10: -1 };
     }
   }),
@@ -15756,14 +15795,14 @@ var Actions = {
         const sessionChanged = me.arenaSession !== undefined && me.arenaSession > 0 && me.arenaSession !== fighter.arenaSession;
         const entering = inArena === 1 && (fighter.inArena !== 1 || fighter.mode !== arenaMode || sessionChanged);
         if (me.ratedCpuResult) {
-          const settled = await settleRatedCpu(ctx, me.id, me.ratedCpuResult === "win", now);
+          const settled = await settleRatedCpu(ctx, me.id, me.ratedCpuResult === "draw" ? "draw" : me.ratedCpuResult === "win", now);
           if (settled) {
             const fresh = await db.select().from(pvpPlayers).where(eq(pvpPlayers.playerId, me.id)).limit(1);
             if (fresh[0])
               fighter = fresh[0];
           }
           ratedCpuAck = settled || fighter.matchState === "finished" || fighter.matchState !== "cancelled" && fighter.matchState !== "waiting";
-        } else if (entering && fighter.matchState === "cancelled") {
+        } else if (entering && (fighter.matchState === "cancelled" || fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 58000)) {
           const freshPending = fighter.queueAt > 0 && now - fighter.queueAt < 600000;
           if (freshPending) {
             if (await settleRatedCpu(ctx, me.id, false, now)) {
@@ -15799,6 +15838,8 @@ var Actions = {
         if (entering && parsedMode.base === "duel" && duelOtherId)
           queue(db.update(pvpPlayers).set({ spawnPair: assignedPair }).where(eq(pvpPlayers.playerId, duelOtherId)));
         const revived = fighter.hp <= 0 && fighter.respawnAt > 0 && now >= fighter.respawnAt;
+        const leftQueue = !entering && inArena === 0 && fighter.matchState === "waiting" && now - fighter.queueAt < 30000;
+        const requeued = !entering && inArena === 1 && parsedMode.base === "rated" && fighter.matchState === "";
         fighter = {
           ...fighter,
           inArena,
@@ -15812,8 +15853,8 @@ var Actions = {
           hp: entering || revived || inArena === 0 ? maxHp : Math.min(fighter.hp, maxHp),
           respawnAt: revived || entering || inArena === 0 ? 0 : fighter.respawnAt,
           invulnUntil: entering || revived ? now + 2200 : fighter.invulnUntil,
-          matchState: entering ? parsedMode.base === "rated" ? "waiting" : "" : fighter.matchState,
-          queueAt: entering ? parsedMode.base === "rated" ? now : 0 : fighter.queueAt,
+          matchState: entering ? parsedMode.base === "rated" ? "waiting" : "" : leftQueue ? "" : requeued ? "waiting" : fighter.matchState,
+          queueAt: entering ? parsedMode.base === "rated" ? now : 0 : leftQueue ? 0 : requeued ? now : fighter.queueAt,
           matchKey: entering || inArena === 0 ? "" : fighter.matchKey,
           opponentId: entering || inArena === 0 ? "" : fighter.opponentId,
           matchKills: entering ? 0 : fighter.matchKills,
@@ -15845,9 +15886,11 @@ var Actions = {
           heartbeatSet.spawnSlot = fighter.spawnSlot;
           heartbeatSet.spawnPair = fighter.spawnPair;
         }
-        if (entering) {
+        if (entering || leftQueue || requeued) {
           heartbeatSet.matchState = fighter.matchState;
           heartbeatSet.queueAt = fighter.queueAt;
+        }
+        if (entering) {
           heartbeatSet.matchKills = fighter.matchKills;
           heartbeatSet.matchResult = fighter.matchResult;
           heartbeatSet.ratingDelta = fighter.ratingDelta;
@@ -16308,16 +16351,19 @@ var Actions = {
         const fRows = await db.select().from(pvpPlayers).where(eq(pvpPlayers.playerId, args.id)).limit(1);
         const leaving = fRows[0];
         if (leaving?.matchState === "matched" && leaving.opponentId) {
-          await resolveRatedMatch(ctx, leaving.opponentId, args.id, Date.now());
+          const voided = await voidEarlyRatedMatch(ctx, args.id, leaving.opponentId, Date.now());
+          if (!voided)
+            await resolveRatedMatch(ctx, leaving.opponentId, args.id, Date.now());
         }
-        const cpuPending = leaving?.matchState === "cancelled";
+        const leaveNow = Date.now();
+        const cpuPending = leaving?.matchState === "cancelled" || leaving?.matchState === "waiting" && leaveNow - leaving.queueAt >= 30000;
         await db.update(pvpPlayers).set({
           inArena: 0,
-          matchState: cpuPending ? "cancelled" : "",
+          matchState: cpuPending ? leaving?.matchState ?? "" : "",
           queueAt: cpuPending ? leaving?.queueAt ?? 0 : 0,
           opponentId: "",
           matchKey: "",
-          updatedAt: Date.now()
+          updatedAt: leaveNow
         }).where(eq(pvpPlayers.playerId, args.id));
       }
       return { ok: true };
@@ -16346,8 +16392,14 @@ var Actions = {
       }
       if (!fighter)
         return { ok: false, rating: 1500 };
-      if (fighter.matchState === "matched" || fighter.matchState === "waiting")
+      if (fighter.matchState === "matched" || fighter.matchState === "waiting" && now - fighter.queueAt < 58000)
         return { ok: false, rating: fighter.rating };
+      const abandonedPending = fighter.matchState === "cancelled" && fighter.queueAt > 0 && now - fighter.queueAt < 600000 || fighter.matchState === "waiting" && now - fighter.queueAt >= 58000 && now - fighter.queueAt < 600000;
+      if (abandonedPending && await settleRatedCpu(ctx, args.id, false, now)) {
+        const fresh = (await db.select().from(pvpPlayers).where(eq(pvpPlayers.playerId, args.id)).limit(1))[0];
+        if (fresh)
+          fighter = fresh;
+      }
       await db.update(pvpPlayers).set({
         matchState: "cancelled",
         queueAt: now,
@@ -16535,10 +16587,11 @@ var Actions = {
       const courses = [1, 2, 3, 4, 5, 6, 7].map((courseId) => {
         const rows = records.filter((r) => r.courseId === courseId);
         const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+        const rankOf = (time) => 1 + rows.filter((r) => r.time < time).length;
         return {
           courseId,
-          entries: rows.slice(0, 10).map((r, i) => ({
-            rank: i + 1,
+          entries: rows.slice(0, 10).map((r) => ({
+            rank: rankOf(r.time),
             playerId: r.playerId,
             name: r.name,
             skin: r.skin,
@@ -16546,7 +16599,7 @@ var Actions = {
             isMe: r.playerId === args.playerId,
             online: onlineIds.has(r.playerId)
           })),
-          myRank: myIdx >= 0 ? myIdx + 1 : 0,
+          myRank: myIdx >= 0 ? rankOf(rows[myIdx]?.time ?? 0) : 0,
           myTime: myIdx >= 0 ? rows[myIdx]?.time ?? 0 : 0,
           total: rows.length
         };
@@ -16676,7 +16729,8 @@ var Actions = {
         text: string3(),
         at: number3()
       })),
-      chatLatest: number3()
+      chatLatest: number3(),
+      serverNow: number3()
     }),
     async handler(ctx, args) {
       const db = ctx.db();
@@ -16692,7 +16746,8 @@ var Actions = {
           text: c.text,
           at: c.at
         })),
-        chatLatest: rows.length ? rows[rows.length - 1]?.id ?? args.since : args.since
+        chatLatest: rows.length ? rows[rows.length - 1]?.id ?? args.since : args.since,
+        serverNow: now
       };
     }
   }),
@@ -17173,10 +17228,11 @@ var Actions = {
       ]);
       const onlineIds = new Set(players.filter((p) => now - p.lastSeen < ONLINE_WINDOW_MS).map((p) => p.id));
       const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+      const rankOf = (time) => 1 + rows.filter((r) => r.time < time).length;
       return {
         trackId: args.trackId,
-        entries: rows.slice(0, 20).map((r, i) => ({
-          rank: i + 1,
+        entries: rows.slice(0, 20).map((r) => ({
+          rank: rankOf(r.time),
           playerId: r.playerId,
           name: r.name || "\u540D\u7121\u3057\u306E\u72D0",
           skin: r.skin,
@@ -17187,7 +17243,7 @@ var Actions = {
           online: onlineIds.has(r.playerId),
           updatedAt: r.updatedAt
         })),
-        myRank: myIdx >= 0 ? myIdx + 1 : 0,
+        myRank: myIdx >= 0 ? rankOf(rows[myIdx]?.time ?? 0) : 0,
         myTime: myIdx >= 0 ? rows[myIdx]?.time ?? 0 : 0,
         total: rows.length
       };
@@ -17538,10 +17594,11 @@ var Actions = {
       ]);
       const onlineIds = new Set(players.filter((p) => now - p.lastSeen < ONLINE_WINDOW_MS).map((p) => p.id));
       const myIdx = rows.findIndex((r) => r.playerId === args.playerId);
+      const rankOf = (score) => 1 + rows.filter((r) => r.score > score).length;
       return {
         kind: args.kind,
-        entries: rows.slice(0, 20).map((r, i) => ({
-          rank: i + 1,
+        entries: rows.slice(0, 20).map((r) => ({
+          rank: rankOf(r.score),
           playerId: r.playerId,
           name: r.name || "\u540D\u7121\u3057\u306E\u72D0",
           skin: r.skin,
@@ -17551,7 +17608,7 @@ var Actions = {
           online: onlineIds.has(r.playerId),
           updatedAt: r.updatedAt
         })),
-        myRank: myIdx >= 0 ? myIdx + 1 : 0,
+        myRank: myIdx >= 0 ? rankOf(rows[myIdx]?.score ?? 0) : 0,
         myScore: myIdx >= 0 ? rows[myIdx]?.score ?? 0 : 0,
         total: rows.length
       };
