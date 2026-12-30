@@ -44,6 +44,18 @@ const pointsOk = (dists: number[]) =>
   dists.length > 0 && dists.every((d) => d < 80);
 check("壊した入力: 未到達地点が1件あると赤",
   !pointsOk([10, 20, 999]), "999pxは不合格");
+// 入口の跳び越え岩: 通常跳躍187pxで越えられる高さで、
+// 入口1本道の地面にあること (巡回が実際に跳び越える)
+const hurdleOk = (h: number) => h > 40 && h < 187;
+for (const id of [7, 8]) {
+  const hs = G.exploreSectionsOf(id)[0].hurdles;
+  check(`${id}F 入口の跳び越え岩が跳躍で越えられる高さ`,
+    hs.length >= 2 && hs.every((x: number[]) =>
+      hurdleOk(x[1] ?? 0)),
+    JSON.stringify(hs));
+}
+check("壊した入力: 跳び越え岩が跳躍より高いと赤",
+  !hurdleOk(220), "h220は不合格");
 
 // ---------- 7・8階 全地点パトロール ----------
 interface Pt { id: string; x: number; h: number }
@@ -75,7 +87,10 @@ function patrol(id: number) {
   const secs = G.exploreSectionsOf(id);
   const terr = G.exploreTerrainOf(id).shelves;
   const pts = floorPoints(id);
-  const route: [number, number, string?][] = [[300, 0]];
+  // 入口の跳び越え岩 (7F x238-282・8F x267-311) の
+  // 東の地面を最初の経由点にする。岩の真上 (旧300) だと
+  // 岩上に着地した時点で横は合うが高さが合わず止まる
+  const route: [number, number, string?][] = [[420, 0]];
   // 棚の上に拾い物がある場合は、その真下を経由点にする
   // (棚中心だけでは取得判定の横46pxを外れることがある)
   const shelfWp = (s: any): [number, number] => {
@@ -86,7 +101,10 @@ function patrol(id: number) {
     return [pt ? pt.x : cx, s[1]];
   };
   secs.forEach((sec: any, index: number) => {
-    for (const s of sec.branch) route.push(shelfWp(s));
+    for (const s of sec.branch) {
+      const wp = shelfWp(s);
+      route.push(wp);
+    }
     if (index === 3) {
       // 見晴らし階段へは頂上棚からその階の技で渡る
       // (7F滑空・8Fロープ)。下り棚 (h約640/320) から
@@ -117,6 +135,12 @@ function patrol(id: number) {
       route.push([21580, 1080]); // 見晴らし
       route.push([22900, 0]); // 東端の地面
     } else {
+      // 地面の拾い物 (洞窟コイン等) は地面へ降りてから
+      // 寄る。棚の上を通るだけでは取得判定に入らない
+      for (const p of pts.filter((q) => q.h < 80 &&
+        q.x >= sec.x0 && q.x < sec.x1)
+        .sort((a, b) => a.x - b.x))
+        route.push([p.x, 0]);
       const next = secs[index + 1];
       route.push([next.x0 + 840, 0]); // 次の分岐の地面
     }
@@ -136,7 +160,7 @@ function patrol(id: number) {
   const h = () => F - (g.py + 44);
   const minDist = new Map<string, number>(
     pts.map((p) => [p.id, 1e9]));
-  let wi = 0, held = false, blocked = 0;
+  let wi = 0, held = false, blocked = 0, jumpHold = 0;
   let retreatX: number | null = null;
   let lastProgress = 0, maxPen = 0;
   const maxFrames = 60 * 420;
@@ -191,8 +215,13 @@ function patrol(id: number) {
     const dx = wp[0] - cx(), dh = wp[1] - h();
     let jump = false, dash = false, attack = false, down = false;
     let left = dx < -10, right = dx > 10;
+    // 目標が真下の地面なら棚の東端まで歩いて降りる
+    // (真上では横入力が消えて棚の上で止まる)
+    if (g.grounded && dh < -200 && Math.abs(dx) < 280) {
+      left = false; right = true;
+    }
     if (g.grounded && Math.abs(g.vx) < 30 &&
-        Math.abs(dx) > 70) blocked++;
+        Math.abs(dx) > 40) blocked++;
     else blocked = 0;
     // 頂上棚の東端は洞窟岩の壁面に接していて東へは
     // 下りられない。目標が東下で壁に詰まったら、西へ
@@ -211,7 +240,14 @@ function patrol(id: number) {
         !(dh > 200 && dx < -10 &&
           Math.abs(dx) > 300))
       jump = true;
-    else if (g.grounded && blocked > 18) jump = true;
+    // 詰まって跳ぶときは実プレイと同じく跳躍キーを
+    // 押し続ける。1フレームだけだと可変跳躍で高さが
+    // 約71pxに切れ、入口の跳び越え岩 (h76〜81) を
+    // 越えられず壁際で跳び続ける (2026-12-31実測)。
+    else if (g.grounded && blocked > 18) {
+      jump = true; jumpHold = 36;
+    }
+    if (jumpHold > 0) { jump = true; jumpHold -= 1; }
     else if (!g.grounded && !g.gliding && dh > 24 &&
         g.vy > -60 && g.airJumps < g.airJumpMax)
       jump = !held;
@@ -221,15 +257,23 @@ function patrol(id: number) {
     else if (held && !g.grounded && g.vy < -150 && dh > 0)
       jump = true;
     // 長い隙間は空中ダッシュで渡る (登り中は棚を
-    // 飛び越えるので使わない)
+    // 飛び越えるので使わない)。地面近くでは使わない:
+    // 幹道の跳び越え岩へダッシュで突っ込むと重力停止の
+    // まま接地せず、詰まり判定 (接地が前提) に入らない
+    // (2026-12-31実測。実プレイでは跳躍で越える)
     if (!g.grounded && Math.abs(dx) > 320 && dh > -80 &&
-        dh < 100 && g.dashCd <= 0 && g.vy > -100)
+        dh < 100 && g.dashCd <= 0 && g.vy > -100 &&
+        h() > 140)
       dash = true;
     if (mode === "glide") {
       if (g.grounded && dx > 150) jump = true;
       else if (!g.grounded && g.airJumps >= g.airJumpMax) {
-        // 遠い間は潜って勢いを付け、近づいたら張り上がる
-        if (dx > 650 && h() > wp[1] - 240) {
+        // 遠い間は潜って勢いを付け、近づいたら張り上がる。
+        // 目標より80px以上下でまだ西にいる間も潜る:
+        // 天井岩の下で張り上がると頭が当たって棚の下で
+        // 止まる (7F区間3 h390→715、2026-12-31実測)
+        if ((dx > 650 && h() > wp[1] - 240) ||
+            (dh > 80 && dx > 100)) {
           jump = false;
           down = true;
         } else {
@@ -255,9 +299,16 @@ function patrol(id: number) {
         if (g.gliding) down = true;
       }
     }
-    // 目標棚の真上では横速度を殺して着地する
+    // 目標棚の真上では横速度を殺して着地する。地面の
+    // 経由点では殺さない: 入口の跳び越え岩 (7F x238・
+    // 8F x267、2026-12-31密度スライスで追加) を跳ぶ
+    // 途中で横速度を殺すと岩の西へ落ち続け、実プレイ
+    // では跳び越えられるのに巡回だけが止まる
+    // (2026-12-31切り分け: 本体は跳躍長押しで通過、
+    // 歩行のみでは岩で止まるのが正しい)。
     if (!g.grounded && g.vy > 0 && Math.abs(dx) < 160 &&
-        dh <= 0 && dh > -160 && mode !== "glide") {
+        dh <= 0 && dh > -160 && mode !== "glide" &&
+        wp[1] >= 60) {
       left = g.vx > 60;
       right = g.vx < -60;
     }
@@ -268,7 +319,11 @@ function patrol(id: number) {
       console.error("trace", id, i, "cx", Math.round(cx()),
         "h", Math.round(h()), "wi", wi, "vx", Math.round(g.vx),
         "vy", Math.round(g.vy), "gr", g.grounded,
-        "glide", g.gliding, "district", g.districtId);
+        "glide", g.gliding, "district", g.districtId,
+        "blocked", blocked, "jumpHold", jumpHold,
+        "retreat", retreatX, "in", left ? "L" : "",
+        right ? "R" : "", jump ? "J" : "",
+        "oneway", g.standingOneWay, "coyote", g.coyote);
     if (wi !== wiAtFrameStart) lastProgress = i;
     for (const p of pts) {
       const d = Math.hypot(cx() - p.x, h() - p.h);

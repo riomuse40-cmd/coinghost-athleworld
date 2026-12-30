@@ -8315,7 +8315,13 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           const sw = Math.min(450, ceilTo - sx);
           let topShelf = 0;
           for (const [shx, shh, shw] of shelvesHere)
-            if (shx + shw > sx && shx < sx + sw)
+            // 東の次の棚への跳躍弧も空ける (2026-12-31):
+            // 天井岩の真下の棚だけで下端を決めると、東の
+            // 高い棚 (7F区間3 h390→715) への弧が天井岩
+            // (下端h682) に当たって跳躍・滑空の弧が
+            // 通らない。岩の東320px以内に始まる棚も
+            // 下端の基準に入れる
+            if (shx + shw > sx && shx < sx + sw + 320)
               topShelf = Math.max(topShelf, shh);
           const under = Math.max(380, topShelf + 270) +
             ((Math.round(sx / 450) * 37 + v) % 30);
@@ -15716,6 +15722,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.pausedDrawn = false;
     if (paused) this.onBlur(); // no stuck keys when resuming
   }
+
 
   // settings: skins, pets and trail effects, bought with coins.
   // Each carries a physical skill (run speed / jump height / coin
