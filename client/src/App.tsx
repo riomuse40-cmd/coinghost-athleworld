@@ -6859,6 +6859,85 @@ export function App() {
                   閉じる
                 </button>
               </div>
+              {/* cheat code entry first in settings (2026-12-30
+                  user: 「チートの欄がなくなっている」— it was
+                  buried at the bottom under volume/autosave) */}
+              {guardSettings(() => (<>
+              <div className="mt-3 rounded-2xl bg-[#263238] p-3.5 text-white">
+                <div className="text-[1.03125rem] font-black">チートコード（開発者専用）</div>
+                {!devUnlocked ? (
+                  <>
+                    <p className="mt-1 text-[0.875rem] font-bold leading-relaxed text-white/65">
+                      チートコードを入れるとチートが使える
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        {...FIELDS.devCheat.code}
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={devCode}
+                        onChange={(e) => { setDevCode(e.target.value); setDevError(""); }}
+                        onKeyDown={(e) => { if (e.key === "Enter") unlockDev(); }}
+                        aria-label="チートコード"
+                        placeholder="チートコード"
+                        className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[0.96875rem] font-bold text-white placeholder:text-white/40 ring-1 ring-white/25"
+                      />
+                      <button
+                        type="button"
+                        aria-label="開発者モードを解錠する"
+                        className="shrink-0 rounded-full bg-[#ffd93b] px-4 py-2.5 text-[0.96875rem] font-black text-[#4e2a00] active:scale-[0.97]"
+                        onClick={unlockDev}
+                      >
+                        解錠
+                      </button>
+                    </div>
+                    {devError && <p className="mt-1.5 text-[0.875rem] font-black text-[#ff8a80]">{devError}</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 text-[0.875rem] font-bold leading-relaxed text-white/65">
+                      チート有効中。押すとすぐ反映する（再読み込みなし）
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                      {([
+                        { label: "コイン+1億枚", kind: "coins1m" },
+                        { label: "コイン+100億枚", kind: "coins100m" },
+                        { label: "コイン+1兆枚", kind: "coins10b" },
+                        { label: "全武器入手・全段階+10", kind: "weapons" },
+                        { label: "体力強化+10・ブーツ/羽根最大", kind: "hp" },
+                        { label: "全ての技を習得", kind: "abilities" },
+                        { label: "全ステージ解放・クリア済み", kind: "unlock" },
+                        { label: "星の欠片+100・祭壇段階+1", kind: "shards" },
+                        { label: "印を全部ゲット・報酬刻印段階+10", kind: "seals" },
+                      ] as const).map((c) => (
+                        <button
+                          key={c.label}
+                          type="button"
+                          aria-label={`チート：${c.label}`}
+                          onClick={() => void runDevCheat(c.kind)}
+                          className="min-h-11 rounded-xl bg-white/12 px-2 py-2 text-[0.90625rem] font-black text-white ring-1 ring-white/25 active:brightness-150"
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                    {devError && <p className="mt-1.5 text-[0.875rem] font-black text-[#ff8a80]">{devError}</p>}
+                    <button
+                      type="button"
+                      aria-label="開発者モードを閉じる"
+                      className="mt-2 w-full rounded-full bg-white/10 py-2 text-[0.875rem] font-black text-white/70 active:brightness-150"
+                      onClick={() => {
+                        localStorage.removeItem("dev-code");
+                        setDevUnlocked(false);
+                      }}
+                    >
+                      開発者モードを閉じる
+                    </button>
+                  </>
+                )}
+              </div>
+              </>), () => null)}
               {guardSettings(() => (<>
               <div className="mt-3 text-[1.0625rem] font-black text-[#37474f]">
                 携帯モード／パソコンモード
@@ -7387,80 +7466,6 @@ export function App() {
               </div>
               </>), () => null)}
               {guardSettings(() => (<>
-              <div className="mt-5 rounded-2xl bg-[#263238] p-3.5 text-white">
-                <div className="text-[1.03125rem] font-black">開発者専用</div>
-                {!devUnlocked ? (
-                  <>
-                    <p className="mt-1 text-[0.875rem] font-bold leading-relaxed text-white/65">
-                      開発コードを入れるとチートが使える
-                    </p>
-                    <div className="mt-2 flex gap-2">
-                      <input
-                        {...FIELDS.devCheat.code}
-                        type="password"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        value={devCode}
-                        onChange={(e) => { setDevCode(e.target.value); setDevError(""); }}
-                        onKeyDown={(e) => { if (e.key === "Enter") unlockDev(); }}
-                        aria-label="開発コード"
-                        placeholder="開発コード"
-                        className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[0.96875rem] font-bold text-white placeholder:text-white/40 ring-1 ring-white/25"
-                      />
-                      <button
-                        type="button"
-                        aria-label="開発者モードを解錠する"
-                        className="shrink-0 rounded-full bg-[#ffd93b] px-4 py-2.5 text-[0.96875rem] font-black text-[#4e2a00] active:scale-[0.97]"
-                        onClick={unlockDev}
-                      >
-                        解錠
-                      </button>
-                    </div>
-                    {devError && <p className="mt-1.5 text-[0.875rem] font-black text-[#ff8a80]">{devError}</p>}
-                  </>
-                ) : (
-                  <>
-                    <p className="mt-1 text-[0.875rem] font-bold leading-relaxed text-white/65">
-                      チート有効中。押すとすぐ反映する（再読み込みなし）
-                    </p>
-                    <div className="mt-2 grid grid-cols-2 gap-1.5">
-                      {([
-                        { label: "コイン+1億枚", kind: "coins1m" },
-                        { label: "コイン+100億枚", kind: "coins100m" },
-                        { label: "コイン+1兆枚", kind: "coins10b" },
-                        { label: "全武器入手・全段階+10", kind: "weapons" },
-                        { label: "体力強化+10・ブーツ/羽根最大", kind: "hp" },
-                        { label: "全ての技を習得", kind: "abilities" },
-                        { label: "全ステージ解放・クリア済み", kind: "unlock" },
-                        { label: "星の欠片+100・祭壇段階+1", kind: "shards" },
-                        { label: "印を全部ゲット・報酬刻印段階+10", kind: "seals" },
-                      ] as const).map((c) => (
-                        <button
-                          key={c.label}
-                          type="button"
-                          aria-label={`チート：${c.label}`}
-                          onClick={() => void runDevCheat(c.kind)}
-                          className="min-h-11 rounded-xl bg-white/12 px-2 py-2 text-[0.90625rem] font-black text-white ring-1 ring-white/25 active:brightness-150"
-                        >
-                          {c.label}
-                        </button>
-                      ))}
-                    </div>
-                    {devError && <p className="mt-1.5 text-[0.875rem] font-black text-[#ff8a80]">{devError}</p>}
-                    <button
-                      type="button"
-                      aria-label="開発者モードを閉じる"
-                      className="mt-2 w-full rounded-full bg-white/10 py-2 text-[0.875rem] font-black text-white/70 active:brightness-150"
-                      onClick={() => {
-                        localStorage.removeItem("dev-code");
-                        setDevUnlocked(false);
-                      }}
-                    >
-                      開発者モードを閉じる
-                    </button>
-                  </>
-                )}
-              </div>
               <div className="mt-5 rounded-2xl bg-[#141b3d] px-4 py-3 ring-1 ring-[#c9a227]/60">
                 <div className="text-[1.0625rem] font-black text-[#e3c565]">フィードバック</div>
                 <p className="mt-0.5 text-[0.875rem] font-bold leading-relaxed text-white/70">

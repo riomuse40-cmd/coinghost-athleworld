@@ -8181,6 +8181,15 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           ...branch, ...deadEnd, ...returnLane,
           ...exploreTerrainOf(id).shelves.filter(
             (sh2) => sh2[0] + sh2[2] > x0 && sh2[0] < x1),
+          // the 6F chimney-top cloud (h1180 at x11780) is
+          // built outside the section tables; without it
+          // here the ceiling slab over its west edge sat
+          // at h1170, sealing the cloud's west exit and
+          // trapping the return walk on the cloud top
+          // (exploration-patrol 6F return, 2026-12-30)
+          ...(id === 6
+            ? [[11780, 1180, 300, "cloud"] as ExploreShelf]
+            : []),
         ];
         // stepped ceiling slabs from just east of the fork
         // to the section's east end (section 1 stops at
