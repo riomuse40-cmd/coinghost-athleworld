@@ -8231,10 +8231,18 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           // 報酬の東と区間境に岩を2つ足す (6Fは報酬が
           // 東にあるので区間境の1つだけ)。通常跳躍で
           // 両方向越えられ、帰り道は歩いて帰れるまま
+          // 区間2の平らな幹道を詰める (2026-12-31 探索
+          // 密度判定): 分岐石段の西 (岩間隔1333〜1393px
+          // の中に石段だけ) と行き止まり部屋の地面
+          // (11030〜12060に岩なし) が平らな同入力区間
+          // だった。石段の西350と部屋の中6080・6600に
+          // 岩を足し、幹道の岩間隔を520px前後に揃える。
+          // 高さは通常跳躍187pxで両方向越えられ、帰り道
+          // は歩いて帰れるまま。報酬・石段・棚は不変
           const offs = index === 1
-            ? [...(id === 6 ? [] : [-450]), 30,
+            ? [...(id === 6 ? [] : [-450]), 30, 350,
               1400, 1920, 2440, 2960, 3480, 4000,
-              4520, 5040, 5560]
+              4520, 5040, 5560, 6080, 6600]
             : [1400, 1920, 2440, 2960, 3480, 4000,
               4520, 5040, 5560];
           hurdles = offs.map((o, k) => [
@@ -30277,11 +30285,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       wall.addColorStop(1, "#141021");
       g.fillStyle = wall;
       g.fillRect(0, 0, 1024, 512);
-      // strata bands, wavy and periodic over the tile
+      // strata bands, wavy and periodic over the tile.
+      // 密度 (2026-12-31 探索密度判定): 旧alpha
+      // 0.07/0.20では奥壁がほぼ一色の暗がりで、部屋の
+      // 内側が大きく空いて見えた (全階入口・分岐・
+      // 分岐先画面)。地層の濃淡を強め、下に岩塊の
+      // 目地と石筍を足して壁面そのものを詰める。
+      // 当たり判定はなく、描画はタイル1枚のまま
       for (let band = 0; band < 7; band++) {
         const by = 52 + band * 68;
         g.fillStyle = band % 2
-          ? "rgba(0,0,0,0.20)" : hexA(theme.accent, 0.07);
+          ? "rgba(0,0,0,0.34)" : hexA(theme.accent, 0.16);
         g.beginPath();
         g.moveTo(0, by);
         for (let x = 0; x <= 1024; x += 64) {
@@ -30306,16 +30320,67 @@ if ((this.save.quality === "auto" || this.normal) &&
           Math.PI, 0);
         g.lineTo(ax + aw, 512);
         g.closePath(); g.fill();
-        g.strokeStyle = hexA(theme.trim, 0.07);
+        g.strokeStyle = hexA(theme.trim, 0.16);
         g.lineWidth = 3;
         g.stroke();
       }
+      // rock-block joints over the whole wall: offset
+      // rows of big stones, so no stretch of the back
+      // wall is one flat colour (2026-12-31)
+      g.strokeStyle = "rgba(0,0,0,0.18)";
+      g.lineWidth = 3;
+      g.beginPath();
+      for (let row = 0; row < 6; row++) {
+        const ry = 30 + row * 86;
+        g.moveTo(0, ry); g.lineTo(1024, ry);
+        const off = (row % 2) * 90;
+        for (let jx = off; jx <= 1024; jx += 180) {
+          g.moveTo(jx, ry); g.lineTo(jx, ry + 86);
+        }
+      }
+      g.stroke();
+      g.strokeStyle = "rgba(232,221,196,0.10)";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (let row = 0; row < 6; row++) {
+        const ry = 33 + row * 86;
+        g.moveTo(0, ry); g.lineTo(1024, ry);
+      }
+      g.stroke();
+      // stalagmite silhouettes along the foot of the
+      // wall, wrapping the seam like the teeth above
+      g.fillStyle = blendHex(theme.deep, "#0d0a18", 0.55);
+      for (let i = 0; i < 18; i++) {
+        const tx = rand(i * 47 + 5) * 1024;
+        const tw3 = 26 + rand(i * 13 + 8) * 46;
+        const tl = 40 + rand(i * 29 + 1) * 110;
+        for (const wx of [tx - 1024, tx, tx + 1024]) {
+          g.beginPath();
+          g.moveTo(wx - tw3 / 2, 512);
+          g.lineTo(wx, 512 - tl);
+          g.lineTo(wx + tw3 / 2, 512);
+          g.closePath(); g.fill();
+        }
+      }
+      // crystal glints in the wall, the floor's colour
+      for (let i = 0; i < 12; i++) {
+        const cx0 = rand(i * 59 + 21) * 1024;
+        const cy0 = 90 + rand(i * 31 + 14) * 330;
+        const cs = 7 + rand(i * 7 + 3) * 10;
+        g.fillStyle = hexA(theme.accent, 0.34);
+        g.beginPath();
+        g.moveTo(cx0, cy0 - cs);
+        g.lineTo(cx0 + cs * 0.55, cy0);
+        g.lineTo(cx0, cy0 + cs);
+        g.lineTo(cx0 - cs * 0.55, cy0);
+        g.closePath(); g.fill();
+      }
       // stalactite teeth from the top, wrapping the seam
       g.fillStyle = blendHex(theme.deep, "#0d0a18", 0.5);
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 30; i++) {
         const tx = rand(i * 41 + 11) * 1024;
         const tw3 = 22 + rand(i * 19 + 2) * 40;
-        const tl = 46 + rand(i * 23 + 6) * 130;
+        const tl = 46 + rand(i * 23 + 6) * 150;
         for (const wx of [tx - 1024, tx, tx + 1024]) {
           g.beginPath();
           g.moveTo(wx - tw3 / 2, 0);
@@ -30325,7 +30390,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
       }
       // pale cracks and a few lit motes in the dark
-      g.strokeStyle = "rgba(232,221,196,0.07)";
+      g.strokeStyle = "rgba(232,221,196,0.15)";
       g.lineWidth = 2;
       for (let i = 0; i < 14; i++) {
         const cx0 = rand(i * 53 + 9) * 1024;
@@ -33333,13 +33398,67 @@ if ((this.save.quality === "auto" || this.normal) &&
           // 左右の縁に淡い線を入れて、部屋の壁として
           // 読めるようにする (当たり判定は不変)
           const rock = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
-          rock.addColorStop(0, blendHex(theme.deep, "#3a2d52", 0.65));
-          rock.addColorStop(1, "#241a38");
+          rock.addColorStop(0, blendHex(theme.deep, "#46365f", 0.7));
+          rock.addColorStop(1, "#2b2044");
           ctx.fillStyle = rock;
           ctx.fillRect(s.x, s.y, s.w, s.h);
-          ctx.fillStyle = "rgba(232,221,196,0.28)";
+          // 岩面の地層と目地 (2026-12-31 探索密度判定):
+          // 一色の暗い矩形では天井・岩柱が背景に溶けて
+          // 部屋が空いて見えた。横の地層線と縦の目地、
+          // 鉱物の点で岩の面そのものを詰める。描画は
+          // 画面内の岩だけ (culling済み)、判定は不変
+          // 地層は不規則に (2026-12-31 実画面判定):
+          // 等間隔の目地では岩がタイル張りに見えた。
+          // 層の厚みと縦目地の位置を岩ごとにずらし、
+          // 縦目地は層の中だけに短く入れる
+          ctx.fillStyle = "rgba(0,0,0,0.24)";
+          ctx.beginPath();
+          {
+            let ly = s.y + 38 + (Math.round(s.x) % 23);
+            let row = 0;
+            while (ly < s.y + s.h - 12) {
+              ctx.rect(s.x + 2, ly, Math.max(0, s.w - 4), 3.2);
+              if (s.w > 110) {
+                const joff = 40 +
+                  ((Math.round(s.x) + row * 57) % 70);
+                for (let jx = s.x + joff;
+                    jx < s.x + s.w - 16; jx += 118 + (row % 3) * 26)
+                  ctx.rect(jx, ly - 34, 3.2, 34);
+              }
+              ly += 48 + ((row * 29 + Math.round(s.y)) % 34);
+              row++;
+            }
+          }
+          ctx.fill();
+          ctx.fillStyle = "rgba(232,221,196,0.10)";
+          ctx.beginPath();
+          {
+            let ly = s.y + 42 + (Math.round(s.x) % 23);
+            let row = 0;
+            while (ly < s.y + s.h - 12) {
+              ctx.rect(s.x + 2, ly, Math.max(0, s.w - 4), 1.6);
+              ly += 48 + ((row * 29 + Math.round(s.y)) % 34);
+              row++;
+            }
+          }
+          ctx.fill();
+          ctx.fillStyle = hexA(theme.accent, 0.4);
+          for (let i = 0; i < Math.max(1, Math.round(s.w / 130)); i++) {
+            const mx = s.x + 26 + i * 130 +
+              ((Math.round(s.x) + i * 41) % 50);
+            const my = s.y + 30 +
+              ((Math.round(s.y) + i * 67) % Math.max(40, s.h - 50));
+            if (mx < s.x + s.w - 8 && my < s.y + s.h - 8)
+              ctx.fillRect(mx, my, 4, 4);
+          }
+          ctx.fillStyle = "rgba(232,221,196,0.34)";
           ctx.fillRect(s.x, s.y, 2.5, s.h);
           ctx.fillRect(s.x + s.w - 2.5, s.y, 2.5, s.h);
+          // underside rim: the ceiling's lower edge
+          // catches the lantern light, so the chamber's
+          // roof line reads against the back wall
+          ctx.fillStyle = "rgba(255,224,150,0.30)";
+          ctx.fillRect(s.x, s.y + s.h - 3, s.w, 3);
           ctx.fillStyle = "rgba(0,0,0,0.35)";
           ctx.beginPath();
           const teeth = Math.max(2, Math.round(s.w / 54));
