@@ -1,0 +1,31 @@
+{
+ "packet": "main-inspection-round84-2026-12-29",
+ "date": "2026-12-30",
+ "category": "duel",
+ "spec": "SPEC-2026-12-24.3",
+ "fix": "決闘ロビー・武器棚を含むApp.tsxのpx固定文字text-[Npx]595箇所、theme.cssのfont-size px10箇所（決闘見出し・注記含む）、main.tsxのfontSize数値2箇所をrem等価変換し、ブラウザの文字サイズ設定（文字拡大）に追従させた（既定16pxでは従来と同一px、20px設定で1.25倍）。これでclient/src全ファイルのpx固定文字は0。経済定数・価格・配当・セーブ形式不変（周回基礎27枚・影狐55%・祭壇3,000万×7/Lv）。",
+ "sim": "sim84 1634 PASS / 0 FAIL（全ファイルpx固定なし・rem妥当域・fontSize数値固定なし・代表値15px=0.9375remの同一/1.25倍・壊した入力で赤・決闘マーカー）。変異（1箇所pxへ戻す）でFAILの赤確認後に復元し緑。core duel PASS（--changed付き、full未実行、条件緩和・assert削除・対象除外なし）。",
+ "screens_opened_by_builder": [
+  "390幅 タイトル新規（決闘・転生漏れなし）",
+  "390幅 1階工房 所持150枚・決闘入口なし（未発見）",
+  "通常幅 タイトル"
+ ],
+ "unverified": [
+  "決闘ロビー・武器棚・対戦中・観戦中・結果の実画面（新規状態では未発見で開けず）",
+  "倍率・文字サイズ設定を実際に変えた画面",
+  "体力表示と実体力・精算二重計上の実画面",
+  "敵赤▼・味方青●・自分金◆の実画面判読",
+  "実セーブ",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定"
+ ],
+ "inspection_ai": "6経路試行し実質4社応答（Cohere・Groq×2経路・NVIDIA・Z.ai、Cloudflareは本文なしNone）。検査AI5社は未達（未達と明記）。",
+ "stage_ai": "3経路試行し3社応答（Cloudflare・Z.ai・NVIDIA）。ステージ案3社は応答あり。新規ステージ案は不要な表示是正のため採用案なし。",
+ "publish": "本体3ファイル・sim1本・evidence（AI記録20点・実画面3枚）をMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpush commit 9169efc（app.db・deploy/.env除外）。配信JS index-zfpbsph7.js→index-smjp9qqq.js・配信CSS index-mfvhspq4.css（font-size:.9375rem含有）・トップ200・/healthz 200 ok:trueを実物確認。",
+ "note": "採点はしていない。全カテゴリ100点は名乗らない。"
+}
