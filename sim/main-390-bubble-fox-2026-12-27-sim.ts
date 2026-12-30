@@ -224,18 +224,78 @@ check("遊び方はポーズ画面からも開ける",
   (app.match(/setHelp\(true\)/g) ?? []).length >= 2,
   `${(app.match(/setHelp\(true\)/g) ?? []).length}か所`);
 
-check("まとめ買いパネルも狐が下に入ったら退く",
-  /cg-bulk[\s\S]{0,400}hudFade\(foxSy > 0\.66/.test(app),
-  "狐がパネル帯に入ると不透明度0.18");
+// まとめ買い札は値段を読む札なので薄くしない
+// (cg-bulk-nofade-1228)。代わりにカメラ下限を下げ、
+// 390x844で工房の地面に立つ狐の足が札の上端より
+// 上に来ることを実測する (2026-12-31)。旧下限330では
+// 足が画面78%で札 (上端71%) の裏に全身が隠れた
+{
+  const viewH = H / scale;
+  const seat = Math.min(G.CAMERA.seatMax,
+    Math.max(G.CAMERA.seatMin, G.CAMERA.seatBase / viewH));
+  const feetSy = (bottom: number) => {
+    const targetY = -22 - viewH * seat; // F=0, 狐中心-22
+    const camY = Math.min(bottom - viewH, targetY);
+    return (0 - camY) / viewH;
+  };
+  const bulkTop = (H - 11.75 * 16 - 56) / H;
+  console.log(`FOX390 seat=${seat.toFixed(3)} feet=${feetSy(G.CAMERA.bottom).toFixed(3)} ` +
+    `bulkTop=${bulkTop.toFixed(3)} old330feet=${feetSy(330).toFixed(3)}`);
+  check("390幅で狐の足がまとめ買い札より上",
+    feetSy(G.CAMERA.bottom) < bulkTop - 0.04,
+    `足${feetSy(G.CAMERA.bottom).toFixed(3)} 札上端${bulkTop.toFixed(3)}`);
+  check("壊したカメラ下限330が赤になる判定",
+    feetSy(330) > bulkTop, `旧下限の足${feetSy(330).toFixed(3)}`);
+  check("まとめ買い札は薄くならない",
+    !/cg-bulk[\s\S]{0,400}hudFade/.test(app), "値段の札は常時読める");
+}
 
-// ミニマップは2段の下へ（札を覆う高さに置かない）
+// ミニマップは2段の下へ（札を覆う高さに置かない）。
+// 現仕様 (2026-12-27 main-athletic-fun-goal-map): 窓1680x1120
+// (比1.500) と枠を相似にし、携帯枠144x96・通常枠208x約139
+// (sm:w-52 + aspect-[3/2])。旧期待 sm:h-36 は相似化前の前提。
 const miniCls = (app.match(/cg-minimap[^"]*/) ?? [""])[0];
 const miniTopRem = parseFloat((miniCls.match(/top-\[([\d.]+)rem\]/) ?? [])[1] ?? "99");
-check("ミニマップが上部2段のすぐ下", miniTopRem <= 6,
-  `top=${miniTopRem}rem`);
-check("通常幅のミニマップ寸法が従来どおり",
-  miniCls.includes("sm:h-36") && miniCls.includes("sm:w-52") &&
-  miniCls.includes("sm:top-[10.75rem]"), miniCls.slice(0, 120));
+const winW = Number((app.match(/const VW = tall \? 5200 : (\d+);/) ?? [])[1] ?? 0);
+const winH = Number((app.match(/const VH = tall \? mini\.height : (\d+);/) ?? [])[1] ?? 0);
+function parseMini(cls: string) {
+  const wTok = (cls.match(/(?:^|\s)w-(\d+(?:\.\d+)?)(?:\s|$)/) ?? [])[1];
+  const smWTok = (cls.match(/sm:w-(\d+(?:\.\d+)?)(?:\s|$)/) ?? [])[1];
+  const asp = cls.match(/aspect-\[(\d+)\/(\d+)\]/);
+  const w = wTok ? Number(wTok) * 4 : 0;
+  const smW = smWTok ? Number(smWTok) * 4 : 0;
+  const ratio = asp ? Number(asp[1]) / Number(asp[2]) : 0;
+  const top = parseFloat((cls.match(/(?:^|\s)top-\[([\d.]+)rem\]/) ?? [])[1] ?? "0") * 16;
+  const smTop = parseFloat((cls.match(/sm:top-\[([\d.]+)rem\]/) ?? [])[1] ?? "0") * 16;
+  return { w, h: ratio > 0 ? w / ratio : 0, smW,
+    smH: ratio > 0 ? smW / ratio : 0, ratio, top, smTop };
+}
+function miniSpecOk(cls: string): boolean {
+  const m = parseMini(cls);
+  return winW === 1680 && winH === 1120 &&
+    m.w === 144 && m.h === 96 &&
+    Math.abs(m.ratio - winW / winH) < 0.001 &&
+    Math.abs(m.w / m.h - winW / winH) < 0.001 &&
+    m.smW === 208 && Math.abs(m.smH - 208 * 2 / 3) < 0.01 &&
+    m.top === 92 && m.smTop === 172 &&
+    !/(?:^|\s|:)h-\d/.test(cls);
+}
+const mini = parseMini(miniCls);
+check("ミニマップが上部2段のすぐ下", miniTopRem <= 6 && mini.top === 92,
+  `top=${miniTopRem}rem (${mini.top}px)`);
+check("携帯ミニマップ実寸144x96・窓1680x1120と相似",
+  miniSpecOk(miniCls),
+  `携帯 ${mini.w}x${mini.h} 窓${winW}x${winH} 枠比${(mini.w / mini.h).toFixed(3)}`);
+check("通常幅のミニマップ寸法が現仕様どおり",
+  miniSpecOk(miniCls),
+  `通常 ${mini.smW}x${mini.smH.toFixed(1)} top=${mini.smTop} ${miniCls.slice(0, 120)}`);
+check("壊したミニマップ寸法が赤になる判定",
+  miniSpecOk(miniCls) &&
+  !miniSpecOk(miniCls.replace("w-36", "w-24")) &&
+  !miniSpecOk(miniCls.replace("aspect-[3/2]", "aspect-[4/3]")) &&
+  !miniSpecOk(miniCls.replace("sm:w-52", "sm:w-40")) &&
+  !miniSpecOk(miniCls + " sm:h-36"),
+  "携帯96x64化・枠比4/3化・通常160幅化・旧sm:h-36追加はいずれも不合格");
 check("通常幅の情報欄は常時表示",
   /cg-hud-info[^`]*sm:flex/.test(app), "sm:flex");
 
@@ -244,9 +304,17 @@ check("撮影用一時コード残存0件",
   !/cg-capture|__cgShot|shotHook|cg-shot-temp/.test(app + game), "なし");
 check("指示語・チー牛なし（変更範囲）",
   !app.includes("チーズ牛丼") && !game.includes("チーズ牛丼"), "なし");
+// 視点の倍率式は共通定数CAMERAへ移った (2026-12-27
+// 全階1階カメラ)。値そのものと390幅の見える幅680を
+// 直接assertする
 check("視点の倍率式が不変",
-  game.includes("680 + (cssW - 390) * (560 / 370)"),
-  "cameraViewScale不変");
+  G.CAMERA.viewWPhone === 680 && G.CAMERA.viewWPhoneCss === 390 &&
+  G.CAMERA.viewWSlopeNum === 560 && G.CAMERA.viewWSlopeDen === 370 &&
+  G.CAMERA.viewWCap === 1240 &&
+  Math.abs(W / scale - 680) < 2 &&
+  [1,2,3,4,5,6,7,8].every((f:number) =>
+    JSON.stringify(G.cameraParamsForFloor(f)) === JSON.stringify(G.CAMERA)),
+  `viewW=${Math.round(W/scale)} CAMERA=${JSON.stringify(G.CAMERA)}`);
 
 coreRegression();
 finish();

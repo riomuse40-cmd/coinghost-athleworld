@@ -394,7 +394,7 @@ function glidePilot(techs: string[], glideAuto?: boolean,
   let rel = 0, held = false, maxH = 0, closest = 1e9;
   // a human who misses adapts the next attempt instead of
   // replaying the identical inputs into the same spikes
-  let attempt = 0, attemptCool = 0, wentEast = false;
+  let attempt = 0, attemptCool = 0, wentEast = false, flare = false;
   for (let i = 0; i < 60 * 12; i++) {
     let jump = false, down = false, left = false, right = true, dash = false;
     if (rel > 0) rel--;
@@ -434,7 +434,14 @@ function glidePilot(techs: string[], glideAuto?: boolean,
       } else if (ph < 905) {
         // slalom flare between the staggered lips
         const tx = 1434;
-        jump = (pcx < 1330 && ph < 340) || Math.abs(pcx - tx) < 12;
+        // 上昇は押し続ける (2026-12-31): 中心±12pxの間だけ
+        // ↑を押す操縦では、遅れた手は溝を横切る間に押し
+        // 切れず、貯金が余ったまま沈んで棘へ落ちた。人は
+        // 溝に入ったら着地棚まで↑を押し続ける。唇の下で
+        // 頭を打って止まったら離して溝へ戻る
+        if (pcx > 1416 && pcx < 1452 && ph > 300 && ph < 860) flare = true;
+        if (ph > 885 || pcx < 1348 || pcx > 1520) flare = false;
+        jump = (pcx < 1330 && ph < 340) || flare;
         // late hands stall under the landing as the bank
         // tapers: ↑+dash spends the rest of it as a
         // powered climb onto the shelf, as a player does
@@ -445,6 +452,17 @@ function glidePilot(techs: string[], glideAuto?: boolean,
         // column lip's spike line, then flare again
         if (tx === 1434 && pcx < 1422 && ph > 480 && ph < 600) {
           jump = false; down = true; left = false; right = true;
+        }
+        if (pcx > 1446 && ph >= 380 && ph < 460) {
+          jump = false; down = true; left = true; right = false; flare = false;
+        }
+        if (pcx > 1452 && ph < 380) {
+          jump = true; down = false; left = true; right = false;
+        }
+        if (flare && Math.abs(g.vy) < 5 && ph > 300 && ph < 500 &&
+            (pcx < 1416 || pcx > 1452)) {
+          flare = false; jump = false; down = true;
+          left = pcx > tx; right = pcx < tx;
         }
         // フィン西面に張り付いて止まったら、西へ戻って
         // 潜り直す (2026-12-31 全体検査full: +6フレームの
@@ -514,7 +532,7 @@ function glidePilotSweep(techs: string[]) {
       }
       const ratio = times.length
         ? Math.max(...times) / Math.min(...times) : 9;
-      const score = Math.min(reached, 6) * 10 - ratio;
+      const score = reached * 10 - ratio; // 7到達を6到達より優先 (2026-12-31)
       if (score > bestScore) { bestScore = score; best = r; }
     }
   return best ?? glidePilot(techs);
@@ -778,8 +796,8 @@ if (!ONLY || ONLY === "lap5") {
     reached: reached.length, of: rows.length, fastest, slowest,
     ratio: fastest && slowest ? Math.round(slowest / fastest * 100) / 100 : null,
     basePar: base.par }));
-  check("5F滑空周回 7条件中6条件以上到達", reached.length >= 6,
-    `到達${reached.length}/7`);
+  check("5F滑空周回 全ずれ到達", reached.length === rows.length,
+    `到達${reached.length}/${rows.length}`);
   check("5F滑空周回 到達時間は最速の2倍以内",
     fastest !== null && slowest !== null && slowest <= fastest * 2,
     `最速${fastest}秒 最遅${slowest}秒`);

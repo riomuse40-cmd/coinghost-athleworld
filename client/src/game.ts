@@ -6110,7 +6110,7 @@ interface AutoState {
   coinEvents: number[];
   // route controller
   wi: number; rel: number; held: boolean;
-  dashed: boolean; nextWall: string; sub: number;
+  dashed: boolean; nextWall: string; sub: number; flare: boolean;
   // input sampling: one pilot frame per display frame.
   // The default 1/30 halves the fast-forward wall time;
   // sim injects 15-25fps patterns to prove the pilot
@@ -8538,7 +8538,14 @@ export const CAMERA = {
   rateDead: 5.5, rateCentre: 1.5, rateRope: 1.1,
   stepExcess: 720,
   topBase: 1520, topStart: 1150, topSlope: 3, topCap: 830,
-  bottom: 330, sealGateBelowRoof: 90,
+  // bottom 500 (2026-12-31): 390x844の縦長画面では
+  // 見える高さ約1471に対し下限F+330が効き、工房の
+  // 地面に立つ狐の中心が画面76%へ押し下げられて
+  // まとめ買い札 (上端約71%) の裏に全身が隠れた。
+  // 下限を500へ下げると狐の足が画面66%で札より上に
+  // 来る。通常幅では下限が効かず見え方は不変で、
+  // 次の階の屋根 (F+888) は映らない
+  bottom: 500, sealGateBelowRoof: 90,
   anticipationH: 1400, climbEastCap: 1750,
 } as const;
 export const cameraParamsForFloor = (_floor: number) =>
@@ -10602,10 +10609,17 @@ export function buildWorld(): Scene {
       // tops out near 830, short of the landing, while
       // the glide flare's slalom between the lips only
       // widens. The lips still bonk a kick climb.
+      // 唇の間の溝を広げる (2026-12-31): 溝44pxは狐34pxに
+      // 対し片側5pxしかなく、反応が4フレーム遅れた手は
+      // 棘に触れて落ち続けた (techgate lap5 6/7到達)。
+      // 両側の唇を6pxずつ短くして溝56px (片側11px) に
+      // する。中心1434・上面・棘の高さは不変で、壁キック
+      // 登りを頭で止める役目はそのまま (滑空なし探索で
+      // 未到達を再確認する)
       for (const lip of [
-        { x: 1348, top: 570, w: 64 },
-        { x: 1348, top: 450, w: 64 },
-        { x: 1456, top: 720, w: 64 }, { x: 1456, top: 480, w: 64 },
+        { x: 1348, top: 570, w: 58 },
+        { x: 1348, top: 450, w: 58 },
+        { x: 1462, top: 720, w: 58 }, { x: 1462, top: 480, w: 58 },
       ]) {
         // 唇は厚い石材にする (2026-12-28 検査7巡目):
         // 薄い煉瓦22pxでは「両端とも棘へ落ちる棚」に
@@ -12491,7 +12505,7 @@ private bubbleCache: {
       done: false, ok: false, stuck: null, recovered: [], recoveries: 0,
       floors, events: [0], eventLabels: ["開始"], coinEvents: [0],
       wi: 0, rel: 0, held: false, dashed: false,
-      nextWall: "east", sub: 0,
+      nextWall: "east", sub: 0, flare: false,
       stepPattern: pattern, stepIdx: 0,
       stepDt: pattern[0] as number,
       anchorX: this.px, anchorY: this.py, anchorT: 0,
@@ -13790,15 +13804,32 @@ private bubbleCache: {
         }
         else if (h < 905) {
           // slalom flare up the slot between the fin lips
-          // (west, ending 1412) and the column lips (east,
-          // starting 1456): hold the slot centre 1434 the
+          // (west, ending 1406) and the column lips (east,
+          // starting 1462): hold the slot centre 1434 the
           // whole climb (2026-12-27: the old alternating
           // line crossed the lowered west lip's spike band
           // at 570 and died every attempt)
           const tx = 1434;
-          jump = (cx < 1330 && h < 365) || Math.abs(cx - tx) < 12;
+          // 上昇は押し続ける (2026-12-31): 中心±12pxの間だけ
+          // ↑を押すと溝を横切る間に押し切れず沈む。溝に
+          // 入ったら着地棚まで押し続け、唇の下で止まったら
+          // 離して溝へ戻る (sim/techgate-sim.ts lap5と同形)
+          if (cx > 1416 && cx < 1452 && h > 300 && h < 860) a.flare = true;
+          if (h > 885 || cx < 1348 || cx > 1520) a.flare = false;
+          jump = (cx < 1330 && h < 365) || a.flare;
           left = cx > tx + 2;
           right = cx < tx - 2;
+          if (cx > 1446 && h >= 380 && h < 460) {
+            jump = false; down = true; left = true; right = false; a.flare = false;
+          }
+          if (cx > 1452 && h < 380) {
+            jump = true; down = false; left = true; right = false;
+          }
+          if (a.flare && Math.abs(this.vy) < 5 && h > 300 && h < 500 &&
+              (cx < 1416 || cx > 1452)) {
+            a.flare = false; jump = false; down = true;
+            left = cx > tx; right = cx < tx;
+          }
           // glide dash climbs paid from the dive bank:
           // spend it in the slot between lips, only while
           // the bank can pay (an empty-bank dash borrows a
