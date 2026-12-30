@@ -1,0 +1,37 @@
+{
+ "packet": "kart-viewpoint-white-2026-12-30",
+ "date_jst": "2026-12-31 00:xx",
+ "issue": "星屑グランプリ全コース・全画質で視点が前の高く遠い構図か、背景真っ白なし・相手巨大なしかを実画面で判定し、ずれていれば前の構図へ戻す",
+ "found": "通常幅で全5コース（星屑・翡翠・蒼氷・港町・山岳）の開始直後・走行中を開き、前の高く遠い構図・色のある空・通常寸法の相手を確認。ただし翡翠渓谷の初回開始直後1画面で自車が画面幅約16%まで巨大化し相手も大きく見えた（desktop-emerald-start-huge-before.png）。再開時は正常（自車約8%）。投影の縦横比を描画バッファ比で決めていたため、バッファが窓・画質切替に追いつく前のコマで構図が崩れる経路と判断した",
+ "fix": "client/src/race3d.ts: 投影の縦横比を表示比（clientWidth/clientHeight）で決める。カメラ位置（1220後方・高さ+15.5）・狙い（10前方・俯角tan0.187）・FOV64固定は不変で、新しい構図は作っていない",
+ "screens_opened_by_me": [
+  "desktop-stardust-start/racing（前の構図・青空・相手通常寸法）",
+  "desktop-stardust-light/normal-glide/high/max4k（画質を切り替えても構図不変・真っ白なし）",
+  "desktop-emerald-start-huge-before（巨大化を発見）→ desktop-emerald-start-restart/racing（正常）",
+  "desktop-ice-start/driving（淡い青空と雪原・真っ白な空ではない）",
+  "desktop-port-start/driving（夕焼け空）",
+  "desktop-summit-start/driving（夜空）",
+  "390-title（決闘・転生漏れなし）/390-summit-start/driving",
+  "desktop-stardust-start-fixed（修正後ビルドで開き直し、前の構図）"
+ ],
+ "screens_dir": "evidence/kart-viewpoint-white-2026-12-30-screens/",
+ "measurements": "全コース開始位置カメラ距離30.4〜30.5・高さ差15.6〜15.8・周回最小距離28.6〜30.1。空の色は星屑#2e4470/#5f7fae・翡翠#2f6fb4/#6fa8d8・蒼氷#6f9cc4/#a3c2da・港町#46588c/#8a7fa8・山岳#141f3a/#2c3d63で真っ白なし",
+ "sims": [
+  "kart-viewpoint-white-2026-12-30-sim ALL PASS 22件（壊した入力: 近いカメラ・白い空・バッファ比で赤）",
+  "kart-camera-sim ALL PASS",
+  "core kart PASS（run-checks.py core --category kart）"
+ ],
+ "ai_inspection": "9社へ同時依頼し実質応答はGroq・Cohereの2社（巨大化・白化経路なし、表示比変更の副作用は軽微と判定）。Cloudflare・NVIDIAは5バイト、Gemini・OpenRouter・SambaNova・Z.ai・SiliconFlowはexit=1。検査AI5社は未達",
+ "push": "My Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpush（app.db・deploy/.env除外）: sim 1d84573、race3d cf790e1",
+ "invariants": "経済定数・価格・配当・セーブ形式は不変。ユーザーの実セーブは触っていない（コース開放は監査用サンドボックスのチート）",
+ "unverified": [
+  "ユーザーの実セーブそのもの",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "検査AI5社応答",
+  "ドリフト中の持続画面（キー単打では溜め画面を固定できず、走行中画面で代替）"
+ ],
+ "scoring": "採点はしない。全カテゴリ100点は名乗らない"
+}
