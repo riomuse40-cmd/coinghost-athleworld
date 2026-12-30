@@ -1,0 +1,33 @@
+{
+ "packet": "main-inspection-round85-2026-12-29",
+ "date": "2026-12-30",
+ "category": "main",
+ "spec": "SPEC-2026-12-24.3",
+ "fix": "メインのキーボードのみ操作・フォーカス可視を是正。(1)全操作要素に:focus-visible金の3px輪郭。(2)設定・地図・店・案内広場・ロッカー・手引き・ポーズ・オンライン・取引所の窓にdata-cg-panelを付け、キーボードで開いた窓は中へフォーカス移動、Tab/Shift+Tabは窓内循環（後ろのタイトル/HUDへ抜けない）、閉じたら開いたボタンへフォーカス復帰（実画面で一度消失を確認し、開いたボタンの捕捉とラベル再検索で直して再撮影）。(3)Escで手引き・ロッカー・案内広場も閉じる。(4)ボタンにフォーカス中のSpaceはジャンプでなくボタン決定、Shift+TabのShiftはダッシュにしない、selectは矢印キーを奪わない。(5)マウス/タッチのクリック後はボタンをblurしSpace/Shiftをゲームキーに戻す。(6)Enter長押しの自動リピートclickを全メイン窓で止め二重購入を防ぐ。経済定数・価格・配当・セーブ形式不変（周回基礎27枚・影狐55%・祭壇3,000万×7/Lv）。",
+ "sim": "sim85 41 PASS / 0 FAIL（フォーカス輪郭・窓9種の印・Tab循環・復帰・Esc・キー競合・壊した入力で赤）。変異（button:focus-visibleを外す）でFAILの赤確認後に復元し緑。core main PASS（--changed付き、full未実行、条件緩和・assert削除・対象除外なし）。",
+ "screens_opened_by_builder": [
+  "通常幅 タイトル Tab移動で設定ボタンに金のフォーカス輪（決闘・転生漏れなし）",
+  "通常幅 設定 Enterで開き閉じるボタンにフォーカス輪",
+  "通常幅 タイトル Escで設定を閉じた後のTabがコードを書き出すへ（設定へ復帰済み）",
+  "通常幅 1階工房 所持150枚・決闘入口なし（未発見）",
+  "通常幅 地図 Mキーで開き先頭ボタンにフォーカス輪、Escで閉じた",
+  "通常幅 ポーズ Pキーで開き先頭ボタンにフォーカス輪、Escで閉じた",
+  "390幅 タイトル新規（決闘・転生漏れなし）"
+ ],
+ "unverified": [
+  "店・案内広場・ロッカー・手引き・オンライン・取引所のキーボード開閉実画面（新規状態では店未開放・入口未到達）",
+  "Space決定・Shift+Tab・Enter長押しそのものの実画面",
+  "実セーブ",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定"
+ ],
+ "inspection_ai": "6経路試行し実質2社応答（Groq×4経路・Cohere、Cloudflareは本文なしNone）。検査AI5社は未達（未達と明記）。",
+ "stage_ai": "3経路試行し3社応答（NVIDIA・Cohere・Cloudflare、全社「新規ステージ案は不要」）。ステージ案3社は応答あり。採用案なし。",
+ "publish": "本体3ファイル・sim1本・evidence（AI記録20点・実画面7枚）をMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpush commit 723ddab（app.db・deploy/.env除外）。配信JS index-smjp9qqq.js→index-g6dnx2dk.js（data-cg-panel含有）・配信CSS index-abykyscg.css（button:focus-visible金の3px輪郭含有）・トップ200・/healthz 200 ok:trueを実物確認。",
+ "note": "採点はしていない。全カテゴリ100点は名乗らない。"
+}
