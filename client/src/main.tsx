@@ -39,7 +39,7 @@ class ErrorBoundary extends Component<
         }}
       >
         <div>
-          <p style={{ fontSize: 20, fontWeight: 900, lineHeight: 1.6 }}>
+          <p style={{ fontSize: "1.25rem", fontWeight: 900, lineHeight: 1.6 }}>
             画面の表示でつまずいたよ。
             <br />
             セーブは消えていないから、開き直してね。
@@ -48,7 +48,7 @@ class ErrorBoundary extends Component<
             type="button"
             onClick={() => window.location.reload()}
             style={{
-              marginTop: 18, padding: "12px 28px", fontSize: 18,
+              marginTop: 18, padding: "12px 28px", fontSize: "1.125rem",
               fontWeight: 900, color: "#fff8e1",
               background: "#6e5510", border: "1px solid #e3c565",
               borderRadius: 999, cursor: "pointer",

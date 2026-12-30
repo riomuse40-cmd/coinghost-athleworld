@@ -384,7 +384,7 @@
      never clip its top edge out of scroll reach. */
   .cg-title-wrap { align-items: flex-start; }
   .cg-title-panel { margin-top: 0; margin-bottom: 0; padding-top: 10px; padding-bottom: 10px; }
-  .cg-title-name { font-size: 26px; line-height: 1.12; }
+  .cg-title-name { font-size: 1.625rem; line-height: 1.12; }
   .cg-title-flow { margin-top: 8px; }
   .cg-title-flow > div { padding-top: 4px; padding-bottom: 4px; }
   .cg-title-start { margin-top: 10px; padding-top: 10px; padding-bottom: 10px; }
@@ -395,7 +395,7 @@
   .cg-hud-top button { height: 2rem; }
   /* gamble hall / play plaza / duel sheets: compress
      headings and outer padding, keep every control */
-  .cg-short-panel h2 { font-size: 19px; }
+  .cg-short-panel h2 { font-size: 1.1875rem; }
   .cg-short-inner { padding-top: 6px; padding-bottom: 10px; }
   /* touch keys shrink toward the bottom edge so the
      workshop rows and the fox stay visible at ~590px;
@@ -421,16 +421,16 @@
   .cg-duel-tabs > button { padding-top: 5px; padding-bottom: 5px; }
   .cg-duel-scroll { padding: 10px 14px 14px; }
   .cg-play-entries { margin-top: 8px; gap: 6px; }
-  .cg-play-entries > button { padding: 7px 10px; font-size: 16px; }
+  .cg-play-entries > button { padding: 7px 10px; font-size: 1rem; }
   .cg-play-entries > button > span {
     display: -webkit-box;
     -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .cg-play-cats { margin-top: 8px; gap: 5px; }
-  .cg-play-cats > button { padding: 4px 10px; font-size: 14px; }
+  .cg-play-cats > button { padding: 4px 10px; font-size: 0.875rem; }
   .cg-play-kinds { gap: 5px; }
   /* cg-short590-1027: measured at 390x590. The hall
      objective ran to seven lines (info bottom 284px),
@@ -451,13 +451,13 @@
        hard height cap keep three lines honest even where
        line-clamp alone does not bite, and compact tech
        chips wrap two to a row instead of five rows. */
-    font-size: 14px;
+    font-size: 0.875rem;
     max-height: 4.15em;
   }
   .cg-tech-chips { gap: 3px; }
   .cg-tech-chips > button {
     padding: 2px 7px;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .cg-hud-timer { white-space: nowrap; }
   .cg-hud-timerbar { width: 2.5rem; }
@@ -467,11 +467,11 @@
      plus the close bar left only ~180px of scroll at
      590px, so the weapon-rule row sat under the close
      bar's fold; compress the head and close bar only */
-  .cg-duel-head .font-display { font-size: 20px; }
+  .cg-duel-head .font-display { font-size: 1.25rem; }
   .cg-duel-note {
     margin-top: 6px;
     padding: 6px 10px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     line-height: 1.45;
   }
   .cg-duel-close { padding: 0 14px 10px; }
@@ -487,7 +487,7 @@
      shorter screens/summary bring the next cabinets'
      names and screens into view without shrinking text */
   .cg-gamble-summary { padding-top: 8px; padding-bottom: 8px; }
-  .cg-gamble-prompt { margin-top: 8px; font-size: 17px; }
+  .cg-gamble-prompt { margin-top: 8px; font-size: 1.0625rem; }
   .cg-cabinet-screen { height: 4.5rem; }
 }
 
