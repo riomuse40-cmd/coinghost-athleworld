@@ -917,13 +917,18 @@ export const Actions = {
             slot,
             exists: !!row,
             updatedAt: row ? row.updatedAt : null,
-            coins: save ? num(save, "coins") : 0,
-            coinExp: save ? num(save, "coinExp") : 0,
-            rebirths: save ? num(save, "rebirths") : 0,
+            // cg-settings-malformed-1231: a malformed save
+            // document must not hand the settings slot row
+            // a negative purse or a 1e308 coin exponent
+            coins: save ? Math.max(0, num(save, "coins")) : 0,
+            coinExp: save
+              ? Math.min(1_000_000, Math.max(0, num(save, "coinExp")))
+              : 0,
+            rebirths: save ? Math.max(0, num(save, "rebirths")) : 0,
             cleared: save && Array.isArray(save.cleared)
               ? save.cleared.length : 0,
             crown: !!(save && save.crown),
-            recordGen: save ? num(save, "recordGen") : 0,
+            recordGen: save ? Math.max(0, num(save, "recordGen")) : 0,
           };
         }),
       };
