@@ -1,0 +1,20 @@
+{
+ "packet": "main-lap-worst-segment-2026-12-31",
+ "date_jst": "2026-12-31 07:33-08:00",
+ "issue": "周回アスレ全階の同入力継続・無操作待ちの最悪区間を数値で特定し作り替える。前スライス kart-drift-sustained-2026-12-31 のevidenceを hidden_files/evidence/ へ補う",
+ "found": "最悪は5Fリフト乗りっぱなし carried1.13秒、次が4Fリフト carried1.08秒、その次が7F入口からバネまでの平地 mono1.02秒（入口からバネまで走るだけ）。他階入口mono 1F0.42/2F0.60/3F0.60/4F0.67/5F0.37/6F0.82、2F渡し雲最悪位相mono0.72、6F煙突ロープmono0.25。1F全周のmono1.43秒は門前の工房接近を含む区間のため周回コース代表区間の最悪判定から理由を明記して除外",
+ "fix": "リフト(4F・5F共通): 基礎上昇 dt/1.25→dt/0.9、漕ぎの勢い +0.16→+0.22、乗り込んだ最初の1回だけ漕ぎ方を知らせる通知を追加（携帯キー操作でも読めるよう Shiftキー／ダッシュボタン 併記）。7F入口からバネまでの平地に跳び越え壁1つ(x940 高さ80px、通常跳躍187pxで越えられ失敗しても地面へ落ちてバネへ歩けるだけ。二段ジャンプ持ちは元々バネを省いて雲棚へ跳べるため近道は増えない)。撮影用一時パネルCGSHOTは撮影後に全削除し client/src内0件・配信JS内0件を確認",
+ "measurements": "変更後(sim実キー操縦60fps): 5Fリフト乗りっぱなし0.83秒 carried0.82秒(旧1.13)/漕ぎ0.23秒、4F乗りっぱなし0.80秒 carried0.78秒(旧1.08)/漕ぎ0.22秒、7F入口→バネ1.02秒で区間時間不変 mono0.62秒(旧1.02)。全階代表区間の最悪単調・待ち0.84秒で旧最悪1.13秒未満。1F全周5.55秒・付与36枚(開始150→186、基礎27+速度ボーナス一括付与)。周回基礎付与表 1F27/2F405/3F1800/4F10500/5F33000/6F90000/7F60000 と影狐1周 10/149/660/3850/12100/33000/22000 は変更前後で不変。壊した入力(旧carried1.13・旧7F mono1.02・7F跳ばず右押しっぱなしで完走不可)で判定が赤になることを確認",
+ "sims": "sim/main-lap-worst-segment-2026-12-31-sim.ts ALL PASS（核心回帰: 新規150枚・1F周回基礎27枚一括付与・表示価格=支払い・まとめ買い見積=支払い を含む）。関係sim main-athletic-fun-wait-idle-2026-12-30 / main-climb-lap-fun-2026-12-31 とも ALL PASS（全階入口で開始直後に死なない・死亡0を含む）。core検査: run-checks.py core --category main --changed client/src/App.tsx client/src/game.ts PASS 265.4秒（full未実行）",
+ "screens_opened_by_me": [
+  "390幅 タイトル→塔へ入る→1階工房（狐が見え、ショップは？？？で未開放、決闘・転生漏れなし）evidence/main-lap-worst-segment-2026-12-31-screens/390-1f-workshop.png",
+  "390幅 5F紫苑の回廊リフト上端（狐がリフトの上に見えた。漕ぎ案内通知は画面で確認できていない）390-5f-lift.png",
+  "390幅 7F星屑の秘回廊入口（狐の右に跳び越え壁、さらに右にバネ）390-7f-hurdle.png",
+  "通常幅 5F紫苑の回廊リフト上端（狐全体が見えた）desktop-5f-lift.png",
+  "通常幅 タイトル画面"
+ ],
+ "inspection_ai": "9社依頼（NVIDIA/SiliconFlow/Groq/Cohere/Cloudflare/Gemini/SambaNova/OpenRouter/Z.ai）。実質応答4社（Cohere/Gemini/Groq/Cloudflare、いずれも失点なし）。5社未達（NVIDIA空応答、SiliconFlow/SambaNova/OpenRouter/Z.aiはエラー）。5社未達は未達として記録し完了扱いにしない",
+ "publish": "My Dev Tools経由push commit 29399d2eba9f798b85d481932b2d59b382593de3（client/src/game.ts+sim、app.db・deploy/.env除外）。配信JS index-b8rfma08.js→index-1gcq8r94.js、トップ200・/healthz 200 ok:true、配信JS内 CGSHOT/還元率/チー牛/大聖堂 0件・777倍あり・リフト漕ぎ案内文ありを実物確認",
+ "invariants": "経済定数・価格・配当・セーブ形式不変（周回基礎27枚・影狐55%不変）。実セーブ未接触、セーブ削除なし。カート視点・カメラ下限500・探索分岐構造不変。無駄な足場・近道・技ゲート破壊なし、開始直後死亡なし、新規状態で決闘・転生漏れなし、還元率表示なし",
+ "unverified": "実セーブそのもの・実機FPS・手触り・ドパ・390x590実寸・実2台・4K実表示・検査AI5社・漕ぎ案内通知の実画面表示・面白さ最終判定は未確認で完了扱いにしない。全カテゴリ100点は名乗らない。採点していない"
+}
