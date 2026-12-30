@@ -2453,7 +2453,7 @@ export class Race3D {
     // whole view up and down （気持ち悪い）. One source,
     // slow smoothing, and the look height is steadier
     // than the kart's own bounce.
-    const camYTarget = cf.y + 15.5 + p.height * 2.2;
+    const camYTarget = cf.y + 15.5 + p.height * 5.6;
     if (!Number.isFinite(this.camY) ||
         Math.abs(camYTarget - this.camY) > 60)
       this.camY = camYTarget;
@@ -2497,7 +2497,7 @@ export class Race3D {
     const lookHd = Math.hypot(lookX - camPos[0], lookZ - camPos[2]);
     const lookPos: V3 = [
       lookX,
-      this.camY - 0.187 * lookHd + p.height * 1.4,
+      this.camY - 0.187 * lookHd + p.height * 4.6,
       lookZ,
     ];
     // horizon stays level: no camera roll, ever

@@ -1,7 +1,8 @@
 // 探索分岐入口の読みやすさ (2026-12-27,
 // SPEC-2026-12-24.2, packet
 // main-explore-entrance-readable-2026-12-27)。
-// 全階・全区間の分岐入口（entry x0+300）で、上の道の
+// 全階・全区間の分岐入口（entry x0+840。2026-12-30
+// 入口1本道化で分岐は540px東へ、相対形は不変）で、上の道の
 // 石段と最初の棚、下の地面の道（最初の棚の下を狐が
 // 通れるすき間）が通常幅1240・390幅680の両方で
 // 一画面に同時に入ることを数値で判定する。
@@ -29,19 +30,20 @@ const gameSrc = readFileSync("client/src/game.ts", "utf8");
     `1280=${vw(1280, 800)} 390=${vw(390, 844)}`);
 }
 
-// 入口判定: 狐は入口（x0+300）に立ち、通常幅は
+// 入口判定: 狐は入口（entry x0+840）に立ち、通常幅は
 // 西528〜東672、390幅は西268〜東412が見える。
 // 上の道の石段2段と最初の棚が全体入り、下の道は
 // 最初の棚の下（すき間>狐44）を東へ抜けること。
 type Sec = {
   floor: number; index: number; x0: number; x1: number;
+  entry: [number, number];
   fork: [number, number, number][];
   branch: [number, number, number, string][];
   returnLane: [number, number, number, string][];
 };
 function entranceReadable(sec: Sec, west: number,
   east: number): boolean {
-  const cx = sec.x0 + 300;
+  const cx = sec.entry[0];
   const branch = [...sec.branch].sort((a, b) => a[0] - b[0]);
   const b0 = branch[0];
   if (!b0) return false;
@@ -77,15 +79,15 @@ for (let id = 1; id <= 8; id++) {
     const b1 = lane[1] as [number, number, number, string];
     check(`${id}F 区間${sec.index + 1} 通常幅で分岐2方向と最初の棚が同時に見える`,
       entranceReadable(sec, 528, 672) &&
-      b1[0] < sec.x0 + 300 + 672,
+      b1[0] < sec.entry[0] + 672,
       `first=${b0[0] - sec.x0},h${b0[1]},w${b0[2]} ` +
-      `dist=${b0[0] - (sec.x0 + 300)} second=${b1[0] - sec.x0} ` +
+      `dist=${b0[0] - sec.entry[0]} second=${b1[0] - sec.x0} ` +
       `fork=${JSON.stringify(sec.fork.map(
         ([x, h, w]) => [x - sec.x0, h, w]))}`);
     check(`${id}F 区間${sec.index + 1} 390幅でも分岐と最初の棚が見える`,
       entranceReadable(sec, 268, 412),
       `first=${b0[0] - sec.x0},h${b0[1]},w${b0[2]} ` +
-      `eastEdge=${sec.x0 + 300 + 412 - sec.x0}`);
+      `eastEdge=${sec.entry[0] + 412 - sec.x0}`);
     // 技の壁の帯（区間1の2600〜5200）に棚を入れていない
     if (sec.index === 0 && id <= 6) {
       const east = Math.max(...branch.map((s) => s[0] + s[2]));

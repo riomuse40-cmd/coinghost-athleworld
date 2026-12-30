@@ -7627,15 +7627,15 @@ export interface ExploreSectionDef {
   // chimney stands at the fork point).
   fork: [number, number, number][];
   // 洞窟の岩 (2026-12-30): [x, topH, bottomH, w] solid
-  // rock — ceiling slabs with shaft gaps, hanging pillars
-  // the branch lane threads between, and chamber walls
-  // around the dead-end spur. The ground road always
-  // passes under every piece (bottomH >= 300 on walls,
-  // >= 620 where it crosses the road), the entrance fork
-  // stays open to the sky so both ways and the first
-  // shelf read in one screen, and no piece stands in a
-  // shelf's jump arc: ceilings clear the highest shelf
-  // by 300+, pillars hang in the gaps between shelves.
+  // rock — the single-path entrance tunnel west of the
+  // fork, a stepped ceiling running the whole section
+  // east of it, stalactite teeth, and chamber walls
+  // around the dead-end spur and the lookout. The
+  // ground road always passes under every piece
+  // (bottomH >= 235 in the tunnels, >= 300 elsewhere),
+  // ceilings clear the highest shelf they cross by
+  // 380px+, and at the fork both ways and the first
+  // shelf read in one screen under the stepped rock.
   cave: [number, number, number, number][];
   deadEnd: ExploreShelf[];
   returnLane: ExploreShelf[];
@@ -7686,6 +7686,15 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
     0: [0, 0, 0, 0], 1: [1, 2, -8, 6],
     2: [-2, -3, 10, -6], 3: [0, 1, -12, 10],
   };
+  // 入口は1本道 (2026-12-30 user: 入り口は1本道で
+  // そこを進むと分岐して広がる): every fork sits 540px
+  // east of where it stood, and the ground west of it is
+  // a single cave tunnel (see the cave block below).
+  // The fork's own geometry — steps, first shelf 390/85
+  // from the old origin, entrance reading — is unchanged,
+  // only translated east, so both ways and the first
+  // shelf still read in one screen at the fork.
+  const FORK_SHIFT = 540;
   const forkFor = (id: number, index: number,
     x0: number): [number, number, number][] => {
     const b = forkBase[id] as [number, number, number, number];
@@ -7726,12 +7735,12 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // or under h210 and ends west of 2300, well
         // west of the gate wall at 3600, so the gate
         // band stays bare and no branch hops the gate.
-        fork = forkFor(id, index, 0);
+        fork = forkFor(id, index, FORK_SHIFT);
         if (id >= 7) {
           // no technique gate: an open shelf lane the
           // whole way, rising and falling
           branch = [
-            sh(390, 85, Math.min(st.w, 240)),
+            sh(390 + FORK_SHIFT, 85, Math.min(st.w, 240)),
             // 入口の次の棚 (2026-12-27): 帰り棚として
             // 置かれていた660/930の棚は、入口画面で
             // 上の道が読めるための接近棚として分岐側へ
@@ -7740,7 +7749,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             // 7Fは滑空の下り、8Fはロープの登りで緩急を分ける
             // (2026-12-28: 両階同じ棚列だった)
             ...(id === 7 ? [
-              sh(660, 200, 320), sh(930, 310, 260),
+              sh(660 + FORK_SHIFT, 200, 320), sh(930 + FORK_SHIFT, 310, 260),
               sh(2050, 240, st.w), sh(2350, 360, Math.round(st.w * 0.72)),
               sh(2650, 230, Math.round(st.w * 0.9)),
               sh(2950, 390, Math.round(st.w * 1.12)),
@@ -7750,7 +7759,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
               sh(3250, 250, st.w), sh(3600, 410, Math.round(st.w * 0.72)),
               sh(3850, 280, Math.round(st.w * 1.08)),
             ] : [
-              sh(660, 180, 280), sh(930, 270, 320),
+              sh(660 + FORK_SHIFT, 180, 280), sh(930 + FORK_SHIFT, 270, 320),
               sh(2050, 200, st.w), sh(2350, 330, Math.round(st.w * 0.84)),
               sh(2650, 260, Math.round(st.w * 0.78)),
               sh(2950, 370, Math.round(st.w * 1.04)),
@@ -7780,10 +7789,10 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           };
           const ap = approach[id] as [number, number, number];
           branch = [
-            sh(390, 85, bw),
-            sh(660, ap[0], Math.round(bw * 0.85)),
-            sh(930, ap[1], bw),
-            sh(1200, ap[2], Math.round(bw * 0.8)),
+            sh(390 + FORK_SHIFT, 85, bw),
+            sh(660 + FORK_SHIFT, ap[0], Math.round(bw * 0.85)),
+            sh(930 + FORK_SHIFT, ap[1], bw),
+            sh(1200 + FORK_SHIFT, ap[2], Math.round(bw * 0.8)),
           ];
           // 台座の先の下り棚は置かない (2026-12-27
           // 無駄地形検査): 地面の道がそのまま東へ続くので、
@@ -7901,7 +7910,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // 6F section 3 opens inside its chimney (walls at
         // 11800/11932), so no steps stand there.
         fork = id === 6 && index === 2 ? [] :
-          forkFor(id, index, x0);
+          forkFor(id, index, x0 + FORK_SHIFT);
         // 入口2枚目の緩急 (2026-12-28 4巡目): 2枚目が
         // 全24区間で660/245の同一配置だったため、入口の
         // 跳びが毎回間隔30px・上昇160pxで同じだった
@@ -7951,12 +7960,12 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           7: [1.12, 1, 0.88], 8: [0.94, 1.09, 0.97],
         };
         branch = [
-          sh(x0 + 390, 85, bw),
-          sh(x0 + e2x, e2h, e2w),
-          sh(x0 + bx[0], bh[0], Math.round(bw * sw[0])),
-          sh(x0 + bx[1], bh[1], Math.round(bw * sw[1])),
-          sh(x0 + bx[2], bh[2], Math.round(bw * sw[2])),
-          sh(x0 + 1740,
+          sh(x0 + FORK_SHIFT + 390, 85, bw),
+          sh(x0 + FORK_SHIFT + e2x, e2h, e2w),
+          sh(x0 + FORK_SHIFT + bx[0], bh[0], Math.round(bw * sw[0])),
+          sh(x0 + FORK_SHIFT + bx[1], bh[1], Math.round(bw * sw[1])),
+          sh(x0 + FORK_SHIFT + bx[2], bh[2], Math.round(bw * sw[2])),
+          sh(x0 + FORK_SHIFT + 1740,
             (endH[id] as [number, number, number])[index - 1] as number,
             Math.round(bw *
               ((endW[id] as [number, number, number])[index - 1] as number))),
@@ -7980,30 +7989,30 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // 範囲で階の動きに合わせる。棚は増やさない。
         const retPos: Record<number,
           [[number, number], [number, number], [number, number]]> = {
-          1: [[2130, 600], [2100, 640], [2460, 360]],
-          2: [[2080, 560], [2060, 600], [2420, 320]],
+          1: [[2130, 600], [2060, 640], [2380, 360]],
+          2: [[2080, 560], [2060, 600], [2380, 320]],
           // 3F区間4の2枚目は2470/350まで: 2500/400では
           // 見晴らし階段の氷棚 (20880/520) へ間隔540pxで
           // 届き、階段1段目 (20760/270) が消せる無駄棚に
           // なった (五重検査simが検出)。2470なら間隔570px
-          3: [[2180, 640], [2140, 680], [2470, 350]],
-          4: [[2100, 540], [2080, 580], [2440, 300]],
-          5: [[2160, 620], [2120, 660], [2480, 380]],
-          6: [[2090, 580], [2070, 620], [2430, 340]],
+          3: [[2180, 640], [2060, 680], [2380, 350]],
+          4: [[2100, 540], [2060, 580], [2380, 300]],
+          5: [[2160, 620], [2060, 660], [2380, 380]],
+          6: [[2090, 580], [2060, 620], [2380, 340]],
           // 7F区間4は640/320 (2026-12-28 検査7巡目):
           // 700/420では1枚目を消しても最大落下が
           // 420→500pxにしかならず、下り棚が無駄判定に
           // 掛かった。落下を280/320/320に均す
-          7: [[2190, 660], [2150, 640], [2510, 320]],
-          8: [[2120, 520], [2090, 560], [2450, 280]],
+          7: [[2190, 660], [2060, 640], [2380, 320]],
+          8: [[2120, 520], [2060, 560], [2380, 280]],
         };
         const rp = retPos[id] as
           [[number, number], [number, number], [number, number]];
         returnLane = index === 1 ? [] :
-          index === 2 ? [sh(x0 + rp[0][0], rp[0][1],
+          index === 2 ? [sh(x0 + FORK_SHIFT + rp[0][0], rp[0][1],
             Math.round(bw * 0.95))] :
-          [sh(x0 + rp[1][0], rp[1][1], Math.round(bw * 0.9)),
-           sh(x0 + rp[2][0], rp[2][1], bw)];
+          [sh(x0 + FORK_SHIFT + rp[1][0], rp[1][1], Math.round(bw * 0.9)),
+           sh(x0 + FORK_SHIFT + rp[2][0], rp[2][1], bw)];
         steps = [];
         // 行き止まりの緩急 (2026-12-28): 全階同じ
         // 420→640→900だった棚列を階ごとに変える。
@@ -8060,72 +8069,129 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         }
       }
       // 洞窟化 (2026-12-30, user: 探索も真面目に洞窟
-      // みたいに複雑に作れ): the open shelf field becomes
-      // a cave — a rock ceiling with shaft gaps over the
-      // upper lane, hanging pillars the lane threads
-      // between, and a walled chamber around the dead-end
-      // spur whose only openings are the low west mouth
-      // (jump in over the road) and the shelf climb
-      // inside. Shapes vary by floor and section so no
-      // two chambers read alike; the fork entrance, the
-      // ground road home and every reward spot are
-      // untouched, and nothing here is a door or a spring.
+      // みたいに複雑に作れ / 密度をきつきつくらいまで /
+      // 入り口は1本道でそこを進むと分岐して広がる):
+      // the whole field is a cave, tight-packed. West of
+      // every fork the road is a single tunnel under a
+      // thick rock mass (underside h340, stalactites
+      // hanging to h235+); at the fork the ceiling steps
+      // up and the way spreads into the ground road and
+      // the branch lane. East of the fork a stepped rock
+      // ceiling runs the whole section in 600px slabs,
+      // each underside 380px+ over the highest shelf it
+      // crosses (480px+ over bare road), 380px thick, so
+      // the whole-map view reads as rock with chambers
+      // and tunnels cut through it, never as shelves
+      // floating in open sky. A stalactite tooth hangs
+      // from every slab where no shelf stands under it.
+      // The dead-end and lookout chambers keep their
+      // walls and ceilings inside the same rock. No new
+      // shelves: parallel shelves would be useless
+      // terrain, the rock itself is the density. The
+      // ground road passes under every piece (lowest
+      // underside h235 in the tunnels, h300+ elsewhere),
+      // so the way home is always walked. The technique
+      // gate band (2700..4400 on floors 1-6) carries no
+      // ceiling slab: a slab there could be roped or
+      // wall-kicked over the gate; the gate's own walls
+      // and the tunnel east of the pedestal frame it.
+      // Reward spots, prices and save keys are untouched.
       {
         const v = (id * 37 + index * 53) % 90; // 0..89 variation
+        const shelvesHere: ExploreShelf[] = [
+          ...branch, ...deadEnd, ...returnLane,
+          ...exploreTerrainOf(id).shelves.filter(
+            (sh2) => sh2[0] + sh2[2] > x0 && sh2[0] < x1),
+        ];
+        // stepped ceiling slabs from just east of the fork
+        // to the section's east end (section 1 stops at
+        // the gate band on floors 1-6; 7F/8F have no gate
+        // and their lane stays roofed to the next tunnel)
+        const ceilFrom = x0 + FORK_SHIFT + 240;
+        const ceilTo = index === 0
+          ? (id >= 7 ? 4400 : 2700)
+          : index === 3 ? 23380 : x1;
+        const slabs: [number, number, number, number][] = [];
+        for (let sx = ceilFrom; sx < ceilTo; sx += 600) {
+          const sw = Math.min(600, ceilTo - sx);
+          let topShelf = 0;
+          for (const [shx, shh, shw] of shelvesHere)
+            if (shx + shw > sx && shx < sx + sw)
+              topShelf = Math.max(topShelf, shh);
+          const under = Math.max(430, topShelf + 360) +
+            ((Math.round(sx / 600) * 37 + v) % 50);
+          // rock fills upward to h2400: the slab top is
+          // never a walkable bypass over the athletic
+          slabs.push([sx, 2400, under, sw]);
+          // one stalactite tooth per slab, only where no
+          // shelf stands under the tooth itself
+          for (const cand of [140, 300, 460]) {
+            const tx = sx + cand + (v % 40);
+            if (tx + 48 > sx + sw) continue;
+            if (shelvesHere.some(([shx, , shw]) =>
+              tx + 48 > shx && tx < shx + shw)) continue;
+            slabs.push([tx, under,
+              Math.max(300, under - 150 - (v % 50)), 48]);
+            break;
+          }
+        }
         if (index === 0) {
-          // cave mouth east of the pedestal only: the
-          // technique gate climb itself stays open to the
-          // sky (a ceiling over it caught the rope and
-          // glide climbs). 7F/8F teach no technique, so
-          // their open lane stays open and the cave
-          // starts at section 2.
-          cave = id >= 7 ? [
-            [4000, 1360, 1100 + v, 650],
-            [4070, 1100 + v, 760 + v, 64],
-          ] : [
-            [4550, 1360, 1100 + v, 650],
-            [4620, 1100 + v, 760 + v, 64],
+          // the field entrance: one tunnel, then the fork
+          cave = [
+            [0, 1020 + v, 340, FORK_SHIFT + 120],
+            [180, 340, 240, 54],
+            [430, 340, 255, 44],
+            ...slabs,
+          ];
+        } else if (index === 1) {
+          // tunnel from east of the pedestal (the pedestal
+          // itself stands in the tunnel mouth on 1-6F) to
+          // the fork, then the stepped ceiling and the
+          // dead-end chamber at the section's east end
+          const ceilB = 1560 + v;
+          cave = [
+            [4400, 1020 + v, 340, x0 + FORK_SHIFT + 60 - 4400],
+            [4850, 340, 242, 54],
+            [5500, 340, 258, 44],
+            ...slabs,
+            [11030, ceilB + 260, ceilB, 1066],
+            [11030, ceilB, 1040 + v, 36],
+            ...(id === 6 ? [] :
+              [[12060, ceilB, 1040 + ((v * 2) % 60), 36]] as
+                [number, number, number, number][]),
+            [11460 + v, ceilB, 1080 + ((v * 3) % 50), 56],
+          ];
+        } else if (index === 2) {
+          // short tunnel between the dead-end chamber's
+          // east wall and the fork (6F: east of its
+          // chimney), then ceiling, then the second
+          // dead-end chamber
+          const ceilB = 1560 + v;
+          cave = [
+            [12096, 1020 + v, 340, x0 + FORK_SHIFT + 96 - 12096],
+            [12230, 340, 250, 44],
+            ...slabs,
+            [16570, ceilB + 260, ceilB, 1056],
+            [16570, ceilB, 1040 + v, 36],
+            [17590, ceilB, 1040 + ((v * 2) % 60), 36],
+            [17000 + v, ceilB, 1080 + ((v * 3) % 50), 56],
           ];
         } else {
-          const ceilB = 1560 + v; // ceiling underside, past rope reach from the lane
+          // tunnel east of the second chamber, stepped
+          // ceiling over the branch and the lookout stair,
+          // the lookout chamber's walls inside the rock,
+          // and a low tunnel from the chamber to the far
+          // wall (the last slabs sit at h480 over the road)
+          const ceilB = 1560 + v;
           cave = [
-            // ceiling over the upper lane, shaft gap over
-            // the middle shelves, second slab over the end
-            // cave arch over the ground road east of the
-            // branch: the lane itself stays open to the sky
-            // (a ceiling over it caught the rope climb)
-            ...(index === 3 ? [] :
-              [[x0 + 2900, 1460, 1200 + v, 600]] as
-                [number, number, number, number][]),
-            // hanging pillars in the shelf gaps: the lane
-            // threads west pillar -> shaft -> east pillar
+            [17626, 1020 + v, 340, x0 + FORK_SHIFT + 66 - 17626],
+            [17900, 340, 245, 50],
+            ...slabs,
+            [20680, ceilB + 260, ceilB, 1256],
+            [20680, ceilB, 760 + v, 36],
+            [21900, ceilB, 780 + ((v * 2) % 50), 36],
+            [21150 + v, ceilB, 1240 + ((v * 3) % 50), 56],
           ];
-          if (index === 1 || index === 2) {
-            // dead-end chamber: ceiling + side walls with
-            // a low west mouth; the east wall is skipped
-            // where 6F's chimney already walls the spur
-            const dx0 = index === 1 ? 11030 : 16570;
-            const dx1 = index === 1 ? 12060 : 17590;
-            cave.push(
-              [dx0, ceilB + 260, ceilB, dx1 + 36 - dx0],
-              [dx0, ceilB, 760 + v, 36],
-            );
-            if (!(id === 6 && index === 1))
-              cave.push([dx1, ceilB, 760 + ((v * 2) % 60), 36]);
-            // stalactite over the chamber's middle shelf
-            cave.push([dx0 + 430 + v, ceilB,
-              1080 + ((v * 3) % 50), 56]);
-          }
-          if (index === 3) {
-            // lookout chamber: walls and ceiling around
-            // the final stair, low west mouth on the road
-            cave.push(
-              [20680, ceilB + 260, ceilB, 1256],
-              [20680, ceilB, 760 + v, 36],
-              [21900, ceilB, 780 + ((v * 2) % 50), 36],
-              [21150 + v, ceilB, 1240 + ((v * 3) % 50), 56],
-            );
-          }
         }
       }
       const rewardId = index === 0
@@ -8150,10 +8216,10 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         name: `${st.prefix}・${id >= 7 && index === 0
           ? "入口の区間" : suffix[index]}`,
         x0, x1, rewardId, rewardName,
-        entry: [x0 + 300, 300],
+        entry: [x0 + FORK_SHIFT + 300, 300],
         mid: [x0 + 2400, st.high],
         reward,
-        returnTo: [x0 + 300, 140],
+        returnTo: [x0 + FORK_SHIFT + 300, 140],
         branch, fork, cave, deadEnd, returnLane, steps, movers,
       });
     }
@@ -28285,6 +28351,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.bgPrevTheme?.motif ?? "", fadeQ,
       Math.round(blueA * 8), Math.round(drift * 4),
       Math.round(washAlpha * 8),
+      Math.round(this.caveBackdropAlpha() * 8),
     ].join("|");
     let bgDx = perfFlat ? 0 : -(this.camX - this.layerBgCamX) * 0.1;
     let bgDy = -(this.camY - this.layerBgCamY) * 0.04;
@@ -29796,7 +29863,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   // for パフォーマンス). Painting happens once; a frame pays
   // one or two blits and gets a real sky for it.
   private backdropTiles = new Map<string, HTMLCanvasElement>();
-  private backdropTile(theme: Theme): HTMLCanvasElement {
+  private backdropTile(theme: Theme, cave = false): HTMLCanvasElement {
     // cg-draw-parts-0506: a phone-width screen sampled a
     // 1600px backdrop every frame; 1024px covers it at
     // flat internal resolution with room to spare
@@ -29807,7 +29874,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       Math.max(0.6, this.lastDpr || 1) * 1.15;
     const tw2 = needPx <= 512 ? 512 : needPx <= 768 ? 768
       : needPx <= 1024 ? 1024 : 1600;
-    const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : this.light ? "lite" : "wash"}|${tw2}`;
+    const key = `${theme.motif}|${theme.skyTop}|${this.perf ? "perf" : this.light ? "lite" : "wash"}|${tw2}|${cave ? "cave" : "sky"}`;
     let tile = this.backdropTiles.get(key);
     if (tile) return tile;
     const [c, g] = makeCanvas(tw2, tw2 / 2);
@@ -29823,6 +29890,91 @@ if ((this.save.quality === "auto" || this.normal) &&
     sky.addColorStop(1, theme.flat);
     g.fillStyle = sky;
     g.fillRect(0, 0, 1024, 512);
+    if (cave) {
+      // 探索洞窟の奥壁 (2026-12-30): inside the eastern
+      // field the backdrop is the cave's back wall, not
+      // open sky — dark strata in the floor's jewel
+      // colour, arch silhouettes, stalactite teeth from
+      // the top and pale cracks. Painted once per theme
+      // like the sky tile; the frame pays the same blit.
+      // No sun, no moon, no mountains in here.
+      const wall = g.createLinearGradient(0, 0, 0, 512);
+      wall.addColorStop(0, blendHex(theme.deep, "#120d20", 0.45));
+      wall.addColorStop(0.55, blendHex(theme.deep, "#1d1530", 0.55));
+      wall.addColorStop(1, "#141021");
+      g.fillStyle = wall;
+      g.fillRect(0, 0, 1024, 512);
+      // strata bands, wavy and periodic over the tile
+      for (let band = 0; band < 7; band++) {
+        const by = 52 + band * 68;
+        g.fillStyle = band % 2
+          ? "rgba(0,0,0,0.20)" : hexA(theme.accent, 0.07);
+        g.beginPath();
+        g.moveTo(0, by);
+        for (let x = 0; x <= 1024; x += 64) {
+          const t = (x / 1024) * Math.PI * 2;
+          g.lineTo(x, by + Math.sin(t * 3 + band * 1.9) * 9 +
+            Math.sin(t * 7 + band) * 4);
+        }
+        g.lineTo(1024, by + 30);
+        g.lineTo(0, by + 30);
+        g.closePath(); g.fill();
+      }
+      // arch silhouettes: darker chambers behind the wall
+      for (let i = 0; i < 4; i++) {
+        const ax = i * 256 + 40 + rand(i * 31 + 7) * 60;
+        const aw = 150 + rand(i * 17 + 3) * 70;
+        const ah = 300 + rand(i * 13 + 5) * 130;
+        g.fillStyle = "rgba(6,4,14,0.42)";
+        g.beginPath();
+        g.moveTo(ax, 512);
+        g.lineTo(ax, 512 - ah + aw / 2);
+        g.arc(ax + aw / 2, 512 - ah + aw / 2, aw / 2,
+          Math.PI, 0);
+        g.lineTo(ax + aw, 512);
+        g.closePath(); g.fill();
+        g.strokeStyle = hexA(theme.trim, 0.07);
+        g.lineWidth = 3;
+        g.stroke();
+      }
+      // stalactite teeth from the top, wrapping the seam
+      g.fillStyle = blendHex(theme.deep, "#0d0a18", 0.5);
+      for (let i = 0; i < 22; i++) {
+        const tx = rand(i * 41 + 11) * 1024;
+        const tw3 = 22 + rand(i * 19 + 2) * 40;
+        const tl = 46 + rand(i * 23 + 6) * 130;
+        for (const wx of [tx - 1024, tx, tx + 1024]) {
+          g.beginPath();
+          g.moveTo(wx - tw3 / 2, 0);
+          g.lineTo(wx, tl);
+          g.lineTo(wx + tw3 / 2, 0);
+          g.closePath(); g.fill();
+        }
+      }
+      // pale cracks and a few lit motes in the dark
+      g.strokeStyle = "rgba(232,221,196,0.07)";
+      g.lineWidth = 2;
+      for (let i = 0; i < 14; i++) {
+        const cx0 = rand(i * 53 + 9) * 1024;
+        const cy0 = 60 + rand(i * 29 + 4) * 360;
+        g.beginPath();
+        g.moveTo(cx0, cy0);
+        g.lineTo(cx0 + 16 - rand(i * 7) * 32, cy0 + 44);
+        g.lineTo(cx0 + 6 - rand(i * 11) * 20, cy0 + 92);
+        g.stroke();
+      }
+      for (let i = 0; i < 36; i++) {
+        const mx = rand(i * 37 + 13) * 1024;
+        const my = 40 + rand(i * 43 + 8) * 420;
+        g.fillStyle = hexA(theme.trim, 0.10 + rand(i * 3) * 0.16);
+        g.beginPath();
+        g.arc(mx, my, 1.3 + rand(i * 5) * 1.8, 0, Math.PI * 2);
+        g.fill();
+      }
+      tile = c;
+      this.backdropTiles.set(key, tile);
+      return tile;
+    }
     // cg-one-sun-r25: the sun / moon is NOT baked into
     // this tile. The tile repeats sideways, so a baked
     // disc repeated with it — two suns on any window
@@ -29926,48 +30078,73 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.drawBackdropArea(x, y, w, h, cssH, theme);
     }
   }
+  // How deep inside the exploration cave the fox is:
+  // 0 in the workshop / east room, 1 from the first
+  // fork eastward. The backdrop melts from sky to cave
+  // back wall across the entrance tunnel, so entering
+  // the cave never pops the whole background.
+  private caveBackdropAlpha(): number {
+    if (this.inArena || this.inPractice) return 0;
+    const id = this.districtId;
+    if (id < 1 || id > 8) return 0;
+    const fieldX = this.px + PW / 2 - this.exploreStartX(id);
+    return Math.max(0, Math.min(1, (fieldX + 100) / 350));
+  }
   private drawBackdropArea(
     x: number, y: number, w: number, h: number,
     cssH: number, theme: Theme,
   ) {
     const ctx = this.ctx;
-    const tile = this.backdropTile(theme);
     const th = cssH + 48;
     const tw = th * 2;
     const ox = -mod(this.camX * 0.1, tw);
     const oy = -24 - mod(this.camY * 0.04, 24);
     const x1 = x + w, y1 = y + h;
     const startX = ox + Math.floor((x - ox) / tw) * tw;
-    for (let tx = startX; tx < x1; tx += tw) {
-      const dx = Math.max(x, tx);
-      const dw = Math.min(x1, tx + tw) - dx;
-      if (dw <= 0) continue;
-      const sx = ((dx - tx) / tw) * tile.width;
-      const sw = (dw / tw) * tile.width;
-      // top edge stretch, main band, bottom edge stretch
-      if (y < oy) {
-        const eh = Math.min(y1, oy) - y;
-        if (eh > 0)
-          ctx.drawImage(tile, sx, 0, sw, 2, dx, y, dw, eh);
-      }
-      const my = Math.max(y, oy);
-      const mh = Math.min(y1, oy + th) - my;
-      if (mh > 0)
-        ctx.drawImage(
-          tile,
-          sx, ((my - oy) / th) * tile.height,
-          sw, (mh / th) * tile.height,
-          dx, my, dw, mh,
-        );
-      if (y1 > oy + th) {
-        const by = Math.max(y, oy + th);
-        const bh = y1 - by;
-        if (bh > 0)
+    const blit = (tile: HTMLCanvasElement) => {
+      for (let tx = startX; tx < x1; tx += tw) {
+        const dx = Math.max(x, tx);
+        const dw = Math.min(x1, tx + tw) - dx;
+        if (dw <= 0) continue;
+        const sx = ((dx - tx) / tw) * tile.width;
+        const sw = (dw / tw) * tile.width;
+        // top edge stretch, main band, bottom edge stretch
+        if (y < oy) {
+          const eh = Math.min(y1, oy) - y;
+          if (eh > 0)
+            ctx.drawImage(tile, sx, 0, sw, 2, dx, y, dw, eh);
+        }
+        const my = Math.max(y, oy);
+        const mh = Math.min(y1, oy + th) - my;
+        if (mh > 0)
           ctx.drawImage(
-            tile, sx, tile.height - 2, sw, 2, dx, by, dw, bh);
+            tile,
+            sx, ((my - oy) / th) * tile.height,
+            sw, (mh / th) * tile.height,
+            dx, my, dw, mh,
+          );
+        if (y1 > oy + th) {
+          const by = Math.max(y, oy + th);
+          const bh = y1 - by;
+          if (bh > 0)
+            ctx.drawImage(
+              tile, sx, tile.height - 2, sw, 2, dx, by, dw, bh);
+        }
       }
+    };
+    const caveA = this.caveBackdropAlpha();
+    if (caveA < 1) {
+      blit(this.backdropTile(theme));
+      this.drawCelestial(x, y, w, h, cssH, theme);
     }
-    this.drawCelestial(x, y, w, h, cssH, theme);
+    if (caveA > 0) {
+      // the cave wall covers the sky (and the sun/moon
+      // with it) as the fox walks the entrance tunnel
+      ctx.save();
+      ctx.globalAlpha = caveA;
+      blit(this.backdropTile(theme, true));
+      ctx.restore();
+    }
   }
   // The one sun / moon (cg-one-sun-r25): painted once
   // over the repeating backdrop tile, at the tile's old
@@ -30059,6 +30236,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       }
     }
     ctx.globalAlpha = 1;
+    // inside the exploration cave only the dust motes
+    // drift; clouds, hills and birds stay outside
+    if (this.caveBackdropAlpha() > 0.5) return;
     // slow cloud bands crossing the view
     for (let i = 0; i < 6; i++) {
       const cx = mod(i * 317 - this.camX * 0.3 - t * (7 + i * 2.4), viewW + 460) - 230;

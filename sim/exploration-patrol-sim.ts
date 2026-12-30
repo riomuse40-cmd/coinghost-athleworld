@@ -191,6 +191,7 @@ function driveTo(
   let prevJump = false, tapQueued = false, tapCd = 32;
   let ropeRel = 0, ropeDone = false, dropCd = 0, retreatT = 0;
   let springLaunched = false, dropPhase = 0;
+  let shaftBestH = -1e9, shaftStuck = 0;
   const toward = Math.sign(targetX - (g.px + 17)) || 1;
   let bestScore = toward * (g.px + 17), noProgress = 0;
   for (let i = 0; i < 60 * maxSec; i++) {
@@ -227,9 +228,38 @@ function driveTo(
       !(westWall && eastWall) &&
       (targetX - cx) * dir > 300 &&
       h < F - aheadRopeWall.y - 10;
-    const inShaft = !ropeDone && ((westWall && eastWall &&
+    let inShaft = !ropeDone && ((westWall && eastWall &&
       (g.ropeAnchor || h < F - Math.min(westWall.y, eastWall.y) - 10)) ||
       loneWall || (g.ropeAnchor && aheadRopeWall));
+    // shaft escape (2026-12-27, main-sim-reds-after-fork):
+    // the 8F east walk springs onto a branch shelf row
+    // and ends up between two tall pillars at h~974,
+    // where this pilot re-threw the rope straight up,
+    // wound to ropeLen 64, released and re-threw at the
+    // same height forever (measured: cx fixed, h 972-977
+    // for the whole 240s). A player simply lets go and
+    // walks on; the ground route itself walks through in
+    // 67.4s with plain east+jump inputs, so this is pilot
+    // staleness, not terrain. If the shaft climb gains no
+    // height for six seconds, let go of the rope, mark
+    // the shaft done and hand steering back to the
+    // generic pilot. A real chimney climb gains height
+    // continuously and never trips this. The walk checks
+    // themselves (target, grounded, 240s) are unchanged.
+    if (inShaft) {
+      if (h > shaftBestH + 40) { shaftBestH = h; shaftStuck = 0; }
+      else if (++shaftStuck > 360) {
+        ropeDone = true; inShaft = false;
+        shaftStuck = 0; shaftBestH = -1e9;
+        if (g.ropeAnchor) {
+          const rel = () => step(g, {
+            left: toward < 0, right: toward > 0, attack: true,
+          });
+          if (ledger) watchGrants(g, ledger, rel); else rel();
+          continue;
+        }
+      }
+    } else { shaftStuck = 0; shaftBestH = -1e9; }
     if (inShaft) {
       const centerX = westWall && eastWall
         ? (westWall.x + westWall.w + eastWall.x) / 2
@@ -362,8 +392,13 @@ function driveTo(
     // came, drop to the ground route and approach again
     // underneath (hanging pillars end above head height)
     if (dropCd > 0) dropCd--;
+    // (2026-12-30 cave ceiling: the fox can end up standing
+    // on a ceiling slab at h~900 with tall rock on both
+    // sides; a player drops to the ground road there, so
+    // the pilot does too — the assertion is unchanged)
     if (noProgress > (springNear ? 600 : 360) && h > 80 &&
-        g.grounded && dropCd === 0 && !westWall && !eastWall) {
+        g.grounded && dropCd === 0 &&
+        (!westWall && !eastWall || h > 400)) {
       retreatT = 100; dropCd = 170; noProgress = 0; jumpHold = 0;
     }
     if (retreatT > 0) {
@@ -742,7 +777,11 @@ const appSrc = readFileSync("client/src/App.tsx", "utf8");
 
 // ---- reach: west segment, gate, whole east field ----
 const ledger: Grant[] = [];
-for (const f of FLOORS) {
+// PATROL_FLOORS=4,6 runs only those floors (default: all)
+const ONLY = (process.env.PATROL_FLOORS ?? "")
+  .split(",").map(Number).filter(Boolean);
+for (const f of FLOORS.filter(
+  (x) => !ONLY.length || ONLY.includes(x.id))) {
   const g = makeGame(ALL);
   const ped = world.pedestals.find((x: any) => x.floorId === f.id);
   const drop = G.EXPLORE_DROPS.find((d: any) => d.floor === f.id);

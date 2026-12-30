@@ -82,8 +82,31 @@ for (let id = 1; id <= 8; id++) {
   console.log(`${id}F 探索: 分岐棚${branch} 行き止まり${dead}` +
     ` 帰り棚${ret} 石段${fork} 地形表棚${terr.shelves.length}` +
     ` 浮き柱${terr.pillars.length} 移動棚${mv}`);
-  check(`${id}F 帰り棚0件 (帰りは地面の道)`, ret === 0,
-    `帰り棚${ret}`);
+  // 帰り棚の期待値更新 (2026-12-28 検査6巡目):
+  // 旧期待「帰り棚0件」は2巡目の作り直し前の仕様。
+  // 現行は頂上920pxからの降り道として区間3に1枚・
+  // 区間4に2枚 (区間1・2は0枚) で、枚数固定の単調さを
+  // 消すための形。0件要求を外す代わりに、枚数の正確な
+  // 並びと降り道の幾何 (落下量・間隔・最後の落下) を
+  // 要求するので、棚を足しても位置が崩れても赤になる。
+  const retCounts = secs.map((x: any) => x.returnLane.length);
+  check(`${id}F 下り棚は区間ごとに0/0/1/2枚`,
+    JSON.stringify(retCounts) === "[0,0,1,2]",
+    `帰り棚${ret} 並び=${retCounts.join("/")}`);
+  let retBad = 0;
+  for (const sec of secs.slice(1)) {
+    const peak = sec.branch[sec.branch.length - 1];
+    const seq = [peak, ...sec.returnLane];
+    for (let i = 1; i < seq.length; i++) {
+      const gap = seq[i][0] - (seq[i - 1][0] + seq[i - 1][2]);
+      const drop = seq[i - 1][1] - seq[i][1];
+      if (gap < 90 || gap > 240 || drop < 200 || drop > 420)
+        retBad++;
+    }
+    if (seq[seq.length - 1][1] < 260) retBad++;
+  }
+  check(`${id}F 下り棚の落下量・間隔が降り道の範囲`,
+    retBad === 0, `崩れ${retBad}件`);
   check(`${id}F 報酬のない区間4行き止まり0件`,
     (secs[3] as any).deadEnd.length === 0,
     `区間4行き止まり${(secs[3] as any).deadEnd.length}`);
@@ -94,11 +117,18 @@ for (let id = 1; id <= 8; id++) {
 }
 
 // ---------- (2) 到達可能性グラフで無駄を数える ----------
-// その階までに覚えた技での上昇・隙間の上限。分岐棚・石段・
-// 区間2/3行き止まり (強化石の階段) は正規ルートとして守り、
-// それ以外 (地形表棚) が消しても全報酬へ届くなら無駄。
+// その階までに覚えた技での上昇・隙間の上限。
+// 全棚無駄判定 (2026-12-28 検査7巡目): 下り棚も含めた
+// 全棚を対象に戻す。分岐棚・石段・行き止まり棚・下り棚・
+// 地形表棚のどれも対象外にしない。棚が無駄なのは、
+// 消しても (a) 全報酬へ届き、(b) 棚列の段差 (分岐・
+// 行き止まりの上昇450px以下・間隔200px以下、入口石段の
+// 上昇35px以下、入口棚と棚列の終端の位置) が保たれ、
+// (c) 頂上からの降り道の最大落下 (下り1枚の区間720px
+// 以下・2枚の区間520px以下) が保たれる場合だけ。
+// どの棚も、消すとどれかが崩れる形でなければ無駄。
 interface Node { id: string; x0: number; x1: number;
-  h: number; src: string }
+  h: number; src: string; sec: number }
 const RISE = [0, 340, 500, 500, 500, 900, 900, 900, 900];
 const GAP = [0, 380, 420, 560, 700, 700, 700, 700, 700];
 function exploreNodes(id: number): Node[] {
@@ -106,21 +136,21 @@ function exploreNodes(id: number): Node[] {
   const terr = G.exploreTerrainOf(id);
   const secs = G.exploreSectionsOf(id);
   nodes.push({ id: "groundW", x0: 0,
-    x1: id <= 6 ? 3600 : 23400, h: 0, src: "地面" });
+    x1: id <= 6 ? 3600 : 23400, h: 0, src: "地面", sec: -1 });
   if (id <= 6) nodes.push({ id: "groundE", x0: 3644,
-    x1: 23400, h: 0, src: "地面" });
+    x1: 23400, h: 0, src: "地面", sec: -1 });
   terr.shelves.forEach((s: any, i: number) => nodes.push({
     id: `terr${i}`, x0: s[0], x1: s[0] + s[2], h: s[1],
-    src: "地形表棚" }));
+    src: "地形表棚", sec: -1 }));
   terr.movers.forEach((m: any, i: number) => nodes.push({
     id: `terrMv${i}`, x0: Math.min(m[0], m[0] + m[2]),
     x1: Math.max(m[0], m[0] + m[2]) + m[4], h: m[1],
-    src: "移動棚" }));
+    src: "移動棚", sec: -1 }));
   for (const sec of secs) {
     const add = (arr: any[], tag: string, src: string) =>
       arr.forEach((s: any, i: number) => nodes.push({
         id: `s${sec.index}${tag}${i}`, x0: s[0],
-        x1: s[0] + s[2], h: s[1], src }));
+        x1: s[0] + s[2], h: s[1], src, sec: sec.index }));
     add(sec.branch, "br", "分岐");
     add(sec.deadEnd, "de", "行き止まり");
     add(sec.returnLane, "ret", "帰り棚");
@@ -129,7 +159,7 @@ function exploreNodes(id: number): Node[] {
       id: `s${sec.index}mv${i}`,
       x0: Math.min(m[0], m[0] + m[2]),
       x1: Math.max(m[0], m[0] + m[2]) + m[4], h: m[1],
-      src: "移動棚" }));
+      src: "移動棚", sec: sec.index }));
   }
   return nodes;
 }
@@ -140,7 +170,10 @@ const TARGETS = (id: number) => [
   { name: "小鈴", x: 9500, h: 40 },
   { name: "技強化", x: 16050, h: 830 },
   { name: "見晴らし", x: 21580, h: 1120 },
-  { name: "強化石1", x: 11470, h: 990 },
+  // 強化石1は5巡目に行き止まり棚列と東へ360px移動
+  // (11470→11830)。旧座標では全階で報酬到達が偽になり、
+  // 無駄判定まで連鎖して働かなかった (6巡目切り分け)
+  { name: "強化石1", x: 11830, h: 990 },
   { name: "強化石2", x: 17370, h: 1020 },
   { name: "分岐コイン2", x: 7060, h: 958 },
   { name: "分岐コイン3", x: 13660, h: 958 },
@@ -170,23 +203,77 @@ function targetsOk(nodes: Node[], id: number): boolean {
     seen.has(n.id) && t.x >= n.x0 - 60 && t.x <= n.x1 + 60 &&
     Math.abs(t.h - n.h) <= 140));
 }
+function chainOk(nodes: Node[], id: number): boolean {
+  // 棚列の段差と降り道: 全棚無駄判定の (b)(c)
+  const secX = [0, 5200, 11800, 17600];
+  for (let sec = 0; sec < 4; sec++) {
+    const pick = (src: string) => nodes
+      .filter((n) => n.sec === sec && n.src === src)
+      .sort((a, b) => a.x0 - b.x0);
+    const br = pick("分岐"), fk = pick("石段");
+    const de = pick("行き止まり"), ret = pick("帰り棚");
+    if (!br.length) return false;
+    // 入口棚と棚列の終端は位置で固定する
+    if (br[0].x0 - (secX[sec] as number) !== 930 ||
+        br[0].h !== 85) return false;
+    const last = br[br.length - 1] as Node;
+    if (sec === 0) {
+      if (last.x0 < (id >= 7 ? 3850 : 1200)) return false;
+    } else if (last.x0 - (secX[sec] as number) !== 2280 ||
+        (last.h < 900 || last.h > 940)) return false;
+    // 入口石段: 地面から入口棚まで上昇35px以下の段
+    // (6F区間3は煙突が入口で石段なし)
+    if (fk.length || !(id === 6 && sec === 2)) {
+      const seq = [{ h: 0 }, ...fk, br[0]];
+      for (let i = 1; i < seq.length; i++)
+        if ((seq[i] as Node).h - (seq[i - 1] as Node).h > 35)
+          return false;
+    }
+    for (let i = 1; i < br.length; i++) {
+      const a = br[i - 1] as Node, b = br[i] as Node;
+      // 7F/8F入口の棚列だけ、2050棚への滑空/ロープの
+      // 大きな間隔860pxを許す
+      const gapMax = sec === 0 && id >= 7 && b.x0 === 2050
+        ? 900 : 200;
+      if (b.h - a.h > 450 || b.x0 - a.x1 > gapMax)
+        return false;
+    }
+    if (de.length) {
+      if ((de[0] as Node).h > 550) return false;
+      if ((de[de.length - 1] as Node).h !== 900) return false;
+      for (let i = 1; i < de.length; i++) {
+        const a = de[i - 1] as Node, b = de[i] as Node;
+        if (b.h - a.h > 450 || b.x0 - a.x1 > 200)
+          return false;
+      }
+    }
+    // 降り道: 頂上920から下り棚を経て地面までの
+    // 最大落下。下り棚1枚で200px以上、2枚で400px
+    // 以上、最大落下を小さくしていなければ無駄
+    if (sec >= 2) {
+      const seq = [920, ...ret.map((n) => n.h), 0];
+      let maxDrop = 0;
+      for (let i = 1; i < seq.length; i++)
+        maxDrop = Math.max(maxDrop,
+          (seq[i - 1] as number) - (seq[i] as number));
+      if (maxDrop > (sec === 2 ? 720 : 520)) return false;
+    }
+  }
+  return true;
+}
 function redundant(nodes: Node[], id: number): Node[] {
-  // 消せる地形表棚・移動棚・帰り棚・区間4行き止まりを
-  // 貪欲に数える。1枚でも消せるものが残れば無駄あり。
-  const pref = (n: Node) => n.src === "帰り棚" ? 0
-    : n.id.startsWith("s3de") ? 1
-    : n.src === "移動棚" ? 2
-    : n.src === "地形表棚" ? 3 : 9;
+  // 全棚を対象に、消しても報酬到達・棚列の段差・
+  // 降り道が保たれる棚を貪欲に数える。1枚でも
+  // 消せるものが残れば無駄あり。下り棚も分岐棚も
+  // 石段も対象外にしない (2026-12-28 検査7巡目)。
   let cur = [...nodes];
   const removed: Node[] = [];
   let changed = true;
   while (changed) {
     changed = false;
-    const cands = cur.filter((n) => pref(n) < 9)
-      .sort((a, b) => pref(a) - pref(b));
-    for (const c of cands) {
+    for (const c of cur.filter((n) => n.src !== "地面")) {
       const trial = cur.filter((n) => n !== c);
-      if (targetsOk(trial, id)) {
+      if (targetsOk(trial, id) && chainOk(trial, id)) {
         cur = trial; removed.push(c); changed = true; break;
       }
     }
@@ -211,10 +298,32 @@ for (let id = 1; id <= 8; id++) {
 {
   const nodes = exploreNodes(1);
   const withJunk = [...nodes, { id: "junk", x0: 8000,
-    x1: 8240, h: 300, src: "地形表棚" }];
+    x1: 8240, h: 300, src: "地形表棚", sec: -1 }];
   check("壊した入力: 無駄棚の再追加は判定で落ちる",
     redundant(withJunk, 1).length > 0,
     `無駄${redundant(withJunk, 1).length}件として検出`);
+  // 壊した入力: 下り棚を1枚余分に足すと枚数の並びが崩れる
+  const secs1 = G.exploreSectionsOf(1);
+  const extraRet = secs1.map((x: any) => x.returnLane.length);
+  extraRet[2] += 1;
+  check("壊した入力: 下り棚の追加は枚数判定で落ちる",
+    JSON.stringify(extraRet) !== "[0,0,1,2]",
+    `並び=${extraRet.join("/")}`);
+  // 壊した入力: 下り棚を1枚余分に足すと無駄判定で
+  // 落ちる (下り棚も対象に戻したことの証明)
+  const withRetJunk = [...nodes, { id: "retJunk",
+    x0: 17600 + 2280, x1: 17600 + 2520, h: 500,
+    src: "帰り棚", sec: 3 }];
+  check("壊した入力: 余分な下り棚は無駄判定で落ちる",
+    redundant(withRetJunk, 1).length > 0,
+    `無駄${redundant(withRetJunk, 1).length}件として検出`);
+  // 壊した入力: 分岐棚を1枚余分に足しても落ちる
+  const withBrJunk = [...nodes, { id: "brJunk",
+    x0: 5200 + 1000, x1: 5200 + 1240, h: 300,
+    src: "分岐", sec: 1 }];
+  check("壊した入力: 余分な分岐棚は無駄判定で落ちる",
+    redundant(withBrJunk, 1).length > 0,
+    `無駄${redundant(withBrJunk, 1).length}件として検出`);
   const noBranch = nodes.filter((n) => n.src !== "分岐");
   check("壊した入力: 分岐棚を消すと報酬到達が落ちる",
     !targetsOk(noBranch, 1), "分岐コインへ届かない");
@@ -239,16 +348,23 @@ for (let id = 1; id <= 8; id++) {
     check(`${id}F 区間${sec.index + 1} 分岐に技の段がある`,
       techSteps >= 1,
       `技の段${techSteps} 形=${shape}`);
-    // 2026-12-28: 分岐の先 (1740/920) から報酬へ下る棚2枚が
-    // 続く形に作り直した。入口と先の棚の位置は不変で、
-    // 最後は下り棚 (2460/360) になる
+    // 分岐の形の期待値更新 (2026-12-28 検査6巡目):
+    // 旧期待「最後は下り棚2460/360」は、下り棚が分岐棚列の
+    // 続きだった頃の形。現行は分岐6枚が頂上1740/920で
+    // 終わり、下り棚は帰り道側 (上の枚数判定)。入口1枚目
+    // 390/85と頂上は固定、2枚目は4巡目で階・区間ごとに
+    // 変えたので範囲と前後間隔24px以上で固定する。
+    const e2 = br[1];
+    const gap1 = e2[0] - (br[0][0] + br[0][2]);
+    const gap2 = br[2][0] - (e2[0] + e2[2]);
     check(`${id}F 区間${sec.index + 1} 分岐の入口と先が読める形`,
-      br[0][0] - sec.x0 === 390 && br[0][1] === 85 &&
-      br[5][0] - sec.x0 === 1740 && br[5][1] === 920 &&
-      br[br.length - 1][0] - sec.x0 === 2460 &&
-      br[br.length - 1][1] === 360,
-      `最初=${br[0][0] - sec.x0}/${br[0][1]} 最後=` +
-      `${br[br.length - 1][0] - sec.x0}/${br[br.length - 1][1]}`);
+      br.length === 6 &&
+      br[0][0] - sec.x0 === 930 && br[0][1] === 85 &&
+      e2[1] >= 211 && e2[1] <= 265 && gap1 >= 24 && gap2 >= 24 &&
+      br[5][0] - sec.x0 === 2280 && br[5][1] >= 900 && br[5][1] <= 940,
+      `最初=${br[0][0] - sec.x0}/${br[0][1]} 2枚目=` +
+      `${e2[0] - sec.x0}/${e2[1]} 最後=` +
+      `${br[5][0] - sec.x0}/${br[5][1]}`);
   }
 }
 check("分岐棚列の形が階ごとに違う (全階同一でない)",
@@ -399,6 +515,9 @@ function pilot(g: any, floor: number,
     // 棚へ跳び移る (現行の登り操縦と同じ)。
     if (mode === "rope" && !g.grounded && !g.ropeAnchor && g.vy > -80)
       attack = i % 6 === 0;
+    // ロープ中は上キーで登る (2026-12-28: 実プレイの
+    // 入力。登らずに離すだけでは棚下で振れ続けた)
+    if (mode === "rope" && g.ropeAnchor) jump = true;
     if (mode === "rope" && g.ropeAnchor &&
         (g.ropeLen <= 90 || p.h() > wp[1] - 30))
       attack = i % 6 === 3;
