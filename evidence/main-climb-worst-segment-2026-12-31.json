@@ -56,7 +56,7 @@
   "撮影用一時パネルCGSHOTは撮影後に全削除しclient/src内0件を確認"
  ],
  "inspection_ai": "9社へ依頼(NVIDIA/SiliconFlow/Groq/Cohere/Cloudflare/Gemini/SambaNova/OpenRouter/Z.ai)、実質応答4社(Groq/Cohere/Gemini/Cloudflare、いずれも使用仕様版SPEC-2026-12-24.3明記・失点なし)。NVIDIAは90秒タイムアウト、SiliconFlow/SambaNova/OpenRouter/Z.aiはエラー。5社未達は未達として記録し完了扱いにしない。連打なし。依頼文と返答はevidence/main-climb-worst-segment-2026-12-31-ai/",
- "publish": "公開push後に実物確認して更新",
+ "publish": "My Dev Tools経由push commit bdd0a97ac63f1ef4983d017ae108ef117b963662（client/src/game.ts+sim+evidence17ファイル、app.db・deploy/.env除外）。配信JS index-1gcq8r94.js→index-cqb8fcde.js、トップ200・/healthz 200 ok:true、配信JS内CGSHOT/還元率/チー牛/大聖堂0件・777倍ありを実物確認",
  "invariants": "経済定数・価格・配当・セーブ形式不変(周回基礎27枚、影狐55%、星屑の祭壇3,000万x7/Lv、メインスロット777=777倍・★★★50倍・◆◆◆10倍・その他3連4倍・77の2連配当なし・空白8%)。カート視点・カメラ下限500・探索分岐・周回アスレ無変更。扉移動・中間チェックポイント・誘導文字追加なし。チー牛要素・指示語・還元率表示なし。ユーザーの実セーブ不触",
  "unverified": [
   "ユーザーの実セーブそのもの・設定",
