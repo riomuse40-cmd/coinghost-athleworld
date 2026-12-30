@@ -1,6 +1,10 @@
-// Technique patrol measurement (2026-12-22,
-// SPEC-2026-12-22.1): the five techniques' individual
-// ON/OFF switches and the glide opening rules, measured
+// Technique patrol measurement (2026-12-23,
+// SPEC-2026-12-23.5): the five bought techniques'
+// individual ON/OFF switches (二段/三段/ダッシュ/滑空/
+// 星屑ロープ; 1-5 keys in that order), the always-on
+// wall-kick bounce (no purchase, no OFF switch, repeated
+// kicks never gain height), and the glide opening rules,
+// measured
 // by driving the shipped Game headlessly in the practice
 // garden (stub canvas/DOM, the techgate-sim pattern) with
 // every technique owned, plus source asserts on the HUD
@@ -9,11 +13,14 @@
 //   bun sim/technique-patrol-sim.ts
 //
 // Checks:
-//   toggle - 二段/三段ジャンプ, ダッシュ, 滑空, 壁キック
+//   toggle - 二段/三段ジャンプ, ダッシュ, 滑空, 星屑ロープ
 //            each switch off alone: that technique never
 //            fires and the others still do; switching
 //            back on restores it; the OFF state survives
-//            a save round-trip
+//            a save round-trip. 壁キック is not a bought
+//            technique: it bounces off a wall from a fresh
+//            save, cannot be switched off, and repeated
+//            kicks in one airborne stretch never climb
 //   glide  - holding ↑ from the ground never opens the
 //            wings; a fresh airborne press while the
 //            triple jump remains spends the air jump
@@ -86,7 +93,7 @@ const check = (name: string, ok: boolean, detail: string) => {
   if (!ok) failures++;
 };
 
-const TECHS = ["double", "triple", "dash", "glide", "wallkick"];
+const TECHS = ["double", "triple", "dash", "glide", "rope"];
 function makeGame() {
   const save = G.defaultSave();
   save.quality = "normal";
@@ -175,16 +182,72 @@ function glideRun(off: string[]) {
 function wallkickRun(off: string[]) {
   const g = makeGame();
   for (const t of off) g.toggleTech(t);
-  // the garden's friendly wall-kick tower face at x=2480
-  place(g, 2480 - 34 - 4, 600, 200);
+  // the garden's friendly wall-kick tower face at x=2480.
+  // airStartY is the height the fox left the ground from
+  // (the game records it on every grounded step); the
+  // first kick hops from there, later kicks only bounce
+  // sideways and check the fall, never gaining height.
+  // rising press: a falling fresh press with every air
+  // jump spent opens the wings first (glide priority),
+  // so the kick is isolated on the way up
+  place(g, 2480 - 34 - 4, 600, -100);
   g.airJumps = g.airJumpMax; // isolate the kick itself
-  let kicked = false, minVy = 0;
+  g.airStartY = g.py;
+  g.airKicks = 0;
+  g.lastKickSol = null;
+  g.lastKickLock = 0;
+  g.wallCoyote = 0;
+  let kicked = false, minVy = 0, awayVx = 0;
   for (let f = 0; f < 30; f++) {
-    step(g, { right: true, jump: f === 2 });
+    step(g, { right: true, jump: f < 3 });
     minVy = Math.min(minVy, g.vy);
-    if (g.vy < -600 && g.vx < -100) kicked = true;
+    awayVx = Math.min(awayVx, g.vx);
+    // bounce = thrown away from the wall (vx strongly
+    // negative) with the fall checked into a hop
+    if (g.vy < -500 && g.vx < -200) kicked = true;
   }
-  return { kicked, minVy, g };
+  return { kicked, minVy, awayVx, g };
+}
+// fresh save, nothing bought, tower (not the garden where
+// techniques are lent): steer into a tall wall and keep
+// kicking; the bounce must fire and the height gained
+// must stay inside the first hop, ending on the ground
+// below the start -- repeated kicks never climb a wall
+function freshWallkickClimbRun() {
+  const save = G.defaultSave();
+  save.quality = "normal";
+  const g: any = new G.Game(canvasStub, save, cb);
+  g.started = true;
+  const wall = g.scene.solids.find(
+    (s: any) => s.h >= 1500 && s.w <= 60 && !s.oneWay);
+  g.px = wall.x - 36;
+  g.py = wall.y + 300;
+  g.vx = 0; g.vy = 0; g.grounded = false;
+  g.airJumps = 99; // no air jump may answer the press
+  g.airStartY = g.py;
+  g.airKicks = 0;
+  g.lastKickSol = null;
+  g.lastKickLock = 0;
+  g.camX = g.px - 300; g.camY = g.py - 400;
+  g.viewW = 900; g.viewH = 700;
+  const y0 = g.py;
+  let minPy = g.py, maxKicks = 0, firstKickVy = 0, firstKickVx = 0;
+  for (let f = 0; f < 60 * 15 && !g.grounded; f++) {
+    step(g, { right: true, jump: f % 10 < 8 });
+    minPy = Math.min(minPy, g.py);
+    if (g.airKicks > maxKicks) {
+      maxKicks = g.airKicks;
+      if (maxKicks === 1) {
+        firstKickVy = g.vy;
+        firstKickVx = g.vx;
+      }
+    }
+  }
+  return {
+    gain: y0 - minPy, maxKicks, firstKickVy, firstKickVx,
+    grounded: g.grounded, endBelowStart: g.py > y0,
+    upgrades: { ...save.upgrades },
+  };
 }
 
 // ---- every technique on: the baseline ----
@@ -200,8 +263,9 @@ function wallkickRun(off: string[]) {
   const gl = glideRun([]);
   check("全技入: 滑空が開く", gl.glided, `gliding=${gl.glided}`);
   const wk = wallkickRun([]);
-  check("全技入: 壁キック発動",
-    wk.kicked, `kicked=${wk.kicked} minVy=${wk.minVy.toFixed(0)}`);
+  check("全技入: 壁キックが横へ跳ねて落下を止める",
+    wk.kicked,
+    `kicked=${wk.kicked} minVy=${wk.minVy.toFixed(0)} awayVx=${wk.awayVx.toFixed(0)}`);
 }
 
 // ---- each technique off alone: only it goes silent ----
@@ -231,11 +295,28 @@ function wallkickRun(off: string[]) {
   check("滑空切: 翼が開かない・ダッシュと空中ジャンプは発動",
     !gl.glided && glDash.sawDash && glAj.used === 2,
     `gliding=${gl.glided} dash=${glDash.sawDash} airJumps=${glAj.used}`);
+  // 壁キック has no OFF switch and no purchase: trying to
+  // toggle it changes nothing, the bounce still fires,
+  // and a fresh save with nothing bought bounces too --
+  // but repeated kicks never climb the wall
+  const wkG = makeGame();
+  const toggleResult = wkG.toggleTech("wallkick");
   const wk = wallkickRun(["wallkick"]);
   const wkAj = airJumpRun(["wallkick"]);
-  check("壁キック切: 壁を蹴れない・空中ジャンプは2回",
-    !wk.kicked && wkAj.used === 2,
-    `kicked=${wk.kicked} minVy=${wk.minVy.toFixed(0)} airJumps=${wkAj.used}`);
+  check("壁キックは切れない・反発は残る・空中ジャンプは2回",
+    toggleResult === true && wkG.techOn("wallkick") &&
+      !wkG.save.techOff.includes("wallkick") &&
+      wk.kicked && wkAj.used === 2,
+    `toggle=${toggleResult} techOff=[${wkG.save.techOff.join(",")}] kicked=${wk.kicked} airJumps=${wkAj.used}`);
+  const fresh = freshWallkickClimbRun();
+  check("購入なし新規でも壁キックが反発する",
+    fresh.maxKicks >= 1 && fresh.firstKickVy < -500 &&
+      fresh.firstKickVx < -200,
+    `kicks=${fresh.maxKicks} firstVy=${fresh.firstKickVy.toFixed(0)} firstVx=${fresh.firstKickVx.toFixed(0)}`);
+  check("繰り返し蹴っても壁を登れない",
+    fresh.maxKicks >= 2 && fresh.gain <= 160 &&
+      fresh.grounded && fresh.endBelowStart,
+    `kicks=${fresh.maxKicks} gain=${fresh.gain.toFixed(0)}px grounded=${fresh.grounded} endBelowStart=${fresh.endBelowStart}`);
   // toggling back on restores the technique, and the
   // OFF state itself survives a save round-trip
   const g = makeGame();
@@ -248,18 +329,21 @@ function wallkickRun(off: string[]) {
     states.every((s) => s.endsWith("切→入")), states.join(" "));
   g.toggleTech("dash");
   g.toggleTech("glide");
+  g.toggleTech("rope");
   const loaded = G.normalizeSave(
     JSON.parse(JSON.stringify(g.save)));
-  check("切状態がセーブ往復で残る",
-    loaded.techOff.includes("dash") && loaded.glideAuto === false,
+  check("切状態がセーブ往復で残る（星屑ロープ含む）",
+    loaded.techOff.includes("dash") &&
+      loaded.techOff.includes("rope") &&
+      loaded.glideAuto === false,
     `techOff=[${loaded.techOff.join(",")}] glideAuto=${loaded.glideAuto}`);
   const app = readFileSync("client/src/App.tsx", "utf8");
   check("技設定入口の配線（HUDチップ・1〜5キー）",
     app.includes("cg-tech-chips") &&
       app.includes("onClick={() => gameRef.current?.toggleTech(a.id)}") &&
       readFileSync("client/src/game.ts", "utf8").includes(
-        '["double", "triple", "dash", "glide", "wallkick"]'),
-    "覚えた能力チップをタップ／数字キーで切替");
+        '["double", "triple", "dash", "glide", "rope"]'),
+    "覚えた能力チップをタップ／1〜5キー（5=星屑ロープ）で切替");
 }
 
 // ---- holding ↑ alone never opens the wings ----
@@ -391,6 +475,10 @@ function wallkickRun(off: string[]) {
     const pl = plan[phase] as { dir: number; jumpAt: number };
     if (g.grounded && pl.jumpAt > 0 &&
         Math.abs(cx - pl.jumpAt) < 16 && jumpHold === 0)
+      jumpHold = 20;
+    // 1F段差 (2026-12-30): 段の面で止まったら跳んで上がる
+    if (phase === 0 && g.grounded && cx > 500 &&
+        Math.abs(g.vx) < 25 && jumpHold === 0)
       jumpHold = 20;
     const dir = pl.jumpAt > 0 && g.grounded && jumpHold === 0
       ? Math.sign(pl.jumpAt - cx) || pl.dir : pl.dir;

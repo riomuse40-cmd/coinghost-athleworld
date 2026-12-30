@@ -267,6 +267,10 @@ function step(g: any, inp: any = {}) {
     if (g.grounded && pl.jumpAt > 0 &&
         Math.abs(cx - pl.jumpAt) < 16 && jumpHold === 0)
       jumpHold = 20;
+    // 1F段差 (2026-12-30): 段の面で止まったら跳んで上がる
+    if (phase === 0 && g.grounded && cx > 500 &&
+        Math.abs(g.vx) < 25 && jumpHold === 0)
+      jumpHold = 20;
     const dir = pl.jumpAt > 0 && g.grounded && jumpHold === 0
       ? Math.sign(pl.jumpAt - cx) || pl.dir : pl.dir;
     const jump = jumpHold > 0;

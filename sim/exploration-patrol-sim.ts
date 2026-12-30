@@ -86,6 +86,7 @@ const cb = {
   onOpenRebirth() {},
 };
 let failures = 0;
+let penFrames = 0, penMax = 0, penWhere = "";
 const check = (name: string, ok: boolean, detail: string) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name} ${detail}`);
   if (!ok) failures++;
@@ -103,6 +104,28 @@ function makeGame(techs: string[], techOff: string[] = []) {
   g.started = true;
   return g;
 }
+// solids sorted by x, cached per game, so the
+// penetration scan only touches boxes near the fox
+const solidsCache = new WeakMap<any, any[]>();
+function solidsNear(g: any): any[] {
+  let arr = solidsCache.get(g);
+  if (!arr) {
+    arr = [...g.scene.solids].sort((a, b) => a.x - b.x);
+    solidsCache.set(g, arr);
+  }
+  const lo = g.px - 900, hi = g.px + 900;
+  let a = 0, b = arr.length;
+  while (a < b) { const m = (a + b) >> 1;
+    if ((arr[m] as any).x + (arr[m] as any).w < lo) a = m + 1;
+    else b = m; }
+  const out: any[] = [];
+  for (let i = a; i < arr.length; i++) {
+    const sol = arr[i] as any;
+    if (sol.x > hi) break;
+    out.push(sol);
+  }
+  return out;
+}
 function step(g: any, inp: any) {
   const prev = g.input;
   const next = {
@@ -117,6 +140,24 @@ function step(g: any, inp: any) {
   g.jumpPressed = false; g.dashPressed = false;
   g.downPressed = false;
   if (g.particles.length > 400) g.particles = [];
+  // penetration proof (2026-12-30 split patrol): the
+  // fox AABB (34x44) must never sink into a solid
+  // (non-one-way) terrain box by more than a skin
+  // contact on both axes at once
+  for (const sol of solidsNear(g)) {
+    if (sol.oneWay) continue;
+    const ox = Math.min(g.px + 34, sol.x + sol.w) -
+      Math.max(g.px, sol.x);
+    if (ox <= 6) continue;
+    const oy = Math.min(g.py + 44, sol.y + sol.h) -
+      Math.max(g.py, sol.y);
+    if (oy > 6) {
+      penFrames++;
+      if (ox > penMax) { penMax = ox; penWhere =
+        `${sol.kind}@${Math.round(sol.x)},${Math.round(sol.y)}` +
+        ` fox=${Math.round(g.px + 17)},${Math.round(g.py + 44)}`; }
+    }
+  }
 }
 const place = (g: any, x: number, F: number) => {
   g.px = x - 17; g.py = F - 44; g.vx = 0; g.vy = 0;
@@ -979,7 +1020,10 @@ for (const f of FLOORS.filter(
 }
 
 // ---- floor 6 chimney cache + shard (wall kick's own find) ----
-{
+// split runs (PATROL_FLOORS) prove each floor in its own
+// process; the union of the splits is the full patrol —
+// no check is dropped, each runs in exactly one split
+if (!ONLY.length || ONLY.includes(6)) {
   const f = FLOORS[5] as typeof FLOORS[number];
   const g = makeGame(ALL);
   place(g, f.S + 11400, f.F);
@@ -996,14 +1040,15 @@ for (const f of FLOORS.filter(
     !gr.popup.includes("枚") ||
     (gr.delta > 0 && !gr.popup.includes(`+${G.fmtShort(gr.delta)}枚`)));
   check("隠し要素の報酬表示=付与（全取得分）",
-    ledger.length >= 56 && bad.length === 0,
+    ledger.length >= 7 * (ONLY.length || 8) && bad.length === 0,
     `取得${ledger.length}件 ` +
     ledger.slice(0, 4).map((gr) => `${gr.id}:${gr.popup}`).join(" / ") +
     (bad.length ? ` 不一致=${bad.map((b) => b.id).join(",")}` : ""));
 }
 
 // ---- gates refuse without / with OFF the required technique ----
-for (const f of FLOORS.filter((x) => x.req)) {
+for (const f of FLOORS.filter((x) => x.req &&
+  (!ONLY.length || ONLY.includes(x.id)))) {
   const ped = world.pedestals.find((x: any) => x.floorId === f.id);
   const drop = G.EXPLORE_DROPS.find((d: any) => d.floor === f.id);
   for (const mode of ["なし", "OFF"] as const) {
@@ -1044,6 +1089,10 @@ for (const f of FLOORS.filter((x) => x.req)) {
     const pl = plan[phase] as { dir: number; jumpAt: number };
     if (g.grounded && pl.jumpAt > 0 &&
         Math.abs(cx - pl.jumpAt) < 16 && jumpHold === 0)
+      jumpHold = 20;
+    // 1F段差 (2026-12-30): 段の面で止まったら跳んで上がる
+    if (phase === 0 && g.grounded && cx > 500 &&
+        Math.abs(g.vx) < 25 && jumpHold === 0)
       jumpHold = 20;
     const dir = pl.jumpAt > 0 && g.grounded && jumpHold === 0
       ? Math.sign(pl.jumpAt - cx) || pl.dir : pl.dir;
@@ -1087,5 +1136,8 @@ for (const f of FLOORS.filter((x) => x.req)) {
     `見積${quote.total} 支払${beforeBulk - g.purse()}`);
 }
 
+check("探索パトロール中 固体地形への貫通0",
+  penFrames === 0,
+  `貫通フレーム=${penFrames} 最大=${penMax.toFixed(1)}px ${penWhere}`);
 console.log(failures === 0 ? "ALL PASS" : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);
