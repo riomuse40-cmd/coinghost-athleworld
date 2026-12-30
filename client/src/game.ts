@@ -21161,7 +21161,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     return best;
   }
   private tryRope(): boolean {
-    if (this.inArena) return false;
+    // cg-fq-1230: Q now fires from the key event itself,
+    // so the title / pause / spectate guards live here —
+    // a Q press on a menu is menu input, never a rope
+    // thrown behind the sheet (spectate Q cycles targets)
+    if (this.inArena || !this.started || this.paused ||
+        this.spectating) return false;
     if (!this.has("rope")) {
       if (this.ownedTech("rope")) return false; // OFFの間は無反応でよい
       if (this.time - this.ropeToastAt > 2.5) {
@@ -21321,7 +21326,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
   // ロープと攻撃は別キー (2026-12-30 user: Fキーの
   // ロープと攻撃が被っている): F/C/L is only the
-  // weapon, E is only the 星屑ロープ, everywhere —
+  // weapon, Q is only the 星屑ロープ, everywhere —
   // tower, trial garden and arena alike. No direction
   // modifier, no context switch.
   tryFire() {
@@ -24311,6 +24316,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.stampInput(performance.now(), "down");
     }
     if (this.pad.attack && !this.padPrev.attack) this.tryFire();
+    // cg-fq-1230: pad rope (LB) fires on its edge too,
+    // the same way Q does; update()'s poll stays as the
+    // auto-pilot path and prevRopeInput prevents a
+    // double toggle
+    if (this.pad.rope && !this.padPrev.rope) {
+      this.prevRopeInput = true;
+      this.tryRope();
+    }
     if (interact && !this.padPrev.interact && this.started && !this.paused) this.interact();
     this.padPrev = { jump: this.pad.jump, dash: this.pad.dash, down: this.pad.down, attack: this.pad.attack, rope: this.pad.rope, interact };
     this.syncKeys();
@@ -24327,6 +24340,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // 別ウィンドウで離すとpointerupが来ず、戻った瞬間から
     // 押しっぱなし扱いで撃ち続けた。照準の指・観戦ドラッグも同じ
     this.mouseFire = false;
+    this.prevRopeInput = false;
     this.aimTouchId = null;
     this.specDrag = null;
     this.jumpPressed = false;
@@ -24367,6 +24381,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     const wasDash = this.input.dash;
     const wasDown = this.input.down;
     const wasAttack = this.input.attack;
+    const wasRope = this.input.rope;
     const wasLeft = this.input.left;
     const wasRight = this.input.right;
     this.keysDown.add(k);
@@ -24375,6 +24390,18 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.input.jump && !wasJump) this.jumpPressed = true;
     // attack fires on the keypress itself, not next frame
     if (this.input.attack && !wasAttack) this.tryFire();
+    // cg-fq-1230: the rope answers on the Q press itself
+    // too. It used to be polled only inside update(), so a
+    // short Q tap that began and ended between two frames
+    // (easy at 26-54fps on a weak device, and every
+    // synthetic key press) never reached a frame and the
+    // rope simply did not come out — while F, fired from
+    // the event, always answered. prevRopeInput is armed
+    // here so the update() poll cannot toggle it twice.
+    if (this.input.rope && !wasRope) {
+      this.prevRopeInput = true;
+      this.tryRope();
+    }
     if (this.input.dash && !wasDash) this.dashPressed = true;
     if (this.input.down && !wasDown) this.downPressed = true;
     // cg-latency-0436: jump/dash/down answer on the press
@@ -24429,6 +24456,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     const was = { ...this.input };
     this.keysDown.delete(e.key.toLowerCase());
     this.syncKeys();
+    // cg-fq-1230: once no source holds the rope, the
+    // update() poll's edge memory clears with the release
+    // itself, not whenever the next frame happens to run
+    if (!this.input.rope) this.prevRopeInput = false;
     // releases answer at once too: jump cut and direction
     // stop land in the next drawn frame, not the one after
     if (this.input.jump !== was.jump ||
@@ -25439,7 +25470,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     }
     if (this.paused) return; // time itself freezes in the pause menu
     this.time += dt;
-    // fresh E press throws/releases the 星屑ロープ;
+    // fresh Q press throws/releases the 星屑ロープ
+    // (auto pilots author it here; a real Q key or pad
+    // edge already fired in the event and armed
+    // prevRopeInput, so this never toggles twice);
     // F is the weapon only and never ropes
     if (this.input.rope && !this.prevRopeInput) this.tryRope();
     this.prevRopeInput = this.input.rope;
