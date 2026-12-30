@@ -73,5 +73,5 @@
   "カート視点のユーザー最終判定",
   "検査AI5社・ステージ案3社（未達）"
  ],
- "push": "未実施（この記録の後に実施し、結果を追記する）"
+ "push": "My Dev Tools経由commit 37c472b3（42ファイル、app.db・deploy/.env除外）。配信JS index-7m771586.jsへ更新・トップ200・/healthz 200 ok:true・配信JS内CGSHOT 0件・還元率0件・777は777倍表示を実物確認"
 }
