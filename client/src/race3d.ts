@@ -2473,15 +2473,36 @@ export class Race3D {
     // the kart (measured depth ~0 with the kart far
     // offroad in a hairpin, sim/kart-camera-sim.ts) and the
     // kart blows past the frame edge for a few frames.
-    // Normal depth is 27+, so an 18 floor never touches
-    // ordinary framing; when it collapses the camera sits
-    // 18 behind the kart along the track tangent, which
-    // keeps the kart centred (pushing along the away line
-    // instead swung it to the frame edge, measured).
-    if (Math.hypot(camPos[0] - kartPos[0],
-        camPos[2] - kartPos[2]) < 18) {
-      camPos[0] = kartPos[0] - pf.tx * 18;
-      camPos[2] = kartPos[2] - pf.tz * 18;
+    // The old framing's own depth is 28+ (the lap minimum
+    // on the centre line); an 18 floor still left the
+    // kart ~1.7x normal size and cropped at the bottom
+    // edge on a 390-wide screen (measured 2026-12-31,
+    // shortcut across the infield). Below 28 the camera
+    // eases toward 28 behind the kart along the track
+    // tangent — fully there by 18, untouched at 28 — so
+    // ordinary curve framing (chord depth 26-28 at the
+    // road edge) barely moves, the collapse is centred
+    // at the usual size, and nothing snaps (pushing
+    // along the away line instead swung the kart to the
+    // frame edge, measured).
+    const camDepth = Math.hypot(camPos[0] - kartPos[0],
+      camPos[2] - kartPos[2]);
+    if (camDepth < 28) {
+      // ease in polar form (angle + radius), not a plain
+      // lerp: where the folded point sits opposite the
+      // tangent-behind point, a lerp path crosses the
+      // kart itself (measured effective depth 4.9 on the
+      // ice and summit courses, sim below)
+      const w = Math.min(1, (28 - camDepth) / 10);
+      const from = Math.atan2(camPos[2] - kartPos[2],
+        camPos[0] - kartPos[0]);
+      let turn = Math.atan2(-pf.tz, -pf.tx) - from;
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      const ang = from + turn * w;
+      const rad = camDepth + (28 - camDepth) * w;
+      camPos[0] = kartPos[0] + Math.cos(ang) * rad;
+      camPos[2] = kartPos[2] + Math.sin(ang) * rad;
     }
     // Aim the yaw just ahead of the kart (10 units, not
     // 38): aiming far up the tangent swung the kart to

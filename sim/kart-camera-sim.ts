@@ -144,12 +144,21 @@ function makeProjector() {
       cf.x + cf.rx * s.cam.x * R.ROAD_HALF, camY,
       cf.z + cf.rz * s.cam.x * R.ROAD_HALF,
     ];
-    // minimum camera distance guard (race3d.ts): where the
-    // course folds back, the point 1220 behind can land on
-    // the kart; sit 18 behind it along the track tangent
-    if (Math.hypot(cam[0] - kart[0], cam[2] - kart[2]) < 18) {
-      cam[0] = kart[0] - pf.tx * 18;
-      cam[2] = kart[2] - pf.tz * 18;
+    // camera depth ease (race3d.ts): where the course folds
+    // back, the point 1220 behind can land on the kart;
+    // below depth 28 ease in polar form toward 28 behind
+    // the kart along the track tangent (full by 18)
+    const camDepth = Math.hypot(cam[0] - kart[0], cam[2] - kart[2]);
+    if (camDepth < 28) {
+      const w = Math.min(1, (28 - camDepth) / 10);
+      const from = Math.atan2(cam[2] - kart[2], cam[0] - kart[0]);
+      let turn = Math.atan2(-pf.tz, -pf.tx) - from;
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      const ang = from + turn * w;
+      const rad = camDepth + (28 - camDepth) * w;
+      cam[0] = kart[0] + Math.cos(ang) * rad;
+      cam[2] = kart[2] + Math.sin(ang) * rad;
     }
     const lookX = pf.x + pf.tx * 10 + pf.rx * p.x * R.ROAD_HALF * 0.98;
     const lookZ = pf.z + pf.tz * 10 + pf.rz * p.x * R.ROAD_HALF * 0.98;
@@ -339,8 +348,8 @@ check("3Dカメラ定数が複製と一致",
   race3d.includes("pf.tx * 10") &&
   race3d.includes("p.x * ROAD_HALF * 0.98") &&
   race3d.includes("const up: V3 = [0, 1, 0]") &&
-  race3d.includes("camPos[0] = kartPos[0] - pf.tx * 18"),
-  "後方1220・前方10狙い・横0.98・ロールなし・最小距離18");
+  race3d.includes("camDepth + (28 - camDepth) * w"),
+  "後方1220・前方10狙い・横0.98・ロールなし・距離28未満で接線後方28へ寄せる");
 
 console.log(failures === 0 ? "ALL PASS" : `${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);
