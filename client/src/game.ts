@@ -10381,6 +10381,21 @@ export function buildWorld(): Scene {
       solids.push({ x: 1130, y: F - 90, w: 44, h: 90,
         kind: "brick", route: routeTag });
       wall(1380, F, 300, "double");
+      // 棘付き張り出し (2026-12-31 全体検査full): 壁キック
+      // だけでも跳躍の頂点付近で蹴ると壁の天面300へ
+      // 届いた (beam実測)。壁の西面に棘付きの張り出しを
+      // 付けて蹴り登りの頭を止める。二段ジャンプの弧
+      // (頂点約346) は棘の上311を越えて壁へ渡れる。
+      // 形で門を守り、壁キック自体は全壁面で使えるまま
+      // 張り出しの高さ40は壁キックの対象外 (高さ44未満):
+      // 48では張り出し自体の西面を蹴って天面を越えた
+      // (beam実測)。蹴れるのは壁の西面だけで、頭は
+      // 張り出しの下面205で止まる。天面245・棘271は
+      // 二段ジャンプの弧 (頂点約346) に75pxの余裕を残す
+      // (天面285・棘311と265・291では自動通しの弧が棘に当たった)
+      solids.push({ x: 1336, y: F - 245, w: 44, h: 40,
+        kind: "brick", icon: "double" });
+      spikes.push({ x: 1336, y: F - 271, w: 44, h: 26 });
       step(1424, 300, 116);
       step(1100, 450, 200);
       // floor 2's own move (2026-12-23): the way home
@@ -10451,14 +10466,27 @@ export function buildWorld(): Scene {
       // 死ぬ要素をなくして): 棘床を東へ寄せ、門から
       // 160pxの安全な助走を置く。棘に触れても死なず
       // 足場へ戻るだけ (周回中の棘は即死にしない)
-      spikes.push({ x: 980, y: F - 26, w: 360, h: 26 });
+      // 棘床はリフト手前まで伸ばし棘を44高に、天井板の
+      // 下面は115へ下げる (2026-12-31 全体検査full):
+      // 360幅・棘26・頭上130では三段ジャンプの連鎖が
+      // ダッシュなしで渡り切った (beam実測)。跳躍連鎖は
+      // 棘の上44と天井115の間の71pxに閉じ込められ、
+      // 388幅を渡る前に棘へ落ちる。ダッシュ渡りは
+      // 780px/sで半秒、頭上115でも弧が収まる
+      spikes.push({ x: 980, y: F - 44, w: 388, h: 44 });
       solids.push({
         x: 830, y: F - SEAL_TOP, w: 44, h: SEAL_TOP - 130,
         kind: "brick", icon: "dash",
       }); // entry wall: the gate gap at its foot, no climbing over
+      // 天井板の西端は入口壁へ付ける (2026-12-31 全体
+      // 検査full): 西端934では入口壁874との60pxの隙間を
+      // 跳び上がって天井板の上面180を歩き、ダッシュなしで
+      // リフトへ渡れた (beam実測)。板を入口壁まで伸ばして
+      // 上面への入口を閉じる。板下130pxの頭上と棘床の
+      // ダッシュ渡りは不変
       solids.push({
-        x: 934, y: F - 180, w: 400, h: 50, kind: "brick", icon: "dash",
-      }); // ceiling slab: 130px of headroom over the bed
+        x: 874, y: F - 165, w: 460, h: 50, kind: "brick", icon: "dash",
+      }); // ceiling slab: 115px of headroom over the bed
       movers.push({
         // dy -640 (2026-12-29 検査17巡目): -618では上端で
         // 橋の下面に密着し、乗った狐の脚22pxが橋に埋まって
@@ -10636,9 +10664,15 @@ export function buildWorld(): Scene {
         x: 1540, y: F - 1032, w: 76, h: 22, kind: "brick", icon: "glide",
       });
     } else if (c.id === 6) {
-      // 星冠への階段: 壁キック mandatory — a chimney whose
-      // rest ledge sits 590px up, past any triple jump
-      // (~505, ~545 at full jump gear). The west wall stops
+      // 星冠への階段: 星屑ロープ mandatory — a chimney whose
+      // rest ledge sits 860px up. At 590 the full chain
+      // without the rope (dash-jump, double, wall kick,
+      // triple, glide flare and the borrowed glide-dash
+      // hop) topped out near 625 and settled on the rest
+      // cloud (beam search, 2026-12-31 full check), so the
+      // ledge sits past that chain; the rope climb and
+      // the west clouds (650/720) are unchanged. The west
+      // wall stops
       // 200px over the floor so the fox walks in under it
       // and kicks between the two walls, the same shape the
       // practice garden teaches; wide clouds step home.
@@ -10650,58 +10684,21 @@ export function buildWorld(): Scene {
       // 煙突の壁キック必須の形は不変
       solids.push({ x: 1030, y: F - 80, w: 44, h: 80,
         kind: "brick", route: routeTag });
-      // the chimney walls now run all the way to the goal
-      // ledge (900), past the rest cloud (590): the first
-      // climb after learning the kick is a long one, and
-      // every lap after it can keep
-      // kicking straight to the goal instead of zigzagging
-      // the clouds west and back east. The clouds stop at
-      // the west wall instead of crossing it and stay as
-      // the resting route.
+      // 休み雲と西の雲は860 (2026-12-31 全体検査full):
+      // 三段+滑空+借りたホップの連鎖は700の休み雲と
+      // 650の西の雲へ届き、西の雲のバネ・720雲・往復雲を
+      // 梯子にゴール900まで登れた (beam実測959)。
+      // 互い違い岩棚も連鎖はすり抜けた (実測766)。
+      // 連鎖の届く高さより上へ休み雲と西の雲を置き、
+      // 梯子になるまぐさ・720雲・往復雲は外す。
+      // ロープ登りは煙突をまっすぐ上がり、休み雲860から
+      // ゴール900へ跳ぶ。西の雲860のバネはゴール側への
+      // 帰り道の跳ねで、地面からは届かない
       wall(1300, F - 200, 700, "wallkick");
       wall(1454, F, 900, "wallkick");
-      plat(1344, F - 590, 110, "cloud");
-      // 西の休み雲は650 (2026-12-28 検査5巡目):
-      // 680では東の720雲と重なる範囲の頭上空間が
-      // 18pxで、立つと頭がめり込んだ。650なら48px
-      // 空き、地面からの三段 (約545) でも届かない
-      plat(1060, F - 650, 240, "cloud");
-      // rock lintel over the west rest cloud: the cloud is
-      // reached from the chimney rest ledge, never from the
-      // ground — triple+glide+wall-kick bonks the rock, so
-      // 星屑ロープ stays the only way up the chimney
-      // the lintel ends at x1180, west of the 720 cloud:
-      // at w344 it hung over the whole cloud and every
-      // jump from the cloud bonked its underside, so the
-      // cloud route home could never be climbed
-      // (2026-12-25 measured). East of x1180 a triple
-      // jump still tops out ~545, short of the 650 cloud.
-      solids.push({
-        x: 1000, y: F - 792, w: 180, h: 26, kind: "brick", icon: "rope",
-      });
-      // floor 6's own move (2026-12-23): a spring on the
-      // first cloud home throws the fox east and up to
-      // the next cloud — kick, rest, bounce, instead of
-      // only kicking. The cloud itself is past the
-      // chimney's rest ledge, so the spring never
-      // substitutes for the kick that reaches the ledge,
-      // and it stands clear of the chimney climb line
-      // (spring removed: it let ground routes skip the rope)
-      // 720, not 770: the lintel above occupies h766..792,
-      // so a 770 cloud top stood inside the rock and the
-      // fox could never stand on it (2026-12-25 measured:
-      // the landing looped against the lintel's east face)
-      plat(1180, F - 720, 120, "cloud");
-      // 作り直し (2026-12-30): 帰り道は往復雲に乗って
-      // 煙突の休み雲へ戻れる形にする
-      // まぐさの東・幅110 (2026-12-30 無駄地形検査):
-      // 1040幅200では雲が岩のまぐさ(1000..1180、
-      // h766..792)を貫通し、乗った狐が岩へ26pxめり込んで
-      // 通り抜けた。1180..1290ならまぐさ東端と煙突西壁
-      // 1300の間に収まり、720雲から跳び乗って840まで
-      // 上がり、壁の上(900)を跳び越えて休み雲へ戻れる
-      patrol(1180, F - 740, 0, -100, 110, 2.4, 0.2);
-      spring(1120, F - 650, 900, 300);
+      plat(1344, F - 860, 110, "cloud");
+      plat(1060, F - 860, 240, "cloud");
+      spring(1120, F - 860, 900, 300);
       plat(1400, F - 900, 216, "platform", true);
     } else {
       // 星屑の秘回廊 (2026-12-28 作り直し): バネ3連の
@@ -13388,6 +13385,21 @@ private bubbleCache: {
         dash = true;
         a.dashed = true;
       }
+    } else if (mode === "walltop") {
+      // 2F二段壁 (2026-12-31): 壁の真下から跳ぶと張り出しに
+      // 頭を打って壁面で止まる。西へ下がって助走し、
+      // 二段の弧で天面へ寄せる人の手
+      if (this.grounded && dh > 45 && cx > tx - 240) {
+        left = true; right = false; jump = false;
+      } else if (this.grounded && dh > 45) {
+        right = true; left = false; jump = true;
+      } else if (!this.grounded && this.vy > -60 && dh > 40 &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+        right = true; left = false;
+      } else if (a.held && !this.grounded && this.vy < -150) {
+        jump = true; right = true; left = false;
+      } else { right = dx > 10; left = dx < -10; }
     } else if (mode === "blocktop") {
       // jumping from directly under the block bonks its
       // underside forever (the 2F route centres on the
@@ -13644,7 +13656,10 @@ private bubbleCache: {
         [1450, 230, "spring"],
         [1050, 360], [1210, 490], [1260, 620], [1440, 760]],
       2: [[972, 90, "hurdle"], [1152, 90, "hurdle"],
-        [1310, 0], [1480, 300], [1250, 430],
+        // 壁の天面はwalltop操縦 (2026-12-31): 壁の真下から
+        // 跳ぶと張り出しに頭を打って壁面で止まる。西へ
+        // 下がって助走し、二段の弧で天面へ寄せる
+        [1310, 0], [1480, 300, "walltop"], [1250, 430],
         [1330, 560], [1230, 670], [1440, 760]],
       3: [[972, 90, "hurdle"], [1152, 90, "hurdle"],
         [1310, 0], [1480, 450], [1250, 570],
@@ -26695,9 +26710,18 @@ if ((this.save.quality === "auto" || this.normal) &&
         // harder than the dive that fed it (820 cruise
         // dive -> 1320 burst), banking every px spent
         this.vy = Math.min(2100, this.vy + 3800 * glideDashVertical * dt);
-        if (this.vy > 0)
+        if (this.vy > 0) {
+          // 借りた高さの返済に使った落下は入金しない
+          // (2026-12-31 全体検査full): 返済の落下が同時に
+          // バンクへ入ると、ホップ→落下→張り上がり→
+          // ホップで毎周期借りた分だけ純増し、ロープなしで
+          // 6F煙突を949pxまで登れた (beam実測)。返済を
+          // 超えた落下だけが入金になる
+          const repay = Math.min(this.glideDashDebt, this.vy * dt);
+          this.glideDashDebt -= repay;
           this.glideEnergy = Math.min(GLIDE_BANK_CAP,
-            this.glideEnergy + this.vy * dt * 1.0);
+            this.glideEnergy + (this.vy * dt - repay) * 1.0);
+        }
         this.glideSpeed = Math.min(1480, this.glideSpeed + 1200 * dt);
         this.glidePitch = Math.min(1.05, this.glidePitch + 4.2 * dt);
       } else if (this.glideDash && dashDir === -1) {
@@ -27064,9 +27088,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       const flaring = !diving && this.input.jump &&
         this.time - this.glideAt > 0.18;
       let vyTarget = 110;
-      if (this.glideDashDebt > 0 && this.vy > 0)
-        this.glideDashDebt = Math.max(0,
-          this.glideDashDebt - this.vy * dt);
+      // 返済に使った落下は入金しない (上のダッシュ急降下と
+      // 同じ二重計上防止)。返済を超えた落下だけ入金する
+      const repayFall = this.glideDashDebt > 0 && this.vy > 0
+        ? Math.min(this.glideDashDebt, this.vy * dt) : 0;
+      this.glideDashDebt -= repayFall;
       if (this.glideDashDebt > 0 && !diving) {
         // repaying the borrowed hop: sink hard until
         // the borrowed height is returned, flare waits
@@ -27079,7 +27105,8 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.glideClimbSfx = false;
         if (this.vy > 0)
           this.glideEnergy = Math.min(GLIDE_BANK_CAP,
-            this.glideEnergy + this.vy * dt * 0.96);
+            this.glideEnergy +
+              Math.max(0, this.vy * dt - repayFall) * 0.96);
       } else if (flaring) {
         if (this.glideEnergy + this.glideOverdraft() > 1) {
           // spend the bank as climb: the fuller the bank,
@@ -27111,7 +27138,8 @@ if ((this.save.quality === "auto" || this.normal) &&
           Math.min(Math.abs(415 - this.glideSpeed), 300 * dt);
         if (this.vy > 0)
           this.glideEnergy = Math.min(GLIDE_BANK_CAP,
-            this.glideEnergy + this.vy * dt * 0.96);
+            this.glideEnergy +
+              Math.max(0, this.vy * dt - repayFall) * 0.96);
       }
       // the pull-up answers at once: a flare reverses a
       // full dive's fall in about a quarter second, while

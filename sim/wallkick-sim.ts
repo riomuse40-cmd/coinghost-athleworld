@@ -75,7 +75,18 @@ function makeGame(opts: {
 }
 function step(g: any, inp: Partial<Record<string, boolean>> = {}) {
   const prev = g.input;
-  const next = { left: false, right: false, down: false, jump: false, dash: false, attack: false, ...inp };
+  const next = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false, ...inp };
+  // F攻撃/Qロープ分離 (2026-12-30): this pilot was
+  // written when the rope threw on the attack key, so
+  // its attack presses mean "throw/release the rope"
+  // inside the tower — the same translation
+  // exploration-patrol and left-athletic apply. Without
+  // it the rope never hooks and every rope climb reads
+  // -1s. An explicit rope input wins; the shipped F/Q
+  // split itself is proven by
+  // main-rope-attack-key-split-sim.
+  if ((inp as any).rope === undefined && inp.attack &&
+      !g.inPractice && !g.inArena) next.rope = true;
   g.input = next;
   if (next.jump && !prev.jump) g.jumpPressed = true;
   if (next.dash && !prev.dash) g.dashPressed = true;
@@ -144,9 +155,21 @@ function climbPilot(opts: {
       }
     } else if (g.grounded && h() < opts.sh + 160 && x < opts.centre - 30) {
       right = true;
+      // 地面の岩で止まったら跳んで越える (2026-12-31
+      // 全体検査full: 探索煙突の手前300pxに密度スライスの
+      // 岩があり、歩くだけの手はそこで止まった)
+      if (Math.abs(g.vx) < 10 && i > 30) jump = true;
     } else if (g.grounded) {
       jump = true;
       right = x < opts.centre - 10; left = x > opts.centre + 10;
+    } else if ((opts.techs ?? ALL).includes("rope") &&
+        !(opts.techOff ?? []).includes("rope")) {
+      // 星屑ロープは地形のどれへでも掛かる (2026-12-27)。
+      // 煙突の中では斜め狙いが横壁の低い面に掛かって
+      // 登れないので、人の手と同じく↑を押したまま
+      // 真上へ投げる。横キーは掛かった後の寄せだけ。
+      attack = cd === 0; if (attack) cd = 8;
+      jump = true;
     } else {
       attack = cd === 0; if (attack) cd = 8;
       left = x > opts.centre + 7; right = x < opts.centre - 7;
@@ -292,19 +315,19 @@ if (!ONLY || ONLY === "shortcut") {
   check("4F壁沿い近道がリフトより速い（ロープ・空中技）",
     kick4.ok && lift4.ok && kick4.t < lift4.t,
     `近道${kick4.t}秒 リフト${lift4.t}秒`);
-  // 6F: rest cloud (590) -> goal (900), straight kicks vs clouds
-  const kick6 = climbSweep({ floor: 6, sx: 1399, sh: 590, centre: 1399, targetH: 900 });
-  const zig6 = waypointPilot({ floor: 6, sx: 1399, sh: 590,
-    waypoints: [[1190, 680], [1240, 770], [1500, 900]] });
+  // 6F: rest cloud (860) -> goal (900), straight kicks vs clouds
+  const kick6 = climbSweep({ floor: 6, sx: 1399, sh: 860, centre: 1500, targetH: 900 });
+  const zig6 = waypointPilot({ floor: 6, sx: 1399, sh: 860,
+    waypoints: [[1190, 860], [1500, 900]] });
   console.log("6F近道", JSON.stringify({ kick: { ok: kick6.ok, t: kick6.t }, zigzag: zig6 }));
   check("6F煙突を星屑ロープで登る線が速い",
     kick6.ok && kick6.t < 2,
     `直登${kick6.t}秒 迂回${zig6.t}秒`);
   // the refinement makes the same chimney faster still
-  const base = climbSweep({ floor: 6, sx: 1200, sh: 0, centre: 1399, targetH: 590 });
-  const claw10 = climbPilot({ floor: 6, sx: 1200, sh: 0, centre: 1399, targetH: 590,
+  const base = climbSweep({ floor: 6, sx: 1200, sh: 0, centre: 1399, targetH: 860 });
+  const claw10 = climbPilot({ floor: 6, sx: 1200, sh: 0, centre: 1399, targetH: 860,
     perks: { wallclaw: 10 }, par: base.par });
-  const claw100 = climbPilot({ floor: 6, sx: 1200, sh: 0, centre: 1399, targetH: 590,
+  const claw100 = climbPilot({ floor: 6, sx: 1200, sh: 0, centre: 1399, targetH: 860,
     perks: { wallclaw: 100 }, par: base.par });
   console.log("煙突登り 強化別", JSON.stringify({
     lv0: base.t, lv10: claw10.t, lv100: claw100.t, par: base.par }));
@@ -317,6 +340,14 @@ if (!ONLY || ONLY === "shortcut") {
 if (!ONLY || ONLY === "explore") {
   const centre = 2600 + 11800 + 77; // floor-6 local
   const withKick = climbSweep({ floor: 6, sx: centre - 300, sh: 0, centre, targetH: 1180, seconds: 20 });
+  // the cache sleeps 43px east of the shard on the top
+  // ledge; a player who climbed there walks the ledge to
+  // pick both up, so the pilot does the same before the
+  // check (east first, then back west across the shard)
+  if (withKick.ok) {
+    for (let i = 0; i < 60; i++) step(withKick.g, { right: true });
+    for (let i = 0; i < 120; i++) step(withKick.g, { left: true });
+  }
   const shardGot = withKick.g.save.starShards.includes("explore-s6-chimney");
   const cacheGot = withKick.g.save.caches.includes("explore-c6-chimney");
   console.log("探索煙突", JSON.stringify({
@@ -555,16 +586,22 @@ if (!ONLY || ONLY === "gates") {
     sx: number; sh: number; gx: number; gh: number; want: boolean;
   }[] = [
     { name: "6F煙突 ロープなし入力(beam)では登れない", floor: 6, techs: ALL,
-      sx: 1200, sh: 0, gx: 1399, gh: 590, want: false },
+      sx: 1200, sh: 0, gx: 1399, gh: 860, want: false },
     { name: "6F煙突 星屑ロープなし+爪最大", floor: 6,
       techs: ["double", "triple", "dash", "glide"], perks: MAXCLAW,
-      sx: 1200, sh: 0, gx: 1399, gh: 590, want: false },
+      sx: 1200, sh: 0, gx: 1399, gh: 860, want: false },
     { name: "6F煙突 星屑ロープOFF+爪最大", floor: 6, techs: ALL,
       techOff: ["rope"], perks: MAXCLAW,
-      sx: 1200, sh: 0, gx: 1399, gh: 590, want: false },
+      sx: 1200, sh: 0, gx: 1399, gh: 860, want: false },
     { name: "2F壁 二段なし+爪最大（到達時点の技）", floor: 2,
       techs: [], perks: MAXCLAW,
       sx: 1100, sh: 0, gx: 1482, gh: 300, want: false },
+    { name: "2F壁 二段あり", floor: 2,
+      techs: ["double"], perks: MAXCLAW,
+      sx: 1100, sh: 0, gx: 1482, gh: 300, want: true },
+    { name: "6F西の休み雲 ロープなし", floor: 6,
+      techs: ["double", "triple", "dash", "glide"], perks: MAXCLAW,
+      sx: 1000, sh: 0, gx: 1190, gh: 860, want: false },
     { name: "3F壁 三段なし+爪最大（到達時点の技）", floor: 3,
       techs: ["double"], perks: MAXCLAW,
       sx: 1100, sh: 0, gx: 1482, gh: 450, want: false },

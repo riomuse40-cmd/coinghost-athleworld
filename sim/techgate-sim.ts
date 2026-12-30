@@ -84,7 +84,18 @@ function makeGame(opts: {
 // one physics frame at 60Hz with a held-input set; edges derived
 function step(g: any, inp: Partial<Record<string, boolean>>) {
   const prev = g.input;
-  const next = { left: false, right: false, down: false, jump: false, dash: false, attack: false, ...inp };
+  const next = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false, ...inp };
+  // F攻撃/Qロープ分離 (2026-12-30): this pilot was
+  // written when the rope threw on the attack key, so
+  // its attack presses mean "throw/release the rope"
+  // inside the tower — the same translation
+  // exploration-patrol and left-athletic apply. Without
+  // it the rope never hooks and every rope climb reads
+  // -1s. An explicit rope input wins; the shipped F/Q
+  // split itself is proven by
+  // main-rope-attack-key-split-sim.
+  if ((inp as any).rope === undefined && inp.attack &&
+      !g.inPractice && !g.inArena) next.rope = true;
   g.input = next;
   if (next.jump && !prev.jump) g.jumpPressed = true;
   if (next.dash && !prev.dash) g.dashPressed = true;
@@ -435,6 +446,14 @@ function glidePilot(techs: string[], glideAuto?: boolean,
         if (tx === 1434 && pcx < 1422 && ph > 480 && ph < 600) {
           jump = false; down = true; left = false; right = true;
         }
+        // フィン西面に張り付いて止まったら、西へ戻って
+        // 潜り直す (2026-12-31 全体検査full: +6フレームの
+        // 手はx1309で3秒以上巡航沈下し、周回が最速の
+        // 2.41倍になった。止まっている時だけ戻る)
+        if (pcx > 1290 && pcx < 1330 && ph > 420 &&
+            Math.abs(g.vx) < 10) {
+          jump = false; down = ph > 380; left = true; right = false;
+        }
       } else if (pcx > 1390) {
         // over the landing shelf: a human dives onto it
         // instead of hovering past it forever (the +4/+6
@@ -480,8 +499,11 @@ function glidePilotSweep(techs: string[]) {
   // +-6 frames of early/late reactions
   let best: ReturnType<typeof glidePilot> | null = null;
   let bestScore = -1;
-  for (const jumpAt of [780, 790, 800, 808, 815, 822, 830, 838, 845, 850, 855, 860, 865, 870, 875])
-    for (const airVy of [-420, -360, -300, -240, -180, -110, -40, 20, 80, 140, 200, 260, 320, 370, 420]) {
+  // 格子は細かく (2026-12-31 全体検査full): 粗い格子では
+  // 最良の手でも到達6/7・最遅/最速2.41で、人の手の帯を
+  // 測り切れていなかった。条件は不変、手の探索だけ広げる
+  for (const jumpAt of [780, 790, 800, 808, 815, 822, 830, 838, 842, 845, 848, 850, 852, 855, 858, 860, 862, 865, 868, 870, 872, 875])
+    for (const airVy of [-420, -360, -300, -240, -180, -110, -40, 20, 60, 80, 100, 120, 140, 160, 180, 200, 230, 260, 320, 370, 420]) {
       const r = glidePilot(techs, undefined, { jumpAt, airVy });
       if (!r.ok) continue;
       let reached = 0;
@@ -499,10 +521,10 @@ function glidePilotSweep(techs: string[]) {
 }
 
 function chimneyPilot(techs: string[], techOff?: string[],
-  par = { settleH: 545, kickVy: -240 }) {
+  par = { settleH: 815, kickVy: -240 }) {
   // 6F chimney by 星屑ロープ (2026-12-23): jump, throw the
   // rope at a wall crystal, hold ↑ to climb the rope,
-  // re-throw higher, settle on the rest cloud at 590.
+  // re-throw higher, settle on the rest cloud at 860.
   // The same pilot must fail without rope / rope OFF:
   // wall kicks alone no longer climb.
   const floor = 6, F = FLOOR_Y(floor), l = L(floor);
@@ -551,13 +573,13 @@ function chimneyPilot(techs: string[], techOff?: string[],
     }
     step(g, { left, right, jump, attack });
     maxH = Math.max(maxH, h());
-    if (g.grounded && Math.abs(h() - 590) < 35 && cx() > 1310 && cx() < 1490)
+    if (g.grounded && Math.abs(h() - 860) < 35 && cx() > 1310 && cx() < 1490)
       return { ok: true, x: Math.round(cx()), h: Math.round(h()), maxH: Math.round(maxH), t: Math.round(i / 6) / 10, par };
   }
   return { ok: false, x: Math.round(cx()), h: Math.round(h()), maxH: Math.round(maxH), par };
 }
 function chimneyPilotSweep(techs: string[]) {
-  for (const settleH of [500, 545, 575])
+  for (const settleH of [770, 815, 845])
     for (const kickVy of [-420, -240, -60, 120]) {
       const r = chimneyPilot(techs, undefined, { settleH, kickVy });
       if (r.ok) return r;
@@ -688,20 +710,20 @@ if (!ONLY || ONLY === "glide" || ONLY === "glide-with" || ONLY === "glide-no") {
 
 // ---------- 6F wall-kick chimney ----------
 if (!ONLY || ONLY === "chimney" || ONLY === "chimney-no") {
-  const beam = beamSegment({ floor: 6, techs: ALL, sx: 1200, sh: 0, gx: 1399, gh: 590 });
+  const beam = beamSegment({ floor: 6, techs: ALL, sx: 1200, sh: 0, gx: 1399, gh: 860 });
   const pilot = chimneyPilotSweep(ALL);
-  console.log("6F煙突590 技あり beam", JSON.stringify(beam), "pilot", JSON.stringify(pilot));
-  check("6F煙突590 星屑ロープで到達 (pilot)", pilot.ok);
+  console.log("6F煙突860 技あり beam", JSON.stringify(beam), "pilot", JSON.stringify(pilot));
+  check("6F煙突860 星屑ロープで到達 (pilot)", pilot.ok);
   const noKick = beamSegment({ floor: 6, techs: ["double", "triple", "dash", "glide"],
-    sx: 1200, sh: 0, gx: 1399, gh: 590 });
+    sx: 1200, sh: 0, gx: 1399, gh: 860 });
   const pilotNo = chimneyPilot(["double", "triple", "dash", "glide"], undefined, pilot.par);
-  console.log("6F煙突590 星屑ロープなし(最大装備) beam", JSON.stringify(noKick), "pilot", JSON.stringify(pilotNo));
-  check("6F煙突590 星屑ロープなし未到達", !noKick.found && !pilotNo.ok);
+  console.log("6F煙突860 星屑ロープなし(最大装備) beam", JSON.stringify(noKick), "pilot", JSON.stringify(pilotNo));
+  check("6F煙突860 星屑ロープなし未到達", !noKick.found && !pilotNo.ok);
   const off = beamSegment({ floor: 6, techs: ALL, techOff: ["rope"],
-    sx: 1200, sh: 0, gx: 1399, gh: 590 });
+    sx: 1200, sh: 0, gx: 1399, gh: 860 });
   const pilotOff = chimneyPilot(ALL, ["rope"], pilot.par);
-  console.log("6F煙突590 星屑ロープOFF beam", JSON.stringify(off), "pilot", JSON.stringify(pilotOff));
-  check("6F煙突590 星屑ロープOFF未到達", !off.found && !pilotOff.ok);
+  console.log("6F煙突860 星屑ロープOFF beam", JSON.stringify(off), "pilot", JSON.stringify(pilotOff));
+  check("6F煙突860 星屑ロープOFF未到達", !off.found && !pilotOff.ok);
 }
 
 // ---------- climb to floor 4: the dash tunnel ----------
