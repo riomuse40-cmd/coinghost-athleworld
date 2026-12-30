@@ -10746,6 +10746,15 @@ export function buildWorld(): Scene {
       // 細い棚と方向を変え、バネの向きで速度を作る。
       // 最も豊かな短い周回であることは変えない。
       floorGround(F, c.id, EAST_X);
+      // 作り直し (2026-12-31): 入口からバネまでの平地
+      // 330pxを走るだけの同入力継続1.02秒が、リフトの
+      // 次に長い単調区間だった。跳び越え壁1つで跳ぶ
+      // 緩急を付ける。高さ80pxは通常跳躍187pxで越え
+      // られ、失敗しても地面へ落ちてバネへ歩けるだけ。
+      // 二段ジャンプ持ちは元々バネを省いて雲棚へ跳べる
+      // ため、近道は増えない
+      solids.push({ x: 940, y: F - 80, w: 44, h: 80,
+        kind: "brick", route: routeTag });
       spring(1150, F, 1340);
       plat(1060, F - 220, 200, "cloud");
       // 1300 (2026-12-29 検査20巡目): 1220では頂点が
@@ -12116,6 +12125,7 @@ export class Game {
   private bubbleFoldable = false;
   private hudAcc = 0;
   private toastCd = 0;
+  private liftPumpHintShown = false; // リフトの漕ぎ方は1回だけ知らせる
   private hintCd = new Map<string, number>(); // riddle signpost cooldowns
   private audio: AudioContext | null = null;
   // --- lag budget: everything expensive is painted or computed
@@ -26689,11 +26699,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       // 漕ぎはダッシュの暴発ではなくリフトの操作で、
       // 技の所持によらず効く。下降は乗っていない間の
       // 戻りなので待ちではないが1.0秒へ寄せる
+      // 再計測 (2026-12-31): 全階周回で最悪の無操作は
+      // なお5Fリフト乗りっぱなし1.13秒・4F1.08秒。
+      // 基礎の上昇を0.9秒へ、漕ぎの勢いを0.22へ上げ、
+      // 乗り込んだ最初の1回だけ漕ぎ方を知らせる
+      // (案内文だけでは遊び中に気づけない実測のため)
       if (this.standingMover === m) {
-        m.p = Math.min(1, m.p + dt / 1.25);
+        if (!this.liftPumpHintShown && m.p < 0.5) {
+          this.liftPumpHintShown = true;
+          this.toast("リフトはダッシュ（Shiftキー／ダッシュボタン）を押すたび漕いで速く上がる");
+        }
+        m.p = Math.min(1, m.p + dt / 0.9);
         if (this.dashPressed && this.grounded &&
             !this.countingDown() && m.p < 1) {
-          m.p = Math.min(1, m.p + 0.16);
+          m.p = Math.min(1, m.p + 0.22);
           this.burst(this.px + PW / 2, this.py + PH,
             "#ffd54f", 6, 140);
         }
