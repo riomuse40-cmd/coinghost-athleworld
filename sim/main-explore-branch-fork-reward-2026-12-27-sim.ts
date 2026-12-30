@@ -30,19 +30,81 @@ const gameSrc = readFileSync("client/src/game.ts", "utf8");
     `1280=${vw(1280, 800)} 390=${vw(390, 844)}`);
 }
 
-// 入口画面の幾何: 狐は分岐入口（区間entry x0+300、石段の
-// 上 h58）に立ち、通常幅は西528〜東672、390幅は西268〜
+// 入口画面の幾何: 狐は分岐入口（区間entry、石段の
+// 上）に立ち、通常幅は西528〜東672、390幅は西268〜
 // 東412が見える（座席は従来どおり）。上下2方向の最初の
 // 地形が同時に入ることを数える。
+// 2026-12-30 陳腐化切り分け: 入口1本道化で分岐全体が
+// 東へ540px移り entry も x0+840 へ移った (旧期待の
+// cx=x0+300 が陳腐化、本体の後退ではない)。幾何は
+// そのまま平行移動なので、cx は entry そのもので見る。
+type ShelfLike = [number, number, number, ...unknown[]];
+const forkViewOk = (cx: number, fork: ShelfLike[],
+  branch: ShelfLike[], x1: number) => {
+  const [f0, f1] = fork as [ShelfLike, ShelfLike];
+  const [b0, b1, b2] = branch as
+    [ShelfLike, ShelfLike, ShelfLike];
+  const inView = (x: number, w: number, west: number,
+    east: number) => x >= cx - west && x + w <= cx + east;
+  return {
+    normal: inView(f0[0], f0[2], 528, 672) &&
+      inView(f1[0], f1[2], 528, 672) &&
+      inView(b0[0], b0[2], 528, 672) &&
+      inView(b1[0], b1[2], 528, 672) &&
+      b2[0] < cx + 672 && b0[1] - 22 > 44 &&
+      x1 > cx + 672,
+    narrow: inView(f0[0], f0[2], 268, 412) &&
+      inView(f1[0], f1[2], 268, 412) &&
+      inView(b0[0], b0[2], 268, 412) &&
+      b1[0] < cx + 412,
+  };
+};
+// 上の道の形 (2026-12-30): 棚6枚が東へ登り、最後の
+// 頂上棚が一番高い。中3枚の緩急で休み棚が1段だけ
+// 平ら/最大10px下がる区間がある (区間3・4の作り直し)
+// ので、単調増加の旧期待ではなく「休みは1段だけ・
+// 下りは10pxまで・他の段は10px以上登る・頂上は最後で
+// 厳密に最高」を直接見る。頂上から東の下り棚は
+// returnLane (区間2は0枚・区間3は1枚・区間4は2枚) が
+// 東へ240px以上ずつ下って報酬の向きを示す。
+const climbOk = (branch: ShelfLike[], ret: ShelfLike[],
+  index: number) => {
+  if (branch.length !== 6) return false;
+  const rises = branch.slice(1).map(
+    (s, i) => s[1] - (branch[i] as ShelfLike)[1]);
+  const rests = rises.filter((r) => r < 10);
+  const peak = branch[branch.length - 1] as ShelfLike;
+  const eastGaps = branch.slice(1).every((s, i) =>
+    s[0] - ((branch[i] as ShelfLike)[0] +
+      (branch[i] as ShelfLike)[2]) >= 24);
+  const retCount = index === 1 ? 0 : index === 2 ? 1 : 2;
+  let prev = peak;
+  const retOk = ret.length === retCount && ret.every((s) => {
+    const okStep = s[0] - (prev[0] + prev[2]) >= 100 &&
+      prev[1] - s[1] >= 240;
+    prev = s;
+    return okStep;
+  });
+  return eastGaps &&
+    (branch[0] as ShelfLike)[1] === 85 &&
+    rests.length <= 1 &&
+    rests.every((r) => r >= -10) &&
+    peak[1] >= 905 &&
+    branch.slice(0, -1).every((s) => s[1] < peak[1]) &&
+    retOk;
+};
 for (let id = 1; id <= 8; id++) {
   for (const sec of G.exploreSectionsOf(id).slice(1)) {
-    const cx = sec.x0 + 300;
+    const cx = sec.entry[0];
     const branch = [...sec.branch].sort(
       (a: any, b: any) => a[0] - b[0]);
     if (id === 6 && sec.index === 2) {
       // 6F区間3は煙突（壁11800/11932）が分岐点に立つ
       check("6F 区間3 煙突が分岐点で石段は置かない",
         sec.fork.length === 0, `fork=${sec.fork.length}`);
+      check("6F 区間3 上の道が東の報酬棚へ登り続ける",
+        climbOk(branch, sec.returnLane, sec.index),
+        `heights=${branch.map((s: any) => s[1]).join("/")}`);
       continue;
     }
     const [f0, f1] = sec.fork;
@@ -58,36 +120,20 @@ for (let id = 1; id <= 8; id++) {
       `fork=${JSON.stringify(sec.fork)} first=${b0[0]},h${b0[1]}`);
     // 通常幅: 石段2段と棚2枚が全体、3枚目が東端に入り、
     // 下の道は棚の下（すき間63>狐44）を東端まで抜ける
-    const inView = (x: number, w: number, west: number,
-      east: number) => x >= cx - west && x + w <= cx + east;
+    const view = forkViewOk(cx, sec.fork, branch, sec.x1);
     check(`${id}F 区間${sec.index + 1} 通常幅で分岐2方向が同時に見える`,
-      inView(f0[0], f0[2], 528, 672) &&
-      inView(f1[0], f1[2], 528, 672) &&
-      inView(b0[0], b0[2], 528, 672) &&
-      inView(b1[0], b1[2], 528, 672) &&
-      b2[0] < cx + 672 && b0[1] - 22 > 44 &&
-      sec.x1 > cx + 672,
+      view.normal,
       `shelf3x=${b2[0] - sec.x0} eastEdge=${cx + 672 - sec.x0} clearance=${b0[1] - 22}`);
     // 390幅: 石段と1枚目の棚が全体、2枚目が東端に入る
     check(`${id}F 区間${sec.index + 1} 390幅でも分岐と上の続きが見える`,
-      inView(f0[0], f0[2], 268, 412) &&
-      inView(f1[0], f1[2], 268, 412) &&
-      inView(b0[0], b0[2], 268, 412) &&
-      b1[0] < cx + 412,
+      view.narrow,
       `shelf2x=${b1[0] - sec.x0} eastEdge=${cx + 412 - sec.x0}`);
-    // 報酬向き: 棚列は東へ登って先の棚 (一番高い) に着き、
+    // 報酬向き: 棚列は東へ登って頂上棚 (一番高い) に着き、
     // そこから東へ下る棚が報酬の向きを示してつながる
-    // (2026-12-28: 先の棚で終わって平らな道を歩く形を
-    // やめた。登り切るまでの単調増加と下りの東進を両方見る)
     const last = branch[branch.length - 1];
-    const peak = branch[5];
     check(`${id}F 区間${sec.index + 1} 上の道が東の報酬棚へ登り続ける`,
-      branch.slice(0, 6).every((s: any, i: number) => i === 0 ||
-        (s[0] > branch[i - 1][0] && s[1] > branch[i - 1][1])) &&
-      peak[1] === Math.max(...branch.map((s: any) => s[1])) &&
-      branch.slice(6).every((s: any, i: number) =>
-        s[0] > branch[5 + i][0] && s[1] < branch[5 + i][1]),
-      `peak=${peak[0]},h${peak[1]} last=${last[0]},h${last[1]}`);
+      climbOk(branch, sec.returnLane, sec.index),
+      `heights=${branch.map((s: any) => s[1]).join("/")} ret=${sec.returnLane.map((s: any) => s[1]).join("/")} last=${last[0]},h${last[1]}`);
   }
 }
 
@@ -116,6 +162,12 @@ function climbTargets(g: any, S: number, F: number,
       if (jumpHold === 0 && feetH < t[1] - 24 &&
           Math.abs(cx - tx) < 190)
         jumpHold = 16;
+      // 幹道の跳び越え岩 (2026-12-30) に当たって止まったら
+      // 跳び越える。旧パイロットは岩の前で永久に止まった
+      // (cx=区間入口+24 で停止を実測)。届く条件は不変
+      else if (jumpHold === 0 && Math.abs(g.vx) < 35 &&
+          Math.abs(cx - tx) > 40)
+        jumpHold = 14;
     } else if (jumpHold === 0 && airJump < 2 &&
         g.vy > 60 && feetH < t[1] - 50) {
       jumpHold = 12; airJump++;
@@ -217,6 +269,34 @@ check("撮影用一時コードが残っていない",
 check("分岐の石段と舗装の道が地形として描かれる",
   gameSrc.includes("分岐の石段") &&
   gameSrc.includes("探索の道"));
+
+// 壊した入力: 置換条件がそれぞれ赤になる
+{
+  const sec = G.exploreSectionsOf(1)[2] as any;
+  const branch = [...sec.branch].sort(
+    (a: any, b: any) => a[0] - b[0]);
+  const shifted = branch.map((s: any, i: number) =>
+    i >= 1 ? [s[0] + 600, s[1], s[2], s[3]] : s);
+  const v = forkViewOk(sec.entry[0], sec.fork, shifted, sec.x1);
+  check("壊した入力: 棚列が東へずれると入口画面は赤",
+    !v.normal && !v.narrow);
+  const twoRests = branch.map((s: any, i: number) =>
+    i === 3 ? [s[0], branch[2][1] - 5, s[2], s[3]] :
+    i === 4 ? [s[0], branch[2][1] - 8, s[2], s[3]] : s);
+  check("壊した入力: 休み棚が2段あると登りは赤",
+    !climbOk(twoRests, sec.returnLane, sec.index));
+  const peakDown = branch.map((s: any, i: number) =>
+    i === branch.length - 1 ? [s[0], 700, s[2], s[3]] : s);
+  check("壊した入力: 頂上が最後で最高でないと赤",
+    !climbOk(peakDown, sec.returnLane, sec.index));
+  const retUp = sec.returnLane.map((s: any) =>
+    [s[0], 1000, s[2], s[3]]);
+  check("壊した入力: 下り棚が登り返すと赤",
+    !climbOk(branch, retUp, sec.index));
+  check("壊した入力なし: 元の区間は合格のまま",
+    climbOk(branch, sec.returnLane, sec.index) &&
+    forkViewOk(sec.entry[0], sec.fork, branch, sec.x1).normal);
+}
 
 coreRegression();
 finish();

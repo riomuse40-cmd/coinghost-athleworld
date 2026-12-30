@@ -14,7 +14,12 @@ const ok = (name: string, cond: boolean) => {
 };
 const check = (src: string) => {
   const titleBtn = src.indexOf('aria-label="タイトルから設定を開く"');
-  const transfer = src.indexOf("{transferPanel(true)}");
+  // 2026-12-30 陳腐化切り分け: タイトルの引き継ぎ欄は
+  // 設定ガードで包まれ {transferPanel(true)} の字面は
+  // 消えたが、入口が引き継ぎ欄より上という条件自体は
+  // 不変。呼び出しそのものの位置で直接見る (定義は
+  // transferPanel = (dark) なので一致しない)
+  const transfer = src.indexOf("transferPanel(true)");
   const hudBtn = src.indexOf('aria-label="設定"');
   return {
     titleFirstScreen: titleBtn >= 0 && transfer > titleBtn,
@@ -39,5 +44,8 @@ const broken2 = app.replaceAll("z-[80] flex", "flex");
 ok("壊した入力: 最前面でない設定は赤", !check(broken2).panelTop);
 const broken3 = app.replace("touch-pan-y overflow-y-auto overscroll-contain", "overflow-y-auto");
 ok("壊した入力: スクロール受付なしは赤", !check(broken3).panelScroll);
+// 入口を引き継ぎ欄の下へ移した形も赤 (置換条件の判定)
+const broken4 = "transferPanel(true) aria-label=\"タイトルから設定を開く\"";
+ok("壊した入力: 入口が引き継ぎ欄の下は赤", !check(broken4).titleFirstScreen);
 console.log(fail === 0 ? `ALL PASS (${pass})` : `${fail} FAILURES`);
 process.exit(fail === 0 ? 0 : 1);
