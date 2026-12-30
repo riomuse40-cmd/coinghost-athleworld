@@ -1,0 +1,137 @@
+{
+ "ai_trials": {
+  "adoption": "Groqは2F渡し雲を最悪としたが実測では渡し区間0.68秒・待ち0.02秒で、リフトの強制無操作1.5秒が最悪だったため実測を採用。Cohereの下降待ち指摘は下降中は乗っていないため不採用。両社の『入力で待ちを能動化』方向だけ採用",
+  "dir": "evidence/main-athletic-fun-wait-idle-2026-12-30-ai/",
+  "inspect": "9社試行、実質応答2社（Groq・Cohere）。検査AI5社は未達",
+  "stage": "3社試行、実質応答2社（Groq・Cohere、Gemini空）。ステージ案3社は未達。地形は変えていない"
+ },
+ "camera_kart": "カート地上視点は変更なし（前の構図のまま）。リフト画面でカメラが壁の向こうを映さないことを実画面で確認",
+ "date": "2026-12-30",
+ "economy": "不変（周回基礎27枚・影狐55%・祭壇3,000万×7/Lv・スロット777=777倍、価格・配当・セーブ形式不変、還元率表示なし）",
+ "fix": [
+  "client/src/game.ts: リフト基礎上昇1.7→1.25秒、下降1.4→1.0秒。乗っている間にShift（ダッシュキー）を押すたび漕いで上昇が進む（+0.16/回、金の粒）。リフト上ではShiftが横ダッシュに暴発しないよう吸収。技の所持によらず効く",
+  "client/src/App.tsx: 案内のコースの仕掛けに「乗っている間にShiftキーを押すたび漕いで速く上がる」を明記",
+  "地形・技ゲート・経済定数・価格・配当・セーブ形式は不変。カート地上視点は変更なし"
+ ],
+ "measure_after": {
+  "lap4F-lift-idle": {
+   "carriedIdle": 1.08,
+   "mono": 1.1,
+   "sec": 1.1
+  },
+  "lap4F-lift-pump": {
+   "carriedIdle": 0.15,
+   "mono": 0.05,
+   "presses": 4,
+   "sec": 0.32
+  },
+  "lap5F-lift-idle": {
+   "carriedIdle": 1.13,
+   "mono": 1.15,
+   "sec": 1.15
+  },
+  "lap5F-lift-pump": {
+   "carriedIdle": 0.15,
+   "mono": 0.05,
+   "presses": 4,
+   "sec": 0.35
+  },
+  "note": "漕ぎ操縦は6フレームごとの連打。人間の連打（毎秒3回程度）では約0.7秒見込み。乗りっぱなしでも旧1.48/1.53秒から1.08/1.13秒へ短縮"
+ },
+ "measure_before": {
+  "climb1F": {
+   "carriedIdle": 0,
+   "mono": 0.33,
+   "presses": 7,
+   "sec": 4.02,
+   "wait": 0.1
+  },
+  "climb4F": {
+   "carriedIdle": 0,
+   "mono": 0.38,
+   "presses": 4,
+   "sec": 1.72,
+   "wait": 0.03
+  },
+  "explore1F-branch2": {
+   "carriedIdle": 0,
+   "mono": 0.57,
+   "presses": 12,
+   "sec": 6.15,
+   "wait": 0.13
+  },
+  "explore1F-entrance": {
+   "carriedIdle": 0,
+   "mono": 2.45,
+   "presses": 4,
+   "sec": 4.78,
+   "wait": 0.02
+  },
+  "explore1F-ground-return": {
+   "carriedIdle": 0,
+   "mono": 5.88,
+   "presses": 2,
+   "sec": 6.97,
+   "wait": 0.35
+  },
+  "lap1F": {
+   "carriedIdle": 0,
+   "mono": 2.88,
+   "presses": 4,
+   "sec": 6.47,
+   "wait": 0.05
+  },
+  "lap2F-ferry": {
+   "carriedIdle": 0,
+   "mono": 0.22,
+   "presses": 3,
+   "sec": 0.68,
+   "wait": 0.02
+  },
+  "lap4F-lift-idle": {
+   "carriedIdle": 1.48,
+   "mono": 1.5,
+   "presses": 0,
+   "sec": 1.5,
+   "wait": 0.02
+  },
+  "lap5F-lift-idle": {
+   "carriedIdle": 1.53,
+   "mono": 1.55,
+   "presses": 0,
+   "sec": 1.55,
+   "wait": 0.02
+  },
+  "method": "実キー自動操縦の入力トレース。待ち=接地してほぼ停止、無操作=動く棚の上でキー押下なし、単調=同じ入力の最長継続",
+  "verdict": "最も悪い強制無操作は周回リフトの乗りっぱなし（4F 1.48秒・5F 1.53秒、毎周回繰り返される）。登りと探索に動く棚の無操作区間はない。探索地面帰還の単調5.88秒はダッシュ未使用の歩行操縦で、プレイヤーはダッシュ・分岐棚列を選べる任意区間"
+ },
+ "packet": "main-athletic-fun-wait-idle-2026-12-30",
+ "push": "My Dev Tools経由commit 501b482a（3ファイル、app.db・deploy/.env除外）。配信JS index-qhnpempf.jsへ更新・トップ200・/healthz 200 ok:true・配信JS内CGSHOT 0件・還元率0件・漕ぎ案内あり・777は777倍表示を実物確認",
+ "screens_note": "撮影用一時ボタンCGSHOTで配置して撮影し、撮影後に全削除（client/src内CGSHOT 0件、最終auditでsecurity指摘解消・PRIOR_FINDINGS resolved）。開いていない画面は確認扱いにしない",
+ "screens_opened": [
+  "390-lift4.png（390幅4階リフト乗車中、狐がリフト上・ダッシュボタン表示・被りなし）",
+  "desktop-lift4.png（通常幅4階リフト乗車中、壁の向こうは映らず視点一定）",
+  "390-title.png（390幅タイトル新規状態: 決闘・転生の表示なし、還元率表示なし、777は777倍）",
+  "desktop-title.png（通常幅タイトル新規状態）"
+ ],
+ "sims": {
+  "core_main": "PASS（run-checks.py core --category main --changed 変更3ファイル、条件緩和・assert削除・対象除外なし）。fullは実行していない",
+  "exploration_patrol": "900秒で時間切れ（6F全地点到達・歩き通し・帰還までPASS、7F入口歩行の途中で打ち切り）。完走は未確認として残す",
+  "fivefold": "ALL PASS",
+  "left_athletic": "ALL PASS",
+  "wait_idle_new": "ALL PASS（計測表・壊した入力=旧1.7秒乗りっぱなしが赤・核心回帰含む）"
+ },
+ "spec": "SPEC-2026-12-24.3",
+ "unverified": [
+  "ユーザーの実セーブでの設定表示",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さとカート視点のユーザー最終判定",
+  "検査AI5社・ステージ案3社（未達）",
+  "exploration-patrol完走（900秒打ち切り）"
+ ]
+}
