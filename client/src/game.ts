@@ -8209,11 +8209,14 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // dead-end chambers; the plain jump clears them
         // both ways, so the way home is always walked.
         if (index >= 1) {
-          const offs = index === 1
-            ? [1500, 2150, 2800, 3450, 4750]
-            : index === 2
-              ? [1500, 2150, 2800, 3450, 4100]
-              : [1500, 2150, 2800, 3450, 4100, 4750];
+          // 幹道の密化 (2026-12-30): 650px間隔では岩と岩の
+          // 間が同方向押しっぱなし1.37秒の単調区間だった
+          // (地面帰還の実キー計測)。520px間隔にして跳ぶ
+          // 緩急を詰める。高さ・幅は不変で通常跳躍187pxで
+          // 両方向越えられ、帰り道は歩いて帰れるまま。
+          // 最初の岩は分岐の石段 (x0+600..900) の東に置く
+          const offs = [1400, 1920, 2440, 2960, 3480, 4000,
+            4520, 5040, 5560];
           hurdles = offs.map((o, k) => [
             x0 + o + ((id * 31 + index * 17 + k * 23) % 60),
             78 + ((id * 13 + index * 7 + k * 19) % 50), 44,

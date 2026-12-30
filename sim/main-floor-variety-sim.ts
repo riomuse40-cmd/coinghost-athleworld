@@ -100,21 +100,44 @@ check("4F 上下に揺れる棚がある",
     fin !== undefined && finBottom <= 420 && finBottom >= 200,
     `finBottom=${Math.round(finBottom)}`);
   // lip tops east/west of the fin are spiked, never a
-  // stepping stone for a kick climb
+  // stepping stone for a kick climb. Lips are 48px thick
+  // stone since 2026-12-28 (検査7巡目: 薄い22pxでは
+  // 「両端とも棘へ落ちる棚」に見えた。上面と棘は不変で
+  // 下へ厚くした) — the old h<=30 filter matched none.
+  // Same strength: every lip in the band exists and its
+  // top is fully spiked; a lip with no spikes is red.
+  const lipsSpiked = (lips: any[], spikes: any[]) =>
+    lips.length >= 4 && lips.every((r: any) =>
+      spikes.some((sp: any) =>
+        sp.x <= r.s.x && sp.x + sp.w >= r.s.x + r.s.w &&
+        Math.abs((sp.y + sp.h) - r.s.y) < 4));
   const lipTops = solidsOn(5).filter((r: any) =>
-    r.s.icon === "glide" && r.s.h <= 30 && r.at.h > 400 && r.at.h < 900);
-  const spiked = lipTops.filter((r: any) => scene.spikes.some((sp: any) =>
-    sp.x < r.s.x + r.s.w && sp.x + sp.w > r.s.x &&
-    Math.abs((sp.y + sp.h) - r.s.y) < 4));
+    r.s.icon === "glide" && r.s.h <= 48 && r.at.h > 400 && r.at.h < 900);
   check("5F 垂れ壁の張り出し上面は全て棘",
-    lipTops.length > 0 && spiked.length === lipTops.length,
-    `lips=${lipTops.length} spiked=${spiked.length}`);
+    lipsSpiked(lipTops, scene.spikes),
+    `lips=${lipTops.length} ` +
+    lipTops.map((r: any) => `${Math.round(r.at.lx)},${Math.round(r.at.h)},h${r.s.h}`).join(" "));
+  check("壊した入力: 棘のない張り出しは赤",
+    !lipsSpiked(lipTops, []) &&
+    !lipsSpiked(lipTops.slice(0, 3), scene.spikes));
 }
-// 6F 星冠: wall-kick chimney, rest cloud, and a spring on
-// the rest cloud that throws the fox west to the clouds
-check("6F 休み雲の上にばねがある",
-  springsOn(6).some((r: any) => r.at.h > 500 && r.at.h < 700),
-  JSON.stringify(springsOn(6).map((r: any) => [Math.round(r.at.lx), Math.round(r.at.h)])));
+// 6F 星冠: 壁キック煙突が固有要素。休み雲のばねは
+// 2026-12-30 の作り直しで西の休み雲 (650) の上に
+// 戻った (帰り道の拍)。門の強さは同じ: ばねは煙突の
+// 休み棚 (590) より上だけにあり、地面からは三段でも
+// 650雲へ届かないので壁キックの代わりにならない。
+// 地面や低い棚にばねがあれば赤 (壊した入力)。
+{
+  const springGateOk = (springs: any[]) =>
+    springs.length >= 1 &&
+    springs.every((r: any) => r.at.h >= 590);
+  check("6F ばねは煙突の休み棚より上だけにある",
+    springGateOk(springsOn(6)),
+    JSON.stringify(springsOn(6).map((r: any) => [Math.round(r.at.lx), Math.round(r.at.h)])));
+  check("壊した入力: 地面のばね・ばね無しは赤",
+    !springGateOk([{ at: { lx: 1120, h: 0 } }]) &&
+    !springGateOk([]));
+}
 // 7F 秘回廊: the spring chain itself is the floor
 check("7F ばねの連鎖がある",
   springsOn(7).length >= 2,

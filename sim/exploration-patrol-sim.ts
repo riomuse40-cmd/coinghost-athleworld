@@ -871,6 +871,8 @@ for (const f of FLOORS.filter(
   // below proves the route itself end to end
   const missed: string[] = [];
   for (const t of targets) {
+    if (process.env.SIM_DEBUG)
+      console.error("target", f.id, t.label);
     // branch-end finds are proven from the fork's low
     // first shelf, the way a player climbs them
     // (2026-12-26: hidden coins moved to branch ends;

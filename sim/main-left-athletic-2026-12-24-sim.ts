@@ -125,7 +125,13 @@ function makeGame(opts: { techs?: string[]; techOff?: string[]; maxGear?: boolea
 }
 function step(g: any, inp: Partial<Record<string, boolean>>) {
   const prev = g.input;
-  const next = { left: false, right: false, down: false, jump: false, dash: false, attack: false, ...inp };
+  const next = { left: false, right: false, down: false, jump: false, dash: false, attack: false, rope: false, ...inp };
+  // 旧simの attack は塔ではロープ押下の意味だった
+  // (2026-12-30 F攻撃/Qロープ分離で本体入力が分かれた。
+  // main-slice-harness と同じ読み替え。明示の rope が優先。
+  // 読み替え前は5Fロープ操縦が最大h821で止まり赤だった)
+  if (inp.rope === undefined && inp.attack &&
+      !g.inPractice && !g.inArena) next.rope = true;
   g.input = next;
   if (next.jump && !prev.jump) g.jumpPressed = true;
   if (next.dash && !prev.dash) g.dashPressed = true;
