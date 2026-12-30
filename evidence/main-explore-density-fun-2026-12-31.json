@@ -1,0 +1,59 @@
+{
+ "packet": "main-explore-density-fun-2026-12-31",
+ "date_jst": "2026-12-31 01:07-01:40",
+ "spec": "SPEC-2026-12-24.3",
+ "ai_inspection": "検査AI9社同時依頼、実質応答2社 (Groq/Cohere) で5社未達。NVIDIA/Cloudflareは5バイトの空応答、Gemini/SiliconFlow/OpenRouter/SambaNova/Z.aiはエラー。ステージ案3社同時依頼、実質応答2社 (Groq/Cohere)、Geminiエラーで3社未達",
+ "density_judgement": {
+  "before": "全階入口E1-E8・分岐F1S0-F8S3・分岐先P1S1-P8S3を通常幅で自分で開いて判定。洞窟岩と奥壁が暗く平らで部屋の内側が大きく空いて見えた (desktop-E1/F1S1/P1S1/P8S3)。区間2幹道は石段の西と行き止まり部屋の地面が平ら (岩間隔1333-1393pxの中に石段だけ、部屋11030-12060に岩なし)。棚列の横間隔は最大148pxで密、区間2-4の洞窟岩被覆93-114%",
+  "fix": [
+   "奥壁タイル: 地層alpha0.07→0.16/0.34、岩塊の目地、石筍18本、結晶の光12個、鍾乳石22→30本、亀裂alpha0.15、アーチ縁0.16",
+   "洞窟岩の面: 不規則な地層線と短い縦目地、鉱物の点、天井下端の縁光、岩を一段明るく (等間隔目地はタイル張りに見えたため実画面で直し直した)",
+   "区間2幹道に跳び越え岩3つ追加 (石段西350、行き止まり部屋6080・6600)。通常跳躍187pxで両方向越えられ帰り道は歩けるまま"
+  ],
+  "after": "同じ画面を開き直し (desktop-E1/F1S1/P1S1/P8S3/F5S2、390-E3/P5S2)。奥壁に地層・石筍・結晶が見え、岩面に地層が入り、部屋の空きが目立たなくなった。入口1本道→幹道→4分岐、報酬位置、技ゲート不変"
+ },
+ "screens_opened_by_me": {
+  "desktop_before": "desktop-E1..E8, desktop-F1S0..F8S3, desktop-P1S1..P8S3 (撮影パネルで全階入口・分岐・分岐先)",
+  "desktop_after": "desktop-E1, desktop-F1S1, desktop-F5S2, desktop-P1S1, desktop-P8S3 ほか同名全画面を再撮影",
+  "mobile_after": "390-E1..E8, 390-F1S0..F8S3, 390-P1S1..P8S3 を再撮影し 390-E3, 390-P5S2 を自分で開いた",
+  "title_new": "監査タイトル通常幅/390幅: 決闘・転生の漏れなし、ショップは???、還元率表示なし、777は777倍"
+ },
+ "sims": {
+  "new": "sim/main-explore-density-fun-2026-12-31-sim.ts ALL PASS (密度表32区間、壊した入力: 被覆5割・旧幹道・旧奥壁alphaが赤。1F区間2部屋から入口まで実キー37.4秒・跳躍17回・最大停止0.02秒、全階入口静止3秒+右歩き5秒で死亡0)",
+  "related_pass": [
+   "main-explore-four-branches-2026-12-30 ALL PASS",
+   "main-explore-density-crash-settings-2026-12-30 ALL PASS",
+   "main-explore-entrance-mono-2026-12-30 ALL PASS",
+   "main-explore-return-athletic-fun-2026-12-30 180 PASS/0 FAIL"
+  ],
+  "core": "core main PASS 101.7s (full未実行)"
+ },
+ "push": {
+  "commit": "b74f31c",
+  "files": [
+   "client/src/game.ts",
+   "sim/main-explore-density-fun-2026-12-31-sim.ts"
+  ],
+  "excluded": [
+   "app.db",
+   "deploy/.env"
+  ],
+  "deployed_js": "index-m1rmrj0b.js -> index-zyfysrnt.js",
+  "top": 200,
+  "healthz": "200 ok:true",
+  "deployed_js_checks": "CGSHOT 0件、還元率 0件、777は777倍 あり"
+ },
+ "temporary_panel": "撮影用CGSHOTパネルは完全削除 (client/src内0件、配信JS内0件)",
+ "economy": "経済定数・価格・配当・セーブ形式不変。報酬位置・技ゲート不変",
+ "scoring": "採点なし。全カテゴリ100点を名乗らない",
+ "unverified": [
+  "ユーザーの実セーブそのもの",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "探索密度・面白さの最終判定",
+  "検査AI5社応答 (2社のみ)",
+  "ステージ案3社応答 (2社のみ)"
+ ]
+}
