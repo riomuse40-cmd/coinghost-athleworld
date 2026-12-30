@@ -1,0 +1,33 @@
+{
+ "packet": "main-inspection-round83-2026-12-29",
+ "date": "2026-12-30",
+ "category": "play/gamble",
+ "spec": "SPEC-2026-12-24.3",
+ "fix": "遊び・ギャンブル画面10ファイルのpx固定文字 text-[Npx] 812箇所とstyle fontSize数値9箇所をrem等価変換し、ブラウザの文字サイズ設定（文字拡大）に追従させた（既定16pxでは従来と同一px、20px設定で1.25倍）。対象: gamble-ui/gamble-hall-ui/play-ui/more-games-ui/extra-games-ui/new-games-ui/cards-ui/versus-games-ui/pve-ui/play-guide-ui。経済定数・価格・配当・セーブ形式不変（周回基礎27枚・影狐55%・祭壇3,000万×7/Lv、メインスロット777=777倍・強化なし）。",
+ "sim": "sim83 42 PASS / 0 FAIL（px固定なし・rem妥当域・fontSize数値固定なし・代表値の同一/1.25倍・壊した入力で赤・777=777倍維持）。変異（1箇所pxへ戻す）で1 FAILの赤確認後に復元し緑。関係sim round79 40/0・round75 36/0 ALL PASS。core gamble PASS・core play PASS（--changed付き、full未実行、条件緩和・assert削除・対象除外なし）。",
+ "screens_opened_by_builder": [
+  "390幅 タイトル新規（決闘・転生漏れなし）",
+  "390幅 ギャンブルホールフロア 所持150枚",
+  "390幅 メインスロット座席 賭け金1枚・所持150枚・配当表777=777倍表示",
+  "390幅 メインスロット精算後 -1枚はずれ・今回-1枚・所持149枚（150-1=149で一致）",
+  "390幅 ルーレット座席（脇台）所持149枚・数字的中34倍/赤黒1.9倍表示",
+  "390幅 遊び広場 コイン149枚（ホールと一致）",
+  "通常幅 ギャンブルホールフロア 所持149枚・積立0.02枚・通算1回転"
+ ],
+ "unverified": [
+  "倍率・文字サイズ設定を実際に変えた画面（実機の文字拡大表示）",
+  "脇台ルーレット以外の台の座席・精算実画面、ミニゲーム進行中画面",
+  "実セーブ",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定"
+ ],
+ "inspection_ai": "6経路試行し実質5社応答（Gemini・Groq・Cloudflare・NVIDIA・Cohere。play経路はGemini 429でGroq代替）。検査AI5社分は応答あり。",
+ "stage_ai": "3経路試行し応答はGroq2件・Cloudflare1件で実質2社。ステージ案3社は未達（未達と明記）。新規ステージ案は不要な表示是正のため採用案なし。",
+ "publish": "本体10ファイル・sim1本・evidence（AI記録19点・実画面7枚）をMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへpush commit a7b4091（app.db・deploy/.env除外）。配信JS index-xr5g0w7w.js→index-zfpbsph7.js・配信CSS index-26yh7ejs.css（font-size:1.1875rem含有）・トップ200・/healthz 200 ok:trueを実物確認。",
+ "note": "採点はしていない。全カテゴリ100点は名乗らない。"
+}
