@@ -26235,10 +26235,25 @@ if ((this.save.quality === "auto" || this.normal) &&
         m.py = py;
         continue;
       }
-      // the lift waits at the bottom, rises at a walking pace while
-      // the fox stands on it, and drifts back down once empty
-      if (this.standingMover === m) m.p = Math.min(1, m.p + dt / 1.7);
-      else m.p = Math.max(0, m.p - dt / 1.4);
+      // the lift waits at the bottom, rises while the fox
+      // stands on it, and drifts back down once empty.
+      // 乗りっぱなしの待ちをなくす (2026-12-30 計測:
+      // 登り・周回・探索で最も長い強制無操作が4F・5F
+      // リフトの1.7秒乗りっぱなしで、毎周回繰り返された):
+      // 基礎の上昇は1.25秒、乗っている間にShift
+      // (ダッシュキー)を押すたび漕いで勢いが付く。
+      // 漕ぎはダッシュの暴発ではなくリフトの操作で、
+      // 技の所持によらず効く。下降は乗っていない間の
+      // 戻りなので待ちではないが1.0秒へ寄せる
+      if (this.standingMover === m) {
+        m.p = Math.min(1, m.p + dt / 1.25);
+        if (this.dashPressed && this.grounded &&
+            !this.countingDown() && m.p < 1) {
+          m.p = Math.min(1, m.p + 0.16);
+          this.burst(this.px + PW / 2, this.py + PH,
+            "#ffd54f", 6, 140);
+        }
+      } else m.p = Math.max(0, m.p - dt / 1.0);
       const eased = m.p * m.p * (3 - 2 * m.p);
       m.cx = m.x0 + m.dx * eased;
       m.cy = m.y0 + m.dy * eased;
@@ -26423,6 +26438,11 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.dashCd = Math.max(0, this.dashCd - dt);
     if (this.dashPressed && !frozen) this.dashBuffer = 0.2;
     else this.dashBuffer = Math.max(0, this.dashBuffer - dt);
+    // リフトの上でShiftは漕ぎ (2026-12-30): ダッシュで
+    // 横へ飛び出さず、上昇の勢いに変える
+    if (this.dashBuffer > 0 && this.grounded &&
+        this.standingMover && !this.standingMover.patrol)
+      this.dashBuffer = 0;
     if (this.dashBuffer > 0 && this.has("dash") && this.dashCd <= 0) {
       // While gliding the dash is unlimited — wings open,
       // dash again and again — held back only by a short
