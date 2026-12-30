@@ -1,0 +1,62 @@
+{
+  "packet": "main-inspection-round88-2026-12-29",
+  "date": "2026-12-30",
+  "fixes": [
+    "ショップが決闘ロビーの上に開いてもTab/Escが隠れたロビー側だった→ショップ優先",
+    "武器購入/装備/強化・機械レート戦ボタンが無効化/消滅してフォーカスがbodyへ落ちた→近い位置へ復帰（キーボード使用中のみ）",
+    "試合/観戦開始時にフォーカスが入口ボタンへ戻りSpaceでロビーが再び開きShiftダッシュが効かなかった→開始4経路でblur",
+    "観戦にキーボードの出口がなかった→観戦中Escでロビーへ",
+    "観戦を出た後も観戦バーが残りEscがポーズを開けなかった→hud.inArena条件",
+    "探索洞窟化: 各階右端に暗い岩の天井アーチ・行き止まり小部屋（壁・天井・鍾乳石）・見晴らし小部屋を追加。入口分岐・地面の帰り道・報酬位置・技ゲートは不変。ロープが天井に掛かって分岐を迂回/停滞する形はsimで検出して回避"
+  ],
+  "sims": {
+    "round88": "32 PASS / 0 FAIL（変異で赤確認後復元）",
+    "core_duel": "PASS（条件緩和・assert削除・対象除外なし）",
+    "exploration_patrol": "ALL PASS",
+    "fivefold": "既存29 FAIL（洞窟なしでも29件、今回の追加失点なし）"
+  },
+  "screens_opened": [
+    "390-duel-lobby.png",
+    "390-lobby-tab-to-spectate.png",
+    "390-settings-open.png",
+    "390-spectate-esc-to-lobby.png",
+    "390-spectate.png",
+    "390-title-fresh.png",
+    "desktop-1f-map-cave.png",
+    "desktop-1f-workshop.png",
+    "desktop-cpu-countdown-no-focus.png",
+    "desktop-cpu-space-no-lobby.png",
+    "desktop-duel-lobby-focus.png",
+    "desktop-esc-shop-to-lobby.png",
+    "desktop-kart-race.png",
+    "desktop-left-arena.png",
+    "desktop-lobby-in-match.png",
+    "desktop-lobby-tab-to-cpu.png",
+    "desktop-lobby-tab-to-spectate.png",
+    "desktop-shop-from-lobby-focus.png",
+    "desktop-spectate-esc-to-lobby.png",
+    "desktop-spectate.png",
+    "desktop-title-duel-focus.png",
+    "desktop-title-fresh.png",
+    "desktop-title-tab-focus.png"
+  ],
+  "screens_note": "sandboxセーブ（チート1021021はsandbox内のみ）。通常幅: タイトル新規/Tab金の輪/決闘場ボタン金の輪/決闘ロビー/ショップ武器棚/Escでロビー復帰/Tabで機械1対1/カウントダウン入口に輪なし/試合中Spaceでロビー開かず/試合中ロビー/塔へ離脱/観戦/観戦Esc復帰/カートレース（背景真っ白なし・後方視点、ユーザー判定は未了）/1階工房/1階地図（東の洞窟構造）。390幅: タイトル新規（決闘・転生漏れなし）/設定が開く/決闘ロビー被りなし/Tabで観戦するに金の輪/観戦/観戦Escでロビー復帰・観戦バー消滅",
+  "ai": {
+    "inspect": "6経路試行、応答はgroq×4経路とcloudflare×1経路の実質2社。duel経路は全社timeout/429。検査AI5社は未達",
+    "stage": "3経路試行、全てgroqの実質1社。ステージ案3社は未達"
+  },
+  "unverified": [
+    "結果画面のキーボード開閉",
+    "相手ありオンライン戦・チーム戦",
+    "Enter長押し・連打そのものの実機",
+    "Shift+Tab循環そのもの",
+    "武器購入・強化のフォーカス復帰そのものの実画面",
+    "探索洞窟の実プレイの面白さ・入口画面そのもの（地図とsimで確認、実画面の入口は未撮影）",
+    "カート視点がユーザーの言う前と同じかの最終判定",
+    "実セーブ",
+    "実機FPS・手触り・ドパ・390x590実寸・実2台・4K実表示・面白さ最終判定",
+    "検査AI5社・ステージ案3社"
+  ],
+  "economy": "経済定数・価格・配当・セーブ形式不変（周回基礎27枚・影狐55%・祭壇3,000万×7/Lv）",
+  "scoring": "採点なし。全カテゴリ100点は名乗らない"
+}

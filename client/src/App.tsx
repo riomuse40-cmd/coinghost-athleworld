@@ -3037,6 +3037,11 @@ export function App() {
   // 観戦を始めたりロビーを閉じたら、遅れて成功した応答で
   // 今の試合・画面を上書きしない（世代で取り消す）
   const duelStartGenRef = useRef(0);
+  // cg-round88: entering a match/spectate from the keyboard
+  // must not return focus to the opener button — Space
+  // would re-open the lobby instead of jumping and Shift
+  // would never dash. The panel effect blurs instead.
+  const duelEnterBlurRef = useRef(false);
   // cg-round59: 開始・観戦・離脱の直後は画面が入れ替わるため、
   // 連打の2回目が下に現れた別のボタン（観戦カメラ・チャット
   // など）に落ちて意図しない操作になった。遷移直後の短い
@@ -3098,6 +3103,7 @@ export function App() {
           gameRef.current?.setPaused(true);
         return;
       }
+      duelEnterBlurRef.current = true;
       lockDuelInput();
       setMapPanel(false);
       mapPausedGameRef.current = false;
@@ -3156,6 +3162,7 @@ export function App() {
         gameRef.current?.setPaused(true);
       return;
     }
+    duelEnterBlurRef.current = true;
     lockDuelInput();
     setMapPanel(false);
     mapPausedGameRef.current = false;
@@ -3200,6 +3207,7 @@ export function App() {
         gameRef.current?.setPaused(true);
       return;
     }
+    duelEnterBlurRef.current = true;
     lockDuelInput();
     setMapPanel(false);
     mapPausedGameRef.current = false;
@@ -3224,6 +3232,7 @@ export function App() {
           gameRef.current?.setPaused(true);
         return;
       }
+      duelEnterBlurRef.current = true;
       lockDuelInput();
       setMapPanel(false);
       mapPausedGameRef.current = false;
@@ -4982,15 +4991,19 @@ export function App() {
         closeSettings();
         return;
       }
-      if (onlinePanel && e.key.toLowerCase() === "escape") {
-        e.preventDefault();
-        closeOnline();
-        return;
-      }
+      // cg-round88: the shop/trade sheet sits above the
+      // duel lobby (z-50), so Esc closes it first — closing
+      // the lobby behind it left the shop floating with no
+      // lobby under it
       if (lobbyPanel && e.key.toLowerCase() === "escape") {
         e.preventDefault();
         if (lobbyPanel === "shop") closeShop();
         else closeLobby();
+        return;
+      }
+      if (onlinePanel && e.key.toLowerCase() === "escape") {
+        e.preventDefault();
+        closeOnline();
         return;
       }
       if (help && e.key.toLowerCase() === "escape") {
@@ -5010,6 +5023,20 @@ export function App() {
         if (lobbyPausedRef.current) {
           lobbyPausedRef.current = false;
           gameRef.current?.setPaused(false);
+        }
+        return;
+      }
+      // cg-round88: spectating is keyboard-driven (Tab/Q
+      // cycle players), so its exit needs a key too — Esc
+      // returns to the duel lobby like the button does;
+      // P still opens pause
+      if (started && hud?.inArena &&
+        hud?.arenaMode === "spectate" &&
+        e.key.toLowerCase() === "escape" && !e.repeat) {
+        e.preventDefault();
+        if (gameRef.current?.leaveArena()) {
+          lockDuelInput();
+          openOnline("arena");
         }
         return;
       }
@@ -5057,7 +5084,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop, lockerPanel, guidePanel, applyGuideFlow, gambleOpen, playOpen, raceOpen]);
+  }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop, lockerPanel, guidePanel, applyGuideFlow, gambleOpen, playOpen, raceOpen, hud?.arenaMode, hud?.inArena, lockDuelInput]);
 
   // cg-blitcrop-0736: while any sheet is up, the title,
   // HUD, minimap and touch pads behind it are not painted
@@ -5081,11 +5108,23 @@ export function App() {
   // duel/gamble/play wraps, so a held key cannot buy twice.
   const keyboardModeRef = useRef(false);
   const panelReturnFocusRef = useRef<HTMLElement | null>(null);
+  // cg-round88: where focus last sat inside the open sheet
+  // (sheet key + index among its focusables), so a button
+  // that disables or unmounts under the keyboard — weapon
+  // buy/equip/upgrade, body upgrades, the rated-match
+  // button while it waits — lands focus back near the
+  // same spot instead of dropping it to the page body
+  const panelLastFocusRef = useRef<
+    { panel: string; index: number } | null>(null);
   const panelReturnLabelRef = useRef<string | null>(null);
+  // cg-round88: lobbyPanel (shop/trade) renders above the
+  // online/duel sheet, so it owns Tab cycling and the
+  // focus landing while both are open — otherwise Tab
+  // walked the hidden duel lobby behind the weapon shelf
   const panelKey = settings ? "settings" : gambleOpen ? "gamble"
-    : playOpen ? "play" : onlinePanel ? "online"
-    : lobbyPanel ?? (mapPanel ? "map" : guidePanel ? "guide"
-    : lockerPanel ? "locker" : help ? "help" : paused ? "pause" : null);
+    : playOpen ? "play" : (lobbyPanel ?? (onlinePanel ? "online"
+    : mapPanel ? "map" : guidePanel ? "guide"
+    : lockerPanel ? "locker" : help ? "help" : paused ? "pause" : null));
   const prevPanelKeyRef = useRef<string | null>(null);
   const panelKeyRef = useRef<string | null>(null);
   panelKeyRef.current = panelKey;
@@ -5140,7 +5179,10 @@ export function App() {
   useEffect(() => {
     const prev = prevPanelKeyRef.current;
     prevPanelKeyRef.current = panelKey;
-    if (prev === panelKey || !keyboardModeRef.current) return;
+    if (prev === panelKey) return;
+    const enterBlur = duelEnterBlurRef.current;
+    duelEnterBlurRef.current = false;
+    if (!keyboardModeRef.current) return;
     if (panelKey) {
       if (!prev && !panelReturnFocusRef.current) {
         const active = document.activeElement;
@@ -5156,10 +5198,20 @@ export function App() {
         const first = panel?.querySelector<HTMLElement>(
           "button:not([disabled]), input:not([disabled]), " +
           "select:not([disabled]), textarea:not([disabled]), " +
-          "a[href], [tabindex]:not([tabindex='-1'])");
+          "summary, a[href], [tabindex]:not([tabindex='-1'])");
         first?.focus();
       }, 0);
       return () => window.clearTimeout(t);
+    }
+    if (enterBlur) {
+      // cg-round88: a match/spectate just started — focus
+      // belongs to the game keys, not the opener button
+      panelReturnFocusRef.current = null;
+      panelReturnLabelRef.current = null;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement &&
+        active !== document.body) active.blur();
+      return;
     }
     const back = panelReturnFocusRef.current;
     const label = panelReturnLabelRef.current;
@@ -5194,7 +5246,7 @@ export function App() {
       const items = Array.from(panel.querySelectorAll<HTMLElement>(
         "button:not([disabled]), input:not([disabled]), " +
         "select:not([disabled]), textarea:not([disabled]), " +
-        "a[href], [tabindex]:not([tabindex='-1'])"))
+        "summary, a[href], [tabindex]:not([tabindex='-1'])"))
         .filter((el) => el.offsetParent !== null ||
           el === document.activeElement);
       if (items.length === 0) return;
@@ -5214,6 +5266,55 @@ export function App() {
     };
     window.addEventListener("keydown", onTab, true);
     return () => window.removeEventListener("keydown", onTab, true);
+  }, [panelKey]);
+  // cg-round88: track focus inside the sheet and restore
+  // it when the focused control disables/unmounts under
+  // keyboard use (see panelLastFocusRef). Mouse/touch use
+  // never gets focus pulled; a focus that merely moved
+  // elsewhere is never touched — only a drop to the body.
+  useEffect(() => {
+    if (!panelKey) return;
+    const focusables = (panel: Element) =>
+      Array.from(panel.querySelectorAll<HTMLElement>(
+        "button:not([disabled]), input:not([disabled]), " +
+        "select:not([disabled]), textarea:not([disabled]), " +
+        "summary, a[href], [tabindex]:not([tabindex='-1'])"))
+        .filter((el) => el.offsetParent !== null);
+    const onFocusIn = (e: FocusEvent) => {
+      const panel = document.querySelector(
+        `[data-cg-panel="${panelKey}"]`);
+      const target = e.target as HTMLElement | null;
+      if (!panel || !target || !panel.contains(target)) return;
+      const index = focusables(panel).indexOf(target);
+      if (index >= 0)
+        panelLastFocusRef.current = { panel: panelKey, index };
+    };
+    document.addEventListener("focusin", onFocusIn);
+    const panel = document.querySelector(
+      `[data-cg-panel="${panelKey}"]`);
+    let raf = 0;
+    const observer = panel ? new MutationObserver(() => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        if (!keyboardModeRef.current) return;
+        if (document.activeElement !== document.body) return;
+        const last = panelLastFocusRef.current;
+        if (!last || last.panel !== panelKey) return;
+        const items = focusables(panel);
+        if (items.length === 0) return;
+        items[Math.min(last.index, items.length - 1)]?.focus();
+      });
+    }) : null;
+    if (panel && observer) observer.observe(panel, {
+      childList: true, subtree: true,
+      attributes: true, attributeFilter: ["disabled"],
+    });
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      observer?.disconnect();
+      if (raf) window.cancelAnimationFrame(raf);
+    };
   }, [panelKey]);
   // cg-390hud-1227: narrow-screen chrome steps aside when
   // the fox itself is under it (the minimap already did;
@@ -5947,7 +6048,8 @@ export function App() {
         {/* spectate camera bar: mode, follow target, zoom, exit.
             Fighter touch pads hide while spectating — dragging
             the screen pans the free camera instead */}
-        {started && hud?.arenaMode === "spectate" && (
+        {started && hud?.inArena &&
+          hud?.arenaMode === "spectate" && (
           <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-1.5 p-3 pb-safe">
             <div className="flex overflow-hidden rounded-full bg-[#1d2b45]/78 ring-1 ring-white/35" role="radiogroup" aria-label="観戦カメラの視点">
               {([
@@ -6014,7 +6116,7 @@ export function App() {
             </button>
             <button
               type="button"
-              aria-label="観戦をやめて決闘ロビーへ戻る"
+              aria-label="観戦をやめて決闘ロビーへ戻る（Escキー）"
               onClick={() => {
                 if (gameRef.current?.leaveArena()) {
                   lockDuelInput();

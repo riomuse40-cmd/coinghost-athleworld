@@ -7626,6 +7626,17 @@ export interface ExploreSectionDef {
   // the section opens with its own climb (6F section 3's
   // chimney stands at the fork point).
   fork: [number, number, number][];
+  // 洞窟の岩 (2026-12-30): [x, topH, bottomH, w] solid
+  // rock — ceiling slabs with shaft gaps, hanging pillars
+  // the branch lane threads between, and chamber walls
+  // around the dead-end spur. The ground road always
+  // passes under every piece (bottomH >= 300 on walls,
+  // >= 620 where it crosses the road), the entrance fork
+  // stays open to the sky so both ways and the first
+  // shelf read in one screen, and no piece stands in a
+  // shelf's jump arc: ceilings clear the highest shelf
+  // by 300+, pillars hang in the gaps between shelves.
+  cave: [number, number, number, number][];
   deadEnd: ExploreShelf[];
   returnLane: ExploreShelf[];
   steps: [number, number, number][];
@@ -7693,6 +7704,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
       const [x0, x1] = bounds[index] as [number, number];
       let branch: ExploreShelf[] = [];
       let fork: [number, number, number][] = [];
+      let cave: [number, number, number, number][] = [];
       let deadEnd: ExploreShelf[] = [];
       let returnLane: ExploreShelf[] = [];
       let steps: [number, number, number][] = [];
@@ -8047,6 +8059,75 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           movers = [];
         }
       }
+      // 洞窟化 (2026-12-30, user: 探索も真面目に洞窟
+      // みたいに複雑に作れ): the open shelf field becomes
+      // a cave — a rock ceiling with shaft gaps over the
+      // upper lane, hanging pillars the lane threads
+      // between, and a walled chamber around the dead-end
+      // spur whose only openings are the low west mouth
+      // (jump in over the road) and the shelf climb
+      // inside. Shapes vary by floor and section so no
+      // two chambers read alike; the fork entrance, the
+      // ground road home and every reward spot are
+      // untouched, and nothing here is a door or a spring.
+      {
+        const v = (id * 37 + index * 53) % 90; // 0..89 variation
+        if (index === 0) {
+          // cave mouth east of the pedestal only: the
+          // technique gate climb itself stays open to the
+          // sky (a ceiling over it caught the rope and
+          // glide climbs). 7F/8F teach no technique, so
+          // their open lane stays open and the cave
+          // starts at section 2.
+          cave = id >= 7 ? [
+            [4000, 1360, 1100 + v, 650],
+            [4070, 1100 + v, 760 + v, 64],
+          ] : [
+            [4550, 1360, 1100 + v, 650],
+            [4620, 1100 + v, 760 + v, 64],
+          ];
+        } else {
+          const ceilB = 1560 + v; // ceiling underside, past rope reach from the lane
+          cave = [
+            // ceiling over the upper lane, shaft gap over
+            // the middle shelves, second slab over the end
+            // cave arch over the ground road east of the
+            // branch: the lane itself stays open to the sky
+            // (a ceiling over it caught the rope climb)
+            ...(index === 3 ? [] :
+              [[x0 + 2900, 1460, 1200 + v, 600]] as
+                [number, number, number, number][]),
+            // hanging pillars in the shelf gaps: the lane
+            // threads west pillar -> shaft -> east pillar
+          ];
+          if (index === 1 || index === 2) {
+            // dead-end chamber: ceiling + side walls with
+            // a low west mouth; the east wall is skipped
+            // where 6F's chimney already walls the spur
+            const dx0 = index === 1 ? 11030 : 16570;
+            const dx1 = index === 1 ? 12060 : 17590;
+            cave.push(
+              [dx0, ceilB + 260, ceilB, dx1 + 36 - dx0],
+              [dx0, ceilB, 760 + v, 36],
+            );
+            if (!(id === 6 && index === 1))
+              cave.push([dx1, ceilB, 760 + ((v * 2) % 60), 36]);
+            // stalactite over the chamber's middle shelf
+            cave.push([dx0 + 430 + v, ceilB,
+              1080 + ((v * 3) % 50), 56]);
+          }
+          if (index === 3) {
+            // lookout chamber: walls and ceiling around
+            // the final stair, low west mouth on the road
+            cave.push(
+              [20680, ceilB + 260, ceilB, 1256],
+              [20680, ceilB, 760 + v, 36],
+              [21900, ceilB, 780 + ((v * 2) % 50), 36],
+              [21150 + v, ceilB, 1240 + ((v * 3) % 50), 56],
+            );
+          }
+        }
+      }
       const rewardId = index === 0
         ? (id <= 6 ? `explore-ped-${id}` : `explore-section${id}-0`)
         : index === 1 ? `explore-r${id}-1`
@@ -8073,7 +8154,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         mid: [x0 + 2400, st.high],
         reward,
         returnTo: [x0 + 300, 140],
-        branch, fork, deadEnd, returnLane, steps, movers,
+        branch, fork, cave, deadEnd, returnLane, steps, movers,
       });
     }
   }
@@ -8553,6 +8634,7 @@ interface Solid {
   // the floor above at most, and exists unconditionally.
   route?: string; // 正規ルートの用途: 登り/探索/報酬/帰り道/施設/課程
   fork?: boolean; // 分岐の石段: pale stone stair at a fork
+  cave?: boolean; // 洞窟の岩: dark rock, jagged underside
   star?: boolean; // faint star platform of the route to the next stage
   climb?: boolean; // gold shelf of the climb over the enclosure roof
   entry?: boolean; // the wide drop-through cloud at a floor's entrance
@@ -9551,6 +9633,12 @@ export function buildWorld(): Scene {
         solids.push({
           x: S + x, y: F - h, w, h, kind: "brick",
           route: "探索", fork: true,
+        });
+      // 洞窟の岩: ceiling, hanging pillars, chamber walls
+      for (const [x, topH, bottomH, w] of sec.cave)
+        solids.push({
+          x: S + x, y: F - topH, w, h: topH - bottomH,
+          kind: "brick", route: "探索", cave: true,
         });
       for (const [x, h, dx, dy, w, period, phase] of sec.movers)
         patrol(S + x, F - h, dx, dy, w, period, phase);
@@ -32675,6 +32763,41 @@ if ((this.save.quality === "auto" || this.normal) &&
             star4(ctx, sx, s.y + 7, 4.5);
         }
       } else if (s.kind === "brick") {
+        if (s.cave) {
+          // 洞窟の岩: dark rock with a jagged underside
+          // and pale cracks, so the exploration chambers
+          // read as cave, never as workshop stone. Teeth
+          // stay inside the collision box.
+          const rock = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
+          rock.addColorStop(0, blendHex(theme.deep, "#241b33", 0.55));
+          rock.addColorStop(1, "#171126");
+          ctx.fillStyle = rock;
+          ctx.fillRect(s.x, s.y, s.w, s.h);
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.beginPath();
+          const teeth = Math.max(2, Math.round(s.w / 54));
+          for (let i = 0; i < teeth; i++) {
+            const tx = s.x + (i + 0.5) * (s.w / teeth);
+            const tl = 12 + ((i * 37 + Math.round(s.x)) % 18);
+            ctx.moveTo(tx - 13, s.y + s.h);
+            ctx.lineTo(tx, s.y + s.h - tl);
+            ctx.lineTo(tx + 13, s.y + s.h);
+          }
+          ctx.fill();
+          ctx.strokeStyle = "rgba(232,221,196,0.20)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i < Math.max(1, Math.round(s.w / 150)); i++) {
+            const cx0 = s.x + 40 + i * 150 + ((Math.round(s.y) + i * 53) % 60);
+            ctx.moveTo(cx0, s.y + 14);
+            ctx.lineTo(cx0 + 18, s.y + Math.min(s.h - 12, 74));
+            ctx.lineTo(cx0 + 4, s.y + Math.min(s.h - 6, 128));
+          }
+          ctx.stroke();
+          ctx.fillStyle = "rgba(255,243,196,0.75)";
+          ctx.fillRect(s.x, s.y, s.w, 3);
+          continue;
+        }
         if (s.fork) {
           // 分岐の石段: pale cut stone in the paving's own
           // colours, a gold nosing on the tread edge, so
