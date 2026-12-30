@@ -174,12 +174,18 @@ const TARGETS = (id: number) => [
   // (11470→11830)。旧座標では全階で報酬到達が偽になり、
   // 無駄判定まで連鎖して働かなかった (6巡目切り分け)
   { name: "強化石1", x: 11830, h: 990 },
-  { name: "強化石2", x: 17370, h: 1020 },
-  { name: "分岐コイン2", x: 7060, h: 958 },
-  { name: "分岐コイン3", x: 13660, h: 958 },
-  { name: "分岐コイン4", x: 19460, h: 958 },
+  // 強化石2は2026-12-29にh990へ、分岐コインは入口
+  // 1本道化 (2026-12-30、FORK_SHIFT+540) で頂上棚ごと
+  // 東へ540px、かけらは2026-12-29に行き止まり中段棚の
+  // 上 (x約17040・h約720〜780) へ移った。旧座標のまま
+  // では全階で報酬到達が偽になり、無駄判定の壊した
+  // 入力まで連鎖して働かなかった。
+  { name: "強化石2", x: 17370, h: 990 },
+  { name: "分岐コイン2", x: 7600, h: 958 },
+  { name: "分岐コイン3", x: 14200, h: 958 },
+  { name: "分岐コイン4", x: 20000, h: 958 },
   { name: "上道コイン", x: 10980, h: 700 },
-  { name: "かけら", x: 16920, h: 600 },
+  { name: "かけら", x: 17040, h: 740 },
   { name: "洞窟コイン", x: 16100, h: 38 },
 ];
 function targetsOk(nodes: Node[], id: number): boolean {
@@ -219,6 +225,17 @@ function chainOk(nodes: Node[], id: number): boolean {
     const last = br[br.length - 1] as Node;
     if (sec === 0) {
       if (last.x0 < (id >= 7 ? 3850 : 1200)) return false;
+      // 入口の接近棚列の連なり (2026-12-30): 入口1本道化で
+      // 棚列が東へ寄り、グラフ上は中間の接近棚を消しても
+      // 報酬へ届くようになった。接近棚は入口で上の道が
+      // 読めるための連なりそのものが役目なので、分岐棚列と
+      // 同じく枚数と棚同士の間隔・段差を連鎖で守る。
+      if (br.length !== (id >= 7 ? 10 : 4)) return false;
+      for (let i = 1; i < br.length; i++) {
+        const a = br[i - 1] as Node, b = br[i] as Node;
+        if (b.x0 - a.x1 > (id >= 7 ? 360 : 120)) return false;
+        if (Math.abs(b.h - a.h) > 200) return false;
+      }
     } else if (last.x0 - (secX[sec] as number) !== 2280 ||
         (last.h < 900 || last.h > 940)) return false;
     // 入口石段: 地面から入口棚まで上昇35px以下の段
@@ -258,6 +275,22 @@ function chainOk(nodes: Node[], id: number): boolean {
           (seq[i - 1] as number) - (seq[i] as number));
       if (maxDrop > (sec === 2 ? 720 : 520)) return false;
     }
+  }
+  // 見晴らし階段の連なり (2026-12-30): 下り棚が東へ寄り、
+  // グラフ上は階段の段を消しても下り棚から見晴らしへ
+  // 直接届く階が出た。階段は下り棚の先から見晴らしまで
+  // 段を踏んで登る連なりが役目なので、枚数と段の上昇・
+  // 間隔を連鎖で守る (分岐棚列と同じ扱い)。
+  const stair = nodes
+    .filter((n) => n.src === "地形表棚" && n.x0 >= 20000)
+    .sort((a, b) => a.x0 - b.x0);
+  const stairCount = [4, 4, 4, 3, 2, 2, 2, 2][id - 1] as number;
+  if (stair.length !== stairCount) return false;
+  if ((stair[stair.length - 1] as Node).h !== 1080) return false;
+  for (let i = 1; i < stair.length; i++) {
+    const a = stair[i - 1] as Node, b = stair[i] as Node;
+    if (b.h - a.h < 150 || b.h - a.h > 320) return false;
+    if (b.x0 - a.x1 > 200) return false;
   }
   return true;
 }
@@ -482,8 +515,14 @@ function pilot(g: any, floor: number,
     if (wi > bestWi) { bestWi = wi; lastProgressFrame = i; }
     if (g.grounded && wi > 0) {
       const prev = route[wi - 1] as [number, number];
+      // 戻り判定は「前の経由点より下へ落ちた」場合だけ
+      // (2026-12-30): 1F登りの受け棚 (h1380) では次の棚が
+      // 西上で、前の経由点 (-280,1380) から西へ260px歩く
+      // だけで戻り判定が働き、東へ戻っては西へ歩く往復で
+      // 45秒停滞した。同じ高さの棚の上を歩いている間は
+      // 落ちていない。
       if (p.h() < prev[1] - 170 ||
-          (Math.abs(p.cx() - prev[0]) > 260 && p.h() <= prev[1] + 10 &&
+          (Math.abs(p.cx() - prev[0]) > 260 && p.h() < prev[1] - 40 &&
            wp0(route, wi) > p.h() + 200))
         wi -= 1;
     }
@@ -830,8 +869,13 @@ for (let id = 1; id <= 8; id++) {
   const base = (id === 1 ? 1960 : 2600) + 5200; // 区間2入口
   const sec = G.exploreSectionsOf(id)[1];
   place(g, id, base + 300, 0);
-  const mode = id >= 5 ? "rope"
-    : id === 3 ? "dash" : undefined;
+  // 分岐の段は三段ジャンプで登る (2026-12-30): 洞窟化で
+  // 分岐の上にも岩天井が掛かり、ロープ操縦は天井へ掛けて
+  // 棚下で振れ続けて45秒停滞した (5〜8F)。段の上昇は
+  // 最大378pxで三段の到達505pxの内側なので、実プレイでも
+  // 跳んで登るのが自然な入力。ロープ必須の段は登り側で
+  // 別に証明している。
+  const mode = id === 3 ? "dash" : undefined;
   const route: [number, number, string?][] = [
     [base + 300, 0],
     ...sec.branch.map((s: any, i: number) =>

@@ -25,8 +25,11 @@ const gameSrc = readFileSync(
 // ---------- (a) 登りは正規ルートのみ ----------
 check("登り分岐データが存在しない", G.CLIMB_BRANCHES === undefined);
 // 1Fは8枚 (2026-12-28: 屋根の下り棚2枚を無駄地形として削除)
-const expectShelves = [8, 4, 7, 6, 7, 7];
-const expectMovers = [0, 1, 0, 1, 0, 0];
+// 4Fは7枚・動く足場0 (2026-12-30: 2F渡し雲は行き先のない
+// 待ち棚として撤去、4F上下雲は静止棚へ置換。登りに待ち
+// 棚は残っていない)
+const expectShelves = [8, 4, 7, 7, 7, 7];
+const expectMovers = [0, 0, 0, 0, 0, 0];
 for (let id = 1; id <= 6; id++) {
   const shelves = G.leftAthleticOf(id).shelves.length +
     G.upperAthleticOf(id).shelves.length +

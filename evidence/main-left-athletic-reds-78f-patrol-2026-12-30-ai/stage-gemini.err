@@ -1,0 +1,26 @@
+Traceback (most recent call last):
+  File "/home/hatch/workspace/custom-connectors/custom.google-gemini/bin/gemini.py", line 74, in <module>
+    main()
+  File "/home/hatch/workspace/custom-connectors/custom.google-gemini/bin/gemini.py", line 70, in main
+    generate(args.prompt, args.model, args.system)
+  File "/home/hatch/workspace/custom-connectors/custom.google-gemini/bin/gemini.py", line 40, in generate
+    result = call_api(url, payload)
+             ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/custom-connectors/custom.google-gemini/bin/gemini.py", line 31, in call_api
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=60) as response:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 559, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 429: Too Many Requests

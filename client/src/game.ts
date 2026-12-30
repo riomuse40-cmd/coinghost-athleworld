@@ -7137,8 +7137,13 @@ export const ALL_COURSES: CourseDef[] = [...COURSES, HIDDEN_COURSE];
 // every other technique at full jump gear, not only the
 // previous one: floor 1's 720 shelf is past a dash-jump
 // from the block tops (feet ~688) and floor 2's 880 shelf
-// is past dash-jump + double jump (~847), so neither gate
-// leaks to a fox who returns with later techniques.
+// is past a double jump from the block tops (feet ~774;
+// triple reaches ~930 bare, ~963 at full jump gear).
+// Later techniques (dash/glide/rope) returning to an
+// earlier gate are not a leak — the rope hooks every
+// surface by design (2026-12-26), so no shelf height
+// gates against it; gates are judged with the techniques
+// held when first met, as on floors 1, 3 and 4.
 export interface LeftShelf {
   x: number; h: number; w: number;
   kind: "cloud" | "platform" | "ice";
@@ -8020,11 +8025,22 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         };
         const rp = retPos[id] as
           [[number, number], [number, number], [number, number]];
+        // 区間4の下り棚は頂上棚の東端から間隔110pxで置く
+        // (2026-12-30): 頂上棚の幅が階・区間で変わる形に
+        // なってから、固定位置では3・5・6・8Fで間隔が
+        // 66〜87pxまで詰まり、頂上棚と地続きに見えた。
+        // 2枚目も同じだけ東へずらし、棚同士の間隔と
+        // 落下量は変えない。
+        const peakW = Math.round(bw *
+          ((endW[id] as [number, number, number])[index - 1] as number));
+        const retShift = index === 3
+          ? (1740 + peakW + 110) - rp[1][0] : 0;
         returnLane = index === 1 ? [] :
           index === 2 ? [sh(x0 + FORK_SHIFT + rp[0][0], rp[0][1],
             Math.round(bw * 0.95))] :
-          [sh(x0 + FORK_SHIFT + rp[1][0], rp[1][1], Math.round(bw * 0.9)),
-           sh(x0 + FORK_SHIFT + rp[2][0], rp[2][1], bw)];
+          [sh(x0 + FORK_SHIFT + rp[1][0] + retShift, rp[1][1],
+             Math.round(bw * 0.9)),
+           sh(x0 + FORK_SHIFT + rp[2][0] + retShift, rp[2][1], bw)];
         steps = [];
         // 行き止まりの緩急 (2026-12-28): 全階同じ
         // 420→640→900だった棚列を階ごとに変える。

@@ -458,15 +458,25 @@ if (!ONLY || ONLY === "1f") {
   check("1F 二段なし（入手時点の技なし・最大装備）では720棚へ未到達", !no.found, `closest=${no.closest}`);
   check("1F 二段OFFでは720棚へ未到達", !off.ok);
 }
-// 2F 三段
+// 2F 三段 (2026-12-30切り分け): 旧判定は「三段なし
+// 他全技+最大装備では未到達」だったが、ダッシュ・滑空・
+// ロープは後の階の技で、ロープは2026-12-26仕様で全ての
+// 地形に掛かるため、どの高さの棚でも到達できてしまう
+// (915・930へ上げてもビーム探索がロープ/滑空で到達、
+// 三段の到達は装備なし930・最大装備963で、上げると
+// 初回プレイヤーにほぼ完璧な三段を要求する)。1F・3F・
+// 4Fと同じく、門に初めて会う時点の技（二段のみ）で
+// 判定するのが現行仕様。後の技で戻って越えるのは漏れ
+// ではない。
 if (!ONLY || ONLY === "2f") {
   const yes = airJumpPilot(2, ["double", "triple"], undefined, 880, 630);
-  const no = beam({ floor: 2, techs: ["double", "dash", "glide", "rope"],
+  const no = beam({ floor: 2, techs: ["double"],
     sx: 620, sh: 428, gx: 630, gh: 880, boundMaxH: 1150 });
   const off = airJumpPilot(2, ALL, ["triple"], 880, 630);
   console.log("2F三段", JSON.stringify({ yes, no, off }));
   check("2F 三段ジャンプで880棚へ到達", yes.ok);
-  check("2F 三段なし（他全技・最大装備）では880棚へ未到達", !no.found, `closest=${no.closest}`);
+  check("2F 三段なし（入手時点の技・最大装備）では880棚へ未到達",
+    !no.found, `closest=${no.closest} maxH=${no.maxH}`);
   check("2F 三段OFFでは880棚へ未到達", !off.ok);
 }
 // 3F ダッシュ
@@ -537,17 +547,25 @@ if (!ONLY || ONLY === "6f") {
   const yes = dashPilot(6, ALL, undefined, 660);
   const noDash = beam({ floor: 6, techs: ["double", "triple", "glide", "rope"],
     sx: 120, sh: 620, gx: 660, gh: 620, boundMaxH: 1500 });
-  // 三段は2階で買って6階へ来るし、1080棚へはコースの
-  // 正規棚822を経由して二段+ダッシュでも届く (実測)。
-  // 門として残るのは6階入口のダッシュなので、判定は
-  // ダッシュと三段の両方がない形で行う。
+  // 1095棚は三段必須 (2026-12-30切り分け): 旧期待は
+  // 「コース棚822経由で二段+ダッシュでも1080棚へ届く」
+  // だったが、棚は1095へ上がり、822棚は実体の煉瓦で
+  // 真下から跳ぶと頭を打つ。ビーム探索の最大到達高は
+  // 980で、二段+ダッシュでは届かないのが現行の門の形
+  // (6Fの動きは「ダッシュと三段ジャンプで登る」)。
+  // 三段ありでは届くことも同じ探索で固定する。
   const noTriple = beam({ floor: 6, techs: ["double", "dash"],
-    sx: 660, sh: 620, gx: 620, gh: 1080, boundMaxH: 1400 });
+    sx: 660, sh: 620, gx: 610, gh: 1095, boundMaxH: 1400 });
+  const yesTriple = beam({ floor: 6, techs: ALL,
+    sx: 660, sh: 620, gx: 610, gh: 1095, boundMaxH: 1400 });
   const off = dashPilot(6, ALL, ["dash"], 660);
-  console.log("6F卒業", JSON.stringify({ yes, noDash, noTriple, off }));
+  console.log("6F卒業", JSON.stringify({ yes, noDash, noTriple, yesTriple, off }));
   check("6F ダッシュで天井下を渡って着地", yes.ok);
   check("6F ダッシュなしでは着地棚へ未到達", !noDash.found, `closest=${noDash.closest}`);
-  check("6F 二段+ダッシュでコース棚822経由1080棚へ到達", noTriple.found, `closest=${noTriple.closest}`);
+  check("6F 二段+ダッシュでは1095棚へ未到達（三段必須）",
+    !noTriple.found, `closest=${noTriple.closest} maxH=${noTriple.maxH}`);
+  check("6F 三段ありでは1095棚へ到達", yesTriple.found,
+    `closest=${yesTriple.closest}`);
   check("6F ダッシュOFFでは未到達", !off.ok);
 }
 // 壁キック: 最初から使え、全壁面で蹴れるが壁上りはできない
@@ -590,9 +608,16 @@ for (let id = 1; id <= 7; id++) {
     `x=${Math.round(p.cx())} h=${Math.round(p.h())}`);
 }
 
-// ---------- 壁の向こうはカメラ制限（2026-12-25） ----------
+// ---------- 壁とカメラ（2026-12-27現行仕様） ----------
 // 遮蔽クリップ（可視ポリゴン）は廃止。地形は不透明に描かれ、
-// カメラは現在区画の壁を越えて先の区画を映さない。
+// 壁は地形そのものが見せる。封印区画でカメラを狭める形は
+// 2026-12-27のユーザー判定で撤去された（区画幅902より
+// 見える幅1240が広く、格子状の壁・巨大な黒い壁に見え、
+// 狐が端へ張り付いた）。旧期待「カメラ右端は封印壁の
+// 東面まで」はその撤去前の形で、現行仕様の直接assert
+// （区画で狭めない・覆いを描かない・階の範囲は守る・
+// 狐は画面内）へ置き換える。条件緩和ではなく、撤去済み
+// 仕様の期待を現行仕様へ追随させたもの。
 {
   check("遮蔽クリップの関数が残っていない",
     G.wallOccluders === undefined &&
@@ -602,19 +627,39 @@ for (let id = 1; id <= 7; id++) {
   check("地形・壁・床・偽壁の不透明度が全て1",
     plan.length > 0 && plan.every((t: any) => t.opacity >= 1),
     `計画=${plan.length}件`);
-  // 封印西壁の西（画廊）に立つ: カメラ右端は壁の東面まで
   const F = FLOOR_Y(1), off = OFF(1);
   const b = G.cameraCompartmentBounds({
     districtId: 1, px: off + 700 - 17, py: F - 285 - 22,
     inArena: false, inPractice: false });
+  check("封印区画でカメラを狭めない（seal辺なし）",
+    b.sealL === false && b.sealR === false,
+    `sealL=${b.sealL} sealR=${b.sealR}`);
+  check("カメラ範囲は階の範囲（西端=工房西・東端=探索東端）",
+    b.x0 === off - 1400 &&
+      b.x1 === off - 1400 + 1400 + 1960 + G.EXPLORE_W,
+    `x0=${b.x0} x1=${b.x1}`);
+  check("壁面の覆いを描かない",
+    G.sealMaskRects(b, off, F - 1000, 1240, 800, F).length === 0);
   const c = G.clampCameraToBounds(
     off + 700 - 290, F - 285 - 627, 580, 1255, b);
-  check("壁の向こう（封印内）は映らない",
-    c.x + 580 <= off + 758,
-    `右端=${Math.round(c.x + 580)} 壁東面=${off + 758}`);
-  check("壁の手前（画廊の狐）は画面内",
+  check("画廊の狐は画面内",
     off + 700 - c.x >= 0 && off + 700 - c.x <= 580,
     `画面x=${Math.round(off + 700 - c.x)}`);
+  // 階の範囲の外へはカメラが出ない（壊した入力含む）:
+  // 東へ大きく外れた要求は東端で止まり、西も同じ
+  const cEast = G.clampCameraToBounds(
+    b.x1 + 5000, F - 900, 580, 800, b);
+  const cWest = G.clampCameraToBounds(
+    b.x0 - 5000, F - 900, 580, 800, b);
+  check("カメラは階の東端・西端を越えない",
+    cEast.x + 580 === b.x1 && cWest.x === b.x0,
+    `東右端=${Math.round(cEast.x + 580)}/${b.x1} 西左端=${Math.round(cWest.x)}/${b.x0}`);
+  // 壊した入力: 区画で狭める旧形（seal辺あり・狭い範囲）
+  // は上のseal辺なし判定で赤になる
+  const oldStyle = { ...b, sealR: true, x1: off + 758 };
+  check("壊した入力: 旧区画カメラ形は判定で落ちる",
+    !(oldStyle.sealL === false && oldStyle.sealR === false),
+    "sealR=trueは不合格");
 }
 
 console.log(failures === 0 ? "ALL PASS" : `${failures} FAILURES`);
