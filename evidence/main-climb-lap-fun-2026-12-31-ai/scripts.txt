@@ -1,0 +1,9 @@
+groq /home/hatch/workspace/custom-connectors/custom.groq/bin/groq.py
+cohere /home/hatch/workspace/custom-connectors/custom.cohere/bin/cohere.py
+nvidia /home/hatch/workspace/custom-connectors/custom.nvidia/bin/nvidia.py
+cloudflare /home/hatch/workspace/custom-connectors/custom.cloudflare/bin/cloudflare.py
+gemini /home/hatch/workspace/custom-connectors/custom.google-gemini/bin/gemini.py
+siliconflow /home/hatch/workspace/custom-connectors/custom.siliconflow/bin/siliconflow.py
+openrouter /home/hatch/workspace/custom-connectors/custom.openrouter/bin/openrouter.py
+sambanova /home/hatch/workspace/custom-connectors/custom.sambanova/bin/sambanova.py
+zai /home/hatch/workspace/custom-connectors/custom.zai/bin/zai.py

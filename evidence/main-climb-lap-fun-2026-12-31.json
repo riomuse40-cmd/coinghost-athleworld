@@ -1,0 +1,103 @@
+{
+ "packet": "main-climb-lap-fun-2026-12-31",
+ "date_jst": "2026-12-31 02:01-02:27",
+ "spec": "SPEC-2026-12-24.3",
+ "ai_inspection": "検査AI9社同時依頼 (Groq/Cohere/NVIDIA/Cloudflare/Gemini/SiliconFlow/OpenRouter/SambaNova/Z.ai)、実質応答2社 (Groq約10KB/Cohere約4.6KB) で5社未達。Cloudflareは116バイトで途切れ、NVIDIAは5バイト、他5社はエラー。ステージ案3社同時依頼 (Groq/Cohere/Gemini)、実質応答2社で3社未達。出力は evidence/main-climb-lap-fun-2026-12-31-ai/。AI応答は一般論中心で、採用判断は自分の実画面・実測を優先した",
+ "screens_opened": {
+  "before": "通常幅1440x900で登りC1-C6・周回L1-L7、390幅390x844で登りC1-C6・周回L1-L7 (evidence/main-climb-lap-fun-2026-12-31-screens/desktop-*.png, 390-*.png)。コンタクトシートで全26枚を自分で開いて判定",
+  "after": "作り替え後に通常幅・390幅で同じ13地点を撮り直し (after-desktop-*.png, after-390-*.png)。変わったC4 (広い休み雲) とL2 (跳び越え壁の上に立つ狐) を自分で開いて確認",
+  "fresh_title": "監査のタイトル画面 (新規状態) で決闘・転生の漏れなし、ショップは？？？、還元率表示なし、777は777倍を確認"
+ },
+ "judgement_and_fix": {
+  "thin_monotonous": [
+   "登り3階・4階・6階の中間棚が同位置・同幅 (x760,h1240,w170) で同じ形の繰り返し",
+   "1階登りの最上棚 (x-780,h1860,w160) が下の棚と真縦に揃い最後が真上への跳躍だけ",
+   "周回2階・3階は入口820から技ゲート壁1380まで平地560px、6階は入口820から煙突1300まで平地480pxを走るだけ"
+  ],
+  "fix": [
+   "中間棚を階別化: 3階 {x700,h1230,w140,ice} 西寄り細い氷棚、4階 {x745,h1255,w200,cloud} 少し高く広い休み雲、6階 {x730,h1265,w150,platform} 少し高く細い石棚。前後上昇は168/245・193/195・203/180pxで二段ジャンプ範囲内。自動通しの経由点も同時更新",
+   "1階最上棚を {x-750,h1860,w140} へ東へずらして細くし、最後の跳躍に横移動が入る形にした",
+   "周回平地に跳び越え壁: 2階brick x950・x1130 (w44,h90)、3階ice x950・x1130 (w44,h90)、6階brick x1030 (w44,h80)。通常跳躍187pxで越えられ失敗しても地面へ落ちるだけ。技ゲートの壁自体は不変。最大平地区間は2階250px・3階250px・6階270px (旧560/560/480px)",
+   "4階中間雲の初案 {x790,w220} は自動通しが4階登りで詰まったため {x745,h1255,w200} に直し直して自動通し全項目PASSを確認"
+  ]
+ },
+ "floor_table": [
+  {
+   "floor": 1,
+   "climb_segments": 10,
+   "climb_tech": "二段ジャンプ",
+   "climb_max_rise_px": 292
+  },
+  {
+   "floor": 2,
+   "climb_segments": 8,
+   "climb_tech": "三段ジャンプ",
+   "climb_max_rise_px": 452
+  },
+  {
+   "floor": 3,
+   "climb_segments": 8,
+   "climb_tech": "ダッシュ",
+   "climb_max_rise_px": 410
+  },
+  {
+   "floor": 4,
+   "climb_segments": 7,
+   "climb_tech": "滑空",
+   "climb_max_rise_px": 405
+  },
+  {
+   "floor": 5,
+   "climb_segments": 7,
+   "climb_tech": "星屑ロープ (煙突・ロープ型)",
+   "climb_max_rise_px": 700
+  },
+  {
+   "floor": 6,
+   "climb_segments": 8,
+   "climb_tech": "ダッシュ+星屑ロープ",
+   "climb_max_rise_px": 535
+  }
+ ],
+ "tests": {
+  "new_sim": "sim/main-climb-lap-fun-2026-12-31-sim.ts ALL PASS。全階登りでその階の強化を使うこと、中間棚が階ごとに違う形、1階最上棚のずれ、周回跳び越え壁と最大平地300px未満、実キーで2階・3階周回の壁越え到達 (各1.6秒・跳躍2回) と3/4/6階登りの中間棚着地 (各約1.1-1.2秒)、全階開始直後死亡なし (静止3秒+右歩き3秒で死亡0)、coreRegression (新規150枚・1F周回基礎27枚・表示価格=支払い) を含む。壊した入力 (旧・中間棚全階同一、旧・最上棚真縦同幅、旧・平地560px) はいずれも赤になる判定",
+  "related_sims_pass": [
+   "main-athletic-remake-nodeath-2026-12-30",
+   "main-floor-variety",
+   "main-fivefold-5f-lap2f-cloud-2026-12-30",
+   "main-useless-terrain-fun-2026-12-30",
+   "main-athletic-fun-wait-idle-2026-12-30",
+   "auto-playthrough (全項目PASS)"
+  ],
+  "unrelated_existing_red": "main-left-athletic-reds-78f-patrol-2026-12-30 が4 FAIL (7F・8F探索の実キー巡回が入口付近で止まる)。今回の変更は登り1/3/4/6階棚と周回2/3/6階壁のみで7/8階探索地形に触れていないため無関係の既存赤。未解消で完了扱いにしない",
+  "core_main": "PASS (105.5秒、run-checks.py core --category main)。初回は4階中間雲の初案で自動通しが詰まりFAIL、雲の形を直して再実行PASS。条件緩和・assert削除・対象除外なし"
+ },
+ "economy": "経済定数・価格・配当・セーブ形式は不変。セーブ削除なし。ユーザーの実セーブは触っていない。カート・ギャンブル台は触っていない。撮影用一時パネルは削除済みで client/src 内0件",
+ "push": {
+  "commit": "f5ab9c8551714ddc700eae4f5935e6a32faf0d69",
+  "files": [
+   "client/src/game.ts",
+   "sim/main-climb-lap-fun-2026-12-31-sim.ts"
+  ],
+  "excluded": [
+   "app.db",
+   "deploy/.env"
+  ],
+  "delivered_js": "index-qdmtk7v8.js -> index-j151d4p1.js",
+  "top": "200",
+  "healthz": "200 ok:true",
+  "delivered_checks": "配信JS内 CGSHOT 0件、還元率 0件、777は777倍あり、hurdle経由点あり"
+ },
+ "scoring": "採点なし。全カテゴリ100点を名乗らない",
+ "unverified_manual": [
+  "ユーザーの実セーブそのもの",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "登り・周回の面白さの最終判定 (ユーザーの実プレイ判定)",
+  "検査AI5社応答 (実質2社で未達)",
+  "ステージ案3社応答 (実質2社で未達)",
+  "main-left-athletic-reds-78f-patrol-2026-12-30 の7/8階探索4件の赤 (未解消)"
+ ]
+}
