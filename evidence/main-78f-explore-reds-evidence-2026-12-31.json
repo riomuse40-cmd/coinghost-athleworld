@@ -1,0 +1,72 @@
+{
+ "packet": "main-78f-explore-reds-evidence-2026-12-31",
+ "date_jst": "2026-12-31 02:32-02:55",
+ "spec": "SPEC-2026-12-24.3",
+ "reds_triage": [
+  {
+   "red": "7F・8F探索の実キー巡回が入口付近で止まる (4 FAIL: 巡回+全地点取得 ×2階)",
+   "verdict": "本体1件+巡回simの入力が実プレイと違う点3件",
+   "detail": [
+    "入口の跳び越え岩 (7F x238 h79・8F x267 h76、2026-12-31密度スライスで追加) で巡回が止まった。実キー再現: 歩行のみでは岩で止まるのが正しく、跳躍長押しでは越える。巡回は詰まり跳躍を1フレームだけ押すため可変跳躍で高さ約71pxに切れ、岩を越えられなかった。詰まり判定の距離条件 (>70px) も8F (目標まで50px) では入らなかった",
+    "幹道の岩へ空中ダッシュで突っ込むと重力停止のまま接地せず、接地前提の詰まり判定に入らなかった (実プレイでは跳躍で越える。跳躍・後退では抜けられることを実キーで確認、詰みではない)",
+    "地面の洞窟コイン (x16100) は棚の上を通るだけでは取得判定に入らず、巡回経路に地面経由がなかった",
+    "本体: 7F区間4の分岐棚 h390→715 への跳躍弧が天井岩 (下端h682) に当たっていた。天井岩の下端は真下の棚だけで決まっていたため、東320px以内に始まる次の棚も基準に入れて弧を空けた (下端h682→1057)。ロープでは元々届いたが、跳躍・滑空の弧が通らないのは地形の欠陥として直した"
+   ]
+  }
+ ],
+ "fixes": [
+  "client/src/game.ts: 天井岩スラブの下端基準に東320px以内に始まる棚を含める (跳躍弧の確保)。経済定数・価格・配当・セーブ形式は不変",
+  "sim/main-left-athletic-reds-78f-patrol-2026-12-30-sim.ts: 詰まり跳躍は押し続ける (36フレーム)、詰まり判定は目標40px超、地面近くではダッシュしない、地面の拾い物へ降りて寄る、真下の地面目標では棚端まで歩いて降りる、入口経由点を岩の東の地面へ。条件緩和・assert削除・対象除外なし。到達判定は実際の取得記録のまま",
+  "入口の跳び越え岩の高さ検査を追加 (通常跳躍187px未満、壊した入力h220は赤)"
+ ],
+ "tests": {
+  "patrol_78f": "ALL PASS。7F 200.9秒・8F 204.8秒、実キーで全13地点取得し地面の道を歩いて入口へ帰還、貫通0.0px。壊した入力 (下り棚間隔66・門棚700・未到達地点・跳び越え岩h220) は赤",
+  "related_sims_pass": [
+   "main-explore-density-fun-2026-12-31",
+   "main-explore-four-branches-2026-12-30",
+   "main-explore-entrance-mono-2026-12-30",
+   "main-explore-return-athletic-fun-2026-12-30 (180 PASS)",
+   "main-climb-lap-fun-2026-12-31"
+  ],
+  "core_main": "PASS (89.7秒、run-checks.py core --category main --changed client/src/game.ts sim/…、条件緩和なし)"
+ },
+ "ai_inspection": "検査AI9社同時依頼、実質応答3社 (Groq約4.0KB/Cohere約3.0KB/Gemini約3.9KB) で5社未達。Cloudflareは608バイトの途中まで、NVIDIAは5バイト、SiliconFlow/OpenRouter/SambaNova/Z.aiはエラー。出力は evidence/main-78f-explore-reds-evidence-2026-12-31-ai/。指摘は一般論中心で、採用判断は実キー再現と実画面を優先した",
+ "screens_opened": [
+  "390-e7-entrance.png (390幅7階探索入口の1本道と跳び越え岩)",
+  "390-e8-entrance.png (390幅8階探索入口)",
+  "390-e7-sec4.png (390幅7階区間4の分岐棚 h390、上の棚と天井岩)",
+  "390-e8-lookout.png (390幅8階見晴らし報酬地点)",
+  "390-e7-return.png (390幅7階地面の帰り道)",
+  "desktop-e7-entrance.png (通常幅7階探索入口)",
+  "desktop-e7-sec4.png (通常幅7階区間4の分岐棚列と報酬のコイン山)",
+  "desktop-e8-lookout.png (通常幅8階見晴らし)"
+ ],
+ "screens_note": "撮影用一時パネルCGSHOTで配置して撮影し、撮影後にパネル・配置メソッドを全削除 (client/src内CGSHOT 0件、配信JS内も0件)。タイトル新規状態は監査画面で決闘・転生の漏れなし、ショップは？？？、還元率表示なし、777は777倍を確認。開いていない画面は確認扱いにしない",
+ "climb_lap_evidence": "main-climb-lap-fun-2026-12-31 のevidenceは成果物側 evidence/ には実在したが、INDEXが見る hidden_files/evidence/ に無く未作成表示だった。実在するファイルを hidden_files/evidence/ へ補い、INDEX再生成で表示されることを確認した",
+ "economy": "不変 (周回基礎27枚・影狐55%・祭壇3,000万×7/Lv・スロット777=777倍、価格・配当・セーブ形式不変、セーブ削除なし、還元率表示なし)。ユーザーの実セーブは触っていない。カート・ギャンブル台は触っていない",
+ "push": {
+  "commit": "0149d4e88e581294257fe01a84b71fe865a70473",
+  "files": [
+   "client/src/game.ts",
+   "sim/main-left-athletic-reds-78f-patrol-2026-12-30-sim.ts"
+  ],
+  "excluded": [
+   "app.db",
+   "deploy/.env"
+  ],
+  "delivered_js": "index-j151d4p1.js -> index-vv0jexn9.js",
+  "top": "200",
+  "healthz": "200 ok:true",
+  "delivered_checks": "配信JS内 CGSHOT 0件、還元率 0件、チー牛 0件、大聖堂 0件、777倍 10件"
+ },
+ "scoring": "採点なし。全カテゴリ100点を名乗らない",
+ "unverified_manual": [
+  "ユーザーの実セーブそのもの",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "探索の面白さの最終判定 (ユーザーの実プレイ判定)",
+  "検査AI5社応答 (実質3社で未達)"
+ ]
+}
