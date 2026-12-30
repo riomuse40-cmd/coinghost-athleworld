@@ -250,6 +250,13 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
       beep(160, 0.3, "sawtooth");
       draw(crashAt, true);
     }
+    // 持ち点が尽きたら同じ席で自動精算 (2026-12-30):
+    // 持ち点10未満では打ち上げボタンが無効のまま
+    // 精算しかできず、席が死んで見えた。他の台と
+    // 同じく持ち点0で精算へ進み、1点以上残れば
+    // そのまま全額で再打ち上げできる
+    if (chipsRef.current < 1)
+      window.setTimeout(() => settle(chipsRef.current), 900);
   };
 
   const launch = () => {
@@ -469,7 +476,7 @@ export function CrashGame({ perf, power, onFinish }: CardGameProps) {
             type="button"
             aria-label={`${Math.min(bet, chips)}点を賭けて打ち上げる`}
             className="flex-1 rounded-2xl bg-[#c62828] px-5 py-4 text-[1.375rem] font-black text-white active:scale-[0.98] disabled:opacity-50"
-            disabled={chips < 10}
+            disabled={chips < 1}
             onClick={launch}
           >
             打ち上げ（{Math.min(bet, chips)}点）
