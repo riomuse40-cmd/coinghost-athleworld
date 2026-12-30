@@ -379,6 +379,42 @@ export function PlayScreen(props: PlayScreenProps) {
     { sign: number; log: number } | null>(null);
   void sessionNet; // cg-no-earn-display: tracked, not shown
   const [quitAsk, setQuitAsk] = useState(false);
+  // cg-round87: keyboard-only operation. Esc leaves the
+  // plaza when no session is running; mid-session it only
+  // raises the same quit confirmation the やめる button
+  // uses (the fee is never forfeited by Esc alone), and a
+  // held Esc does not cascade. Starting a session unmounts
+  // the pressed start button and drops focus to the page
+  // body: under keyboard use it lands back inside the
+  // plaza instead of vanishing.
+  const kbModeRef = useRef(false);
+  useEffect(() => {
+    const onKey = () => { kbModeRef.current = true; };
+    const onPointer = () => { kbModeRef.current = false; };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, []);
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.repeat) return;
+      e.preventDefault();
+      if (session) { if (!quitAsk) setQuitAsk(true); }
+      else props.onClose();
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  });
+  useEffect(() => {
+    if (!kbModeRef.current) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const panel = document.querySelector('[data-cg-panel="play"]');
+    panel?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+  }, [session, result]);
   const [ranking, setRanking] = useState<{
     kind: PlayKind;
     entries: { rank: number; name: string; score: number; isMe: boolean; online: boolean }[];
@@ -698,6 +734,7 @@ export function PlayScreen(props: PlayScreenProps) {
   return (
     <div
       className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe pt-safe ${perf ? "bg-white text-[#102027]" : "mini-canvas-frame bg-[#0d2b26] text-white"}`}
+      data-cg-panel="play"
       role="dialog"
       aria-label="遊び広場（厳選9種類のコイン遊び。ライバルと対戦してレートを上げ、コイン道具屋でコインの道具を買い、参加費を払って遊び、得点で報酬）"
       onKeyDownCapture={guardHeldEnter}

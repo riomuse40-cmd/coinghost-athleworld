@@ -1,0 +1,55 @@
+{
+ "packet": "main-inspection-round87-2026-12-29",
+ "spec": "SPEC-2026-12-24.3",
+ "date": "2026-12-30",
+ "theme": "遊び・ギャンブル キーボードのみ操作・フォーカス可視",
+ "defects_fixed": [
+  "ギャンブルホール・遊び広場が窓フォーカス循環の対象外でTabが後ろへ抜け閉じると消失→panelKeyへgamble/play追加、data-cg-panel付与",
+  "Escがホール/広場上でポーズを開きB/O/T/Mも後ろの窓を開けた→ショートカット遮断、ホールEsc段階閉じ（座席→フロアは没収確認を迂回しない）、広場Escはセッション中やめる確認のみ",
+  "台選択・回転中disabled・全ベット確認でフォーカスがbodyへ落ちた→キーボード使用中かつ消失時のみ窓内へ復帰（全ベット確定→回す→先頭）",
+  "窓内キーボードクリックが入口記録を上書きし閉じても入口へ戻らなかった→窓内では上書き禁止、Enter/Space押下時点で入口記録、閉じた後の復帰はbodyへ落ちている場合のみ再試行"
+ ],
+ "sim": {
+  "file": "sim/main-inspection-round87-2026-12-29-sim.ts",
+  "result": "28 PASS / 0 FAIL",
+  "mutation": "panelKeyのgambleを壊すと1件FAIL(exit1)→復元後緑"
+ },
+ "core": {
+  "gamble": "PASS",
+  "play": "PASS",
+  "note": "条件緩和・assert削除・対象除外なし。full未実行"
+ },
+ "screens_opened": [
+  "通常幅タイトル新規（Tabでギャンブルに金の輪、決闘・転生漏れなし）",
+  "通常幅ギャンブルホール・フロア（所持金150枚、音ありに輪）",
+  "通常幅メインスロット座席（賭け金1枚、配当表777=777倍表示、回す！に輪）",
+  "通常幅メインスロット精算（-1枚はずれ、所持金149枚、精算後回す！へ輪復帰）",
+  "通常幅Esc座席→フロア（所持金149枚）→タイトル（入口ギャンブルへ輪復帰を最終修正後に再撮影）",
+  "通常幅遊び広場（広間へ戻るに輪）→Esc→タイトル（入口遊び広場へ輪復帰）",
+  "390幅タイトル新規（決闘・転生漏れなし）",
+  "390幅ギャンブルホール・フロア（音ありに輪、777で777倍表示）",
+  "390幅メインスロット座席（回す！に輪、配当表示）"
+ ],
+ "screens_dir": "evidence/main-inspection-round87-2026-12-29-screens/",
+ "unverified": [
+  "遊び広場セッション開始/結果のフォーカス",
+  "脇台のキーボード精算",
+  "オート開始/停止・リール停止ボタンのキーボード操作そのもの",
+  "Enter/Space長押し・連打そのものの実機",
+  "Shift+Tab循環そのもの",
+  "全ベット確認へのフォーカス着地",
+  "実セーブ",
+  "実機FPS・手触り・ドパ・390x590実寸・実2台・4K実表示・面白さ最終判定"
+ ],
+ "ai_inspection": "6経路試行、実質回答2社（Groq3経路・Cohere「指摘なし」）、NVIDIA・Cloudflare本文なし。5社未達",
+ "ai_stage": "3経路試行（NVIDIA・Groq・Cloudflare）とも不要。採用案なし",
+ "ai_dir": "evidence/main-inspection-round87-2026-12-29-ai/",
+ "return_rate_displayed": false,
+ "economy_constants_unchanged": true,
+ "changed_files": [
+  "client/src/App.tsx",
+  "client/src/gamble-hall-ui.tsx",
+  "client/src/play-ui.tsx",
+  "sim/main-inspection-round87-2026-12-29-sim.ts"
+ ]
+}

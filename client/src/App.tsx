@@ -5013,6 +5013,11 @@ export function App() {
         }
         return;
       }
+      // cg-round87: while the hall, plaza or kart sheet is
+      // up, the main shortcut keys (B/O/T/M/P/Esc) must not
+      // open another window behind it; Esc is handled by
+      // the sheet itself in stages (seat -> floor -> exit)
+      if (gambleOpen || playOpen || raceOpen) return;
       const target = e.target as HTMLElement | null;
       const typing = target &&
         (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
@@ -5052,7 +5057,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop, lockerPanel, guidePanel, applyGuideFlow]);
+  }, [started, help, settings, paused, onlinePanel, mapPanel, lobbyPanel, openPause, closePause, closeSettings, openOnline, closeOnline, openMap, closeMap, closeLobby, openShop, closeShop, lockerPanel, guidePanel, applyGuideFlow, gambleOpen, playOpen, raceOpen]);
 
   // cg-blitcrop-0736: while any sheet is up, the title,
   // HUD, minimap and touch pads behind it are not painted
@@ -5077,18 +5082,38 @@ export function App() {
   const keyboardModeRef = useRef(false);
   const panelReturnFocusRef = useRef<HTMLElement | null>(null);
   const panelReturnLabelRef = useRef<string | null>(null);
-  const panelKey = settings ? "settings" : onlinePanel ? "online"
+  const panelKey = settings ? "settings" : gambleOpen ? "gamble"
+    : playOpen ? "play" : onlinePanel ? "online"
     : lobbyPanel ?? (mapPanel ? "map" : guidePanel ? "guide"
     : lockerPanel ? "locker" : help ? "help" : paused ? "pause" : null);
   const prevPanelKeyRef = useRef<string | null>(null);
+  const panelKeyRef = useRef<string | null>(null);
+  panelKeyRef.current = panelKey;
   useEffect(() => {
     const onKeyMode = () => { keyboardModeRef.current = true; };
     const onPointerMode = () => { keyboardModeRef.current = false; };
     const onHeldEnter = (e: KeyboardEvent) => guardHeldEnter(e);
+    // cg-round87: record the opener at keydown, not only at
+    // the click — a click whose detail is not 0 (synthetic
+    // or some engines) took the pointer branch, blurred the
+    // button, and left nothing to return focus to
+    const onOpenerKey = (e: KeyboardEvent) => {
+      if ((e.key !== "Enter" && e.key !== " ") || e.repeat) return;
+      if (panelKeyRef.current) return;
+      const btn = (e.target as HTMLElement | null)?.closest?.("button");
+      if (btn) {
+        panelReturnFocusRef.current = btn as HTMLElement;
+        panelReturnLabelRef.current = btn.getAttribute("aria-label");
+      }
+    };
     const onPointerClick = (e: MouseEvent) => {
       if (e.detail <= 0) {
         // keyboard activation: remember the opener so a sheet
-        // opened by it can return focus here on close
+        // opened by it can return focus here on close. Clicks
+        // inside an already-open sheet must not overwrite the
+        // opener (cg-round87: sitting at a slot then closing
+        // the hall returned focus to the vanished seat button)
+        if (panelKeyRef.current) return;
         const btn = (e.target as HTMLElement | null)?.closest?.("button");
         if (btn) {
           panelReturnFocusRef.current = btn as HTMLElement;
@@ -5101,11 +5126,13 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyMode, true);
     window.addEventListener("keydown", onHeldEnter, true);
+    window.addEventListener("keydown", onOpenerKey, true);
     window.addEventListener("pointerdown", onPointerMode, true);
     document.addEventListener("click", onPointerClick);
     return () => {
       window.removeEventListener("keydown", onKeyMode, true);
       window.removeEventListener("keydown", onHeldEnter, true);
+      window.removeEventListener("keydown", onOpenerKey, true);
       window.removeEventListener("pointerdown", onPointerMode, true);
       document.removeEventListener("click", onPointerClick);
     };
@@ -5141,14 +5168,21 @@ export function App() {
     // the opener may have been re-created while the sheet
     // was up; re-find it by its label, after the sheet has
     // unmounted, so focus never drops to the page body
-    const t = window.setTimeout(() => {
+    // cg-round87: retry briefly — the title/HUD opener may
+    // remount a beat after the sheet unmounts, and a single
+    // attempt left focus on the page body after the hall
+    const timers = [0, 80, 200].map((ms) => window.setTimeout(() => {
       const el = back?.isConnected ? back
-        : label ? document.querySelector<HTMLElement>(
-            `button[aria-label="${CSS.escape(label)}"]`)
+        : label ? Array.from(document.querySelectorAll<HTMLElement>(
+            "button[aria-label]"))
+            .find((b) => b.getAttribute("aria-label") === label) ?? null
         : null;
-      el?.focus();
-    }, 0);
-    return () => window.clearTimeout(t);
+      // only when focus actually fell to the body: a user
+      // who already Tabbed elsewhere is never pulled back
+      if (el && (!document.activeElement ||
+        document.activeElement === document.body)) el.focus();
+    }, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
   }, [panelKey]);
   useEffect(() => {
     if (!panelKey) return;

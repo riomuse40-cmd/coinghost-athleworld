@@ -775,6 +775,55 @@ export function GambleHall(props: GambleHallProps) {
     setView("floor");
     setFlash("");
   };
+  // cg-round87: keyboard-only operation. Esc closes in
+  // stages (seat -> floor -> out of the hall) through the
+  // same forfeit confirmation the buttons use, never
+  // bypassing it; a held Esc does not cascade. Moving
+  // floor<->seat unmounts the pressed cabinet button and
+  // the spin button disables itself mid-spin, both of
+  // which drop focus to the page body: when that happens
+  // under keyboard use, focus lands back inside the hall
+  // (the spin button at the main slot) instead of vanishing.
+  const kbModeRef = useRef(false);
+  useEffect(() => {
+    const onKey = () => { kbModeRef.current = true; };
+    const onPointer = () => { kbModeRef.current = false; };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, []);
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.repeat) return;
+      e.preventDefault();
+      if (view !== "floor") leaveSeat();
+      else props.onClose();
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  });
+  useEffect(() => {
+    if (!kbModeRef.current) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (spinning) return;
+    const panel = document.querySelector('[data-cg-panel="gamble"]');
+    if (!panel) return;
+    const target = (confirmAll
+      ? panel.querySelector<HTMLElement>(
+          'button[aria-label="全ベットを確定して回す"]')
+      : null)
+      ?? (view === "slot"
+        ? panel.querySelector<HTMLElement>(
+            'button[aria-label="スロットを回す"]:not([disabled])')
+        : null)
+      ?? panel.querySelector<HTMLElement>("button:not([disabled])");
+    target?.focus();
+  }, [view, spinning, confirmAll]);
+
   const finishSide = (
     seat: { feeLog: number } | null,
     score: number, ratio: number, note: string,
@@ -1119,7 +1168,8 @@ export function GambleHall(props: GambleHallProps) {
   };
 
   return (
-    <div className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}
+    <div data-cg-panel="gamble" role="dialog" aria-label="ギャンブルホール"
+      className={`cg-short-panel absolute inset-0 z-40 overflow-y-auto pb-safe ${perf ? "bg-white" : "panel-in hall-carpet"}`}
       onKeyDownCapture={guardHeldEnter}>
       {!perf && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_50%_0%,rgba(198,40,40,0.35),transparent_65%)]" />
