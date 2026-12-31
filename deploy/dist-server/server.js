@@ -14637,7 +14637,6 @@ var presenceSchema = object2({
   arenaSession: number3().int().min(0).max(1e9).optional(),
   ratedCancel: boolean3().optional(),
   ratedCpuResult: _enum(["win", "loss", "draw"]).optional(),
-  ratedCpuStart: boolean3().optional(),
   ecoLog: number3().min(0).max(1e5).optional(),
   ecoLabel: string3().max(24).optional()
 });
@@ -15818,14 +15817,6 @@ var Actions = {
       } else {
         const sessionChanged = me.arenaSession !== undefined && me.arenaSession > 0 && me.arenaSession !== fighter.arenaSession;
         const entering = inArena === 1 && (fighter.inArena !== 1 || fighter.mode !== arenaMode || sessionChanged);
-        if (me.ratedCpuStart && !fighter.matchKey && fighter.matchState !== "cancelled" && fighter.matchState !== "waiting") {
-          await db.update(pvpPlayers).set({
-            matchState: "cancelled",
-            queueAt: now,
-            updatedAt: now
-          }).where(eq(pvpPlayers.playerId, me.id));
-          fighter = { ...fighter, matchState: "cancelled", queueAt: now };
-        }
         if (me.ratedCpuResult) {
           const settled = await settleRatedCpu(ctx, me.id, me.ratedCpuResult === "draw" ? "draw" : me.ratedCpuResult === "win", now);
           if (settled) {

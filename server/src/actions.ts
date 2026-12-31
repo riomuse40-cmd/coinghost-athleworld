@@ -383,7 +383,6 @@ const presenceSchema = z.object({
   // fight, casual, FFA and team matches never carry this
   // and never move the rating.
   ratedCpuResult: z.enum(["win", "loss", "draw"]).optional(),
-  ratedCpuStart: z.boolean().optional(),
   // economic power for the ranking: log10 of the purse
   // and its abbreviated label
   ecoLog: z.number().min(0).max(100000).optional(),
@@ -2040,16 +2039,6 @@ export const Actions = {
         // disconnect. Only a timed-out rated queue reaches
         // this; manual CPU, casual, FFA and team fights never
         // leave that state behind.
-        if (me.ratedCpuStart && !fighter.matchKey &&
-            fighter.matchState !== "cancelled" &&
-            fighter.matchState !== "waiting") {
-          // 直接の機械レート戦の開始記録: サーバーが保留を作り、
-          // 精算はこの記録がある時だけ受ける
-          await db.update(schema.pvpPlayers).set({
-            matchState: "cancelled", queueAt: now, updatedAt: now,
-          }).where(eq(schema.pvpPlayers.playerId, me.id));
-          fighter = { ...fighter, matchState: "cancelled", queueAt: now };
-        }
         if (me.ratedCpuResult) {
           const settled = await settleRatedCpu(
             ctx, me.id,

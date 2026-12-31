@@ -14795,7 +14795,6 @@ private bubbleCache: {
   // and HP all interpolate; reaction never goes instant)
   private cpuSkill = 1;
   private cpuRatingEq = 0;
-  private ratedCpuStartPending = false; // rating the fallback CPU is tuned to, 0 = manual
   private cpuRespawnAt = 0; // game-time when the player revives (cpu)
   private cpuInvulnUntil = 0; // game-time spawn protection (cpu)
   private bots: {
@@ -19396,20 +19395,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.sfx("deny");
       return false;
     }
-    const skill = this.cpuSkillForRating(this.rating);
-    const ok = this.enterCpuArena(
-      Math.round(skill), "cpu", 2, rule, mapSel, equalStats);
-    if (!ok) return false;
-    this.cpuRatingEq = this.rating;
-    this.ratedCpuStartPending = true;
-    this.cpuSkill = skill;
-    this.banner = this.modeLabel();
-    this.bannerUntil = this.time + 2.4;
-    this.toast(
-      `レート${this.rating}相当の機械と対戦。勝てばレートが上がり、負ければ下がる`,
-    );
-    this.emitHud();
-    return true;
+    // レート戦は待ち行列を通す: 約20秒で相手が見つからなければ
+    // レーティング相当の機械戦へ移り、その勝敗でレートが動く。
+    // 保留記録はサーバーの待ち行列だけが作る
+    return this.enterArena("rated", 2, rule, mapSel, equalStats);
   }
   // 観戦: sit in the stands and watch the online duel.
   // The spectator never registers as a fighter (presence
@@ -20360,7 +20349,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.mySpawnPair = state.spawnPair;
     if (typeof state.respawnPair === "number")
       this.myRespawnPair = state.respawnPair;
-    if (state.matchState === "cancelled") this.ratedCpuStartPending = false;
     if (this.inArena && this.arenaMode === "rated" && state.matchState) {
       if (state.matchState === "cancelled" && this.ratedCancelPending) {
         // the queue is dropped server-side and held as the
@@ -32868,7 +32856,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       // rated CPU fallback result, resent until the server
       // acks the settlement (undefined in every other mode)
       ratedCpuResult: this.ratedCpuResult || undefined,
-      ratedCpuStart: this.ratedCpuStartPending || undefined,
       // economic power for the ranking: log10 of the purse
       // (plus lifetime earnings) and its short label
       ecoLog: this.purseLog10() === -Infinity ? 0 : this.purseLog10(),
