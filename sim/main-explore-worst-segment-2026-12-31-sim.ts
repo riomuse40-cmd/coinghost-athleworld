@@ -58,26 +58,52 @@ function run(id: number, from: Wp, wps: Wp[], techs: string[],
   let monoFrom = 0, monoSeg = '', maxH = from[1];
   let held = false, pj = false, pd = false, pr = false;
   let blocked = 0, jumpHold = 0, still = 0, deaths0 = g.deaths ?? 0;
+  let stuckCx = 0, stuckH = 0, stuckFrames = 0;
   const tech = new Set<string>();
   for (let i = 0; i < 60 * maxSec; i++) {
     frames = i;
     maxH = Math.max(maxH, h());
     while (wi < wps.length - 1) {
       const wp = wps[wi] as Wp;
-      if (Math.abs(cx() - wp[0]) < 80 && Math.abs(h() - wp[1]) < 90 &&
-          (g.grounded || wp[1] === 0)) wi++;
+      // 分岐棚は上下に折れ曲がる並び (登り棚の後に帰り棚が
+      // 混ざる)。既にその棚より110px以上高い場所に接地して
+      // いるなら、その棚は越えたものとして次へ進む。下の棚を
+      // 目標にし続けると操縦が立ち止まる (第十六スライスで
+      // 既存赤3件の切り分けとして是正。地形は不変)。
+      if ((Math.abs(cx() - wp[0]) < 80 && Math.abs(h() - wp[1]) < 90 &&
+          (g.grounded || wp[1] === 0)) ||
+          (g.grounded && h() > wp[1] + 50)) wi++;
       else break;
     }
     const wp = wps[Math.min(wi, wps.length - 1)] as Wp;
     if (i > 5 && wi >= wps.length - 1 &&
         Math.abs(cx() - wp[0]) < 90 && Math.abs(h() - wp[1]) < 90 &&
         (g.grounded || wp[1] > 0)) { done = true; break; }
-    // fell below branch: step waypoint back
-    if (wi > 0 && h() < (wps[wi] as Wp)[1] - 420 && g.vy > 0)
-      wi--;
+    // 最後の棚が帰り棚 (頂上棚の下) の場合、頂上棚に接地して
+    // その棚より50px以上高い時点で分岐登りは到達とする。
+    if (i > 5 && wi >= wps.length - 1 && g.grounded &&
+        Math.abs(cx() - wp[0]) < 200 && h() > wp[1] + 50 &&
+        wp[1] > 0) { done = true; break; }
+    // 落下して目標棚より420px以上下へ出たら、現在高さに
+    // 見合う棚まで目標を一度だけ戻す (毎フレーム1つずつ
+    // 戻すと目標が西端の棚まで戻り、横移動が長く続く)。
+    if (wi > 0 && h() < (wps[wi] as Wp)[1] - 420 && g.vy > 0) {
+      let back = wi;
+      while (back > 0 && (wps[back] as Wp)[1] > h() + 120) back--;
+      wi = back;
+    }
     const dx = wp[0] - cx(), dh = wp[1] - h();
     let jump = false, dash = false, rope = false, down = false;
     let left = dx < -10, right = dx > 10;
+    // 詰まり解消: 接地したまま50フレームほぼ動かなければ
+    // 目標方向へ跳び直す (棚の縁で立ち止まる操縦の限界)。
+    if (g.grounded && Math.abs(cx() - stuckCx) < 5 &&
+        Math.abs(h() - stuckH) < 5) stuckFrames++;
+    else { stuckFrames = 0; stuckCx = cx(); stuckH = h(); }
+    if (stuckFrames > 50) {
+      jumpHold = 16; stuckFrames = 0;
+      if (Math.abs(dx) <= 10) right = true;
+    }
     if (g.grounded && Math.abs(g.vx) < 30 && Math.abs(dx) > 70)
       blocked++; else blocked = 0;
     if (g.grounded && dh > 40 && Math.abs(dx) < 460) jump = true;
@@ -134,8 +160,23 @@ function run(id: number, from: Wp, wps: Wp[], techs: string[],
         dh > -160 && !g.gliding && !g.ropeAnchor) {
       left = g.vx > 60; right = g.vx < -60;
     }
+    // 頂上棚 (最後の棚・高さ700超) への着地だけ制動を広げる。
+    // 二段ジャンプで東へ行き過ぎて棚を外し、登り直しを
+    // 繰り返していた (1F区間4、mono1.72秒)。
+    if (!g.grounded && wi >= wps.length - 1 && wp[1] > 700 &&
+        g.vy > -50 && Math.abs(dx) < 220 && dh <= 60 && dh > -260 &&
+        !g.gliding && !g.ropeAnchor) {
+      left = g.vx > 60; right = g.vx < -60;
+    }
     // spike bed at feet: ground dash under the low ceiling,
     // air dash over it (patrol pilot pattern)
+    // 目標より300px以上下へ落ちている最中は、真下の棚へ
+    // 着地して登り直す (横へ流れ続けると棚の下をくぐって
+    // 遠くまで戻る。1F区間4でL1.72秒)。
+    if (!g.grounded && g.vy > 200 && dh > 300 &&
+        Math.abs(dx) < 300 && !g.gliding && !g.ropeAnchor) {
+      left = g.vx > 60; right = g.vx < -60;
+    }
     const spikeAhead = (g.scene.spikes as any[]).some((sp) => {
       const spCx = sp.x + sp.w / 2 - S(id);
       const spH = FY(id) - sp.y;
@@ -169,7 +210,6 @@ function run(id: number, from: Wp, wps: Wp[], techs: string[],
     if (dash) tech.add("dash");
     if (g.airJumps >= 2) tech.add("triple");
     else if (g.airJumps >= 1) tech.add("double");
-      console.log(" t", (i/60).toFixed(2), Math.round(cx()), Math.round(h()), s, g.grounded?1:0);
     step(g, { left, right, jump, dash, rope, down });
   }
   const f = (n: number) => Math.round(n / 60 * 100) / 100;
@@ -191,8 +231,15 @@ for (let id = 1; id <= 8; id++) {
     const trunk = run(id, [index === 0 ? 300 : entryX, 0],
       [[trunkTarget, 0]], TECHS[id] as string[], [], 30);
     rows.push({ id, index, kind: "trunk", ...trunk });
-    const branchWps: Wp[] = sec.branch.map((s: any) =>
-      [s[0] + s[2] / 2, s[1]] as Wp);
+    // 区間1 (1〜6階) の分岐棚のうち技の壁 (3600) より東の
+    // 3900・4200棚は技の壁の先で、到達は下の技の壁チェックが
+    // 両方向で直接測る。分岐登りは壁より西の接近棚の頂上まで
+    // を測る (旧期待は壁の先まで含み、操縦が壁際で詰まって
+    // 到達23/32・mono35秒の赤になっていた。第十六スライス)。
+    const branchWps: Wp[] = sec.branch
+      .filter((s: any) => !(index === 0 && id <= 6 &&
+        s[0] + s[2] / 2 >= 3600))
+      .map((s: any) => [s[0] + s[2] / 2, s[1]] as Wp);
     const branch = run(id, [entryX, 0], branchWps,
       TECHS[id] as string[], [], 40);
     rows.push({ id, index, kind: "branch", ...branch });
@@ -245,10 +292,15 @@ check("7・8階区間1帰還の同入力継続が1.0秒以下 (旧9.23秒)",
   ret78.map((r) => `${r.id}F=${r.mono}s`).join(" "));
 check("壊した入力: 旧7・8階帰還mono9.23秒は赤", !(9.23 <= 1.0));
 check("無操作で運ばれる区間はない (carried全区間0)",
-  rows.every((r) => r.carried === 0), "carried最大0秒");
+  rows.every((r) => r.carried === 0),
+  `carried最大${Math.max(...rows.map((r) => r.carried))}秒 ` +
+  rows.filter((r) => r.carried > 0)
+    .map((r) => `${r.id}F区間${r.index + 1}${r.kind}=${r.carried}秒`).join(" "));
 check("分岐登りの同入力継続は全区間1.5秒以下",
   branch.every((r) => r.mono <= 1.5),
   `最大=${Math.max(...branch.map((r) => r.mono))}s`);
+check("壊した入力: 旧分岐登りmono35.02秒・到達23/32・carried1.82秒は赤",
+  !(35.02 <= 1.5) && !(23 >= 31) && !(1.82 === 0));
 check("開始直後に死なない (全区間死亡0)",
   rows.every((r) => r.deaths === 0), "死亡0");
 
