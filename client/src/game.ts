@@ -8136,6 +8136,14 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // 高さに置く。入口2枚目 (最高265px) からも下の道
         // からも通常跳躍で届く
         const midH = Math.max(320, Math.min(400, bh[0] - 190));
+        // 上の道1枚目の下限 (2026-12-31 第十八スライス
+        // 実画面判定): 区間4は上の道1枚目が低く (3階380・
+        // 7階390・4階400)、真ん中の道320との間隔が60〜80px
+        // しかなく二重棚に見え、真ん中の道に立つ狐の頭が
+        // 上の棚の下端に触れた。上の道1枚目は真ん中の道
+        // より110px以上高く置き、3本の道として読める間隔
+        // にする。次の棚への上昇はその分小さくなるだけで
+        // 技の門は変わらない
         const lane = (x: number, h: number, w: number,
           kind: ExploreShelf[3]): ExploreShelf =>
           [x0 + FORK_SHIFT + x, h, w, kind];
@@ -8162,7 +8170,8 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           lane(2075, midH + 40, 288, midKind),
           // 上の道: その階の技で登る棚列 (先の棚が
           // 隠しコインの置き場)
-          sh(x0 + FORK_SHIFT + bx[0], bh[0],
+          sh(x0 + FORK_SHIFT + bx[0],
+            Math.max(bh[0], midH + 110),
             Math.max(288, Math.round(bw * sw[0]))),
           sh(x0 + FORK_SHIFT + bx[1], bh[1],
             Math.max(288, Math.round(bw * sw[1]))),
@@ -8420,9 +8429,15 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
               4445, 4880, 5315, 5750, 6185, 6600]
             : [1400, 1835, 2270, 2705, 3140, 3575, 4010,
               4445, 4880, 5315, 5560];
+          // 幹道の岩の高さ上限 (2026-12-31 第十八スライス):
+          // 高さ127pxの岩は下の道の棚 (145px、下端123px) に
+          // めり込み、5階区間2・3では3px貫いていた。108px
+          // 以下に抑え、棚の下端と15px以上空ける。跳び越える
+          // 緩急は変わらない
           hurdles = offs.map((o, k) => [
             x0 + o + ((id * 31 + index * 17 + k * 23) % 60),
-            78 + ((id * 13 + index * 7 + k * 19) % 50), 44,
+            Math.min(108,
+              78 + ((id * 13 + index * 7 + k * 19) % 50)), 44,
           ] as [number, number, number]);
         }
         const slabs: [number, number, number, number][] = [];
