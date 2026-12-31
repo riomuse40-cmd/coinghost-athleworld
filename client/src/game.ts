@@ -8603,6 +8603,82 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
 export const exploreSectionsOf = (floor: number): ExploreSectionDef[] =>
   EXPLORE_SECTIONS.filter((s) => s.floor === floor);
 
+// 洞窟の上の道の作り替え (2027-01-01 作り直し第二十八
+// スライス): 全階の登り・周回・探索を計測した表で最悪は
+// この道だった。860pxの平らな棚が950px間隔で並び、
+// 押しっぱなし2.61秒 (860/330) が約18回繰り返された。
+// 分岐の入口 (9000/13000/17000/21000 の前後220px) と
+// 道の両端だけ高さ1040の平らな受けにし、その間は階の
+// 身体能力を使う並びへ作り替える。1階は220pxの段差を
+// 二段ジャンプ、2階は380pxの段差を三段ジャンプ、3階は
+// 350pxの氷の隙間をダッシュ、4階は高い雲から滑空、
+// 5階は260px上がる380pxの隙間を星屑ロープ、6階は
+// 200px上がる340pxの隙間をダッシュとロープ、7階と
+// 頂上は滑空で渡る。帰りも同じ技で戻れる (段差は
+// 下りと技の上り、隙間は往復とも技で渡る)。分岐の
+// 宝箱・入口・帰還の地面の道は不変
+export interface ExploreRoadSeg {
+  x: number; h: number; w: number;
+  kind: "cloud" | "platform" | "ice";
+}
+export const EXPLORE_ROAD_BRANCH_XS = [9000, 13000, 17000, 21000];
+const ROAD_STYLE: Record<number, {
+  kind: ExploreRoadSeg["kind"]; w: number; gap: number;
+  heights: number[]; move: string;
+}> = {
+  1: { kind: "platform", w: 380, gap: 95,
+    heights: [0, 220], move: "二段ジャンプで220pxの段を登る" },
+  2: { kind: "cloud", w: 300, gap: 110,
+    heights: [0, 380], move: "三段ジャンプで380pxの段を登る" },
+  3: { kind: "ice", w: 430, gap: 350,
+    heights: [0], move: "ダッシュで350pxの氷の隙間を渡る" },
+  4: { kind: "cloud", w: 340, gap: 300,
+    heights: [180, 0], move: "高い雲から滑空で300pxの隙間を渡る" },
+  5: { kind: "cloud", w: 320, gap: 380,
+    heights: [0, 260], move: "星屑ロープで260px上がる380pxの隙間を渡る" },
+  6: { kind: "platform", w: 360, gap: 340,
+    heights: [0, 200], move: "ダッシュと星屑ロープで200px上がる340pxの隙間を渡る" },
+  7: { kind: "cloud", w: 340, gap: 300,
+    heights: [140, 0], move: "滑空で300pxの隙間を渡る" },
+  8: { kind: "platform", w: 360, gap: 300,
+    heights: [160, 0], move: "滑空で300pxの隙間を渡る" },
+};
+export const exploreRoadMoveOf = (floor: number): string =>
+  (ROAD_STYLE[floor] ?? ROAD_STYLE[1] as typeof ROAD_STYLE[number]).move;
+export function exploreRoadSegments(floor: number): ExploreRoadSeg[] {
+  const st = ROAD_STYLE[floor] ??
+    ROAD_STYLE[1] as typeof ROAD_STYLE[number];
+  const anchors: [number, number][] = [[6400, 6650],
+    ...EXPLORE_ROAD_BRANCH_XS.map((bx): [number, number] =>
+      [bx - 220, bx + 220]),
+    [22480, EXPLORE_W - 700]];
+  const out: ExploreRoadSeg[] = anchors.map(([x0, x1]) => ({
+    x: x0, h: 1040, w: x1 - x0, kind: "platform" as const,
+  }));
+  for (let a = 0; a + 1 < anchors.length; a++) {
+    const from = (anchors[a] as [number, number])[1];
+    const to = (anchors[a + 1] as [number, number])[0];
+    const span = to - from;
+    const n = Math.max(1,
+      Math.round(span / (st.w + st.gap)));
+    const w = (span - (n + 1) * st.gap) / n;
+    for (let i = 0; i < n; i++) {
+      const x = from + st.gap + i * (w + st.gap);
+      // 分岐の棚 (入口から東へ約1240px、高さ1200以上) の
+      // 下では道を1040に留める。高い道の棚が分岐の棚へ
+      // 食い込んで重なって見える形を作らない
+      const underBranch = a >= 1 && a <= 4 && x < from + 1180;
+      out.push({
+        x,
+        h: 1040 + (underBranch ? 0 :
+          st.heights[i % st.heights.length] as number),
+        w, kind: st.kind,
+      });
+    }
+  }
+  return out.sort((p, q) => p.x - q.x);
+}
+
 // 透明化はしない (2026-12-25): the user judged the
 // left athletic still transparent in real play on
 // 2026-12-24 evening and directed removing every
@@ -10188,9 +10264,9 @@ export function buildWorld(): Scene {
     // ような入り組んだ形にはしない
     for (let i = 0; i < 6; i++)
       plat(S + 4700 + i * 280, F - (200 + i * 170), 230, "platform", true);
-    for (let x = 6400; x < EXPLORE_W - 700; x += 950)
-      plat(S + x, F - 1040, 860, "platform", true);
-    [9000, 13000, 17000, 21000].forEach((bx, bi) => {
+    for (const seg of exploreRoadSegments(id))
+      plat(S + seg.x, F - seg.h, seg.w, seg.kind, true);
+    EXPLORE_ROAD_BRANCH_XS.forEach((bx, bi) => {
       // 分岐ごとに違う動き: バネで飛ぶ・渡し雲に乗る・
       // 細い足場を渡る・大きく跳んで渡る。足場は自然な
       // 石と雲だけにし、変な形の地形は置かない
