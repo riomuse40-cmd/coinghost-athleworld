@@ -1,0 +1,56 @@
+{
+ "packet": "main-athletic-next-worst-2026-12-31",
+ "date_jst": "2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "issue": "登り・周回・探索の最悪区間作り替え後に全区間を実キー操縦で再計測し、次に悪い区間を特定して作り替える",
+ "measurement_before": {
+  "climb": "完了区間の同入力継続(mono)最悪は1F西登り0.77秒、自動操縦worstMono最悪は5F煙突0.95秒(ロープ巻き取りの判断区間)、wait/carriedは全区間ほぼ0、自動操縦は全6階完走(4F27.57秒含む)。区間操縦未完(4F滑空・5F煙突/ロープ・6Fロープ)は操縦側の限界",
+  "lap": "リフト乗りっぱなしcarried 5F1.00秒・4F0.95秒(基礎1.1秒は4F壁沿い近道1.6秒の意味を保つための値、漕げば0.25〜0.28秒。旧lap simの赤2件はこのトレードオフで条件は緩めていない)、入口平地mono最悪6F0.82秒、1F全周完走",
+  "explore": "区間1の分岐先地面が最悪: 1F幹道mono2.35秒・2F幹道2.28秒・2F帰り3.07秒・1F帰り2.18秒(接近棚の下り)。区間2〜4幹道mono1.92秒以下、分岐登り1.4秒以下、carried全区間0、幹道32/32・分岐31/32・帰還29/32到達、死亡0",
+  "worst": "探索区間1の分岐先地面(石段の東端約900から1560の岩まで平ら、ダッシュのない1・2階で押しっぱなしになる)"
+ },
+ "change": "client/src/game.ts: 探索区間1の接近棚1枚目(930/85、下端63)と2枚目(1200/110〜200、下端88以上)の下の地面に跳び越え岩(幅44・高さ52〜59と72〜83、階ごとに位置と高さを変える)を1つずつ追加。地面のまま跳ばずに通れず、跳ぶと接近棚へ乗る。分岐の石段・接近棚・技の壁は不変、最後の岩は技の壁(3600)の500px以上西。棚の上に岩を置く案は3F幹道の操縦が詰まったため不採用で全削除済み",
+ "measurement_after": {
+  "sec1_trunk_mono": "1F1.22秒・2F1.28秒・3F1.27秒・4F1.05秒・5F1.13秒・6F1.13秒・7F0.78秒・8F1.43秒、全階到達",
+  "sec1_return": "2F帰り3.07→2.0秒で到達。1F帰りは接近棚を西へ下る道で2.18秒のまま到達(棚から棚へ落ちる下り)。帰り到達は1・2・3・7・8階で是正前以上、4・5・6F区間1は操縦側の限界のまま",
+  "explore_all": "幹道東進32/32到達、分岐登り31/32到達(1F区間4は頂上棚h978まで)、地面帰還29/32到達、carried全区間0、死亡0",
+  "gate": "1F技の壁: 二段あり到達(endCx4412)/技なし不可(3583)。2F: 三段あり到達/二段のみ不可。3F: ダッシュあり到達/OFF不可。岩は全階9〜11個・高さ140以下・最後の岩東端3100以下",
+  "hold_no_jump": "跳ばず押しっぱなしでは岩で止まる(1F東進cx1062、2F帰還cx1407)"
+ },
+ "sims": [
+  "sim/main-athletic-next-worst-2026-12-31-sim.ts ALL PASS(壊した入力: 旧mono2.35/3.07秒は赤、跳ばず押しっぱなし、技なしで技の壁。開始直後死亡なし・カメラ全階同一・核心回帰含む)",
+  "sim/main-explore-worst-segment-2026-12-31-sim.ts ALL PASS(全96行再計測)",
+  "sim/main-climb-worst-segment-2026-12-31-sim.ts ALL PASS(再計測表)",
+  "sim/main-lap-worst-segment-2026-12-31-sim.ts 赤2件(リフト乗りっぱなしcarried 5F1.00秒・4F0.95秒。基礎1.1秒は4F近道1.6秒の意味を保つトレードオフで、条件緩和はしていない)",
+  "sim/main-explore-density-fun-2026-12-31-sim.ts ALL PASS",
+  "sim/main-climb-lap-fun-2026-12-31-sim.ts ALL PASS",
+  "sim/main-explore-entrance-mono-2026-12-30-sim.ts 赤(岩2つだけを固定した旧simで、前スライスの幹道岩追加時点で既に古い。本変更による新規の赤ではない)"
+ ],
+ "core": "run-checks.py core --category main --changed client/src/game.ts PASS(153.6秒、fullは未実行)",
+ "screens_opened_by_me": [
+  "390-1f-trunk-hurdles.png(390幅、1F接近棚と棚下の岩、タッチキー)",
+  "desktop-1f-trunk-hurdles.png(通常幅、1F分岐石段・接近棚・棚下の岩・ばね、HUD+27枚(基礎27))",
+  "desktop-2f-trunk-hurdles.png(通常幅、2F接近棚と棚下の岩、HUD+405枚(基礎405))",
+  "タイトル画面(通常幅、撮影用CGSHOTパネル表示中。パネルは撮影後に全削除しclient/src内0件・配信JS内0件を確認)"
+ ],
+ "ai_inspection": "検査AI9社依頼で実質4社応答(Cohere/Z.ai失点なし、Groq/Cloudflare失点あり)。5個以上は未達。Groq/Cloudflareの指摘はmono(同入力継続)を通行時間と誤読し、跳ぶ判断を強制すること自体を近道消失と読んだもの(幹道通行時間は1F9.25秒で不変、地面の道は通常跳躍で両方向通れる)ため不採用。理由をここに明記",
+ "publish": {
+  "commit": "86a258c654d60aeb325c300a517e38e2cbf17850",
+  "repo": "riomuse40-cmd/coinghost-athleworld main(My Dev Tools経由、app.db・deploy/.env除外、game.ts+新sim、sha全一致)",
+  "deployed_js_before": "index-d0mbspmc.js",
+  "deployed_js_after": "index-yk7ntvba.js",
+  "checks": "トップ200、/healthz 200 {ok:true}、配信JS内に新しい岩配置(1060+…52)あり、CGSHOT 0・還元率0・チー牛0・大聖堂0・777倍10件"
+ },
+ "invariants": "経済定数・価格・配当・セーブ形式不変(周回基礎27枚・影狐55%)。実セーブ未接触。カート視点・カメラ下限500不変。扉移動・中間チェックポイント・誘導文字・難しさ表示なし",
+ "unverified": [
+  "ユーザーの実セーブそのもの",
+  "実機FPS・手触り・ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "検査AI5個以上",
+  "全体検査full",
+  "1F帰りの棚下りmono2.18秒と面白さの最終判定"
+ ],
+ "scoring": "採点していない。全カテゴリ100点は名乗らない"
+}
