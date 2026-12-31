@@ -109,36 +109,38 @@ export function coreRegression() {
   const g: any = new G.Game(canvasStub, save, cb);
   g.started = true;
   check("核心: 新規150枚", g.purse() === 150, `purse=${g.purse()}`);
-  const plan = [
-    { dir: 1, jumpAt: -1 }, { dir: -1, jumpAt: 1040 },
-    { dir: 1, jumpAt: 1060 }, { dir: 1, jumpAt: 1160 },
-    { dir: 1, jumpAt: 1310 }, { dir: 1, jumpAt: -1 },
+  // 一から作り直した1階周回 (2026-12-31) の経由点操縦:
+  // バネ→西へ折り返し→横バネ→細い棚→渡し雲→ゴール
+  const wps: [number, number][] = [
+    [1020, 0], [1060, 220], [770, 400], [1190, 500],
+    [760, 580], [1250, 700], [1440, 760],
   ];
-  let phase = 0, jumpHold = 0, purseDuring = g.purse();
-  let lapTime = 0;
+  let wi = 0, jumpHold = 0, purseDuring = g.purse();
+  let lapTime = 0, held = false;
   for (let i = 0; i < 60 * 60; i++) {
     const cx = g.px + 17 - 1400, h = 700 - (g.py + 44);
-    if (g.grounded) {
-      if (h > 180 && h < 300) phase = Math.max(phase, 1);
-      else if (h >= 300 && h < 430) phase = Math.max(phase, 2);
-      else if (h >= 430 && h < 560) phase = Math.max(phase, 3);
-      else if (h >= 560 && h < 700) phase = Math.max(phase, 4);
-      else if (h >= 700) phase = 5;
+    while (wi < wps.length - 1) {
+      const wp = wps[wi] as [number, number];
+      if (Math.abs(cx - wp[0]) < (wi === 0 ? 40 : 100) && Math.abs(h - wp[1]) < 110 &&
+          (g.grounded || wp[1] === 0 || wp[1] >= 700)) wi++;
+      else break;
     }
-    const pl = plan[phase] as { dir: number; jumpAt: number };
-    if (g.grounded && pl.jumpAt > 0 &&
-        Math.abs(cx - pl.jumpAt) < 16 && jumpHold === 0)
-      jumpHold = 20;
-    // 1F段差 (2026-12-30): 段の面で止まったら跳んで上がる
-    if (phase === 0 && g.grounded && cx > 500 &&
-        Math.abs(g.vx) < 25 && jumpHold === 0)
-      jumpHold = 20;
-    const dir = pl.jumpAt > 0 && g.grounded && jumpHold === 0
-      ? Math.sign(pl.jumpAt - cx) || pl.dir : pl.dir;
-    const jump = jumpHold > 0;
-    if (jumpHold > 0) jumpHold--;
+    // ゴール橋の下へ落ちたら入口へ戻って登り直す
+    if (wi > 0 && g.grounded && h < 100) wi = 0;
+    const wp = wps[Math.min(wi, wps.length - 1)] as [number, number];
+    const dx = wp[0] - cx, dh = wp[1] - h;
+    let jump = false;
+    if (g.grounded && dh > 40 && Math.abs(dx) < 460) jump = true;
+    else if (g.grounded && Math.abs(g.vx) < 25 &&
+        Math.abs(dx) > 70 && jumpHold === 0) jumpHold = 18;
+    if (jumpHold > 0) { jump = true; jumpHold--; }
+    else if (!g.grounded && dh > 24 && g.vy > -60 &&
+        g.airJumps < g.airJumpMax) jump = !held;
+    else if (held && !g.grounded && g.vy < -150 && dh > 0)
+      jump = true;
+    held = jump;
     const clearsBefore = g.save.stats.clears;
-    step(g, { left: dir < 0, right: dir > 0, jump });
+    step(g, { left: dx < -10, right: dx > 10, jump });
     if (g.save.stats.clears === clearsBefore)
       purseDuring = g.purse();
     if (g.save.stats.clears > clearsBefore) {

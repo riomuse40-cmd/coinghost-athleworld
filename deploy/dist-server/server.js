@@ -15014,12 +15014,12 @@ var Actions = {
             slot,
             exists: !!row,
             updatedAt: row ? row.updatedAt : null,
-            coins: save ? num(save, "coins") : 0,
-            coinExp: save ? num(save, "coinExp") : 0,
-            rebirths: save ? num(save, "rebirths") : 0,
+            coins: save ? Math.max(0, num(save, "coins")) : 0,
+            coinExp: save ? Math.min(1e6, Math.max(0, num(save, "coinExp"))) : 0,
+            rebirths: save ? Math.max(0, num(save, "rebirths")) : 0,
             cleared: save && Array.isArray(save.cleared) ? save.cleared.length : 0,
             crown: !!(save && save.crown),
-            recordGen: save ? num(save, "recordGen") : 0
+            recordGen: save ? Math.max(0, num(save, "recordGen")) : 0
           };
         })
       };

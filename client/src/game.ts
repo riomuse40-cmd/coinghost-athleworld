@@ -7202,91 +7202,77 @@ export interface LeftAthleticDef {
   }[];
 }
 export const LEFT_ATHLETIC: LeftAthleticDef[] = [
-  { floor: 1, move: "広い石段を二段ジャンプで登る",
+  // 一から作り直し (2026-12-31 18:27 ユーザー判定
+  // 「全くアスレとか作り変わってないじゃん」): 登りは
+  // 全階とも棚の位置・幅・素材・向きの並びを新しくし、
+  // 階ごとに違う動き (折り返し・渡し雲・氷の滑り・
+  // 雲の昇降・煙突・ダッシュ棚) を置く。技の門の
+  // 高さ (1F720・2F880・3F/6Fダッシュ620・4F滑空980・
+  // 5F煙突1520) と開口・報酬・経済は不変。
+  { floor: 1, move: "石棚と雲棚を左右へ折り返して二段ジャンプで登る",
     gallery: [{ x: 24, w: 700, kind: "platform" }],
     shelves: [
-      { x: 467, h: 720, w: 110, kind: "platform" },
-      { x: 190, h: 850, w: 260, kind: "platform" },
-      { x: 24, h: 970, w: 300, kind: "platform" },
-      { x: 350, h: 1030, w: 210, kind: "platform" },
+      { x: 400, h: 720, w: 180, kind: "platform" },
+      { x: 120, h: 845, w: 170, kind: "cloud" },
+      { x: 380, h: 945, w: 140, kind: "platform" },
+      { x: 60, h: 1035, w: 220, kind: "cloud" },
     ], movers: [] },
-  { floor: 2, move: "狭い雲棚を三段ジャンプで登る",
+  { floor: 2, move: "細い雲棚を三段ジャンプで登って渡し雲で屋根へ渡る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
-      { x: 545, h: 880, w: 170, kind: "cloud" },
-      { x: 325, h: 990, w: 110, kind: "cloud" },
-      { x: 430, h: 1120, w: 200, kind: "cloud" },
+      { x: 500, h: 880, w: 150, kind: "cloud" },
+      { x: 240, h: 980, w: 130, kind: "platform" },
+      { x: 470, h: 1100, w: 180, kind: "cloud" },
     ],
-    // 渡し雲は撤去 (2026-12-30): 登り本線 (430/1120→
-    // 屋根) の西へ外れた行き先のない棚で、周期3.4秒の
-    // 待ちだけが残っていた。無駄地形として消す
-    movers: [] },
-  { floor: 3, move: "氷の画廊から段を上がってダッシュで天井下を渡る",
+    movers: [
+      { x: 780, h: 1240, dx: 160, dy: 70, w: 170,
+        period: 2.8, phase: 0.2 },
+    ] },
+  { floor: 3, move: "氷の段を滑り上がってダッシュで天井下を渡る",
     gallery: [{ x: 24, w: 700, kind: "ice" }],
     shelves: [
-      { x: 24, h: 540, w: 120, kind: "ice" },
-      { x: 100, h: 620, w: 160, kind: "ice" },
-      // 着地棚は封印壁 (736) まで延ばす (2026-12-28
-      // 検査7巡目): 710で終わると東へ外しても西へ
-      // 外しても棘台へ落ちる棚で、着地の役目が
-      // 読めなかった。壁まで届けば東は壁際の
-      // 休み場になり、棘は西の隙間だけに残る
-      { x: 530, h: 620, w: 206, kind: "ice", oneWay: false },
-      { x: 515, h: 980, w: 190, kind: "ice" },
+      { x: 30, h: 500, w: 150, kind: "ice" },
+      { x: 90, h: 620, w: 170, kind: "ice" },
+      { x: 560, h: 620, w: 176, kind: "ice", oneWay: false },
+      { x: 470, h: 980, w: 170, kind: "cloud" },
     ], movers: [] },
-  { floor: 4, move: "雲棚を跳び移って滑空で深い垂れ壁の下を潜る",
+  { floor: 4, move: "上下する雲に乗って高い雲棚から滑空で潜る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
-      { x: 24, h: 620, w: 130, kind: "cloud" },
-      // 上下する雲は静止棚へ (2026-12-30): 周期3秒の
-      // 乗り待ちが登りの真ん中にあった。旧移動棚の
-      // 到達高さに静止棚を置き、待ちだけをなくす。
-      // 上昇は620→880→1080で二段ジャンプの範囲
-      { x: 24, h: 880, w: 130, kind: "cloud" },
-      { x: 24, h: 1080, w: 90, kind: "cloud" },
-      // 着地棚は西へ広く (2026-12-31 作り直し第四スライス):
-      // 570始まりでは滑空の潜り・浮き上がりの着地余裕が
-      // 狭く、自動操縦が25秒詰まっていた。540から260幅に
-      // して着地の狙いを緩める (高さ980は不変、
-      // 垂れ壁の下端560も不変で滑空なしでは届かない)
+      { x: 30, h: 600, w: 150, kind: "cloud" },
       { x: 540, h: 980, w: 260, kind: "cloud" },
     ],
-    movers: [] },
-  { floor: 5, move: "煙突の休み雲を星屑ロープで登る",
+    movers: [
+      { x: 60, h: 880, dx: 0, dy: -200, w: 150,
+        period: 2.6, phase: 0.15 },
+    ] },
+  { floor: 5, move: "休み雲を跳び移って煙突を星屑ロープで登る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
     shelves: [
-      { x: 24, h: 620, w: 160, kind: "cloud" },
-      { x: 310, h: 620, w: 160, kind: "cloud" },
-      // 煙突の休み雲: 煙突の内幅 (324..434) ちょうど。
-      // 表で広げても柱面で切り取られる (2026-12-27確認)。
+      { x: 40, h: 620, w: 150, kind: "platform" },
+      { x: 300, h: 620, w: 170, kind: "cloud" },
       { x: 324, h: 1320, w: 110, kind: "cloud" },
       { x: 24, h: 1520, w: 410, kind: "cloud" },
-      { x: 600, h: 1480, w: 200, kind: "cloud" },
+      { x: 600, h: 1480, w: 200, kind: "platform" },
     ], movers: [] },
-  { floor: 6, move: "広い段を上がってダッシュと三段ジャンプで登る",
+  { floor: 6, move: "石段を上がってダッシュで渡り三段ジャンプで登る",
     gallery: [{ x: 24, w: 700, kind: "platform" }],
-    // 3Fの複製にしない (2026-12-28): 低い細段→広い
-    // ダッシュ棚→細い着地→広い休み棚。ダッシュ棚と
-    // 着地の高さ620だけは平らなダッシュのため固定。
     shelves: [
-      { x: 24, h: 470, w: 110, kind: "platform" },
-      // 西のダッシュ棚は短く (2026-12-31 登り単調計測):
-      // 幅210では着地から東端まで右押しっぱなしで
-      // 走るだけの区間が登り全体で最も長かった。
-      // 東端を260へ下げて助走を短くし、着地したら
-      // すぐダッシュの判断が要る形にする。隙間は
-      // 270→330pxで、ダッシュなしではなお越えられず、
-      // ダッシュの移動429pxでは余裕を持って届く
-      { x: 110, h: 620, w: 150, kind: "platform" },
-      // 着地棚は封印壁 (736) まで延ばす (2026-12-28
-      // 検査7巡目、3Fと同型): 720で終わると両端とも
-      // 棘台へ落ちる棚だった
+      { x: 30, h: 460, w: 120, kind: "platform" },
+      { x: 120, h: 620, w: 150, kind: "ice" },
       { x: 590, h: 620, w: 146, kind: "platform", oneWay: false },
-      { x: 500, h: 1095, w: 220, kind: "platform" },
+      { x: 470, h: 1095, w: 200, kind: "cloud" },
     ], movers: [] },
-  { floor: 7, move: "雲の回廊を歩く",
+  { floor: 7, move: "雲の回廊を渡し雲で渡る",
     gallery: [{ x: 24, w: 700, kind: "cloud" }],
-    shelves: [], movers: [] },
+    shelves: [
+      { x: 120, h: 520, w: 180, kind: "cloud" },
+      { x: 420, h: 700, w: 160, kind: "platform" },
+    ],
+    movers: [
+      { x: 180, h: 880, dx: 220, dy: -60, w: 170,
+        period: 3.0, phase: 0.3 },
+    ] },
 ];
 export const leftAthleticOf = (floor: number): LeftAthleticDef =>
   LEFT_ATHLETIC.find((d) => d.floor === floor) ??
@@ -7321,35 +7307,31 @@ export interface UpperAthleticDef {
   route: [number, number, string?][];
 }
 export const UPPER_ATHLETIC: UpperAthleticDef[] = [
-  { floor: 1, move: "広間の上の石棚を西へ跳び移って二段ジャンプで登る",
-    pillar: null,
-    shelves: [],
+  { floor: 1, move: "広間の上の棚を西へ折り返して二段ジャンプで登る",
+    pillar: null, shelves: [],
     route: [[800, 1062], [1150, 1062]] },
-  { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
-    pillar: { x: 1030, top: 1455, w: 92 },
+  { floor: 2, move: "渡し雲と雲柱から開口の雲棚へ三段ジャンプで登る",
+    pillar: { x: 1040, top: 1440, w: 88 },
     shelves: [],
-    route: [[800, 1062], [1076, 1455], [1095, 1860],
+    route: [[800, 1062], [1084, 1440], [1095, 1860],
       [1095, 1950]] },
   { floor: 3, move: "西の氷棚から天井の下を長くダッシュで渡る",
-    pillar: null,
-    shelves: [],
-    route: [[800, 1062], [585, 1475], [1095, 1445, "dash"],
+    pillar: null, shelves: [],
+    route: [[800, 1062], [575, 1460], [1095, 1430, "dash"],
       [1095, 1855], [1095, 1950]] },
   { floor: 4, move: "西の高い雲棚から長く滑空して渡る",
-    pillar: null,
-    shelves: [],
-    route: [[800, 1062], [555, 1450], [1105, 1440, "glide"],
+    pillar: null, shelves: [],
+    route: [[800, 1062], [545, 1440], [1105, 1430, "glide"],
       [1105, 1845], [1105, 1950]] },
   { floor: 5, move: "柱から開口の雲棚へ星屑ロープで登る",
-    pillar: { x: 960, top: 1480, w: 120 },
+    pillar: { x: 950, top: 1470, w: 130 },
     shelves: [],
-    route: [[700, 1480], [1020, 1480],
-      [1100, 1635, "rope"], [1095, 1860, "rope"],
+    route: [[700, 1480], [1015, 1470],
+      [1100, 1560, "rope"], [1095, 1860, "rope"],
       [1100, 1950]] },
   { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
-    pillar: null,
-    shelves: [],
-    route: [[800, 1062], [625, 1445], [1105, 1325, "dash"],
+    pillar: null, shelves: [],
+    route: [[800, 1062], [615, 1430], [1105, 1310, "dash"],
       [1080, 1860, "rope"], [1080, 1950]] },
 ];
 export const upperAthleticOf = (floor: number): UpperAthleticDef =>
@@ -7388,160 +7370,85 @@ export interface ClimbAthleticDef {
   cache: { x: number; h: number }; // on a climb shelf
 }
 export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
-  { floor: 1, move: "広間の上の石棚を西へ跳び移って二段ジャンプで登る",
-    sections: 3, gate: [522, 720],
-    // 棚のリズム (2026-12-28 作り直し): 広い休み棚と
-    // 細い棚を交互にし、同じ幅の棚列にしない。細い棚を
-    // 外しても下の広い棚へ落ちて立て直せる。
-    // 受け棚は細い棚の真下まで西へ延ばす (2026-12-29
-    // 検査16巡目): 幅440では東へずれて細い棚の真下に
-    // なく、落ちると開口の筒を抜けて1660px下の広間
-    // まで落ちて登り直しだった。西端は開口の西壁と
-    // 同じ位置、東端と高さは不変。受け棚から最上棚
-    // (1860) への480pxは二段ジャンプで届かず近道に
-    // ならない。
+  { floor: 1, move: "広間の上の棚を西へ折り返して二段ジャンプで登る",
+    sections: 4, gate: [490, 720],
     shelves: [
-      { x: 60, h: 1155, w: 290, kind: "platform" },
-      { x: -760, h: 1380, w: 700, kind: "platform" },
-      { x: -780, h: 1660, w: 160, kind: "platform" },
-      // 最上棚は1860 (2026-12-28 検査5巡目): 1890では
-      // 上の階の開口雲 (1950) との頭上空間が38pxで、
-      // 立つと頭が開口雲にめり込んだ。2F・6Fと同じ
-      // 1860で68px空く。1660からの上昇200pxと、
-      // 開口までの90pxはどちらも通常の跳躍範囲
-      // 作り直し (2026-12-31): 下の棚と真縦に揃った
-      // 最上棚を東へずらして細くし、最後の跳躍にも
-      // 方向転換の拍を作る。開口の真下の範囲内
-      { x: -750, h: 1860, w: 140, kind: "platform" },
-      // 作り直し (2026-12-30): 1380→1660の長い上昇の
-      // 中間に細い棚を挟み、方向を変える拍を作る
-      { x: -190, h: 1520, w: 180, kind: "platform" },
+      { x: 40, h: 1160, w: 200, kind: "platform" },
+      { x: -420, h: 1300, w: 240, kind: "cloud" },
+      { x: -760, h: 1450, w: 300, kind: "platform" },
+      { x: -300, h: 1520, w: 160, kind: "cloud" },
+      { x: -760, h: 1740, w: 180, kind: "platform" },
+      { x: -720, h: 1860, w: 150, kind: "platform" },
     ],
-    route: [[528, 428, "double"], [522, 720, "double"],
-      [320, 850, "double"], [164, 970, "double"],
-      [455, 1030, "double"], [205, 1155, "double"],
-      [-120, 1380, "double"], [-100, 1520, "double"],
-      [-700, 1660, "double"],
-      [-680, 1860], [-700, 1950]],
-    cache: { x: -280, h: 1418 } },
-  { floor: 2, move: "雲柱から開口の雲棚へ三段ジャンプで斜めに登る",
-    sections: 3, gate: [630, 880],
+    route: [[528, 428, "double"], [490, 720, "double"],
+      [205, 845, "double"], [450, 945, "double"],
+      [170, 1035, "double"], [140, 1160, "double"],
+      [-300, 1300, "double"], [-610, 1450, "double"],
+      [-220, 1520, "double"], [-670, 1740, "double"],
+      [-645, 1860], [-700, 1950]],
+    cache: { x: -610, h: 1488 } },
+  { floor: 2, move: "渡し雲と雲柱から開口の雲棚へ三段ジャンプで登る",
+    sections: 4, gate: [575, 880],
     shelves: [
       { x: 1030, h: 1860, w: 130, kind: "cloud" },
-      // 作り直し (2026-12-30): 屋根から柱棚への上昇に
-      // 中間の雲を挟む
-      { x: 820, h: 1280, w: 170, kind: "cloud" },
     ],
-    route: [[660, 428, "blocktop"], [630, 880], [380, 990],
-      [530, 1120], [800, 1062], [905, 1280],
-      [1076, 1455, "triple"],
+    route: [[660, 428, "blocktop"], [575, 880], [305, 980],
+      [560, 1100], [800, 1062], [900, 1280],
+      [1084, 1440, "triple"],
       [1095, 1860, "triple"],
       [1095, 1950]],
-    cache: { x: 1076, h: 1493 } },
+    cache: { x: 1084, h: 1478 } },
   { floor: 3, move: "西の氷棚から天井の下を長くダッシュで渡って登る",
-    sections: 3, gate: [620, 620],
-    // 西棚は少し高く細く、東棚は少し低く細く: ダッシュが
-    // わずかに下り坂になり、速度のまま着地する形
+    sections: 4, gate: [620, 620],
     shelves: [
-      { x: 490, h: 1475, w: 190, kind: "ice" },
-      { x: 1030, h: 1445, w: 130, kind: "ice" },
+      { x: 480, h: 1460, w: 190, kind: "ice" },
+      { x: 1030, h: 1430, w: 130, kind: "ice" },
       { x: 1025, h: 1855, w: 140, kind: "ice" },
-      // 作り直し (2026-12-30/31): 屋根から西棚への
-      // 上昇に氷の中間棚を挟む。3階は西寄りの細い
-      // 氷棚で、滑りながら早く方向を変える形。
-      // 4階・6階と同位置同幅だった単調を解消
-      { x: 700, h: 1230, w: 140, kind: "ice" },
+      { x: 690, h: 1220, w: 150, kind: "cloud" },
     ],
-    route: [[180, 620], [620, 620, "dash"], [610, 980],
-      [800, 1062], [770, 1230], [585, 1475],
-      [1095, 1445, "dash"],
+    route: [[175, 620], [620, 620, "dash"], [555, 980],
+      [800, 1062], [765, 1220], [575, 1460],
+      [1095, 1430, "dash"],
       [1095, 1855], [1095, 1950]],
-    cache: { x: 585, h: 1513 } },
-  { floor: 4, move: "西の高い雲棚から長く滑空して東の雲棚へ渡る",
-    sections: 3, gate: [635, 980],
+    cache: { x: 575, h: 1498 } },
+  { floor: 4, move: "上下する雲と西の高い雲棚から長く滑空して渡る",
+    sections: 4, gate: [635, 980],
     shelves: [
-      // 西棚は1450 (2026-12-29 検査17巡目): 1465では
-      // 真上の煉瓦スラブとの頭上空間が55pxで、立つと
-      // 耳先（見た目56px）がスラブにめり込んだ。15px
-      // 下げて頭上70px。東の着地棚1440との高さ差は
-      // 10px残り、滑空の下りは変わらない
-      { x: 480, h: 1450, w: 150, kind: "cloud" },
-      // 滑空の着地棚は狭く (2026-12-28 AI5重の統合:
-      // 高度を捨てるか着地を狙うかの判断を作る。
-      // 中心1105は不変、発進棚との高さ差も不変)
-      { x: 1050, h: 1440, w: 110, kind: "cloud" },
+      { x: 470, h: 1440, w: 160, kind: "cloud" },
+      { x: 1050, h: 1430, w: 110, kind: "cloud" },
       { x: 1025, h: 1845, w: 150, kind: "cloud" },
-      // 作り直し (2026-12-30/31): 発進棚への上昇に
-      // 中間の雲を挟む。4階は少し高く広い休み雲で、
-      // 滑空前に息を整える形。3階・6階と同位置
-      // 同幅だった単調を解消
-      { x: 745, h: 1255, w: 200, kind: "cloud" },
+      { x: 730, h: 1240, w: 210, kind: "platform" },
     ],
-    route: [[64, 1080], [635, 980, "glide4"], [800, 1062, "stepup"],
-      [845, 1255], [555, 1450], [1105, 1440, "glide"],
+    route: [[105, 600], [135, 1080], [635, 980, "glide4"],
+      [800, 1062, "stepup"],
+      [835, 1240], [550, 1440], [1105, 1430, "glide"],
       [1105, 1845],
       [1105, 1950]],
-    cache: { x: 555, h: 1488 } },
+    cache: { x: 550, h: 1478 } },
   { floor: 5, move: "煙突の柱から開口の雲棚へ星屑ロープで登る",
-    sections: 3, gate: [240, 1520],
+    sections: 4, gate: [240, 1520],
     shelves: [
-      // 開口棚は床スラブ帯 (h1610超) の下へ (2026-12-28):
-      // 1635ではロープを巻き切っても棚下で振れ続け、
-      // 実キー操縦が停滞した。1560なら着地に余裕が出る
       { x: 1030, h: 1560, w: 140, kind: "cloud" },
-      // 最上棚は1860 (2026-12-28 検査5巡目): 1885では
-      // 開口雲 (1950) との頭上空間が43pxで、立つと
-      // 頭が開口雲にめり込んだ。2F・6Fと同じ1860
-      // 最上棚は東寄せ (2026-12-31 作り直し第五スライス):
-      // 幅140で筒の中央にあると真上ロープが棚の下面に
-      // 掛かり、巻き切っても棚下で吊り止まって掛け直しを
-      // 繰り返した (自動操縦の最終区間8.2秒、静止2秒)。
-      // 東の床板へ寄せるとロープは棚の西脇を通って
-      // 開口雲の下面に掛かり、巻き上げて東へ移る一手で
-      // 棚へ立てる。上昇300pxはロープ必須のまま
-      { x: 1120, h: 1860, w: 60, kind: "cloud" },
-      // 煙突を出た先の中間雲は置かない (2026-12-30):
-      // ロープの振れを邪魔して登階が止まった実測のため
-    ],
-    // 入口の2枚の休み雲 (24..184・310..470、高さ620) を
-    // どちらも経由点にする: 西の雲から東の雲への跳び移りが
-    // 煙突前の拍で、経路表が実地形の全ての足場を名指しする
-    route: [[104, 620], [389, 620], [417, 1320, "chimney5"],
-      [700, 1480],
-      [1020, 1480, "pillar5"], [1100, 1560, "rope"],
-      [1095, 1860, "rope"], [1095, 1950]],
-    cache: { x: 1020, h: 1518 } },
-  { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
-    sections: 3, gate: [655, 620],
-    shelves: [
-      { x: 540, h: 1445, w: 170, kind: "platform" },
-      { x: 1030, h: 1325, w: 150, kind: "platform" },
-      // 最後の棚 (2026-12-27 3重確認): 1325から550px
-      // 上の幅150棚は、ロープを巻き切って振れて離れる
-      // 着地が狭く、実キー操縦が棚下で振れ続けた。
-      // 西へ30px広げ15px下げ、着地の余裕を作る。
-      // 上昇535pxは三段ジャンプの到達 (約505px) を
-      // 超えるので、ロープ必須の形は変わらない。
-      // 開口 (560..720、頂上の床) の真下に収める:
-      // x990 w180 は西端30pxが頂上の床スラブ内部へ
-      // 埋まっていた (2026-12-27 無駄地形検査で検出)。
-      // 最上棚は東寄せ (2026-12-31 作り直し第五スライス):
-      // 5階と同じ理由で、真上ロープが棚の下面に掛かって
-      // 棚下で吊り止まる形をやめる。ロープは棚の西脇を
-      // 通って開口雲の下面に掛かり、巻き上げて東へ移る。
-      // 上昇535pxは三段ジャンプの到達を超えロープ必須
       { x: 1120, h: 1860, w: 60, kind: "platform" },
-      // 作り直し (2026-12-30/31): 屋根から西棚への
-      // 上昇に中間の石棚を挟む。6階は少し高く細い
-      // 石棚で、跳躍の伸びを要求する形。3階・4階と
-      // 同位置同幅だった単調を解消
-      { x: 730, h: 1265, w: 150, kind: "platform" },
     ],
-    route: [[215, 620], [655, 620, "dash"], [610, 1095],
-      [800, 1062], [805, 1265], [625, 1445],
-      [1105, 1325, "dash"],
+    route: [[115, 620], [385, 620], [417, 1320, "chimney5"],
+      [700, 1480],
+      [1015, 1470, "pillar5"], [1100, 1560, "rope"],
+      [1095, 1860, "rope"], [1095, 1950]],
+    cache: { x: 1015, h: 1508 } },
+  { floor: 6, move: "ダッシュで低い棚へ渡って星屑ロープで高く登る",
+    sections: 4, gate: [655, 620],
+    shelves: [
+      { x: 530, h: 1430, w: 170, kind: "platform" },
+      { x: 1030, h: 1310, w: 150, kind: "cloud" },
+      { x: 1120, h: 1860, w: 60, kind: "platform" },
+      { x: 720, h: 1250, w: 160, kind: "ice" },
+    ],
+    route: [[195, 620], [655, 620, "dash"], [570, 1095],
+      [800, 1062], [800, 1250], [615, 1430],
+      [1105, 1310, "dash"],
       [1080, 1860, "rope"], [1080, 1950]],
-    cache: { x: 625, h: 1483 } },
+    cache: { x: 615, h: 1468 } },
 ];
 export const climbAthleticOf = (floor: number): ClimbAthleticDef =>
   CLIMB_ATHLETIC.find((d) => d.floor === floor) ??
@@ -7993,6 +7900,16 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
               ? [sh(2010, 225, Math.round(bw * 0.8))]
               : []),
           ];
+          // 一から作り直し (2026-12-31): 区間1も入口から
+          // 下の道と上の接近棚に分かれ、技の壁の東では
+          // 高い棚の道が台座の上を通る。西の棚は全て
+          // h230以下で技の壁は越えられない
+          branch.push(
+            [930 + FORK_SHIFT, 80, Math.round(bw * 0.9), st.kind],
+            [1200 + FORK_SHIFT, 125, Math.round(bw * 0.85), st.kind],
+            [3900, 300, 220, st.kind],
+            [4200, 520, 200, st.kind],
+          );
           // 棚の上の岩: 2枚目と4枚目の東寄り。登りは
           // 棚へ着地して東へ走り岩を跳んで次の棚へ、
           // 帰りは上の棚から下りてすぐ岩を跳ぶ。着地帯
@@ -8191,9 +8108,40 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           5: [0.94, 1.09, 0.97], 6: [1.03, 0.91, 1.06],
           7: [1.12, 1, 0.88], 8: [0.94, 1.09, 0.97],
         };
+        // 一から作り直し (2026-12-31 18:28 ユーザー判定
+        // 「探索も全く分岐してないじゃん」): 分岐は
+        // 1本の棚列ではなく、入口の2枚から下の道・
+        // 真ん中の道・上の道の3本に分かれて東へ広がり、
+        // 地面の幹道と合わせて4つの道になる。下の道は
+        // 低く波打ち、真ん中の道は素材を変えて中ほどを
+        // 進み、上の道はその階の技で登る。道同士は
+        // 上下に重なって密度が詰まり、跳び移って
+        // 道を変えられ、東の先で下り棚と地面へ合流して
+        // 報酬へつながる。帰りはどの道からでも地面へ
+        // 下りて歩いて帰れる。難しさの表示はない。
+        const midKind: ExploreShelf[3] = st.kind === "ice"
+          ? "cloud" : st.kind === "cloud" ? "platform" : "cloud";
+        const midH = Math.min(400, bh[0] - 190);
+        const lane = (x: number, h: number, w: number,
+          kind: ExploreShelf[3]): ExploreShelf =>
+          [x0 + FORK_SHIFT + x, h, w, kind];
         branch = [
           sh(x0 + FORK_SHIFT + 390, 85, bw),
           sh(x0 + FORK_SHIFT + e2x, e2h, e2w),
+          // 下の道: 低い波の棚列
+          lane(860, 185, Math.round(bw * 0.95), st.kind),
+          lane(1130, 145, Math.round(bw * 0.85), st.kind),
+          lane(1400, 205, Math.round(bw * 0.95), st.kind),
+          lane(1670, 165, Math.round(bw * 0.9), st.kind),
+          lane(1940, 230, Math.round(bw * 0.95), st.kind),
+          // 真ん中の道: 素材を変えた中ほどの棚列
+          lane(995, midH, Math.round(bw * 0.9), midKind),
+          lane(1265, midH + 70, Math.round(bw * 0.82), midKind),
+          lane(1535, midH + 10, Math.round(bw * 0.9), midKind),
+          lane(1805, midH + 90, Math.round(bw * 0.88), midKind),
+          lane(2075, midH + 40, Math.round(bw * 0.92), midKind),
+          // 上の道: その階の技で登る棚列 (先の棚が
+          // 隠しコインの置き場)
           sh(x0 + FORK_SHIFT + bx[0], bh[0], Math.round(bw * sw[0])),
           sh(x0 + FORK_SHIFT + bx[1], bh[1], Math.round(bw * sw[1])),
           sh(x0 + FORK_SHIFT + bx[2], bh[2], Math.round(bw * sw[2])),
@@ -8437,10 +8385,15 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           for (let k = 0; k + 1 < branch.length; k++) {
             const a = branch[k] as ExploreShelf;
             const b = branch[k + 1] as ExploreShelf;
+            // 道が3本に分かれた形 (2026-12-31) では、
+            // 下の道・真ん中の道の棚の間に天井から柱を
+            // 下ろすと上の道の跳躍弧を塞ぐ壁になる。
+            // 柱は上の道の棚の間だけに置く
+            if (a[1] < 400 || b[1] < 400) continue;
             const gapX = Math.round((a[0] + a[2] + b[0]) / 2) - 18;
             if (b[0] - (a[0] + a[2]) < 60) continue;
             slabs.push([gapX, 1610,
-              Math.max(a[1], b[1]) + 300, 36]);
+              Math.max(a[1], b[1]) + 360, 36]);
           }
           // 分岐先の岩柱 (2026-12-30 分岐先密度判定):
           // 頂上棚の東は通常幅・390幅とも画面の右半分が
@@ -10138,9 +10091,21 @@ export function buildWorld(): Scene {
       // 1本道と分岐の形、技ゲート帯は変えない
       spring(S + sec.entry[0] + 320, F, 1050, 340);
       if (sec.index >= 1) {
+        // 道々に詰める (2026-12-31 18:36 ユーザー指示
+        // 「みちみちに色々詰めて」): 下の道の横バネで
+        // 真ん中の道へ飛び、真ん中の道の東端では
+        // 上下する渡し雲で上の道へ寄り、区間の境の
+        // 地面バネで次の分岐へ飛ぶ。空いた区間を
+        // 残さず、どれも道の動きそのものにする
+        const low = sec.branch[4] as ExploreShelf;
+        spring(S + low[0] + 40, F - low[1], 1050, 380);
+        const midEnd = sec.branch[11] as ExploreShelf;
+        patrol(S + midEnd[0], F - (midEnd[1] + 170), 0, -130,
+          200, 2.6, sec.index * 0.31);
         const mid = sec.branch[2] as ExploreShelf;
         patrol(S + mid[0], F - (mid[1] + 150), 260, 0, 220,
           2.8, sec.index * 0.23);
+        spring(S + sec.x1 - 420, F, 1050, 340);
       }
     }
     if (id >= 7)
@@ -10537,37 +10502,18 @@ export function buildWorld(): Scene {
         kind: "brick", route: routeTag });
       solids.push({ x: 1010, y: F - 90, w: 44, h: 90,
         kind: "brick", route: routeTag });
-      spring(1150, F, 1340);
-      // wide shelves with generous overlap at every turn
-      // (the old 300-320px shelves left only ~30px of
-      // overlap at the westward turn, so a plain
-      // hold-right run overshot the first shelf and
-      // stranded the fox against the east enclosure wall
-      // under the steps — a newcomer's first lap read as
-      // progression-blocked). Each rise is 130 against a
-      // 187 plain jump, each shelf one-way.
-      // 緩急 (2026-12-28): 広い棚→細い棚→広い棚→細い棚。
-      // 上昇は全て通常跳躍の範囲内で、新規の周回は
-      // 失敗しても地面へ落ちて最初のバネへ戻れる。
-      // 作り直し (2026-12-30): バネで上がって広い段へ、
-      // 横バネで飛んで細い棚を跳び継ぎ、昇降棚で
-      // ゴールへ。失敗しても地面へ落ちて戻れるだけ
-      step(1000, 215, 420); // 幅広い段（移動棚は自動通しが詰まった実測で戻した）
-      step(760, 375, 300);
-      // floor 1's own move (2026-12-23): a sideways spring
-      // on the 360 shelf throws the fox east and up onto
-      // the 490 shelf — the first floor teaches springs,
-      // and this one teaches that a spring can aim
-      spring(830, F - 375, 1050, 420);
-      // no wall-kick element on floor 1 at all: the first
-      // course is spring and steps only, every shelf
-      // reachable with the plain jump
-      step(1000, 480, 420);
-      step(1240, 600, 220);
-      patrol(1120, F - 630, 0, -105, 260, 2.4, 0.3);
-      // 東の平地の救済バネは撤去 (2026-12-27): 着地先が
-      // 読めない平地のバネは意味不明に見えた。棚を外して
-      // 東へ落ちても、西へ歩いて最初のバネへ戻れる。
+      // 一から作り直し (2026-12-31): バネで上がって
+      // 西へ折り返し、横バネで東へ飛び、細い棚から
+      // 東へ進む渡し雲に乗ってゴールへ。向きが
+      // 東→西→東→西→東と変わる周回にする
+      spring(1020, F, 1340);
+      step(860, 220, 400);
+      step(620, 400, 300, "cloud");
+      spring(700, F - 400, 1180, 450);
+      step(960, 500, 340);
+      step(700, 580, 200);
+      step(1080, 680, 240, "cloud");
+      patrol(900, F - 760, 180, 0, 200, 2.4, 0.25);
     } else if (c.id === 2) {
       // 黄昏の礼拝堂: 二段ジャンプ mandatory — a 300px wall
       // (plain jump ~187, ~202 at full jump gear; a double
@@ -10600,7 +10546,9 @@ export function buildWorld(): Scene {
         kind: "brick", icon: "double" });
       spikes.push({ x: 1336, y: F - 271, w: 44, h: 26 });
       step(1424, 300, 116);
-      step(1100, 450, 200);
+      // 一から作り直し (2026-12-31): 壁の先は西へ
+      // 戻る棚、西へ進む渡し雲、横バネでゴールへ
+      step(1020, 460, 340, "cloud");
       // floor 2's own move (2026-12-23): the way home
       // crosses a ferry cloud patrolling east-west at 560
       // — timing the ride, not another zigzag step. The
@@ -10613,11 +10561,9 @@ export function buildWorld(): Scene {
       // 維持。同じ場所に重なっていた上下雲(1050,h560)は
       // 渡し雲と重なって入力なしで運ぶだけだったので撤去
       // (失敗しても地面へ落ち、二段ジャンプで壁を戻れる)
-      patrol(1100, F - 565, 180, -45, 220, 2.8, 0.4);
-      // 作り直し (2026-12-30): 渡し雲の先は横バネで
-      // 飛んで昇降棚へ乗り継ぐ帰り道にする
-      step(1100, 670, 300);
-      spring(1160, F - 670, 980, 360);
+      patrol(1180, F - 560, -220, -40, 210, 2.8, 0.4);
+      step(820, 680, 240);
+      spring(980, F - 680, 1050, 520);
     } else if (c.id === 3) {
       // 蒼氷の聖堂: 三段ジャンプ mandatory — a 450px crystal
       // wall (double tops ~346, triple ~505). No spring
@@ -10635,7 +10581,9 @@ export function buildWorld(): Scene {
         kind: "ice", route: routeTag });
       wall(1380, F, 450, "triple");
       step(1424, 450, 116, "ice");
-      step(1040, 580, 340, "ice");
+      // 一から作り直し (2026-12-31): 氷棚の波と
+      // 東へ進む渡し雲でゴールへ
+      step(980, 560, 320, "ice");
       // floor 3's own move (2026-12-23): a spring on the
       // first ice shelf home launches the fox east and up
       // to the next shelf. The shelf itself (570) is past
@@ -10648,14 +10596,14 @@ export function buildWorld(): Scene {
       // なしの着地中心が次の氷棚 (1230..1430) の西端より
       // 5px西で、棚の縁に半分掛かるだけだった。370で
       // 中心が棚の内側へ30px以上入る
-      spring(1100, F - 580, 1050, 370);
+      spring(1050, F - 560, 1050, 370);
       // 670 (2026-12-28 検査5巡目): 700ではゴール橋
       // (760) と横に重なる範囲の頭上空間が38pxで、
       // 立つと頭が橋にめり込んだ。670なら68px空く
-      step(1230, 670, 200, "ice");
+      step(1220, 660, 210, "cloud");
       // 作り直し (2026-12-30): 最後は氷の昇降棚に乗って
       // ゴール橋へ。滑る棚と動く棚の組み合わせ
-      patrol(950, F - 600, 0, -90, 210, 2.4, 0.5);
+      patrol(900, F - 590, 180, -70, 200, 2.4, 0.5);
     } else if (c.id === 4) {
       // 深淵の泉: ダッシュ mandatory — a 420px spike bed
       // under a 130px ceiling. A hop plus air-dash crosses
@@ -10724,7 +10672,7 @@ export function buildWorld(): Scene {
       // water's rhythm (600..760) — a timing hop home for
       // a fox that overshoots the lift, distinct from the
       // dash tunnel and the lift that carry the lap
-      patrol(1095, F - 600, 0, -160, 190, 3.0, 0.2);
+      patrol(1020, F - 560, 160, -120, 200, 3.0, 0.2);
       // 作り直し (2026-12-30): 橋の西にもう1台、横に
       // 往復する棚を置き、リフトを外しても跳び継いで
       // 戻れる帰り道にする (棘床の上は通らない高さ)
@@ -10732,7 +10680,7 @@ export function buildWorld(): Scene {
       // 1440がリフトシャフト西壁1368を72px貫通し、東端に
       // 立つ狐が壁に押されて落ちた。940なら東端1360で壁の
       // 8px西に止まり、行程220・周期・高さは不変
-      patrol(940, F - 720, 220, 0, 200, 2.6, 0.6);
+      patrol(900, F - 700, 260, -40, 190, 2.6, 0.6);
     } else if (c.id === 5) {
       // 紫苑の回廊: 滑空 mandatory — a lift to a high cloud,
       // then the same dive-and-flare shape the floor-4
@@ -10861,8 +10809,8 @@ export function buildWorld(): Scene {
       // 棘棚の上 (1030・高さ230〜280) では滑空の潜り線に
       // 干渉して周回が止まった実測のため、潜り線の西へ。
       // 上端280からの跳躍連鎖では着地900へ届かない
-      patrol(760, F - 230, 0, -50, 96, 2.6, 0.4);
-      plat(1010, F - 180, 606, "platform", false);
+      patrol(780, F - 300, 0, -80, 110, 2.6, 0.4);
+      plat(1010, F - 180, 606, "ice", false);
       spikes.push({ x: 1010, y: F - 206, w: 606, h: 26 });
       // lip over the landing's east part: climbing the
       // landing face with jumps bonks it at feet 966, and
@@ -10892,8 +10840,11 @@ export function buildWorld(): Scene {
       // 跳ぶ緩急を付ける。高さ80pxは通常跳躍187pxで
       // 越えられ、失敗しても地面へ落ちるだけ。
       // 煙突の壁キック必須の形は不変
-      solids.push({ x: 1030, y: F - 80, w: 44, h: 80,
+      solids.push({ x: 980, y: F - 80, w: 44, h: 80,
         kind: "brick", route: routeTag });
+      // 一から作り直し (2026-12-31): 煙突の西に高い
+      // 雲棚の道を置く。ロープで掛けて煙突へ寄れる
+      plat(820, F - 420, 160, "cloud");
       // 休み雲と西の雲は860 (2026-12-31 全体検査full):
       // 三段+滑空+借りたホップの連鎖は700の休み雲と
       // 650の西の雲へ届き、西の雲のバネ・720雲・往復雲を
@@ -10925,18 +10876,15 @@ export function buildWorld(): Scene {
       // ため、近道は増えない
       solids.push({ x: 940, y: F - 80, w: 44, h: 80,
         kind: "brick", route: routeTag });
-      spring(1150, F, 1340);
-      plat(1060, F - 220, 200, "cloud");
-      // 1300 (2026-12-29 検査20巡目): 1220では頂点が
-      // 次の雲棚 (高さ470) の上面より1px高いだけで、
-      // 着地の余裕がなかった。1300で約35px空く
-      spring(1120, F - 220, 1300);
-      plat(900, F - 470, 340, "cloud");
-      spring(980, F - 470, 1220);
-      plat(1080, F - 640, 180, "cloud");
-      // 作り直し (2026-12-30): バネ3連の合間に往復雲を
-      // 挟み、乗って待つ拍を作る
-      patrol(1240, F - 520, -200, 0, 210, 2.6, 0.3);
+      // 一から作り直し (2026-12-31): バネ3連の向きと
+      // 棚の並びを変え、西へ進む渡し雲を挟む
+      spring(1100, F, 1340);
+      plat(1020, F - 230, 220, "cloud");
+      spring(1080, F - 230, 1300);
+      plat(860, F - 460, 300, "platform");
+      spring(940, F - 460, 1220);
+      plat(1060, F - 630, 190, "cloud");
+      patrol(1220, F - 540, -200, 0, 210, 2.6, 0.3);
     }
 
     sealHall(F);
@@ -11398,11 +11346,14 @@ export function buildWorld(): Scene {
   // 6's workshop, or ↓ on the opening cloud.
   routeTag = "登り";
   // 広い休み棚と細い棚の交替 (2026-12-28)
+  // 一から作り直し (2026-12-31): 頂上の登りも棚の
+  // 並びを変え、渡し雲を挟む
   for (const [sx, sh, sw] of [
-    [780, 360, 260], [1030, 740, 140], [860, 1180, 300],
-    [1020, 1710, 150],
+    [760, 340, 240], [1020, 700, 150], [840, 1120, 280],
+    [1000, 1680, 170],
   ] as [number, number, number][])
     plat(sx, TOP_Y - sh, sw, "cloud", true, true);
+  patrol(1180, TOP_Y - 1450, -180, -80, 180, 2.8, 0.2);
   shiftFrom(summitMark, FLOOR_OFF[8] as number);
 
   // ----- 決闘場 (arena), one floor below the tower foot.
@@ -13906,18 +13857,18 @@ private bubbleCache: {
     if (f === 6) return this.autoLap6Input();
     const wps: Record<number, AutoWp[]> = {
       1: [[882, 90, "hurdle"], [1032, 90, "hurdle"],
-        [1150, 0, "spring"],
-        [1450, 230, "spring"],
-        [1050, 360], [1210, 490], [1260, 620], [1440, 760]],
+        [1020, 0, "spring"],
+        [1060, 220], [770, 400], [1190, 500],
+        [760, 580], [1250, 700], [1440, 760]],
       2: [[972, 90, "hurdle"], [1152, 90, "hurdle"],
         // 壁の天面はwalltop操縦 (2026-12-31): 壁の真下から
         // 跳ぶと張り出しに頭を打って壁面で止まる。西へ
         // 下がって助走し、二段の弧で天面へ寄せる
-        [1310, 0], [1480, 300, "walltop"], [1250, 430],
-        [1330, 560], [1230, 670], [1440, 760]],
+        [1310, 0], [1480, 300, "walltop"], [1140, 460],
+        [1085, 560], [900, 680], [1440, 760]],
       3: [[972, 90, "hurdle"], [1152, 90, "hurdle"],
-        [1310, 0], [1480, 450], [1250, 570],
-        [1330, 690], [1440, 760]],
+        [1310, 0], [1480, 450], [1140, 560],
+        [1325, 660], [1440, 760]],
     };
     return this.autoWaypointInput(wps[f] as AutoWp[], 85, 80);
   }
@@ -14045,7 +13996,8 @@ private bubbleCache: {
         if (a.held) a.rel = 2; else jump = true;
       } else if (!this.grounded && !this.gliding &&
           this.airJumps >= this.airJumpMax && this.vy > 60) {
-        jump = a.stepIdx % 2 === 0; // pulse: held jump never opens glide
+        a.sub += 1;
+        jump = a.sub % 2 === 0; // pulse: held jump never opens glide
       } else if (this.gliding) {
         if (cx < 1150) {
           down = h > 380 + attempt * 25;
@@ -14127,9 +14079,11 @@ private bubbleCache: {
           jump = false;
         } else if (h > topH - 170) {
           // top crystal: release and air-jump onto the
-          // landing shelf above the chimney walls
+          // landing shelf above the chimney walls。
+          // 離すフレームでジャンプも離し、次の押し直しを
+          // 空中ジャンプの新規押下にする
           attack = a.rel === 0;
-          if (attack) a.rel = 8;
+          if (attack) { a.rel = 8; jump = false; }
         }
       }
     } else if (this.grounded) {
@@ -14137,9 +14091,17 @@ private bubbleCache: {
       right = cx < centerX - 30; left = cx > centerX + 30;
     } else if (h > topH - 170) {
       // 巻き取り切って離れたら、押し直して空中ジャンプで
-      // 着地棚へ移る (押しっぱなしでは跳ばない)
-      jump = a.stepIdx % 2 === 0;
-      left = cx > centerX - 100; right = cx < centerX - 180;
+      // 着地棚へ移る (押しっぱなしでは跳ばない)。空中
+      // ジャンプを使い切った後の押し直しは滑空を開いて
+      // 煙突の中で跳ね続けるので、真上へ掛け直す
+      if (this.airJumps < this.airJumpMax) {
+        jump = a.stepIdx % 2 === 0;
+      } else {
+        jump = true;
+        attack = a.rel === 0 && this.vy > -120;
+        if (attack) a.rel = 8;
+      }
+      left = cx > centerX + 40; right = cx < centerX - 40;
     } else {
       // ↑を押したまま攻撃キーで真上へ掛ける (2026-12-27:
       // 横向き狙いは煙突の横壁の低い面に掛かり止まった)
@@ -14153,6 +14115,19 @@ private bubbleCache: {
   private autoLap6Input(): Partial<AutoInput> {
     const cx = this.autoLocalX(6);
     const h = this.autoHeight(6);
+    // 吊り止まり解放: ロープでほぼ止まったままなら
+    // 離して西へ下がり、掛け直す (自動通しの詰まり)
+    {
+      const a = this.auto as AutoState;
+      if (this.ropeAnchor &&
+          Math.hypot(this.vx, this.vy) < 40) {
+        a.wiT += 1;
+        if (a.wiT > 90) {
+          a.wiT = 0;
+          return { attack: true, left: true, jump: true };
+        }
+      } else a.wiT = 0;
+    }
     if (h > 885) {
       const a = this.auto as AutoState;
       a.held = false;
@@ -14171,12 +14146,25 @@ private bubbleCache: {
     // 壁面に張り付いて滑空の下降で25秒沈み続けた
     // (2026-12-27: 高さ888から737まで壁滑り)。
     if (!this.ropeAnchor && !this.grounded && cx < 1290 && h > 640) {
+      // 煙突の西壁の西側: ロープを斜めに投げると壁面の
+      // すぐそばに掛かり、壁に張り付いて跳ね続ける
+      // (横位置1283・高さ685で150秒詰まった自動通し
+      // 実測)。壁キックと滑空で壁の上端900を越える
       const a = this.auto as AutoState;
-      if (a.rel > 0) a.rel -= 1;
-      const attack = a.rel === 0 && this.vy > -160;
-      if (attack) a.rel = 8;
       a.held = true;
-      return { right: true, jump: true, attack };
+      return { right: true, jump: true };
+    }
+    // 煙突の真下 (横位置1120以東) まで地面を歩いてから
+    // ロープを掛ける。西の低い棚から斜めに投げると西壁の
+    // 壁面に掛かり、壁に張り付いて跳ね続ける
+    // (横位置1283・高さ685で150秒詰まった自動通し実測)
+    if ((cx < 1120 && h < 320) || (cx < 1250 && h < 200)) {
+      const a = this.auto as AutoState;
+      const jump = (this.grounded && cx > 880 && cx < 965 && h < 60) ||
+        (!this.grounded && this.vx === 0 && this.vy > 0 &&
+          !a.held);
+      a.held = jump;
+      return { right: true, jump };
     }
     return this.autoRopeInput(cx, h, 1399, 900);
   }
@@ -14207,10 +14195,10 @@ private bubbleCache: {
     const entry: Record<number, AutoWp[]> = {
       1: [[420, 285]],
       2: [[500, 285]],
-      3: [[94, 540]],
-      4: [[120, 285, "walk"], [89, 620], [89, 880]],
+      3: [[105, 500]],
+      4: [[120, 285, "walk"], [105, 600], [135, 1080]],
       5: [[114, 620]],
-      6: [[104, 500]],
+      6: [[90, 460]],
     };
     const route = [
       ...(entry[a.floor] ?? []),
@@ -33992,7 +33980,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         ctx.fill();
         ctx.fillStyle = ice ? "#ffffff" : theme.platTop;
         ctx.fillRect(s.x + 2, s.y, Math.max(0, s.w - 4), 4.5);
-        ctx.fillStyle = "#c9a227";
+        ctx.fillStyle = s.route === "課程" ? theme.accent : "#c9a227";
         ctx.fillRect(s.x + 2, s.y + 6, Math.max(0, s.w - 4), 3);
         // small gold chevrons under the band: the way
         // through is upward, on every passable shelf
@@ -35761,19 +35749,20 @@ if ((this.save.quality === "auto" || this.normal) &&
       const fid = this.districtId;
       const S = this.exploreStartX(fid);
       const F = this.floorYOf(fid);
-      const lantern = (lx: number, ly: number, big = false) => {
+      const lantern = (lx: number, ly: number, big = false,
+        rgb = "255,213,79") => {
         if (lx < left - 160 || lx > right + 160) return;
         const flick = this.flat ? 1
           : 0.85 + 0.15 * Math.sin(t * 3.1 + lx * 0.013);
         const r = (big ? 78 : 52) * flick;
         const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, r);
-        glow.addColorStop(0, "rgba(255,213,79,0.68)");
-        glow.addColorStop(1, "rgba(255,213,79,0)");
+        glow.addColorStop(0, `rgba(${rgb},0.68)`);
+        glow.addColorStop(1, `rgba(${rgb},0)`);
         ctx.fillStyle = glow;
         ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
         ctx.fillStyle = "#3a2c14";
         ctx.fillRect(lx - 7, ly - 12, 14, 5);
-        ctx.fillStyle = "#ffd54f";
+        ctx.fillStyle = `rgb(${rgb})`;
         ctx.beginPath();
         ctx.arc(lx, ly, big ? 10 : 8, 0, Math.PI * 2);
         ctx.fill();
@@ -35788,9 +35777,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       for (const sec of exploreSectionsOf(fid)) {
         // fork lantern over the stone steps
         lantern(S + sec.entry[0], F - 215, true);
-        // branch shelf lanterns climb with the lane
+        // branch shelf lanterns: 下の道は緑、真ん中の道は
+        // 水色、上の道は金。分かれた道が色の線で読める
         for (const [sx, sh, sw] of sec.branch)
-          lantern(S + sx + sw / 2, F - sh - 72);
+          lantern(S + sx + sw / 2, F - sh - 72, false,
+            sh < 260 ? "105,240,174"
+              : sh < 520 ? "128,222,234" : "255,213,79");
         for (const [sx, sh, sw] of sec.deadEnd)
           lantern(S + sx + sw / 2, F - sh - 72);
         // reward lantern, the branch's far end
