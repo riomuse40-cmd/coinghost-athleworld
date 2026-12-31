@@ -74,7 +74,21 @@
   "core": "python3 ~/workspace/goals/goal-2/hidden_files/tools/run-checks.py core --category main --changed client/src/game.ts client/src/App.tsx sim/main-remake-seventeenth-slice-2026-12-31-sim.ts EXIT:0 (95.97秒)",
   "invariants_kept": "周回基礎27枚、影狐55%、祭壇30,000,000×7/Lv、スロット777倍・強化なし、チー牛なし、還元率非表示、指示語・英語表記なし、星の欠片は転生以外に出ない、カート視点は前の高く遠い構図のまま、cg-shot-temp 0件(撮影用一時パネルは削除済み)"
  },
- "deploy": {},
+ "deploy": {
+  "push": "My Dev Tools経由で riomuse40-cmd/coinghost-athleworld main へファイルごとにpush(app.db・deploy/.env除外): client/src/game.ts、client/src/App.tsx、sim、evidence、deploy/dist-client一式",
+  "public_after": {
+   "top_status": 200,
+   "healthz_status": 200,
+   "delivered_js": "assets/index-tcab2n34.js",
+   "delivered_js_bytes": 2320320,
+   "fix_fragment": "Math.max(320 が配信JS内に1件(真ん中の道の下限)",
+   "cg_shot_temp_count": 0,
+   "payout_rate_count": 0,
+   "cheese_beef_count": 0,
+   "shard_exchange_count": 0,
+   "slot_777_count": 55
+  }
+ },
  "unverified_not_done": [
   "実セーブそのもの(触っていない)",
   "実機FPS・入力遅延の体感",
