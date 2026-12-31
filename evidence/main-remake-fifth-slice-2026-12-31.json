@@ -27,7 +27,7 @@
   "390": "タイトル画面、塔へ入る押下後の1階工房画面 (390-1f-workshop.png、所持150枚、ブロック列と入口表示)",
   "note": "変更した5階・6階登り区間そのものの実画面は開いていない。実キー操縦simと自動操縦通し登りで確認した範囲"
  },
- "push": "(push後に更新)",
+ "push": "My Dev Tools経由で公開push b57f7b6 (3ファイル、app.db・deploy/.env除外、blob SHA全一致)。配信JS index-nwk8p6f3.js -> index-ggzf4zyp.js、トップ200・/healthz 200 ok:true、配信JS内にx:1120,h:1860,w:60が2件・チー牛0件・撮影用一時パネル0件を実物確認",
  "scoring": "採点しない。全カテゴリ100点は名乗らない",
  "unverified_manual": [
   "実セーブそのもの",
