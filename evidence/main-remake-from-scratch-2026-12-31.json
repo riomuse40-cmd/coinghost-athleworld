@@ -1,0 +1,70 @@
+{
+ "packet": "main-remake-from-scratch-2026-12-31",
+ "date_jst": "2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "user_instructions": [
+  "12:17 一からゲームを作り直して／ミスや指示語無駄な地形をすべて削ぎ落として／神ゲー(Steamで販売できるレベル)を作って",
+  "12:19 アスレや探索などをすべて作り直してね",
+  "12:20 帰還は3日間(期限2027-01-03と読んだ)／検査を多めに／複数AIと役割分担をし総動員して",
+  "12:23 つねにやすまずにうごかせ",
+  "12:24 常に動かせ(寝ていることがないように)",
+  "12:25 やっぱり今日中に作り直せ(完璧にグラフィックやモーションが多い点を残して) 期限は今日中に変更",
+  "12:25 残る分を作るな"
+ ],
+ "backup": "~/workspace/backups/coinghost-pre-remake-2026-12-31/ (client/src・server/src・sim・drizzle・space.json、8.9MB)",
+ "stage_ai": "ステージ案を同時依頼し3社応答(Groq=登り8236B・Cohere=周回4990B・Cloudflare=探索13393B、Z.ai無応答)。案の仕様違反(テレポート復帰・中間チェックポイント・風・斜面/回転ギア前提・物理数値の誤り)は採らず、判断の瞬間・緩急・着地幅の変化の原則だけ採用。記録 evidence/main-remake-from-scratch-2026-12-31-ai/stage-*.txt",
+ "changes": [
+  "client/src/game.ts: 探索の洞窟生成で、別の洞窟部品に完全に埋まった部品を除去するフィルタを追加(全階76件)。部屋天井が上の階の地面へ突き出た3件は天井上端を1610で止め、高さが消える部品も除去。走査 solids2153→2071件、埋没0・重複0・ゼロ寸法0",
+  "ゲーム内文の指示語6件を具体名へ: App.tsx 3件(そのまま削除/どちら→決闘場も地面の列も/どちらの版→共有版でもサーバー版でも)、play-ui.tsx 1件、play.ts 1件、race-ui.tsx 1件(この端末にベスト→ベストタイムが残る)",
+  "グラフィックとモーションは変更していない(良い点を残す指示どおり)"
+ ],
+ "measurement": {
+  "terrain_scan": "solids2071件、埋没0・重複0・ゼロ寸法0(simで固定、壊した入力の見本は赤)",
+  "demonstrative_scan": "client/srcの日本語文字列を走査し指示語0件(〜そう・向こう・こうもり・触れそうの誤検出は除外表で明示、simで固定)",
+  "athletic_mono": "登り完了区間最悪0.77秒・自動操縦worstMono0.95秒、周回入口平地最悪0.82秒・リフト乗りっぱなしcarried約1.0秒、探索幹道全階1.43秒以下・2F帰り2.0秒。1F帰りの棚下り2.18秒は残る(単調区間ゼロとは言えない)",
+  "keybindings": "案内と動作の全数検査sim ALL PASS(再実行済み)"
+ },
+ "sims": [
+  "sim/main-remake-from-scratch-2026-12-31-sim.ts ALL PASS(埋没/重複/ゼロ寸法0・指示語0・壊した入力2件・核心回帰)",
+  "sim/main-athletic-next-worst-2026-12-31-sim.ts ALL PASS(除去後も幹道/帰り/技の壁不変)",
+  "sim/main-explore-density-fun-2026-12-31-sim.ts ALL PASS",
+  "sim/main-keybindings-all-2026-12-31-sim.ts ALL PASS"
+ ],
+ "core": "run-checks.py core --category main PASS(162.7秒、fullは未実行)",
+ "screens_opened_by_me": [
+  "390-title.png(390幅タイトル、塔へ入る・ギャンブル777倍・遊び広場・設定・引き継ぎコード・セーブスロット)",
+  "desktop-title.png(通常幅タイトル)",
+  "390-1f-start.png(390幅、塔へ入るを押した直後の1F工房、狐・ハテナブロック列・ミニマップ・タッチキー、開始直後死亡なし)",
+  "390-map-1f.png(390幅、Mキーで開いた星屑の塔の地図1階全体図・現在地・凡例)"
+ ],
+ "ai_inspection": "検査AI9社依頼で実質4社応答(Cohere/Gemini失点なし、Groq失点8・Cloudflare失点7)。5社以上は未達(NVIDIA空応答、Z.ai/OpenRouter 429、SambaNova/SiliconFlow 402)。Groq/Cloudflareの主な指摘は当たり判定の和集合不変の裏付け不足と実機最終判定の欠如。前者は除去後の探索sim3本ALL PASS(幹道32/32・帰還・技の壁不変)で裏付けあり、後者は未確認として明記する点で一致",
+ "publish": {
+  "commit": "dc1b4f2ff027f3ad92f2ccf742a4adda1d0974f6",
+  "repo": "riomuse40-cmd/coinghost-athleworld main(My Dev Tools経由、app.db・deploy/.env除外、6ファイル、sha全一致)",
+  "deployed_js_before": "index-yk7ntvba.js",
+  "deployed_js_after": "index-tm5x1x24.js",
+  "checks": "トップ200、/healthz 200 {ok:true}、配信JS内に具体名の文面3件あり、CGSHOT0・還元率0・チー牛0・大聖堂0・777倍あり"
+ },
+ "invariants": "経済定数・価格・配当・セーブ形式不変(周回基礎27枚・影狐55%・スロット777倍・祭壇3000万×7/Lv)。実セーブ未接触。グラフィック・モーション不変",
+ "today_verified": [
+  "無駄地形の埋没・重複・ゼロ寸法0件(走査)",
+  "ゲーム内文の指示語0件(走査)",
+  "探索幹道の単調区間短縮と技の壁両方向(sim)",
+  "キー配置の案内と動作の一致(sim)",
+  "タイトル→塔へ入る→1F開始→地図の実画面(390幅と通常幅タイトル)",
+  "core検査PASS",
+  "公開版への反映と配信JS・/healthz実物確認"
+ ],
+ "not_verified_today": [
+  "全アスレ・全ゲームの作り直し完了とは言えない(1F帰り棚下り2.18秒、周回リフトcarried約1.0秒が残る)",
+  "実機FPS・手触り・ドパ・面白さの最終判定",
+  "ユーザーの実セーブそのもの",
+  "390x590実寸",
+  "実2台オンライン",
+  "4K実表示",
+  "検査AI5社以上(実質4社)",
+  "全体検査full",
+  "Steam販売水準・神ゲーの判定"
+ ],
+ "scoring": "採点していない。全カテゴリ100点は名乗らない"
+}
