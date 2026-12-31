@@ -8388,8 +8388,13 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             // 道が3本に分かれた形 (2026-12-31) では、
             // 下の道・真ん中の道の棚の間に天井から柱を
             // 下ろすと上の道の跳躍弧を塞ぐ壁になる。
-            // 柱は上の道の棚の間だけに置く
-            if (a[1] < 400 || b[1] < 400) continue;
+            // 柱は上の道の棚の間だけに置く。高さ400以上
+            // という条件では真ん中の道 (高さ395〜485) の
+            // 柱が残り、2階区間3では柱の下端825が上の道
+            // の棚865を貫いて到達不能だった (2026-12-31
+            // 第十二スライス全階実測)。棚列の並び
+            // (入口2・下5・真ん中5・上4) で上だけに限る
+            if (k < 12) continue;
             const gapX = Math.round((a[0] + a[2] + b[0]) / 2) - 18;
             if (b[0] - (a[0] + a[2]) < 60) continue;
             slabs.push([gapX, 1610,
@@ -18681,7 +18686,11 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (sol.kind === "barrier") continue;
         terrain.push({
           x: sol.x, y: sol.y, w: sol.w,
-          h: sol.h, k: sol.kind,
+          // 洞窟の岩は地図でも壁と分ける (2026-12-31
+          // 第十二スライス): kindのままでは天井の岩塊が
+          // 真っ黒な壁として描かれ、その下の分岐棚が
+          // 地図で読めなかった
+          h: sol.h, k: sol.cave ? "cave" : sol.kind,
         });
       }
       for (const sp of this.scene.spikes) {

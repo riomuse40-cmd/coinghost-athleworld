@@ -918,6 +918,10 @@ function mapPaint(k: string, t: MapTheme): { body: string; top: string } {
     case "ground": return { body: t.ground, top: t.groundTop };
     case "platform": return { body: t.plat, top: t.platTop };
     case "brick": return { body: t.deep, top: t.trim };
+    // 洞窟の岩: 天井の岩塊。真っ黒な壁色では下の分岐棚が
+    // 地図で読めないので、石の茶灰で描き下端に明るい縁を
+    // 付ける (2026-12-31 第十二スライス実画面判定)
+    case "cave": return { body: "#5a4a38", top: "#8a7355" };
     case "cloud": return { body: "#dceef7", top: "#ffffff" };
     case "ice": return { body: "#a8d8ee", top: "#eaf9ff" };
     case "block": return { body: "#a8841c", top: "#e3c565" };
@@ -971,10 +975,23 @@ function MapSky({ id, t, x, y, w, h, seed, dotR }: {
 }
 
 // 地形矩形: 胴＋上面の帯＋右側の陰。棘は三角の列。
+// 描く順は奥壁→洞窟の岩→壁→地面→棚→動く棚・ばね・
+// ゴール。岩塊や壁が後から描かれて分岐棚を塗り潰すと、
+// 探索の分かれ道が地図で読めなくなるため
+// (2026-12-31 第十二スライス)。
+const MAP_DRAW_RANK: Record<string, number> = {
+  hall: 0, cave: 1, brick: 2, ground: 3, seal: 4, block: 4,
+  platform: 5, cloud: 5, ice: 5, mover: 6, spring: 6,
+  spike: 6, goal: 7,
+};
 function MapTerrain({ rects, t }: { rects: MapRect[]; t: MapTheme }) {
+  const ordered = rects
+    .map((r, i) => [MAP_DRAW_RANK[r.k] ?? 5, i, r] as const)
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    .map((e) => e[2]);
   return (
     <>
-      {rects.map((r, i) => {
+      {ordered.map((r, i) => {
         if (r.k === "spike") {
           const teeth: string[] = [];
           const step = 64;
@@ -1033,8 +1050,14 @@ function MapTerrain({ rects, t }: { rects: MapRect[]; t: MapTheme }) {
                 (real-screen check 2026-12-25) */}
             <rect x={r.x} y={r.y + r.h - Math.max(r.h, 34)}
               width={r.w} height={Math.max(r.h, 34)} fill={p.body} />
-            {r.h > 26 && (
-              <rect x={r.x} y={r.y} width={r.w} height={topH} fill={p.top} />
+            {/* 薄い棚にも上面の明るい帯を付ける: 胴だけでは
+                暗い洞窟の中で分岐の道が線として読めない */}
+            <rect x={r.x} y={r.y} width={r.w}
+              height={r.h > 26 ? topH : Math.min(12, r.h)}
+              fill={p.top} />
+            {r.k === "cave" && (
+              <rect x={r.x} y={r.y + r.h - 14} width={r.w}
+                height={14} fill="#c9b18a" opacity="0.85" />
             )}
             {r.w > 150 && r.h > 90 && (
               <rect x={r.x + r.w - Math.min(20, r.w * 0.07)} y={r.y + topH}
@@ -1221,7 +1244,8 @@ function floorLabel(id: number) {
 }
 const MAP_LEGEND: [string, string][] = [
   ["ground", "地面"], ["platform", "足場"], ["cloud", "雲"],
-  ["ice", "氷"], ["brick", "壁"], ["block", "宝箱の棚"],
+  ["ice", "氷"], ["brick", "壁"], ["cave", "洞窟の岩"],
+  ["block", "宝箱の棚"],
   ["seal", "封印"], ["spike", "棘"], ["mover", "動く棚"],
   ["spring", "ばね"], ["goal", "ゴール"],
 ];
