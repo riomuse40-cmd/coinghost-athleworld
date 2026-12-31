@@ -1052,7 +1052,7 @@ export function RaceScreen(props: {
           const got = await fetchGhost(pr.playerId, "self");
           ghost = got.ghost;
           if (!ghost && got.failed)
-            setNotice("自分のゴーストを取得できなかった（通信）。記録なしで走れる。完走すればこの端末にベストが残る");
+            setNotice("自分のゴーストを取得できなかった（通信）。記録なしで走れる。完走すればベストタイムが残る");
         }
       }
     }

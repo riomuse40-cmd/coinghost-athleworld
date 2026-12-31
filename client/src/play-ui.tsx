@@ -1215,7 +1215,7 @@ export function PlayScreen(props: PlayScreenProps) {
                         ? "ランキングを読み込み中…"
                         : rankFetch && rankFetch.kind === tab
                             && rankFetch.state === "error"
-                          ? "ランキングを読み込めなかった（通信エラー）。遊び自体はそのまま遊べる"
+                          ? "ランキングを読み込めなかった（通信エラー）。遊び自体は遊べる"
                           : "まだ記録がない。遊んで最初の記録を作ろう"}
                   </p>
                 )

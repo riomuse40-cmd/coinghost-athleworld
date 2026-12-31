@@ -8410,7 +8410,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             [4850, 340, 242, 54],
             [5500, 340, 258, 44],
             ...slabs,
-            [11030, ceilB + 260, ceilB, 1066],
+            [11030, Math.min(1610, ceilB + 260), ceilB, 1066],
             [11030, ceilB, 1040 + v, 36],
             ...(id === 6 ? [] :
               [[12060, ceilB, 1040 + ((v * 2) % 60), 36]] as
@@ -8427,7 +8427,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             [12096, 1020 + v, 340, x0 + FORK_SHIFT + 96 - 12096],
             [12230, 340, 250, 44],
             ...slabs,
-            [16570, ceilB + 260, ceilB, 1056],
+            [16570, Math.min(1610, ceilB + 260), ceilB, 1056],
             [16570, ceilB, 1040 + v, 36],
             [17590, ceilB, 1040 + ((v * 2) % 60), 36],
             [17000 + v, ceilB, 1080 + ((v * 3) % 50), 56],
@@ -8443,13 +8443,23 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             [17626, 1020 + v, 340, x0 + FORK_SHIFT + 66 - 17626],
             [17900, 340, 245, 50],
             ...slabs,
-            [20680, ceilB + 260, ceilB, 1256],
+            [20680, Math.min(1610, ceilB + 260), ceilB, 1256],
             [20680, ceilB, 760 + v, 36],
             [21900, ceilB, 780 + ((v * 2) % 50), 36],
             [21150 + v, ceilB, 1240 + ((v * 3) % 50), 56],
           ];
         }
       }
+      // 岩の中に埋まった洞窟地形を削ぎ落とす
+      // (2026-12-31 作り直し): 部屋の壁や天井の重なりで
+      // 別の岩に完全に埋まった部品が全階で76件あった。
+      // 当たり判定の和集合は変わらず、見えない地形だけ
+      // が消える
+      cave = cave.filter((c) => c[1] > c[2])
+        .filter((c, i, arr) => !arr.some((d, j) =>
+        j !== i && c[0] >= d[0] && c[0] + c[3] <= d[0] + d[3] &&
+        c[1] <= d[1] && c[2] >= d[2] &&
+        (c[3] < d[3] || c[1] - c[2] < d[1] - d[2])));
       const rewardId = index === 0
         ? (id <= 6 ? `explore-ped-${id}` : `explore-section${id}-0`)
         : index === 1 ? `explore-r${id}-1`
