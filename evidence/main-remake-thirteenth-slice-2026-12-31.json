@@ -91,5 +91,15 @@
   "決闘実画面(未開放のためsimのみ)",
   "釣り以外の遊び広場ゲームの確認中時間進行"
  ],
- "score_claim": "全カテゴリ100点は名乗らない。採点もしていない"
+ "score_claim": "全カテゴリ100点は名乗らない。採点もしていない",
+ "public": {
+  "url": "https://coinghost-athleworld.onrender.com",
+  "top": 200,
+  "healthz": {
+   "ok": true
+  },
+  "served_js": "index-0212n8m2.js (Render側再ビルドでハッシュ差)",
+  "cg_shot_temp_in_served_js": 0,
+  "commit": "b07552f475b0bb076abb17437d57612427af9640"
+ }
 }
