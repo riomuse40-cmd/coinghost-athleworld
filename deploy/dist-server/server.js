@@ -14814,7 +14814,7 @@ async function voidEarlyRatedMatch(ctx, leaverId, stayerId, now) {
   ]);
   return true;
 }
-async function settleRatedCpu(ctx, playerId, result, now) {
+async function settleRatedCpu(ctx, playerId, result, now, minElapsedMs = 0) {
   const won = result === true;
   const db = ctx.db();
   const rows = await db.select().from(pvpPlayers).where(eq(pvpPlayers.playerId, playerId)).limit(1);
@@ -14823,6 +14823,8 @@ async function settleRatedCpu(ctx, playerId, result, now) {
     return false;
   const pending = fighter.matchState === "cancelled" || fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 18000;
   if (!pending)
+    return false;
+  if (minElapsedMs > 0 && fighter.queueAt > 0 && now - fighter.queueAt < minElapsedMs)
     return false;
   const cpuRating = fighter.rating;
   const expected = 1 / (1 + Math.pow(10, (cpuRating - fighter.rating) / 400));
@@ -15818,7 +15820,7 @@ var Actions = {
         const sessionChanged = me.arenaSession !== undefined && me.arenaSession > 0 && me.arenaSession !== fighter.arenaSession;
         const entering = inArena === 1 && (fighter.inArena !== 1 || fighter.mode !== arenaMode || sessionChanged);
         if (me.ratedCpuResult) {
-          const settled = await settleRatedCpu(ctx, me.id, me.ratedCpuResult === "draw" ? "draw" : me.ratedCpuResult === "win", now);
+          const settled = await settleRatedCpu(ctx, me.id, me.ratedCpuResult === "draw" ? "draw" : me.ratedCpuResult === "win", now, 30000);
           if (settled) {
             const fresh = await db.select().from(pvpPlayers).where(eq(pvpPlayers.playerId, me.id)).limit(1);
             if (fresh[0])
@@ -15924,7 +15926,7 @@ var Actions = {
         }
         queue(db.update(pvpPlayers).set(heartbeatSet).where(eq(pvpPlayers.playerId, me.id)));
       }
-      if (me.ratedCancel && inArena === 1 && parsedMode.base === "rated" && fighter.matchState === "waiting") {
+      if (me.ratedCancel && inArena === 1 && parsedMode.base === "rated" && fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 18000) {
         fighter = {
           ...fighter,
           matchState: "cancelled",

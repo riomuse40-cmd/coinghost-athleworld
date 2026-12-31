@@ -563,7 +563,7 @@ function GearCard({
       }`}
     >
       {badge && (
-        <span className="absolute left-1 top-1 z-10 max-w-[calc(100%-8px)] whitespace-nowrap rounded-full bg-[#b71c1c] px-1.5 py-0.5 text-[0.6875rem] font-black leading-tight text-white ring-1 ring-[#ffd54f]">
+        <span className={`absolute left-1 top-1 z-10 whitespace-nowrap rounded-full bg-[#b71c1c] px-1.5 py-0.5 text-[0.6875rem] font-black leading-tight text-white ring-1 ring-[#ffd54f] ${selected ? "max-w-[calc(100%-68px)] overflow-hidden text-ellipsis" : "max-w-[calc(100%-8px)]"}`}>
           ★ {badge}
         </span>
       )}

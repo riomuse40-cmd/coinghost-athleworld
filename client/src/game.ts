@@ -7202,6 +7202,14 @@ export interface LeftAthleticDef {
     period: number; phase: number;
   }[];
 }
+// 回廊の区切り (2027-01-01 作り直し第二十六スライス):
+// 全階とも回廊は24から724まで一枚の平らな棚で、押しっぱなし
+// 700px・約2.12秒 (330px/秒) が登り・周回・探索を通して
+// 最長の同入力継続だった。階ごとに違う位置へ48pxの隙間を
+// 1つ入れ、通常の跳躍で跳び越える緩急にする。隙間は上の
+// ブロックの真下を避け、頭突きの足場は残す。回廊の両端・
+// 高さ285・素材・報酬・経済は不変。最長区間は426px・
+// 約1.29秒まで縮む (simで固定)
 export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   // 一から作り直し (2026-12-31 18:27 ユーザー判定
   // 「全くアスレとか作り変わってないじゃん」): 登りは
@@ -7211,7 +7219,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   // 高さ (1F720・2F880・3F/6Fダッシュ620・4F滑空980・
   // 5F煙突1520) と開口・報酬・経済は不変。
   { floor: 1, move: "石棚と雲棚を左右へ折り返して二段ジャンプで登る",
-    gallery: [{ x: 24, w: 700, kind: "platform" }],
+    gallery: [{ x: 24, w: 276, kind: "platform" }, { x: 348, w: 376, kind: "platform" }],
     shelves: [
       { x: 400, h: 720, w: 180, kind: "platform" },
       { x: 120, h: 845, w: 170, kind: "cloud" },
@@ -7219,7 +7227,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 60, h: 1035, w: 220, kind: "cloud" },
     ], movers: [] },
   { floor: 2, move: "細い雲棚を三段ジャンプで登って渡し雲で屋根へ渡る",
-    gallery: [{ x: 24, w: 700, kind: "cloud" }],
+    gallery: [{ x: 24, w: 226, kind: "cloud" }, { x: 298, w: 426, kind: "cloud" }],
     shelves: [
       { x: 500, h: 880, w: 150, kind: "cloud" },
       { x: 240, h: 980, w: 130, kind: "platform" },
@@ -7230,7 +7238,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
         period: 2.8, phase: 0.2 },
     ] },
   { floor: 3, move: "氷の段を滑り上がってダッシュで天井下を渡る",
-    gallery: [{ x: 24, w: 700, kind: "ice" }],
+    gallery: [{ x: 24, w: 381, kind: "ice" }, { x: 453, w: 271, kind: "ice" }],
     shelves: [
       { x: 30, h: 500, w: 150, kind: "ice" },
       { x: 90, h: 620, w: 170, kind: "ice" },
@@ -7238,7 +7246,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 470, h: 980, w: 170, kind: "cloud" },
     ], movers: [] },
   { floor: 4, move: "上下する雲に乗って高い雲棚から滑空で潜る",
-    gallery: [{ x: 24, w: 700, kind: "cloud" }],
+    gallery: [{ x: 24, w: 411, kind: "cloud" }, { x: 483, w: 241, kind: "cloud" }],
     shelves: [
       // h640: 旧h600は東半分が棘台 (上面560・棘586) に
       // 8pxめり込み、雲棚と棘棚が重なって見えた
@@ -7253,7 +7261,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
         period: 2.6, phase: 0.15 },
     ] },
   { floor: 5, move: "休み雲を跳び移って煙突を星屑ロープで登る",
-    gallery: [{ x: 24, w: 700, kind: "cloud" }],
+    gallery: [{ x: 24, w: 291, kind: "cloud" }, { x: 363, w: 361, kind: "cloud" }],
     shelves: [
       { x: 40, h: 620, w: 150, kind: "platform" },
       { x: 300, h: 620, w: 170, kind: "cloud" },
@@ -7262,7 +7270,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 600, h: 1480, w: 200, kind: "platform" },
     ], movers: [] },
   { floor: 6, move: "石段を上がってダッシュで渡り三段ジャンプで登る",
-    gallery: [{ x: 24, w: 700, kind: "platform" }],
+    gallery: [{ x: 24, w: 240, kind: "platform" }, { x: 312, w: 412, kind: "platform" }],
     shelves: [
       { x: 30, h: 460, w: 120, kind: "platform" },
       { x: 120, h: 620, w: 150, kind: "ice" },
@@ -7270,7 +7278,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 470, h: 1095, w: 200, kind: "cloud" },
     ], movers: [] },
   { floor: 7, move: "雲の回廊を渡し雲で渡る",
-    gallery: [{ x: 24, w: 700, kind: "cloud" }],
+    gallery: [{ x: 24, w: 306, kind: "cloud" }, { x: 378, w: 346, kind: "cloud" }],
     shelves: [
       { x: 120, h: 520, w: 180, kind: "cloud" },
       { x: 420, h: 700, w: 160, kind: "platform" },

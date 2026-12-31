@@ -649,6 +649,11 @@ async function voidEarlyRatedMatch(
 async function settleRatedCpu(
   ctx: Ctx, playerId: string,
   result: boolean | "draw", now: number,
+  // a reported result must come after a match could
+  // actually have been played (countdown + first-to-3
+  // KOs); abandonment losses settle at once, since
+  // delaying those would only reward dodging
+  minElapsedMs = 0,
 ): Promise<boolean> {
   const won = result === true;
   const db = ctx.db<typeof schema>();
@@ -667,6 +672,8 @@ async function settleRatedCpu(
   // から30秒あけることで防ぐ。通常の機械戦・カジュアルは
   // 報告自体を送らないのでレートは動かない
   if (!pending) return false;
+  if (minElapsedMs > 0 && fighter.queueAt > 0 &&
+      now - fighter.queueAt < minElapsedMs) return false;
   // the CPU was tuned to this rating, so the expectation is
   // even; written as the same Elo the human resolution uses
   const cpuRating = fighter.rating;
@@ -2043,7 +2050,7 @@ export const Actions = {
           const settled = await settleRatedCpu(
             ctx, me.id,
             me.ratedCpuResult === "draw" ? "draw"
-              : me.ratedCpuResult === "win", now);
+              : me.ratedCpuResult === "win", now, 30_000);
           if (settled) {
             const fresh = await db
               .select()
@@ -2260,7 +2267,10 @@ export const Actions = {
       // settleRatedCpu), not here.
       if (me.ratedCancel && inArena === 1 &&
           parsedMode.base === "rated" &&
-          fighter.matchState === "waiting") {
+          fighter.matchState === "waiting" &&
+          // the CPU fallback is for a search that really
+          // timed out (~20s), never an instant cancel
+          fighter.queueAt > 0 && now - fighter.queueAt >= 18000) {
         // queueAt carries the cancel stamp, so a pending
         // CPU settlement can be told fresh from stale
         fighter = {
