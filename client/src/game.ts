@@ -19898,7 +19898,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.shotQueue = [];
     this.hitQueue = [];
     this.mouseFire = false;
-    this.px = 470;
+    // 戻り先は決闘場の入口（140）とショップ（360）のあいだ。
+    // 以前の470は星屑グランプリの展示カート（474）の真上で、
+    // 決着直後に「8人対戦レースに出る E」が出て、Eの誤押しで
+    // レースへ入ってしまえた（第二十二スライス実画面判定）。
+    // 230はどちらの入口からも近接半径56の外で、案内は出ない
+    this.px = 230;
     this.py = HUB_Y - PH;
     this.vx = 0; this.vy = 0;
     this.facing = 1;
