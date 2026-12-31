@@ -816,9 +816,9 @@ if (!ONLY || ONLY === "core") {
       g.rebirthUnlocked() === false && g.duelFound() === false &&
       g.rebirthGain() === 0,
       `gain=${g.rebirthGain()}`);
-    check("新規状態: 転生・特典・祭壇・両替を実行できない",
+    check("新規状態: 転生・特典・祭壇を実行できない (星の欠片の両替はない)",
       g.rebirth() === false && g.buyRebirthPerk("hoshi") === false &&
-      g.donateAltar() === false && g.buyShard() === false &&
+      g.donateAltar() === false && typeof g.buyShard === "undefined" &&
       g.save.rebirths === 0 && g.save.altarLv === 0);
     check("新規状態: 1階に決闘入口がなく転生ブロックも無い",
       nearHallBefore === null && nearBlockBefore?.kind !== "rebirth" &&
