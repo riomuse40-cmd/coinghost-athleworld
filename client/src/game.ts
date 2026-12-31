@@ -7420,7 +7420,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
     route: [[528, 428, "double"], [522, 720, "double"],
       [320, 850, "double"], [164, 970, "double"],
       [455, 1030, "double"], [205, 1155, "double"],
-      [-280, 1380, "double"], [-100, 1520, "double"],
+      [-120, 1380, "double"], [-100, 1520, "double"],
       [-700, 1660, "double"],
       [-680, 1860], [-700, 1950]],
     cache: { x: -280, h: 1418 } },
@@ -10953,16 +10953,15 @@ export function buildWorld(): Scene {
         // 720, past the dash-jump and the wall-kick cap
         // (428 + 250) alike; with 二段 the rises stay gentle
         // (720 -> 850 -> 970 -> 1030).
-        // Pillars flank the 720 terrace: a glide flare
-        // arrives fast and sideways and meets a pillar
-        // face, while the double jump rises straight
-        // through the slot between them and settles on
-        // the terrace. Without the pillars dash-jump +
-        // glide flare (feet ~756) landed there instead.
-        solids.push(
-          { x: 416, y: F - 900, w: 44, h: 280, kind: "brick" },
-          { x: 584, y: F - 900, w: 44, h: 280, kind: "brick" },
-        );
+        // The two hanging pillars that flanked the 720
+        // terrace are deleted (2026-12-31 user photo of
+        // the 1F workshop: 無駄な地形の壁). They only
+        // blocked a glide flare — a technique learned on
+        // floor 4, long after this gate is first met —
+        // and later techniques returning to an earlier
+        // gate are not a leak (see LEFT_ATHLETIC). At
+        // first meeting the 720 height alone still asks
+        // for the double jump.
       } else if (c.id === 2) {
         // 三段ジャンプ mandatory: 880 is 452px over the
         // block tops, past dash-jump + double jump at full
@@ -13765,7 +13764,24 @@ private bubbleCache: {
         // 柱の東面では真上に跳んでから西へ寄せる
         if (cx > tx + 60) { left = false; right = false; }
       }
-      if (this.grounded && dh > 45 &&
+      // 金棚の真下では下面に頭を打って跳ね続ける
+      // (2026-12-31 作り直し第六スライス: 1階で落ちて
+      // 登り直す自動操縦が金棚の真下で25秒詰まった)。
+      // 頭上に張り出しがある間は西へ下がってから跳ぶ
+      // 棚の上まで来たら横入力を切って落ちて立つ
+      // (2026-12-31 作り直し第六スライス: 1階1380棚の
+      // 東端を西へ跳び越えたまま棚面より下へ落ち、登り直しを
+      // 繰り返した)
+      if (mode === "double" && !this.grounded && dh < 0 && Math.abs(dx) < 160) {
+        left = false; right = false;
+      }
+      const overhead = this.grounded && dh > 45 && dh < 200 &&
+        Math.abs(dx) < 150 && this.scene.solids.some((s) =>
+          Math.abs(s.x + s.w / 2 - (this.px + 17 - cx) - tx) < 70 &&
+          s.x < this.px + PW + 30 && s.x + s.w > this.px - 30 &&
+          s.y + s.h <= this.py + 4 && s.y + s.h > this.py - 170);
+      if (overhead) { left = true; right = false; }
+      else if (this.grounded && dh > 45 &&
           (th <= 1500 || cx < tx + 420)) jump = true;
       else if (!this.grounded && dh > 24 && this.vy > -220 &&
           (th > 1500 ? cx < tx + 120 : cx < tx + 280 || dh < 140) &&
