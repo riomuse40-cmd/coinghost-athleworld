@@ -133,5 +133,6 @@
   "面白さの最終判定(採点せず、全カテゴリ100点を名乗らない)",
   "探索分岐内部と周回完走の実画面(プローブのキー長押し不可のため)",
   "動く棚の掃引貫通sim(旧位置前提で陳腐化)"
- ]
+ ],
+ "public": "公開push 51cf14b (My Dev Tools経由 riomuse40-cmd/coinghost-athleworld main、app.db・deploy/.env除外、SHA全一致)。公開版トップ200・/healthz 200 ok:true・配信JS index-yjr625fk.js 200 (2,323,458バイト、Render側ビルドでハッシュはローカル生成 index-wf1b1gbm.js と異なる)。配信JS内に洞窟の岩あり・cg-shot-temp 0件を実物確認"
 }
