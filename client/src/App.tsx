@@ -3606,7 +3606,7 @@ export function App() {
   // server; the granted save comes back and is merged into
   // the live game in place — no reload, position kept
   const runDevCheat = async (
-    kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "shards" | "seals",
+    kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "seals",
   ) => {
     const code = localStorage.getItem("dev-code") ?? "";
     if (!code) return;
@@ -6994,7 +6994,6 @@ export function App() {
                         { label: "体力強化+10・ブーツ/羽根最大", kind: "hp" },
                         { label: "全ての技を習得", kind: "abilities" },
                         { label: "全ステージ解放・クリア済み", kind: "unlock" },
-                        { label: "星の欠片+100・祭壇段階+1", kind: "shards" },
                         { label: "印を全部ゲット・報酬刻印段階+10", kind: "seals" },
                       ] as const).map((c) => (
                         <button
@@ -9665,66 +9664,6 @@ export function App() {
                   ));
                 })()}
               </div>
-
-              {hud?.rebirthUnlocked && (
-              <div className="mt-5 rounded-2xl bg-[#ede7f6] px-3.5 py-3 ring-1 ring-[#b39ddb]">
-                <div className="text-[1rem] font-black text-[#4527a0]">
-                  星の欠片の両替（いま{fmtCoins(hud?.shards ?? 0)}個）
-                </div>
-                <p className="mt-0.5 text-[0.875rem] font-bold leading-relaxed text-[#5e35b1]">
-                  買い取りは安く、売値は高い。星の欠片を金に換える最後の手段。
-                </p>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button type="button"
-                    aria-label={`星の欠片をコイン${fmtCoins(Game.SHARD_BUY)}枚で買う`}
-                    disabled={(hud?.coins ?? 0) < Game.SHARD_BUY}
-                    onClick={() => gameRef.current?.buyShard()}
-                    className="rounded-full bg-[#7b1fa2] py-2.5 text-[0.90625rem] font-black tabular-nums text-white active:scale-[0.97] disabled:opacity-45">
-                    買う {fmtPurse(Game.SHARD_BUY)}枚
-                  </button>
-                  <button type="button"
-                    aria-label={`星の欠片をコイン${fmtCoins(Game.SHARD_SELL)}枚で売る`}
-                    disabled={(hud?.shards ?? 0) < 1}
-                    onClick={() => gameRef.current?.sellShard()}
-                    className="rounded-full bg-white py-2.5 text-[0.90625rem] font-black tabular-nums text-[#6a1b9a] ring-1 ring-[#ce93d8] active:scale-[0.97] disabled:opacity-45">
-                    売る {fmtPurse(Game.SHARD_SELL)}枚
-                  </button>
-                </div>
-                <div className="mt-2 grid gap-1.5">
-                  <BulkRow options={[10, 100, -1].map((want) => {
-                    const rateLog = Math.log10(Game.SHARD_BUY);
-                    const purseLog = hud?.purseLog ?? -Infinity;
-                    const maxLog = purseLog - rateLog;
-                    const max = maxLog < 0 ? 0
-                      : maxLog > 300 ? 1e300 : Math.floor(Math.pow(10, maxLog));
-                    const n = want < 0 ? max : Math.min(want, max);
-                    const totalLog = n > 0 ? rateLog + Math.log10(n) : -1;
-                    return {
-                      label: want < 0 ? `買えるだけ×${fmtCoins(n)}`
-                        : n < want ? `×${want}→${fmtCoins(n)}個` : `×${want}`,
-                      count: n,
-                      totalText: n > 0 ? `${fmtLog10(totalLog)}枚` : "足りない",
-                      aria: `星の欠片を${fmtCoins(n)}個まとめて買う（合計${fmtLog10(totalLog)}枚）`,
-                      onBuy: () => gameRef.current?.buyShard(want),
-                    };
-                  })} />
-                  <BulkRow options={[10, 100, -1].map((want) => {
-                    const held = hud?.shards ?? 0;
-                    const n = want < 0 ? held : Math.min(want, held);
-                    const totalLog = n > 0
-                      ? Math.log10(Game.SHARD_SELL) + Math.log10(n) : -1;
-                    return {
-                      label: want < 0 ? `全部売る×${fmtCoins(n)}`
-                        : n < want ? `×${want}→${fmtCoins(n)}個` : `×${want}`,
-                      count: n,
-                      totalText: n > 0 ? `${fmtLog10(totalLog)}枚` : "なし",
-                      aria: `星の欠片を${fmtCoins(n)}個まとめて売る（合計${fmtLog10(totalLog)}枚）`,
-                      onBuy: () => gameRef.current?.sellShard(want),
-                    };
-                  })} />
-                </div>
-              </div>
-              )}
 
               <button
                 type="button"
