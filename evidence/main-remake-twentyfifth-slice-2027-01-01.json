@@ -39,5 +39,14 @@
   "面白さ最終判定",
   "店・エモート発動・洞窟上の道の実画面到達(プローブ長押し不可のため未到達、simとコードで判定)"
  ],
- "scoring": "採点しない。全カテゴリ100点を名乗らない"
+ "scoring": "採点しない。全カテゴリ100点を名乗らない",
+ "public_after": {
+  "top": 200,
+  "healthz": 200,
+  "js": "index-zxjg6xt9.js",
+  "contains_explore_cheat": 1,
+  "contains_chest": 1,
+  "cgshot": 0,
+  "push_commit": "505aa3a765756de07cfebfa28b2de0fbd418297e"
+ }
 }

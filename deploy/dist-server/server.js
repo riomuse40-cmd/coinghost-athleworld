@@ -14637,6 +14637,7 @@ var presenceSchema = object2({
   arenaSession: number3().int().min(0).max(1e9).optional(),
   ratedCancel: boolean3().optional(),
   ratedCpuResult: _enum(["win", "loss", "draw"]).optional(),
+  ratedCpuStart: boolean3().optional(),
   ecoLog: number3().min(0).max(1e5).optional(),
   ecoLabel: string3().max(24).optional()
 });
@@ -14822,8 +14823,7 @@ async function settleRatedCpu(ctx, playerId, result, now) {
   if (!fighter)
     return false;
   const pending = fighter.matchState === "cancelled" || fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 18000;
-  const direct = !fighter.matchKey && (fighter.matchState === "" || fighter.matchState === "finished") && now - fighter.resolvedAt >= 30000;
-  if (!pending && !direct)
+  if (!pending)
     return false;
   const cpuRating = fighter.rating;
   const expected = 1 / (1 + Math.pow(10, (cpuRating - fighter.rating) / 400));
@@ -15818,6 +15818,14 @@ var Actions = {
       } else {
         const sessionChanged = me.arenaSession !== undefined && me.arenaSession > 0 && me.arenaSession !== fighter.arenaSession;
         const entering = inArena === 1 && (fighter.inArena !== 1 || fighter.mode !== arenaMode || sessionChanged);
+        if (me.ratedCpuStart && !fighter.matchKey && fighter.matchState !== "cancelled" && fighter.matchState !== "waiting") {
+          await db.update(pvpPlayers).set({
+            matchState: "cancelled",
+            queueAt: now,
+            updatedAt: now
+          }).where(eq(pvpPlayers.playerId, me.id));
+          fighter = { ...fighter, matchState: "cancelled", queueAt: now };
+        }
         if (me.ratedCpuResult) {
           const settled = await settleRatedCpu(ctx, me.id, me.ratedCpuResult === "draw" ? "draw" : me.ratedCpuResult === "win", now);
           if (settled) {
