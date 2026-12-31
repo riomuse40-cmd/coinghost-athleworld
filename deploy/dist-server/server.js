@@ -14614,7 +14614,7 @@ var presenceSchema = object2({
   pet: string3().max(40),
   hat: string3().max(40).optional(),
   outfit: string3().max(40).optional(),
-  x: number3().min(-200).max(6500),
+  x: number3().min(-200).max(30000),
   y: number3().min(-14500).max(8200),
   facing: number3(),
   pose: string3().max(16),

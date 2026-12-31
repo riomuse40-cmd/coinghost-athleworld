@@ -10216,6 +10216,19 @@ export function buildWorld(): Scene {
         x: S + bx + (bi === 3 ? 930 : 530), y: F - 1438,
         base: base * (2 + bi * 2) });
     });
+    // 道を塞ぐ岩柱を道の高さで切り揃える: 洞窟の岩が
+    // 道より上へ突き出して通常の道を塞いでいたので、
+    // 洞窟の岩だけ道の上面で止め、洞窟の中はそのまま
+    for (let i = solids.length - 1; i >= 0; i--) {
+      const sd = solids[i] as (typeof solids)[number];
+      if (!sd.cave || sd.w > 200 || sd.x + sd.w < S + 6300) continue;
+      if (sd.y >= F - 1040) continue;
+      // only pillars passing through the road itself;
+      // cave shelves floating above the road stay
+      if (sd.y + sd.h <= F - 1040 + 120) continue;
+      sd.h = sd.y + sd.h - (F - 1040);
+      sd.y = F - 1040;
+    }
     // 洞窟の終わりを自然に: 岩の天井の端に段々の岩を
     // 付けて、急な壁で終わらずなだらかに開ける形にする
     for (const ex of [660, 5900, 12440, 18380]) {
@@ -28538,9 +28551,18 @@ if ((this.save.quality === "auto" || this.normal) &&
         1, Math.round(cache.base * 4 * this.coinMul()),
       );
       this.earnCoins(amount);
-      this.popup(cache.x, cache.y - 56,
-        `隠しコイン +${fmtNum(amount)}枚`, "#ffd93b", 24);
-      this.toast("壁の向こうに隠しコインの山を見つけた");
+      if (cache.id.startsWith("explore-road")) {
+        // 洞窟の上の道の分岐報酬は宝箱: 開ける演出つきで
+        // コインを受け取る (金額・保存形式は不変)
+        this.chestFx.push({ x: cache.x, y: cache.y + 38, t0: this.time });
+        this.popup(cache.x, cache.y - 56,
+          `宝箱のコイン +${fmtNum(amount)}枚`, "#ffd93b", 24);
+        this.toast("宝箱を開けてコインを受け取った");
+      } else {
+        this.popup(cache.x, cache.y - 56,
+          `隠しコイン +${fmtNum(amount)}枚`, "#ffd93b", 24);
+        this.toast("壁の向こうに隠しコインの山を見つけた");
+      }
       this.confetti(cache.x, cache.y - 20, 46);
       this.sfx("payout");
       this.dirty();
@@ -35948,6 +35970,15 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.behindFakeWall(cache.x, cache.y)) continue;
       if (!this.hystPoint(cache, cache.x, cache.y, 140, 160)) continue;
       const bob = this.flat ? 0 : Math.sin(t * 2.6 + cache.x) * 2;
+      if (cache.id.startsWith("explore-road")) {
+        // 分岐の終わりの宝箱 (閉じた状態で置く)
+        drawChest(ctx, cache.x, cache.y + 38, 0, "#ffd93b");
+        if (!this.flat) {
+          ctx.fillStyle = "#fff3c4";
+          star4(ctx, cache.x + 24, cache.y - 18 + bob, 6);
+        }
+        continue;
+      }
       // cg-coin-pile-r22: every cache stands 38px above
       // its support (all 65 measured), so the pile's
       // flat bottom belongs at cache.y + 38. It used to

@@ -345,7 +345,12 @@ const presenceSchema = z.object({
   pet: z.string().max(40),
   hat: z.string().max(40).optional(),
   outfit: z.string().max(40).optional(),
-  x: z.number().min(-200).max(6500), // staircase tower leans east
+  // staircase tower leans east and every floor's exploration
+  // field runs 23400px further east (world width 29220):
+  // the old 6500 cap rejected every heartbeat in the field,
+  // so presence froze and the connection showed as broken
+  // for the whole exploration walk (2027-01-01 slice 27)
+  x: z.number().min(-200).max(30000),
   // the PvP arena sits one floor below the tower foot
   y: z.number().min(-14500).max(8200),
   facing: z.number(),
