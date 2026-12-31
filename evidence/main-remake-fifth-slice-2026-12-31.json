@@ -1,0 +1,43 @@
+{
+ "packet": "main-remake-fifth-slice-2026-12-31",
+ "date_jst": "2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "decomposition": {
+  "method": "自動操縦通し登りを経由点ごとに分解 (移動・接地待ち・同入力継続mono・ロープ静止・押下回数)。作り替え前を実測",
+  "5F_before": "合計16.9秒。内訳: 入口雲0.72 / 煙突ロープ4.10 (mono0.95) / 屋根へ1.20 / 柱0.37 / 1560棚へ1.95 / 最終ロープ8.20 (吊り静止2.02・掛け直し押下97) / 開口0.37。接地待ちほぼ0",
+  "6F_before": "合計13.65秒。内訳: 入口ダッシュ0.55 / 上昇棚群3.71 / 1325棚へ1.17 / 最終ロープ8.33 (吊り静止2.13・押下95) / 開口0.47。接地待ちほぼ0",
+  "judgment": "登り過ぎではなく待ち。両階とも最上棚が筒の中央にあり真上ロープが棚の下面(h1838)に掛かって巻き切っても棚下で吊り止まり、離して掛け直す繰り返しが約8秒。5階は煙突出口でも着地待ちの滑空で約3秒さまよっていた"
+ },
+ "remake": {
+  "change": "5階・6階の最上棚を東寄せ (x1120 w60、東の床板へ寄せる。client/src/game.ts CLIMB_ATHLETIC)。ロープは棚の西脇を通って開口雲の下面(h1928)に掛かり、巻き上げて東へ移る一手で棚へ立てる。自動操縦は煙突を屋根の高さ近く(h1420)まで抜けたら着地を待たず東へ進み、ロープ巻き切り近く(h>棚-160)では東へ寄せる",
+  "remeasure_same_conditions": "自動操縦通し登り 5F 16.9->7.32秒 (mono0.78・死亡0)、6F 13.65->7.08秒 (mono0.57・死亡0)。全階 1F8.38/2F7.45/3F6.63/4F9.5/5F7.32/6F7.08秒で他階並み (sim/main-remake-fifth-slice-2026-12-31-sim.ts, main-climb-worst-segment-2026-12-31-sim.ts ALL PASS)",
+  "real_key_final_rope": "5F 1560棚から0.9秒で最上棚へ、6F 1325棚から1.35秒で最上棚へ (実キー操縦)",
+  "tech_gate_both_directions": "5階星屑ロープ必須: ロープOFFでは煙突を登れず最高h853 (上1320へ届かない)。6階身体能力強化必須: ダッシュOFFでは入口の棚渡りを跳躍・滑空・ロープ総動員でも越えられず、ロープOFFでは最終区間(上昇535px)で最上棚へ届かない (最高h1512)",
+  "start_no_death": "通し登り死亡0、5階・6階入口で静止3秒+右歩き3秒死亡0",
+  "lap1f_entry_to_again": "1周目6.67秒 purse150->186、門の西へ徒歩で戻って2周目5.97秒 purse186->217。開始・終了・報酬・もう1回を確認"
+ },
+ "scans": "無駄地形走査0件・ゲーム内文の指示語0件 (sim/main-remake-from-scratch-2026-12-31-sim.ts ALL PASS)。探索幹道mono最大1.43秒以下・帰りmono最大1.43秒以下、全階到達・死亡0 (sim/main-remake-second-slice-2026-12-31-sim.ts ALL PASS、後退なし)",
+ "checks": {
+  "core_main": "PASS 91.935s (python3 run-checks.py core --category main)。fullはこのスライスでは実行していない",
+  "related_sims": "main-remake-fifth-slice ALL PASS, main-climb-worst-segment ALL PASS, main-remake-fourth-slice ALL PASS, main-remake-second-slice ALL PASS, main-remake-from-scratch ALL PASS, main-climb-lap-fun ALL PASS",
+  "spec_markers": "周回基礎27枚・影狐55%・祭壇30,000,000x7/Lv・スロット777倍強化なしは各simとcoreで合格。チー牛なし、還元率の画面表示なし、指示語・英語表記なし、カート視点・新年品・4階滑空区間は変更していない、AIっぽい画像なし、撮影用一時パネルなし"
+ },
+ "real_screens": {
+  "desktop": "タイトル画面 (evidence/main-remake-fifth-slice-2026-12-31-screens/desktop-title.png)",
+  "390": "タイトル画面、塔へ入る押下後の1階工房画面 (390-1f-workshop.png、所持150枚、ブロック列と入口表示)",
+  "note": "変更した5階・6階登り区間そのものの実画面は開いていない。実キー操縦simと自動操縦通し登りで確認した範囲"
+ },
+ "push": "(push後に更新)",
+ "scoring": "採点しない。全カテゴリ100点は名乗らない",
+ "unverified_manual": [
+  "実セーブそのもの",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定",
+  "5階・6階登り区間そのものの実画面"
+ ]
+}
