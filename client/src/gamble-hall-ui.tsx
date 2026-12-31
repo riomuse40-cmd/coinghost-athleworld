@@ -1079,7 +1079,7 @@ export function GambleHall(props: GambleHallProps) {
           placeholder="賭け金 例 3.5億・25%"
           value={betText}
           onChange={(e) => { setBetText(e.target.value); setBetError(""); }}
-          onKeyDown={(e) => { if (e.key === "Enter") applyBetText(); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) applyBetText(); }}
           className={`h-10 min-w-0 flex-1 rounded-full px-3.5 font-black tabular-nums outline-none ${
             perf
               ? "bg-[#eceff1] text-[1.0625rem] text-[#102027] ring-2 ring-[#102027]/30"

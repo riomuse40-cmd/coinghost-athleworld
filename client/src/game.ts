@@ -21521,7 +21521,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     return this.inArena || this.inPractice;
   }
   // ロープと攻撃は別キー (2026-12-30 user: Fキーの
-  // ロープと攻撃が被っている): F/C/L is only the
+  // ロープと攻撃が被っている): F is only the
   // weapon, Q is only the 星屑ロープ, everywhere —
   // tower, trial garden and arena alike. No direction
   // modifier, no context switch.
@@ -24460,9 +24460,12 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.input.jump =
       k.has("arrowup") || k.has("w") || k.has(" ") || p.jump || t.jump;
     this.input.dash = k.has("shift") || p.dash || t.dash;
-    this.input.attack = k.has("f") || k.has("c") || k.has("l") || p.attack || t.attack;
+    // cg-keybind-1231: attack is F only. The hidden C/L
+    // aliases disagreed with every guide line (F only,
+    // one place F/C) and C is an abolished key.
+    this.input.attack = k.has("f") || p.attack || t.attack;
     // ロープはQキー (2026-12-30 user: Fキーのロープと
-    // 攻撃が被っている): attack (F/C/L) and rope (Q)
+    // 攻撃が被っている): attack (F) and rope (Q)
     // never share a key, in the tower, the garden or
     // the arena. Touch and pad split the same way.
     this.input.rope = k.has("q") || p.rope || t.rope;
@@ -24578,7 +24581,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       : ["arrowup", "w", " "].includes(k) ? "jump"
       : k === "shift" ? "dash"
       : ["arrowdown", "s"].includes(k) ? "down"
-      : ["f", "c", "l"].includes(k) ? "attack" : "other");
+      : k === "f" ? "attack" : "other");
     const wasJump = this.input.jump;
     const wasDash = this.input.dash;
     const wasDown = this.input.down;

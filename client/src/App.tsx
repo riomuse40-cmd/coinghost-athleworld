@@ -5009,6 +5009,13 @@ export function App() {
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // cg-keybind-1231: holding B/P/Esc/O/T/M must not
+      // toggle sheets open-closed on auto-repeat (the
+      // gamble/play/kart Esc handlers already guard this;
+      // the main shortcuts did not, so a held Esc closed
+      // settings and then opened pause, and a held B/P
+      // flickered the shop/pause). One press, one toggle.
+      if (e.repeat) return;
       if (settings && e.key.toLowerCase() === "escape") {
         e.preventDefault();
         closeSettings();
@@ -5069,8 +5076,12 @@ export function App() {
       // the sheet itself in stages (seat -> floor -> exit)
       if (gambleOpen || playOpen || raceOpen) return;
       const target = e.target as HTMLElement | null;
+      // cg-keybind-1231: a focused select keeps its letter
+      // keys too — B while choosing in settings opened the
+      // shop over the sheet instead of jumping the list
       const typing = target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" || target.isContentEditable);
       if (!typing && e.key.toLowerCase() === "b") {
         e.preventDefault();
         if (lobbyPanel === "shop") closeShop();
@@ -8677,7 +8688,9 @@ export function App() {
                     className="flex gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void sendChatMessage();
+                      // IME変換の確定Enterで送信しない
+                      if ((e.nativeEvent as { isComposing?: boolean }).isComposing) return;
+                    void sendChatMessage();
                     }}
                   >
                     <input
@@ -8950,7 +8963,7 @@ export function App() {
                   <li>壁キック：二段・三段ジャンプを使い切ったあと、空中で壁に触れた状態で上キーを押し直す（最初から使える移動補助）</li>
                   <li>星屑ロープ：掛けたい向きへ左右・上キーを押しながらQキー。地形・足場・壁・建物に掛かる。画面を押した場所へも掛かる。上キーを押し続けると登り、下キーで伸ばし、左右キーで振れる。Qキーでいつでも離れ、上キーを押し直すと跳んで離れる。攻撃はFキーで、ロープとは被らない</li>
                   {(hud?.duelFound || hud?.practiceUnlocked) && (
-                  <li>武器の攻撃：Fキー／Cキー（{hud?.duelFound ? "決闘" : ""}{hud?.duelFound && hud?.practiceUnlocked ? "と" : ""}{hud?.practiceUnlocked ? "試し跳びの庭" : ""}だけ）</li>
+                  <li>武器の攻撃：Fキー（{hud?.duelFound ? "決闘" : ""}{hud?.duelFound && hud?.practiceUnlocked ? "と" : ""}{hud?.practiceUnlocked ? "試し跳びの庭" : ""}だけ）</li>
                   )}
                   <li>入口・施設：Eキー、エモート：Gキー、地図：Mキー{shopUnlocked ? "、ショップ：Bキー" : ""}</li>
                 </ul>

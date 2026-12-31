@@ -514,7 +514,7 @@ export function BlocksGame({ perf, power, fee, onFinish }: CardGameProps) {
       if (e.key === "ArrowLeft") actionsRef.current.left();
       else if (e.key === "ArrowRight") actionsRef.current.right();
       else if (e.key === "ArrowDown") actionsRef.current.down();
-      else if (e.key === "ArrowUp" || e.key === "x") actionsRef.current.rotate();
+      else if (e.key === "ArrowUp") actionsRef.current.rotate(); // Xは廃止キー
       else if (e.key === " ") { e.preventDefault(); actionsRef.current.drop(); }
     };
     window.addEventListener("keydown", key);

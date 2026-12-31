@@ -3701,11 +3701,10 @@ function BossInner(props: PveGameProps & {
         s.keys.add("left");
       else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D")
         s.keys.add("right");
-      else if (e.key === "ArrowDown" || e.key === "z" || e.key === "Z" ||
-          e.key === "Shift") {
+      else if (e.key === "ArrowDown" || e.key === "Shift") { // Zは廃止キー
         e.preventDefault();
         actRef.current("dodge");
-      } else if (e.key === "ArrowUp" || e.key === "x" || e.key === "X") {
+      } else if (e.key === "ArrowUp") { // Xは廃止キー
         e.preventDefault();
         actRef.current("guardOn");
       }
@@ -3715,7 +3714,7 @@ function BossInner(props: PveGameProps & {
         s.keys.delete("left");
       else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D")
         s.keys.delete("right");
-      else if (e.key === "ArrowUp" || e.key === "x" || e.key === "X")
+      else if (e.key === "ArrowUp")
         actRef.current("guardOff");
     };
     window.addEventListener("keydown", down);

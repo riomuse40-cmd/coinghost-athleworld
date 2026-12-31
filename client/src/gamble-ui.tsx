@@ -141,7 +141,7 @@ function BetPicker(props: {
           placeholder="賭け点 例 37"
           value={text}
           onChange={(e) => { setText(e.target.value); setError(""); }}
-          onKeyDown={(e) => { if (e.key === "Enter") apply(); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) apply(); }}
           className={`h-10 w-36 rounded-full px-3.5 font-black tabular-nums outline-none ${
             props.perf
               ? "bg-[#eceff1] text-[1.0625rem] text-[#102027] ring-2 ring-[#102027]/30"
