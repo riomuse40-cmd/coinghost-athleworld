@@ -1,0 +1,88 @@
+{
+ "packet": "main-remake-seventeenth-slice-2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "checked_at": "2026-12-31 22:42 JST",
+ "public_before": {
+  "url": "https://coinghost-athleworld.onrender.com",
+  "top_status": 200,
+  "healthz_status": 200,
+  "healthz_body": "{\"ok\":true,\"game\":\"coinghost-athleworld\"}",
+  "delivered_js": "assets/index-akggk575.js",
+  "delivered_js_bytes": 2320257,
+  "sixteenth_fix_present": "道幅288pxの棚・星の欠片の両替0件を配信JSで確認",
+  "cg_shot_temp_count": 0,
+  "payout_rate_count": 0,
+  "cheese_beef_count": 0,
+  "slot_777_count": 55
+ },
+ "real_screens_opened_by_muse": {
+  "dir": "evidence/main-remake-seventeenth-slice-2026-12-31-screens/",
+  "judgement": [
+   "1階・2階とも入口1本道(東の野の地面の道)→分かれ目(洞窟の中で地面・下・真ん中・上の道が見える)→各道の途中(岩・横バネ・灯り)→道の先の報酬(1階翡翠の小鈴・2階三段の石笛の台座)を通常幅と390幅で開いた。棚を登る蟻の巣ではなく、入口から分かれて道を通って進む洞窟として読める",
+   "翡翠の回廊の二段ジャンプ画面(通常幅・390幅): 説明札は画面下に寄り、強化ブロック・雲棚・横バネは離れて重ならず、画面中央も塞がない",
+   "地図(通常幅・390幅): 修正前は洞窟の岩塊が不透明で分岐の棚が埋もれていた。岩を透かす修正後は詳細図で下・真ん中・上の棚の列が読める"
+  ],
+  "screens": [
+   "390-1階探索-上の道.png",
+   "390-1階探索-下の道.png",
+   "390-1階探索-入口1本道.png",
+   "390-1階探索-分かれ目.png",
+   "390-1階探索-区間4道の重なり-修正後.png",
+   "390-1階探索-区間4道の重なり.png",
+   "390-1階探索-真ん中の道.png",
+   "390-1階探索-道の先の報酬.png",
+   "390-2階探索-上の道.png",
+   "390-2階探索-下の道.png",
+   "390-2階探索-入口1本道.png",
+   "390-2階探索-分かれ目.png",
+   "390-2階探索-真ん中の道.png",
+   "390-2階探索-道の先の報酬.png",
+   "390-地図1階-修正後.png",
+   "390-翡翠の回廊-二段ジャンプ.png",
+   "390-翡翠の回廊-棚とバネ.png",
+   "desktop-1階探索-上の道.png",
+   "desktop-1階探索-下の道.png",
+   "desktop-1階探索-入口1本道.png",
+   "desktop-1階探索-分かれ目.png",
+   "desktop-1階探索-区間4道の重なり-修正後.png",
+   "desktop-1階探索-区間4道の重なり.png",
+   "desktop-1階探索-真ん中の道-修正後.png",
+   "desktop-1階探索-真ん中の道.png",
+   "desktop-1階探索-道の先の報酬.png",
+   "desktop-2階探索-上の道.png",
+   "desktop-2階探索-下の道.png",
+   "desktop-2階探索-入口1本道.png",
+   "desktop-2階探索-分かれ目.png",
+   "desktop-2階探索-真ん中の道.png",
+   "desktop-2階探索-道の先の報酬.png",
+   "desktop-地図1階.png",
+   "desktop-地図探索詳細-修正後.png",
+   "desktop-地図探索詳細.png",
+   "desktop-翡翠の回廊-二段ジャンプ.png",
+   "desktop-翡翠の回廊-棚とバネ.png"
+  ]
+ },
+ "worst_fix": {
+  "重なり": "区間4で真ん中の道が下の道の棚に5〜35pxまで寄って二重棚に見え、狐が下の道に立つと頭が真ん中の棚に触れた(3F・7F区間4は間隔5px、1F区間4は25〜35px)。実画面(1階探索-区間4道の重なり)で確認し、真ん中の道の下限を320pxにして下の道(最高230px)と90px以上離した。道の棚同士の上下間隔は全階・全区間で最小60px(修正前5px)",
+  "渡し雲": "真ん中の道を上げた区間では下の道の上335pxの渡し雲が真ん中の棚の15px上に重なるため置かない。もとから真ん中が高い区間(5F区間4など)では踏み石として残す",
+  "地図": "洞窟の岩を不透明から透かし(opacity 0.55)にし、薄い棚の上面帯を厚くして、地図の詳細図で探索の分岐が読めるようにした。同画面・同入力(全体図を押して詳細図)で修正前後を撮影して再判定",
+  "再計測": "第十七sim ALL PASS(道の間隔55px以上・真ん中320px以上・渡し雲の有無・壊した入力の反証・coreRegression 1F周回5.82秒基礎27枚一括34枚)。探索worst-segment sim ALL PASS(到達・帰還・技の壁の後退なし)"
+ },
+ "checks": {
+  "seventeenth_sim": "bun sim/main-remake-seventeenth-slice-2026-12-31-sim.ts ALL PASS",
+  "explore_sim": "bun sim/main-explore-worst-segment-2026-12-31-sim.ts ALL PASS",
+  "core": "python3 ~/workspace/goals/goal-2/hidden_files/tools/run-checks.py core --category main --changed client/src/game.ts client/src/App.tsx sim/main-remake-seventeenth-slice-2026-12-31-sim.ts EXIT:0 (95.97秒)",
+  "invariants_kept": "周回基礎27枚、影狐55%、祭壇30,000,000×7/Lv、スロット777倍・強化なし、チー牛なし、還元率非表示、指示語・英語表記なし、星の欠片は転生以外に出ない、カート視点は前の高く遠い構図のまま、cg-shot-temp 0件(撮影用一時パネルは削除済み)"
+ },
+ "deploy": {},
+ "unverified_not_done": [
+  "実セーブそのもの(触っていない)",
+  "実機FPS・入力遅延の体感",
+  "手触り・ドパ",
+  "390x590実寸",
+  "実2台オンライン",
+  "4K実表示",
+  "面白さの最終判定"
+ ],
+ "scoring": "全カテゴリ100点は名乗らない。採点もしていない。"
+}
