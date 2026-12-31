@@ -30,11 +30,23 @@ export function ReelColumn(props: {
   winRows?: number[];
   /** 目押し: stopped by hand (or timer) — settle at once */
   stopped?: boolean;
+  /** manual spin: loop continuously until the stop button
+      is pressed (2026-12-31 user: ボタンが意味ない — the
+      old fixed 0.64/1.12/1.6s timers stopped every reel
+      before a hand could reach its button) */
+  looping?: boolean;
   textClass: string;
 }) {
   const { symbols, final, spinKey, durationMs, perf } = props;
   const strip = useMemo(() => {
     if (spinKey === 0) return final;
+    if (props.looping && !props.stopped) {
+      // two identical halves so reel-loop wraps seamlessly;
+      // the final symbols only appear when stopped
+      const half = Array.from({ length: 12 }, () =>
+        Math.floor(Math.random() * symbols.length));
+      return [...half, ...half];
+    }
     const extra = Math.max(12, Math.round(durationMs / 65));
     return [
       ...final,
@@ -42,16 +54,16 @@ export function ReelColumn(props: {
         Math.floor(Math.random() * symbols.length)),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spinKey]);
+  }, [spinKey, props.looping, props.stopped]);
   const from = `-${((strip.length - final.length) / strip.length) * 100}%`;
   return (
     <div className="relative aspect-[1/3] overflow-hidden rounded-2xl bg-white">
       <div
         key={spinKey}
-        className={spinKey === 0 ? "" : props.stopped ? "reel-settle" : perf || !props.pretty ? "reel-drop-flat" : "reel-drop"}
+        className={spinKey === 0 ? "" : props.stopped ? "reel-settle" : props.looping ? "reel-loop" : perf || !props.pretty ? "reel-drop-flat" : "reel-drop"}
         style={{
           "--reel-from": from,
-          "--reel-ms": `${durationMs}ms`,
+          "--reel-ms": props.looping && !props.stopped ? "420ms" : `${durationMs}ms`,
         } as CSSProperties}
       >
         {strip.map((v, i) => {

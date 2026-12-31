@@ -35,17 +35,11 @@ function useSeatCleanup(
 ) {
   useEffect(() => {
     doneRef.current = false;
-    // 検査75巡目: ウィンドウのフォーカスを失っても
-    // （タブは見えたまま別ウィンドウへ移る等）オートが
-    // 持ち点を消費し続けないよう止める。表示もそろえる
-    const onBlur = () => {
-      if (!stateRef.current.auto) return;
-      stateRef.current.auto = false;
-      setAuto(false);
-    };
-    window.addEventListener("blur", onBlur);
+    // 2026-12-31 user: オートが自動で回らない — window blur
+    // no longer kills auto on any cabinet; only leaving the
+    // seat (unmount) or the player's own stop does.
+    void setAuto;
     return () => {
-      window.removeEventListener("blur", onBlur);
       doneRef.current = true;
       stateRef.current.auto = false;
     };

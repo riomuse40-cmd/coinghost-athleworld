@@ -5155,6 +5155,18 @@ export function App() {
     const onKeyMode = () => { keyboardModeRef.current = true; };
     const onPointerMode = () => { keyboardModeRef.current = false; };
     const onHeldEnter = (e: KeyboardEvent) => guardHeldEnter(e);
+    const onReturnedKey = (e: KeyboardEvent) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.("button");
+      if (!btn || btn.dataset.cgReturned !== "1") return;
+      if (e.key === "Tab") { delete btn.dataset.cgReturned; return; }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        delete btn.dataset.cgReturned;
+        btn.blur();
+      }
+      // Space/Shift fall through: game.ts treats them as
+      // jump/dash while playing even on a focused button
+    };
     // cg-round87: record the opener at keydown, not only at
     // the click — a click whose detail is not 0 (synthetic
     // or some engines) took the pointer branch, blurred the
@@ -5188,12 +5200,14 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyMode, true);
     window.addEventListener("keydown", onHeldEnter, true);
+    window.addEventListener("keydown", onReturnedKey, true);
     window.addEventListener("keydown", onOpenerKey, true);
     window.addEventListener("pointerdown", onPointerMode, true);
     document.addEventListener("click", onPointerClick);
     return () => {
       window.removeEventListener("keydown", onKeyMode, true);
       window.removeEventListener("keydown", onHeldEnter, true);
+      window.removeEventListener("keydown", onReturnedKey, true);
       window.removeEventListener("keydown", onOpenerKey, true);
       window.removeEventListener("pointerdown", onPointerMode, true);
       document.removeEventListener("click", onPointerClick);
@@ -5255,7 +5269,14 @@ export function App() {
       // only when focus actually fell to the body: a user
       // who already Tabbed elsewhere is never pulled back
       if (el && (!document.activeElement ||
-        document.activeElement === document.body)) el.focus();
+        document.activeElement === document.body)) {
+        el.focus();
+        // mark returned focus: the next Enter must not
+        // re-open the sheet the player just closed
+        // (2026-12-31 user: キー配置が色々おかしい).
+        // Tabbing away clears the mark (see onReturnedKey).
+        el.dataset.cgReturned = "1";
+      }
     }, ms));
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [panelKey]);

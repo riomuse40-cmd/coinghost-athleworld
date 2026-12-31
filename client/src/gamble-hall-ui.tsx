@@ -566,7 +566,14 @@ export function GambleHall(props: GambleHallProps) {
       poolAfterLog, effMul, tier, jackpot: jackpotHit,
       label: bestLabel,
     });
-    reelTimersRef.current = durs.map((d, col) =>
+    // manual spin: reels loop until their stop button is
+    // pressed one by one; the timers below are only a
+    // safety net so a spin always settles (left 6s, mid
+    // 7.5s, right 9s + reach stretch). Auto keeps the
+    // timed stops so the cycle keeps its pace.
+    const stopAt = s.auto ? durs
+      : [6000, 7500, 9000 + Math.max(0, (durs[2] as number) - 1600)];
+    reelTimersRef.current = stopAt.map((d, col) =>
       window.setTimeout(() => stopReelRef.current(col), d));
     settleRef.current = () => {
       // ホールを閉じて開き直した場合は入場時の精算が
@@ -716,31 +723,14 @@ export function GambleHall(props: GambleHallProps) {
       : "前回の回転ははずれだった（賭け金は精算済み）");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // cg-round67: タブ非表示の間もオートのタイマーは
-  // 間引かれながら回り続け、見ていない間に賭け続けた。
-  // 非表示でオートだけ止め、今の回転は精算まで進める
-  useEffect(() => {
-    const onVisibility = () => {
-      if (!document.hidden || !stateRef.current.auto) return;
-      stateRef.current.auto = false;
-      setAuto(false);
-      if (!stateRef.current.spinning)
-        setFlash("タブを離れたのでオートを止めた");
-    };
-    const onBlur = () => {
-      if (!stateRef.current.auto) return;
-      stateRef.current.auto = false;
-      setAuto(false);
-      if (!stateRef.current.spinning)
-        setFlash("画面を離れたのでオートを止めた");
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("blur", onBlur);
-    };
-  }, []);
+  // 2026-12-31 user: オートが自動で回らない. The old
+  // blur/visibility handlers silently killed auto whenever
+  // the window lost focus (chat, another app, iframe focus
+  // moves) — mid-spin it stopped with no message at all.
+  // Auto now keeps spinning until the player stops it,
+  // leaves the seat, or cannot bet. Hidden-tab timers are
+  // throttled by the browser itself, so it cannot run away
+  // unseen at full pace.
   // 2026-12-30 user report: one spin, then no button
   // worked until leaving the hall. Whatever path leaves
   // spinning stuck (a throttled reel timer on a weak
@@ -758,7 +748,7 @@ export function GambleHall(props: GambleHallProps) {
         stateRef.current.spinning = false;
         setSpinning(false);
       }
-    }, 9000);
+    }, 15000); // past the manual safety-net stops (<=10.8s)
     return () => window.clearTimeout(t);
   }, [spinning]);
   useEffect(() => {
@@ -1443,6 +1433,7 @@ export function GambleHall(props: GambleHallProps) {
                   perf={perf}
                   pretty={pretty}
                   stopped={stopped[col]}
+                  looping={spinning && !auto}
                   winRows={winCells.filter((i) => i % 3 === col).map((i) => Math.floor(i / 3))}
                   textClass={perf ? "text-[2.5rem] sm:text-[3rem]" : "text-[2.25rem] sm:text-[2.75rem]"}
                 />

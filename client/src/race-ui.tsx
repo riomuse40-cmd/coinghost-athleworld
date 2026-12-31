@@ -1771,8 +1771,8 @@ export function RaceScreen(props: {
       if (k === "arrowleft" || k === "a") return "left";
       if (k === "arrowright" || k === "d") return "right";
       if (k === "shift") return "drift";
-      if (k === "arrowup" || k === "w" || k === " " ||
-          k === "z" || k === "x") return "trick";
+      // Z/X were abolished game-wide; trick is jump keys only
+      if (k === "arrowup" || k === "w" || k === " ") return "trick";
       if (k === "arrowdown" || k === "s") return "brake";
       return null;
     };

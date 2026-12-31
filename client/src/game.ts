@@ -24530,13 +24530,19 @@ if ((this.save.quality === "auto" || this.normal) &&
     const k = e.key.toLowerCase();
     // cg-round85: keyboard-only operation must not fight the
     // game keys. A focused select keeps its arrow/Space
-    // choice, Space on a focused button/link activates it
-    // (not a jump), and Shift held for Shift+Tab focus
-    // travel is not a dash. Jump stays on the up key / W.
+    // choice. But while playing (started, not paused) Space
+    // is jump and Shift is dash even when a button still
+    // holds focus — sheet close returns focus to its opener
+    // button, and the old guard then swallowed every Shift
+    // (user 2026-12-31: ダッシュが使えなくなった) and turned
+    // Space into re-firing that button. Button activation
+    // by Space only applies while paused / on the title.
     if (target?.tagName === "SELECT") return;
     const onControl = !!target && (target.tagName === "BUTTON" ||
       target.tagName === "A" || target.getAttribute?.("role") === "button");
-    if (onControl && (k === " " || k === "shift")) return;
+    if (onControl && (k === " " || k === "shift") &&
+        (!this.started || this.paused)) return;
+    if (k === " " && this.started && !this.paused) e.preventDefault();
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(k))
       e.preventDefault();
     this.unlockAudio();
@@ -24627,6 +24633,10 @@ if ((this.save.quality === "auto" || this.normal) &&
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
+    // Space released over a still-focused button must not
+    // click it while playing (jump is Space's job there)
+    if (e.key === " " && this.started && !this.paused)
+      e.preventDefault();
     const was = { ...this.input };
     this.keysDown.delete(e.key.toLowerCase());
     this.syncKeys();
@@ -31691,57 +31701,10 @@ if ((this.save.quality === "auto" || this.normal) &&
       grad.addColorStop(1, blendHex(theme.far, theme.skyBot, 0.62));
       ctx.fillStyle = grad;
       ctx.fillRect(x0, top, x1 - x0, F - top);
-      // tall arched windows: the floor's sky seen through
-      // the hall wall, trim-framed, deterministic stars.
-      // Window tops sit under the cornice; the sills stop
-      // well above the lap shelves' lowest lane.
-      const winTop = top + 90;
-      const winBot = F - 300;
-      for (let wx = x0 + 70; wx + 120 < x1 - 40; wx += 220) {
-        const wg = ctx.createLinearGradient(0, winTop, 0, winBot);
-        wg.addColorStop(0, blendHex(theme.skyTop, theme.skyBot, 0.55));
-        wg.addColorStop(1, theme.skyBot);
-        ctx.fillStyle = wg;
-        ctx.beginPath();
-        ctx.moveTo(wx, winBot);
-        ctx.lineTo(wx, winTop + 60);
-        ctx.arc(wx + 60, winTop + 60, 60, Math.PI, 0);
-        ctx.lineTo(wx + 120, winBot);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = theme.trim;
-        ctx.lineWidth = 5;
-        ctx.stroke();
-        // mullions
-        ctx.strokeStyle = "rgba(0,0,0,0.30)";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(wx + 60, winTop + 4);
-        ctx.lineTo(wx + 60, winBot);
-        ctx.moveTo(wx + 3, (winTop + winBot) / 2);
-        ctx.lineTo(wx + 117, (winTop + winBot) / 2);
-        ctx.stroke();
-        // stars in the window sky, fixed per window
-        ctx.fillStyle = "rgba(255,248,225,0.75)";
-        let seed = (c.id * 7919 + wx) >>> 0;
-        for (let i = 0; i < 14; i++) {
-          seed = (seed * 1664525 + 1013904223) >>> 0;
-          const sx = wx + 10 + (seed % 100);
-          seed = (seed * 1664525 + 1013904223) >>> 0;
-          const sy = winTop + 24 + (seed % Math.max(40, winBot - winTop - 120));
-          ctx.fillRect(sx, sy, 3, 3);
-        }
-      }
-      // stone panel seams on the back wall, light enough
-      // to read as masonry, not as a black grid
-      ctx.fillStyle = "rgba(255,255,255,0.07)";
-      for (let px = x0 + 110; px < x1 - 20; px += 110)
-        ctx.fillRect(px, top, 3, F - top);
-      for (let py = top + 130; py < F - 30; py += 130)
-        ctx.fillRect(x0, py, x1 - x0, 3);
-      ctx.fillStyle = "rgba(0,0,0,0.14)";
-      for (let px = x0 + 113; px < x1 - 20; px += 110)
-        ctx.fillRect(px, top, 2, F - top);
+      // 2026-12-31 user: the framed arched windows and panel
+      // seams read as useless wall terrain hanging over the
+      // lap. Deleted on every floor; the plain wall gradient
+      // stays so the lap background is never pitch black.
       // trim line under the roof slab, the hall's cornice
       ctx.fillStyle = theme.trim;
       ctx.fillRect(x0, top, x1 - x0, 5);
@@ -36029,114 +35992,13 @@ if ((this.save.quality === "auto" || this.normal) &&
   }
 
   private drawGate(gt: Gate) {
-    const ctx = this.ctx;
-    const c = courseById(gt.courseId);
-    if (this.perf) {
-      ctx.fillStyle = c.color;
-      ctx.fillRect(gt.x - 74, gt.y - 230, 30, 230);
-      ctx.fillRect(gt.x + 44, gt.y - 230, 30, 230);
-      ctx.fillRect(gt.x - 100, gt.y - 282, 200, 56);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const cleared = this.save.cleared.includes(c.id);
-      const seals = this.save.seals[String(c.id)] ?? 0;
-      ctx.font = `900 20px ${FONT}`;
-      ctx.fillStyle = "#1d2b45";
-      ctx.fillText(
-        `${cleared ? "紋章あり" : "紋章なし"} ・ 印${[0, 1, 2].filter((i) => seals & (1 << i)).length}/3`,
-        gt.x, gt.y - 300,
-      );
-      return;
-    }
-    const cleared = this.save.cleared.includes(c.id);
-    const seals = this.save.seals[String(c.id)] ?? 0;
-    // the arch, its name and its seals are painted once per state
-    // and blitted; only the shimmer arcs animate live
-    const key = `${this.save.quality}:${c.id}:${cleared ? 1 : 0}:${seals}`;
-    let sprite = this.gateSprites.get(key);
-    if (!sprite) {
-      const gs = this.flat ? 1.25 : 4;
-      const [sc, g] = makeCanvas(190 * gs, 372 * gs);
-      g.scale(gs, gs);
-      g.translate(95, 364); // gate origin: (0,0) = (gt.x, gt.y)
-      const theme = COURSE_THEMES[c.id] as Theme;
-      // pointed-arch portal: two stone piers, a tall arch
-      // band in this floor's jewel colour, gold trim, and
-      // the course name on an ink plaque across the arch
-      const pierGrad = g.createLinearGradient(0, -260, 0, 0);
-      pierGrad.addColorStop(0, theme.plat);
-      pierGrad.addColorStop(1, theme.deep);
-      g.fillStyle = pierGrad;
-      g.fillRect(-86, -238, 34, 238);
-      g.fillRect(52, -238, 34, 238);
-      g.fillStyle = "#c9a227";
-      for (const px of [-86, 52]) {
-        g.fillRect(px - 3, -244, 40, 8);
-        g.fillRect(px - 3, -128, 40, 5);
-        g.fillRect(px - 3, -18, 40, 8);
-      }
-      const archBand = (inset: number) => {
-        g.beginPath();
-        g.moveTo(-86 + inset, -226);
-        g.lineTo(-86 + inset, -252);
-        g.quadraticCurveTo(-86 + inset, -318, 0, -344 + inset);
-        g.quadraticCurveTo(86 - inset, -318, 86 - inset, -252);
-        g.lineTo(86 - inset, -226);
-        g.lineTo(52 - inset * 0.4, -226);
-        g.lineTo(52 - inset * 0.4, -248);
-        g.quadraticCurveTo(52 - inset * 0.4, -296, 0, -316 + inset);
-        g.quadraticCurveTo(-52 + inset * 0.4, -296, -52 + inset * 0.4, -248);
-        g.lineTo(-52 + inset * 0.4, -226);
-        g.closePath();
-      };
-      const archGrad = g.createLinearGradient(0, -344, 0, -226);
-      archGrad.addColorStop(0, theme.accent);
-      archGrad.addColorStop(0.6, c.color);
-      archGrad.addColorStop(1, theme.deep);
-      g.fillStyle = archGrad;
-      archBand(0);
-      g.fill();
-      g.fillStyle = "#e3c565";
-      star4(g, 0, -352, 12);
-      // shimmer inside the arch, never a shut wall
-      g.globalAlpha = 0.16;
-      g.fillStyle = theme.accent;
-      g.beginPath();
-      g.moveTo(-52, 0);
-      g.lineTo(-52, -248);
-      g.quadraticCurveTo(-52, -296, 0, -316);
-      g.quadraticCurveTo(52, -296, 52, -248);
-      g.lineTo(52, 0);
-      g.closePath();
-      g.fill();
-      g.globalAlpha = 1;
-      // no name plaque across the arch: the floor's name
-      // already sits in the HUD, and text over the route
-      // entrance only blocks the view
-      // emblem and the three seals, as quiet dots over the arch
-      if (cleared) {
-        g.fillStyle = "#ffd93b";
-        g.beginPath();
-        g.arc(0, -216, 15, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = "#5d4037";
-        star4(g, 0, -216, 8.5);
-      }
-      for (let i = 0; i < 3; i++) {
-        g.fillStyle = seals & (1 << i) ? "#ffd93b" : "rgba(255,255,255,0.45)";
-        g.beginPath();
-        g.arc((i - 1) * 28, -196, 7.5, 0, Math.PI * 2);
-        g.fill();
-      }
-      sprite = sc;
-      this.gateSprites.set(key, sprite);
-    }
-    if (this.flat)
-      this.blitCells(sprite, 0, 0, sprite.width, sprite.height,
-        gt.x - 95, gt.y - 364, 190, 372, 32);
-    else ctx.drawImage(sprite, gt.x - 95, gt.y - 364, 190, 372);
+    // 2026-12-31 user: the entrance arch piers/band read as
+    // useless wall terrain (drawn like a wall, walked
+    // through) on every floor, and the seal hall's framed
+    // windows read the same. Both are deleted; the 入口
+    // sign and the real seal walls carry the entrance.
+    void gt;
   }
-
   private drawNpc() {
     if (!this.hystPoint(
       "elder", floorOff(8) + 1366 + PW / 2, TOP_Y - PH / 2, 160))
