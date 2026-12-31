@@ -1,0 +1,31 @@
+{
+ "packet": "main-remake-seventh-slice-2026-12-31",
+ "date_jst": "2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "real_screens": {
+  "desktop": "通常幅1440x900で2階〜8階の登り・周回・探索入口21枚 (evidence/main-remake-seventh-slice-2026-12-31-screens/desktop-{2..8}f-{登り,周回,探索入口}.png)。コンタクトシートで全21枚を自分で開いて判定し、2階登り・2階探索入口・6階探索入口は原寸でも開いた",
+  "390": "390幅で同じ21地点 (390-{2..8}f-{登り,周回,探索入口}.png)。コンタクトシートで全21枚を自分で開いて判定",
+  "method": "チートで全ステージ解放・全技習得した検査用セーブで、撮影用一時パネルから各地点へ移動して撮影。パネルは撮影後に削除し、client/src/App.tsxにcg-shot-temp・撮影パネル0件をsimで固定。本体コードは撮影前と同一に戻したため地形・挙動の変更なし",
+  "judgement": "登りは工房上の画廊・棚・封印西壁、周回は封印の西壁・入口・跳び越え岩 (4階は棘床、5階は棘棚)、探索入口は洞窟の天井・垂れ柱・跳び越え岩で、正規ルートを塞ぐ無駄な地形の壁はなかった。6階探索入口西のショップ・取引所は6階東の間の施設で正規配置。7階は星屑の秘回廊、8階は頂上で、周回位置は同じ東の封印帯を開いた。削除した地形はない"
+ },
+ "terrain_scan": "全階の地形走査 solids=2093 buried=0 dup=0 zero=0。埋没地形の見本を入れた壊した入力は赤になる (sim/main-remake-seventh-slice-2026-12-31-sim.ts ALL PASS)",
+ "evidence_files": "evidence/main-remake-sixth-slice-2026-12-31.json と evidence/main-remake-seventh-slice-2026-12-31.json が実在する (simで第六の実在と実画面42枚を固定)",
+ "lap1f_entry_to_again": "入口から1周目6.67秒 purse150->186、門の西へ徒歩で戻って2周目5.97秒 purse186->217。開始・終了・報酬・もう1回を確認 (sim)。核心回帰: 新規150枚、1F周回基礎27枚・一括付与、表示価格=支払い",
+ "no_leak": "新規セーブで決闘・転生とも未開放 (duelFound=false、rebirthUnlocked=false、ever系もfalse)。還元率の画面表示0件、ゲーム内文の指示語0件、開始直後の死亡0 (sim)",
+ "checks": {
+  "core_main": "PASS 0.192s (python3 run-checks.py core --category main --changed sim/main-remake-seventh-slice-2026-12-31-sim.ts。本体コード未変更のため経済・導線・価格simは前回結果再利用)。fullは実行していない",
+  "related_sims": "main-remake-seventh-slice ALL PASS"
+ },
+ "push": "本体コードは変更していない (撮影用一時パネルは削除して元に戻した) ため配信JSは不変。simと証拠ファイルのみMy Dev Tools経由で公開pushする",
+ "scoring": "採点しない。全カテゴリ100点は名乗らない",
+ "unverified_manual": [
+  "実セーブそのもの",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定"
+ ]
+}
