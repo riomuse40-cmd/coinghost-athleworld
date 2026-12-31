@@ -2949,6 +2949,39 @@ export const fishSlipSec = (lv: number): number =>
 export const fishSweetWiden = (lv: number): number =>
   8 * (1 - Math.pow(0.85, lv)); // sweet tension zone widening
 export const fishHarvestMul = (lv: number): number => 1 + lv * 0.1;
+
+// Quit-confirmation pause clock (cg-remake13): while the
+// 「本当にやめる？」 confirmation is open the session clock
+// must not run — before this, deciding whether to quit
+// burned the 150s fishing limit and the fee with it.
+// advance() returns the frame dt and the game-time `now`
+// (wall seconds minus every paused span), so bite times
+// scheduled in game time stay put across the pause.
+export interface PauseClock {
+  advance: (nowMs: number, paused: boolean) =>
+    { dt: number; now: number };
+  // game-time now without advancing (button presses)
+  peek: (nowMs: number) => number;
+}
+export function createPauseClock(): PauseClock {
+  let lastMs = -1;
+  let pausedSec = 0;
+  return {
+    advance(nowMs: number, paused: boolean) {
+      if (lastMs < 0) lastMs = nowMs;
+      const raw = Math.max(0, (nowMs - lastMs) / 1000);
+      lastMs = nowMs;
+      if (paused) pausedSec += raw;
+      return {
+        dt: paused ? 0 : Math.min(0.05, raw),
+        now: nowMs / 1000 - pausedSec,
+      };
+    },
+    peek(nowMs: number) {
+      return nowMs / 1000 - pausedSec;
+    },
+  };
+}
 export function fishUpgradeText(id: string, lv: number): string {
   switch (id) {
     case "hook": return `合わせの猶予 +${fishHookBonusSec(lv).toFixed(2)}秒`;

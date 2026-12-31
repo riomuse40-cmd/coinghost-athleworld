@@ -1,0 +1,95 @@
+{
+ "slice": "main-remake-thirteenth-slice-2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "full_check": {
+  "command": "run-checks.py full --no-cache",
+  "started_jst": "2026-12-31 10:53",
+  "exit": 1,
+  "seconds": 1493.931,
+  "pass": [
+   "quick系全PASS",
+   "main-pace 125.6s PASS",
+   "techgate 679.6s PASS"
+  ],
+  "red": [
+   "wallkick-sim 3件: 6F西の休み雲ロープなし到達 / 4Fダッシュ路線到達高488 / 4F壁沿い近道がリフトより速い(リフト未完)"
+  ]
+ },
+ "red_fixes": [
+  {
+   "item": "6F西の雲+バネ除去",
+   "detail": "三段+滑空連鎖が西の雲860へ届き煙突頂上へ0.4秒で渡れロープ門が破れていた。西の雲plat(1060,F-860,240)とspring(1120,F-860)を外し帰りは落下徒歩。煙突内休み雲とゴールは維持",
+   "recheck": "SIM_ONLY=gates 全10件PASS(6F西の休み雲ロープなし未到達、6F煙突3件未到達、2F/3F/4F門維持)"
+  },
+  {
+   "item": "4Fリフト漕ぎ門に操縦を合わせ基礎速度調整",
+   "detail": "リフトは行程55%で漕ぎ(Shift)を要する仕様。sim操縦に漕ぎを追加。漕いだリフト1.5秒が壁沿い近道1.6秒より速かったため基礎1.1->1.35秒・漕ぎ0.22->0.12へ調整しリフト1.7秒・近道1.6秒",
+   "recheck": "SIM_ONLY=shortcut ALL PASS / 4Fダッシュ路線 着地1481 空中跳躍0 到達高726 PASS"
+  }
+ ],
+ "worst_blocker": {
+  "entry": "星屑釣り(ミニゲーム代表)",
+  "before": "参加費100枚、残り107秒で「やめる」確認を開くと確認中も150秒制限が進み残り86秒まで減り、考える間に時間切れで得点0・戻り0枚・レート1500->1484・0勝1敗で精算",
+  "fix": "play.tsにcreatePauseClock追加、play-ui.tsxでFishingGameへpaused={quitAsk}を渡し確認中は制限・当たり時刻・猶予・逃げ判定を止め、確認中の押下を無効化。範囲は代表入口の釣りのみで、他ゲームへは未適用",
+  "after_real_screen": "参加費100枚150->50枚、確認を開いた直後残り128秒、12秒待っても残り128秒のまま、「続ける」->「投げる」実押下まで確認",
+  "after_sim": "sim/main-remake-thirteenth-slice-2026-12-31-sim.ts ALL PASS(確認30秒で残り140.01秒不変、旧形反証は110.0秒まで減る)"
+ },
+ "representative_entries": {
+  "kart": {
+   "desktop": "コース選択->グランプリスタート実押下。スタート・走行中とも前の高く遠い視点、背景は空・山・草地で真っ白でない。無操舵で草地40キロ/時・8位・減速表示",
+   "390": "走行中画面確認、背景白くなく視点高く遠い、HUD破綻なし",
+   "sim": "操舵あり139.00秒完走8位報酬1000枚、操舵なしDNF178.7秒"
+  },
+  "main_slot": {
+   "desktop": "賭け金1枚、回す実押下、中・右リール停止実押下、精算-1枚150->149一致。オート開始実押下で連続回転149->145「今回-4枚」一致、停止後145->144で終了",
+   "390": "座席画面で停止3つ・回す・オート開始が収まる",
+   "sim": "はずれ0倍 ▲▲▲4倍 777は777倍 77ペア配当なし"
+  },
+  "minigame": "星屑釣り上記",
+  "duel_cpu": {
+   "note": "新規状態では決闘未開放で入口に入れない(duelFound=false、漏れなし)。実画面は未撮影でsim実測として分ける",
+   "sim": "相手しろぎつね、放置でも69.13秒で決着(敗北0-3)、集いの広間へ復帰true"
+  },
+  "lap_1f": {
+   "core": "新規150枚、1F周回5.82秒、基礎27枚・一括付与34枚で表示=付与、表示価格=支払い、まとめ買い見積=支払い 全PASS",
+   "note": "第十simの周回操縦は作り替え前地形向けで再実行59.98秒未完。core操縦では5.82秒完走のためゲーム側でなく第十sim操縦が古い"
+  }
+ },
+ "screens": [
+  "desktop-カート走行スタート.png",
+  "desktop-カート走行中.png",
+  "desktop-メインスロット精算.png",
+  "desktop-メインスロットオート中.png",
+  "desktop-星屑釣り精算-修正前.png",
+  "desktop-星屑釣りやめる確認-修正後.png",
+  "desktop-星屑釣りやめる確認12秒後-修正後.png",
+  "390-カート走行中.png",
+  "390-メインスロット座席.png"
+ ],
+ "screens_dir": "evidence/main-remake-thirteenth-slice-2026-12-31-screens/",
+ "no_regression": {
+  "duel_rebirth_hidden": "決闘・転生未開放漏れなし",
+  "return_rate_shown": 0,
+  "demonstratives": 0,
+  "spawn_death": 0,
+  "cg_shot_temp_in_src": 0,
+  "cg_shot_temp_in_deploy_js": 0,
+  "economy_constants": "周回基礎27・影狐55%・祭壇30,000,000x7/Lv・スロット777倍強化なし維持"
+ },
+ "core_check": "run-checks.py core --category main --changed play.ts play-ui.tsx game.ts 第十三sim wallkick-sim EXIT:0",
+ "audit": "web_artifacts.audit pass(390幅overflow0、console errorは監査lockdown起因のみ)",
+ "deploy_js": "index-2qy0ndka.js",
+ "unverified": [
+  "実セーブそのもの",
+  "実機FPS",
+  "手触り",
+  "ドパ",
+  "390x590実寸",
+  "実2台",
+  "4K実表示",
+  "面白さ最終判定",
+  "決闘実画面(未開放のためsimのみ)",
+  "釣り以外の遊び広場ゲームの確認中時間進行"
+ ],
+ "score_claim": "全カテゴリ100点は名乗らない。採点もしていない"
+}

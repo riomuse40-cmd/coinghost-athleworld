@@ -302,7 +302,9 @@ if (!ONLY || ONLY === "shortcut") {
     const cx = () => g.px + 17 - l, h = () => F - (g.py + 44);
     for (let i = 0; i < 60 * 12; i++) {
       step(g, { right: cx() < 1460, left: cx() > 1490,
-        jump: (g.grounded && h() < 40) || g.vy < 0 });
+        jump: (g.grounded && h() < 40) || g.vy < 0,
+        // lift gate at 55%: pump with dash to keep rising
+        dash: g.grounded && h() > 400 && i % 20 === 0 });
       if (process.env.SIM_TRACE && i % 20 === 0)
         console.error("lift", i, Math.round(cx()), Math.round(h()),
           Math.round(g.vx), Math.round(g.vy), g.grounded);
@@ -318,7 +320,7 @@ if (!ONLY || ONLY === "shortcut") {
   // 6F: rest cloud (860) -> goal (900), straight kicks vs clouds
   const kick6 = climbSweep({ floor: 6, sx: 1399, sh: 860, centre: 1500, targetH: 900 });
   const zig6 = waypointPilot({ floor: 6, sx: 1399, sh: 860,
-    waypoints: [[1190, 860], [1500, 900]] });
+    waypoints: [[1344, 860], [1500, 900]] });
   console.log("6F近道", JSON.stringify({ kick: { ok: kick6.ok, t: kick6.t }, zigzag: zig6 }));
   check("6F煙突を星屑ロープで登る線が速い",
     kick6.ok && kick6.t < 2,
@@ -627,7 +629,8 @@ if (!ONLY || ONLY === "gates") {
         (liftJumpAt >= 0 && i - liftJumpAt < 12);
       const dash = !dashed && !g.grounded && cx() > 905 && g.vy > -120;
       if (dash) dashed = true;
-      step(g, { right: cx() < (dashed ? 1460 : 1475), left: dashed && cx() > 1490, jump, dash });
+      step(g, { right: cx() < (dashed ? 1460 : 1475), left: dashed && cx() > 1490, jump,
+        dash: dash || (g.grounded && h() > 400 && i % 20 === 0) });
       if (process.env.SIM_TRACE && i % 3 === 0)
         console.error("dashpilot", i, Math.round(cx()), Math.round(h()),
           Math.round(g.vx), Math.round(g.vy), g.grounded);

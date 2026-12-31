@@ -10863,8 +10863,10 @@ export function buildWorld(): Scene {
       wall(1300, F - 200, 700, "wallkick");
       wall(1454, F, 900, "wallkick");
       plat(1344, F - 860, 110, "cloud");
-      plat(1060, F - 860, 240, "cloud");
-      spring(1120, F - 860, 900, 300);
+      // 西の雲860とバネは外す (2026-12-31 第十三スライス
+      // 全体検査full): 三段+滑空の連鎖が西の雲へ届き、
+      // そこから煙突頂上へ0.4秒で渡れてロープの門が
+      // 破れていた (beam実測)。帰りは地面へ落ちて歩く
       plat(1400, F - 900, 216, "platform", true);
     } else {
       // 星屑の秘回廊 (2026-12-28 作り直し): バネ3連の
@@ -26934,6 +26936,11 @@ if ((this.save.quality === "auto" || this.normal) &&
       // なり近道の意味が消えたため、基礎は1.1秒
       // (旧1.25秒より速い)へ戻し、漕ぎの勢い0.22と
       // 乗り込んだ最初の1回の知らせは維持する
+      // 基礎1.35秒・漕ぎ0.12 (2026-12-31 第十三スライス
+      // 全体検査full): 基礎1.1・漕ぎ0.22では漕いだ
+      // リフト1.5秒が壁沿い近道1.6秒より速く、近道の
+      // 意味が消えていた。1.35/0.12でリフト1.7秒・
+      // 近道1.6秒に戻る (wallkick-sim shortcut実測)
       // 漕ぎ門 (2026-12-31 作り直し第二スライス):
       // 基礎速度を上げると近道の意味が消え、上げないと
       // 乗りっぱなし無操作が1.0秒級に残る。行程55%で
@@ -26948,7 +26955,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (this.dashPressed && this.grounded &&
             !this.countingDown() && m.p < 1) {
           m.gateOpen = true;
-          m.p = Math.min(1, m.p + 0.22);
+          m.p = Math.min(1, m.p + 0.12);
           this.burst(this.px + PW / 2, this.py + PH,
             "#ffd54f", 6, 140);
         }
@@ -26959,7 +26966,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           this.burst(this.px + PW / 2, this.py + PH,
             "#ffd54f", 8, 120);
         }
-        m.p = Math.max(m.p, Math.min(cap, m.p + dt / 1.1));
+        m.p = Math.max(m.p, Math.min(cap, m.p + dt / 1.35));
       } else {
         m.p = Math.max(0, m.p - dt / 1.0);
         if (m.p < 0.1) {

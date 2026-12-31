@@ -53,7 +53,7 @@ playGearById,
 playLeague, PUTT_TOURS, PUTT_UPGRADES, puttCalmMul, puttChargeMul,
 FISH_DEFS, FISH_SPOTS, FISH_UPGRADES, FISH_PATTERN_NAME, FISH_RARITY_NAME,
 fishCatchPts, fishConvertScore, fishFightStart, fishFightStep,
-fishHarvestMul, fishOfTier, fishParams, fishPatternAt, fishPick,
+createPauseClock, fishHarvestMul, fishOfTier, fishParams, fishPatternAt, fishPick,
 fishShardGain, fishSpotTarget, fishStreakScore, fishStreakShardBonus,
 fishUpgradeCost, FISH_SHIN_SCORE_DIVISOR, FISH_SHIN_SHARD_MUL,
 fishUpgradeText, type FishDef, type FishFight, type FishSpotDef,
@@ -1433,6 +1433,7 @@ export function PlayScreen(props: PlayScreenProps) {
         )}
         {session?.kind === "fishing" && (
           <FishingGame
+            paused={quitAsk}
             light={light} perf={perf} power={gear.power} fee={session.feeLog >= 308 ? 1e308 : Math.pow(10, session.feeLog)}
             muted={props.muted}
             fishShards={props.fishShards}
@@ -1895,6 +1896,9 @@ interface GameProps {
   perf: boolean;
   power: number;
   fee: number;
+  // cg-remake13: true while the quit confirmation is open;
+  // timed games freeze their clock instead of burning it
+  paused?: boolean;
   onFinish: (score: number, ratio: number, note: string) => void;
 }
 
@@ -1987,6 +1991,9 @@ function FishingGame(props: FishingProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
+  const pausedRef = useRef(false);
+  pausedRef.current = props.paused === true;
+  const clockRef = useRef(createPauseClock());
   const runRef = useRef(props.onFishRun);
   runRef.current = props.onFishRun;
   const parRef = useRef(par);
@@ -2172,8 +2179,9 @@ function FishingGame(props: FishingProps) {
   }, [tone]);
 
   const press = useCallback(() => {
+    if (pausedRef.current) return;
     const s = st.current;
-    const now = performance.now() / 1000;
+    const now = clockRef.current.peek(performance.now());
     ensureAudio();
     if (s.phase === "ready") {
       const fish = fishPick(spotRef.current, parRef.current.tilt, Math.random);
@@ -2206,14 +2214,11 @@ function FishingGame(props: FishingProps) {
 
   useEffect(() => {
     let raf = 0;
-    let last = performance.now();
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      const nowMs = performance.now();
-      const dt = Math.max(0, Math.min(0.05, (nowMs - last) / 1000));
-      last = nowMs;
+      const { dt, now } = clockRef.current.advance(
+        performance.now(), pausedRef.current);
       const s = st.current;
-      const now = nowMs / 1000;
       if (s.phase !== "select" && s.phase !== "choice" && !s.done) {
         s.timeLeft -= dt;
         if (s.timeLeft <= 0) {
