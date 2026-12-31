@@ -8134,23 +8134,32 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         branch = [
           sh(x0 + FORK_SHIFT + 390, 85, bw),
           sh(x0 + FORK_SHIFT + e2x, e2h, e2w),
-          // 下の道: 低い波の棚列
-          lane(860, 185, Math.round(bw * 0.95), st.kind),
-          lane(1130, 145, Math.round(bw * 0.85), st.kind),
-          lane(1400, 205, Math.round(bw * 0.95), st.kind),
-          lane(1670, 165, Math.round(bw * 0.9), st.kind),
-          lane(1940, 230, Math.round(bw * 0.95), st.kind),
-          // 真ん中の道: 素材を変えた中ほどの棚列
-          lane(995, midH, Math.round(bw * 0.9), midKind),
-          lane(1265, midH + 70, Math.round(bw * 0.82), midKind),
-          lane(1535, midH + 10, Math.round(bw * 0.9), midKind),
-          lane(1805, midH + 90, Math.round(bw * 0.88), midKind),
-          lane(2075, midH + 40, Math.round(bw * 0.92), midKind),
+          // 下の道・真ん中の道 (2026-12-31 ユーザー判定
+          // 「洞窟みたいにしろ／蟻の巣みたいにするな／
+          // 上に行くのではなく道を通っていけ」): 棚を
+          // 登る形ではなく、地続きの道を通っていく形。
+          // 棚幅を間隔270pxより広げて段差40〜60pxの
+          // 道にし、入口1本道から地面・下・真ん中・上の
+          // 4つの道に分かれて東へ広がる。各道には岩を
+          // 詰め、先にアスレと報酬があり、歩いて帰れる
+          lane(860, 185, 288, st.kind),
+          lane(1130, 145, 288, st.kind),
+          lane(1400, 205, 288, st.kind),
+          lane(1670, 165, 288, st.kind),
+          lane(1940, 230, 288, st.kind),
+          lane(995, midH, 288, midKind),
+          lane(1265, midH + 70, 288, midKind),
+          lane(1535, midH + 10, 288, midKind),
+          lane(1805, midH + 90, 288, midKind),
+          lane(2075, midH + 40, 288, midKind),
           // 上の道: その階の技で登る棚列 (先の棚が
           // 隠しコインの置き場)
-          sh(x0 + FORK_SHIFT + bx[0], bh[0], Math.round(bw * sw[0])),
-          sh(x0 + FORK_SHIFT + bx[1], bh[1], Math.round(bw * sw[1])),
-          sh(x0 + FORK_SHIFT + bx[2], bh[2], Math.round(bw * sw[2])),
+          sh(x0 + FORK_SHIFT + bx[0], bh[0],
+            Math.max(288, Math.round(bw * sw[0]))),
+          sh(x0 + FORK_SHIFT + bx[1], bh[1],
+            Math.max(288, Math.round(bw * sw[1]))),
+          sh(x0 + FORK_SHIFT + bx[2], bh[2],
+            Math.max(288, Math.round(bw * sw[2]))),
           sh(x0 + FORK_SHIFT + 1740,
             (endH[id] as [number, number, number])[index - 1] as number,
             Math.round(bw *
@@ -8277,6 +8286,24 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             return [sh2[0] + sh2[2] - 70, sh2[1], 46, 36] as
               [number, number, number, number];
           });
+        // 真ん中の道の棚の上の岩 (2026-12-31 第十六
+        // スライス): 分岐登りの再計測で最悪は1階区間4の
+        // 真ん中の道を西へ渡る区間で、同入力継続1.72秒
+        // だった。真ん中の道3枚目の東寄りに高さ46の岩を
+        // 置き、往復とも跳び越える緩急にする。着地帯
+        // (棚の西側) と跳び出し (東端) は空け、通常跳躍
+        // 187pxで両方向越えられる。報酬・帰り道は不変
+        {
+          const mid = branch[9] as ExploreShelf;
+          shelfRocks.push([mid[0] + mid[2] - 70, mid[1], 46, 36]);
+          // 各道に岩を詰める (2026-12-31 道を通る洞窟):
+          // 下の道と上の道にも東寄りの岩を置き、道の
+          // 途中でも跳び越える緩急がある形にする
+          for (const bi of [4, 13]) {
+            const rd = branch[bi] as ExploreShelf;
+            shelfRocks.push([rd[0] + rd[2] - 70, rd[1], 46, 36]);
+          }
+        }
       }
       // 洞窟化 (2026-12-30, user: 探索も真面目に洞窟
       // みたいに複雑に作れ / 密度をきつきつくらいまで /
@@ -8397,24 +8424,6 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // shelf, so the jump arc passes under it and
         // each shelf sits in its own pocket of the cave
         if (index >= 1) {
-          for (let k = 0; k + 1 < branch.length; k++) {
-            const a = branch[k] as ExploreShelf;
-            const b = branch[k + 1] as ExploreShelf;
-            // 道が3本に分かれた形 (2026-12-31) では、
-            // 下の道・真ん中の道の棚の間に天井から柱を
-            // 下ろすと上の道の跳躍弧を塞ぐ壁になる。
-            // 柱は上の道の棚の間だけに置く。高さ400以上
-            // という条件では真ん中の道 (高さ395〜485) の
-            // 柱が残り、2階区間3では柱の下端825が上の道
-            // の棚865を貫いて到達不能だった (2026-12-31
-            // 第十二スライス全階実測)。棚列の並び
-            // (入口2・下5・真ん中5・上4) で上だけに限る
-            if (k < 12) continue;
-            const gapX = Math.round((a[0] + a[2] + b[0]) / 2) - 18;
-            if (b[0] - (a[0] + a[2]) < 60) continue;
-            slabs.push([gapX, 1610,
-              Math.max(a[1], b[1]) + 360, 36]);
-          }
           // 分岐先の岩柱 (2026-12-30 分岐先密度判定):
           // 頂上棚の東は通常幅・390幅とも画面の右半分が
           // 何もない暗がりで、分岐の部屋が開けっ放しに
@@ -8452,19 +8461,6 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           // and blocked its tunnel and ground road —
           // 2026-12-30, 2F entrance / 4F・6F return stuck)
           slabs.push([sx, 1610, under, sw]);
-          // two stalactite teeth per slab, only where no
-          // shelf stands under the tooth itself
-          let teeth = 0;
-          for (const cand of [90, 230, 360]) {
-            if (teeth >= 2) break;
-            const tx = sx + cand + (v % 30);
-            if (tx + 48 > sx + sw) continue;
-            if (shelvesHere.some(([shx, , shw]) =>
-              tx + 48 > shx && tx < shx + shw)) continue;
-            slabs.push([tx, under,
-              Math.max(320, under - 120 - (v % 40)), 48]);
-            teeth++;
-          }
         }
         if (index === 0) {
           // the field entrance: one tunnel, then the fork
@@ -10528,8 +10524,15 @@ export function buildWorld(): Scene {
       // 東→西→東→西→東と変わる周回にする
       spring(1020, F, 1340);
       step(860, 220, 400);
-      step(620, 400, 300, "cloud");
-      spring(700, F - 400, 1180, 450);
+      // 雲棚と横バネは二段ジャンプのブロックから離す
+      // (2026-12-31 ユーザー写真判定「ブロックと棚と
+      // ジャンプ台も重なってる」): 旧x620の雲棚は
+      // ブロック (x664・札608〜720) を貫き、バネx700も
+      // 札に重なっていた。棚をx740・バネをx820へ東へ
+      // ずらし、札の東端720から20px空ける。下の棚
+      // (x860〜1260) と横に重なるので真上へ跳んで乗れる
+      step(740, 400, 300, "cloud");
+      spring(820, F - 400, 1180, 450);
       step(960, 500, 340);
       step(700, 580, 200);
       step(1080, 680, 240, "cloud");
@@ -17694,55 +17697,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       : kind === "outfit" ? this.save.outfit
       : this.save.weapon;
   }
-  // 星の欠片の両替 at the exchange: a deliberately steep
-  // rate both ways, so shards stay a rebirth reward first
-  // and a coin sink / source only at the margins.
-  static SHARD_BUY = 50_000_000; // coins for one shard
-  static SHARD_SELL = 8_000_000; // coins back for one shard
-  // count: 1 / 10 / 100, or -1 = 買えるだけ一気に.
-  // Flat rate, so the quote is count * rate in log10 and
-  // exactly that leaves the purse, at any purse size.
-  buyShard(count = 1): boolean {
-    if (!this.rebirthUnlocked()) return false;
-    if (this.shopLocked()) return false;
-    const rateLog = Math.log10(Game.SHARD_BUY);
-    const purseLog = this.purseLog10();
-    const maxLog = purseLog - rateLog;
-    const max = maxLog < 0 ? 0
-      : maxLog > 300 ? 1e300 : Math.floor(Math.pow(10, maxLog));
-    const n = count < 0 ? max : Math.min(Math.floor(count), max);
-    if (!(n >= 1)) {
-      this.toast("星の欠片を買うコインが足りない");
-      return false;
-    }
-    const totalLog = rateLog + Math.log10(n);
-    this.spendLog(totalLog);
-    this.save.shards += n;
-    this.save.totalShards += n;
-    this.toast(`星の欠片を${fmtNum(n)}個買った（合計${fmtLog10(totalLog)}枚）`);
-    this.sfx("buy");
-    this.dirty();
-    this.emitHud();
-    return true;
-  }
-  sellShard(count = 1): boolean {
-    if (!this.rebirthUnlocked()) return false;
-    if (this.shopLocked()) return false;
-    const n = count < 0 ? this.save.shards
-      : Math.min(Math.floor(count), this.save.shards);
-    if (!(n >= 1)) {
-      this.toast("売れる星の欠片がない");
-      return false;
-    }
-    this.save.shards -= n;
-    const totalLog = Math.log10(Game.SHARD_SELL) + Math.log10(n);
-    this.earnCoinsLog10(totalLog);
-    this.toast(`星の欠片${fmtNum(n)}個を売って${fmtLog10(totalLog)}枚になった`);
-    this.sfx("buy");
-    this.dirty();
-    this.emitHud();
-    return true;
-  }
   // PvP arsenal: weapons bought with coins, equipped at
   // once, strengthenable forever (+10% damage a level).
   // The arsenal survives rebirth like the rest of the gear.
@@ -18082,16 +18036,6 @@ if ((this.save.quality === "auto" || this.normal) &&
         (this.save.unit[String(id)] ?? 0) + 10;
     }
     this.toast("[開発] 印を全部ゲット・全階の報酬刻印段階+10");
-    this.sfx("buy");
-    this.dirty();
-    this.emitHud();
-  }
-  cheatShards() {
-    this.save.rebirthUnlockedEver = true;
-    this.save.shards += 100;
-    this.save.totalShards += 100;
-    this.save.altarLv += 1;
-    this.toast("[開発] 星の欠片+100・星屑の祭壇段階+1");
     this.sfx("buy");
     this.dirty();
     this.emitHud();
@@ -35192,6 +35136,23 @@ if ((this.save.quality === "auto" || this.normal) &&
           w: pw, h: 52 * scale, weight: phone ? 120 : 60,
         });
       }
+      // 地形・棚も避ける (2026-12-31 ユーザー写真判定
+      // 「どう見ても重なってる」): 翡翠の回廊で二段
+      // ジャンプの説明札が東の登り棚と画面中央に重なって
+      // いた。避ける対象が狐・HUD・札・扉だけでは棚の
+      // 上に札が乗る。見えている薄い地形 (棚・足場・
+      // 岩) を避ける対象に加える。地面のような巨大な
+      // 矩形は入れない (札の置き場が全て塞がるため)。
+      for (const sol of this.scene.solids) {
+        if (sol.h > 140 || sol.w < 40) continue;
+        const sx = (sol.x - this.camX) * scale;
+        const sy = (sol.y - this.camY) * scale;
+        const sw = sol.w * scale, sh = sol.h * scale;
+        if (sx + sw < 0 || sx > cssW || sy + sh < 0 || sy > cssH)
+          continue;
+        avoid.push({ x: sx, y: sy, w: sw, h: sh,
+          weight: phone ? 120 : 90 });
+      }
       // score tiers: fox overlap first (the fox is never
       // the price of a clear tag), counted overlap second,
       // distance to the block last. The 4px inflation
@@ -35210,7 +35171,9 @@ if ((this.save.quality === "auto" || this.normal) &&
             : [330, 348, 374, 306, 270, 234])
             .map((w) => Math.min(w, cssW - 16))
             .filter((w) => w >= 196))]
-        : [384];
+        // 通常幅も幅候補を持つ: 384px固定では棚と札の
+        // 間の空きに収まらず重なっていた (2026-12-31)
+        : [384, 344, 304, 264];
       let best: {
         layout: BubbleLayout; x: number; y: number; score: Score;
       } | null = null;
@@ -35237,15 +35200,22 @@ if ((this.save.quality === "auto" || this.normal) &&
           // centre; a distant block card is the cheaper
           // cover when the only edge spot crosses one.
           // Normal widths keep the old scoring untouched.
-          if (phone) {
+          {
             const cox = Math.min(x + candBw, cssW * 0.75) -
               Math.max(x, cssW * 0.25);
             const coy = Math.min(y + candBh, cssH * 0.75) -
               Math.max(y, cssH * 0.25);
-            if (cox > 0 && coy > 0) census += cox * coy * 320;
-            // and a smaller bubble beats a larger one when
-            // both sit equally clear (folded header wraps)
-            census += candBw * candBh * 2;
+            // 通常幅でも画面中央を塞がない (2026-12-31
+            // ユーザー写真判定)。重みはHUD (80) より下、
+            // 地形 (90) より下に置き、中央回避のために
+            // HUDや棚へ重なる形にはしない
+            if (cox > 0 && coy > 0)
+              census += cox * coy * (phone ? 320 : 40);
+            if (phone) {
+              // and a smaller bubble beats a larger one when
+              // both sit equally clear (folded header wraps)
+              census += candBw * candBh * 2;
+            }
           }
           return [foxArea, census,
             Math.hypot(x + candBw / 2 - blockSx, y + candBh / 2 - blockSy)];
