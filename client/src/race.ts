@@ -471,7 +471,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     grip: 1.04,
     limitMul: 0.973,
     theme: {
-      sky: ["#2f6fb4", "#6fa8d8", "#bcd9ea", "#eaf3ee"], sun: "#fff3c4",
+      sky: ["#2f6fb4", "#6fa8d8", "#a9c9de", "#cfe3d8"], sun: "#fff3c4",
       mountainFar: "#7ba3ba", mountainNear: "#4a7055",
       ground: ["#4f9757", "#45854d"], road: ["#4c4f52", "#44474a"],
       fog: "#c3d9e4", water: "#2f86b8",
@@ -495,7 +495,7 @@ const TRACK_LAYOUTS: Record<string, TrackLayout> = {
     shape: { radii: [1, 1, 0.881, 1.008, 0.873, 1.042, 0.915, 0.983, 1.06, 0.923, 1.008, 0.889, 1.026, 0.958, 1.051, 0.983, 0.906, 1.017, 0.932, 1.042, 0.966, 0.898, 1.008, 1], rx: 280, rz: 240 },
     grip: 0.86,
     theme: {
-      sky: ["#6f9cc4", "#a3c2da", "#d7e7f2", "#eef5f9"], sun: "#ffffff",
+      sky: ["#6f9cc4", "#a3c2da", "#c2d9ea", "#d7e8f2"], sun: "#ffffff",
       mountainFar: "#90aec6", mountainNear: "#5d7f9c",
       ground: ["#e8f1f6", "#d9e8f1"], road: ["#5d6670", "#525a63"],
       fog: "#d3e4ef", water: "#8fc3dd",
