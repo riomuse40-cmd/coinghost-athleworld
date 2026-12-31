@@ -8127,7 +8127,15 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         // 下りて歩いて帰れる。難しさの表示はない。
         const midKind: ExploreShelf[3] = st.kind === "ice"
           ? "cloud" : st.kind === "cloud" ? "platform" : "cloud";
-        const midH = Math.min(400, bh[0] - 190);
+        // 真ん中の道の下限 (2026-12-31 第十七スライス実画面
+        // 判定): 区間4は上の道1枚目が低く、真ん中の道が
+        // 下の道の棚に5〜35pxまで寄って二重棚に見え、狐が
+        // 下の道に立つと頭が真ん中の棚に触れた (3F・7F区間4
+        // は間隔5px)。真ん中の道は320pxより下げず、下の道
+        // (最高230px) と90px以上離して3本の道として読める
+        // 高さに置く。入口2枚目 (最高265px) からも下の道
+        // からも通常跳躍で届く
+        const midH = Math.max(320, Math.min(400, bh[0] - 190));
         const lane = (x: number, h: number, w: number,
           kind: ExploreShelf[3]): ExploreShelf =>
           [x0 + FORK_SHIFT + x, h, w, kind];
@@ -10119,8 +10127,15 @@ export function buildWorld(): Scene {
         patrol(S + midEnd[0], F - (midEnd[1] + 170), 0, -130,
           200, 2.6, sec.index * 0.31);
         const mid = sec.branch[2] as ExploreShelf;
-        patrol(S + mid[0], F - (mid[1] + 150), 260, 0, 220,
-          2.8, sec.index * 0.23);
+        // 真ん中の道を320pxまで上げた区間では、下の道の
+        // 上335pxの渡し雲が真ん中の棚の15px上に重なって
+        // 意味のない地形になるため置かない (真ん中の道
+        // そのものがその高さの道になった)。もとから
+        // 真ん中が高い区間では下の道から真ん中への
+        // 踏み石として残す
+        if ((sec.branch[7] as ExploreShelf)[1] > 320)
+          patrol(S + mid[0], F - (mid[1] + 150), 260, 0, 220,
+            2.8, sec.index * 0.23);
         spring(S + sec.x1 - 420, F, 1050, 340);
       }
     }
