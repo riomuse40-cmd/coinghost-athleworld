@@ -26718,15 +26718,17 @@ if ((this.save.quality === "auto" || this.normal) &&
       // 戻りなので待ちではないが1.0秒へ寄せる
       // 再計測 (2026-12-31): 全階周回で最悪の無操作は
       // なお5Fリフト乗りっぱなし1.13秒・4F1.08秒。
-      // 基礎の上昇を0.9秒へ、漕ぎの勢いを0.22へ上げ、
-      // 乗り込んだ最初の1回だけ漕ぎ方を知らせる
-      // (案内文だけでは遊び中に気づけない実測のため)
+      // 基礎の上昇を0.9秒へ上げたが、4F壁沿い近道
+      // (ロープ・空中技1.6秒)よりリフト(1.5秒)が速く
+      // なり近道の意味が消えたため、基礎は1.1秒
+      // (旧1.25秒より速い)へ戻し、漕ぎの勢い0.22と
+      // 乗り込んだ最初の1回の知らせは維持する
       if (this.standingMover === m) {
         if (!this.liftPumpHintShown && m.p < 0.5) {
           this.liftPumpHintShown = true;
           this.toast("リフトはダッシュ（Shiftキー／ダッシュボタン）を押すたび漕いで速く上がる");
         }
-        m.p = Math.min(1, m.p + dt / 0.9);
+        m.p = Math.min(1, m.p + dt / 1.1);
         if (this.dashPressed && this.grounded &&
             !this.countingDown() && m.p < 1) {
           m.p = Math.min(1, m.p + 0.22);
