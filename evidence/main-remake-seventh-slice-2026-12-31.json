@@ -16,7 +16,7 @@
   "core_main": "PASS 0.192s (python3 run-checks.py core --category main --changed sim/main-remake-seventh-slice-2026-12-31-sim.ts。本体コード未変更のため経済・導線・価格simは前回結果再利用)。fullは実行していない",
   "related_sims": "main-remake-seventh-slice ALL PASS"
  },
- "push": "本体コードは変更していない (撮影用一時パネルは削除して元に戻した) ため配信JSは不変。simと証拠ファイルのみMy Dev Tools経由で公開pushする",
+ "push": "本体コードは変更していない (撮影用一時パネルは削除して元に戻した) ため配信JSは index-6w6gkja2.js のまま不変。simと証拠のみMy Dev Tools経由で公開push 600ead1 (app.db・deploy/.env除外、blob SHA全一致)。トップ200・/healthz 200 ok:trueを実物確認",
  "scoring": "採点しない。全カテゴリ100点は名乗らない",
  "unverified_manual": [
   "実セーブそのもの",
