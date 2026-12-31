@@ -413,6 +413,7 @@ export interface SkinDef {
   // duel performance carried by the character itself:
   // extra max HP, attack +% and damage taken -%
   duel: { hp: number; atk: number; def: number };
+  season?: SeasonId;
 }
 
 // Skins are bought with coins in the shop. Each one
@@ -429,20 +430,20 @@ export interface SkinDef {
 export type SeasonId = "christmas" | "halloween" | "newyear" | "sakura";
 export const SEASON_LABEL: Record<SeasonId, string> = {
   christmas: "クリスマスの期間限定", halloween: "南瓜夜の期間限定",
-  newyear: "新春の期間限定", sakura: "桜の期間限定",
+  newyear: "新年の期間限定", sakura: "桜の期間限定",
 };
 // Short badge for the shop cards: the full label at
 // 11.5px is wider than a 390px card (~101px) and spilled
 // over the neighbouring card (measured 2026-12-28).
 export const SEASON_BADGE: Record<SeasonId, string> = {
   christmas: "クリスマス限定", halloween: "南瓜夜限定",
-  newyear: "新春限定", sakura: "桜限定",
+  newyear: "新年限定", sakura: "桜限定",
 };
 export function seasonOf(date: Date): SeasonId | null {
   const m = date.getMonth() + 1, d = date.getDate();
   if (m === 12 && d >= 20 && d <= 26) return "christmas";
   if (m === 10 && d >= 25) return "halloween";
-  if (m === 1 && d <= 7) return "newyear";
+  if ((m === 12 && d === 31) || (m === 1 && d <= 7)) return "newyear";
   if ((m === 3 && d >= 25) || (m === 4 && d <= 10)) return "sakura";
   return null;
 }
@@ -465,7 +466,9 @@ export function seasonWindow(date: Date):
   const season = seasonOf(date);
   if (!season) return null;
   const [endMonth, endDay] = SEASON_END[season];
-  const end = new Date(date.getFullYear(), endMonth - 1, endDay);
+  const end = new Date(
+    date.getFullYear() + (endMonth < date.getMonth() + 1 ? 1 : 0),
+    endMonth - 1, endDay);
   const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const daysLeft = Math.round((end.getTime() - today.getTime()) / 86400000) + 1;
   return { season, endMonth, endDay, daysLeft };
@@ -713,6 +716,17 @@ export const SKINS: SkinDef[] = [
     outline: "#54357d", cheek: "#ffabbb", price: 950000,
     stats: { speed: 5, jump: 9, coin: 4 },
     duel: { hp: 8, atk: 8, def: 4 } },
+  // 新年の期間限定スキン (2026-12-31 user: 新年の
+  // スキンなどを準備、名前は普通に「新年」): 紅白の
+  // うさぎ。価格と性能は既存の期間限定帯 (服装880万・
+  // ペット770万) の少し上、通常上位スキンより下
+  { id: "akashirousagi", name: "新年のうさぎ",
+    desc: "新年の紅白マフラーの白うさぎ", ear: "rabbit",
+    body: "#fff8f2", dark: "#e8b4a0", cream: "#ffffff",
+    accent: "#c62828", outline: "#8e3a2b", cheek: "#ff8a80",
+    price: 9800000,
+    stats: { speed: 5, jump: 5, coin: 16 },
+    duel: { hp: 20, atk: 8, def: 8 }, season: "newyear" },
 ];
 
 // 星屑グランプリ performance per character. Every
@@ -775,6 +789,7 @@ const RACE_STATS: Record<string, RaceStats> = {
   yuuyakekirin: { topSpeed: 1.026, accel: 1.0, handling: 1.02, weight: 1.22, size: 1.14, dirt: 1.1, glide: 1.12 },
   midorigame: { topSpeed: 1.006, accel: 0.94, handling: 0.97, weight: 1.6, size: 1.06, dirt: 1.28, glide: 0.9 },
   hoshiusagi: { topSpeed: 1.012, accel: 1.12, handling: 1.13, weight: 0.8, size: 0.95, dirt: 0.96, glide: 1.14 },
+  akashirousagi: { topSpeed: 1.018, accel: 1.12, handling: 1.12, weight: 0.82, size: 0.96, dirt: 0.98, glide: 1.13 },
 };
 export function raceStatsOf(skin: SkinDef): RaceStats {
   const fixed = RACE_STATS[skin.id];
@@ -1185,7 +1200,7 @@ export const PETS: PetDef[] = [
     stats: { speed: 5, jump: 3, coin: 8 }, season: "christmas" },
   { id: "kabocha-koumori", name: "こうもり", desc: "南瓜色の羽の子こうもり", price: 7700000,
     stats: { speed: 7, jump: 2, coin: 6 }, season: "halloween" },
-  { id: "kagamimochi-usagi", name: "かがみもちうさぎ", desc: "鏡餅みたいに丸い白うさぎ", price: 7700000,
+  { id: "kagamimochi-usagi", name: "新年のかがみもちうさぎ", desc: "新年の鏡餅みたいに丸い白うさぎ", price: 7700000,
     stats: { speed: 3, jump: 4, coin: 9 }, season: "newyear" },
   { id: "sakura-koneko", name: "さくらこねこ", desc: "花びら模様の子猫", price: 7700000,
     stats: { speed: 6, jump: 3, coin: 7 }, season: "sakura" },
@@ -1282,6 +1297,10 @@ export const HATS: WardrobeDef[] = [
   { id: "seiya-boshi", name: "クリスマスの三角帽", desc: "星飾りの赤い三角帽", price: 6600000,
     main: "#c62828", accent: "#fff8e1", stats: { speed: 3, jump: 3, coin: 10 },
     season: "christmas" },
+  { id: "shinnen-mochi", name: "新年の鏡餅の帽子",
+    desc: "みかんをのせた鏡餅の帽子", price: 6600000,
+    main: "#fff8f2", accent: "#fb8c00",
+    stats: { speed: 3, jump: 4, coin: 11 }, season: "newyear" },
   { id: "ginga-kanmuri", name: "銀河の冠", desc: "銀河の渦を戴く冠", price: 300000000,
     main: "#311b4d", accent: "#ea80fc", stats: { speed: 6, jump: 5, coin: 22 } },
 ];
@@ -1320,7 +1339,7 @@ export const OUTFITS: WardrobeDef[] = [
   { id: "kabocha-yakaifuku", name: "南瓜の夜会服", desc: "南瓜色と黒の夜会服", price: 8800000,
     main: "#e65100", accent: "#311b4d", stats: { speed: 6, jump: 2, coin: 12 },
     season: "halloween" },
-  { id: "hatsuhinode-haregi", name: "初日の出の晴れ着", desc: "朝焼け色の晴れ着", price: 8800000,
+  { id: "hatsuhinode-haregi", name: "新年の晴れ着", desc: "朝焼け色の新年の晴れ着", price: 8800000,
     main: "#f9a825", accent: "#c62828", stats: { speed: 3, jump: 4, coin: 15 },
     season: "newyear" },
   { id: "sakura-haregi", name: "桜吹雪の晴れ着", desc: "花びらが舞う桜色の晴れ着", price: 8800000,
@@ -2426,7 +2445,7 @@ export const WEAPONS: WeaponDef[] = [
     price: 25000000, dmg: 40, cd: 0.95, pellets: 1, spread: 0, speed: 1100,
     range: 700, splash: 96, knock: 380, slow: 0, color: "#e65100", glow: "#ffe0b2",
     season: "halloween" },
-  { id: "hamaya-yumi", name: "魔除けの弓", desc: "まっすぐ速い破魔の矢",
+  { id: "hamaya-yumi", name: "新年の弓", desc: "まっすぐ速い新年の矢",
     price: 25000000, dmg: 30, cd: 0.62, pellets: 1, spread: 0, speed: 1750,
     range: 980, splash: 0, knock: 220, slow: 0.5, color: "#f9a825", glow: "#fff8e1",
     season: "newyear" },
@@ -2536,7 +2555,7 @@ const WEAPON_MOTION_ROWS: Record<string, WeaponMotionRow> = {
   ginga: ["銀河渦構え", 0.44, 0.1, 2.0, 0.3, 0.46, 1.35, -0.28, 0.66, 0.54, 0.4, 0.48, 1.55, 0.36, 3, 1.25, 0.45, 1, 3, 2, 2],
   "seiya-suzu": ["鈴振り構え", 0.12, 0.06, 3.6, 0.12, 0.2, 2.1, -0.12, 0.4, 0.26, 0.08, 0.22, 0.95, 0.18, 4, 0.95, 0.19, 1, 0, 3, 1],
   "kabocha-tane": ["南瓜担ぎ構え", 0.3, 0.08, 2.2, 0.22, 0.34, 1.6, -0.18, 0.52, 0.38, 0.14, 0.34, 1.3, 0.1, 2, 1.05, 0.29, 0, 3, 0, 2],
-  "hamaya-yumi": ["破魔矢引き構え", -0.1, 0.03, 1.9, -0.16, -0.12, 2.7, -0.18, 0.44, 0.3, 0.12, 0.3, 0.85, 0.24, 3, 0.9, 0.37, 1, 0, 1, 0],
+  "hamaya-yumi": ["新年の矢引き構え", -0.1, 0.03, 1.9, -0.16, -0.12, 2.7, -0.18, 0.44, 0.3, 0.12, 0.3, 0.85, 0.24, 3, 0.9, 0.37, 1, 0, 1, 0],
   "hanafubuki-ougi": ["花扇開き構え", -0.24, 0.055, 3.2, -0.2, -0.15, 2.5, -0.15, 0.46, 0.32, 0.16, 0.26, 0.8, 0.26, 4, 1.0, 0.11, 1, 0, 4, 3],
   shuuen: ["終焉静止構え", 0.02, 0.01, 0.9, 0.0, 0.02, 4.2, -0.3, 0.72, 0.6, 0.5, 0.55, 1.7, 0.44, 1, 0.65, 0.49, 0, 2, 4, 4],
   bokken: ["正眼の構え", 0.1, 0.04, 2.9, 0.08, 0.14, 2.3, -0.14, 0.34, 0.22, 0, 0.18, 0.6, 0, 3, 0.85, 0.01, 0, 0, 0, 0],
@@ -7722,6 +7741,14 @@ export interface ExploreSectionDef {
   // plain 187px jump clears them both ways, the fork,
   // ceiling and technique gate are untouched.
   hurdles: [number, number, number][];
+  // 棚の上の岩 (2026-12-31 作り直し第二スライス):
+  // [x, 棚上面h, 岩高さ, w] — 区間1の接近棚2枚目と
+  // 4枚目の東寄りに立つ小岩。帰りは棚から棚へ西へ
+  // 下るだけの同入力継続が1F2.18秒・3F2.13秒残って
+  // いたので、棚の上でも跳ぶ緩急を入れる。登りでも
+  // 同じ岩を跳び越えて次の棚へ進む形で、棚の高さと
+  // 技の壁は不変。岩の上から次の棚へは通常跳躍で届く
+  shelfRocks: [number, number, number, number][];
   deadEnd: ExploreShelf[];
   returnLane: ExploreShelf[];
   steps: [number, number, number][];
@@ -7799,6 +7826,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
       let branch: ExploreShelf[] = [];
       let fork: [number, number, number][] = [];
       let hurdles: [number, number, number][] = [];
+      let shelfRocks: [number, number, number, number][] = [];
       let cave: [number, number, number, number][] = [];
       let deadEnd: ExploreShelf[] = [];
       let returnLane: ExploreShelf[] = [];
@@ -7931,6 +7959,33 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
             sh(930 + FORK_SHIFT, ap[1], bw),
             sh(1200 + FORK_SHIFT, ap[2], Math.round(bw * 0.8)),
           ];
+          // 棚の上の岩: 2枚目と4枚目の東寄り。登りは
+          // 棚へ着地して東へ走り岩を跳んで次の棚へ、
+          // 帰りは上の棚から下りてすぐ岩を跳ぶ。着地帯
+          // (棚の西側) と次の棚への跳び出し (東端) は
+          // 空ける。高さ46は通常跳躍187の範囲で、岩の
+          // 上に立っても技の壁は越えられない (棚は
+          // h230以下、壁は3600で遠い)
+          shelfRocks = [branch[1], branch[3]].map((s) => {
+            const sh2 = s as ExploreShelf;
+            return [sh2[0] + sh2[2] - 70, sh2[1], 46, 36] as
+              [number, number, number, number];
+          });
+          // 技の壁の前後の地面の岩: 台座から西へ下りた
+          // 地面 (1F帰り同入力1.67秒) と、台座の東の
+          // 地面 (3F帰り1.87秒) が平らな押しっぱなしに
+          // 残っていた。西の岩は壁の200px以上西で、
+          // 岩の上から通常跳躍・対象技なしでは台座へ
+          // 届かない高さ (壁300〜820に対し岩74〜85)。
+          // 東の岩は台座と武器台座の間で、往復とも跳ぶ
+          // 3Fはダッシュ門の助走路なので西の岩を
+          // 助走の西へずらす (門の手前にあると
+          // ダッシュの跳び出しが岩に当たって届かない)
+          shelfRocks.push(
+            [id === 3 ? 3180 : 3360 + ((id * 17) % 30), 0,
+              74 + ((id * 7) % 12), 44],
+            [4160 + ((id * 13) % 30), 0, 80 + ((id * 11) % 12), 44],
+          );
           // 台座の先の下り棚は置かない (2026-12-27
           // 無駄地形検査): 地面の道がそのまま東へ続くので、
           // 下り棚は地面と重なる無駄な地形だった。
@@ -8486,7 +8541,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
         mid: [x0 + 2400, st.high],
         reward,
         returnTo: [x0 + FORK_SHIFT + 300, 140],
-        branch, fork, hurdles, cave, deadEnd, returnLane, steps, movers,
+        branch, fork, hurdles, shelfRocks, cave, deadEnd, returnLane, steps, movers,
       });
     }
   }
@@ -9045,6 +9100,13 @@ interface Mover {
   // is part of the athletic, and they carry whoever stands on
   // them, player or CPU fighter alike.
   route?: string; // 正規ルートの用途 (棚と同じ)
+  // 漕ぎ門 (2026-12-31 作り直し第二スライス): リフトは
+  // 行程の55%で一度止まり、ダッシュキーで漕ぐと門が
+  // 開いて最後まで上がる。乗りっぱなしの無操作搬送を
+  // 1.0秒級から0.6秒級へ切り、途中で必ず1回操作が
+  // 入る形にする。漕ぎながら乗れば門は開いたまま止まらない
+  gateOpen?: boolean;
+  gateToastShown?: boolean;
   patrol?: boolean;
   arena?: boolean; // duel-map geometry, swapped as one set
   phase?: number; // seconds offset into the patrol cycle
@@ -10005,6 +10067,13 @@ export function buildWorld(): Scene {
       for (const [x, h, w] of sec.hurdles)
         solids.push({
           x: S + x, y: F - h, w, h, kind: "brick",
+          route: "探索",
+        });
+      // 棚の上の岩: small rocks standing on the approach
+      // shelves, jumped both ways (see shelfRocks)
+      for (const [x, baseH, h, w] of sec.shelfRocks)
+        solids.push({
+          x: S + x, y: F - baseH - h, w, h, kind: "brick",
           route: "探索",
         });
       // 洞窟の岩: ceiling, hanging pillars, chamber walls
@@ -13809,6 +13878,11 @@ private bubbleCache: {
         left = cx > 1500 && this.vx > -70;
         right = cx < 1440 && this.vx < 70;
       }
+      // 漕ぎ門: 門で止まったらダッシュを1回漕いで開ける
+      if (this.standingMover && this.grounded &&
+          !this.standingMover.gateOpen &&
+          this.standingMover.p > 0.4)
+        dash = a.stepIdx % 2 === 0;
     }
     if (a.rel > 0) jump = false;
     a.held = jump;
@@ -13850,6 +13924,11 @@ private bubbleCache: {
         left = cx > 942 && this.vx > -60;
         right = cx < 928 && this.vx < 60;
       }
+      // 漕ぎ門: 門で止まったらダッシュを1回漕いで開ける
+      if (this.standingMover && this.grounded &&
+          !this.standingMover.gateOpen &&
+          this.standingMover.p > 0.4)
+        dash = a.stepIdx % 2 === 0;
     } else if (a.sub === 1) {
       // hop west onto the cloud 800..880 at 960
       if (this.grounded && h > 930 && cx < 900) a.sub = 2;
@@ -15949,7 +16028,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // effects, hats, outfits, weapons (shop, exploration
     // pedestals and gamble drops) and emotes.
     const buyable: [string[], { id: string }[]][] = [
-      [this.save.ownedSkins, SKINS],
+      [this.save.ownedSkins, SKINS.filter((d) => !d.season)],
       [this.save.ownedPets, PETS.filter((d) => !d.season)],
       [this.save.ownedEffects, EFFECTS.filter((e) => !e.secret)],
       [this.save.ownedHats, HATS.filter((d) => !d.season)],
@@ -16014,6 +16093,10 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (viaRace ? this.inMatch() || this.purchaseBlocked : this.shopLocked()) return false;
     const def = SKINS.find((sk) => sk.id === id);
     if (!def) return false;
+    if (this.seasonClosed(def) && !this.save.ownedSkins.includes(id)) {
+      this.toast(`期間限定の品は${SEASON_LABEL[def.season as SeasonId]}にだけ並ぶ`);
+      return false;
+    }
     if (this.save.ownedSkins.includes(id)) {
       this.setSkin(id, viaRace);
       return true;
@@ -26773,19 +26856,39 @@ if ((this.save.quality === "auto" || this.normal) &&
       // なり近道の意味が消えたため、基礎は1.1秒
       // (旧1.25秒より速い)へ戻し、漕ぎの勢い0.22と
       // 乗り込んだ最初の1回の知らせは維持する
+      // 漕ぎ門 (2026-12-31 作り直し第二スライス):
+      // 基礎速度を上げると近道の意味が消え、上げないと
+      // 乗りっぱなし無操作が1.0秒級に残る。行程55%で
+      // 一度止めて漕ぎを1回入れさせる形に作り替え、
+      // 無操作搬送は0.6秒級で切れ、合計時間と近道との
+      // 関係は変えない。漕ぎながら乗る狐は門で止まらない
       if (this.standingMover === m) {
         if (!this.liftPumpHintShown && m.p < 0.5) {
           this.liftPumpHintShown = true;
           this.toast("リフトはダッシュ（Shiftキー／ダッシュボタン）を押すたび漕いで速く上がる");
         }
-        m.p = Math.min(1, m.p + dt / 1.1);
         if (this.dashPressed && this.grounded &&
             !this.countingDown() && m.p < 1) {
+          m.gateOpen = true;
           m.p = Math.min(1, m.p + 0.22);
           this.burst(this.px + PW / 2, this.py + PH,
             "#ffd54f", 6, 140);
         }
-      } else m.p = Math.max(0, m.p - dt / 1.0);
+        const cap = m.gateOpen ? 1 : 0.55;
+        if (m.p >= cap && !m.gateOpen && !m.gateToastShown) {
+          m.gateToastShown = true;
+          this.toast("リフトが止まった。ダッシュ（Shiftキー／ダッシュボタン）を押して漕ぐとまた上がる");
+          this.burst(this.px + PW / 2, this.py + PH,
+            "#ffd54f", 8, 120);
+        }
+        m.p = Math.max(m.p, Math.min(cap, m.p + dt / 1.1));
+      } else {
+        m.p = Math.max(0, m.p - dt / 1.0);
+        if (m.p < 0.1) {
+          m.gateOpen = false;
+          m.gateToastShown = false;
+        }
+      }
       const eased = m.p * m.p * (3 - 2 * m.p);
       m.cx = m.x0 + m.dx * eased;
       m.cy = m.y0 + m.dy * eased;
@@ -40563,8 +40666,20 @@ if ((this.save.quality === "auto" || this.normal) &&
           for (const [fx, fy] of [[-8, 4], [8, 8], [-5, 10]] as const)
             star4(ctx, fx, fy, 3);
         } else if (outfit.id === "hatsuhinode-haregi") {
+          // 新年の晴れ着: red sunrise disc with gold rays
+          // over the belt, white hem already drawn above
+          ctx.strokeStyle = "#ffd54f";
+          ctx.lineWidth = 1.8;
+          for (let k = 0; k < 7; k++) {
+            const a = Math.PI * (0.08 + k * 0.14);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 6.4, 5 - Math.sin(a) * 6.4);
+            ctx.lineTo(Math.cos(a) * 9.6, 5 - Math.sin(a) * 9.6);
+            ctx.stroke();
+          }
           ctx.fillStyle = outfit.accent;
-          ctx.beginPath(); ctx.arc(0, 5, 4.4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, 5, 4.6, 0, Math.PI * 2); ctx.fill();
+          outline(1.2);
         } else {
           ctx.fillStyle = outfit.accent;
           star4(ctx, -8, 5, 3.4);
@@ -40812,6 +40927,46 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fill(); outline(1.5);
       ctx.fillStyle = "#ffd93b";
       star4(ctx, -2, -13, 4.6);
+    } else if (hat.id === "shinnen-mochi") {
+      // 新年の鏡餅の帽子: two stacked mochi rounds on a
+      // red-white cord, a mikan with a leaf on top. The
+      // base sits on the forehead like the other brims so
+      // the face stays clear in every pose; the mikan
+      // bobs a little with the run when not flat.
+      const bob = this.flat ? 0 : Math.sin(this.time * 7) * 0.9;
+      ctx.beginPath();
+      ctx.ellipse(0, -2, 14.5, 6.4, 0, 0, Math.PI * 2);
+      ctx.fill(); outline(1.7);
+      ctx.beginPath();
+      ctx.ellipse(0, -10.5, 10.5, 5.6, 0, 0, Math.PI * 2);
+      ctx.fill(); outline(1.7);
+      ctx.strokeStyle = "#c62828";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-13, -5.4);
+      ctx.quadraticCurveTo(0, -1.8, 13, -5.4);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-13, -4.2);
+      ctx.quadraticCurveTo(0, -0.6, 13, -4.2);
+      ctx.stroke();
+      ctx.fillStyle = hat.accent;
+      ctx.beginPath();
+      ctx.arc(0, -18.6 + bob, 5.2, 0, Math.PI * 2);
+      ctx.fill(); outline(1.5);
+      ctx.fillStyle = "#2e7d32";
+      ctx.beginPath();
+      ctx.ellipse(3.4, -23 + bob, 4.2, 2, -0.5, 0, Math.PI * 2);
+      ctx.fill(); outline(1.1);
+      if (!this.flat) {
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.beginPath();
+        ctx.arc(-1.8, -20.4 + bob, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        star4(ctx, 9, -14, 2.6);
+      }
     } else if (hat.id === "ginga-kanmuri") {
       ctx.beginPath();
       ctx.moveTo(-12, 3);
@@ -42331,7 +42486,16 @@ export function drawIcon(
           star4(ctx, -7.5, -1, 3);
           star4(ctx, 7.5, -1, 3);
         } else if (id === "hatsuhinode-haregi") {
-          circle(0, -3, 4, o.accent);
+          ctx.strokeStyle = "#ffd54f";
+          ctx.lineWidth = 1.7;
+          for (let k = 0; k < 7; k++) {
+            const a = Math.PI * (0.08 + k * 0.14);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 5.8, -3 - Math.sin(a) * 5.8);
+            ctx.lineTo(Math.cos(a) * 8.8, -3 - Math.sin(a) * 8.8);
+            ctx.stroke();
+          }
+          circle(0, -3, 4.2, o.accent);
         } else {
           ctx.fillStyle = o.accent;
           star4(ctx, -7.5, -2, 3.2);

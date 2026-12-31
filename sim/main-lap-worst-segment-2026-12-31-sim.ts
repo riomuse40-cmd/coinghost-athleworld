@@ -124,15 +124,25 @@ function lift(id: number, pump: boolean): Trace {
     Math.abs(x.x0 - OFF(id) - (id === 4 ? 1390 : 860)) < 4);
   g.px = mv.x0 + mv.w / 2 - 17; g.py = mv.y0 - 44;
   const m = new Meter();
-  let done = false, boarded = false;
+  let done = false, boarded = false, still = 0, prevP = mv.p;
   for (let i = 0; i < 60 * 20; i++) {
     if (g.standingMover === mv) boarded = true;
     if (boarded && g.grounded &&
         (mv.p >= 1 || H(g, id) >= (id === 4 ? 730 : 880))) {
       done = true; break;
     }
+    // 漕ぎ門 (2026-12-31 作り直し第二スライス): 乗りっ
+    // ぱなしは行程55%で止まる。止まったリフトの上に
+    // 立つ時間は搬送ではないので carried から除き、
+    // 門で止まったら計測を終える
+    if (boarded && !pump && mv.p >= 0.55 && mv.p === prevP) {
+      if (++still > 5) break;
+    } else still = 0;
     const inp = { dash: pump && boarded && i % 6 < 3 };
     m.tick(g, inp);
+    if (g.standingMover === mv && mv.p === prevP && m.carried > 0)
+      m.carried--;
+    prevP = mv.p;
     step(g, inp);
   }
   return m.out(done);
@@ -280,9 +290,11 @@ check("全階入口の平地を実キーで抜けられる",
   runways.every((k) => t[k]?.done),
   runways.map((k) => `${k}=${t[k]?.sec}s/mono${t[k]?.mono}`)
     .join(" "));
+// 漕ぎ門の後は乗りっぱなしでは頂上へ着かず、無操作搬送は
+// 0.7秒以下で切れる。漕げば速く頂上へ着く
 const liftOk = (idle: Trace, pump: Trace) =>
-  idle.done && pump.done && idle.carried <= 0.9 &&
-  pump.sec <= 0.4 && pump.sec < idle.sec && pump.presses >= 3;
+  !idle.done && pump.done && idle.carried <= 0.7 &&
+  pump.sec <= 0.4 && pump.presses >= 3;
 check("5Fリフト: 乗りっぱなし無操作が旧1.13秒から短縮",
   liftOk(t["5Fリフト乗りっぱなし"] as Trace,
     t["5Fリフト漕ぎ"] as Trace),
@@ -296,7 +308,7 @@ check("4Fリフト: 乗りっぱなし無操作が旧1.08秒から短縮",
 // 壊した入力: 旧リフト (carried1.13) は不合格
 check("壊した入力: 旧リフト乗りっぱなし1.13秒は赤",
   !liftOk({ sec: 1.15, wait: 0.02, carried: 1.13, mono: 1.15,
-    presses: 0, done: true },
+    presses: 0, done: false },
     { sec: 0.35, wait: 0.02, carried: 0.15, mono: 0.05,
       presses: 4, done: true }));
 const monoOk = (mono: number) => mono <= 0.9;

@@ -753,6 +753,8 @@ function WeaponShop({
         <div className={`rounded-3xl p-4 ring-4 ${
           featured.season === "christmas"
             ? "bg-gradient-to-r from-[#b71c1c] to-[#2e7d32] text-white ring-[#ffd54f]"
+            : featured.season === "newyear"
+              ? "bg-gradient-to-r from-[#b71c1c] to-[#f57c00] text-white ring-[#ffd54f]"
             : "bg-gradient-to-r from-[#4a148c] to-[#6a1b9a] text-white ring-[#ffd93b]"
         }`}>
           <div className="flex items-center gap-3">
@@ -785,7 +787,7 @@ function WeaponShop({
           </button>
         </div>
       )}
-      {WEAPONS.filter((w) => seasonalVisible(w, new Date(), hud?.ownedWeapons.includes(w.id) ?? false)).map((w) => {
+      {WEAPONS.filter((w) => seasonalVisible(w, new Date(), hud?.ownedWeapons.includes(w.id) ?? false)).sort((a, b) => Number(!!b.season) - Number(!!a.season)).map((w) => {
         const owned = hud?.ownedWeapons.includes(w.id) ?? false;
         const lv = owned ? (hud?.weaponLv[w.id] ?? 0) : 0;
         const equipped = hud?.weapon === w.id;
@@ -798,7 +800,7 @@ function WeaponShop({
           ? GAMBLE_DUEL_DROPS.find((d) => d.source === w.gambleOnly)
           : undefined;
         const exploreSource = w.exploreOnly;
-        const hidden = !owned && !trial && !gambleDrop && !exploreSource;
+        const hidden = !owned && !trial && !gambleDrop && !exploreSource && !w.season;
         return (
           <div key={w.id} className="grid gap-1">
           <div
@@ -817,6 +819,9 @@ function WeaponShop({
                 <span className={`rounded-full px-1.5 py-px text-[0.71875rem] font-black text-white ${isMelee(w) ? "bg-[#e53935]" : "bg-[#0277bd]"}`}>
                   {isMelee(w) ? "近距離" : "遠距離"}
                 </span>
+                {w.season ? (
+                  <span className="rounded-full bg-[#b71c1c] px-1.5 py-px text-[0.71875rem] font-black text-white ring-1 ring-[#ffd54f]">★ {SEASON_BADGE[w.season]}</span>
+                ) : null}
                 {owned ? (
                   <span className={`text-[0.8125rem] font-black ${dark ? "text-[#ffe082]" : "text-[#e65100]"}`}>段階{lv}</span>
                 ) : gambleDrop ? (
@@ -9042,14 +9047,14 @@ export function App() {
                 ))}
               </div>
               {seasonNow() && (
-                <div className="mt-3 rounded-2xl bg-gradient-to-r from-[#b71c1c] via-[#c62828] to-[#2e7d32] px-4 py-3 text-white ring-2 ring-[#ffd54f]" role="status">
-                  <div className="text-[1.1875rem] font-black">★ {seasonNow() === "christmas" ? "クリスマス限定の目玉" : SEASON_LABEL[seasonNow() as keyof typeof SEASON_LABEL]}</div>
+                <div className={`mt-3 rounded-2xl bg-gradient-to-r px-4 py-3 text-white ring-2 ring-[#ffd54f] ${seasonNow() === "newyear" ? "from-[#8e0000] via-[#c62828] to-[#f9a825]" : "from-[#b71c1c] via-[#c62828] to-[#2e7d32]"}`} role="status">
+                  <div className="text-[1.1875rem] font-black">★ {seasonNow() === "christmas" ? "クリスマス限定の目玉" : seasonNow() === "newyear" ? "新年限定の目玉" : SEASON_LABEL[seasonNow() as keyof typeof SEASON_LABEL]}</div>
                   <div className="mt-0.5 text-[0.90625rem] font-bold text-white/90">期間限定の品は各棚の先頭に並ぶ。価格は固定で、所持金では上がらない。</div>
                   {(() => { const sw = seasonWindow(new Date()); return sw ? (
                     <div className="mt-0.5 text-[0.90625rem] font-black tabular-nums text-[#ffd54f]">販売は{sw.endMonth}月{sw.endDay}日まで・あと{sw.daysLeft}日</div>
                   ) : null; })()}
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {([["pet", "ペット"], ["hat", "帽子"], ["outfit", "服装"], ["weapon", "武器"]] as const).map(([tab, label]) => (
+                    {([["skin", "キャラ"], ["pet", "ペット"], ["hat", "帽子"], ["outfit", "服装"], ["weapon", "武器"]] as const).map(([tab, label]) => (
                       <button key={tab} type="button" aria-label={`期間限定の${label}の棚へ`}
                         className="rounded-full bg-white px-4 py-2 text-[0.9375rem] font-black text-[#b71c1c] active:scale-[0.98]"
                         onClick={() => setShopTab(tab)}>{label}の目玉を見る</button>
@@ -9143,7 +9148,7 @@ export function App() {
                 キャラ（スキン）
               </div>
               <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="キャラのスキン">
-                {SKINS.map((skin) => (
+                {SKINS.filter((skin) => seasonalVisible(skin, new Date(), hud?.ownedSkins.includes(skin.id) ?? false)).sort((a, b) => Number(!!b.season) - Number(!!a.season)).map((skin) => (
                   <GearCard
                     key={skin.id}
                     name={skin.name}
@@ -9153,6 +9158,8 @@ export function App() {
                     owned={hud?.ownedSkins.includes(skin.id) ?? skin.price === 0}
                     selected={(hud?.skin ?? "akagitsune") === skin.id}
                     coins={hud?.coins ?? 0}
+                    showName={!!skin.season}
+                    badge={skin.season ? "期間限定" : undefined}
                     onPick={() => gameRef.current?.buySkin(skin.id)}
                   >
                     <span className="block h-16 w-16">

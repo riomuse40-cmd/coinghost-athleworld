@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
 RACE_KARTS, RACE_KITES, RACE_TIRES, RACE_TRACKS, SKINS, fmtShort,
+  seasonalVisible,
 raceKartById, raceKiteById, raceStatsOf, raceTireById,
 raceStatBars, raceTireDirtPct, raceTotalParams, raceTrackById,
 raceWeightClass, skinById, type RaceWeightClass,
@@ -2485,7 +2486,8 @@ export function RaceScreen(props: {
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {SKINS.filter((sk) =>
-                weightFilter === "全部" || raceWeightClass(sk) === weightFilter,
+                (weightFilter === "全部" || raceWeightClass(sk) === weightFilter) &&
+                seasonalVisible(sk, new Date(), props.ownedSkins.includes(sk.id)),
               ).map((sk) => {
                 const owned = props.ownedSkins.includes(sk.id);
                 const selected = props.playerSkin === sk.id;
