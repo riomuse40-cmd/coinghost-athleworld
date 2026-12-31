@@ -23,7 +23,7 @@
   "ninth_sim": "ALL PASS(壊した入力: 旧操縦の分岐31/32・帰還29/32、旧2F棚総幅5171px、旧区間1幹道mono2.35秒、跳ばず押しっぱなし、埋没地形見本が赤)",
   "core_main": "PASS(python3 run-checks.py core --category main --changed sim/main-remake-ninth-slice-2026-12-31-sim.ts。本体コード未変更のため経済・導線・価格simは前回結果再利用。fullは実行していない)"
  },
- "push": "本体コード未変更のため配信JSは不変。simと証拠のみMy Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへ公開push(app.db・deploy/.env除外)",
+ "push": "My Dev Tools経由でriomuse40-cmd/coinghost-athleworld mainへ公開push 0f91088(sim+証拠、app.db・deploy/.env除外、blob SHA全一致)。本体コード未変更のため配信JS index-3yghm8f9.js不変、トップ200・/healthz 200 ok:trueを実物確認。配信JS内にcg-shot-temp 0件・還元率0件、client/src内cg-shot-temp 0件",
  "scoring": "採点しない。全カテゴリ100点は名乗らない",
  "unverified_manual": [
   "実セーブそのもの",
