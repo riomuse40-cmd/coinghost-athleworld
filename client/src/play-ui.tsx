@@ -46,7 +46,7 @@ PLAY_CATEGORIES, PLAY_CATEGORY, PLAY_COLLECTION, PLAY_FEES_LOG,
 PLAY_GEAR, PLAY_KINDS, PLAY_PUBLISHED, PLAY_MAX_MULT, PLAY_RIVAL_LEVELS,
 GAMBLE_ITEMS, GAMBLE_RARITIES, PLAY_GAMBLE_KINDS,
 PLAY_RIVAL_TARGET, PlaySessionGate, gambleItemValueLog, gearEffectText,
-playSettlement, playFeaturedKind, playDepthStage,
+playSettlement, playAgainBlocked, playFeaturedKind, playDepthStage,
 playDepthDifficulty, playDepthPoints,
 playRivalRatingFactor,
 playGearById,
@@ -597,7 +597,7 @@ export function PlayScreen(props: PlayScreenProps) {
         setResult((r) => r && r.seq === seq ? {
           ...r,
           rankText: res.accepted
-            ? `オンライン ${res.total}人中 ${res.rank}位${res.isBest ? "（自己ベスト）" : ""}`
+            ? `オンライン ${res.total}人中 ${res.rank}位${res.isBest && score > 0 ? "（自己ベスト）" : ""}`
             : `オンライン登録できなかった（${res.reason}）`,
         } : r);
         setFailedSubmit((f) => f && f.seq === seq ? null : f);
@@ -863,8 +863,10 @@ export function PlayScreen(props: PlayScreenProps) {
                 )}
                 <button
                   type="button"
-                  aria-label={`同じ参加費${fmtLog10(result.feeLog)}枚でもう1回${def.name}を始める`}
-                  disabled={props.purseLog < result.feeLog}
+                  aria-label={playAgainBlocked(props.purseLog, result.feeLog)
+                    ? `コインが足りないので、もう1回${def.name}は始められない（参加費${fmtLog10(result.feeLog)}枚・いま${props.purseText}枚）`
+                    : `同じ参加費${fmtLog10(result.feeLog)}枚でもう1回${def.name}を始める`}
+                  disabled={playAgainBlocked(props.purseLog, result.feeLog)}
                   className={`mt-2 rounded-2xl bg-[#f57c00] px-7 py-3 font-black text-white active:scale-[0.98] disabled:opacity-40 ${perf ? "text-[1.4375rem]" : "text-[1.3125rem]"}`}
                   onClick={() => {
                     if ((PLAY_FEES_LOG as number[]).includes(result.feeLog))
@@ -875,6 +877,13 @@ export function PlayScreen(props: PlayScreenProps) {
                 >
                   もう1回！（{fmtLog10(result.feeLog)}枚）
                 </button>
+                {playAgainBlocked(props.purseLog, result.feeLog) && (
+                  <p className="mt-1 text-[1rem] font-black text-[#c62828]" role="status">
+                    コインが足りないので、もう1回はできない
+                    （参加費{fmtLog10(result.feeLog)}枚・いま{props.purseText}枚）。
+                    まずアスレを周回して貯めよう
+                  </p>
+                )}
               </div>
             )}
 

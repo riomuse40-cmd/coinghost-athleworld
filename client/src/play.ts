@@ -3406,6 +3406,14 @@ export function playSettlement(args: {
   };
 }
 
+// もう1回が押せるか: 所持コイン（log10）が参加費
+// （log10）に届くときだけ押せる。届かない・数値でない
+// ときは押せず、精算画面は理由を文で出す（理由のない
+// 薄いボタンは意味のないボタンに見える）。
+export const playAgainBlocked = (
+  purseLog: number, feeLog: number,
+): boolean => !(purseLog >= feeLog);
+
 // One live plaza session at a time, settled exactly once.
 // The screen's finish path had no such gate: a game that
 // reported its end twice before the next render would
