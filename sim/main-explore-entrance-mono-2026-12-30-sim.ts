@@ -106,21 +106,29 @@ console.log("explore1F-entrance-plain", JSON.stringify(plain));
 check("技なし通常跳躍でも探索入口を通れる", plain.done,
   JSON.stringify(plain));
 
-// 岩壁は各階の入口区間だけに2つ、分岐の石段より西、
-// 通常跳躍187pxで越えられる高さ、技ゲート帯にない
+// 岩壁は入口トンネルに2つ (分岐の石段より西)、分岐の
+// 先の幹道に5つ (7・8階は7つ)。通常跳躍187pxで
+// 越えられる高さで、最後の岩は技の壁 (3600) の500px
+// 以上西にあり、岩の上から技の壁を越える近道にならない
+// (2026-12-31 探索最悪区間: 分岐から技の壁までの平らな
+// 地面が最悪の単調区間だったため幹道にも岩を置いた)
 for (let id = 1; id <= 8; id++) {
   const secs = G.exploreSectionsOf(id);
-  // 入口区間の岩壁だけを見る (2026-12-30 幹道＋4分岐:
-  // 区間2以降の幹道にも跳び越え岩が立つ)
   const hs = (secs[0] as any).hurdles;
   const forkX = (secs[0] as any).fork[0][0];
-  check(`${id}F 入口の岩壁は2つだけ`,
-    hs.length === 2,
+  const west = hs.filter(([x]: number[]) => x < forkX);
+  const east = hs.filter(([x]: number[]) => x >= forkX);
+  check(`${id}F 入口トンネルの岩壁は2つだけ`,
+    west.length === 2 &&
+      east.length === (id >= 7 ? 7 : 5),
     JSON.stringify(hs));
-  check(`${id}F 岩壁は分岐より西で通常跳躍の範囲`,
-    hs.every(([x, h, w]: number[]) =>
+  check(`${id}F 岩壁は通常跳躍の範囲で技の壁の近道にならない`,
+    west.every(([x, h, w]: number[]) =>
       x > 150 && x + w < forkX && h >= 60 && h <= 100 &&
-      w === 44),
+      w === 44) &&
+    east.every(([x, h, w]: number[]) =>
+      h >= 60 && h <= 140 && w === 44 &&
+      (id >= 7 || x + w <= 3100)),
     `forkX=${forkX} ${JSON.stringify(hs)}`);
 }
 coreRegression();
