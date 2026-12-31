@@ -1535,7 +1535,12 @@ export function GambleHall(props: GambleHallProps) {
                 disabled={!spinning || stopped[col]}
                 className={`rounded-2xl py-2 sm:py-3 font-black text-white active:scale-[0.97] disabled:opacity-35 ${perf ? "bg-[#102027] text-[1.1875rem]" : "bg-[#283593] text-[1.125rem] "}`}
                 onClick={() => stopReel(col)}>
-                {stopped[col] && spinning ? "停止" : `${label}を止める`}
+                {/* 2027-01-01: 座席直後・精算後・オートの合間も
+                    「左を止める」が薄く出て、押せない理由が
+                    読めなかった。止まっているリールは常に
+                    「停止」と出し、回っているリールだけが
+                    押せるボタンとして読めるようにする */}
+                {stopped[col] ? "停止" : `${label}を止める`}
               </button>
             ))}
           </div>
@@ -1591,7 +1596,9 @@ export function GambleHall(props: GambleHallProps) {
                     setConfirmAll(false);
                     toggleAuto();
                   }}>
-                  {auto ? "オート停止" : "オート開始"}
+                  {/* オートの合間（精算後の待ち）でも連続回転中
+                      だと読める文言にする。押すと止まる */}
+                  {auto ? "オート回転中・止める" : "オート開始"}
                 </button>
               </div>
             )}
