@@ -1,0 +1,41 @@
+{
+ "slice": "main-remake-fourteenth-slice-2026-12-31",
+ "spec": "SPEC-2026-12-24.3",
+ "public_before": {
+  "url": "https://coinghost-athleworld.onrender.com",
+  "top": 200,
+  "healthz": {"ok": true, "game": "coinghost-athleworld"},
+  "served_js": "index-0212n8m2.js",
+  "served_js_bytes": 2323710,
+  "thirteenth_fix_in_served_js": "リフト dt/1.35 の断片 T.p=Math.max(T.p,Math.min(D,T.p+e/1.35)) が実在、リフト漕ぎ案内文も実在",
+  "cg_shot_temp_in_served_js": 0
+ },
+ "screens_opened_by_me": [
+  "desktop-1階工房と周回入口.png: 1階工房、周回入口札(報酬27〜41枚)、技札、ミニマップ。狐は中央下で見える",
+  "390-1階工房と周回入口.png: 390幅でも工房札と狐が見え、操作キーは下部に収まる",
+  "desktop-設定とチート欄.png: 設定先頭にチートコード欄と解錠ボタン、携帯/パソンモード、セーブスロット",
+  "390-設定とチート欄.png: 390幅でチート有効中のボタン群が収まる",
+  "desktop-地図1階全体図.png: 1階全体図の帯に探索の洞窟岩と分岐棚、詳細図に現在地と工房"
+ ],
+ "screens_dir": "evidence/main-remake-fourteenth-slice-2026-12-31-screens/",
+ "worst_blocker": {
+  "item": "探索区間1幹道の同入力継続(全階再計測)",
+  "before": "3F mono2.3秒(1341->2044)・2F1.67秒で1.6秒上限超え。原因は接近棚3枚目(1470)から下り棚(1740)まで棚の上を走り続ける区間(軌跡実測で棚155->125を右押しっぱなし)",
+  "fix": "接近棚3枚目にも棚の上の岩(高さ46、東寄り)を置く。2・4枚目と同じ形。技の壁・報酬・価格・セーブ形式は不変",
+  "after": "3F mono1.57秒・2F1.57秒・6F0.78秒、全階1.6秒以下で main-athletic-next-worst sim ALL PASS。1F周回5.82秒・基礎27枚・一括34枚は不変(coreRegression)"
+ },
+ "explore_four_branches": "全8階4分岐・各分岐に報酬(第十四sim)。分岐先の到達は第十二sim全階3道到達PASSを維持",
+ "settings_keys_cheat": "設定・チート欄を通常幅と390幅で実画面確認。キー配置案内(Shiftダッシュ・上/W・Q・F・E・G・M)は画面文とkeybindings sim ALL PASS。巨大数値設定は第十二simの正規化PASSを維持、実セーブそのものは未確認",
+ "core_check": "run-checks.py core --category main --changed client/src/game.ts sim/main-remake-fourteenth-slice-2026-12-31-sim.ts EXIT:0 (98.2秒)",
+ "new_sim": "sim/main-remake-fourteenth-slice-2026-12-31-sim.ts ALL PASS(壊した入力の反証つき)",
+ "audit": "web_artifacts.audit pass(390幅overflow0、console errorは監査lockdown起因のみ)",
+ "deploy_js": "index-x67pnwb8.js",
+ "no_regression": {
+  "economy_constants": "周回基礎27・影狐55%・祭壇30,000,000x7/Lv・スロット777倍強化なし維持",
+  "cg_shot_temp_in_src": 0,
+  "return_rate_shown": 0,
+  "kart_viewpoint": "変更なし(前の高く遠い構図のまま)"
+ },
+ "unverified": ["実セーブそのもの", "実機FPS", "手触り", "ドパ", "390x590実寸", "実2台", "4K実表示", "面白さ最終判定", "登り・探索分岐先の実画面(地図とsim実測で代替、実キー到達はsim)"],
+ "score_claim": "全カテゴリ100点は名乗らない。採点もしていない"
+}

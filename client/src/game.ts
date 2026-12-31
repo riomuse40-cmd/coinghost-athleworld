@@ -7917,7 +7917,13 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
           // 空ける。高さ46は通常跳躍187の範囲で、岩の
           // 上に立っても技の壁は越えられない (棚は
           // h230以下、壁は3600で遠い)
-          shelfRocks = [branch[1], branch[3]].map((s) => {
+          // 3枚目にも岩 (2026-12-31 第十四スライス):
+          // 全階区間1幹道の再計測で3階が同入力継続
+          // 2.3秒と最悪で、接近棚3枚目 (1470) から
+          // 下り棚 (1740) まで棚の上を走り続ける区間
+          // だった。2・4枚目と同じ東寄りの岩を3枚目
+          // にも置き、棚の上でも跳ぶ緩急にする
+          shelfRocks = [branch[1], branch[2], branch[3]].map((s) => {
             const sh2 = s as ExploreShelf;
             return [sh2[0] + sh2[2] - 70, sh2[1], 46, 36] as
               [number, number, number, number];
