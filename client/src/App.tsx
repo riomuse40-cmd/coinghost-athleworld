@@ -3612,7 +3612,7 @@ export function App() {
   // server; the granted save comes back and is merged into
   // the live game in place — no reload, position kept
   const runDevCheat = async (
-    kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "seals",
+    kind: "coins1m" | "coins100m" | "coins10b" | "weapons" | "hp" | "abilities" | "unlock" | "seals" | "explore",
   ) => {
     const code = localStorage.getItem("dev-code") ?? "";
     if (!code) return;
@@ -5441,17 +5441,6 @@ export function App() {
     <OneScreen className={hud?.quality === "pretty" ? "pretty-type bg-[#0d1230]" : "perf-light bg-[#0d1230]"} maxWidth="100%">
       <OneScreen.Fill className="relative touch-none overflow-hidden select-none">
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label="コインゴースト アスレワールド ゲーム画面" />
-        {/* HUD: one compact panel at the top-left — purse,
-            place, objective, efficiency/timer and the
-            technique switches, nothing else. Lifetime stats
-            (shards, gear, rebirths, save time) live in the
-            pause/settings sheets: a tall always-on panel
-            covered the workshop's upper block row and its
-            price tags on every floor. */}
-        {/* on the title screen the panel carries its own
-            buttons; the HUD behind it only peeked out
-            clipped at the top edge, so it stays hidden
-            until the fox actually enters */}
         <div
           ref={hudRootRef}
           className="cg-hud-root pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-1.5 pb-1.5 pt-safe-offset-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center"
@@ -7001,6 +6990,7 @@ export function App() {
                         { label: "全ての技を習得", kind: "abilities" },
                         { label: "全ステージ解放・クリア済み", kind: "unlock" },
                         { label: "印を全部ゲット・報酬刻印段階+10", kind: "seals" },
+                        { label: "探索のアイテム全入手", kind: "explore" },
                       ] as const).map((c) => (
                         <button
                           key={c.label}
@@ -9309,7 +9299,7 @@ export function App() {
                       /* 着用姿そのもの (ロッカーと同じ描画)。
                          簡略アイコンは色・模様・形が着た姿と
                          食い違った (2026-12-25指摘) */
-                      <span className="block h-16 w-16 overflow-hidden [&>img]:translate-y-[16%] [&>img]:scale-[2.7]">
+                      <span className="block h-16 w-16 overflow-hidden [&>img]:translate-y-[9%] [&>img]:scale-[1.55]">
                         <CharacterPreview
                           skin={skinById(hud?.skin ?? "akagitsune")}
                           hat={hat.id}
@@ -9356,7 +9346,7 @@ export function App() {
                       /* 着用姿そのもの (ロッカーと同じ描画)。
                          簡略アイコンは色・模様・形が着た姿と
                          食い違った (2026-12-25指摘) */
-                      <span className="block h-16 w-16 overflow-hidden [&>img]:-translate-y-[20%] [&>img]:scale-[2.7]">
+                      <span className="block h-16 w-16 overflow-hidden [&>img]:-translate-y-[3%] [&>img]:scale-[1.55]">
                         <CharacterPreview
                           skin={skinById(hud?.skin ?? "akagitsune")}
                           hat={hud?.hat ?? "none"}

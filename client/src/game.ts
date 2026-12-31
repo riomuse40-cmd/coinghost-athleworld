@@ -1127,7 +1127,7 @@ export const ARM_SHOULDER_B = { x: -7, y: 1.5 };
 // 42%でもまだ薄いと判定されたため、向きの反転（符号）は
 // 保ちつつ厚みは最低62%残す。横向きに近いほど側面の陰影
 // （shade）を濃くして立体感を出す。
-export const EMOTE_SPIN_MIN_SX = 0.62;
+export const EMOTE_SPIN_MIN_SX = 0.78; // ふっくら立体感 (2027-01-01)
 export function spinSx(angle: number): number {
   const c = Math.cos(angle);
   const mag = EMOTE_SPIN_MIN_SX +
@@ -1883,9 +1883,10 @@ export function emoteChoreography(
         break;
       case "ojigi": // 深いおじぎ: ゆっくり深く倒れて保持、腕は体に沿って下
         player.dx = 0;
-        player.dy = 14 * hold;
-        player.rot = 1.18 * hold;
-        player.sy = 1 - 0.15 * hold;
+        player.dy = 8 * hold;
+        player.rot = 0.66 * hold; // 腰から折れるお辞儀の傾き
+        player.sy = 1 - 0.06 * hold;
+        player.sx = 1 + 0.1 * hold;
         player.pose = "crouch";
         player.armF = Math.PI / 2 + 0.15 * hold;
         player.armB = Math.PI / 2 + 0.35 * hold;
@@ -1927,10 +1928,10 @@ export function emoteChoreography(
         player.dx = 0;
         player.dy = -16 * Math.abs(Math.sin(Math.PI * spin * 2)) * (1 - bow)
           + 12 * bow;
-        player.rot = 1.12 * bow;
-        player.sx = bow > 0.02 ? 1 : spinSx(TAU * 2 * easeIO(spin));
+        player.rot = 0.66 * bow;
+        player.sx = bow > 0.02 ? 1.1 : spinSx(TAU * 2 * easeIO(spin));
         player.shade = bow > 0.02 ? 0 : spinShadeOf(player.sx);
-        player.sy = 1 - 0.14 * bow;
+        player.sy = 1 - 0.06 * bow;
         player.pose = bow > 0.3 ? "crouch" : "idle";
         player.armF = -0.12 * (1 - bow) + (Math.PI / 2 + 0.15) * bow;
         player.armB = (Math.PI - 0.12) * (1 - bow) + (Math.PI / 2 + 0.35) * bow;
@@ -8554,7 +8555,7 @@ export const EXPLORE_SECTIONS: ExploreSectionDef[] = (() => {
       // 別の岩に完全に埋まった部品が全階で76件あった。
       // 当たり判定の和集合は変わらず、見えない地形だけ
       // が消える
-      cave = cave.filter((c) => c[1] > c[2])
+      cave = cave.filter((c) => c[1] > c[2] && c[1] < 1600) // 洞窟の上の岩盤は置かない: 上は通常の道にする (2027-01-01)
         .filter((c, i, arr) => !arr.some((d, j) =>
         j !== i && c[0] >= d[0] && c[0] + c[3] <= d[0] + d[3] &&
         c[1] <= d[1] && c[2] >= d[2] &&
@@ -10172,6 +10173,51 @@ export function buildWorld(): Scene {
         groundSpring(S + sec.x1 - 420);
       }
     }
+    // 洞窟の上の通常の道 (2027-01-01 user): 技の壁と台座を
+    // 過ぎた地面から階段で上がり、洞窟の上くらいの高さを
+    // 東へ進む道。一定距離ごとに上へ分岐するアスレがあり、
+    // 先に宝箱の報酬が置かれる。道は往復でき、蟻の巣の
+    // ような入り組んだ形にはしない
+    for (let i = 0; i < 6; i++)
+      plat(S + 4700 + i * 280, F - (200 + i * 170), 230, "platform", true);
+    for (let x = 6400; x < EXPLORE_W - 700; x += 950)
+      plat(S + x, F - 1040, 860, "platform", true);
+    [9000, 13000, 17000, 21000].forEach((bx, bi) => {
+      // 分岐ごとに違う動き: バネで飛ぶ・渡し雲に乗る・
+      // 細い足場を渡る・大きく跳んで渡る。足場は自然な
+      // 石と雲だけにし、変な形の地形は置かない
+      if (bi === 0) {
+        spring(S + bx, F - 1040, 1150, 0);
+        plat(S + bx + 420, F - 1400, 340, "cloud", true);
+        plat(S + bx + 840, F - 1220, 300, "platform", true);
+      } else if (bi === 1) {
+        plat(S + bx, F - 1220, 300, "platform", true);
+        patrol(S + bx + 380, F - 1400, 0, -150, 220, 2.6, id * 0.3);
+        plat(S + bx + 760, F - 1220, 300, "platform", true);
+      } else if (bi === 2) {
+        plat(S + bx, F - 1200, 170, "platform", true);
+        plat(S + bx + 300, F - 1330, 150, "platform", true);
+        plat(S + bx + 580, F - 1400, 300, "cloud", true);
+        plat(S + bx + 960, F - 1220, 280, "platform", true);
+      } else {
+        plat(S + bx, F - 1240, 300, "cloud", true);
+        spring(S + bx + 360, F - 1240, 1050, 420);
+        plat(S + bx + 760, F - 1400, 340, "cloud", true);
+      }
+      caches.push({ id: `explore-road${id}-${bi + 1}`,
+        x: S + bx + (bi === 3 ? 930 : 530), y: F - 1438,
+        base: base * (2 + bi * 2) });
+    });
+    // 洞窟の終わりを自然に: 岩の天井の端に段々の岩を
+    // 付けて、急な壁で終わらずなだらかに開ける形にする
+    for (const ex of [660, 5900, 12440, 18380]) {
+      solids.push({ x: S + ex, y: F - 980, w: 120, h: 90,
+        kind: "brick", route: "探索", cave: true });
+      solids.push({ x: S + ex + 120, y: F - 920, w: 110, h: 70,
+        kind: "brick", route: "探索", cave: true });
+      solids.push({ x: S + ex + 230, y: F - 870, w: 100, h: 50,
+        kind: "brick", route: "探索", cave: true });
+    }
     if (id >= 7)
       // 入口の区間の報酬: floors 7 and the summit teach
       // no technique and hold no pedestal, so the first
@@ -10562,10 +10608,6 @@ export function buildWorld(): Scene {
       // バネと西行きを丸ごと省く近道になり周回が
       // 1.4秒速くなった実測のため、着地は地面へ
       // 戻る壁にした)。失敗しても地面へ落ちるだけ
-      solids.push({ x: 860, y: F - 90, w: 44, h: 90,
-        kind: "brick", route: routeTag });
-      solids.push({ x: 1010, y: F - 90, w: 44, h: 90,
-        kind: "brick", route: routeTag });
       // 一から作り直し (2026-12-31): バネで上がって
       // 西へ折り返し、横バネで東へ飛び、細い棚から
       // 東へ進む渡し雲に乗ってゴールへ。向きが
@@ -10604,10 +10646,6 @@ export function buildWorld(): Scene {
       // 2つで跳ぶ緩急を付ける。高さ90pxは通常跳躍
       // 187pxで越えられ、失敗しても地面へ落ちるだけ。
       // 二段ジャンプ必須の壁そのものは不変
-      solids.push({ x: 950, y: F - 90, w: 44, h: 90,
-        kind: "brick", route: routeTag });
-      solids.push({ x: 1130, y: F - 90, w: 44, h: 90,
-        kind: "brick", route: routeTag });
       wall(1380, F, 300, "double");
       // 棘付き張り出し (2026-12-31 全体検査full): 壁キック
       // だけでも跳躍の頂点付近で蹴ると壁の天面300へ
@@ -10654,10 +10692,6 @@ export function buildWorld(): Scene {
       // 滑りながら跳ぶ緩急を付ける。高さ90pxは通常
       // 跳躍187pxで越えられ、失敗しても地面へ落ちる
       // だけ。三段ジャンプ必須の壁そのものは不変
-      solids.push({ x: 950, y: F - 90, w: 44, h: 90,
-        kind: "ice", route: routeTag });
-      solids.push({ x: 1130, y: F - 90, w: 44, h: 90,
-        kind: "ice", route: routeTag });
       wall(1380, F, 450, "triple");
       step(1424, 450, 116, "ice");
       // 一から作り直し (2026-12-31): 氷棚の波と
@@ -10919,8 +10953,6 @@ export function buildWorld(): Scene {
       // 跳ぶ緩急を付ける。高さ80pxは通常跳躍187pxで
       // 越えられ、失敗しても地面へ落ちるだけ。
       // 煙突の壁キック必須の形は不変
-      solids.push({ x: 980, y: F - 80, w: 44, h: 80,
-        kind: "brick", route: routeTag });
       // 一から作り直し (2026-12-31): 煙突の西に高い
       // 雲棚の道を置く。ロープで掛けて煙突へ寄れる
       plat(820, F - 420, 160, "cloud");
@@ -10955,8 +10987,6 @@ export function buildWorld(): Scene {
       // られ、失敗しても地面へ落ちてバネへ歩けるだけ。
       // 二段ジャンプ持ちは元々バネを省いて雲棚へ跳べる
       // ため、近道は増えない
-      solids.push({ x: 940, y: F - 80, w: 44, h: 80,
-        kind: "brick", route: routeTag });
       // 一から作り直し (2026-12-31): バネ3連の向きと
       // 棚の並びを変え、西へ進む渡し雲を挟む
       spring(1100, F, 1340);
@@ -12265,6 +12295,7 @@ export class Game {
   private trailAcc = 0;
   private trailIdx = 0;
   private popups: Popup[] = [];
+  private chestFx: { x: number; y: number; t0: number }[] = [];
   private popupPool = new PopupPool();
   private sfxCombo = 0;
   private sfxComboAt = -99;
@@ -28551,8 +28582,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (this.save.weapon && this.save.weapon !== ped.weaponId)
         this.save.weapon2 = this.save.weapon;
       this.save.weapon = ped.weaponId;
+      this.chestFx.push({ x: ped.x, y: ped.y - 50, t0: this.time });
       this.popup(ped.x, ped.y - 170, `${weapon.name}を入手`, "#ffd93b", 26);
-      this.toast(`台座の${weapon.name}を受け取って手に持った`);
+      this.toast(`宝箱を開けて${weapon.name}を受け取って手に持った`);
       this.confetti(ped.x, ped.y - 90, 70);
       this.sfx("buy");
       this.dirty();
@@ -28571,6 +28603,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (def.weaponId && def.weaponLv)
         this.save.weaponLv[def.weaponId] =
           (this.save.weaponLv[def.weaponId] ?? 0) + def.weaponLv;
+      this.chestFx.push({ x: rw.x, y: rw.y + 18, t0: this.time });
       this.popup(rw.x, rw.y - 70, `${def.name}を手に入れた`,
         "#69f0ae", 26);
       this.toast(`${def.name}：${def.desc}`);
@@ -31948,23 +31981,80 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (F < this.cullTop(40) || top > this.cullBottom(40))
         continue;
       const theme = COURSE_THEMES[c.id] as Theme;
-      if (this.perf || this.light) {
-        // flat modes: one flat wall colour from the same
-        // palette, never near-black
-        ctx.fillStyle = blendHex(theme.far, theme.skyBot, 0.45);
-        ctx.fillRect(x0, top, x1 - x0, F - top);
-        continue;
-      }
+      // 2027-01-01 user: 「アスレのところだけ背景が単色」。
+      // The lap enclosure now carries the same drawn sky as
+      // outside — smooth gradient, stars, two unbroken
+      // mountain ridges and mist — in every quality (this
+      // paints into the static tile, so a frame pays
+      // nothing). No sun or moon in here: the one outside
+      // stays the only one. The ridges are one continuous
+      // sine line across the whole enclosure width, opaque,
+      // so no mountain reads split and no seam cliff shows.
       const grad = ctx.createLinearGradient(0, top, 0, F);
-      grad.addColorStop(0, blendHex(theme.skyTop, theme.skyBot, 0.38));
-      grad.addColorStop(0.55, blendHex(theme.far, theme.skyBot, 0.42));
-      grad.addColorStop(1, blendHex(theme.far, theme.skyBot, 0.62));
-      ctx.fillStyle = grad;
+      grad.addColorStop(0, blendHex(theme.skyTop, theme.skyBot, 0.3));
+      grad.addColorStop(0.55, blendHex(theme.skyBot, theme.far, 0.35));
+      grad.addColorStop(1, blendHex(theme.far, theme.skyBot, 0.55));
+      ctx.fillStyle = this.perf
+        ? blendHex(theme.far, theme.skyBot, 0.45) : grad;
       ctx.fillRect(x0, top, x1 - x0, F - top);
-      // 2026-12-31 user: the framed arched windows and panel
-      // seams read as useless wall terrain hanging over the
-      // lap. Deleted on every floor; the plain wall gradient
-      // stays so the lap background is never pitch black.
+      const W = x1 - x0;
+      const H = F - top;
+      // stars in the upper sky, deterministic per floor
+      for (let i = 0; i < 90; i++) {
+        const sx = x0 + rand(c.id * 131 + i * 17 + 3) * W;
+        const sy = top + rand(c.id * 57 + i * 29 + 7) * H * 0.55;
+        const a = 0.25 + 0.55 * (1 - (sy - top) / (H * 0.6));
+        ctx.fillStyle = i % 5 === 0
+          ? `rgba(255,236,170,${a})` : `rgba(255,255,255,${a})`;
+        if (i % 11 === 0 && !this.perf) star4(ctx, sx, sy, 4.5);
+        else {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 1.4 + rand(i + c.id) * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // two mountain ridges, continuous across the enclosure
+      const ridge = (base: number, amp: number, col: string,
+        seed: number, rim: string) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x0, F);
+        const pts: [number, number][] = [];
+        for (let x = 0; x <= W; x += 40) {
+          const t = (x / W) * Math.PI * 2;
+          const y = base - amp * (0.42 + 0.34 *
+            Math.sin(t * 2 + seed) + 0.24 *
+            Math.sin(t * 5 + seed * 2.7));
+          pts.push([x0 + x, y]);
+          ctx.lineTo(x0 + x, y);
+        }
+        ctx.lineTo(x1, F);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        pts.forEach(([x, y], i) => {
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      };
+      ridge(F - H * 0.16, H * 0.3,
+        blendHex(theme.far, theme.skyBot, 0.25),
+        1.7 + c.id, hexA(theme.accent, 0.35));
+      ridge(F - H * 0.05, H * 0.2,
+        blendHex(theme.deep, theme.far, 0.4),
+        4.2 + c.id, hexA(theme.trim, 0.3));
+      // mist bands drifting over the ridge foot
+      if (!this.perf) {
+        for (let layer = 0; layer < 3; layer++) {
+          const cy = F - H * (0.2 - layer * 0.055);
+          ctx.fillStyle = `rgba(255,255,255,${0.07 + layer * 0.04})`;
+          ctx.beginPath();
+          ctx.ellipse(x0 + W / 2, cy, W * 0.52, H * 0.035, 0, 0,
+            Math.PI * 2);
+          ctx.fill();
+        }
+      }
       // trim line under the roof slab, the hall's cornice
       ctx.fillStyle = theme.trim;
       ctx.fillRect(x0, top, x1 - x0, 5);
@@ -35933,21 +36023,34 @@ if ((this.save.quality === "auto" || this.normal) &&
       star4(ctx, shard.x + 16, shard.y - 18 + bob, 5);
       if (this.perf) this.drawTextSign("星のかけら", shard.x, shard.y - 48);
     }
-    // 探索の特殊報酬: a glowing keepsake with its name;
+    // 宝箱を開ける演出: 蓋が開き光が吹き出す
+    this.chestFx = this.chestFx.filter((c) => t - c.t0 < 0.95);
+    for (const c of this.chestFx) {
+      const k = Math.min(1, (t - c.t0) / 0.45);
+      if (!this.perf) {
+        ctx.save();
+        ctx.globalAlpha = 0.55 * (1 - (t - c.t0) / 0.95);
+        ctx.fillStyle = "#fff3c4";
+        ctx.beginPath();
+        ctx.moveTo(c.x - 26, c.y - 22);
+        ctx.lineTo(c.x, c.y - 22 - 120 * k);
+        ctx.lineTo(c.x + 26, c.y - 22);
+        ctx.closePath(); ctx.fill(); ctx.restore();
+      }
+      drawChest(ctx, c.x, c.y, k, "#ffd93b");
+    }
+    // 探索の特殊報酬: 宝箱に入っている with its name;
     // taken ones leave the field for good
     for (const rw of this.scene.rewards) {
       if (this.save.exploreRewards.includes(rw.id)) continue;
       if (rw.x < left - 180 || rw.x > right + 180) continue;
       const def = EXPLORE_REWARDS.find((d) => d.id === rw.id);
       if (!def) continue;
-      const bob = this.perf ? 0 : Math.sin(t * 2.4 + rw.x * 0.01) * 4;
-      ctx.fillStyle = def.tier === 3 ? "#ffd93b"
-        : def.tier === 2 ? "#80deea" : "#69f0ae";
-      star4(ctx, rw.x, rw.y + bob, def.tier === 3 ? 17 : 13);
-      ctx.fillStyle = "#ffffff";
-      star4(ctx, rw.x, rw.y + bob, 6);
+      const bob = 0;
+      drawChest(ctx, rw.x, rw.y + 18, 0,
+        def.tier === 3 ? "#ffd93b" : def.tier === 2 ? "#80deea" : "#69f0ae");
       const [sox, soy] = PICKUP_SIGN_OFFSETS[rw.id] ?? [0, 0];
-      this.drawTextSign(def.name, rw.x + sox, rw.y - 44 + bob + soy);
+      this.drawTextSign(def.name, rw.x + sox, rw.y - 52 + soy);
     }
     // 探索武器の台座: a stone plinth, the weapon floating
     // over it in its floor colour, and a name plate that
@@ -35970,13 +36073,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       ctx.fillRect(ped.x - 30, ped.y - 50, 60, 6);
       if (!owned) {
         const bob = this.flat ? 0 : Math.sin(t * 2.4 + ped.x * 0.01) * 4;
-        ctx.save();
-        ctx.translate(ped.x, ped.y - 86 + bob);
-        ctx.scale(0.62, 0.62);
-        ctx.translate(-ped.x, -(ped.y - 86 + bob));
-        this.drawWeapon(ped.x - 8, ped.y - 86 + bob, -0.12, weapon, 0,
-          isMelee(weapon));
-        ctx.restore();
+drawChest(ctx, ped.x, ped.y - 50, 0, "#ffd93b");
         if (!this.flat) {
           ctx.fillStyle = "rgba(255,243,196,0.95)";
           star4(ctx, ped.x + 34, ped.y - 112 + bob, 6);
@@ -35984,7 +36081,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         }
       }
       this.drawTextSign(
-        owned ? `${weapon.name}（入手済み）` : `${weapon.name}・台座に触れて入手`,
+        owned ? `${weapon.name}（入手済み）` : `${weapon.name}・宝箱に触れて入手`,
         ped.x, ped.y - 142);
     }
     // riddle signposts at each wing's mouth
@@ -41698,6 +41795,31 @@ function hexA(hex: string, alpha: number): string {
 }
 
 // a four-point sparkle star, filled with the current fillStyle
+// 宝箱: 探索のアイテムは宝箱に入り、開ける演出で入手する
+function drawChest(ctx: CanvasRenderingContext2D, x: number,
+  y: number, open: number, accent: string) {
+  ctx.fillStyle = "#6d4c2f";
+  ctx.fillRect(x - 30, y - 24, 60, 24);
+  ctx.fillStyle = "#8a6238";
+  ctx.fillRect(x - 30, y - 24, 60, 7);
+  ctx.fillStyle = accent;
+  ctx.fillRect(x - 4, y - 24, 8, 24);
+  ctx.save();
+  ctx.translate(x - 30, y - 24);
+  ctx.rotate(-open * 1.9);
+  ctx.fillStyle = "#7a5633";
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(0, -14);
+  ctx.quadraticCurveTo(30, -26, 60, -14);
+  ctx.lineTo(60, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = accent;
+  ctx.fillRect(26, -20, 8, 20);
+  ctx.restore();
+  ctx.fillStyle = "#ffd93b";
+  ctx.fillRect(x - 6, y - 30, 12, 12);
+  ctx.fillStyle = "#6d4c2f";
+  ctx.fillRect(x - 2, y - 26, 4, 5);
+}
 function star4Path(
   ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
 ) {

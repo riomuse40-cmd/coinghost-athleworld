@@ -14821,8 +14821,9 @@ async function settleRatedCpu(ctx, playerId, result, now) {
   const fighter = rows[0];
   if (!fighter)
     return false;
-  const pending = fighter.matchState === "cancelled" || fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 58000;
-  if (!pending)
+  const pending = fighter.matchState === "cancelled" || fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 18000;
+  const direct = !fighter.matchKey && (fighter.matchState === "" || fighter.matchState === "finished") && now - fighter.resolvedAt >= 30000;
+  if (!pending && !direct)
     return false;
   const cpuRating = fighter.rating;
   const expected = 1 / (1 + Math.pow(10, (cpuRating - fighter.rating) / 400));
@@ -15264,7 +15265,8 @@ var Actions = {
         "abilities",
         "unlock",
         "shards",
-        "seals"
+        "seals",
+        "explore"
       ]),
       slot: slotArg,
       ownerSecret: ownerSecretArg
@@ -15377,6 +15379,28 @@ var Actions = {
             seals[String(id)] = 7;
             unit[String(id)] = num(unit, String(id)) + 10;
           }
+          break;
+        }
+        case "explore": {
+          const ids = [];
+          for (let f = 1;f <= 8; f++)
+            for (const k of ["r1", "r2", "r3", "w1", "w2"])
+              ids.push(`explore-${k[0]}${f}-${k[1]}`);
+          const before = Array.isArray(save.exploreRewards) ? save.exploreRewards : [];
+          save.exploreRewards = [...new Set([...before, ...ids])];
+          const ped = [
+            "hisuiyabuki",
+            "tasogarehou",
+            "souhyoujuu",
+            "shinenhou",
+            "shionhou",
+            "oukanken"
+          ];
+          const owned = Array.isArray(save.ownedWeapons) ? save.ownedWeapons : [];
+          save.ownedWeapons = [...new Set([...owned, ...ped])];
+          const lv2 = rec("weaponLv");
+          for (const id of ped)
+            lv2[id] = Math.max(num(lv2, id), 6);
           break;
         }
         case "shards":
@@ -15802,7 +15826,7 @@ var Actions = {
               fighter = fresh[0];
           }
           ratedCpuAck = settled || fighter.matchState === "finished" || fighter.matchState !== "cancelled" && fighter.matchState !== "waiting";
-        } else if (entering && (fighter.matchState === "cancelled" || fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 58000)) {
+        } else if (entering && (fighter.matchState === "cancelled" || fighter.matchState === "waiting" && fighter.queueAt > 0 && now - fighter.queueAt >= 18000)) {
           const freshPending = fighter.queueAt > 0 && now - fighter.queueAt < 600000;
           if (freshPending) {
             if (await settleRatedCpu(ctx, me.id, false, now)) {
@@ -16394,7 +16418,7 @@ var Actions = {
         return { ok: false, rating: 1500 };
       if (fighter.matchState === "matched" || fighter.matchState === "waiting" && now - fighter.queueAt < 58000)
         return { ok: false, rating: fighter.rating };
-      const abandonedPending = fighter.matchState === "cancelled" && fighter.queueAt > 0 && now - fighter.queueAt < 600000 || fighter.matchState === "waiting" && now - fighter.queueAt >= 58000 && now - fighter.queueAt < 600000;
+      const abandonedPending = fighter.matchState === "cancelled" && fighter.queueAt > 0 && now - fighter.queueAt < 600000 || fighter.matchState === "waiting" && now - fighter.queueAt >= 18000 && now - fighter.queueAt < 600000;
       if (abandonedPending && await settleRatedCpu(ctx, args.id, false, now)) {
         const fresh = (await db.select().from(pvpPlayers).where(eq(pvpPlayers.playerId, args.id)).limit(1))[0];
         if (fresh)

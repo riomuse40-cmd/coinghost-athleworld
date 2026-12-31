@@ -661,8 +661,15 @@ async function settleRatedCpu(
   if (!fighter) return false;
   const pending = fighter.matchState === "cancelled" ||
     (fighter.matchState === "waiting" && fighter.queueAt > 0 &&
-      now - fighter.queueAt >= 58000);
-  if (!pending) return false;
+      now - fighter.queueAt >= 18000);
+  // 直接の機械レート戦は待ち行列を持たないため、精算済みで
+  // ない状態からの報告も受ける。連打での二重精算は前回精算
+  // から30秒あけることで防ぐ。通常の機械戦・カジュアルは
+  // 報告自体を送らないのでレートは動かない
+  const direct = !fighter.matchKey &&
+    (fighter.matchState === "" || fighter.matchState === "finished") &&
+    now - fighter.resolvedAt >= 30000;
+  if (!pending && !direct) return false;
   // the CPU was tuned to this rating, so the expectation is
   // even; written as the same Elo the human resolution uses
   const cpuRating = fighter.rating;
@@ -1338,7 +1345,7 @@ export const Actions = {
       code: z.string().min(1).max(64),
       kind: z.enum([
         "check", "coins1m", "coins100m", "coins10b",
-        "weapons", "hp", "abilities", "unlock", "shards", "seals",
+        "weapons", "hp", "abilities", "unlock", "shards", "seals", "explore",
       ]),
       slot: slotArg,
       ownerSecret: ownerSecretArg,
@@ -1431,6 +1438,24 @@ export const Actions = {
             seals[String(id)] = 7;
             unit[String(id)] = num(unit, String(id)) + 10;
           }
+          break;
+        }
+        case "explore": {
+          // 探索のアイテム全入手: 宝箱の報酬・強化石・台座の武器
+          const ids: string[] = [];
+          for (let f = 1; f <= 8; f++)
+            for (const k of ["r1", "r2", "r3", "w1", "w2"])
+              ids.push(`explore-${k[0]}${f}-${k[1]}`);
+          const before = Array.isArray(save.exploreRewards)
+            ? (save.exploreRewards as string[]) : [];
+          save.exploreRewards = [...new Set([...before, ...ids])];
+          const ped = ["hisuiyabuki", "tasogarehou", "souhyoujuu",
+            "shinenhou", "shionhou", "oukanken"];
+          const owned = Array.isArray(save.ownedWeapons)
+            ? (save.ownedWeapons as string[]) : [];
+          save.ownedWeapons = [...new Set([...owned, ...ped])];
+          const lv2 = rec("weaponLv");
+          for (const id of ped) lv2[id] = Math.max(num(lv2, id), 6);
           break;
         }
         case "shards":
@@ -2046,7 +2071,7 @@ export const Actions = {
             // 出た若い waiting は下の leftQueue で消える
             (fighter.matchState === "waiting" &&
               fighter.queueAt > 0 &&
-              now - fighter.queueAt >= 58000))) {
+              now - fighter.queueAt >= 18000))) {
           // only a fresh pending CPU match counts as
           // abandoned: a "cancelled" left over from an old
           // session (its result report never landed, the
@@ -3017,7 +3042,7 @@ export const Actions = {
         (fighter.matchState === "cancelled" &&
           fighter.queueAt > 0 && now - fighter.queueAt < 600_000) ||
         (fighter.matchState === "waiting" &&
-          now - fighter.queueAt >= 58000 &&
+          now - fighter.queueAt >= 18000 &&
           now - fighter.queueAt < 600_000);
       if (abandonedPending &&
           await settleRatedCpu(ctx, args.id, false, now)) {
