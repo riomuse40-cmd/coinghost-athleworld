@@ -1048,12 +1048,18 @@ function MapTerrain({ rects, t }: { rects: MapRect[]; t: MapTheme }) {
                 paint at least 34 world px thick, top edge
                 true, so the branch road reads on the map
                 (real-screen check 2026-12-25) */}
+            {/* 洞窟の岩は透かして描く (2026-12-31 第十七
+                スライス実画面判定): 不透明な茶色の岩塊が
+                地図の上半分を占め、探索の分岐の棚が岩に
+                埋もれて読めなかった。岩の形はそのままに
+                透かし、棚は岩の上に明るく描く */}
             <rect x={r.x} y={r.y + r.h - Math.max(r.h, 34)}
-              width={r.w} height={Math.max(r.h, 34)} fill={p.body} />
+              width={r.w} height={Math.max(r.h, 34)} fill={p.body}
+              opacity={r.k === "cave" ? 0.55 : 1} />
             {/* 薄い棚にも上面の明るい帯を付ける: 胴だけでは
                 暗い洞窟の中で分岐の道が線として読めない */}
             <rect x={r.x} y={r.y} width={r.w}
-              height={r.h > 26 ? topH : Math.min(12, r.h)}
+              height={r.h > 26 ? topH : Math.min(16, r.h)}
               fill={p.top} />
             {r.k === "cave" && (
               <rect x={r.x} y={r.y + r.h - 14} width={r.w}
