@@ -150,7 +150,18 @@
   "invariants_kept": "周回基礎27枚、影狐55%、祭壇30,000,000×7/Lv、スロット777倍・強化なし、チー牛なし、還元率非表示、指示語・英語表記なし、星の欠片は転生以外に出ない、カート視点は前の高く遠い構図のまま、cg-shot-temp 0件(撮影用一時パネルは削除済み)"
  },
  "deploy": {
-  "push": "pending"
+  "push": "My Dev Tools経由で riomuse40-cmd/coinghost-athleworld main へpush(app.db・deploy/.env除外): client/src/game.ts・sim・evidence (commit 10663c1d)、deploy/dist-client一式 (commit 63baa8c6)",
+  "public_after": {
+   "top_status": 200,
+   "healthz_status": 200,
+   "healthz_body": "{\"ok\":true,\"game\":\"coinghost-athleworld\"}",
+   "delivered_js": "assets/index-48dz07tb.js",
+   "delivered_js_bytes": 2320350,
+   "fix_fragment": "Math.min(108,78+(c*13+d*7+q*19) が配信JS内に実在(幹道の岩の上限)、Math.max(320,Math.min(400,q[0]-190) も実在",
+   "cg_shot_temp_count": 0,
+   "payout_rate_count": 0,
+   "cheese_beef_count": 0
+  }
  },
  "unverified_not_done": [
   "実セーブそのもの(触っていない)",
