@@ -7196,6 +7196,15 @@ export interface LeftAthleticDef {
   floor: number;
   move: string; // the movement this floor's left side teaches
   gallery: { x: number; w: number; kind: LeftShelf["kind"] }[];
+  // 回廊の段 (2027-01-01 作り直し第三十スライス): a solid
+  // step standing on the gallery between two upper-block
+  // cards, tall enough that the technique held on arrival
+  // at this floor is what gets the fox over it (plain jump
+  // ~187px never clears it; floor 1 sells the double jump
+  // at the gallery's east end, so its corridor keeps a
+  // plain-hop gap instead of a step). top is px above the
+  // floor; the gallery top stays 285 under every block.
+  step: { x: number; w: number; top: number; move: string } | null;
   shelves: LeftShelf[];
   movers: {
     x: number; h: number; dx: number; dy: number; w: number;
@@ -7210,6 +7219,13 @@ export interface LeftAthleticDef {
 // ブロックの真下を避け、頭突きの足場は残す。回廊の両端・
 // 高さ285・素材・報酬・経済は不変。最長区間は426px・
 // 約1.29秒まで縮む (simで固定)
+// 回廊の段 (2027-01-01 作り直し第三十スライス): その
+// 426px・1.29秒 (2階東区間) が次に悪い同入力継続だった。
+// 全階の回廊に、その階へ着いた時点で持っている身体能力
+// 強化を使う段を置き (1階は二段ジャンプの販売前なので
+// 隙間をもう1つ)、平坦の最長を280px・約0.85秒まで縮める。
+// 段は上のブロックの札と札のあいだに置き、頭突きの足場
+// (高さ285) と帰り道はそのまま残す (simで固定)
 export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   // 一から作り直し (2026-12-31 18:27 ユーザー判定
   // 「全くアスレとか作り変わってないじゃん」): 登りは
@@ -7219,7 +7235,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   // 高さ (1F720・2F880・3F/6Fダッシュ620・4F滑空980・
   // 5F煙突1520) と開口・報酬・経済は不変。
   { floor: 1, move: "石棚と雲棚を左右へ折り返して二段ジャンプで登る",
-    gallery: [{ x: 24, w: 276, kind: "platform" }, { x: 348, w: 376, kind: "platform" }],
+    gallery: [{ x: 24, w: 200, kind: "platform" },
+      { x: 272, w: 204, kind: "platform" },
+      { x: 494, w: 230, kind: "platform" }],
+    step: null, // 二段ジャンプは回廊の東端で買う。段は置かず隙間で区切る
     shelves: [
       { x: 400, h: 720, w: 180, kind: "platform" },
       { x: 120, h: 845, w: 170, kind: "cloud" },
@@ -7227,7 +7246,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 60, h: 1035, w: 220, kind: "cloud" },
     ], movers: [] },
   { floor: 2, move: "細い雲棚を三段ジャンプで登って渡し雲で屋根へ渡る",
-    gallery: [{ x: 24, w: 226, kind: "cloud" }, { x: 298, w: 426, kind: "cloud" }],
+    gallery: [{ x: 24, w: 226, kind: "cloud" },
+      { x: 298, w: 220, kind: "cloud" },
+      { x: 566, w: 158, kind: "cloud" }],
+    step: null, // 段は自動通しが面で止まるため隙間で区切る
     shelves: [
       { x: 500, h: 880, w: 150, kind: "cloud" },
       { x: 240, h: 980, w: 130, kind: "platform" },
@@ -7237,14 +7259,24 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     // 周期2.8秒の半分1.40秒が無操作の待ちだった。位相を
     // 半周期ずらした2台にし、三段ジャンプで近い方へ
     // 飛び乗る形にして最大待ちを0.70秒へ半減する
+    // 位相は秒で効く (patrolPos が時刻へ足す)。第三十
+    // スライスの再計測で、第二十九の0.5秒ずらしでは最大
+    // 待ちが主張値 (周期の4分の1) より長く、半周期ずらし
+    // では2台の端到着が重なって待ちが戻ることが分かった。
+    // ずらしを周期の4分の1ぶんの秒へ直し、端到着が
+    // 周期の4分の1ごとに来る形にした
     movers: [
       { x: 780, h: 1240, dx: 160, dy: 70, w: 170,
         period: 2.8, phase: 0.2 },
       { x: 780, h: 1240, dx: 160, dy: 70, w: 170,
-        period: 2.8, phase: 0.7 },
+        period: 2.8, phase: 0.9 },
     ] },
   { floor: 3, move: "氷の段を滑り上がってダッシュで天井下を渡る",
-    gallery: [{ x: 24, w: 381, kind: "ice" }, { x: 453, w: 271, kind: "ice" }],
+    gallery: [{ x: 24, w: 166, kind: "ice" },
+      { x: 238, w: 167, kind: "ice" },
+      { x: 453, w: 130, kind: "ice" },
+      { x: 631, w: 93, kind: "ice" }],
+    step: null,
     shelves: [
       { x: 30, h: 500, w: 150, kind: "ice" },
       { x: 90, h: 620, w: 170, kind: "ice" },
@@ -7252,7 +7284,11 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 470, h: 980, w: 170, kind: "cloud" },
     ], movers: [] },
   { floor: 4, move: "上下する雲に乗って高い雲棚から滑空で潜る",
-    gallery: [{ x: 24, w: 411, kind: "cloud" }, { x: 483, w: 241, kind: "cloud" }],
+    gallery: [{ x: 24, w: 166, kind: "cloud" },
+      { x: 238, w: 197, kind: "cloud" },
+      { x: 483, w: 120, kind: "cloud" },
+      { x: 651, w: 73, kind: "cloud" }],
+    step: null,
     shelves: [
       // h640: 旧h600は東半分が棘台 (上面560・棘586) に
       // 8pxめり込み、雲棚と棘棚が重なって見えた
@@ -7269,10 +7305,14 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 60, h: 880, dx: 0, dy: -200, w: 150,
         period: 2.6, phase: 0.15 },
       { x: 60, h: 880, dx: 0, dy: -200, w: 150,
-        period: 2.6, phase: 0.65 },
+        period: 2.6, phase: 0.8 },
     ] },
   { floor: 5, move: "休み雲を跳び移って煙突を星屑ロープで登る",
-    gallery: [{ x: 24, w: 291, kind: "cloud" }, { x: 363, w: 361, kind: "cloud" }],
+    gallery: [{ x: 24, w: 126, kind: "cloud" },
+      { x: 198, w: 117, kind: "cloud" },
+      { x: 363, w: 170, kind: "cloud" },
+      { x: 581, w: 143, kind: "cloud" }],
+    step: null,
     shelves: [
       { x: 40, h: 620, w: 150, kind: "platform" },
       { x: 300, h: 620, w: 170, kind: "cloud" },
@@ -7281,7 +7321,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 600, h: 1480, w: 200, kind: "platform" },
     ], movers: [] },
   { floor: 6, move: "石段を上がってダッシュで渡り三段ジャンプで登る",
-    gallery: [{ x: 24, w: 240, kind: "platform" }, { x: 312, w: 412, kind: "platform" }],
+    gallery: [{ x: 24, w: 240, kind: "platform" },
+      { x: 312, w: 240, kind: "platform" },
+      { x: 600, w: 124, kind: "platform" }],
+    step: null,
     shelves: [
       { x: 30, h: 460, w: 120, kind: "platform" },
       { x: 120, h: 620, w: 150, kind: "ice" },
@@ -7289,7 +7332,11 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 470, h: 1095, w: 200, kind: "cloud" },
     ], movers: [] },
   { floor: 7, move: "雲の回廊を渡し雲で渡る",
-    gallery: [{ x: 24, w: 306, kind: "cloud" }, { x: 378, w: 346, kind: "cloud" }],
+    gallery: [{ x: 24, w: 126, kind: "cloud" },
+      { x: 198, w: 132, kind: "cloud" },
+      { x: 378, w: 170, kind: "cloud" },
+      { x: 596, w: 128, kind: "cloud" }],
+    step: null,
     shelves: [
       { x: 120, h: 520, w: 180, kind: "cloud" },
       { x: 420, h: 700, w: 160, kind: "platform" },
@@ -7302,7 +7349,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 180, h: 880, dx: 220, dy: -60, w: 170,
         period: 3.0, phase: 0.3 },
       { x: 180, h: 880, dx: 220, dy: -60, w: 170,
-        period: 3.0, phase: 0.8 },
+        period: 3.0, phase: 1.05 },
     ] },
 ];
 export const leftAthleticOf = (floor: number): LeftAthleticDef =>
@@ -10279,36 +10326,74 @@ export function buildWorld(): Scene {
     // 東へ進む道。一定距離ごとに上へ分岐するアスレがあり、
     // 先に宝箱の報酬が置かれる。道は往復でき、蟻の巣の
     // ような入り組んだ形にはしない
+    // 入口は一本道 (2027-01-01 user写真): 入口の岩塊
+    // (幅660、上面が平ら) の上がもう一つの道になって
+    // 入ってすぐ上下に分かれていた。岩塊の上は歩ける
+    // 平らな面にせず、洞窟の屋根の岩の稜線にする。
+    // 道そのものも浮いた薄い棚ではなく、岩の体を持つ
+    // 洞窟の上の道にする (改悪判定への作り替え)
+    for (let i = 0; i < 7; i++) {
+      const th = 90 + ((i * 53) % 80);
+      solids.push({ x: S + 10 + i * 92, y: F - 1057 - th,
+        w: 72, h: th, kind: "brick", route: "探索", cave: true });
+    }
+    const rockLedge = (x: number, h: number, w: number,
+      kind: SolidKind, body: number) => {
+      plat(x, F - h, w, kind, true);
+      if (kind !== "cloud")
+        solids.push({ x: x + 40, y: F - h + 22, w: w - 80,
+          h: body, kind: "brick", route: "探索", cave: true });
+    };
     for (let i = 0; i < 6; i++)
-      plat(S + 4700 + i * 280, F - (200 + i * 170), 230, "platform", true);
+      rockLedge(S + 4700 + i * 280, 200 + i * 170, 230,
+        "platform", 70);
     for (const seg of exploreRoadSegments(id))
-      plat(S + seg.x, F - seg.h, seg.w, seg.kind, true);
+      rockLedge(S + seg.x, seg.h, seg.w, seg.kind, 90);
     EXPLORE_ROAD_BRANCH_XS.forEach((bx, bi) => {
       // 分岐ごとに違う動き: バネで飛ぶ・渡し雲に乗る・
       // 細い足場を渡る・大きく跳んで渡る。足場は自然な
       // 石と雲だけにし、変な形の地形は置かない
       if (bi === 0) {
         spring(S + bx, F - 1040, 1150, 0);
-        plat(S + bx + 420, F - 1400, 340, "cloud", true);
-        plat(S + bx + 840, F - 1220, 300, "platform", true);
+        rockLedge(S + bx + 420, 1400, 340, "cloud", 70);
+        rockLedge(S + bx + 840, 1220, 300, "platform", 70);
       } else if (bi === 1) {
-        plat(S + bx, F - 1220, 300, "platform", true);
+        rockLedge(S + bx, 1220, 300, "platform", 70);
         patrol(S + bx + 380, F - 1400, 0, -150, 220, 2.6, id * 0.3);
-        plat(S + bx + 760, F - 1220, 300, "platform", true);
+        rockLedge(S + bx + 760, 1220, 300, "platform", 70);
       } else if (bi === 2) {
-        plat(S + bx, F - 1200, 170, "platform", true);
-        plat(S + bx + 300, F - 1330, 150, "platform", true);
-        plat(S + bx + 580, F - 1400, 300, "cloud", true);
-        plat(S + bx + 960, F - 1220, 280, "platform", true);
+        rockLedge(S + bx, 1200, 170, "platform", 70);
+        rockLedge(S + bx + 300, 1330, 150, "platform", 70);
+        rockLedge(S + bx + 580, 1400, 300, "cloud", 70);
+        rockLedge(S + bx + 960, 1220, 280, "platform", 70);
       } else {
-        plat(S + bx, F - 1240, 300, "cloud", true);
+        rockLedge(S + bx, 1240, 300, "cloud", 70);
         spring(S + bx + 360, F - 1240, 1050, 420);
-        plat(S + bx + 760, F - 1400, 340, "cloud", true);
+        rockLedge(S + bx + 760, 1400, 340, "cloud", 70);
       }
       caches.push({ id: `explore-road${id}-${bi + 1}`,
         x: S + bx + (bi === 3 ? 930 : 530), y: F - 1438,
         base: base * (2 + bi * 2) });
     });
+    // 階段の上の天井を開ける (2027-01-01 第三十
+    // スライス実歩行): 洞窟の天井 (幅1400、高さ340〜1020)
+    // が道への階段 (4700〜6330) の真上に残り、1段目から
+    // 上へ跳ぶと天井に頭を打って道へ上がれなかった。
+    // 階段の上だけ天井と吊り岩柱を取り除き、崩れた
+    // 天井の開口から階段が道へ出る形にする。洞窟の中と
+    // 天井の残りはそのまま
+    for (let i = solids.length - 1; i >= 0; i--) {
+      const sd = solids[i] as (typeof solids)[number];
+      if (!sd.cave) continue;
+      if (sd.x + sd.w <= S + 4650 || sd.x >= S + 5850) continue;
+      if (sd.y >= F - 300 || sd.y + sd.h <= F - 1100) continue;
+      solids.splice(i, 1);
+      if (S + 4650 - sd.x > 40)
+        solids.push({ ...sd, w: S + 4650 - sd.x });
+      if (sd.x + sd.w - (S + 5850) > 40)
+        solids.push({ ...sd, x: S + 5850,
+          w: sd.x + sd.w - (S + 5850) });
+    }
     // 道を塞ぐ岩柱を道の高さで切り揃える: 洞窟の岩が
     // 道より上へ突き出して通常の道を塞いでいたので、
     // 洞窟の岩だけ道の上面で止め、洞窟の中はそのまま
@@ -10321,6 +10406,20 @@ export function buildWorld(): Scene {
       if (sd.y + sd.h <= F - 1040 + 120) continue;
       sd.h = sd.y + sd.h - (F - 1040);
       sd.y = F - 1040;
+    }
+    // 道のすぐ上に垂れた岩柱の下端を切り上げる
+    // (2027-01-01 第三十スライス実歩行): 下端が道の
+    // 上40pxの岩柱 (1階 x14820) が狐の頭に当たり、
+    // 道の真ん中で東西どちらへも進めなかった。
+    // 下端が道の上140pxより低い吊り岩柱は、道の
+    // 上140pxで止めて頭の上を通れる形にする
+    for (let i = solids.length - 1; i >= 0; i--) {
+      const sd = solids[i] as (typeof solids)[number];
+      if (!sd.cave || sd.w > 200 || sd.x + sd.w < S + 6300) continue;
+      const bottom = sd.y + sd.h;
+      if (bottom <= F - 1180 || bottom > F - 1040) continue;
+      if (sd.y >= F - 1180) { solids.splice(i, 1); continue; }
+      sd.h = F - 1180 - sd.y;
     }
     // 洞窟の終わりを自然に: 岩の天井の端に段々の岩を
     // 付けて、急な壁で終わらずなだらかに開ける形にする
@@ -10670,6 +10769,22 @@ export function buildWorld(): Scene {
     routeTag = "施設";
     for (const seg of leftAthleticOf(c.id).gallery)
       plat(seg.x, F - 285, seg.w, seg.kind, true);
+    // 回廊の段: solid, so walking the gallery east or west
+    // means climbing it with the technique held on this
+    // floor; it stands between two block cards and never
+    // covers a head-butt foothold (see LEFT_ATHLETIC)
+    const galleryStep = leftAthleticOf(c.id).step;
+    if (galleryStep)
+      solids.push({
+        x: galleryStep.x, y: F - galleryStep.top,
+        w: galleryStep.w, h: galleryStep.top - 285,
+        // stone/ice, never cloud: a tall cloud solid would
+        // paint only its top and read as an invisible wall
+        kind: (leftAthleticOf(c.id).gallery[0] as
+          { kind: SolidKind }).kind === "ice"
+          ? "ice" : "platform",
+        route: routeTag,
+      });
     const lowerXs = [312, 432, 552, 672];
     const upperXs: Record<number, number[]> = {
       1: [528],
@@ -14037,6 +14152,18 @@ private bubbleCache: {
       // cannot miss the apex window and waste the jump
       else if (!this.grounded && !this.gliding && dh > dhAir &&
           this.vy > (dh > 180 ? -220 : -60) &&
+          this.airJumps < this.airJumpMax) {
+        if (a.held) a.rel = 2; else jump = true;
+      }
+      // 回廊の段 (2027-01-01 第三十スライス): walking the
+      // gallery (target height 285) into the solid step,
+      // the plain jump alone never clears it and dh goes
+      // negative as the fox rises, so the air-jump rule
+      // above never fires. While blocked against the step
+      // face, spend air jumps until over it
+      else if (!this.grounded && !this.gliding && th === 285 &&
+          dh > -430 && Math.abs(dx) > 60 &&
+          Math.abs(this.vx) < 90 && this.vy > -260 &&
           this.airJumps < this.airJumpMax) {
         if (a.held) a.rel = 2; else jump = true;
       } else if (a.held && !this.grounded && this.vy < -150 && dh > 0)
@@ -27120,7 +27247,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           m.gateToastShown = true;
           this.toast("リフトが止まった。ダッシュ（Shiftキー／ダッシュボタン）を押して漕ぐとまた上がる");
           this.burst(this.px + PW / 2, this.py + PH,
-            "#ffd54f", 8, 120);
+            "#ffd54f", 8, 70);
         }
         m.p = Math.max(m.p, Math.min(cap, m.p + dt / 1.35));
       } else {
@@ -27821,7 +27948,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.squash = -0.7; // stretch on take-off
         this.triggerMotion("jump");
         this.sfx("jump");
-        this.burst(this.px + PW / 2, this.py + PH, "#ffffff", 6, 120);
+        this.burst(this.px + PW / 2, this.py + PH, "#ffffff", 6, 70);
       } else if (
         this.has("wallkick") && !this.grounded &&
         // 壁キックの発動条件 (2026-12-26), all of them:

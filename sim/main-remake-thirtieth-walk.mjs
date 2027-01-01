@@ -1,0 +1,222 @@
+// Slice 30 real-input walk: Playwright keyboard hold against
+// the local public-server build (temporary DB). Position
+// feedback comes from the presence table the 1s heartbeat
+// writes; steering is keyboard only, cheat code entry only
+// (all techniques + all stages; exploration items NOT
+// granted, so branch chests are obtained by touching them).
+// Route: workshop gallery -> climb shelves -> seal roof ->
+// east room ground -> exploration ground -> stairs -> road
+// over the cave -> 4 branch chests -> road east end ->
+// walk back west to the east room.
+import { chromium } from "/tmp/pw/node_modules/playwright/index.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync } from "node:fs";
+
+const tag = process.argv[2] ?? "desktop";
+const width = +(process.argv[3] ?? 1280);
+const height = +(process.argv[4] ?? 800);
+const dbPath = process.argv[5] ?? "/tmp/cg30.db";
+const out = "/home/hatch/workspace/ts-spaces/2dopunwarudoasure/evidence/main-remake-thirtieth-slice-2027-01-01-screens";
+mkdirSync(out, { recursive: true });
+const db = new DatabaseSync(dbPath, { readOnly: true });
+const tStart = Date.now();
+function pos() {
+  const r = db.prepare(
+    "select x,y from online_players where created_at>? order by last_seen desc limit 1",
+  ).get(tStart - 5000);
+  return r ? { x: Math.round(r.x), h: Math.round(700 - (r.y + 44)) } : null;
+}
+function chests() {
+  const rows = db.prepare("select data from saves").all();
+  const found = [];
+  for (const r of rows) {
+    const m = String(r.data).match(/explore-road1-\d/g);
+    if (m) found.push(...m);
+  }
+  return [...new Set(found)].sort();
+}
+
+const b = await chromium.launch();
+const page = await b.newPage({ viewport: { width, height } });
+const log = [];
+const shot = async (n) => {
+  await page.screenshot({ path: `${out}/${tag}-${n}.png` });
+  const p = pos();
+  console.log(tag, n, JSON.stringify(p), "chests", chests().join(","));
+  log.push({ screen: `${tag}-${n}.png`, pos: p, chests: chests() });
+};
+await page.goto(`http://localhost:${process.argv[6] ?? 18130}/`);
+await page.getByRole("button", { name: "塔へ入る" }).click({ timeout: 20000 });
+await page.waitForTimeout(1500);
+await shot("開始直後");
+await page.getByRole("button", { name: "設定", exact: true }).click();
+await page.getByLabel("チートコード").fill("1021021");
+await page.getByRole("button", { name: "開発者モードを解錠する" }).click();
+await page.getByRole("button", { name: "チート：全ての技を習得" }).click();
+await page.getByRole("button", { name: "チート：全ステージ解放・クリア済み" }).click();
+await page.waitForTimeout(600);
+await page.getByRole("button", { name: "設定を閉じる" }).click();
+await page.waitForTimeout(600);
+await page.mouse.click(width / 2, height / 2);
+await shot("チート適用後");
+
+const held = new Set();
+async function setKeys(keys) {
+  for (const k of [...held]) if (!keys.includes(k)) {
+    await page.keyboard.up(k); held.delete(k);
+  }
+  for (const k of keys) if (!held.has(k)) {
+    await page.keyboard.down(k); held.add(k);
+  }
+}
+async function jumpPulse() {
+  // hold near apex: releasing early cuts the jump velocity
+  await page.keyboard.down("ArrowUp");
+  await page.waitForTimeout(90);
+  await page.keyboard.up("ArrowUp");
+}
+// Closed-loop goTo at heartbeat rate: hold toward tx, pulse
+// jump when below th (spaced so air jumps are not wasted),
+// dash with Shift when far and roughly level if dash=true.
+async function goTo(tx, th, label, timeout = 60000, opts = {}) {
+  const t0 = Date.now();
+  let lastJump = 0, lastPos = null, stuckSince = Date.now(), lastEsc = 0;
+  let ok = false;
+  while (Date.now() - t0 < timeout) {
+    const p = pos();
+    if (!p) { await page.waitForTimeout(200); continue; }
+    const dx = tx - p.x;
+    if (Math.abs(dx) < (opts.tolX ?? 55) &&
+        Math.abs(p.h - th) < (opts.tolH ?? 55)) { ok = true; break; }
+    if (lastPos && Math.abs(p.x - lastPos.x) > 12) stuckSince = Date.now();
+    lastPos = p;
+    const keys = [];
+    // above the target shelf and close: release and drop on
+    const dropping = p.h > th - 20 && p.h < th + 120 &&
+      Math.abs(dx) < 130 && th > 100;
+    if (!dropping && dx > 90) keys.push("ArrowRight");
+    else if (!dropping && dx < -90) keys.push("ArrowLeft");
+    if (opts.dash && Math.abs(dx) > 500 && Math.abs(p.h - th) < 120)
+      keys.push("Shift");
+    await setKeys(keys);
+    const needUp = th > p.h + 40;
+    const stuck = Date.now() - stuckSince > 2500 && Math.abs(dx) > 60;
+    // head-butting a workshop block opens its panel and
+    // freezes the fox; Escape closes a panel, but opens
+    // pause when none is up, so only press it when a panel
+    // or the pause sheet is actually on screen
+    if (Date.now() - stuckSince > 3000 && Date.now() - lastEsc > 4000) {
+      lastEsc = Date.now();
+      const panelOpen = await page.evaluate(() => {
+        const t = document.body.innerText;
+        return t.includes("ポーズ") ||
+          [...document.querySelectorAll("button")]
+            .some((b) => b.textContent.includes("閉じる") &&
+              b.getBoundingClientRect().width > 0);
+      }).catch(() => false);
+      if (panelOpen) {
+        await setKeys([]);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(400);
+      } else if (p.h <= th + 80) {
+        await page.bringToFront().catch(() => {});
+      } else if (p.h > th + 80) {
+        // drop through the one-way shelf underfoot
+        await page.keyboard.down("ArrowDown");
+        await page.waitForTimeout(350);
+        await page.keyboard.up("ArrowDown");
+      }
+      stuckSince = Date.now();
+      continue;
+    }
+    const inWindow = !opts.jumpWindow ||
+      Math.abs(dx) < opts.jumpWindow || stuck;
+    const aboveTarget = p.h > th + 120;
+    if ((needUp || stuck || opts.hop) && inWindow && !aboveTarget &&
+        Date.now() - lastJump > (opts.jumpGap ?? 750)) {
+      lastJump = Date.now();
+      await jumpPulse();
+      if (opts.double || opts.triple) {
+        await page.waitForTimeout(320); await jumpPulse();
+      }
+      if (opts.triple) { await page.waitForTimeout(320); await jumpPulse(); }
+    }
+    await page.waitForTimeout(160);
+  }
+  await setKeys([]);
+  await page.waitForTimeout(600);
+  await shot(label);
+  console.log(tag, "goTo", label, ok ? "OK" : "TIMEOUT", JSON.stringify(pos()));
+  return ok;
+}
+
+// --- west climb to the seal roof (floor 1, world coords) ---
+await goTo(1750, 285, "回廊・西", 30000, { double: true, hop: true, jumpGap: 600 });
+await goTo(2050, 285, "回廊・東", 30000, { double: true, hop: true, jumpGap: 600 });
+for (let round = 0; round < 8; round++) {
+  const p = pos();
+  if (p && p.x > 3100) break;
+  if (round % 2 === 0) {
+    // climb shelves west of the seal, over its roof
+    await goTo(1890, 720, "登り棚・720", 35000, { triple: true, jumpGap: 800 });
+    await goTo(1600, 845, "登り棚・845", 35000, { triple: true, jumpGap: 800 });
+    await goTo(1850, 945, "登り棚・945", 35000, { triple: true, jumpGap: 800 });
+    await goTo(2400, 1062, "結界の屋根", 35000, { triple: true, jumpGap: 800 });
+    await goTo(3400, 0, "屋根から東の部屋", 30000,
+      { triple: true, hop: true, jumpGap: 700, dash: true });
+  } else {
+    await goTo(2250, 0, "周回入口・地面", 30000,
+      { triple: true, hop: true, jumpGap: 700, dash: true });
+    await goTo(2500, 220, "周回・バネの棚", 40000,
+      { triple: true, hop: true, jumpGap: 700, dash: true });
+    await goTo(2500, 500, "周回・中段の棚", 30000,
+      { triple: true, hop: true, jumpGap: 700 });
+    await goTo(2680, 680, "周回・上段の雲", 30000,
+      { triple: true, hop: true, jumpGap: 700 });
+    await goTo(2850, 760, "周回・ゴールの橋", 30000,
+      { triple: true, hop: true, jumpGap: 700 });
+    await goTo(3400, 0, "結界の東壁を越える", 40000,
+      { triple: true, hop: true, jumpGap: 700, dash: true });
+  }
+}
+await goTo(3300, 0, "東の部屋・地面", 45000, { hop: true });
+await goTo(3750, 0, "探索入口・一本道", 45000, { hop: true });
+// --- exploration ground east to the stairs ---
+await goTo(7900, 0, "探索の地面・東へ", 90000, { dash: true, jumpGap: 900 });
+await goTo(8175, 200, "道への階段・1段目", 60000, { double: true, hop: true });
+await goTo(8735, 540, "道への階段・中段", 60000, { double: true, hop: true });
+await goTo(9295, 880, "道への階段・上段", 60000, { double: true, hop: true });
+await goTo(9900, 1040, "洞窟の上の道・西端", 60000, { double: true, hop: true });
+// --- road east, branch chests (bx 9000/13000/17000/21000,
+// chest at S+bx+530, S=3360, h1438) ---
+const branches = [
+  [12360, 1040, "分岐1・入口", 12890, "分岐1・宝箱"],
+  [16360, 1040, "分岐2・入口", 16890, "分岐2・宝箱"],
+  [20360, 1040, "分岐3・入口", 20890, "分岐3・宝箱"],
+  [24360, 1040, "分岐4・入口", 25290, "分岐4・宝箱"],
+];
+for (const [bi, [ex, eh, el, cx, cl]] of branches.entries()) {
+  await goTo(ex, eh, el, 75000, { double: true, hop: true, jumpGap: 700 });
+  for (let t = 0; t < 3; t++) {
+    await goTo(cx, 1438, cl, 60000, { double: true, hop: true, jumpGap: 650, tolX: 70, tolH: 80 });
+    await page.waitForTimeout(2500); // autosave flush
+    if (chests().includes(`explore-road1-${bi + 1}`)) break;
+    // pace across the chest shelf until the touch registers
+    await goTo(cx - 160, 1400, `${cl}・西へ`, 20000, { hop: true, jumpGap: 600, tolX: 60, tolH: 90 });
+    await goTo(cx + 160, 1400, `${cl}・東へ`, 20000, { hop: true, jumpGap: 600, tolX: 60, tolH: 90 });
+  }
+  await goTo(ex + 900, 1040, `${el}の先の道`, 45000, { double: true, hop: true });
+}
+await goTo(25950, 1040, "洞窟の終わりと道の東端", 90000, { double: true, hop: true });
+// --- walk back west ---
+for (const [x, label] of [
+  [22000, "帰り道・分岐3の東"], [18000, "帰り道・分岐2の東"],
+  [14000, "帰り道・分岐1の東"], [9900, "帰り道・道の西端"],
+]) await goTo(x, 1040, label, 90000, { double: true, hop: true, jumpGap: 700 });
+await goTo(8735, 540, "帰り道・階段の中段", 60000, { hop: true });
+await goTo(7000, 0, "帰り道・探索の地面", 90000, { dash: true, jumpGap: 900 });
+await goTo(3900, 0, "歩いて帰還・東の部屋", 90000, { dash: true, hop: true, jumpGap: 800 });
+
+console.log(tag, "FINAL", JSON.stringify(pos()), "chests", chests().join(","));
+console.log(JSON.stringify(log));
+await b.close();
