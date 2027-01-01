@@ -1051,7 +1051,7 @@ function MapTerrain({ rects, t }: { rects: MapRect[]; t: MapTheme }) {
             {/* 洞窟の岩は透かして描く (2026-12-31 第十七
                 スライス実画面判定): 不透明な茶色の岩塊が
                 地図の上半分を占め、探索の分岐の棚が岩に
-                埋もれて読めなかった。岩の形はそのままに
+                埋もれて読めなかった。岩の輪郭は変えずに
                 透かし、棚は岩の上に明るく描く */}
             <rect x={r.x} y={r.y + r.h - Math.max(r.h, 34)}
               width={r.w} height={Math.max(r.h, 34)} fill={p.body}

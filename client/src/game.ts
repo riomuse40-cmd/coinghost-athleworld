@@ -7196,14 +7196,16 @@ export interface LeftAthleticDef {
   floor: number;
   move: string; // the movement this floor's left side teaches
   gallery: { x: number; w: number; kind: LeftShelf["kind"] }[];
-  // 回廊の段 (2027-01-01 作り直し第三十スライス): a solid
+  // 回廊の段 (2027-01-01 作り直し第三十一スライス): a solid
   // step standing on the gallery between two upper-block
   // cards, tall enough that the technique held on arrival
   // at this floor is what gets the fox over it (plain jump
-  // ~187px never clears it; floor 1 sells the double jump
-  // at the gallery's east end, so its corridor keeps a
-  // plain-hop gap instead of a step). top is px above the
-  // floor; the gallery top stays 285 under every block.
+  // ~187px, double ~346, triple ~505; floor 1 sells the
+  // double jump at the gallery's east end, so its step is
+  // the one plain-jump step — a double-height step west of
+  // that block would lock the purchase itself). top is px
+  // above the floor; the gallery top stays 285 under
+  // every block, and the step never covers a block card.
   step: { x: number; w: number; top: number; move: string } | null;
   shelves: LeftShelf[];
   movers: {
@@ -7219,13 +7221,19 @@ export interface LeftAthleticDef {
 // ブロックの真下を避け、頭突きの足場は残す。回廊の両端・
 // 高さ285・素材・報酬・経済は不変。最長区間は426px・
 // 約1.29秒まで縮む (simで固定)
-// 回廊の段 (2027-01-01 作り直し第三十スライス): その
-// 426px・1.29秒 (2階東区間) が次に悪い同入力継続だった。
-// 全階の回廊に、その階へ着いた時点で持っている身体能力
-// 強化を使う段を置き (1階は二段ジャンプの販売前なので
-// 隙間をもう1つ)、平坦の最長を280px・約0.85秒まで縮める。
-// 段は上のブロックの札と札のあいだに置き、頭突きの足場
-// (高さ285) と帰り道はそのまま残す (simで固定)
+// 回廊の段 (2027-01-01 作り直し第三十一スライス): 第三十
+// スライスは隙間区切りだけで全階 step:null のままだった
+// (平坦最長240px・0.73秒、技を使う段は未達)。全階の回廊に
+// 実際に段を置く: 2階・4階・5階・7階は二段ジャンプ
+// (段差260〜315)。4階東側は煙突の壁、5階東側は棚と
+// 重なり、高い段は越えた先で詰まることを実物理で確認
+// したため、西側の開口に置く。
+// 1階は二段ジャンプを回廊東端で買うため通常ジャンプの段
+// (150)。3階と6階は回廊の上に天井 (下面522) があり、
+// 高い段は天井を貫いて越えられなくなる (実物理で確認)
+// ため、天井の下で跳べる通常ジャンプの段 (160) にする。段は上のブロックの札と札のあいだに
+// 置き、頭突きの足場 (高さ285) と帰り道はそのまま残す。
+// 平坦最長は220px・約0.67秒へ (simで固定)
 export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   // 一から作り直し (2026-12-31 18:27 ユーザー判定
   // 「全くアスレとか作り変わってないじゃん」): 登りは
@@ -7238,7 +7246,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     gallery: [{ x: 24, w: 200, kind: "platform" },
       { x: 272, w: 204, kind: "platform" },
       { x: 494, w: 230, kind: "platform" }],
-    step: null, // 二段ジャンプは回廊の東端で買う。段は置かず隙間で区切る
+    step: { x: 596, w: 8, top: 435, move: "通常ジャンプ" }, // 二段ジャンプは東端で買う。札の間隔が狭く、跳ぶ位置で西のブロックに頭を打たない幅にする
     shelves: [
       { x: 400, h: 720, w: 180, kind: "platform" },
       { x: 120, h: 845, w: 170, kind: "cloud" },
@@ -7249,7 +7257,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     gallery: [{ x: 24, w: 226, kind: "cloud" },
       { x: 298, w: 220, kind: "cloud" },
       { x: 566, w: 158, kind: "cloud" }],
-    step: null, // 段は自動通しが面で止まるため隙間で区切る
+    step: { x: 180, w: 44, top: 545, move: "二段ジャンプ" },
     shelves: [
       { x: 500, h: 880, w: 150, kind: "cloud" },
       { x: 240, h: 980, w: 130, kind: "platform" },
@@ -7276,7 +7284,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 238, w: 167, kind: "ice" },
       { x: 453, w: 130, kind: "ice" },
       { x: 631, w: 93, kind: "ice" }],
-    step: null,
+    step: { x: 388, w: 16, top: 445, move: "通常ジャンプ" }, // 天井 (下面522) の下で跳べる高さまで
     shelves: [
       { x: 30, h: 500, w: 150, kind: "ice" },
       { x: 90, h: 620, w: 170, kind: "ice" },
@@ -7288,7 +7296,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 238, w: 197, kind: "cloud" },
       { x: 483, w: 120, kind: "cloud" },
       { x: 651, w: 73, kind: "cloud" }],
-    step: null,
+    step: { x: 400, w: 32, top: 445, move: "通常ジャンプ" },
     shelves: [
       // h640: 旧h600は東半分が棘台 (上面560・棘586) に
       // 8pxめり込み、雲棚と棘棚が重なって見えた
@@ -7312,7 +7320,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 198, w: 117, kind: "cloud" },
       { x: 363, w: 170, kind: "cloud" },
       { x: 581, w: 143, kind: "cloud" }],
-    step: null,
+    step: { x: 474, w: 40, top: 445, move: "通常ジャンプ" },
     shelves: [
       { x: 40, h: 620, w: 150, kind: "platform" },
       { x: 300, h: 620, w: 170, kind: "cloud" },
@@ -7321,10 +7329,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 600, h: 1480, w: 200, kind: "platform" },
     ], movers: [] },
   { floor: 6, move: "石段を上がってダッシュで渡り三段ジャンプで登る",
-    gallery: [{ x: 24, w: 240, kind: "platform" },
-      { x: 312, w: 240, kind: "platform" },
-      { x: 600, w: 124, kind: "platform" }],
-    step: null,
+    gallery: [{ x: 24, w: 200, kind: "platform" },
+      { x: 272, w: 200, kind: "platform" },
+      { x: 520, w: 204, kind: "platform" }],
+    step: { x: 360, w: 60, top: 445, move: "通常ジャンプ" }, // 天井 (下面522) の下で跳べる高さまで
     shelves: [
       { x: 30, h: 460, w: 120, kind: "platform" },
       { x: 120, h: 620, w: 150, kind: "ice" },
@@ -7336,7 +7344,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 198, w: 132, kind: "cloud" },
       { x: 378, w: 170, kind: "cloud" },
       { x: 596, w: 128, kind: "cloud" }],
-    step: null,
+    step: { x: 470, w: 44, top: 570, move: "二段ジャンプ" },
     shelves: [
       { x: 120, h: 520, w: 180, kind: "cloud" },
       { x: 420, h: 700, w: 160, kind: "platform" },
@@ -13242,8 +13250,13 @@ private bubbleCache: {
       return;
     }
     // the rope only belongs to climb/lap steering: a
-    // leftover attachment must never drag travel or buying
-    if (a.phase !== "climb" && a.phase !== "lap" && this.ropeAnchor) {
+    // leftover attachment must never drag travel or buying.
+    // Gallery travel crossing the 6F rope step is the one
+    // travel use (2027-01-01 第三十一スライス)
+    const travelRopeStep = a.phase === "travel" &&
+      (leftAthleticOf(a.floor).step?.top ?? 0) - 285 >= 600;
+    if (a.phase !== "climb" && a.phase !== "lap" &&
+        !travelRopeStep && this.ropeAnchor) {
       this.ropeAnchor = null;
       this.ropeLen = 0;
     }
@@ -13605,7 +13618,7 @@ private bubbleCache: {
         steps.push({ kind: "walk", tx: 80, th: 285 });
       } else {
         steps.push({ kind: "walk", tx: 60, th: 0 });
-        steps.push({ kind: "walk", tx: 120, th: 285 });
+        steps.push({ kind: "walk", tx: 60, th: 285 });
       }
     }
     // cg-auto-gallery-drop-1228: the recorded location can
@@ -13698,8 +13711,18 @@ private bubbleCache: {
         return {};
       }
       if (a.loc === "upper" && h > 200) {
+        // cross the gallery step with its technique first
+        // (2027-01-01 第三十一スライス: plain right pinned
+        // the pilot against the 1F step face forever)
+        const gStep = leftAthleticOf(a.floor).step;
+        if (gStep && cx < gStep.x + gStep.w && h < gStep.top)
+          return this.autoWaypointInput([[690, 285]], 14, 30);
+        // landed on a high shelf east of the step with a
+        // wall ahead: drop back west and cross lower
+        if (this.grounded && h > 500 && cx < 690)
+          return { left: true, jump: true };
         // drop through the gallery east end first
-        if (cx < 690) return { right: true };
+        if (cx < 690) return this.autoWaypointInput([[690, 285]], 14, 30);
         if (a.stepT < 0.05 || this.grounded) return { down: true };
         return {};
       }
@@ -13720,12 +13743,20 @@ private bubbleCache: {
     // (2026-12-30: 5F upper block top, 横位置432で停止):
     // walk east off the block instead.
     if (this.grounded && Math.abs(cx - step.tx) < 40 &&
-        h - step.th > 200) {
+        h - step.th > 100) {
       const feetY = this.py + PH;
       const under = this.scene.solids.find((s) =>
         Math.abs(s.y - feetY) < 3 &&
         this.px + PW > s.x && this.px < s.x + s.w);
-      if (under && !under.oneWay) return { right: true };
+      // off the block top away from the gallery step:
+      // west unless the step itself blocks the west edge
+      if (under && !under.oneWay) {
+        const gStep = leftAthleticOf(a.floor).step;
+        const stepBlocksWest = !!gStep && gStep.x < step.tx &&
+          gStep.x + gStep.w > step.tx - 80 &&
+          gStep.top > h && gStep.top - h < 12;
+        return stepBlocksWest ? { right: true } : { left: true };
+      }
       return Math.floor(a.stepT * 30) % 2 === 0
         ? { down: true } : {};
     }
@@ -13895,7 +13926,94 @@ private bubbleCache: {
     let left = dx < -10;
     let right = dx > 10;
     if (a.rel > 0) a.rel -= 1;
-    if (mode === "dash") {
+    // 回廊の段を越える (2027-01-01 作り直し第三十一スライス):
+    // gallery travel (target height 285) crosses the solid
+    // step with the technique the step is built for — air
+    // jumps on 1-3F/7F, a dash-jump into the air jumps on
+    // 4F, glide (and its upward dash) after the air jumps
+    // on 5F, the rope hooked on the step top on 6F. The
+    // same crossing works westward on the way home.
+    // on a block top above the gallery with the target
+    // far east: drop west to the gallery and walk under
+    // the hazards east of the block instead of falling
+    // onto them (4F brick shelf east of the 500 block)
+    if (this.grounded && a.floor === 4 && th === 285 && h > 385 &&
+        cx < tx - 40) return { left: true, dash: true };
+    const gStep = leftAthleticOf(a.floor).step;
+    const crossStep = !!gStep &&
+      (th === 0 || th === 285 || mode === "double" || mode === "triple") && h > 180 &&
+      h < (gStep as { top: number }).top + 140 &&
+      cx > (gStep as { x: number }).x - 220 &&
+      cx < (gStep as { x: number; w: number }).x +
+        (gStep as { w: number }).w + 220 &&
+      ((cx < (gStep as { x: number }).x &&
+        tx > (gStep as { x: number; w: number }).x +
+          (gStep as { w: number }).w) ||
+       (cx > (gStep as { x: number; w: number }).x +
+          (gStep as { w: number }).w &&
+        tx < (gStep as { x: number }).x) ||
+       (!this.grounded &&
+        cx > (gStep as { x: number }).x - 70 &&
+        cx < (gStep as { x: number; w: number }).x +
+          (gStep as { w: number }).w + 70 &&
+        ((tx > (gStep as { x: number; w: number }).x +
+            (gStep as { w: number }).w &&
+          cx < (gStep as { x: number; w: number }).x +
+            (gStep as { w: number }).w) ||
+         (tx < (gStep as { x: number }).x &&
+          cx > (gStep as { x: number }).x))));
+
+    if (crossStep && gStep) {
+      const rise = gStep.top - 285;
+      const east = tx >= gStep.x + gStep.w / 2;
+      right = east; left = !east;
+      if (this.grounded && h >= gStep.top - 4) {
+        // landed on or past the step top: walk on, never
+        // jump in place on the landing above the step
+      } else if (this.ropeAnchor) {
+        jump = true; // reel up the step face
+        if (h > gStep.top - 60 && a.rel === 0) {
+          attack = true; a.rel = 8; jump = false;
+        }
+      } else if (this.grounded && rise > 505 && rise < 600 &&
+          this.has("dash") && this.dashCd <= 0 &&
+          (east ? gStep.x - cx : cx - (gStep.x + gStep.w)) <= 170 &&
+          (east ? gStep.x - cx : cx - (gStep.x + gStep.w)) > 60) {
+        // dash-jump with run-up: dashing into the step face
+        // first only buries the fox in the step
+        dash = true;
+      } else if (this.grounded &&
+          (east ? gStep.x - cx : cx - (gStep.x + gStep.w)) >
+            (a.floor === 1 ? 70 : rise > 505 && rise < 600 ? 170 : 22)) {
+        // walk to the step face first: jumping early under
+        // the upper blocks only bonks their undersides.
+        // Floor 1's step sits between two blocks 128px
+        // apart, so the pilot jumps with run-up momentum
+        // there instead of vertically into the east block
+      } else if (this.grounded) {
+        a.dashed = false;
+        if (this.dashTime > 0) jump = true;
+        else if (rise > 505 && rise < 600 && this.has("dash") &&
+            this.dashCd <= 0) dash = true;
+        else jump = true;
+      } else if (rise >= 600 && this.has("rope")) {
+        jump = true;
+        if (a.rel === 0 && this.vy > -200) {
+          attack = true; a.rel = 8;
+        }
+      } else if (this.airJumps < this.airJumpMax &&
+          h < gStep.top + 30 &&
+          this.airJumps < (rise > 315 ? 2 : rise > 187 ? 1 : 0)) {
+        if (this.vy > -60) {
+          if (a.held) a.rel = 2; else jump = true;
+        } else jump = a.held;
+      } else if (this.gliding) {
+        jump = true; // flare over the step top
+        if (h < gStep.top - 40 && this.dashCd <= 0) dash = true;
+      } else if (this.has("glide") && rise > 505 && this.vy > 50) {
+        jump = !a.held; // fresh press opens the wings
+      } else jump = h > gStep.top + 30 ? false : a.held;
+    } else if (mode === "dash") {
       right = dx > -10; left = dx < -60;
       if (this.grounded && dh > 45) jump = true;
       else if (!this.grounded && dh > dhAir && this.vy > -60 &&
@@ -14141,7 +14259,10 @@ private bubbleCache: {
       // forever; stepup waypoints hop any rise over 10px
       // 1F跳び越え壁 (2026-12-30): 面で止まったら跳ぶ。
       // 押しっぱなしでは跳び直せないため一回ごとに離す
-      if (this.grounded && Math.abs(this.vx) < 25 &&
+      if (this.grounded && dx > 60 && dh < -200) { left = true; right = false; }
+      else if (!this.grounded && a.floor >= 5 && th === 285 && h > 500 &&
+          dx > 60) { left = true; right = false; }
+      else if (this.grounded && Math.abs(this.vx) < 25 &&
           Math.abs(dx) > 60 && dh >= -10) jump = !a.held;
       else if (mode === "stepup" && this.grounded && dh > 10 &&
           Math.abs(dx) < 420) jump = true;
@@ -14549,7 +14670,7 @@ private bubbleCache: {
       1: [[420, 285]],
       2: [[500, 285]],
       3: [[105, 500]],
-      4: [[120, 285, "walk"], [105, 640], [135, 1080]],
+      4: [[60, 285, "walk"], [105, 640], [135, 1080]],
       5: [[114, 620]],
       6: [[90, 460]],
     };
