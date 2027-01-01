@@ -7196,16 +7196,17 @@ export interface LeftAthleticDef {
   floor: number;
   move: string; // the movement this floor's left side teaches
   gallery: { x: number; w: number; kind: LeftShelf["kind"] }[];
-  // 回廊の段 (2027-01-01 作り直し第三十一スライス): a solid
-  // step standing on the gallery between two upper-block
-  // cards, tall enough that the technique held on arrival
-  // at this floor is what gets the fox over it (plain jump
-  // ~187px, double ~346, triple ~505; floor 1 sells the
-  // double jump at the gallery's east end, so its step is
-  // the one plain-jump step — a double-height step west of
-  // that block would lock the purchase itself). top is px
-  // above the floor; the gallery top stays 285 under
-  // every block, and the step never covers a block card.
+  // 回廊の段 (2027-01-01 作り直し第三十二スライス): a solid
+  // step standing on the gallery, tall enough that only
+  // the technique held on arrival at this floor gets the
+  // fox over it (plain jump ~187px, double ~346, triple
+  // ~505, dash-jump chain ~578, glide past that, rope
+  // any height). Floor 1 sells the double jump at the
+  // gallery's east end; before buying it the fox reaches
+  // the east gallery from the ground over the lower
+  // blocks, so the purchase never locks. top is px above
+  // the floor; the gallery top stays 285 under every
+  // block, and the step never covers a block card.
   step: { x: number; w: number; top: number; move: string } | null;
   shelves: LeftShelf[];
   movers: {
@@ -7221,19 +7222,21 @@ export interface LeftAthleticDef {
 // ブロックの真下を避け、頭突きの足場は残す。回廊の両端・
 // 高さ285・素材・報酬・経済は不変。最長区間は426px・
 // 約1.29秒まで縮む (simで固定)
-// 回廊の段 (2027-01-01 作り直し第三十一スライス): 第三十
-// スライスは隙間区切りだけで全階 step:null のままだった
-// (平坦最長240px・0.73秒、技を使う段は未達)。全階の回廊に
-// 実際に段を置く: 2階・4階・5階・7階は二段ジャンプ
-// (段差260〜315)。4階東側は煙突の壁、5階東側は棚と
-// 重なり、高い段は越えた先で詰まることを実物理で確認
-// したため、西側の開口に置く。
-// 1階は二段ジャンプを回廊東端で買うため通常ジャンプの段
-// (150)。3階と6階は回廊の上に天井 (下面522) があり、
-// 高い段は天井を貫いて越えられなくなる (実物理で確認)
-// ため、天井の下で跳べる通常ジャンプの段 (160) にする。段は上のブロックの札と札のあいだに
-// 置き、頭突きの足場 (高さ285) と帰り道はそのまま残す。
-// 平坦最長は220px・約0.67秒へ (simで固定)
+// 回廊の段 (2027-01-01 作り直し第三十二スライス): 第三十一
+// スライスは技必須の段が2階・7階だけで、他階は通常
+// ジャンプで越えられる段だった。全階の段を、その階へ
+// 着いたときに持っている身体能力強化を使わなければ
+// 越えられない高さへ作り替える: 1階・2階は二段ジャンプ
+// (段差260)、3階・4階は三段ジャンプ (420・440)、
+// 5階は滑空 (590)、6階・7階は
+// 星屑ロープ (700)。対象の技を切ると届かず、技ありでは
+// 余裕を持って越えられ、帰りも同じ技で戻れる (simで固定)。
+// 1階の二段ジャンプは回廊東端で買うため、買う前は地上の
+// 低いブロックから回廊の東側へ上がる道を残し、進行は
+// 詰まらない。3階と6階は回廊東側の上に棘棚 (下面522) が
+// あるため、高い段は棘棚の西に置き、登り棚も段と重ならない
+// 位置へ寄せる。段は上のブロックの札と札のあいだか、
+// ブロックより西に置き、頭突きの足場 (高さ285) は残す
 export const LEFT_ATHLETIC: LeftAthleticDef[] = [
   // 一から作り直し (2026-12-31 18:27 ユーザー判定
   // 「全くアスレとか作り変わってないじゃん」): 登りは
@@ -7246,7 +7249,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     gallery: [{ x: 24, w: 200, kind: "platform" },
       { x: 272, w: 204, kind: "platform" },
       { x: 494, w: 230, kind: "platform" }],
-    step: { x: 596, w: 8, top: 435, move: "通常ジャンプ" }, // 二段ジャンプは東端で買う。札の間隔が狭く、跳ぶ位置で西のブロックに頭を打たない幅にする
+    step: { x: 596, w: 8, top: 545, move: "二段ジャンプ" }, // 二段ジャンプは東端で買う。買う前は地上の低いブロックから回廊東へ上がれるので詰まらない。札の間隔が狭く、跳ぶ位置で西のブロックに頭を打たない幅にする
     shelves: [
       { x: 400, h: 720, w: 180, kind: "platform" },
       { x: 120, h: 845, w: 170, kind: "cloud" },
@@ -7284,10 +7287,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 238, w: 167, kind: "ice" },
       { x: 453, w: 130, kind: "ice" },
       { x: 631, w: 93, kind: "ice" }],
-    step: { x: 388, w: 16, top: 445, move: "通常ジャンプ" }, // 天井 (下面522) の下で跳べる高さまで
+    step: { x: 96, w: 44, top: 705, move: "三段ジャンプ" }, // 棘棚 (下面522) の西に置く。東側では高い段が棘棚を貫く
     shelves: [
-      { x: 30, h: 500, w: 150, kind: "ice" },
-      { x: 90, h: 620, w: 170, kind: "ice" },
+      { x: 160, h: 500, w: 64, kind: "ice" }, // 棘棚224の西に収める。東端から回廊へ降りられる
+      { x: 190, h: 620, w: 170, kind: "ice" },
       { x: 560, h: 620, w: 176, kind: "ice", oneWay: false },
       { x: 470, h: 980, w: 170, kind: "cloud" },
     ], movers: [] },
@@ -7296,7 +7299,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 238, w: 197, kind: "cloud" },
       { x: 483, w: 120, kind: "cloud" },
       { x: 651, w: 73, kind: "cloud" }],
-    step: { x: 400, w: 32, top: 445, move: "通常ジャンプ" },
+    step: { x: 400, w: 8, top: 725, move: "三段ジャンプ" }, // ダッシュ跳び+二段 (419) では届かず、三段 (505) で越える高さ。札と札のあいだに置く
     shelves: [
       // h640: 旧h600は東半分が棘台 (上面560・棘586) に
       // 8pxめり込み、雲棚と棘棚が重なって見えた
@@ -7320,7 +7323,7 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 198, w: 117, kind: "cloud" },
       { x: 363, w: 170, kind: "cloud" },
       { x: 581, w: 143, kind: "cloud" }],
-    step: { x: 474, w: 40, top: 445, move: "通常ジャンプ" },
+    step: { x: 514, w: 32, top: 875, move: "滑空" }, // 三段+ダッシュの後に翼を開いて越える。滑空なしでは届かない高さ
     shelves: [
       { x: 40, h: 620, w: 150, kind: "platform" },
       { x: 300, h: 620, w: 170, kind: "cloud" },
@@ -7332,10 +7335,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
     gallery: [{ x: 24, w: 200, kind: "platform" },
       { x: 272, w: 200, kind: "platform" },
       { x: 520, w: 204, kind: "platform" }],
-    step: { x: 360, w: 60, top: 445, move: "通常ジャンプ" }, // 天井 (下面522) の下で跳べる高さまで
+    step: { x: 76, w: 44, top: 985, move: "星屑ロープ" }, // 棘棚 (下面522) の西に置く。段の上へロープを掛けて登る
     shelves: [
-      { x: 30, h: 460, w: 120, kind: "platform" },
-      { x: 120, h: 620, w: 150, kind: "ice" },
+      { x: 150, h: 460, w: 90, kind: "platform" },
+      { x: 160, h: 620, w: 110, kind: "ice" }, // 段の東面120とのあいだに落ち口を残す
       { x: 590, h: 620, w: 146, kind: "platform", oneWay: false },
       { x: 470, h: 1095, w: 200, kind: "cloud" },
     ], movers: [] },
@@ -7344,10 +7347,10 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 198, w: 132, kind: "cloud" },
       { x: 378, w: 170, kind: "cloud" },
       { x: 596, w: 128, kind: "cloud" }],
-    step: { x: 470, w: 44, top: 570, move: "二段ジャンプ" },
+    step: { x: 470, w: 44, top: 985, move: "星屑ロープ" }, // 段の上へロープを掛けて登る
     shelves: [
       { x: 120, h: 520, w: 180, kind: "cloud" },
-      { x: 420, h: 700, w: 160, kind: "platform" },
+      { x: 540, h: 700, w: 120, kind: "platform" },
     ],
     // 渡し雲2台 (2027-01-01 第二十九スライス): 全階で
     // 最悪の待ち1.50秒 (周期3.0秒の半分) を、位相半周期
@@ -7492,7 +7495,7 @@ export const CLIMB_ATHLETIC: ClimbAthleticDef[] = [
       { x: 1025, h: 1855, w: 140, kind: "ice" },
       { x: 690, h: 1220, w: 150, kind: "cloud" },
     ],
-    route: [[175, 620], [620, 620, "dash"], [555, 980],
+    route: [[275, 620], [620, 620, "dash"], [555, 980],
       [800, 1062], [765, 1220], [575, 1460],
       [1095, 1430, "dash"],
       [1095, 1855], [1095, 1950]],
@@ -13654,7 +13657,9 @@ private bubbleCache: {
       steps.push({ kind: "walk", tx: 80, th: 285 });
     } else {
       steps.push({ kind: "walk", tx: 60, th: 0 });
-      steps.push({ kind: "walk", tx: 120, th: 285 });
+      // 回廊西端へ乗り込む: 3階・6階の段は回廊西側にあり、
+      // 段の東へ乗り込むと段を越える動きが登りと混ざる
+      steps.push({ kind: "walk", tx: 60, th: 285 });
     }
     steps.push({ kind: "walk", tx: 664, th: 285 });
     a.steps = steps;
@@ -13755,7 +13760,10 @@ private bubbleCache: {
         const stepBlocksWest = !!gStep && gStep.x < step.tx &&
           gStep.x + gStep.w > step.tx - 80 &&
           gStep.top > h && gStep.top - h < 12;
-        return stepBlocksWest ? { right: true } : { left: true };
+        // 東端のブロック上面では東へ降りる: 西へ降りると
+        // 回廊の隙間から跳び直して上面へ着地し直す (4階実測)
+        return stepBlocksWest || step.tx >= 600
+          ? { right: true } : { left: true };
       }
       return Math.floor(a.stepT * 30) % 2 === 0
         ? { down: true } : {};
@@ -13940,8 +13948,61 @@ private bubbleCache: {
     if (this.grounded && a.floor === 4 && th === 285 && h > 385 &&
         cx < tx - 40) return { left: true, dash: true };
     const gStep = leftAthleticOf(a.floor).step;
+    // 回廊東側の地上へ落ちたら、低いブロックの西から跳んで
+    // 回廊へ上がり直す。目標ブロックの真下で跳び続けると
+    // ブロック下面に頭を打って回廊へ届かない (3階実測)
+    if (a.floor === 3 && th === 285 && tx > 600 && cx > 400 && h < 120) {
+      if (cx < 600) return { right: true };
+      if (cx > 632) return { left: true };
+      return { right: true, jump: true };
+    }
+    if (a.floor === 3 && th === 285 && tx > 600 && cx > 400 && h < 200)
+      return { right: true, jump: true };
+    // 3階の段を三段ジャンプで越えた先で登り棚 (高さ620) へ
+    // 着地したら、西へ歩いて棚を降り、段の東の回廊へ落ちる。
+    // 東へ歩くと棘棚 (上面618) へ落ちて跳ね戻される
+    // 棚を降りる間も西入力を続ける: 空中で東へ戻すと棚の
+    // 西端へ着地し直して循環する (実測)
+    if (a.floor === 3 && th === 285 && tx > cx &&
+        cx > 150 && cx < 280 && h > 560 && h < 680)
+      return { left: true };
+    // 6階の段をロープで越えた先で登り棚 (高さ620) へ着地
+    // したら、西へ歩いて棚を降り、段の東の回廊へ落ちる
+    if (a.floor === 6 && th === 285 && tx > cx &&
+        cx > 130 && cx < 320 && h > 560 && h < 680)
+      return { left: true };
+    // 棚500 (高さ500) へ着地したら下入力で棚を降りて回廊へ
+    // 落ちる。西は段の東面、東は棘棚の西面で塞がれている
+    if (a.floor === 3 && th === 285 && tx > cx &&
+        cx > 140 && cx < 280 && h > 460 && h <= 560)
+      return { down: Math.floor(a.gameT * 2) % 2 === 0 };
+    // 技をまだ持っていない段の迂回 (2027-01-01 第三十一
+    // スライスの続き・第三十二): 1階の二段ジャンプは段の
+    // 東で買う。持っていない間は回廊から地上へ降り、低い
+    // ブロックを踏んで回廊東側へ上がる。買った後は段を
+    // 二段ジャンプで越える通常の道に戻る
+    if (gStep && th === 285 &&
+        tx > gStep.x + gStep.w && cx < 700 &&
+        gStep.top - 285 > 202 + this.airJumpMax * 159 +
+          (this.has("dash") ? 73 : 0) +
+          (this.has("glide") ? 90 : 0) +
+          (this.has("rope") ? 999 : 0)) {
+      if (h > 200 && cx < gStep.x)
+        return { down: Math.floor(a.gameT * 2) % 2 === 0 };
+      // 地上では低いブロック (東端672・上面148) の西から
+      // 跳んで上面へ乗り、そこから回廊東側へ上がる。
+      // ブロックの下で跳ぶと下面に頭を打って進まない
+      if (h < 60 && cx < 600) return { right: true };
+      if (h < 60 && cx > 632) return { left: true };
+      // 跳びは押し続ける: 空中で離すと跳びが短くなって
+      // 低いブロックの上面にも回廊にも届かない
+      if (h < 60) return { right: true, jump: true };
+      if (h < 200) return { right: true, jump: true };
+      return { right: true };
+    }
     const crossStep = !!gStep &&
-      (th === 0 || th === 285 || mode === "double" || mode === "triple") && h > 180 &&
+      (th === 0 || th === 285 || th === 500 ||
+       mode === "double" || mode === "triple") && h > 180 &&
       h < (gStep as { top: number }).top + 140 &&
       cx > (gStep as { x: number }).x - 220 &&
       cx < (gStep as { x: number; w: number }).x +
@@ -13967,6 +14028,15 @@ private bubbleCache: {
       const rise = gStep.top - 285;
       const east = tx >= gStep.x + gStep.w / 2;
       right = east; left = !east;
+      // 段の上を過ぎたら逆入力で勢いを殺して段の先の回廊へ
+      // 落ちる。押し続けると登り棚へ飛び乗って東の棘棚で
+      // 詰まる (3階)。勢いが残ると落ちる間に棚へ届く
+      if (!this.grounded && h > gStep.top - 30 &&
+          (east ? cx > gStep.x + gStep.w + 10
+                : cx < gStep.x - 10)) {
+        right = !east && this.vx < -40;
+        left = east && this.vx > 40;
+      }
       if (this.grounded && h >= gStep.top - 4) {
         // landed on or past the step top: walk on, never
         // jump in place on the landing above the step
@@ -13996,6 +14066,13 @@ private bubbleCache: {
         else if (rise > 505 && rise < 600 && this.has("dash") &&
             this.dashCd <= 0) dash = true;
         else jump = true;
+      } else if (!this.grounded && h > gStep.top - 50 &&
+          this.has("dash") && this.dashCd <= 0 &&
+          (east ? cx < gStep.x + gStep.w : cx > gStep.x)) {
+        // 段の面に張り付いて上がった後、上端近くで空中
+        // ダッシュして段の先へ抜ける (4階実測: 横の勢いが
+        // 面で消え、歩行速度では上端を渡り切れない)
+        dash = true;
       } else if (rise >= 600 && this.has("rope")) {
         jump = true;
         if (a.rel === 0 && this.vy > -200) {
@@ -14007,6 +14084,11 @@ private bubbleCache: {
         if (this.vy > -60) {
           if (a.held) a.rel = 2; else jump = true;
         } else jump = a.held;
+      } else if (this.gliding && rise > 505 && h > 560 &&
+          this.vy > -100) {
+        // 滑空の段は先に潜って勢いを貯める。張り上がるだけ
+        // では段の上面875へ届かず面で沈む (5階実測)
+        down = true;
       } else if (this.gliding) {
         jump = true; // flare over the step top
         if (h < gStep.top - 40 && this.dashCd <= 0) dash = true;
@@ -14259,7 +14341,7 @@ private bubbleCache: {
       // forever; stepup waypoints hop any rise over 10px
       // 1F跳び越え壁 (2026-12-30): 面で止まったら跳ぶ。
       // 押しっぱなしでは跳び直せないため一回ごとに離す
-      if (this.grounded && dx > 60 && dh < -200) { left = true; right = false; }
+      if (this.grounded && dx > 60 && dh < -200 && h < 320) { left = true; right = false; }
       else if (!this.grounded && a.floor >= 5 && th === 285 && h > 500 &&
           dx > 60) { left = true; right = false; }
       else if (this.grounded && Math.abs(this.vx) < 25 &&
@@ -14669,11 +14751,32 @@ private bubbleCache: {
     const entry: Record<number, AutoWp[]> = {
       1: [[420, 285]],
       2: [[500, 285]],
-      3: [[105, 500]],
-      4: [[60, 285, "walk"], [105, 640], [135, 1080]],
+      3: [[192, 500]], // 棚500は棘棚224の西。中心で跳ぶ
+      4: [[60, 285], [105, 640], [135, 1080]],
       5: [[114, 620]],
-      6: [[90, 460]],
+      6: [[195, 460]],
     };
+    // 3階の登り口は西の棚500。東の回廊から西へ戻ると
+    // 棘棚の下面に頭を打って棚へ届かないため、地上へ降りて
+    // 西端から登り直す (第三十二スライス実測)
+    if (a.floor === 3 && a.wi === 0) {
+      const cx3 = this.autoLocalX(3);
+      const h3 = this.autoHeight(3);
+      if (cx3 > 300 && h3 > 200 && h3 < 450)
+        return { down: Math.floor(a.gameT * 2) % 2 === 0 };
+      if (cx3 > 90 && h3 < 200) return { left: true };
+    }
+    // 4階の登り口も西の棚640。東の回廊から滑空で西へ戻ると
+    // 結界の東壁へ張り付くため、地上へ降りて西端から登る
+    if (a.floor === 4 && a.wi === 0) {
+      const cx4 = this.autoLocalX(4);
+      const h4 = this.autoHeight(4);
+      if (cx4 > 300 && h4 > 380 && h4 < 700 && this.grounded)
+        return { right: true };
+      if (cx4 > 300 && h4 > 200 && h4 < 700)
+        return { down: Math.floor(a.gameT * 2) % 2 === 0 };
+      if (cx4 > 90 && h4 < 200) return { left: true };
+    }
     const route = [
       ...(entry[a.floor] ?? []),
       ...climbAthleticOf(a.floor).route.map(
