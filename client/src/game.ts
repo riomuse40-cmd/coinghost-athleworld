@@ -7233,9 +7233,15 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 240, h: 980, w: 130, kind: "platform" },
       { x: 470, h: 1100, w: 180, kind: "cloud" },
     ],
+    // 渡し雲2台 (2027-01-01 第二十九スライス): 1台では
+    // 周期2.8秒の半分1.40秒が無操作の待ちだった。位相を
+    // 半周期ずらした2台にし、三段ジャンプで近い方へ
+    // 飛び乗る形にして最大待ちを0.70秒へ半減する
     movers: [
       { x: 780, h: 1240, dx: 160, dy: 70, w: 170,
         period: 2.8, phase: 0.2 },
+      { x: 780, h: 1240, dx: 160, dy: 70, w: 170,
+        period: 2.8, phase: 0.7 },
     ] },
   { floor: 3, move: "氷の段を滑り上がってダッシュで天井下を渡る",
     gallery: [{ x: 24, w: 381, kind: "ice" }, { x: 453, w: 271, kind: "ice" }],
@@ -7256,9 +7262,14 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 30, h: 640, w: 150, kind: "cloud" },
       { x: 540, h: 980, w: 260, kind: "cloud" },
     ],
+    // 上下雲2台 (2027-01-01 第二十九スライス): 待ち
+    // 最大1.30秒を、位相半周期ずらしの2台で0.65秒へ。
+    // 高い雲棚への滑空の前に近い方へ飛び乗る
     movers: [
       { x: 60, h: 880, dx: 0, dy: -200, w: 150,
         period: 2.6, phase: 0.15 },
+      { x: 60, h: 880, dx: 0, dy: -200, w: 150,
+        period: 2.6, phase: 0.65 },
     ] },
   { floor: 5, move: "休み雲を跳び移って煙突を星屑ロープで登る",
     gallery: [{ x: 24, w: 291, kind: "cloud" }, { x: 363, w: 361, kind: "cloud" }],
@@ -7283,9 +7294,15 @@ export const LEFT_ATHLETIC: LeftAthleticDef[] = [
       { x: 120, h: 520, w: 180, kind: "cloud" },
       { x: 420, h: 700, w: 160, kind: "platform" },
     ],
+    // 渡し雲2台 (2027-01-01 第二十九スライス): 全階で
+    // 最悪の待ち1.50秒 (周期3.0秒の半分) を、位相半周期
+    // ずらしの2台で0.75秒へ半減する。滑空と星屑ロープで
+    // 近い方へ渡り、帰りも同じ2台で戻れる
     movers: [
       { x: 180, h: 880, dx: 220, dy: -60, w: 170,
         period: 3.0, phase: 0.3 },
+      { x: 180, h: 880, dx: 220, dy: -60, w: 170,
+        period: 3.0, phase: 0.8 },
     ] },
 ];
 export const leftAthleticOf = (floor: number): LeftAthleticDef =>
