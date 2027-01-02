@@ -685,7 +685,9 @@ async function settleRatedCpu(
   // from outside after merely waiting out the timers
   // settles nothing. Losses/abandonment settle regardless,
   // so dodging never pays.
-  if (result !== false && fighter.inArena !== 1) return false;
+  // (no inArena requirement: the CPU fight itself reports
+  // inArena 0 — the validated hit evidence below is what
+  // proves the match was fought, not a presence flag)
   // server-verified participation and outcome evidence:
   // the shots the server itself accepted during this
   // pending CPU match (counted in cpuShots, reset when
@@ -712,6 +714,19 @@ async function settleRatedCpu(
     const lastShot = shotRows[shotRows.length - 1]?.at ?? 0;
     if (shotRows.length < 6) return false;
     if (lastShot - firstShot < 12_000) return false;
+    // outcome evidence: damage the server itself validated
+    // hit by hit (each tied to one accepted shot, capped
+    // by the server weapon table and the 45%-of-maxHp
+    // single-hit rule, counted once per shot — see the
+    // cpuHits path in the heartbeat). A win is three KOs
+    // of a CPU whose HP scales with the player's own
+    // (0.8x-1.8x by skill, minus overkill waste on each
+    // finishing hit), so the pool must reach 2.2x the
+    // fighter's maxHp; a draw needs at least one KO's
+    // worth (1.1x). Firing into the air, however long,
+    // settles nothing.
+    const need = Math.round(fighter.maxHp * (won ? 2.2 : 1.1));
+    if (fighter.cpuDamage < need) return false;
   }
   if (minElapsedMs > 0 && fighter.queueAt > 0 &&
       now - fighter.queueAt < minElapsedMs) return false;
@@ -734,7 +749,7 @@ async function settleRatedCpu(
     ratedLosses: fighter.ratedLosses + (result === false ? 1 : 0),
     matchWins: fighter.matchWins + (won ? 1 : 0),
     matchLosses: fighter.matchLosses + (result === false ? 1 : 0),
-    matchState: "finished", cpuShots: 0,
+    matchState: "finished", cpuShots: 0, cpuDamage: 0,
     matchResult: result === "draw" ? "draw" : won ? "win" : "loss",
     ratingDelta: delta, queueAt: 0, matchKey: "",
     opponentId: "", resolvedAt: now, updatedAt: now,
@@ -1699,9 +1714,25 @@ export const Actions = {
             ageMs: z.number().int().min(0).max(3000),
             weapon: z.string().max(40).optional(),
             weaponLv: z.number().int().min(0).max(80).optional(),
+            // the firing client's shot counter, so a
+            // rated-CPU hit report can name this exact shot
+            seq: z.number().int().min(0).max(1e9).optional(),
           }),
         )
         .max(12)
+        .optional(),
+      // rated CPU fallback hits: each names one accepted
+      // shot by seq and the damage it dealt the CPU; the
+      // server caps it by its own weapon table and counts
+      // it once per shot (see cpuDamage in settleRatedCpu)
+      cpuHits: z
+        .array(
+          z.object({
+            seq: z.number().int().min(1).max(1e9),
+            dmg: z.number().int().min(1).max(1000000),
+          }),
+        )
+        .max(24)
         .optional(),
       hits: z
         .array(
@@ -2059,7 +2090,7 @@ export const Actions = {
           // exactly like a re-entry does
           queueAt: inArena === 1 && parsedMode.base === "rated"
             ? now : 0,
-          matchKills: 0, cpuShots: 0,
+          matchKills: 0, cpuShots: 0, cpuDamage: 0,
           matchState: inArena === 1 && parsedMode.base === "rated"
             ? "waiting" : "",
           matchResult: "", ratingDelta: 0,
@@ -2316,13 +2347,14 @@ export const Actions = {
         // CPU settlement can be told fresh from stale
         fighter = {
           ...fighter, matchState: "cancelled", queueAt: now,
-          cpuShots: 0,
+          cpuShots: 0, cpuDamage: 0,
           matchKey: "", opponentId: "", updatedAt: now,
         };
         queue(db
           .update(schema.pvpPlayers)
           .set({
             matchState: "cancelled", queueAt: now, cpuShots: 0,
+            cpuDamage: 0,
             matchKey: "", opponentId: "", updatedAt: now,
           })
           .where(eq(schema.pvpPlayers.playerId, me.id)));
@@ -2332,8 +2364,19 @@ export const Actions = {
       // own pace (20% tolerance for clock jitter). Accepted
       // shots land in one multi-row insert, queued with the
       // heartbeat writes above.
-      if (inArena && fighter.hp > 0 && args.shots?.length &&
-          !(parsedMode.base === "rated" &&
+      // the rated CPU fight reports inArena 0 (it is not
+      // the online arena), so its shots arrive on the
+      // evidence path: while the pending settlement is
+      // "cancelled" they are still pace- and rule-checked
+      // against the rated format the queue was entered
+      // with, counted in cpuShots, and stored with their
+      // client seq so cpuHits can name them
+      const cpuEvidence = fighter.matchState === "cancelled";
+      const shotMode = cpuEvidence && !inArena
+        ? parseArenaMode(fighter.mode) : parsedMode;
+      if (((inArena && fighter.hp > 0) || cpuEvidence) &&
+          args.shots?.length &&
+          !(shotMode.base === "rated" &&
             fighter.matchState !== "matched" &&
             // rated CPU fallback: shots are accepted and
             // counted server-side as participation evidence
@@ -2342,13 +2385,14 @@ export const Actions = {
         const accepted: {
           shooterId: string; weapon: string; weaponLv: number;
           x: number; y: number; angle: number; at: number;
+          clientSeq: number;
         }[] = [];
         for (const s of args.shots) {
           // the weapon actually fired (two can be held)
           const shotWeapon =
             s.weapon && PVP_WEAPONS[s.weapon] ? s.weapon : weaponId;
           // 銃だけ / 剣だけ: a rule-breaking weapon never fires
-          if (!weaponFitsRule(shotWeapon, parsedMode.rule)) continue;
+          if (!weaponFitsRule(shotWeapon, shotMode.rule)) continue;
           const def = pvpWeapon(shotWeapon);
           const shotAt = now - Math.min(3000, s.ageMs);
           if (shotAt - fighter.lastShotAt < def.cd * 800) continue;
@@ -2358,8 +2402,9 @@ export const Actions = {
           if (fighter.invulnUntil > now) fighter.invulnUntil = now;
           accepted.push({
             shooterId: me.id, weapon: shotWeapon,
-            weaponLv: parsedMode.equal ? 0 : clampInt(s.weaponLv ?? weaponLv, 0, 80),
+            weaponLv: shotMode.equal ? 0 : clampInt(s.weaponLv ?? weaponLv, 0, 80),
             x: s.x, y: s.y, angle: s.angle, at: shotAt,
+            clientSeq: s.seq ?? 0,
           });
         }
         if (accepted.length) {
@@ -2373,6 +2418,50 @@ export const Actions = {
               invulnUntil: fighter.invulnUntil,
               cpuShots: fighter.cpuShots,
             })
+            .where(eq(schema.pvpPlayers.playerId, me.id)));
+        }
+      }
+      // rated CPU hits: validate each report against the
+      // accepted shot it names. The shot must be this
+      // fighter's, fired after the queue cancelled, and
+      // not already counted; the damage is capped by the
+      // server weapon table (all pellets, character atk
+      // correction as clamped on the fighter row) and by
+      // the 45%-of-maxHp single-hit rule the CPU fight
+      // itself uses. What survives accumulates in
+      // cpuDamage — the outcome evidence settleRatedCpu
+      // requires for a win or draw.
+      if (cpuEvidence && args.cpuHits?.length) {
+        await flushWrites();
+        let gained = 0;
+        for (const h of args.cpuHits) {
+          const rows = await db
+            .select()
+            .from(schema.pvpShots)
+            .where(and(
+              eq(schema.pvpShots.shooterId, me.id),
+              eq(schema.pvpShots.clientSeq, h.seq),
+              eq(schema.pvpShots.cpuHit, 0),
+              gt(schema.pvpShots.at, fighter.queueAt - 1),
+            ))
+            .limit(1);
+          const shot = rows[0];
+          if (!shot) continue;
+          const def = pvpWeapon(shot.weapon);
+          const cap = Math.min(
+            Math.round(fighter.maxHp * 0.45),
+            Math.round(def.pellets *
+              pvpDamage(shot.weapon, shot.weaponLv) *
+              (1 + fighter.atk / 100)),
+          );
+          gained += Math.max(0, Math.min(h.dmg, cap));
+          queue(db.update(schema.pvpShots).set({ cpuHit: 1 })
+            .where(eq(schema.pvpShots.id, shot.id)));
+        }
+        if (gained > 0) {
+          fighter.cpuDamage += gained;
+          queue(db.update(schema.pvpPlayers)
+            .set({ cpuDamage: fighter.cpuDamage })
             .where(eq(schema.pvpPlayers.playerId, me.id)));
         }
       }
