@@ -735,9 +735,13 @@ async function settleRatedCpu(
   const cpuRating = fighter.rating;
   const expected = 1 /
     (1 + Math.pow(10, (cpuRating - fighter.rating) / 400));
-  const rawDelta = result === "draw" ? 0 : won
-    ? Math.max(1, Math.round(32 * (1 - expected)))
-    : -Math.max(1, Math.round(32 * expected));
+  // cg38 security: a client-reported CPU win/draw is not
+  // server-verified (no server-side CPU position or KO),
+  // so it can never raise the rating or count as a win;
+  // it settles as a no-change draw. Only a reported loss
+  // (which can only hurt the reporter) still counts.
+  const rawDelta = result === false
+    ? -Math.max(1, Math.round(32 * expected)) : 0;
   // cg-round63: the recorded change is the change that
   // really lands at the rating floor (5 -> 0 records -5,
   // never -16), so the result screen and the row agree;
@@ -745,12 +749,12 @@ async function settleRatedCpu(
   const delta = Math.max(0, fighter.rating + rawDelta) - fighter.rating;
   await db.update(schema.pvpPlayers).set({
     rating: fighter.rating + delta,
-    ratedWins: fighter.ratedWins + (won ? 1 : 0),
+    ratedWins: fighter.ratedWins,
     ratedLosses: fighter.ratedLosses + (result === false ? 1 : 0),
-    matchWins: fighter.matchWins + (won ? 1 : 0),
+    matchWins: fighter.matchWins,
     matchLosses: fighter.matchLosses + (result === false ? 1 : 0),
     matchState: "finished", cpuShots: 0, cpuDamage: 0,
-    matchResult: result === "draw" ? "draw" : won ? "win" : "loss",
+    matchResult: result === false ? "loss" : "draw",
     ratingDelta: delta, queueAt: 0, matchKey: "",
     opponentId: "", resolvedAt: now, updatedAt: now,
   }).where(eq(schema.pvpPlayers.playerId, playerId));
