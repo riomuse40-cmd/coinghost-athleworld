@@ -15194,6 +15194,7 @@ private bubbleCache: {
     // a position this stale, so the victim-side hitbox
     // grows a grace scaled by it — lag compensation
     spawnAge?: number;
+    seq?: number; // my shot counter (rated CPU evidence)
   }[] = [];
   // 近距離武器の振り: a swing arc that lives a fifth of a
   // second, centred on the swinger's body the whole time —
@@ -15220,9 +15221,17 @@ private bubbleCache: {
     combo: number;
     dir: 1 | -1;
     finisher: boolean;
+    seq?: number; // my shot counter (rated CPU evidence)
   }[] = [];
   private swingCombo = new Map<string, { n: number; at: number }>();
-  private shotQueue: { x: number; y: number; angle: number; at: number; weapon: string; weaponLv: number }[] = [];
+  private shotQueue: { x: number; y: number; angle: number; at: number; weapon: string; weaponLv: number; seq: number }[] = [];
+  // my own shot counter: every trigger pull that the
+  // server should referee (online arena, and the rated
+  // CPU fallback whose result settles the rating) takes
+  // the next number, so a CPU hit report can name the
+  // exact accepted shot it came from
+  private shotSeq = 0;
+  private cpuHitQueue: { seq: number; dmg: number }[] = [];
   // bumped on every arena entry so the server can tell a
   // fresh match from a heartbeat that never left, even
   // when re-entry happens between two heartbeats
@@ -19786,6 +19795,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // cg-round51: shots/hits queued in the previous match
     // must never be sent as this match's first heartbeat
     this.shotQueue = [];
+    this.cpuHitQueue = [];
     this.hitQueue = [];
     this.pvpHp = this.myMaxHp();
     this.matchKills.clear();
@@ -20011,7 +20021,8 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.state = "play";
     this.projectiles = [];
     this.swings = [];
-    this.shotQueue = []; // cg-round51: no stale shots in the stands
+    this.shotQueue = [];
+    this.cpuHitQueue = []; // cg-round51: no stale shots in the stands
     this.hitQueue = [];
     // a seat on the left top tier of the chosen map,
     // facing the pit
@@ -20285,6 +20296,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.projectiles = [];
     this.swings = [];
     this.shotQueue = [];
+    this.cpuHitQueue = [];
     this.hitQueue = [];
     this.pvpHp = this.myMaxHp();
     this.pvpStreak = 0;
@@ -20510,6 +20522,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.projectiles = [];
     this.swings = [];
     this.shotQueue = [];
+    this.cpuHitQueue = [];
     this.hitQueue = [];
     this.mouseFire = false;
     // 戻り先は決闘場の入口（140）とショップ（360）のあいだ。
@@ -20784,6 +20797,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     // just left; sending them from the lobby or the next
     // match would register fire nobody just made
     this.shotQueue = [];
+    this.cpuHitQueue = [];
     this.hitQueue = [];
     this.mouseFire = false;
     this.px = this.arenaReturn.x;
@@ -20815,8 +20829,9 @@ if ((this.save.quality === "auto" || this.normal) &&
   // to forward; ageMs lets the server place the shot at the
   // moment it was actually fired
   drainPvpOutbox(): {
-    shots: { x: number; y: number; angle: number; ageMs: number; weapon: string; weaponLv: number }[];
+    shots: { x: number; y: number; angle: number; ageMs: number; weapon: string; weaponLv: number; seq: number }[];
     hits: { shotId: number; pellet: number }[];
+    cpuHits: { seq: number; dmg: number }[];
     at: number; session: number;
   } {
     const now = performance.now();
@@ -20830,11 +20845,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       ageMs: Math.max(0, Math.min(3000, Math.round(now - s.at))),
       weapon: s.weapon,
       weaponLv: Math.max(0, Math.min(80, s.weaponLv)),
+      seq: s.seq,
     }));
     const hits = this.hitQueue.slice(-24);
+    const cpuHits = this.cpuHitQueue.slice(-24);
     this.shotQueue = [];
     this.hitQueue = [];
-    return { shots, hits, at: now, session: this.arenaSession };
+    this.cpuHitQueue = [];
+    return { shots, hits, cpuHits, at: now, session: this.arenaSession };
   }
   // cg-round55: 送信に失敗した発射・命中を捨てない。失敗した
   // ハートビートでキューごと消えると、命中が精算・レートに
@@ -20842,11 +20860,13 @@ if ((this.save.quality === "auto" || this.normal) &&
   // （発射はサーバーの間隔判定が二重送信を弾き、命中は
   // shotId+pelletで重複排除されるので再送は冪等）。
   restorePvpOutbox(outbox: {
-    shots: { x: number; y: number; angle: number; ageMs: number; weapon: string; weaponLv: number }[];
+    shots: { x: number; y: number; angle: number; ageMs: number; weapon: string; weaponLv: number; seq: number }[];
     hits: { shotId: number; pellet: number }[];
+    cpuHits: { seq: number; dmg: number }[];
     at: number; session: number;
   }) {
-    if (!this.inArena || this.cpuMode() ||
+    if (!this.inArena ||
+        (this.cpuMode() && !this.ratedCpuFallback()) ||
         outbox.session !== this.arenaSession) return;
     const now = performance.now();
     const elapsed = Math.max(0, now - outbox.at);
@@ -20855,7 +20875,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       .map((sh) => ({
         x: sh.x, y: sh.y, angle: sh.angle,
         at: now - (sh.ageMs + elapsed),
-        weapon: sh.weapon, weaponLv: sh.weaponLv,
+        weapon: sh.weapon, weaponLv: sh.weaponLv, seq: sh.seq,
       }));
     this.shotQueue = [...shots, ...this.shotQueue].slice(-24);
     if (elapsed <= 6000) {
@@ -20864,6 +20884,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       const hits = outbox.hits.filter(
         (h) => !seen.has(`${h.shotId}:${h.pellet}`));
       this.hitQueue = [...hits, ...this.hitQueue].slice(-48);
+      const seenCpu = new Set(this.cpuHitQueue.map((h) => h.seq));
+      const cpuHits = outbox.cpuHits.filter((h) => !seenCpu.has(h.seq));
+      this.cpuHitQueue = [...cpuHits, ...this.cpuHitQueue].slice(-48);
     }
   }
   // the server's word on the fight, every heartbeat
@@ -21268,6 +21291,7 @@ if ((this.save.quality === "auto" || this.normal) &&
       dir: (wm.alternate && combo % 2 === 1 ? -1 : 1) as 1 | -1,
       finisher: wm.finisherEvery > 0 &&
         combo % wm.finisherEvery === wm.finisherEvery - 1,
+      seq: 0,
     };
     this.swings.push(sw);
     if (this.swings.length > 24) this.swings.shift();
@@ -22373,8 +22397,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       const my = this.py + PH / 2 + 8 + crouchDip;
       const rawDmg = weaponDamage(def, heldLv);
       const sw = this.addSwing(mx, my, angle, def, 0, false, "me", rawDmg);
-      if (this.inArena && this.onlineMode()) {
-        this.shotQueue.push({ x: mx, y: my, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv });
+      if (this.inArena && (this.onlineMode() || this.ratedCpuFallback())) {
+        sw.seq = ++this.shotSeq;
+        this.shotQueue.push({ x: mx, y: my, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv, seq: sw.seq });
         this.cb.onPvpOutbox?.();
       }
       // 踏み込み deepens with the tier; the finisher
@@ -22405,6 +22430,9 @@ if ((this.save.quality === "auto" || this.normal) &&
       this.emitHud();
       return;
     }
+    const shotSeq = this.inArena &&
+        (this.onlineMode() || this.ratedCpuFallback())
+      ? ++this.shotSeq : 0;
     for (let i = 0; i < def.pellets; i++) {
       const a = angle + (i - (def.pellets - 1) / 2) * def.spread;
       this.projectiles.push({
@@ -22413,11 +22441,11 @@ if ((this.save.quality === "auto" || this.normal) &&
         vy: Math.sin(a) * def.speed,
         weapon: def.id, mine: true, shotId: 0, pellet: i,
         travelled: swordOriginFromBody, range: def.range, splash: def.splash,
-        weaponLv: heldLv,
+        weaponLv: heldLv, seq: shotSeq,
       });
     }
-    if (this.inArena && this.onlineMode()) {
-      this.shotQueue.push({ x: ox, y: oy, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv });
+    if (shotSeq > 0) {
+      this.shotQueue.push({ x: ox, y: oy, angle, at: performance.now(), weapon: def.id, weaponLv: heldLv, seq: shotSeq });
       this.cb.onPvpOutbox?.();
     }
     this.lastShotAt = this.time;
@@ -22536,7 +22564,7 @@ if ((this.save.quality === "auto" || this.normal) &&
           if (this.inMeleeArc(sw.x, sw.y, sw.angle, def,
               b.x + PW / 2, b.y + PH / 2)) {
             sw.hitSet.add(key);
-            this.damageBot(bi, sw.dmg, def, dirSign, true, "あなた");
+            this.damageBot(bi, sw.dmg, def, dirSign, true, "あなた", -1, sw.seq ?? 0);
           }
         }
       } else if (sw.owner.startsWith("bot:")) {
@@ -22736,7 +22764,7 @@ if ((this.save.quality === "auto" || this.normal) &&
               const b = this.bots[bi] as (typeof this.bots)[number];
               if (b.dead || b.team === 0 || this.time < b.invulnUntil) continue;
               if (hitBox(b.x, b.y, this.time < b.crouchUntil && b.grounded)) {
-                this.damageBot(bi, rawDmg, def, Math.sign(p.vx || 1), true, "あなた");
+                this.damageBot(bi, rawDmg, def, Math.sign(p.vx || 1), true, "あなた", -1, p.seq ?? 0);
                 dead = true;
                 break;
               }
@@ -23724,6 +23752,7 @@ if ((this.save.quality === "auto" || this.normal) &&
   private damageBot(
     idx: number, rawDmg: number, def: WeaponDef, dirSign: number,
     byPlayer: boolean, attackerName: string, attackerIdx = -1,
+    shotSeq = 0,
   ) {
     const b = this.bots[idx];
     if (!b || b.dead || this.time < b.invulnUntil) return;
@@ -23735,6 +23764,14 @@ if ((this.save.quality === "auto" || this.normal) &&
       : rawDmg;
     const dmg = Math.min(boosted, Math.round(b.maxHp * 0.45));
     b.hp -= dmg;
+    // rated CPU fallback: report the hit against the shot
+    // that dealt it — the server validates the damage
+    // against its weapon table and counts it once per
+    // shot as the outcome evidence for the rating
+    if (byPlayer && shotSeq > 0 && this.ratedCpuFallback()) {
+      this.cpuHitQueue.push({ seq: shotSeq, dmg });
+      this.cb.onPvpOutbox?.();
+    }
     const attacker = attackerIdx >= 0 ? this.bots[attackerIdx] : undefined;
     if (attacker) attacker.lastDmgAt = this.time;
     b.vx += dirSign * def.knock;
@@ -23971,6 +24008,7 @@ if ((this.save.quality === "auto" || this.normal) &&
     this.projectiles = [];
     this.swings = [];
     this.shotQueue = [];
+    this.cpuHitQueue = [];
     this.hitQueue = [];
     this.mouseFire = false;
     this.nearBlock = null;
@@ -36664,7 +36702,6 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (rw.x < left - 180 || rw.x > right + 180) continue;
       const def = EXPLORE_REWARDS.find((d) => d.id === rw.id);
       if (!def) continue;
-      const bob = 0;
       drawChest(ctx, rw.x, rw.y + 18, 0,
         def.tier === 3 ? "#ffd93b" : def.tier === 2 ? "#80deea" : "#69f0ae");
       const [sox, soy] = PICKUP_SIGN_OFFSETS[rw.id] ?? [0, 0];
