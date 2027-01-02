@@ -672,11 +672,47 @@ async function settleRatedCpu(
   const pending = fighter.matchState === "cancelled" ||
     (fighter.matchState === "waiting" && fighter.queueAt > 0 &&
       now - fighter.queueAt >= 18000);
-  // 直接の機械レート戦は待ち行列を持たないため、精算済みで
-  // ない状態からの報告も受ける。連打での二重精算は前回精算
-  // から30秒あけることで防ぐ。通常の機械戦・カジュアルは
-  // 報告自体を送らないのでレートは動かない
+  // 保留記録のない直接報告は受けない。通常の機械戦・
+  // カジュアルは報告自体を送らないのでレートは動かない
   if (!pending) return false;
+  // the pending record is created only by the server-side
+  // rated queue flow above (waiting on arena entry, then
+  // cancelled after the 18s search timeout, both stamped
+  // with server time); a direct result report with no such
+  // record is rejected by the pending check, and a win or
+  // draw additionally requires the fighter to still be in
+  // the arena the queue was entered from — a report sent
+  // from outside after merely waiting out the timers
+  // settles nothing. Losses/abandonment settle regardless,
+  // so dodging never pays.
+  if (result !== false && fighter.inArena !== 1) return false;
+  // server-verified participation and outcome evidence:
+  // the shots the server itself accepted during this
+  // pending CPU match (counted in cpuShots, reset when
+  // the queue cancels, and stamped in pvpShots). A win or
+  // draw needs at least six accepted shots — three KOs
+  // cannot land on fewer with any weapon — spread over
+  // at least 12 seconds of server time, so a fabricated
+  // result after merely waiting out the timers and firing
+  // a token burst settles nothing; the evidence has to
+  // look like a match that was actually fought, at match
+  // pace, inside the arena the queue was entered from.
+  if (result !== false) {
+    if (fighter.cpuShots < 6) return false;
+    const shotRows = await db
+      .select({ at: schema.pvpShots.at })
+      .from(schema.pvpShots)
+      .where(and(
+        eq(schema.pvpShots.shooterId, playerId),
+        gt(schema.pvpShots.at, fighter.queueAt - 1),
+      ))
+      .orderBy(asc(schema.pvpShots.at))
+      .limit(400);
+    const firstShot = shotRows[0]?.at ?? 0;
+    const lastShot = shotRows[shotRows.length - 1]?.at ?? 0;
+    if (shotRows.length < 6) return false;
+    if (lastShot - firstShot < 12_000) return false;
+  }
   if (minElapsedMs > 0 && fighter.queueAt > 0 &&
       now - fighter.queueAt < minElapsedMs) return false;
   // the CPU was tuned to this rating, so the expectation is
@@ -698,7 +734,7 @@ async function settleRatedCpu(
     ratedLosses: fighter.ratedLosses + (result === false ? 1 : 0),
     matchWins: fighter.matchWins + (won ? 1 : 0),
     matchLosses: fighter.matchLosses + (result === false ? 1 : 0),
-    matchState: "finished",
+    matchState: "finished", cpuShots: 0,
     matchResult: result === "draw" ? "draw" : won ? "win" : "loss",
     ratingDelta: delta, queueAt: 0, matchKey: "",
     opponentId: "", resolvedAt: now, updatedAt: now,
@@ -2023,7 +2059,7 @@ export const Actions = {
           // exactly like a re-entry does
           queueAt: inArena === 1 && parsedMode.base === "rated"
             ? now : 0,
-          matchKills: 0,
+          matchKills: 0, cpuShots: 0,
           matchState: inArena === 1 && parsedMode.base === "rated"
             ? "waiting" : "",
           matchResult: "", ratingDelta: 0,
@@ -2280,12 +2316,13 @@ export const Actions = {
         // CPU settlement can be told fresh from stale
         fighter = {
           ...fighter, matchState: "cancelled", queueAt: now,
+          cpuShots: 0,
           matchKey: "", opponentId: "", updatedAt: now,
         };
         queue(db
           .update(schema.pvpPlayers)
           .set({
-            matchState: "cancelled", queueAt: now,
+            matchState: "cancelled", queueAt: now, cpuShots: 0,
             matchKey: "", opponentId: "", updatedAt: now,
           })
           .where(eq(schema.pvpPlayers.playerId, me.id)));
@@ -2297,7 +2334,11 @@ export const Actions = {
       // heartbeat writes above.
       if (inArena && fighter.hp > 0 && args.shots?.length &&
           !(parsedMode.base === "rated" &&
-            fighter.matchState !== "matched")) {
+            fighter.matchState !== "matched" &&
+            // rated CPU fallback: shots are accepted and
+            // counted server-side as participation evidence
+            // for the rating settlement (see settleRatedCpu)
+            fighter.matchState !== "cancelled")) {
         const accepted: {
           shooterId: string; weapon: string; weaponLv: number;
           x: number; y: number; angle: number; at: number;
@@ -2323,11 +2364,14 @@ export const Actions = {
         }
         if (accepted.length) {
           queue(db.insert(schema.pvpShots).values(accepted));
+          if (fighter.matchState === "cancelled")
+            fighter.cpuShots += accepted.length;
           queue(db
             .update(schema.pvpPlayers)
             .set({
               lastShotAt: fighter.lastShotAt,
               invulnUntil: fighter.invulnUntil,
+              cpuShots: fighter.cpuShots,
             })
             .where(eq(schema.pvpPlayers.playerId, me.id)));
         }
