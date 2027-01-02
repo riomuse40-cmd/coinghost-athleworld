@@ -2773,6 +2773,7 @@ export function App() {
         chatSince: chatSinceRef.current,
         shots: outbox.shots,
         hits: outbox.hits,
+        cpuHits: outbox.cpuHits,
         shotSince: shotSinceRef.current,
         eventSince: eventSinceRef.current,
       }), 8000);
