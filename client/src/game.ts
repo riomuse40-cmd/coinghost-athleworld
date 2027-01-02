@@ -8763,6 +8763,64 @@ export function exploreRoadSegments(floor: number): ExploreRoadSeg[] {
   return out.sort((p, q) => p.x - q.x);
 }
 
+// 探索の作り替え (2027-01-02 ユーザー判定「探索の最初は
+// 1本道ではないし下と右二通路がある」「全く分岐してない」
+// 「アスレと言えるものがない」): 旧探索は地面の道・分岐棚の
+// 道・洞窟・洞窟の上の道が全区間に重なり、入口から二通路で
+// 分岐が読めなかった。新探索は地面の一本道だけを幹にし、
+// 一定距離ごとに上へ分岐するアスレを4つ置く。各分岐はその
+// 階の身体能力で登る棚の並びで、先に宝箱、降りれば地面の
+// 一本道へ戻って歩いて帰れる。洞窟の岩・上の道・分岐棚の
+// 平行道・帰り棚・跳び越え岩は置かない。
+export const EXPLORE_BRANCH_XS = [5600, 9600, 13600, 17600];
+const BRANCH_STYLE: Record<number, {
+  kind: "cloud" | "platform" | "ice"; w: number; gap: number;
+  rise: number; move: string;
+}> = {
+  1: { kind: "platform", w: 300, gap: 110, rise: 240,
+    move: "二段ジャンプで240pxの段を登る" },
+  2: { kind: "cloud", w: 260, gap: 110, rise: 380,
+    move: "三段ジャンプで380pxの段を登る" },
+  3: { kind: "ice", w: 300, gap: 430, rise: 140,
+    move: "ダッシュで430pxの氷の隙間を渡る" },
+  4: { kind: "cloud", w: 300, gap: 380, rise: 230,
+    move: "滑空で380pxの隙間を渡りながら登る" },
+  5: { kind: "cloud", w: 280, gap: 260, rise: 400,
+    move: "星屑ロープで400px上がる棚へ登る" },
+  6: { kind: "platform", w: 300, gap: 340, rise: 300,
+    move: "ダッシュと星屑ロープで300px上がる340pxの隙間を渡る" },
+  7: { kind: "cloud", w: 300, gap: 300, rise: 300,
+    move: "滑空と三段ジャンプで300pxの段を登る" },
+  8: { kind: "platform", w: 300, gap: 260, rise: 400,
+    move: "星屑ロープで400px上がる棚へ登る" },
+};
+export const exploreBranchMoveOf = (floor: number): string =>
+  (BRANCH_STYLE[floor] ?? BRANCH_STYLE[1] as typeof BRANCH_STYLE[number]).move;
+export interface ExploreBranchShelf { x: number; h: number; w: number;
+  kind: "cloud" | "platform" | "ice"; }
+export function exploreBranchShelves(
+  floor: number, bi: number,
+): ExploreBranchShelf[] {
+  const st = BRANCH_STYLE[floor] ??
+    BRANCH_STYLE[1] as typeof BRANCH_STYLE[number];
+  const bx = EXPLORE_BRANCH_XS[bi] as number;
+  const target = [720, 840, 900, 960][bi] as number;
+  const count = Math.max(2, Math.round(target / st.rise));
+  // 分岐3は東へ登って西へ折り返す。幹道と平行な道に
+  // ならず、地図でも分岐として読める形にする
+  const dirs = bi === 2
+    ? Array.from({ length: count }, (_, i) =>
+        i < Math.ceil(count / 2) ? 1 : -1)
+    : Array.from({ length: count }, () => 1);
+  const out: ExploreBranchShelf[] = [];
+  let x = bx;
+  for (let i = 0; i < count; i++) {
+    if (i > 0) x += (dirs[i] as number) * (st.w + st.gap);
+    out.push({ x, h: st.rise * (i + 1), w: st.w, kind: st.kind });
+  }
+  return out;
+}
+
 // 透明化はしない (2026-12-25): the user judged the
 // left athletic still transparent in real play on
 // 2026-12-24 evening and directed removing every
@@ -10246,305 +10304,71 @@ export function buildWorld(): Scene {
     // 上の道は分岐・隠し部屋・技近道を持つ。技ゲート帯
     // (2600..5200) の棚は区間表の低い接近棚と台座の先の
     // 下り棚だけで、どの分岐も技の壁を迂回しない。
-    const terrain = exploreTerrainOf(id);
-    for (const [x, h, w, kind] of terrain.shelves)
-      plat(S + x, F - h, w, kind, true);
-    for (const [x, topH, bottomH, w, crystal] of terrain.pillars)
-      solids.push({
-        x: S + x, y: F - topH, w, h: topH - bottomH,
-        kind: "brick", ...(crystal ? { icon: "wallkick" } : {}),
-      });
-    for (const [x, h, w] of terrain.steps)
-      solids.push({ x: S + x, y: F - h, w, h, kind: "brick" });
-    for (const [x, h] of terrain.fake)
-      fakeWalls.push({ x: S + x, y: F - h, w: 44, h });
-    for (const [x, h, dx, dy, w, period, phase] of terrain.movers)
-      patrol(S + x, F - h, dx, dy, w, period, phase);
-    // 探索区間 (2026-12-25): branch lane, dead-end spur,
-    // low return lane, ground steps and the section's
-    // moving shelf, from the section table
-    for (const sec of exploreSectionsOf(id)) {
-      for (const [x, h, w, kind] of
-        [...sec.branch, ...sec.deadEnd, ...sec.returnLane])
-        plat(S + x, F - h, w, kind, true);
-      for (const [x, h, w] of sec.steps)
-        solids.push({ x: S + x, y: F - h, w, h, kind: "brick" });
-      // 分岐の石段: solid stone, stood on and hopped over
-      // exactly as drawn, on the fork's own route tag
-      for (const [x, h, w] of sec.fork)
-        solids.push({
-          x: S + x, y: F - h, w, h, kind: "brick",
-          route: "探索", fork: true,
-        });
-      // 入口の跳び越え岩: rock walls on the tunnel road
-      for (const [x, h, w] of sec.hurdles)
-        solids.push({
-          x: S + x, y: F - h, w, h, kind: "brick",
-          route: "探索",
-        });
-      // 棚の上の岩: small rocks standing on the approach
-      // shelves, jumped both ways (see shelfRocks)
-      for (const [x, baseH, h, w] of sec.shelfRocks)
-        solids.push({
-          x: S + x, y: F - baseH - h, w, h, kind: "brick",
-          route: "探索",
-        });
-      // 洞窟の岩: ceiling, hanging pillars, chamber walls
-      for (const [x, topH, bottomH, w] of sec.cave)
-        solids.push({
-          x: S + x, y: F - topH, w, h: topH - bottomH,
-          kind: "brick", route: "探索", cave: true,
-        });
-      for (const [x, h, dx, dy, w, period, phase] of sec.movers)
-        patrol(S + x, F - h, dx, dy, w, period, phase);
-      // 作り直し (2026-12-30 user: すべてのアスレを普通に
-      // 面白く): 分岐の先の地面に横バネを置き、分岐棚へ
-      // 飛び乗る入口の拍を作る。区間2以降は分岐棚の上を
-      // 往復する棚も置き、乗って進む区間を作る。入口の
-      // 1本道と分岐の形、技ゲート帯は変えない
-      // 地面バネは岩に埋まらない場所へ寄せる
-      // (2027-01-01 作り直し第二十三スライス): 区間の
-      // 境のバネが幹道の岩の中に埋まる区間があり
-      // (1階で2件実測)、壁に貼り付いたバネは踏めず
-      // 無駄な地形の壁に見えた。台の幅ぶん岩から
-      // 離れるまで東へ寄せて地面に置く。勢いは不変
-      const groundSpring = (x: number) => {
-        let sx = x;
-        while (solids.some((s) => s.kind === "brick" &&
-          sx > s.x - 28 && sx < s.x + s.w + 28 &&
-          F > s.y && F <= s.y + s.h)) sx += 70;
-        spring(sx, F, 1050, 340);
-      };
-      groundSpring(S + sec.entry[0] + 320);
-      if (sec.index >= 1) {
-        // 道々に詰める (2026-12-31 18:36 ユーザー指示
-        // 「みちみちに色々詰めて」): 下の道の横バネで
-        // 真ん中の道へ飛び、真ん中の道の東端では
-        // 上下する渡し雲で上の道へ寄り、区間の境の
-        // 地面バネで次の分岐へ飛ぶ。空いた区間を
-        // 残さず、どれも道の動きそのものにする
-        const low = sec.branch[4] as ExploreShelf;
-        spring(S + low[0] + 40, F - low[1], 1050, 380);
-        const midEnd = sec.branch[11] as ExploreShelf;
-        patrol(S + midEnd[0], F - (midEnd[1] + 170), 0, -130,
-          200, 2.6, sec.index * 0.31);
-        const mid = sec.branch[2] as ExploreShelf;
-        // 真ん中の道を320pxまで上げた区間では、下の道の
-        // 上335pxの渡し雲が真ん中の棚の15px上に重なって
-        // 意味のない地形になるため置かない (真ん中の道
-        // そのものがその高さの道になった)。もとから
-        // 真ん中が高い区間では下の道から真ん中への
-        // 踏み石として残す
-        if ((sec.branch[7] as ExploreShelf)[1] > 320)
-          patrol(S + mid[0], F - (mid[1] + 150), 260, 0, 220,
-            2.8, sec.index * 0.23);
-        groundSpring(S + sec.x1 - 420);
-      }
-    }
-    // 洞窟の上の通常の道 (2027-01-01 user): 技の壁と台座を
-    // 過ぎた地面から階段で上がり、洞窟の上くらいの高さを
-    // 東へ進む道。一定距離ごとに上へ分岐するアスレがあり、
-    // 先に宝箱の報酬が置かれる。道は往復でき、蟻の巣の
-    // ような入り組んだ形にはしない
-    // 入口は一本道 (2027-01-01 user写真): 入口の岩塊
-    // (幅660、上面が平ら) の上がもう一つの道になって
-    // 入ってすぐ上下に分かれていた。岩塊の上は歩ける
-    // 平らな面にせず、洞窟の屋根の岩の稜線にする。
-    // 道そのものも浮いた薄い棚ではなく、岩の体を持つ
-    // 洞窟の上の道にする (改悪判定への作り替え)
-    for (let i = 0; i < 7; i++) {
-      const th = 90 + ((i * 53) % 80);
-      solids.push({ x: S + 10 + i * 92, y: F - 1057 - th,
-        w: 72, h: th, kind: "brick", route: "探索", cave: true });
-    }
-    const rockLedge = (x: number, h: number, w: number,
-      kind: SolidKind, body: number) => {
-      plat(x, F - h, w, kind, true);
-      if (kind !== "cloud")
-        solids.push({ x: x + 40, y: F - h + 22, w: w - 80,
-          h: body, kind: "brick", route: "探索", cave: true });
-    };
-    for (let i = 0; i < 6; i++)
-      rockLedge(S + 4700 + i * 280, 200 + i * 170, 230,
-        "platform", 70);
-    for (const seg of exploreRoadSegments(id))
-      rockLedge(S + seg.x, seg.h, seg.w, seg.kind, 90);
-    EXPLORE_ROAD_BRANCH_XS.forEach((bx, bi) => {
-      // 分岐ごとに違う動き: バネで飛ぶ・渡し雲に乗る・
-      // 細い足場を渡る・大きく跳んで渡る。足場は自然な
-      // 石と雲だけにし、変な形の地形は置かない
-      if (bi === 0) {
-        spring(S + bx, F - 1040, 1150, 0);
-        rockLedge(S + bx + 420, 1400, 340, "cloud", 70);
-        rockLedge(S + bx + 840, 1220, 300, "platform", 70);
-      } else if (bi === 1) {
-        rockLedge(S + bx, 1220, 300, "platform", 70);
-        patrol(S + bx + 380, F - 1400, 0, -150, 220, 2.6, id * 0.3);
-        rockLedge(S + bx + 760, 1220, 300, "platform", 70);
+    // 探索の作り替え (2027-01-02): 地面の一本道と4つの
+    // 分岐アスレだけを置く。入口から最初の分岐 (5600)
+    // までは技の壁と台座以外に棚も横道も下道もない。
+    // 分岐の棚はその階の身体能力で登る並びで、先の
+    // 宝箱を取ったら地面へ降りて一本道を歩いて帰る。
+    const branchTops: ExploreBranchShelf[] = [];
+    EXPLORE_BRANCH_XS.forEach((bx, bi) => {
+      const shelves = exploreBranchShelves(id, bi);
+      for (const sh of shelves)
+        plat(S + sh.x, F - sh.h, sh.w, sh.kind, true);
+      // 分岐ごとに仕掛けを変える (2027-01-02): 平坦な棚の
+      // 繰り返しにせず、バネで飛ぶ・渡し雲に乗る・折り返し
+      // の棚でバネを使う・上下する雲で頂上へ寄る、という
+      // 判断の連続にする。名前・素材・コースは複製しない
+      if (bi === 0) spring(S + bx - 300, F, 1150, 260);
+      else if (bi === 1) {
+        const a = shelves[0] as ExploreBranchShelf;
+        patrol(S + a.x + a.w + 30, F - a.h - 150, 240, -120,
+          200, 2.6, id * 0.3);
       } else if (bi === 2) {
-        rockLedge(S + bx, 1200, 170, "platform", 70);
-        rockLedge(S + bx + 300, 1330, 150, "platform", 70);
-        rockLedge(S + bx + 580, 1400, 300, "cloud", 70);
-        rockLedge(S + bx + 960, 1220, 280, "platform", 70);
+        const mid = shelves[Math.floor(shelves.length / 2)] as
+          ExploreBranchShelf;
+        spring(S + mid.x + mid.w / 2, F - mid.h, 1150, 0);
       } else {
-        rockLedge(S + bx, 1240, 300, "cloud", 70);
-        spring(S + bx + 360, F - 1240, 1050, 420);
-        rockLedge(S + bx + 760, 1400, 340, "cloud", 70);
+        const a = shelves[shelves.length - 2] as ExploreBranchShelf;
+        patrol(S + a.x + a.w + 30, F - a.h - 160, 0, -220,
+          200, 2.8, id * 0.23);
       }
-      // 分岐3の宝箱は雲の棚 (bx+580から幅300) の上に置く
-      // (2027-01-02 第三十五スライス計測): bx+530では棚の
-      // 西端の50px外に浮き、棚に立ったままでは取得判定
-      // (横46) の外だった。他の分岐と同じく棚の上面から
-      // 取れる位置へ寄せる。id・金額は不変
+      const top = shelves[shelves.length - 1] as ExploreBranchShelf;
+      branchTops.push(top);
       caches.push({ id: `explore-road${id}-${bi + 1}`,
-        x: S + bx + (bi === 3 ? 930 : bi === 2 ? 630 : 530),
-        y: F - 1438, base: base * (2 + bi * 2) });
+        x: S + top.x + top.w / 2, y: F - top.h - 38,
+        base: base * (2 + bi * 2) });
+      const mid = shelves[Math.floor(shelves.length / 2)] as
+        ExploreBranchShelf;
+      caches.push({ id: `explore-c${id}-${bi + 1}`,
+        x: S + mid.x + mid.w / 2, y: F - mid.h - 38,
+        base: base * (2 ** (bi + 1)) });
     });
-    // 階段の上の天井を開ける (2027-01-01 第三十
-    // スライス実歩行): 洞窟の天井 (幅1400、高さ340〜1020)
-    // が道への階段 (4700〜6330) の真上に残り、1段目から
-    // 上へ跳ぶと天井に頭を打って道へ上がれなかった。
-    // 階段の上だけ天井と吊り岩柱を取り除き、崩れた
-    // 天井の開口から階段が道へ出る形にする。洞窟の中と
-    // 天井の残りはそのまま
-    for (let i = solids.length - 1; i >= 0; i--) {
-      const sd = solids[i] as (typeof solids)[number];
-      if (!sd.cave) continue;
-      if (sd.x + sd.w <= S + 4650 || sd.x >= S + 5850) continue;
-      if (sd.y >= F - 300 || sd.y + sd.h <= F - 1100) continue;
-      solids.splice(i, 1);
-      if (S + 4650 - sd.x > 40)
-        solids.push({ ...sd, w: S + 4650 - sd.x });
-      if (sd.x + sd.w - (S + 5850) > 40)
-        solids.push({ ...sd, x: S + 5850,
-          w: sd.x + sd.w - (S + 5850) });
-    }
-    // 道を塞ぐ岩柱を道の高さで切り揃える: 洞窟の岩が
-    // 道より上へ突き出して通常の道を塞いでいたので、
-    // 洞窟の岩だけ道の上面で止め、洞窟の中はそのまま
-    for (let i = solids.length - 1; i >= 0; i--) {
-      const sd = solids[i] as (typeof solids)[number];
-      if (!sd.cave || sd.w > 200 || sd.x + sd.w < S + 6300) continue;
-      if (sd.y >= F - 1040) continue;
-      // only pillars passing through the road itself;
-      // cave shelves floating above the road stay
-      if (sd.y + sd.h <= F - 1040 + 120) continue;
-      sd.h = sd.y + sd.h - (F - 1040);
-      sd.y = F - 1040;
-    }
-    // 道のすぐ上に垂れた岩柱の下端を切り上げる
-    // (2027-01-01 第三十スライス実歩行): 下端が道の
-    // 上40pxの岩柱 (1階 x14820) が狐の頭に当たり、
-    // 道の真ん中で東西どちらへも進めなかった。
-    // 下端が道の上140pxより低い吊り岩柱は、道の
-    // 上140pxで止めて頭の上を通れる形にする
-    for (let i = solids.length - 1; i >= 0; i--) {
-      const sd = solids[i] as (typeof solids)[number];
-      if (!sd.cave || sd.w > 200 || sd.x + sd.w < S + 6300) continue;
-      const bottom = sd.y + sd.h;
-      if (bottom <= F - 1180 || bottom > F - 1040) continue;
-      if (sd.y >= F - 1180) { solids.splice(i, 1); continue; }
-      sd.h = F - 1180 - sd.y;
-    }
-    // 洞窟の終わりを自然に: 岩の天井の端に段々の岩を
-    // 付けて、急な壁で終わらずなだらかに開ける形にする
-    for (const ex of [660, 5900, 12440, 18380]) {
-      solids.push({ x: S + ex, y: F - 980, w: 120, h: 90,
-        kind: "brick", route: "探索", cave: true });
-      solids.push({ x: S + ex + 120, y: F - 920, w: 110, h: 70,
-        kind: "brick", route: "探索", cave: true });
-      solids.push({ x: S + ex + 230, y: F - 870, w: 100, h: 50,
-        kind: "brick", route: "探索", cave: true });
-    }
     if (id >= 7)
-      // 入口の区間の報酬: floors 7 and the summit teach
-      // no technique and hold no pedestal, so the first
-      // section's shelf lane ends at a hidden coin cache
-      // on the branch lane's last shelf (3850, h280),
-      // not floating past its east end (2026-12-27)
-      caches.push({
-        id: `explore-section${id}-0`, x: S + 4010, y: F - 318,
-        base: base * 6,
-      });
-    // hidden caches, richer the further east they sleep;
-    // one star shard on a high shelf near the far end.
-    // Spots and ids are long-standing save keys: the
-    // terrain around them was rebuilt, the finds stay.
-    // the four hidden coin piles sleep at the far end of
-    // each section's branch lane (2026-12-26 cleanup),
-    // never on the ground road: walking east alone no
-    // longer collects them, the fork's athletics does.
-    // Ids and amounts are unchanged.
-    const branchShelf = (index: number, at: number) => {
-      const sec = EXPLORE_SECTIONS.find(
-        (s) => s.floor === id && s.index === index);
-      const sh = sec?.branch[at] ?? [0, 0, 0];
-      return { x: S + sh[0] + sh[2] / 2, y: F - sh[1] - 38 };
-    };
-    const branchEnd = (index: number) => {
-      const sec = exploreSectionsOf(id)[index] as ExploreSectionDef;
-      const last = sec.branch[sec.branch.length - 1] as ExploreShelf;
-      return { x: S + last[0] + last[2] / 2, y: F - last[1] - 38 };
-    };
-    caches.push(
-      { id: `explore-c${id}-1`, ...branchEnd(1), base: base * 2 },
-      { id: `explore-c${id}-2`, ...branchEnd(2), base: base * 4 },
-      { id: `explore-c${id}-3`, ...branchEnd(3), base: base * 8 },
-      { id: `explore-c${id}-4`, ...branchShelf(3, 4), base: base * 16 },
-    );
-    // 星のかけらは行き止まりの中段棚の上に置く
-    // (2026-12-29 検査32巡目): 以前は全8階とも
-    // x16920・h600固定で、中段棚（16950から）の
-    // 西端の外・棚と棚の間の空中に浮き、支えの棚に
-    // 立っても取得判定（横42・縦52）の外だった。
-    // 隠しコインと同じく棚の上面から38pxに置き、
-    // 立ったまま取れる形に揃える。id・金額・取得
-    // 判定は不変
-    const shardShelf = (exploreSectionsOf(id)[2] as
-      ExploreSectionDef).deadEnd[1] as ExploreShelf;
-    shards.push({
-      id: `explore-s${id}`,
-      x: S + shardShelf[0] + shardShelf[2] / 2,
-      y: F - shardShelf[1] - 38, base,
-    });
-    // a find on the upper route itself: the shelf road
-    // east of the technique gate carries its own hidden
-    // coins, so choosing the high branch over the ground
-    // road pays in discovery, not only in the view
-    const upperUh = 600 + ((4 * 137 + id * 61) % 180);
-    caches.push({
-      id: `explore-upper${id}`, x: S + 10980, y: F - upperUh - 38,
-      base: base * 4,
-    });
-    // the second hidden room's cache, behind its fake wall
-    caches.push({ id: `explore-cave${id}`, x: S + 16100, y: F - 38, base: base * 6 });
-    for (const r of EXPLORE_REWARDS.filter((d) => d.floor === id))
-      rewards.push({
-        id: r.id,
-        x: S + (r.xOff ?? (r.tier === 1 ? 9500 : r.tier === 2 ? 16050 : 21580)),
-        y: F - (r.h ?? (r.tier === 1 ? 40 : r.tier === 2 ? 830 : 1120)),
-      });
+      caches.push({ id: `explore-section${id}-0`,
+        x: S + 4010, y: F - 38, base: base * 6 });
+    const shardTop = branchTops[2] as ExploreBranchShelf;
+    shards.push({ id: `explore-s${id}`,
+      x: S + shardTop.x + shardTop.w / 2 - 70,
+      y: F - shardTop.h - 38, base });
+    const upperTop = branchTops[1] as ExploreBranchShelf;
+    caches.push({ id: `explore-upper${id}`,
+      x: S + upperTop.x + upperTop.w / 2 - 70,
+      y: F - upperTop.h - 38, base: base * 4 });
+    caches.push({ id: `explore-cave${id}`,
+      x: S + 16100, y: F - 38, base: base * 6 });
+    for (const r of EXPLORE_REWARDS.filter((d) => d.floor === id)) {
+      const top = branchTops[r.tier] as ExploreBranchShelf;
+      rewards.push({ id: r.id,
+        x: r.tier === 1 ? S + 9500 : S + top.x + top.w / 2 + 70,
+        y: r.tier === 1 ? F - 40 : F - top.h - 38 });
+    }
     if (id === 6) {
-      // a tall carved chimney in the middle stretch: its
-      // ledge (1180) sits past every spring-and-jump chain
-      // the field offers (a 1600 spring plus both air
-      // jumps tops out near 740, and gliding cannot net
-      // height over its launch), so the star shard and
-      // cache on top are the wall kick's own find. The
-      // west wall stops 200px over the field so the fox
-      // walks in under it, the same entry as every chimney.
-      const cx0 = S + 11800;
-      solids.push({
-        x: cx0, y: F - 1180, w: 22, h: 980,
-        kind: "brick", icon: "wallkick",
-      });
-      solids.push({
-        x: cx0 + 132, y: F - 1180, w: 22, h: 1180,
-        kind: "brick", icon: "wallkick",
-      });
-      plat(cx0 - 20, F - 1180, 300, "cloud", true);
-      shards.push({ id: "explore-s6-chimney", x: cx0 + 77, y: F - 1220, base });
-      caches.push({ id: "explore-c6-chimney", x: cx0 + 120, y: F - 1218, base: base * 8 });
+      const top = branchTops[1] as ExploreBranchShelf;
+      shards.push({ id: "explore-s6-chimney",
+        x: S + top.x + 60, y: F - top.h - 38, base });
+      caches.push({ id: "explore-c6-chimney",
+        x: S + top.x + top.w - 60, y: F - top.h - 38,
+        base: base * 8 });
     }
     if (!drop) return;
     const G = S + 3600; // technique gate, second segment
@@ -31696,14 +31520,13 @@ if ((this.save.quality === "auto" || this.normal) &&
     if (this.inArena || this.inPractice) return 0;
     const id = this.districtId;
     if (id < 1 || id > 8) return 0;
-    const fieldX = this.px + PW / 2 - this.exploreStartX(id);
-    // 入口から洞窟 (2026-12-30): the melt used to finish
-    // 250px inside the field, so the entrance screen
-    // still showed open sky and mountains over a flat
-    // road and read as nowhere. The cave wall now
-    // closes over the last stretch of the east room, so
-    // the mouth of the cave is already cave.
-    return Math.max(0, Math.min(1, (fieldX + 700) / 500));
+    void id;
+    // 背景は区画で変えない (2027-01-02 ユーザー判定
+    // 「アスレのところだけ背景が謎に毎回変わってる」):
+    // 探索へ入っても洞窟の奥壁へ切り替えず、工房から
+    // 探索の奥まで同じ空がつながる。区画境界を跨いでも
+    // 背景は切り替わらない。
+    return 0;
   }
   private drawBackdropArea(
     x: number, y: number, w: number, h: number,
@@ -32623,81 +32446,12 @@ if ((this.save.quality === "auto" || this.normal) &&
       if (F < this.cullTop(40) || top > this.cullBottom(40))
         continue;
       const theme = COURSE_THEMES[c.id] as Theme;
-      // 2027-01-01 user: 「アスレのところだけ背景が単色」。
-      // The lap enclosure now carries the same drawn sky as
-      // outside — smooth gradient, stars, two unbroken
-      // mountain ridges and mist — in every quality (this
-      // paints into the static tile, so a frame pays
-      // nothing). No sun or moon in here: the one outside
-      // stays the only one. The ridges are one continuous
-      // sine line across the whole enclosure width, opaque,
-      // so no mountain reads split and no seam cliff shows.
-      const grad = ctx.createLinearGradient(0, top, 0, F);
-      grad.addColorStop(0, blendHex(theme.skyTop, theme.skyBot, 0.3));
-      grad.addColorStop(0.55, blendHex(theme.skyBot, theme.far, 0.35));
-      grad.addColorStop(1, blendHex(theme.far, theme.skyBot, 0.55));
-      ctx.fillStyle = this.perf
-        ? blendHex(theme.far, theme.skyBot, 0.45) : grad;
-      ctx.fillRect(x0, top, x1 - x0, F - top);
-      const W = x1 - x0;
-      const H = F - top;
-      // stars in the upper sky, deterministic per floor
-      for (let i = 0; i < 90; i++) {
-        const sx = x0 + rand(c.id * 131 + i * 17 + 3) * W;
-        const sy = top + rand(c.id * 57 + i * 29 + 7) * H * 0.55;
-        const a = 0.25 + 0.55 * (1 - (sy - top) / (H * 0.6));
-        ctx.fillStyle = i % 5 === 0
-          ? `rgba(255,236,170,${a})` : `rgba(255,255,255,${a})`;
-        if (i % 11 === 0 && !this.perf) star4(ctx, sx, sy, 4.5);
-        else {
-          ctx.beginPath();
-          ctx.arc(sx, sy, 1.4 + rand(i + c.id) * 1.4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      // two mountain ridges, continuous across the enclosure
-      const ridge = (base: number, amp: number, col: string,
-        seed: number, rim: string) => {
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(x0, F);
-        const pts: [number, number][] = [];
-        for (let x = 0; x <= W; x += 40) {
-          const t = (x / W) * Math.PI * 2;
-          const y = base - amp * (0.42 + 0.34 *
-            Math.sin(t * 2 + seed) + 0.24 *
-            Math.sin(t * 5 + seed * 2.7));
-          pts.push([x0 + x, y]);
-          ctx.lineTo(x0 + x, y);
-        }
-        ctx.lineTo(x1, F);
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = rim;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => {
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-      };
-      ridge(F - H * 0.16, H * 0.3,
-        blendHex(theme.far, theme.skyBot, 0.25),
-        1.7 + c.id, hexA(theme.accent, 0.35));
-      ridge(F - H * 0.05, H * 0.2,
-        blendHex(theme.deep, theme.far, 0.4),
-        4.2 + c.id, hexA(theme.trim, 0.3));
-      // mist bands drifting over the ridge foot
-      if (!this.perf) {
-        for (let layer = 0; layer < 3; layer++) {
-          const cy = F - H * (0.2 - layer * 0.055);
-          ctx.fillStyle = `rgba(255,255,255,${0.07 + layer * 0.04})`;
-          ctx.beginPath();
-          ctx.ellipse(x0 + W / 2, cy, W * 0.52, H * 0.035, 0, 0,
-            Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      // trim line under the roof slab, the hall's cornice
+      // 背景は区画で変えない (2027-01-02 ユーザー判定
+      // 「アスレのところだけ背景が謎に毎回変わってる」):
+      // 周回アスレの囲いの中だけ別の空・山・星を塗るのを
+      // やめ、外と同じ空をそのまま見せる。残すのは屋根の
+      // 縁の線だけ。
+      const W = x1 - x0; const H = F - top; void W; void H;
       ctx.fillStyle = theme.trim;
       ctx.fillRect(x0, top, x1 - x0, 5);
     }
@@ -36606,20 +36360,13 @@ if ((this.save.quality === "auto" || this.normal) &&
       // trunk road lanterns, low over the ground way
       for (let tx = 350; tx < EXPLORE_W; tx += 650)
         lantern(S + tx, F - 185);
-      for (const sec of exploreSectionsOf(fid)) {
-        // fork lantern over the stone steps
-        lantern(S + sec.entry[0], F - 215, true);
-        // branch shelf lanterns: 下の道は緑、真ん中の道は
-        // 水色、上の道は金。分かれた道が色の線で読める
-        for (const [sx, sh, sw] of sec.branch)
-          lantern(S + sx + sw / 2, F - sh - 72, false,
-            sh < 260 ? "105,240,174"
-              : sh < 520 ? "128,222,234" : "255,213,79");
-        for (const [sx, sh, sw] of sec.deadEnd)
-          lantern(S + sx + sw / 2, F - sh - 72);
-        // reward lantern, the branch's far end
-        lantern(S + sec.reward[0], F - sec.reward[1] - 95, true);
-      }
+      EXPLORE_BRANCH_XS.forEach((bx, bi) => {
+        lantern(S + bx + 150, F - 215, true);
+        for (const sh of exploreBranchShelves(fid, bi))
+          lantern(S + sh.x + sh.w / 2, F - sh.h - 72, false,
+            sh.h < 300 ? "105,240,174"
+              : sh.h < 600 ? "128,222,234" : "255,213,79");
+      });
     }
     // hidden coin caches: a little pile with a sparkle
     const [dca, dcb] = this.win(this.idxCachesX, left - 180, right + 180);
