@@ -14222,7 +14222,22 @@ private bubbleCache: {
       // it; without wings the same drop leaves the landing
       // past a saved triple jump plus a wall kick.
       right = true; left = false;
-      if (!this.grounded && cx > 690 &&
+      if (a.sub === -1 && cx < 400 && h < 800) a.sub = 0;
+      if (a.sub === -1 ||
+          (this.grounded && cx > 430 && cx < 505 &&
+           h > 830 && h < 890)) {
+        // fin西の張り出し棚 (上面860) に乗ったら西へ
+        // 退いて段の上から潜り直す (2027-01-02 第三十六
+        // スライス実測: 棚で跳ぶとfin西面・横位置483へ
+        // 押し戻され、高さ860〜1094の上下を繰り返して
+        // 25秒詰まった。棚を西へ降り、段上面725から
+        // 東へ走って面の低い所で潜る成功線に戻す。
+        // 退避は段上面725へ降りるまで続ける: 棚の西端で
+        // 切り替えるとその場で東へ跳び直して面へ戻る)
+        a.sub = -1;
+        left = true; right = false; jump = false; down = true;
+        if (this.grounded) dash = true;
+      } else if (!this.grounded && cx > 690 &&
           this.airJumps >= this.airJumpMax) {
         // against the east wall with the air jumps spent:
         // release and press again for the wall kick back
@@ -14256,13 +14271,22 @@ private bubbleCache: {
           down = true;
           jump = true;
           left = false;
-          right = cx >= 300;
+          // 東入力は高さ850を切ってから (2027-01-02
+          // 第三十六スライス実測: 高いまま東へ押すと
+          // 張り出し棚上面860へ乗りfin西面で上下を
+          // 繰り返した。800は潜り過ぎ、870以上は棚へ
+          // 乗る走りが残る)
+          right = cx >= 300 && h < 850;
         } else if (h < 975) {
           jump = cx > 690 ? !a.held : true;
-          left = cx > 658;
-          right = cx < 638;
+          // 着地棚の西寄りで制動し、ダッシュは東向きの
+          // ときだけ (同実測: 制動が遅いと東壁へ当たって
+          // 登り直し、西向きダッシュは棚の下で円を描いて
+          // 滑空区間が23秒へ伸び報酬間隔34.6秒になった)
+          left = cx > 600;
+          right = cx < 560;
           a.sub += 1;
-          if (cx <= 690 && a.sub % 8 === 0) dash = true;
+          if (cx <= 560 && this.vx > 0 && a.sub % 8 === 0) dash = true;
         } else {
           down = true;
           right = cx < 690;
