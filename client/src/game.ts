@@ -28108,13 +28108,22 @@ if ((this.save.quality === "auto" || this.normal) &&
         this.glideSpeed = Math.max(330,
           this.glideSpeed - 300 * dt);
       } else if (diving) {
+        // cg-glide-bank-0102: deposits repay 0.99 of the
+        // fall (was 0.96). Real-key flight on the floor-4
+        // glide segment topped out 24-38px under the
+        // landing shelf (h980) in the browser while the
+        // closed-loop pilot landed with 0px to spare, so
+        // the segment had no human margin; 0.99 stays
+        // under 1, so no dive cycle can net-climb, and
+        // the no-glide technique gate (top ~946) is
+        // untouched because it never opens the wings.
         this.glideSpeed = Math.min(1320, this.glideSpeed + 950 * dt);
         vyTarget = 820;
         this.glideClimbSfx = false;
         if (this.vy > 0)
           this.glideEnergy = Math.min(GLIDE_BANK_CAP,
             this.glideEnergy +
-              Math.max(0, this.vy * dt - repayFall) * 0.96);
+              Math.max(0, this.vy * dt - repayFall) * 0.99);
       } else if (flaring) {
         if (this.glideEnergy + this.glideOverdraft() > 1) {
           // spend the bank as climb: the fuller the bank,
@@ -28147,7 +28156,7 @@ if ((this.save.quality === "auto" || this.normal) &&
         if (this.vy > 0)
           this.glideEnergy = Math.min(GLIDE_BANK_CAP,
             this.glideEnergy +
-              Math.max(0, this.vy * dt - repayFall) * 0.96);
+              Math.max(0, this.vy * dt - repayFall) * 0.99);
       }
       // the pull-up answers at once: a flare reverses a
       // full dive's fall in about a quarter second, while
