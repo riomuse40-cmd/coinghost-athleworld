@@ -158,6 +158,16 @@ export const pvpPlayers = sqliteTable("pvp_players", {
   matchKey: text("match_key").notNull().default(""),
   queueAt: integer("queue_at").notNull().default(0),
   matchKills: integer("match_kills").notNull().default(0),
+  // server-counted shots fired during a rated CPU fallback
+  // match ("cancelled"): participation evidence the rating
+  // settlement requires before a win/draw can land
+  cpuShots: integer("cpu_shots").notNull().default(0),
+  // server-validated damage dealt to the rated CPU: each
+  // point comes from a hit report tied to one accepted
+  // shot (see cpuHits in actions.ts), capped by the
+  // server weapon table — the outcome evidence a win or
+  // draw settlement requires, reset with cpuShots
+  cpuDamage: integer("cpu_damage").notNull().default(0),
   matchState: text("match_state").notNull().default(""),
   matchResult: text("match_result").notNull().default(""),
   ratingDelta: integer("rating_delta").notNull().default(0),
@@ -193,6 +203,12 @@ export const pvpShots = sqliteTable("pvp_shots", {
   y: real("y").notNull(),
   angle: real("angle").notNull(),
   at: integer("at").notNull(),
+  // the firing client's own shot counter, so a rated-CPU
+  // hit report can name the exact accepted shot it came
+  // from; cpuHit marks that shot's one validated CPU hit
+  // as spent, so a hit can never be counted twice
+  clientSeq: integer("client_seq").notNull().default(0),
+  cpuHit: integer("cpu_hit").notNull().default(0),
 });
 
 export const pvpHits = sqliteTable(
